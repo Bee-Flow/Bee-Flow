@@ -6,9 +6,9 @@
  * example, core/documents/ooxml/xlsx/opSignatures.mts).
  */
 
-export const EXCEL_INSPECT_VIEW = 'Excel "cells": without range a summary (sheets, header rows, tables, column kinds and number formats, formula counts, warnings, first rows); '
-    + 'with range:"Data!A1:H60" or refs:["Data!B:B"] the rows as lines ("A2:D2 | "Pens" | 3 | =B2*C2 → 30", "_×3" = three empty cells). "styles" lists cell formats. '
-    + '"compare" (against): changed cells; formula results (totals) same or not.';
+export const EXCEL_INSPECT_VIEW = 'Excel "cells": without range, sheet and table summary. With range or refs, row lines; follow nextCursor until absent for full coverage. '
+    + '"totals": count, sum, min, max and average per column across the full range (e.g. "Data!D2:D10001" or "Data!D:D"). Use for reconciliation. '
+    + '"styles": cell formats. "compare" (against): changed cells and formula results.';
 
 export const EXCEL_EDIT_BLOCK = 'Excel refs: "Data!B2:D9", columns "Data!B:D", rows "Data!3:5"; a range may carry its sheet instead of "sheet". '
     + 'set_cells {sheet, cells: {B2: 12.5 | "text" | {formula: "=B2*C2"} | {value, numberFormat} | {date: "2026-01-31"}}, replaceFormula?}; '

@@ -241,3 +241,115 @@ test('viewer.organizationId saves, with the recommendation for viewer.orgId as a
     assert.ok(r._hints.some((h) => /role "staff": viewer\.organizationId .* use viewer\.orgId in a new rule/.test(h)), JSON.stringify(r._hints));
     assert.strictEqual(state.saveCalls.length, 1);
 });
+
+const PRICE_FIELDS = [
+    { key: 'sku', type: 'text', indexed: true },
+    { key: 'description', type: 'text', fulltext: true },
+    { key: 'brand', type: 'text' },
+    { key: 'price', type: 'number' },
+];
+const bare = (fields) => fields.map(({ key, type }) => ({ key, type }));
+
+test('indexed and fulltext: given is stored, absent keeps it, null clears it; table indexes are stored by field id', async () => {
+    const wrap = reset();
+    const r = await applyUpsertTable(wrap, { key: 'price_list', name: 'Price list', fields: PRICE_FIELDS, indexes: [{ fields: ['brand', 'price'] }] });
+    assert.ok(!r.error, JSON.stringify(r));
+    const table = () => wrap.dataModel.tables[0];
+    const by = (key) => table().fields.find((f) => f.key === key);
+    assert.deepStrictEqual([by('sku').indexed, by('description').fulltext, by('brand').indexed, by('brand').fulltext], [true, true, undefined, undefined]);
+    assert.deepStrictEqual(table().indexes, [{ fields: [by('brand').id, by('price').id] }], 'a key in the call, the field id in the model');
+
+    // app_get_data_model shows the options and the indexes by key; the per-turn block stays as it was.
+    const full = renderDataBlock(wrap.dataModel, [], {}, null, { fieldIds: true });
+    assert.match(full, /table tbl_\w+ "Price list" key=price_list access=app indexes=\[brand\+price\]/);
+    assert.match(full, /sku text id=fld_\w+ indexed$/m);
+    assert.match(full, /description text id=fld_\w+ fulltext$/m);
+    assert.doesNotMatch(renderDataBlock(wrap.dataModel, [], {}), /indexed|fulltext|indexes=/);
+
+    // A call that says nothing about them changes nothing.
+    await applyUpsertTable(wrap, { tableId: r.tableId, fields: bare(PRICE_FIELDS) });
+    assert.deepStrictEqual([by('sku').indexed, by('description').fulltext, table().indexes.length], [true, true, 1]);
+
+    // null clears; a field that can no longer carry the option loses it without being asked.
+    const next = await applyUpsertTable(wrap, { tableId: r.tableId, fields: [
+        { key: 'sku', type: 'text', indexed: null },
+        { key: 'description', type: 'number' },
+        { key: 'brand', type: 'text' }, { key: 'price', type: 'number' },
+    ] });
+    assert.ok(!next.error, JSON.stringify(next));
+    assert.deepStrictEqual([by('sku').indexed, by('description').fulltext], [undefined, undefined]);
+
+    // An option the call itself gives where it cannot stand is refused by the validator.
+    const bad = await applyUpsertTable(wrap, { tableId: r.tableId, fields: [...bare(PRICE_FIELDS).slice(0, 3), { key: 'price', type: 'number', fulltext: true }] });
+    assert.ok(bad.errors.some((e) => /fulltext: word search is for a text or richtext field, not a number field/.test(e)), JSON.stringify(bad));
+});
+
+test('a mistyped index column is refused; an index that names a removed field loses it, and the result says so', async () => {
+    const wrap = reset();
+    const r = await applyUpsertTable(wrap, { key: 'price_list', name: 'Price list', fields: bare(PRICE_FIELDS), indexes: [{ fields: ['brand', 'price'] }, { fields: ['brand'] }] });
+    assert.ok(!r.error, JSON.stringify(r));
+    const typo = await applyUpsertTable(wrap, { tableId: r.tableId, fields: bare(PRICE_FIELDS), indexes: [{ fields: ['brandd'] }] });
+    assert.match(typo.error, /indexes names "brandd", which is no field of "price_list"/);
+    assert.match(typo._fixHint, /sku, description, brand, price/);
+
+    const removed = await applyUpsertTable(wrap, { tableId: r.tableId, fields: bare(PRICE_FIELDS).filter((f) => f.key !== 'brand') });
+    assert.ok(!removed.error, JSON.stringify(removed));
+    const table = wrap.dataModel.tables[0];
+    assert.deepStrictEqual(table.indexes, [{ fields: [table.fields.find((f) => f.key === 'price').id] }]);
+    assert.ok(removed._hints.some((h) => /Removed field\(s\) brand were part of an index/.test(h)), JSON.stringify(removed._hints));
+});
+
+test('a dry run and a save list the index builds, and say how a stored computed field is kept', async () => {
+    const wrap = reset();
+    const first = await applyUpsertTable(wrap, { key: 'price_list', name: 'Price list', fields: bare(PRICE_FIELDS) });
+    const withOptions = [
+        ...PRICE_FIELDS.slice(0, 3), { key: 'price', type: 'number' },
+        { key: 'price_incl', type: 'computed', computed: { expr: 'price * 1.21', type: 'number', stored: true } },
+    ];
+    state.previewProbed = [0, 1, 2].map((opIndex) => ({ opIndex, n: 120000, bad: 0 }));
+    const dry = await applyUpsertTable(wrap, { tableId: first.tableId, dryRun: true, fields: withOptions });
+    assert.strictEqual(dry.dryRun, true);
+    assert.deepStrictEqual(dry.indexed.map((e) => [e.kind, e.fields, e.rows]), [['index', ['sku'], 120000], ['fulltext', ['description'], 120000]]);
+    const [computed] = dry.recomputed;
+    assert.ok(['stored', 'virtual'].includes(computed.storage));
+    assert.strictEqual(computed.note, computed.storage === 'virtual' ? 'computed on read on this engine' : undefined);
+    assert.match(dry.migration, /price_list: index on sku, built over 120000 row\(s\)/);
+    assert.match(dry.migration, /price_list: word-search index on description, built over 120000 row\(s\)/);
+
+    const { buildMigrationReport } = require('../../stores/studioAppData/migrationPreview.mts');
+    const { planMigration } = require('../dataModel');
+    const original = realStore.saveDataModel;
+    realStore.saveDataModel = async (appId, ownerId, model) => {
+        const report = buildMigrationReport(planMigration(state.meta.model, model, { dialect: 'sqlite' }), []);
+        state.meta = { model: clone(model), version: state.meta.version + 1 };
+        return { ok: true, version: state.meta.version, report };
+    };
+    const saved = await applyUpsertTable(wrap, { tableId: first.tableId, fields: withOptions });
+    realStore.saveDataModel = original;
+    assert.ok(!saved.error, JSON.stringify(saved));
+    assert.deepStrictEqual(saved.indexed.map((e) => e.kind), ['index', 'fulltext']);
+    assert.deepStrictEqual([saved.recomputed[0].field, saved.recomputed[0].storage, saved.recomputed[0].note], ['price_incl', 'virtual', 'computed on read on this engine']);
+});
+
+test('a refused statement outside any step still says which kind of refusal, never the database text', async () => {
+    const wrap = reset();
+    const first = await tasks(wrap);
+    const original = realStore.saveDataModel;
+    realStore.saveDataModel = async () => {
+        throw Object.assign(new Error('cannot drop column status of table tasks because other objects depend on it: "secret row"'), { code: '2BP01' });
+    };
+    const refused = await applyUpsertTable(wrap, { tableId: first.tableId, fields: [{ key: 'title', type: 'text' }] });
+    realStore.saveDataModel = original;
+    assert.match(refused.error, /the database refused the change \(dependent_computed, code 2BP01\)/);
+    assert.match(refused.error, /A stored computed field still reads this column/);
+    assert.deepStrictEqual([refused.reason, refused.code], ['dependent_computed', '2BP01']);
+    assert.doesNotMatch(JSON.stringify(refused), /secret row|other objects/);
+
+    state.nextSave = { ok: false, migrationFailed: true, failure: {
+        kind: 'drop', table: 'tasks', field: 'status', reason: 'dependent_computed',
+        message: 'A stored computed field still reads this column, so the database will not change or drop it.', dependents: ['total'],
+    } };
+    const named = await applyUpsertTable(wrap, { tableId: first.tableId, fields: [{ key: 'title', type: 'text' }] });
+    assert.match(named.error, /tasks\.status could not be removed\. A stored computed field still reads this column.* The stored computed field\(s\) "total" read it\./);
+    assert.match(named._fixHint, /failure\.dependents/);
+});

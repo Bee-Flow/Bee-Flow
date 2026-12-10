@@ -2,6 +2,8 @@ import { render, renderHook } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
+import AppInputText from './components/AppInputText';
+import AppInputNumber from './components/AppInputNumber';
 import AppInputDatetime from './components/AppInputDatetime';
 import { RuntimeProvider, DEFAULT_RUNTIME } from './RuntimeContext';
 import { useBlurChange } from './useInputChange';
@@ -45,6 +47,21 @@ describe('onChange of schema 3', () => {
         expect(runAction).toHaveBeenLastCalledWith('act_note', { formValues: { body: 'hello world' } });
         result.current.blur('hello world');
         expect(runAction).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { Component: AppInputText, type: 'input_text', typed: 'werk', value: 'werk' },
+        { Component: AppInputNumber, type: 'input_number', typed: '42', value: 42 },
+    ])('$type commits the edited value on blur', async ({ Component, type, typed, value }) => {
+        const user = userEvent.setup();
+        const runAction = vi.fn();
+        const Wrapper = runtime(runAction);
+        const node = { id: 'cmp_edit', type, props: { name: 'edited', label: 'Edited' }, onChange: 'act_edit' };
+        const { getByLabelText } = render(<Wrapper><Component node={node as never} /></Wrapper>);
+        await user.type(getByLabelText('Edited'), typed);
+        expect(runAction).not.toHaveBeenCalled();
+        await user.tab();
+        expect(runAction).toHaveBeenCalledExactlyOnceWith('act_edit', { formValues: { edited: value } });
     });
 
     it('nothing fires in edit mode', () => {

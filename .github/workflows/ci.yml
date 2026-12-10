@@ -1243,6 +1243,9 @@ jobs:
         run: bash scripts/prefetch-node-headers.sh server
       - name: Install server dependencies
         working-directory: server
+        env:
+          # Match the CPU-only install in .github/actions/npm-install.
+          ONNXRUNTIME_NODE_INSTALL: skip
         run: npm ci
       - name: The server-deps test files
         run: node ../scripts/frontend-shards.mjs --server-deps --out ../frontend-files.json

@@ -92,8 +92,8 @@ function _aliasIsSubsetOf(words, otherWords) {
  *      Smit" ⊂ "Tom Smit jr") are one identity written twice, so the maximal
  *      host wins rather than the merge being abandoned.
  *
- * Deliberately NOT fuzzy: "24x7 ICT" vs "24-7 ICT" and "Beeflow"/"Bflow" need
- * edit-distance matching, which is a different (and riskier) problem.
+ * A changed character can indicate a different name. The matcher uses
+ * exact spelling after normalisation.
  *
  * @param {Array<[string, string]>} pairs  [categoryKey, value] observations.
  * @returns {Map<string, string>} `${catKey}|${trimmedValue}` → canonical value.

@@ -62,16 +62,15 @@
 
 'use strict';
 const { makeFinding } = require('../../core/findings/finding');
-const {
-    buildCompleteness, emptyKnowledgeBaseFinding,
-} = require('../../projects/completeness');
+const { buildCompleteness, emptyKnowledgeBaseFinding, deepLinkFor } = require('../../projects/completeness');
+// An app whose data could not be moved to the new database: its own row, linked to its data model.
+const { notMovedFindings, notMovedOf, notMovedLink } = require('../../core/findings/appDataNotMoved.mts');
 // The criterion of source 2, and the ONLY place where it stands. The card footer of
 // the agent overview (A5) reads the same answer via the field `grounding`
 // on GET /agents/all; see the header of that file for why it may not become a second implementation.
 const { groundedOn, groundingVerdict } = require('../../core/agentRuntime/agentGrounding');
 const {
-    moduleActive, licenceAllows, permission, userIdOf,
-    appAuthoringGate, solutionsGate, visibleKnowledgeBasesFor, visibleSolutionsFor,
+    moduleActive, licenceAllows, permission, userIdOf, appAuthoringGate, solutionsGate, visibleKnowledgeBasesFor, visibleSolutionsFor,
 } = require('./shared');
 const log = require('../../telemetry/log');
 
@@ -267,7 +266,7 @@ function evaluateAppValidation(data = {}) {
         return { findings: [], gaps };
     }
     for (const label of asArray(result.unavailable)) miss(label === 'apps' ? 'apps:validator' : `apps:${label}`);
-    return { findings: asArray(result.findings), gaps };
+    return { findings: [...asArray(result.findings), ...notMovedFindings(data.notMoved, miss)], gaps };
 }
 
 /**
@@ -571,9 +570,10 @@ const SOURCES = [
                 if (!full) { miss('apps:definition'); continue; }
                 apps.push({ id: full.id, name: full.name, definition: full.definition });
             }
-            return { apps, gaps };
+            return { apps, notMoved: await notMovedOf(d.appEngine, budget, miss), gaps };
         },
         evaluate: evaluateAppValidation,
+        linkFor: (finding) => notMovedLink(finding) || deepLinkFor(finding), // a not-moved app opens its data model
     },
     {
         key: 'agentNoKb',
@@ -775,6 +775,7 @@ module.exports = {
  *   db: typeof import('../../db'),
  *   mapLimited: typeof import('../../projects/summary').mapLimited,
  *   solutionCompleteness: (projectId: string) => ReturnType<typeof import('../../projects/completeness').collectCompleteness>,
+ *   appEngine: import('../../core/findings/appDataNotMoved.mts').FailedMoves,
  *   now?: () => number,
  * }} AttentionDeps
  * @typedef {{ once: (key: string, fn: () => Promise<KnowledgeBaseRow[]>) => Promise<KnowledgeBaseRow[]> }} AttentionCtx  per-request shared reads

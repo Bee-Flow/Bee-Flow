@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-102 routes, 69 with a request schema. Back to the [endpoint reference](../reference.md).
+105 routes, 72 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -446,11 +446,13 @@ No request schema.
 | `sheet` | string or integer |  |  |
 | `headerRow` | integer |  | min 1; max 50 |
 | `columns` | object |  |  |
+| `fileNameField` | string |  | min length 1; max length 63 |
 | `fields` | array of object |  | max items 200 |
 | `fields[].key` | string | yes | min length 1; max length 63 |
 | `fields[].name` | string |  | min length 1; max length 200 |
 | `fields[].type` | string | yes | min length 1; max length 20 |
 | `fields[].format` | string |  | min length 1; max length 10 |
+| `rowFilter` | string |  | max length 8000 |
 
 ### `GET /api/studio-apps/:id/data/connectors/:connectorId/import-log`
 
@@ -591,6 +593,86 @@ No request schema.
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate` · the handler also checks who the caller is
 
 No request schema.
+
+### `POST /api/studio-apps/:id/data/tables/:tableId/derive/propose`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `tableId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `from` | string | yes | min length 1; max length 63 |
+| `goal` | string |  | min length 1; max length 1000 |
+| `targets` | array of string |  | max items 12 |
+| `unmatched` | array of string |  | max items 50 |
+| `rows` | array of object |  | max items 2000 |
+| `mode` | one of `"ai"`, `"static"`, `"formula"` |  |  |
+
+### `GET /api/studio-apps/:id/data/tables/:tableId/derive/run`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `tableId` | string | yes | min length 1; max length 200 |
+
+### `POST /api/studio-apps/:id/data/tables/:tableId/derive/run`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `refuseRulesOutsideDryRun`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `tableId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `dryRun` | boolean |  |  |
+| `sample` | integer |  | min 0; max 100 |
+| `rules` | array of object |  | min items 1; max items 40 |
+| `fields` | array of object |  | max items 100 |
+| `fields[].key` | string | yes | min length 1; max length 63 |
+| `fields[].type` | string | yes | min length 1; max length 20 |
+| `fields[].name` | string |  | max length 200 |
+
+### `POST /api/studio-apps/:id/data/tables/:tableId/derive/try`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `tableId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `rules` | array of object | yes | max items 40 |
+| `rows` | array of object |  | max items 200 |
+| `sample` | integer |  | min 1; max 200 |
+| `fields` | array of object |  | max items 100 |
+| `fields[].key` | string | yes | min length 1; max length 63 |
+| `fields[].type` | string | yes | min length 1; max length 20 |
+| `fields[].name` | string |  | max length 200 |
+| `destination` | object |  |  |
 
 ### `GET /api/studio-apps/:id/data/tables/:tableId/records`
 
@@ -758,21 +840,11 @@ No request schema.
 | `right.documentId` | string | yes | pattern `^[A-Za-z0-9_-]{1,100}$` |
 | `right.versionId` | string or null |  |  |
 
-### `GET /api/studio-apps/:id/encryption`
+### `GET /api/studio-apps/:id/export`
 
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
 
 No request schema.
-
-### `PUT /api/studio-apps/:id/encryption`
-
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
-
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `allowAutomations` | boolean | yes |  |
 
 ### `GET /api/studio-apps/:id/large-datasets`
 

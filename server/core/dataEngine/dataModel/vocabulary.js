@@ -4,7 +4,8 @@
  * in DATA_LIMITS, the identifier grammars every other dataModel/ module
  * validates against, and the connector + mailbox vocabulary.
  *
- * LAYER: core/. Literals only (the one require is its literals-only sibling connectorVocabulary.js), so App
+ * LAYER: core/. Literals only (beside the engine flag, the requires are its literals-only siblings
+ * connectorVocabulary.js and fieldRuleVocabulary.js), so App
  * Studio and the automation datatables can share one vocabulary without either
  * feature depending on the other (server/layering.test.js forbids that edge).
  * The two connector constants deliberately do NOT live here: they are owned by
@@ -16,6 +17,8 @@
 'use strict';
 
 const { envInt } = require('../../../utils/envNumber.mts');
+// The engine this server runs App Studio on (Postgres unless told otherwise); it requires nothing.
+const { isPg } = require('../../../utils/engineFlag');
 
 // ---------------------------------------------------------------------------
 // Enumerations (exported — the FE runtime + query compiler share these)
@@ -68,6 +71,13 @@ const FIELD_DISPLAY = Object.freeze({
     MAX_UNIT_LEN: 16,
 });
 
+/**
+ * `field.description` (optional, a field option marked in vocabularySince.js): one line on what
+ * the field means, read by the assistant that looks up rows (core/dataEngine/tableLookup.mts).
+ * Any field type; shown, never stored in a column.
+ */
+const MAX_FIELD_DESCRIPTION_LEN = 300;
+
 // The negations sit beside their positives on purpose: an author who can say
 // "contains" and cannot say "does not contain" writes the inverse as a second
 // step, and a `notIn` expressed as N `neq` conditions is N rows of UI that the
@@ -76,6 +86,8 @@ const FILTER_OPS = Object.freeze([
     'eq', 'neq', 'gt', 'gte', 'lt', 'lte',
     'contains', 'notContains', 'startsWith', 'endsWith',
     'in', 'notIn', 'between', 'isNull', 'isNotNull',
+    // Marked in vocabularySince.js (filterOps): words added after the frozen base.
+    'search',
 ]);
 
 /**
@@ -262,10 +274,11 @@ const DATA_LIMITS = Object.freeze({
     // Postgres), so the byte cap is the one that binds first. On the SQLite engine the whole app
     // database is one file that is flushed to object storage after writes, which is why its byte
     // cap stays at 256 MB (about 780,000 such rows); a Postgres schema has no such whole-file
-    // cost, so its default is 2 GB. The row caps sit above what those bytes hold.
+    // cost, so its default is 2 GB. Which of the two applies follows the engine the server runs
+    // (utils/engineFlag.js), not the raw variable. The row caps sit above what those bytes hold.
     MAX_ROWS_PER_TABLE: envInt('STUDIO_APP_MAX_ROWS_PER_TABLE', 1_000_000, { min: 0 }),
     MAX_ROWS_PER_APP: envInt('STUDIO_APP_MAX_ROWS_PER_APP', 2_000_000, { min: 0 }),
-    MAX_DB_BYTES: envInt('STUDIO_APP_MAX_DB_BYTES', process.env.STUDIO_APP_ENGINE === 'pg' ? 2048 * 1024 * 1024 : 256 * 1024 * 1024, { min: 0 }),
+    MAX_DB_BYTES: envInt('STUDIO_APP_MAX_DB_BYTES', isPg() ? 2048 * 1024 * 1024 : 256 * 1024 * 1024, { min: 0 }),
     MAX_ATTACHMENT_BYTES: 25 * 1024 * 1024,
     // Env-tunable (same idiom as STUDIO_APP_ATTACHMENT_TOTAL_BYTES in
     // mailboxAttachments.js): a CAD-order workload (~20 mailed files per order)
@@ -275,43 +288,14 @@ const DATA_LIMITS = Object.freeze({
     // Not in the primary caps list but needed by select validation.
     MAX_SELECT_OPTIONS: 100,
     MAX_NAME_LEN: 120,
-    MAX_COMPUTED_EXPR: 500,
+    // A constant, not an env value: it decides whether a MODEL is valid, and a model has to mean
+    // the same on every instance it is exported to. The token guard keeps an expression safe
+    // (computedExprGuard.js); the length only bounds what one field costs to read and to write.
+    MAX_COMPUTED_EXPR: 2000,
 });
 
-/**
- * Field rules (optional field options, marked in vocabularySince.js): `field.validation` and
- * `field.dynamicDefault`.
- *
- * Both are APPLICATION-level. Nothing of them reaches the DDL: a rule is checked by
- * core/dataEngine/fieldRules.mts before a write is compiled, so adding, changing or removing one
- * never migrates a column, and rows written before the rule existed are never re-checked. A field
- * without either key writes exactly as before.
- *
- *   validation      { min, max }               number fields
- *                   { minLength, maxLength }   text fields, counted in characters
- *                   { pattern }                text fields; compiled through core/text/userPattern
- *                   { enforceOptions: true }   select / multiselect: only the listed options
- *                   { message }                replaces the generated sentence for every rule
- *   dynamicDefault  filled on CREATE when the value is missing or empty, per field type:
- *                   now → datetime, today → date (UTC), currentUser.id → text
- */
-const FIELD_VALIDATION = Object.freeze({
-    keys: Object.freeze(['min', 'max', 'minLength', 'maxLength', 'pattern', 'enforceOptions', 'message']),
-});
-const DYNAMIC_DEFAULTS = Object.freeze({
-    // value → the field types it may sit on
-    types: Object.freeze({
-        now: Object.freeze(['datetime']),
-        today: Object.freeze(['date']),
-        'currentUser.id': Object.freeze(['text', 'user']),
-    }),
-});
-// Definition limits for the rules above (they decide whether a MODEL is valid, so constants).
-const FIELD_RULE_LIMITS = Object.freeze({
-    MAX_PATTERN_LEN: 500,
-    MAX_MESSAGE_LEN: 200,
-    MAX_LENGTH: 1_000_000,
-});
+// Field rules (`field.validation`, `field.dynamicDefault`) live in their own literals-only file.
+const { FIELD_VALIDATION, DYNAMIC_DEFAULTS, FIELD_RULE_LIMITS } = require('./fieldRuleVocabulary');
 
 // System columns present on every table — field keys may not collide with them.
 const SYSTEM_COLUMNS = Object.freeze(['id', 'created_at', 'updated_at', 'created_by', 'org_id']);
@@ -340,6 +324,7 @@ module.exports = {
     APP_ONLY_FIELD_TYPES,
     TEXT_FORMATS,
     FIELD_DISPLAY,
+    MAX_FIELD_DESCRIPTION_LEN,
     FILTER_OPS,
     RESERVED_DATASET_IDS,
     AGG_FNS,

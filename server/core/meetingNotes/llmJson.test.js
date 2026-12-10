@@ -27,7 +27,7 @@ test('parseJsonArray ignores prose and code fences around the JSON', () => {
 
 test('parseJsonArray salvages N-1 items from a reply truncated mid-object', () => {
     // The failure that matters: output ceiling hit partway through item 3.
-    const truncated = '[{"text":"A","assignee":"Tom"},{"text":"B","assignee":"Gerard"},{"text":"C","assig';
+    const truncated = '[{"text":"A","assignee":"Tom"},{"text":"B","assignee":"Harmen"},{"text":"C","assig';
     const r = parseJsonArray(truncated);
     assert.ok(r);
     assert.strictEqual(r.salvaged, true);
@@ -68,10 +68,10 @@ test('parseJsonArray preserves nested objects when salvaging', () => {
 // ── objects (speaker mapping) ────────────────────────────────────────
 
 test('parseJsonObject reads a clean mapping', () => {
-    const r = parseJsonObject('{"speaker_1":"Tom","speaker_2":"Gerard"}');
+    const r = parseJsonObject('{"speaker_1":"Tom","speaker_2":"Harmen"}');
     assert.ok(r);
     assert.strictEqual(r.salvaged, false);
-    assert.deepStrictEqual(r.value, { speaker_1: 'Tom', speaker_2: 'Gerard' });
+    assert.deepStrictEqual(r.value, { speaker_1: 'Tom', speaker_2: 'Harmen' });
 });
 
 test('parseJsonObject ignores surrounding prose', () => {
@@ -82,10 +82,10 @@ test('parseJsonObject ignores surrounding prose', () => {
 
 test('parseJsonObject salvages a mapping truncated mid-pair', () => {
     // Losing this whole mapping means the meeting gets NO names at all.
-    const r = parseJsonObject('{"speaker_1":"Tom","speaker_2":"Gerard","speaker_3":"Ewa');
+    const r = parseJsonObject('{"speaker_1":"Tom","speaker_2":"Harmen","speaker_3":"Ewa');
     assert.ok(r);
     assert.strictEqual(r.salvaged, true);
-    assert.deepStrictEqual(r.value, { speaker_1: 'Tom', speaker_2: 'Gerard' });
+    assert.deepStrictEqual(r.value, { speaker_1: 'Tom', speaker_2: 'Harmen' });
 });
 
 test('parseJsonObject salvages a long mapping truncated near the end', () => {

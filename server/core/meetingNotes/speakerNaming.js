@@ -49,7 +49,7 @@ async function extractIntroducedNames(excerpt, language, modelId, userName, meta
 Include a name ONLY when the dialogue shows that person speaks — they introduce themselves ("Ik ben Ewald", "Mijn naam is Tom", "Tom hier") or are addressed by name and answer in the next turn.
 Do NOT include names of people who are only talked ABOUT in the third person, and do NOT invent names.
 If nobody clearly identifies themselves, return an empty array.
-Return ONLY a JSON array of first names, e.g. ["Tom","Gerard"]. No explanation, no markdown.`;
+Return ONLY a JSON array of first names, e.g. ["Tom","Harmen"]. No explanation, no markdown.`;
         const userMsg = (userName ? `The person who recorded this meeting is named "${userName}" and is almost certainly one of the speakers.\n\n` : '')
             + `Language: ${language}\n\nTranscript:\n${excerpt}`;
         const result = await meteredChat(meta, modelId, [

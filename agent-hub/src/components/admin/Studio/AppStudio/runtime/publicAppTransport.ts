@@ -64,7 +64,7 @@ const ALLOWED_SUFFIXES = [
     /^\/data\/tables\/[^/]+\/records$/,
     /^\/data\/attachments$/,
     new RegExp(`^/data/attachments/${UUID}$`, 'i'),
-    /^\/actions\/[^/]+\/step$/,
+    /^\/actions\/[^/]+\/(?:step|runs\/end)$/,
 ];
 
 export function isPublicSuffix(suffix: string) {

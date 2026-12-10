@@ -195,6 +195,38 @@ describe('TablesManager', () => {
         expect(asMock(studioAppsApi.saveSchema).mock.calls[0][1].tables.map((t: { id: string }) => t.id)).toEqual(['tbl_a', 'tbl_b']);
     });
 
+    it('a save that changed the derived-field rules fills the stored rows by itself; one that did not, starts nothing', async () => {
+        const RULES = [
+            { id: 'dr_one111', kind: 'expr', target: 'amount', expr: '1' },
+            { id: 'dr_two222', kind: 'expr', target: 'amount', expr: '2' },
+        ];
+        asMock(studioAppsApi.getSchema).mockResolvedValue({ model: { modelVersion: 1, tables: [{ ...TABLE, derive: RULES }] }, modelVersion: 3 });
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+
+        const runs = () => asMock(authFetch).mock.calls.filter(([url, init]) => String(url).endsWith('/data/tables/tbl_a/derive/run') && (init as RequestInit | undefined)?.method === 'POST');
+        editTableName('Bills');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(1));
+        expect(runs()).toHaveLength(0);
+
+        await userEvent.click(screen.getAllByRole('button', { name: 'Remove this rule' })[0]);
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(2));
+        expect(asMock(studioAppsApi.saveSchema).mock.calls[1][1].tables[0].derive).toEqual([RULES[1]]);
+        await waitFor(() => expect(runs()).toHaveLength(1));
+        expect(JSON.parse(String((runs()[0][1] as RequestInit).body))).toEqual({ dryRun: false });
+    });
+
+    it('"Split a column…" opens the wizard on the selected table, on the right', async () => {
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+        await userEvent.click(screen.getByRole('button', { name: 'Split a column…' }));
+        expect(await screen.findByText('Split a column')).toBeTruthy();
+        expect(screen.getByText('Step 1 of 4: The column')).toBeTruthy();
+        expect(screen.getByRole('combobox', { name: 'The column to split' })).toBeTruthy();
+    });
+
     it('a file import still waiting for its table is not sent, and does not keep the model unsaved after a save', async () => {
         const MAIL = { id: 'tbl_mail', key: 'mail', name: 'Mail', fields: [{ id: 'fld_mmm111', key: 'provider_message_id', name: 'Message id', type: 'text' }] };
         asMock(studioAppsApi.getSchema).mockResolvedValue({
@@ -429,5 +461,87 @@ describe('TablesManager — empty tables', () => {
         await userEvent.type(screen.getByLabelText(/type the app/i), 'Shop');
         await userEvent.click(screen.getByRole('button', { name: 'Delete all rows' }));
         expect(await screen.findByText('Only the owner may do this.')).toBeInTheDocument();
+    });
+});
+
+describe('TablesManager — an app whose data is not on the new database yet', () => {
+    const BIKES = {
+        id: 'tbl_bikes01', key: 'bikes', name: 'Bikes',
+        fields: [
+            { id: 'fld_brand1', key: 'brand', name: 'Brand', type: 'text' },
+            { id: 'fld_size01', key: 'frame_size', name: 'Frame size', type: 'number', subtype: 'integer' },
+            { id: 'fld_odd001', key: 'size_code', name: 'Size code', type: 'computed', computed: { type: 'integer', stored: true, expr: 'size_code_of(frame_size)' } },
+        ],
+    };
+    const PROBLEM = {
+        table: 'bikes', tableId: 'tbl_bikes01', field: 'size_code', fieldId: 'fld_odd001',
+        reasonId: 'unknown_function', reason: 'The expression calls a function this database does not have.',
+        detail: 'function size_code_of(bigint) does not exist',
+    };
+
+    beforeEach(() => {
+        asMock(studioAppsApi.getSchema).mockResolvedValue({
+            model: { modelVersion: 5, tables: [BIKES] }, modelVersion: 5,
+            engine: 'sqlite', engineMoveOnSave: true, engineMigrationError: 'refused', engineMigrationProblems: [PROBLEM],
+        });
+        asMock(authFetch).mockResolvedValue({ ok: true, status: 200, json: async () => ({ tables: [BIKES] }) });
+    });
+
+    it('names the field and why, in plain words', async () => {
+        renderManager();
+        expect(await screen.findByText('The data of this app is not on the new database yet')).toBeInTheDocument();
+        expect(screen.getByText('bikes.size_code')).toBeInTheDocument();
+        expect(screen.getByText(/calls a function the new database does not have/)).toBeInTheDocument();
+        expect(screen.getByText('function size_code_of(bigint) does not exist')).toBeInTheDocument();
+    });
+
+    it('says nothing for an app that is on the new database', async () => {
+        asMock(studioAppsApi.getSchema).mockResolvedValue({ model: { modelVersion: 5, tables: [BIKES] }, modelVersion: 5, engine: 'pg', engineMoveOnSave: false });
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+        expect(screen.queryByText('The data of this app is not on the new database yet')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+    });
+
+    it('"Edit field" opens the field in the designer', async () => {
+        renderManager();
+        await userEvent.click(await screen.findByRole('button', { name: 'Edit field' }));
+        // The collapsed field row opened: its expression is on screen, with the cursor in the row.
+        await waitFor(() => expect(screen.getByDisplayValue('Size code')).toHaveFocus());
+    });
+
+    it('"Keep its current values" makes the field plain in the draft, and saving moves the data', async () => {
+        asMock(studioAppsApi.saveSchema).mockResolvedValue({ ok: true, version: 6, moved: true, report: {} });
+        renderManager();
+        await userEvent.click(await screen.findByRole('button', { name: 'Keep its current values as a plain field' }));
+        expect(screen.getByText('Changed. Save the data model to move the data.')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalled());
+        const sent = asMock(studioAppsApi.saveSchema).mock.calls[0][1] as { tables: Array<{ fields: unknown[] }> };
+        expect(sent.tables[0].fields[2]).toEqual({ id: 'fld_odd001', key: 'size_code', name: 'Size code', type: 'number', subtype: 'integer' });
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Data model saved. The data of this app is now on the new database.'));
+        expect(screen.queryByText('The data of this app is not on the new database yet')).not.toBeInTheDocument();
+    });
+
+    it('a save that moved the data and left values empty says how many', async () => {
+        asMock(studioAppsApi.saveSchema).mockResolvedValue({ ok: true, version: 6, moved: true, report: { emptied: { values: 3, relations: 2 } } });
+        renderManager();
+        await screen.findByText('bikes.size_code');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        await waitFor(() => expect(toast.info).toHaveBeenCalledWith(
+            'Data model saved. The data of this app is now on the new database. 5 values did not fit their field and were left empty.'));
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('can be saved unchanged, and a refused move shows what is left', async () => {
+        const other = { ...PROBLEM, field: 'brand', fieldId: 'fld_brand1', reasonId: 'invalid_value', reason: 'x', detail: undefined };
+        asMock(studioAppsApi.saveSchema).mockResolvedValue({ ok: false, migrationFailed: true, failure: { reason: 'invalid_value', table: 'bikes', field: 'brand' }, problems: [other] });
+        renderManager();
+        await screen.findByText('bikes.size_code');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        expect(await screen.findByText('bikes.brand')).toBeInTheDocument();
+        expect(screen.queryByText('bikes.size_code')).not.toBeInTheDocument();
+        expect(toast.error).toHaveBeenCalled();
     });
 });

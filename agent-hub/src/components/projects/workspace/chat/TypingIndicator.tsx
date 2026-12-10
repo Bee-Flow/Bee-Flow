@@ -11,7 +11,7 @@ function typingSentence(names: string[], t: TranslateFn): string {
     return t('project_chat.typing_many', 'Several people are typing…');
 }
 
-export default function TypingIndicator({ names, aiAnswering, aiName }: { names: string[]; aiAnswering: boolean; aiName: string }) {
+export default function TypingIndicator({ names, aiAnswering, aiName, preparing }: { names: string[]; aiAnswering: boolean; aiName: string; preparing?: boolean }) {
     const { t } = useTranslation();
     const typing = typingSentence(names, t);
     // The live region stays mounted and only its content changes: a region that
@@ -23,7 +23,9 @@ export default function TypingIndicator({ names, aiAnswering, aiName }: { names:
             {aiAnswering && (
                 <span className="inline-flex items-center gap-1.5 text-[var(--accent-primary)]">
                     <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-                    {t('project_chat.ai_answering_named', '{name} is answering…', { name: aiName })}
+                    {preparing
+                        ? t('chat.phase.building_prompt', 'Preparing context…')
+                        : t('project_chat.ai_answering_named', '{name} is answering…', { name: aiName })}
                 </span>
             )}
             {typing && <span>{typing}</span>}

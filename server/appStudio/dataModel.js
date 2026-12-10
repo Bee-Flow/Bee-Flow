@@ -114,8 +114,11 @@ const {
 const { migrationPlan, planMigration } = require('../core/dataEngine/dataModel/migrationPlan');
 const { fieldConversion, logicalType, SAFE_CONVERSIONS, unconvertibleWhere } = require('../core/dataEngine/dataModel/fieldConversion.mts');
 const { applyPlanTolerantly } = require('../core/dataEngine/dataModel/tolerantDdl');
+// Postgres: what a schema needs before a plan runs on it (generated columns become trigger-kept ones, once).
+const { convertBeforePlan } = require('../core/dataEngine/storedComputedConvert.mts');
 const { validateDataModel } = require('./dataModel/modelValidate');
 const { canonicalizeDataModel, emptyDataModel } = require('./dataModel/canonicalize');
+const { canonicalizeIndexRefs, unknownIndexRefs } = require('../core/dataEngine/dataModel/indexRefs.mts');
 
 module.exports = {
     // Enums / limits
@@ -166,6 +169,8 @@ module.exports = {
     validateDataModel,
     canonicalizeDataModel,
     emptyDataModel,
+    canonicalizeIndexRefs,
+    unknownIndexRefs,
     // DDL
     sqliteType,
     pgType,
@@ -177,6 +182,7 @@ module.exports = {
     SAFE_CONVERSIONS,
     unconvertibleWhere,
     applyPlanTolerantly,
+    convertBeforePlan,
     RESERVED_KEY_PREFIX_RE,
     // Internal helpers (exported for tests)
     _uniqueIndexName: uniqueIndexName,

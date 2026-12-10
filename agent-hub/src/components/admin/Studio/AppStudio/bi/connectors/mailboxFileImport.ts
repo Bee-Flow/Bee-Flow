@@ -5,6 +5,7 @@
  */
 import type { ModelField, ModelTable } from '../../tables/tablesManagerModel';
 import type { Connector } from './connectorModel';
+import type { SampleFilter } from './mailboxFileSample';
 
 export const IMPORT_FORMATS = ['xlsx', 'xls', 'csv', 'tsv', 'json'] as const;
 export type ImportFormat = typeof IMPORT_FORMATS[number];
@@ -22,6 +23,8 @@ export interface FileImportSetting {
     matchOn?: string[];
     /** Rows an earlier file of the import added that the new file lacks are removed. */
     removeMissing?: boolean;
+    /** A formula that decides per row of a file whether it is imported (rowFilter.ts); absent: every row. */
+    rowFilter?: string;
 }
 
 /** The field types a column of a file can fill (IMPORTABLE_FIELD_TYPES on the server). */
@@ -96,6 +99,8 @@ export interface LookedAtFile {
     header?: string[];
     rows?: string[][];
     fit?: Array<{ column: string; field: string | null }>;
+    /** With a row filter: the rows are the ones it keeps (FileSample.filter). */
+    filter?: SampleFilter;
 }
 
 /** One field's choice of column: what is set, what it takes by itself, what the file offers, and a value of it. */
@@ -136,6 +141,22 @@ export function columnChoice(fieldKey: string, columns: Record<string, string> |
         options: value && !names.includes(value) ? [value, ...names] : names,
         example: firstValue(file, value || auto),
     };
+}
+
+/**
+ * The rows of the looked-at file by field key, through the column each importable field
+ * takes (the set column, else its own): what "Split a column" previews on.
+ */
+export function fileRowsByField(table: ModelTable | null | undefined, columns: Record<string, string> | undefined, file: LookedAtFile | null | undefined): Array<Record<string, string>> {
+    if (!file?.rows?.length) return [];
+    const header = file.header || [];
+    const taken: Array<[string, number]> = [];
+    for (const f of importableFields(table)) {
+        const choice = columnChoice(f.key as string, columns, file);
+        const at = header.indexOf(choice?.value || choice?.auto || '');
+        if (at >= 0) taken.push([f.key as string, at]);
+    }
+    return file.rows.map((cells) => Object.fromEntries(taken.map(([fieldKey, at]) => [fieldKey, String(cells[at] ?? '')])));
 }
 
 /** The sheet as typed: a whole number is a position, anything else a name. */

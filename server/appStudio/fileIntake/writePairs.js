@@ -30,12 +30,13 @@ function resolveConstants(constants, table, ctx, scope, resolveBinding) {
  * Not atomic with the per-pair upserts (documented). Returns `{ upsert }` (the explicit key or
  * null) or the refusal.
  * @param {{ id: string, userId: string, organizationId?: string | null }} app
+ * @param {unknown} model the app's data model (the details rows of replaced rows go along)
  * @param {{ key: string, id?: string, fields?: Record<string, unknown>[] }} table
  * @param {Record<string, any>} writeTo
  * @param {{ constants: Record<string, any>, baseCol: string | null, run: { ctx: any, viewer: any, resolveValue: (b: any) => any } }} opts
  * @returns {Promise<{ ok: false, error: string, code?: string } | { ok: true, upsert: any }>}
  */
-async function prepareKeyAndReplace(app, table, writeTo, { constants, baseCol, run }) {
+async function prepareKeyAndReplace(app, model, table, writeTo, { constants, baseCol, run }) {
     const writeToRows = require(WRITE_TO_ROWS);
     const upsert = Array.isArray(writeTo.upsertKey) && writeTo.upsertKey.length
         ? writeToRows.upsertKeyOf(writeTo, table, constants)
@@ -46,7 +47,7 @@ async function prepareKeyAndReplace(app, table, writeTo, { constants, baseCol, r
     if (writeTo.replaceWhere !== undefined && writeTo.replaceWhere !== null) {
         const prepared = await writeToRows.prepareReplace(app, table, writeTo.replaceWhere, run);
         if (writeToRows.isRefusal(prepared)) return prepared;
-        await writeToRows.replaceBefore(app, table, prepared.filters, run);
+        await writeToRows.replaceBefore(app, table, prepared.filters, run, { model });
     }
     return { ok: true, upsert };
 }
@@ -69,7 +70,7 @@ async function writePairs(app, model, step, pairs, {
         const baseCol = Object.entries(mapping).find(([, out]) => out === 'base_name')?.[0] || null;
         const writeToRows = require(WRITE_TO_ROWS);
         const run = { ctx, viewer, resolveValue: (/** @type {unknown} */ b) => resolveBinding(b, ctx, scope) };
-        const prep = await prepareKeyAndReplace(app, table, step.writeTo, { constants, baseCol, run });
+        const prep = await prepareKeyAndReplace(app, model, table, step.writeTo, { constants, baseCol, run });
         if (prep.ok === false) return prep;
         const explicitKey = prep.upsert;
 

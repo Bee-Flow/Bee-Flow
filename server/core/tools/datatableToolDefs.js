@@ -1,5 +1,10 @@
 // @typecheck
 const log = require('../../telemetry/log');
+const { describeColumns, renderTableLine, lookupToolParameters, usableColumns, profileFor, CHAT_MAX_LOOKUPS, LOOKUP_MAX_LIMIT, LOOKUP_GUIDANCE } = require('../dataEngine/tableLookup.mts');
+const { scopeAppTarget } = require('./appGrantScope.mts');
+
+/** Organisation datatable rows always live in Postgres (stores/datatableDbStore.js). */
+const PG = Object.freeze({ dialect: 'pg' });
 
 /** The one tool this module owns. */
 const DATATABLE_QUERY_TOOL = 'datatable_query';
@@ -58,12 +63,30 @@ function _deps(deps = {}) {
         userStore: deps.userStore || require('../../stores/userStore'),
         toolPolicy: deps.toolPolicy || require('../agentRuntime/toolPolicy'),
         renderRow: deps.renderRow || require('../kb/sources/datatable').renderRow,
+        // An App Studio table (config.tools.appTables): decided by the app feature, which core
+        // reaches through the feature registry (core may not require a feature).
+        appTableTargetForAsker: deps.appTableTargetForAsker || ((/** @type {string} */ appId, /** @type {string} */ tableId, /** @type {Asker} */ asker) => require('../featureModules')
+            .featureModule('appStudio/tableLookupTarget').appTableTargetForAsker(appId, tableId, asker)),
     };
 }
 
-/** The grants, read off an agent config through the policy module's reader. */
+/**
+ * The grants, read off an agent config through the policy module's readers: the
+ * organisation datatables and the App Studio tables in one map. An app table's
+ * key is "<appId>/<tableId>"; a datatable id never holds a slash.
+ */
 function grantsOf(agentConfig, deps) {
-    return deps.toolPolicy.datatableGrantsOf(deps.toolPolicy.toolsConfigOf(agentConfig));
+    const tools = deps.toolPolicy.toolsConfigOf(agentConfig);
+    const appTables = typeof deps.toolPolicy.appTableGrantsOf === 'function' ? deps.toolPolicy.appTableGrantsOf(tools) : {};
+    const apps = Object.fromEntries(Object.entries(appTables).filter(([id]) => isAppTableId(id)));
+    return { ...deps.toolPolicy.datatableGrantsOf(tools), ...apps };
+}
+
+/** Whether a granted id names an App Studio table ("<appId>/<tableId>"). */
+function isAppTableId(id) {
+    if (typeof id !== 'string') return false;
+    const slash = id.indexOf('/');
+    return slash > 0 && slash < id.length - 1 && slash === id.lastIndexOf('/');
 }
 
 /**
@@ -165,14 +188,6 @@ function grantedColumnsFor(grant, tableMeta) {
     return declared.filter(k => picked.has(k));
 }
 
-function fieldMapOf(tableMeta) {
-    const m = new Map();
-    for (const f of ((tableMeta && tableMeta.fields) || [])) {
-        if (f && typeof f.key === 'string') m.set(f.key, f);
-    }
-    return m;
-}
-
 /**
  * Error classes that are an ANSWER about this asker and this table, as opposed
  * to a failure to find one out. `resolveDatatableForStep` draws exactly this
@@ -181,7 +196,53 @@ function fieldMapOf(tableMeta) {
  */
 const ANSWERED_REFUSALS = Object.freeze(new Set([
     'datatable_forbidden', 'datatable_not_found', 'datatable_no_org', 'datatable_no_columns',
+    // The same two answers about an App Studio table (appStudio/tableLookupTarget.mts).
+    'app_table_forbidden', 'app_table_not_found',
 ]));
+
+/**
+ * One granted table, resolved AS THE ASKER into a lookup target
+ * (core/dataEngine/tableLookup.mts): the table, the asker's access predicate with
+ * the grant's own narrowing, and the granted columns. Throws what the resolvers
+ * throw: an answered refusal or an outage, told apart by `errorClass`.
+ *
+ * `scope:'own'` is ANDed OUTSIDE the table's own predicate, never instead of it:
+ * the grant narrows what the asker may already see, and replacing the predicate
+ * would hand them rows they created in a table they may not read at all.
+ * @param {string} id
+ * @param {DatatableGrant} grant
+ * @param {Asker} asker
+ * An app table's related and details tables are kept only when `grants` (all of this
+ * assistant's grants) grant them too (./appGrantScope.mts).
+ * @param {ReturnType<typeof _deps>} deps
+ * @param {Record<string, DatatableGrant>} [grants]
+ * @returns {Promise<{ table: { id: string, name: string, description: string }, target: import('../dataEngine/tableLookup.mts').LookupTarget, orgId: string | null }>}
+ */
+async function resolveGrantedTarget(id, grant, asker, deps, grants = { [id]: grant }) {
+    let out;
+    if (isAppTableId(id)) {
+        const [appId, tableId] = id.split('/');
+        const r = await deps.appTableTargetForAsker(appId, tableId, asker);
+        out = { table: r.table, target: scopeAppTarget(r.target, appId, grant || {}, grants, asker.userId), orgId: r.orgId };
+    } else {
+        const { table, tableMeta, grade, scopeKey, orgId } = await resolveForAsker(id, asker, deps);
+        const accessFilter = deps.accessFilter.compileAccessFilter(tableMeta, grade, { id: asker.userId }, 'read', PG);
+        const name = table && table.name ? String(table.name) : 'Table';
+        out = {
+            table: { id, name, description: table && table.description ? String(table.description).slice(0, 200) : '' },
+            target: {
+                table: { id, name }, tableMeta, accessFilter, dialect: 'pg', columns: grantedColumnsFor(grant, tableMeta),
+                query: (/** @type {string} */ sql, /** @type {unknown[]} */ params) => deps.datatableDbStore.query(scopeKey, scopeKey, sql, params),
+            },
+            orgId: orgId || null,
+        };
+    }
+    if (grant.scope === 'own') {
+        const f = out.target.accessFilter;
+        out.target.accessFilter = { ...f, where: `(${f.where}) AND "created_by" = ?`, params: [...f.params, asker.userId] };
+    }
+    return out;
+}
 
 /**
  * One granted table, described for the model.
@@ -196,10 +257,10 @@ const ANSWERED_REFUSALS = Object.freeze(new Set([
  * resolve is worse), but the caller is told so it can say SOMETHING was
  * unreadable, without naming it.
  */
-async function describeGrantedTable(datatableId, grant, asker, deps) {
+async function describeGrantedTable(datatableId, grant, asker, deps, grants = undefined) {
     let resolved;
     try {
-        resolved = await resolveForAsker(datatableId, asker, deps);
+        resolved = await resolveGrantedTarget(datatableId, grant, asker, deps, grants);
     } catch (e) {
         const answered = e && ANSWERED_REFUSALS.has(e.errorClass);
         if (!answered) {
@@ -208,39 +269,43 @@ async function describeGrantedTable(datatableId, grant, asker, deps) {
         }
         return { refused: true };
     }
-    const { table, tableMeta } = resolved;
-    const columns = grantedColumnsFor(grant, tableMeta);
+    const { table, target } = resolved;
     // Nothing readable is an ANSWER — the owner granted no columns — so it is a
     // refusal, not an outage. The executor says so in words if it is called.
-    if (columns.length === 0) return { refused: true };
-    const fm = fieldMapOf(tableMeta);
+    // Only the columns the asker's role may read count, and only those are
+    // described: a field column rights hide is not named to the model either.
+    const readable = usableColumns(target);
+    if (readable.length === 0) return { refused: true };
+    // A cached profile only: describing the tools never reads a table.
+    // Read as this grant reads the table: an own-rows scope narrowed `target`'s access filter.
+    const cached = target.profile ? await target.profile('cached', target).catch(() => ({ profile: null })) : { profile: null };
     return {
         table: {
             id: datatableId,
-            name: table && table.name ? String(table.name) : 'Table',
-            description: table && table.description ? String(table.description).slice(0, 200) : '',
+            name: table.name,
+            description: table.description,
             scope: grant.scope,
-            columns: columns.map(k => ({ key: k, type: (fm.get(k) || {}).type || 'text' })),
+            columns: describeColumns(target.tableMeta, readable, { ...target, profile: profileFor(cached.profile, readable) }),
         },
     };
 }
 
-/** The tool definition for the tables the asker can actually read. */
+/**
+ * The tool definition for the tables the asker can actually read.
+ * @param {Array<{ id: string, name: string, description?: string, scope?: string, columns: import('../dataEngine/tableLookup.mts').ColumnDescription[] }>} tables
+ * @param {{ unavailable?: number }} [opts]
+ */
 function toolDefinitionFor(tables, { unavailable = 0 } = {}) {
-    const lines = tables.map(t => {
-        const cols = t.columns.map(c => `${c.key} (${c.type})`).join(', ');
-        const whose = t.scope === 'own'
-            ? 'only rows the person asking created'
-            : 'every row the person asking may see';
-        return `- id "${t.id}" — ${t.name}${t.description ? `: ${t.description}` : ''}\n`
-            + `  columns: ${cols}\n  returns: ${whose}`;
-    }).join('\n');
+    const lines = tables.map(t => renderTableLine({
+        id: t.id, name: t.name, description: t.description, columns: t.columns,
+        lines: [`returns: ${t.scope === 'own' ? 'only rows the person asking created' : 'every row the person asking may see'}`],
+    })).join('\n');
 
     return {
         type: 'function',
         function: {
             name: DATATABLE_QUERY_TOOL,
-            description: 'Look a fact up in one of this assistant\'s data tables. '
+            description: 'Look facts up in one of this assistant\'s data tables. '
                 + 'Read-only and LIVE: it reads the table as it is right now, as the person you are '
                 + 'talking to — so it can return fewer rows for one colleague than for another, and '
                 + 'that is correct. Use it for exact facts that live in a table (a price, a status, a '
@@ -251,61 +316,17 @@ function toolDefinitionFor(tables, { unavailable = 0 } = {}) {
                         + 'If your answer would have depended on one, say that a source could not be checked '
                         + 'rather than answering as though it had been.\n\n'
                     : '')
-                + 'Filter rather than paging: ask for the rows you need, not the first page of all of '
-                + 'them. Only the columns listed above can be filtered or sorted on; created_at and '
-                + 'updated_at can be used for ordering and date filters too.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    datatable_id: {
-                        type: 'string',
-                        enum: tables.map(t => t.id),
-                        description: 'Which table to read, from the list above.',
-                    },
-                    filters: {
-                        type: 'array',
-                        maxItems: MAX_QUERY_FILTERS,
-                        description: 'Conditions the rows must meet. Omit to read the most recent rows.',
-                        items: {
-                            type: 'object',
-                            properties: {
-                                field: { type: 'string', description: 'A column of the chosen table.' },
-                                op: {
-                                    type: 'string',
-                                    enum: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains',
-                                        'notContains', 'startsWith', 'endsWith', 'in', 'notIn',
-                                        'between', 'isNull', 'isNotNull'],
-                                },
-                                value: { description: 'The value to compare against. A list for in/notIn and a [min, max] pair for between. Omit for isNull/isNotNull.' },
-                            },
-                            required: ['field', 'op'],
-                        },
-                    },
-                    match: {
-                        type: 'string',
-                        enum: ['all', 'any'],
-                        description: 'Rows must meet all of the conditions (default) or any of them.',
-                    },
-                    search: {
-                        type: 'string',
-                        description: 'A word to look for anywhere in the row\'s text columns. Combines with filters.',
-                    },
-                    sort: {
-                        type: 'object',
-                        description: 'Order the rows. Defaults to newest first.',
-                        properties: {
-                            field: { type: 'string' },
-                            dir: { type: 'string', enum: ['asc', 'desc'] },
-                        },
-                        required: ['field'],
-                    },
-                    limit: {
-                        type: 'integer',
-                        description: `Rows to return, 1–${MAX_ROW_LIMIT}. Default ${DEFAULT_ROW_LIMIT}.`,
-                    },
-                },
-                required: ['datatable_id'],
-            },
+                + 'How to look up: put the distinctive words in `search` (all must appear, any order, word '
+                + 'starts; "word search" columns are fastest), or filter an "indexed" column with eq. For many '
+                + 'items at once use `lookups` (one call, each with its own search or filters). Ask only the '
+                + '`fields` you need. When `total` is more than returned, add a word or a filter rather than '
+                + 'paging. `distinct` lists the values a column holds. Only the columns listed above can be '
+                + 'used (and <relation>.<column> in a filter); created_at and updated_at can be used for ordering and date filters too. '
+                + LOOKUP_GUIDANCE,
+            parameters: lookupToolParameters({
+                idParam: 'datatable_id', ids: tables.map(t => t.id),
+                maxLookups: CHAT_MAX_LOOKUPS, maxLimit: MAX_ROW_LIMIT, lookupMaxLimit: LOOKUP_MAX_LIMIT,
+            }),
         },
     };
 }
@@ -329,7 +350,7 @@ async function buildDatatableTools({ userId, agentConfig, deps: injected } = {})
         const tables = [];
         let unavailable = 0;
         for (const id of ids) {
-            const described = await describeGrantedTable(id, grants[id], asker, deps);
+            const described = await describeGrantedTable(id, grants[id], asker, deps, grants);
             if (described && described.table) tables.push(described.table);
             else if (described && described.unavailable) unavailable += 1;
         }
@@ -344,4 +365,7 @@ async function buildDatatableTools({ userId, agentConfig, deps: injected } = {})
     }
 }
 
-module.exports = { DATATABLE_QUERY_TOOL, DEFAULT_ROW_LIMIT, MAX_ROW_LIMIT, MAX_QUERY_FILTERS, MAX_ORG_PROBES, HIDDEN_COLUMNS, _deps, grantsOf, resolveAsker, resolveForAsker, declaredColumnsOf, grantedColumnsFor, fieldMapOf, describeGrantedTable, toolDefinitionFor, buildDatatableTools };
+module.exports = { DATATABLE_QUERY_TOOL, DEFAULT_ROW_LIMIT, MAX_ROW_LIMIT, MAX_QUERY_FILTERS, MAX_ORG_PROBES, HIDDEN_COLUMNS, _deps, grantsOf, isAppTableId, resolveAsker, resolveForAsker, resolveGrantedTarget, declaredColumnsOf, grantedColumnsFor, describeGrantedTable, toolDefinitionFor, buildDatatableTools };
+
+/** @typedef {Awaited<ReturnType<typeof resolveAsker>>} Asker */
+/** @typedef {ReturnType<typeof import('../agentRuntime/toolPolicy').datatableGrantsOf>[string]} DatatableGrant */

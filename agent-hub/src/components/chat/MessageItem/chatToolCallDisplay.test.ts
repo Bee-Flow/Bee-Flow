@@ -40,8 +40,8 @@ describe('a tool that works on a library document', () => {
     it('a spreadsheet tool says what it did, never what it searched for', () => {
         const title = (name: string, args: Record<string, unknown>) => describeChatTool(entry(name, { args: { documentId: DOC_ID, ...args } }));
         expect(title('sheet_find', { value: 'Sem' })).toMatchObject({ title: 'Searched the spreadsheet', detail: '' });
-        expect(title('sheet_replace', { find: 'Sem', replace: 'Gerard' })).toMatchObject({ title: 'Checked what to replace in the spreadsheet', detail: '' });
-        expect(title('sheet_replace', { find: 'Sem', replace: 'Gerard', confirm: true })).toMatchObject({ title: 'Replaced values in the spreadsheet', detail: '' });
+        expect(title('sheet_replace', { find: 'Sem', replace: 'Harmen' })).toMatchObject({ title: 'Checked what to replace in the spreadsheet', detail: '' });
+        expect(title('sheet_replace', { find: 'Sem', replace: 'Harmen', confirm: true })).toMatchObject({ title: 'Replaced values in the spreadsheet', detail: '' });
         expect(title('sheet_query', { where: { column: 'A', value: 'Sem' } })).toMatchObject({ title: 'Read rows of the spreadsheet', detail: '' });
         expect(title('sheet_evaluate', { formulas: ['=SUM(B:B)'] }).title).toBe('Calculated in the spreadsheet');
         expect(title('sheet_fill_formula', { range: 'C2:C9', formula: '=B2*2' }).title).toBe('Filled a formula in the spreadsheet');

@@ -172,6 +172,7 @@ const FIXTURES = [
             .use(require('../../routes/studioAppsRun'))
             .use(require('../../routes/studioAppData'))
             .use(require('../../routes/studioAppConnectors'), require('../../routes/studioAppMailImport.mts').studioAppMailImportRouter)
+            .use(require('../../routes/studioAppDerive.mts').studioAppDeriveRouter)
             .use(require('../../routes/studioAppFiles'), require('../../routes/studioAppAssets.mts').studioAppAssetsRouter)
             .use(require('../../routes/studioAppDatasets'))
             .use(require('../../routes/studioAppBrowse'), require('../../routes/studioAppDocuments')),
@@ -181,7 +182,7 @@ const FIXTURES = [
             return app.id;
         },
         routes: [
-            'GET /api/studio-apps/:id', 'GET /api/studio-apps/:id/data/connectors',
+            'GET /api/studio-apps/:id', 'GET /api/studio-apps/:id/export', 'GET /api/studio-apps/:id/data/connectors',
             'GET /api/studio-apps/:id/data/connectors/:connectorId/import-log',
             'POST /api/studio-apps/:id/data/connectors/:connectorId/import-log/:entryId/import-again',
             'GET /api/studio-apps/:id/data/connectors/sync-status', 'GET /api/studio-apps/:id/documents',
@@ -208,6 +209,9 @@ const FIXTURES = [
             'PUT /api/studio-apps/:id/large-datasets/:datasetId/parts/:n',
             'DELETE /api/studio-apps/:id/large-datasets/:datasetId', 'DELETE /api/studio-apps/:id/public-pages/:token',
             'DELETE /api/studio-apps/:id',
+            // The derive rules of a table (routes/studioAppDerive.mts): owner only, the app's 404 for anyone else.
+            'GET /api/studio-apps/:id/data/tables/:tableId/derive/run', 'POST /api/studio-apps/:id/data/tables/:tableId/derive/run',
+            'POST /api/studio-apps/:id/data/tables/:tableId/derive/try', 'POST /api/studio-apps/:id/data/tables/:tableId/derive/propose',
         ],
         params: { n: '0', entryId: '1' },
         queries: {
@@ -224,6 +228,9 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/data/attachments': oneFile(),
             'POST /api/studio-apps/:id/data/attachments/materialize': { attachmentId: 'att-matrix' },
             'POST /api/studio-apps/:id/data/batch': { reads: [{ tableId: 't-matrix' }] },
+            'POST /api/studio-apps/:id/data/tables/:tableId/derive/run': { dryRun: true },
+            'POST /api/studio-apps/:id/data/tables/:tableId/derive/try': { rules: [{ id: 'dr_matrix01', kind: 'split', target: 'a', from: 'b', separator: ' ', position: 0 }] },
+            'POST /api/studio-apps/:id/data/tables/:tableId/derive/propose': { from: 'matrix' },
             'POST /api/studio-apps/:id/documents/compare': { node: 'n-matrix', left: { documentId: 'd-matrix' }, right: { documentId: 'd-matrix' } },
             'POST /api/studio-apps/:id/large-datasets': { name: 'matrix.vcf', bytes: 10 },
             'PUT /api/studio-apps/:id': { name: 'A name that must not land here' },

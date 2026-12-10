@@ -33,7 +33,7 @@ function ImportPicker({ error, onPick }: { error: string | null; onPick: PickHan
                 <FileJson className="w-5 h-5" />
             </span>
             <div className="text-sm max-w-sm text-[var(--text-secondary)]">
-                {t('app_studio.list.import_intro', "Bring a file from another Bee Flow. A template lands in your organisation's gallery to create apps from; an app archive lands as a working app, with its rows and documents already in it.")}
+                {t('studio_app_transfer.choose_archive', 'Choose a Bee Flow export file to create a copy of an app or add a template to your gallery.')}
             </div>
             <button
                 type="button"

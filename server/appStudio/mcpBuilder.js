@@ -43,7 +43,7 @@ const {
     TOOL_SCHEMAS,
     MUTATING_TOOLS,
     DATA_MODEL_TOOLS,
-    applyToolCall,
+    savesDraftAfter, applyToolCall,
     persistDraft,
 } = require('./builderTools');
 const { canonicalizeAppDefinition } = require('./canonicalize');
@@ -341,19 +341,10 @@ async function callTool(name, rawArgs, { userId }) {
         };
     }
 
-    // Runs an action as the owner: its own access rule (owner only), rate limit and report. It
-    // never builds a draft, so it does not go through loadDraft/applyToolCall/persistDraft.
-    if (name === 'app_run_action') {
-        const { runAction } = require('./mcpRunAction.mts');
-        return { result: await runAction({ ...args, appId }, userId) };
-    }
-    // The run log (read-only, owner only, actors as references): no draft either.
-    if (name === 'app_list_runs' || name === 'app_get_run') return { result: await require('./mcpRunLog.mts')[name === 'app_list_runs' ? 'listRuns' : 'getRun']({ ...args, appId }, userId) };
-    // Saved action tests: their own table and access rules (save: editors, run: owner), no draft.
-    if (name === 'app_save_test' || name === 'app_run_tests') {
-        const { saveTest, runTests } = require('./actionTests/mcpActionTests.mts');
-        return { result: await (name === 'app_save_test' ? saveTest : runTests)({ ...args, appId }, userId) };
-    }
+    // Tools that never build a draft (run an action, the run log, table jobs, saved tests): each
+    // keeps its own access rule (mcpDraftlessTools.mts) and skips loadDraft/applyToolCall/persistDraft.
+    const draftless = require('./mcpDraftlessTools.mts');
+    if (draftless.isDraftlessTool(name)) return { result: await draftless.callDraftlessTool(name, args, appId, userId) };
 
     // The checklist lives in the in-product builder chat; over MCP there is
     // nothing to render it on and the tool never touches the app. The guide
@@ -388,10 +379,10 @@ async function callTool(name, rawArgs, { userId }) {
         };
     }
 
-    // Persist on exactly the same condition the SSE route does. The data tools
-    // (DATA_MODEL_TOOLS) and app_finalize/app_apply_template already persisted
-    // themselves inside the tool; a second CAS save here would fight them.
-    if (ok && MUTATING_TOOLS.has(name)) {
+    // Persist on the SSE route's condition (savesDraftAfter: a rows-only tool such as
+    // app_run_derive saves nothing, its loaded definition may be stale; data tools and
+    // app_finalize/app_apply_template persisted themselves, a second CAS save would fight them).
+    if (ok && savesDraftAfter(name)) {
         const persisted = await persistDraft(draftWrap);
         if (persisted.error) {
             return {

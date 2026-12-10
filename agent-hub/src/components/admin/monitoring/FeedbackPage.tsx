@@ -12,6 +12,7 @@ import { FilterChip } from '@/ui/FilterChip';
 interface FeedbackPageProps {
     feedback: FeedbackItem[];
     summary: FeedbackSummary | null | undefined;
+    unavailable?: boolean;
 }
 
 function FeedbackKpis({ feedback, summary }: FeedbackPageProps) {
@@ -59,7 +60,7 @@ function FeedbackFilterBar({ filter, onFilter, search, onSearch }: FilterBarProp
     );
 }
 
-export function FeedbackPage({ feedback, summary }: FeedbackPageProps) {
+export function FeedbackPage({ feedback, summary, unavailable }: FeedbackPageProps) {
     const { t } = useTranslation();
     const [filter, setFilter] = useState<FeedbackFilter>('all');
     const [offset, setOffset] = useState(0);
@@ -73,6 +74,7 @@ export function FeedbackPage({ feedback, summary }: FeedbackPageProps) {
     const currentOffset = Math.min(offset, lastPage);
     const paged = filtered.slice(currentOffset, currentOffset + PAGE_SIZE);
 
+    if (unavailable) return <p role="alert">{t('admin_org.access_matrix_failed_load', 'Failed to load')}</p>;
     return (
         <div className="flex flex-col gap-4">
             <FeedbackKpis feedback={feedback} summary={summary} />

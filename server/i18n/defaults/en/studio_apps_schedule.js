@@ -5,6 +5,7 @@
 // Dutch: ../nl/studio_apps_schedule.json. App Studio server triggers (schema 3): the schedule triggers in the Logic tab,
 // their armed state, the run log's trigger origin and the builder's verbs for app_set_trigger / app_remove_trigger.
 module.exports = {
+    "studio_apps_schedule.act_list_triggers": "Read triggers",
     "studio_apps_schedule.act_remove_trigger": "Removed a trigger",
     "studio_apps_schedule.act_set_trigger": "Set a trigger",
     "studio_apps_schedule.panel.action": "Action to run",

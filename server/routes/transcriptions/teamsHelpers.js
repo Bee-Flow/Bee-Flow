@@ -178,7 +178,10 @@ async function configureTeamsAutoRecord(req, { orgId, userId, eventId, record, e
         // recorded, so Teams is not armed (and a flag the organiser set in
         // Teams is not touched either).
         if (record && !effectiveRecord) return 'overridden';
-        const result = await d.artifacts.setRecordAutomatically(session, { joinUrl: match.joinUrl, enabled: effectiveRecord });
+        const result = await d.artifacts.setRecordAutomatically(session, {
+            joinUrl: match.joinUrl, enabled: effectiveRecord,
+            ...(settings.source === 'transcript' ? { useTeamsTranscript: true } : {}),
+        });
         if (!result.ok) return result.error;
         return effectiveRecord ? 'set' : 'unset';
     } catch (err) {

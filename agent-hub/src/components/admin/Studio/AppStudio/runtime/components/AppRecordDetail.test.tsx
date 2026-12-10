@@ -84,6 +84,16 @@ describe('AppRecordDetail', () => {
         expect(getByText('—')).toBeTruthy();
     });
 
+    it('renders a markdown table inside a record field', () => {
+        const node = rdNode({
+            source: { kind: 'static', value: { notes: '| Part | Qty |\n| --- | --- |\n| Breaker | 2 |' } },
+            fields: [{ key: 'notes', label: 'Notes', format: 'markdown' }],
+        });
+        const { getByRole } = withRuntime(<AppRecordDetail node={stub<ComponentProps<typeof AppRecordDetail>['node']>(node)} />);
+        expect(getByRole('columnheader', { name: 'Part' })).toBeVisible();
+        expect(getByRole('cell', { name: 'Breaker' })).toBeVisible();
+    });
+
     it('shows emptyText when the binding resolves to nothing', () => {
         const { getByText } = withRuntime(<AppRecordDetail node={stub<ComponentProps<typeof AppRecordDetail>['node']>(rdNode({ source: { kind: 'static', value: null } }))} />);
         expect(getByText('No record selected.')).toBeTruthy();

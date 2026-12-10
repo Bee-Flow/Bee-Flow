@@ -37,7 +37,7 @@ export interface InspectDeps {
 
 type Result = Record<string, unknown>;
 
-export const INSPECT_VIEWS = ['overview', 'metadata', 'outline', 'slides', 'layout', 'cells', 'styles'] as const;
+export const INSPECT_VIEWS = ['overview', 'metadata', 'outline', 'slides', 'layout', 'cells', 'totals', 'styles'] as const;
 
 /** The handler family of an Office format ("docm" is read by the Word handlers). */
 export function handlerFamily(format: string | undefined): 'docx' | 'xlsx' | 'pptx' | null {

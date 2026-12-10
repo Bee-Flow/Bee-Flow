@@ -35,7 +35,7 @@ test('with every format: refs and fields say what they mean for PowerPoint, Exce
         assert.ok(props.refs.description.includes(word), `refs: ${word}`);
         assert.ok(props.fields.description.includes(word), `fields: ${word}`);
     }
-    assert.deepEqual(props.view.enum, ['overview', 'outline', 'styles', 'cells', 'compare', 'slides', 'layout', 'metadata']);
+    assert.deepEqual(props.view.enum, ['overview', 'outline', 'styles', 'cells', 'totals', 'compare', 'slides', 'layout', 'metadata']);
 });
 
 test('a chat with only a picture: the picture operations, no Office or PDF guidance, within 3800 characters', () => {

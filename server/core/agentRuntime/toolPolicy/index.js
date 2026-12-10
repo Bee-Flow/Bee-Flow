@@ -127,7 +127,7 @@ const {
     appRequiresExplicitGrant, _resetAppIndex,
 } = require('./appIndex');
 const { allowedToolsFor, isToolAllowed, hasCuratedGrants } = require('./grantResolution');
-const { automationGrantsOf, automationConfirmsFor, datatableGrantsOf } = require('./reservedGrants');
+const { automationGrantsOf, automationConfirmsFor, datatableGrantsOf, appTableGrantsOf } = require('./reservedGrants');
 const { confirmForTool, actAsForTool, mayLendOwnerConnection } = require('./confirmation');
 const { resolveLentProviders, lentAppsFor } = require('./connectionLending');
 const { normaliseToolsConfig } = require('./normalisation');
@@ -144,7 +144,7 @@ module.exports = {
     appRequiresExplicitGrant,
     toolsConfigOf, allowedToolsFor, isToolAllowed,
     confirmForTool, actAsForTool, mayLendOwnerConnection,
-    automationGrantsOf, automationConfirmsFor, datatableGrantsOf, hasCuratedGrants,
+    automationGrantsOf, automationConfirmsFor, datatableGrantsOf, appTableGrantsOf, hasCuratedGrants,
     normaliseToolsConfig, resolveLentProviders, lentAppsFor,
     buildToolPolicy, fallbackToolPolicy, decideToolCall, previewToolArgs, isUnattended,
     PREVIEW_MAX_KEYS, PREVIEW_MAX_STRING,

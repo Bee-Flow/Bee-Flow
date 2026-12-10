@@ -182,7 +182,9 @@ async function fetchBatched(appId: string | null, binding: FetchBinding, key: st
     return binding.kind === 'record' ? (rows[0] ?? null) : rows;
 }
 
-async function fetchBinding(appId: string | null, binding: FetchBinding, { sample = false, cacheKey = null }: { sample?: boolean; cacheKey?: string | null } = {}) {
+export async function fetchBinding(appId: string | null, binding: FetchBinding, {
+    sample = false, cacheKey = null, actionRead = false,
+}: { sample?: boolean; cacheKey?: string | null; actionRead?: boolean } = {}) {
     const id = encodeURIComponent(String(appId));
     if (binding.kind === 'connector') {
         // Runs server-side with the owner's (or, for runAs:'viewer' connectors,
@@ -223,6 +225,7 @@ async function fetchBinding(appId: string | null, binding: FetchBinding, { sampl
     const batched = await fetchBatched(appId, binding, cacheKey, { sample, limit });
     if (batched !== NOT_BATCHED) return batched;
 
+    const signal = actionRead ? AbortSignal.timeout(30_000) : undefined;
     if (binding.kind === 'aggregate') {
         // The /data/query endpoint already accepts an INLINE descriptor, so a
         // count-per-status needs no saved dataset and no new route (aggregateQuery).
@@ -230,8 +233,9 @@ async function fetchBinding(appId: string | null, binding: FetchBinding, { sampl
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(aggregateQuery(binding)),
+            ...(signal ? { signal } : {}),
         });
-        if (res.status === 404) return [];
+        if (res.status === 404 && !actionRead) return [];
         let body = null;
         try { body = await res.json(); } catch { body = null; }
         if (!res.ok) throw dataError(res, body, 'Could not load totals');
@@ -263,8 +267,8 @@ async function fetchBinding(appId: string | null, binding: FetchBinding, { sampl
         limit,
         sample: sample ? 1 : undefined,
     });
-    const res = await studioAppFetch(`${apiUrl('GET /api/studio-apps/{id}/data/tables/{tableId}/records', { params: { id: String(appId), tableId: binding.tableId ?? '' } })}${query}`);
-    if (res.status === 404) return binding.kind === 'record' ? null : [];
+    const res = await studioAppFetch(`${apiUrl('GET /api/studio-apps/{id}/data/tables/{tableId}/records', { params: { id: String(appId), tableId: binding.tableId ?? '' } })}${query}`, signal ? { signal } : undefined);
+    if (res.status === 404 && !actionRead) return binding.kind === 'record' ? null : [];
     let body = null;
     try { body = await res.json(); } catch { body = null; }
     if (!res.ok) throw dataError(res, body, 'Could not load records');

@@ -105,6 +105,7 @@ module.exports = {
  * more than are named here.
  * @typedef {import('./toolEgress').ToolEgressContext & {
  *   callerAgentId?: string | null,
+ *   tableGrantAgentId?: string | null,
  *   confirmLayer?: boolean,
  *   fixedParams?: Record<string, unknown>,
  *   timezone?: string,

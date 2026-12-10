@@ -99,11 +99,11 @@ Four tiles (Talk and Meet tiles only appear when that integration is connected):
 4. **"Google Meet"** — *"Import a recorded Meet call."*
 
 Shared settings block on every panel (`capture/CaptureControls.tsx`):
-- **"Who's in the meeting? (improves speaker names)"**, placeholder `Tom, Gerard, René…`
+- **"Who's in the meeting? (improves speaker names)"**, placeholder `Tom, Harmen, René…`
 - **"Number of speakers (optional — Auto detects)"** — blank = Auto, 1–50.
 - Disclosure row: **"Advanced — 🇳🇱 Dutch"** (shows the active language, and `, glossary set`),
   containing **"Language"** (14 options, Dutch first) and **"Glossary (optional)"**
-  placeholder `AFAS, Bflow, N8N…`.
+  placeholder `ISO 9001, XML, PDF…`.
 - There is **no engine picker** for end users — the server-configured engine is used.
 
 Record panel: big mic button; states **"Tap the mic to start"**, **"Recording in progress"**,
@@ -181,7 +181,7 @@ not be checked ({kinds}), so this list may be incomplete."* and makes you **type
 Modal **"Edit speakers"** — *"Rename a speaker, or merge two speakers into one. Changes apply to the
 transcript, speaker list and exports."* Contains **"Auto-detect names"** (*"Let AI map the speakers to
 real names using the transcript. Add who was in the meeting to make it reliable."*), an attendee input
-`Gerard, Tom, René… (optional)` and a **"Detect"** button; per row an editable name, the speaking
+`Harmen, Tom, René… (optional)` and a **"Detect"** button; per row an editable name, the speaking
 time, **"Merge with…"** and **"Undo"**; footer **"Cancel"** / **"Save changes"**. Afterwards the
 detail offers *"Speakers updated. Regenerate the summary with the new names?"* → **"Regenerate"**.
 

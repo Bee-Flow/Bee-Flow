@@ -176,8 +176,8 @@ describe('useSheet', () => {
             api.getSheet.mockResolvedValue({ ...sheet({ A1: 'Sem', A2: 'Sem' }), tabs: [{ id: 't1', name: 'One' }], activeTab: 't1' });
             const { result } = renderHook(() => useSheet('doc-1'), { wrapper: queryWrapper() });
             await waitFor(() => expect(result.current.loading).toBe(false));
-            fireEdit('t1', { A1: { before: 'Sem', after: 'Gerard' }, A2: { before: 'Sem', after: 'Gerard' } });
-            expect(result.current.cells.A1).toBe('Gerard');
+            fireEdit('t1', { A1: { before: 'Sem', after: 'Harmen' }, A2: { before: 'Sem', after: 'Harmen' } });
+            expect(result.current.cells.A1).toBe('Harmen');
             expect(result.current.flashed).toEqual(new Set(['A1', 'A2']));
             expect(api.getSheet).toHaveBeenCalledTimes(1);
             expect(result.current.canUndo).toBe(true);

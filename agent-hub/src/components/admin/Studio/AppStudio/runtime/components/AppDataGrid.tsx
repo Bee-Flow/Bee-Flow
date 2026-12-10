@@ -1,6 +1,7 @@
 import { useTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import useDebouncedValue from '@/hooks/useDebouncedValue';
 import useTranslation from '@/hooks/useTranslation';
 import { usePagedSource, withPager } from '../pagedSource';
 import { useRuntime } from '../RuntimeContext';
@@ -8,6 +9,7 @@ import { ErrorText, SkeletonLines, useStickyBinding } from '../uiBits';
 import { groupPageRows } from './grid/GridBody';
 import { DENSITY, DENSITY_AIRY, TABLE_FEATURES, VIRTUALIZE_THRESHOLD } from './grid/gridConstants';
 import { GridFrame } from './grid/GridFrame';
+import { canSearchOnServer, GRID_SEARCH_DEBOUNCE_MS, gridSearchFields, hasMoreRows, withGridSearch } from './grid/gridServerSearch';
 import { activeFiltersOf, gridBoxOf, gridLookFor, pageRangeOf, pageSizeChoicesFor, virtualWindowOf } from './grid/gridLayout';
 import { GridFilterRow, GridHeaderRow } from './grid/GridHeader';
 import { GridAddRow, GridColGroup, GridEmptyState, GridNoMatchRow } from './grid/GridStates';
@@ -24,19 +26,61 @@ import type { NodeProps } from './appNode.types';
 import type { DataGridProps } from './AppDataGrid.types';
 import type { ResolveResult } from '../resolveBinding.types';
 
-/** A grid over `source`; with `pagination` it reads its pages itself (../pagedSource). */
-export default function AppDataGrid({ node }: NodeProps<DataGridProps>) {
-    const paged = usePagedSource('data_grid', node.props?.source, node.props?.pagination);
-    return withPager(paged, <DataGridBody node={node} source={paged.result} />);
+/** The search box: its text, and whether the server answers it (./grid/gridServerSearch). */
+interface GridSearch {
+    text: string;
+    setText: (value: string) => void;
+    onServer: boolean;
 }
 
-function DataGridBody({ node, source: resolved }: NodeProps<DataGridProps> & { source: ResolveResult }) {
+/**
+ * A grid over `source`; with `pagination` it reads its pages itself (../pagedSource).
+ * Over a paged records source with more rows than loaded, the search box asks the server.
+ */
+export default function AppDataGrid({ node }: NodeProps<DataGridProps>) {
+    const props = node.props || {};
+    const [text, setSearchText] = useState('');
+    const [serverFields, setServerFields] = useState<string[] | null>(null);
+    const debounced = useDebouncedValue(text, GRID_SEARCH_DEBOUNCE_MS);
+    const source = serverFields ? withGridSearch(props.source, debounced, serverFields) : props.source;
+    const paged = usePagedSource('data_grid', source, props.pagination);
+    const setText = (value: string) => {
+        setSearchText(value);
+        if (!value.trim()) { setServerFields(null); return; }
+        if (serverFields || !props.searchable || !canSearchOnServer(props.source) || !hasMoreRows(paged.paging)) return;
+        const loaded = Array.isArray(paged.result.value) ? paged.result.value : [];
+        const fields = gridSearchFields(props.columns || [], loaded);
+        if (fields.length) setServerFields(fields);
+    };
+    const search: GridSearch = { text, setText, onServer: !!serverFields };
+    return withPager(paged, <DataGridBody node={node} source={paged.result} search={search} />);
+}
+
+/**
+ * A failed read. When it was the viewer's server search (a time-out on a large
+ * table, say), the box is gone with the grid, so the error offers to clear the
+ * search and go back to the unsearched rows.
+ */
+function GridReadError({ error, errorCode, search }: { error: unknown; errorCode?: string | null; search: GridSearch }) {
+    const { t } = useTranslation();
+    const searched = search.onServer && search.text.trim() !== '';
+    return (
+        <ErrorText
+            error={error}
+            errorCode={errorCode}
+            onRetry={searched ? () => search.setText('') : null}
+            retryLabel={searched ? t('studio_apps_runtime.ui.clear_search', 'Clear search') : undefined}
+        />
+    );
+}
+
+function DataGridBody({ node, source: resolved, search }: NodeProps<DataGridProps> & { source: ResolveResult; search: GridSearch }) {
     const { t } = useTranslation();
     const { mode, runAction, actionState, scope } = useRuntime();
     const props = node.props || {};
     const {
         columns: colDefs = [], pageSize: pageSizeProp = 25, selectable = 'none', searchable = false,
-        rowActions = [], bulkActions = [], toolbarActions = [], addRowLabel = '', addRowActionId = '',
+        rowActions = [], bulkActions = [], toolbarActions = [], showViewOptions = true, addRowLabel = '', addRowActionId = '',
         density: densityProp = 'comfortable', emptyText = t('studio_apps_runtime.ui.nothing_to_show', 'Nothing to show yet.'),
         zebra = false, look: lookProp = 'default', clamp: clampProp = 'off', rowTone = [],
         groupBy = null, groupOrder = [], activeWhen = null,
@@ -62,8 +106,12 @@ function DataGridBody({ node, source: resolved }: NodeProps<DataGridProps> & { s
     const { value: source, isLoading, error, errorCode } = useStickyBinding(resolved);
 
     const {
-        sorting, setSorting, globalFilter, setGlobalFilter, columnFilters, setColumnFilters, rowSelection, setRowSelection,
+        sorting, setSorting, columnFilters, setColumnFilters, rowSelection, setRowSelection,
     } = useGridTableState();
+    // The box's text; the table filters on it only when the server does not.
+    const globalFilter = search.text;
+    const setGlobalFilter = search.setText;
+    const tableFilter = search.onServer ? '' : globalFilter;
     const [pageIndex, setPageIndex] = useState(0);
     // The author's pageSize is the starting point, not a cage: a viewer can
     // resize the page from the footer (and lands back on page 1, because
@@ -94,12 +142,12 @@ function DataGridBody({ node, source: resolved }: NodeProps<DataGridProps> & { s
         features: TABLE_FEATURES,
         data,
         columns,
-        state: { sorting, globalFilter, columnFilters, rowSelection, pagination: { pageIndex, pageSize } },
+        state: { sorting, globalFilter: tableFilter, columnFilters, rowSelection, pagination: { pageIndex, pageSize } },
         getRowId: rowKey,
         enableRowSelection: selectable !== 'none',
         enableMultiRowSelection: selectable === 'multi',
         onSortingChange: setSorting,
-        onGlobalFilterChange: setGlobalFilter,
+        onGlobalFilterChange: (updater) => setGlobalFilter(String((typeof updater === 'function' ? updater(tableFilter) : updater) ?? '')),
         onColumnFiltersChange: setColumnFilters,
         onRowSelectionChange: setRowSelection,
         onPaginationChange: (updater) => {
@@ -128,10 +176,11 @@ function DataGridBody({ node, source: resolved }: NodeProps<DataGridProps> & { s
         enabled: virtualize,
     });
 
-    if (error) return <ErrorText error={error} errorCode={errorCode} />;
+    if (error) return <GridReadError error={error} errorCode={errorCode} search={search} />;
 
     if (isLoading) return <SkeletonLines lines={5} />;
-    if (baseRows.length === 0 || cols.length === 0) {
+    // A server search with no match keeps the grid (and its box) on screen.
+    if ((baseRows.length === 0 && !(search.onServer && globalFilter.trim())) || cols.length === 0) {
         return (
             <GridEmptyState
                 emptyText={emptyText}
@@ -212,9 +261,9 @@ function DataGridBody({ node, source: resolved }: NodeProps<DataGridProps> & { s
             peek={peek}
             selectionBar={selectable !== 'none' && selectedCount > 0
                 ? { selectedCount, isRun, bulkActions, table, runAction, setRowSelection } : null}
-            chromeRow={searchable || activeFilterCount > 0 || isRun ? {
+            chromeRow={searchable || activeFilterCount > 0 || (isRun && (showViewOptions || toolbarActions.length > 0)) ? {
                 searchable, isRun, globalFilter, setGlobalFilter, activeColumnFilters, activeFilterCount, clearFilters,
-                table, toolbarActions, runAction, view, setViewKey, resetView, hasViewOverrides,
+                table, toolbarActions, runAction, showViewOptions, view, setViewKey, resetView, hasViewOverrides,
             } : null}
             footer={pageCount > 1
                 ? { rangeFrom, rangeTo, filteredCount, pageSize, setPageSize, setPageIndex, pageSizeChoices, table } : null}

@@ -7,7 +7,7 @@
 // for about two seconds. On a phone it is a full-screen viewer (`fullScreen`). A file still in the composer is
 // shown from its own bytes (LocalFilePanel) until the message is sent. The web sources of an answer open in the same
 // place (webResults/WebSourcesPanel), and a photo opened from them keeps the way back to them under its bar.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { libraryFileDownloadUrl, putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
 import { filePreviewKeys, restoreFileVersion, useFileGridWindows, useFileHitMap, useFilePreview, useQuoteParagraphs, useWordParagraphs } from '@/api/queries/filePreviews';
@@ -239,7 +239,7 @@ function useWordPanelParagraphs(mode: PanelMode | null, latestKey: string | null
     return { flashParagraphs, quoteParagraphs };
 }
 
-export default function SideFilePanel(props: SideFilePanelProps) {
+function SideFilePanel(props: SideFilePanelProps) {
     const picture = props.state.file?.picture;
     const webSources = props.state.file?.webSources;
     if (picture) {
@@ -252,6 +252,8 @@ export default function SideFilePanel(props: SideFilePanelProps) {
     if (isPictureName(props.state.file?.name)) return <SentPicturePanel {...props} />;
     return <SentFilePanel {...props} />;
 }
+
+export default memo(SideFilePanel);
 
 /** A picture of the chat's files (a Documents picture put in with Edit, a version made of it): shown itself, at its version; there are no pages to make of it. */
 function SentPicturePanel({ state, messages, toolbar, fullScreen = false, library }: SideFilePanelProps) {

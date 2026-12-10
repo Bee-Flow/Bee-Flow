@@ -9,10 +9,12 @@
 const log = require('../../telemetry/log');
 const studioAppDataStore = require('../../stores/studioAppDataStore');
 const rlsGateway = require('../../appStudio/rlsGateway');
-const { validateDataModel } = require('../../appStudio/dataModel');
+const { validateDataModel, canonicalizeIndexRefs } = require('../../appStudio/dataModel');
 const { loadOwnedApp, handleErr } = require('./appDataContext');
 const { bestEffort } = require('../../utils/bestEffort');
 const { validateDatasetParams } = require('../../appStudio/datasetParams.mts');
+const { engineFieldsOf, saveByMoving, ANSWERED } = require('./appDataMove.mts');
+const { importTargetsOf } = require('../../appStudio/emptyAppData.mts');
 
 /**
  * A descriptor's parameters checked before it is stored: answered 422 here and
@@ -113,6 +115,8 @@ async function getSchema(req, res) {
         res.json({
             model: meta ? meta.model : null,
             modelVersion: meta ? meta.modelVersion : 0,
+            // Where the data is, and per field why its move to Postgres failed (appDataMove.mts).
+            ...(await engineFieldsOf(app)),
         });
     } catch (err) { handleErr(res, err, 'schema.get'); }
 }
@@ -126,10 +130,11 @@ async function putSchema(req, res) {
         const app = await loadOwnedApp(req, res);
         if (!app) return;
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
-        const model = body.model;
-        if (!model || typeof model !== 'object' || Array.isArray(model)) {
+        if (!body.model || typeof body.model !== 'object' || Array.isArray(body.model)) {
             return res.status(400).json({ error: 'model (object) is required' });
         }
+        // An index that still names a removed field must not refuse the save of that removal.
+        const { model } = canonicalizeIndexRefs(body.model);
 
         // Shape validation first, then every declared rowFilter must translate to
         // the bounded SQL subset (the ONLY free-form input a data model carries).
@@ -152,9 +157,13 @@ async function putSchema(req, res) {
         const allErrors = [...errors, ...rowFilterErrors];
         if (allErrors.length) return res.status(422).json({ error: 'Data model failed validation', errors: allErrors });
 
+        // An app whose data is not on Postgres yet on a Postgres server: the save moves it.
+        const moved = await saveByMoving(res, app, model, body);
+        if (moved === ANSWERED) return;
+
         const onUnconvertible = body.onUnconvertible === 'clear' ? 'clear' : 'refuse';
         // A dry run answers what the save would do to the rows; nothing is written.
-        if (body.dryRun === true) {
+        if (!moved && body.dryRun === true) {
             const preview = await studioAppDataStore.previewDataModelChange(app.id, app.userId, model, { onUnconvertible });
             if (!preview.ok) return res.status(422).json({ error: 'Data model failed validation', errors: preview.errors || [] });
             // The dry run answers what the save would: a type change it cannot convert is refused.
@@ -165,7 +174,7 @@ async function putSchema(req, res) {
             return res.json({ dryRun: true, currentVersion: preview.currentVersion, report: preview.report });
         }
         const expectedVersion = Number.isInteger(body.expectedVersion) ? body.expectedVersion : null;
-        const result = await studioAppDataStore.saveDataModel(app.id, app.userId, model, { expectedVersion, convertTypes: true, onUnconvertible });
+        const result = moved || await studioAppDataStore.saveDataModel(app.id, app.userId, model, { expectedVersion, convertTypes: true, onUnconvertible });
         if (migrationRefusal(res, result)) return;
         if (result.invalid) return res.status(422).json({ error: 'Data model failed validation', errors: result.errors });
         if (result.notFound) return res.status(404).json({ error: 'App not found' });
@@ -188,11 +197,17 @@ async function putSchema(req, res) {
                 .filter(/** @param {{ id?: string, sync?: { tableId?: string } } | null} c */ (c) => c && c.sync && c.sync.tableId)
                 .map(/** @param {{ id?: string }} c */ (c) => c.id);
             await studioAppDataStore.reconcileSyncStates(app.id, app.userId, synced);
+            // A file import whose table was deleted (or made anew) has nothing of its files left in it.
+            await studioAppDataStore.forgetImportsOfGoneTables(app.id, importTargetsOf(model));
         } catch (e) {
             log.warn(`[StudioAppData] sync scheduling failed for app ${app.id}: ${/** @type {Error} */ (e).message}`);
         }
 
-        res.json({ success: true, version: result.version, report: result.report, ...(rowFilterWarnings.length ? { warnings: rowFilterWarnings } : {}) });
+        res.json({
+            success: true, version: result.version, report: result.report,
+            ...(moved ? { moved: true } : {}),
+            ...(rowFilterWarnings.length ? { warnings: rowFilterWarnings } : {}),
+        });
     } catch (err) { handleErr(res, err, 'schema.put'); }
 }
 

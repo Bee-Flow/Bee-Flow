@@ -179,3 +179,35 @@ describe('KnowledgeCard — de tip over meeting notes', () => {
         expect(screen.queryByTestId('agent-knowledge-tip-action')).toBeNull();
     });
 });
+
+describe('KnowledgeCard — App Studio tables', () => {
+    const APP_TABLE = { id: 'app-1/tbl_a', appId: 'app-1', name: 'Pricing › Price list', scope: 'all' as const, grantsNothing: false, readable: true };
+
+    it('shows an app table as app › table, read as the asker, without writing', () => {
+        render(<KnowledgeCard {...base} appTableRows={[APP_TABLE]} />);
+        const row = screen.getByTestId('agent-knowledge-app-table-row');
+        expect(row.textContent).toContain('Pricing › Price list');
+        expect(row.textContent).toContain('live · app table · rows the asker may see in the app · reads, does not write');
+        expect(screen.queryByTestId('agent-knowledge-empty')).toBeNull();
+    });
+
+    it('keeps a grant whose names could not be read, and says so', () => {
+        render(<KnowledgeCard {...base} appTableRows={[{ ...APP_TABLE, name: null, readable: false }]} />);
+        const row = screen.getByTestId('agent-knowledge-app-table-row');
+        expect(row.textContent).toContain('App table');
+        expect(row.textContent).toContain('could not be read');
+    });
+
+    it('"+ App table" asks for the app-table section', async () => {
+        const user = userEvent.setup();
+        const onOpenChooser = vi.fn();
+        render(<KnowledgeCard {...base} onOpenChooser={onOpenChooser} />);
+        await user.click(screen.getByTestId('agent-knowledge-link-app-table'));
+        expect(onOpenChooser).toHaveBeenCalledWith({ section: CHOOSER_SECTION.APP_TABLES, appId: null });
+    });
+
+    it('offers no app-table button when read-only', () => {
+        render(<KnowledgeCard {...base} ro />);
+        expect(screen.queryByTestId('agent-knowledge-link-app-table')).toBeNull();
+    });
+});

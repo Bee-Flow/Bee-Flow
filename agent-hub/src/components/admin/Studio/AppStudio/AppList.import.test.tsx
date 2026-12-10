@@ -14,6 +14,7 @@ vi.mock('./studioAppsApi', () => {
         deleteApp: vi.fn(),
         templateUpgrade: vi.fn(),
         exportTemplate: vi.fn(),
+        exportApp: vi.fn(),
         importTemplate: vi.fn(),
         importApp: vi.fn(),
     };
@@ -146,7 +147,7 @@ describe('AppList — importing a template file', () => {
         const { user, input } = await openImportTab();
         await user.upload(input, jsonFile('this is not json{', 'notes.txt'));
 
-        expect(await screen.findByText(/not readable JSON/)).toBeInTheDocument();
+        expect(await screen.findByText('This file could not be read as JSON.')).toBeInTheDocument();
         expect(studioAppsApi.importTemplate).not.toHaveBeenCalled();
     });
 
@@ -255,14 +256,17 @@ describe('AppList — importing an app archive', () => {
     });
 });
 
+function mockDownload() {
+    const createObjectURL = vi.fn(() => 'blob:fake');
+    Object.defineProperty(window.URL, 'createObjectURL', { value: createObjectURL, configurable: true });
+    Object.defineProperty(window.URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    return { click, createObjectURL };
+}
+
 describe('AppList — exporting a gallery template', () => {
     it('downloads it and repeats what the scrub cleared', async () => {
-        const createObjectURL = vi.fn(() => 'blob:fake');
-        const revokeObjectURL = vi.fn();
-        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-        Object.defineProperty(window.URL, 'createObjectURL', { value: createObjectURL, configurable: true });
-        Object.defineProperty(window.URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true });
-
+        const { click, createObjectURL } = mockDownload();
         vi.mocked(studioAppsApi.exportTemplate).mockResolvedValue({
             envelope: ENVELOPE,
             filename: 'ticket-tracker.beeflow-app.json',
@@ -289,4 +293,36 @@ describe('AppList — exporting a gallery template', () => {
         expect(studioAppsApi.createApp).not.toHaveBeenCalled();
         click.mockRestore();
     });
+});
+
+it('downloads a design from the app menu and imports it through the Apps toolbar', async () => {
+    const { definition, dataModel } = ENVELOPE.template;
+    const archive = { format: 'beeflow.app', app: { name: 'Tracker copy' }, template: { definition, dataModel } };
+    const filename = 'tracker.beeflow-app.json';
+    const { click } = mockDownload();
+    click.mockImplementation(function (this: HTMLAnchorElement) {
+        expect(this.download).toBe(filename);
+    });
+    vi.mocked(studioAppsApi.exportApp).mockResolvedValue({ envelope: archive, filename, warnings: [] });
+    vi.mocked(studioAppsApi.importApp).mockResolvedValue({ app: { id: 'copy' }, warnings: [] });
+
+    try {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        await user.click(await screen.findByRole('button', { name: 'Actions for My tracker' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Export without table data' }));
+        expect(studioAppsApi.exportApp).toHaveBeenCalledWith('app-owned');
+        await waitFor(() => expect(click).toHaveBeenCalled());
+
+        await user.click(screen.getByRole('button', { name: 'Import app' }));
+        const input = await screen.findByTestId('app-template-import-input');
+        await user.upload(input, jsonFile(archive, filename));
+        expect(await screen.findByText('This file creates a new app with empty tables.')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Create the app' }));
+        await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ id: 'copy' }));
+        expect(studioAppsApi.importApp).toHaveBeenCalledWith(archive, {});
+    } finally {
+        click.mockRestore();
+    }
 });

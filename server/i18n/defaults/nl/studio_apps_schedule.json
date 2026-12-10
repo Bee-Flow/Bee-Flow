@@ -1,5 +1,6 @@
 {
   "translations": {
+    "studio_apps_schedule.act_list_triggers": "Triggers gelezen",
     "studio_apps_schedule.act_remove_trigger": "Trigger verwijderd",
     "studio_apps_schedule.act_set_trigger": "Trigger ingesteld",
     "studio_apps_schedule.panel.action": "Uit te voeren actie",

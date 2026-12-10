@@ -5,6 +5,7 @@
  *   field.format   'email' | 'url' | 'phone' on a text field: every written value must be one.
  *   field.display  { currency, decimals, unit, dateStyle }: how a value is shown. Checked on
  *                  save only; nothing of it reaches the write path or the DDL.
+ *   field.description  one line on what the field means (any type). Save only, like display.
  *   autonumber     server-assigned, always unique, no default, never required.
  *   json           a written string must BE JSON text; any other value is serialised.
  *
@@ -19,13 +20,14 @@ const nodeRequire = createRequire(import.meta.url);
 
 type Obj = Record<string, unknown>;
 export type ShapeField = {
-    key?: string; name?: string; type?: string; format?: unknown; display?: unknown;
+    key?: string; name?: string; type?: string; format?: unknown; display?: unknown; description?: unknown;
     unique?: unknown; required?: unknown; default?: unknown; computed?: unknown;
 };
 
 const vocab = nodeRequire('./dataModel/vocabulary') as {
     TEXT_FORMATS: { values: readonly string[] };
     FIELD_DISPLAY: { keys: readonly string[]; dateStyles: readonly string[]; MAX_DECIMALS: number; MAX_UNIT_LEN: number };
+    MAX_FIELD_DESCRIPTION_LEN: number;
 };
 
 const isPlainObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -82,6 +84,13 @@ function displayErrors(field: ShapeField, display: Obj, at: string): string[] {
     return errors;
 }
 
+function descriptionErrors(description: unknown, at: string): string[] {
+    if (typeof description !== 'string') return [`${at}.description must be text`];
+    if (!description.trim()) return [`${at}.description is empty; leave it out or give it null`];
+    const max = vocab.MAX_FIELD_DESCRIPTION_LEN;
+    return description.length > max ? [`${at}.description has ${description.length} characters; keep it to at most ${max} characters`] : [];
+}
+
 function formatErrors(field: ShapeField, at: string): string[] {
     if (!vocab.TEXT_FORMATS.values.includes(field.format as string)) {
         return [`${at}.format ${JSON.stringify(field.format)} is not one of: ${vocab.TEXT_FORMATS.values.join(', ')}`];
@@ -113,6 +122,7 @@ export function fieldShapeErrors(field: ShapeField, at: string): string[] {
         if (!isPlainObject(field.display)) errors.push(`${at}.display must be an object`);
         else errors.push(...displayErrors(field, field.display, at));
     }
+    if (present(field.description)) errors.push(...descriptionErrors(field.description, at));
     if (field.type === 'autonumber') errors.push(...autonumberErrors(field, at));
     if (field.type === 'json') errors.push(...jsonDefaultErrors(field, at));
     return errors;

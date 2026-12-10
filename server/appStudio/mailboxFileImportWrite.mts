@@ -25,16 +25,26 @@
  * and the next attempt at the same file first removes what an attempt a crash cut off added
  * (mailboxFileImportAttempt.mts).
  *
- * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
- * read and written, and only rows this connector's import inserted earlier (the row ledger in
- * stores/studioAppData/mailFileImports.mts): a row a person added by hand is never removed.
+ * DERIVE RULES. When the table has `derive` rules, every batch goes through them after its columns
+ * are mapped and before it is compared with what the table holds (mailboxFileImportRows.mts). A rule
+ * that fails on a row leaves its target empty and is counted (`deriveErrors`), it never fails the
+ * file. Rows a `link` rule adds to another table are tallied apart: a file that fails takes them
+ * back after its own rows. Writes run the details rules and deletes take details rows with them.
+ *
+ * A ROW FILTER runs before deriving and writing, and the quota check runs per batch. With
+ * `removeMissing`, earlier imports' rows are reconciled after a complete read and write with
+ * no filter errors. The connector's row ledger limits the deletions to rows it inserted.
  */
 
 import { createRequire } from 'node:module';
 import type { FileImportConfig, ImportTable } from './mailboxFileImport.mts';
+import type { DeriveSessionOpts } from './derive/deriveSession.mts';
 import type { AttachmentRef, ImportCounts } from '../stores/studioAppData/mailFileImports.mts';
 import type { UpsertResult } from './actionExecutor/upsertByKey.mts';
+import type { DeriveFailure } from './derive/deriveCompile.mts';
 import { clearEarlierAttempts, heartbeat, settle, startAttempt, type Attempt } from './mailboxFileImportAttempt.mts';
+import { rowDeriver, tableRows } from './mailboxFileImportRows.mts';
+import { filterCounts, filterTally, openRowFilter, type FilterTally } from './mailboxFileImportFilter.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -47,7 +57,6 @@ type ImportError = Error & { status?: number; code?: string; limit?: number; tot
 
 /** Rows per write batch. */
 export const WRITE_BATCH = 1000;
-const DELETE_CHUNK = 500;
 
 /** The import log and row ledger, as the write needs them (stores/studioAppData/mailFileImports.mts). */
 export type ImportLogStore = {
@@ -61,10 +70,11 @@ export type ImportLogStore = {
 };
 
 export type WriteDeps = {
-    writeRecordBatch: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { viewer: Viewer; multiRow?: boolean }) => Promise<unknown[]>;
-    upsertRows?: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; beforeWrite?: (newRows: number) => Promise<void> }) => Promise<UpsertResult>;
+    writeRecordBatch: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { viewer: Viewer; multiRow?: boolean; derive?: boolean | 'details' }) => Promise<unknown[]>;
+    upsertRows?: (app: App, model: Model, table: ImportTable, rows: Obj[], opts: { keyFields: string[]; viewer: Viewer; dryRun?: boolean; seen?: Set<string>; derive?: boolean | 'details'; beforeWrite?: (newRows: number) => Promise<void> }) => Promise<UpsertResult>;
     ensureKeyIndex?: (app: App, table: ImportTable, keyFields: string[] | null) => Promise<unknown>;
-    deleteRows?: (app: App, table: ImportTable, ids: string[]) => Promise<number>;
+    /** `model`: the app's data model, so the details rows of a details table go with the rows. */
+    deleteRows?: (app: App, table: ImportTable, ids: string[], model?: Model) => Promise<number>;
     /** Rows the table holds now and the most it may hold (0 = no limit). */
     tableRoom?: (app: App, table: ImportTable) => Promise<{ rows: number; cap: number }>;
     /** The log and ledger; null turns progress and removal off (a test of the write alone). */
@@ -76,6 +86,11 @@ export type WriteDeps = {
      * its entry (mailboxFileImportAttempt.mts); absent outside a sync ("Import again").
      */
     keepClaim?: (() => Promise<unknown>) | null;
+    /** The key lookup a `link` derive rule finds its linked rows with (the real compiler and store when absent). */
+    compileKeyIndex?: (table: ImportTable, column: string, keys: string[], filter: unknown) => { sql: string; params: unknown[] };
+    query?: (ownerId: string, appId: string, sql: string, params: unknown[]) => Promise<unknown>;
+    /** Opens the sandbox session of the table's `code` derive rules (a test hands in its own). */
+    openDeriveCode?: NonNullable<DeriveSessionOpts['deps']>['openCode'];
 };
 
 /** Reads a file whole, handing its rows over in batches; with null only counts them. */
@@ -103,22 +118,9 @@ function upsertMod() {
     return nodeRequire('./actionExecutor/upsertByKey.mts') as typeof import('./actionExecutor/upsertByKey.mts');
 }
 
-/** Delete exactly these rows of the app's own storage, with the bookkeeping a delete does. */
-async function defaultDeleteRows(app: App, table: ImportTable, ids: string[]): Promise<number> {
-    const bulk = nodeRequire('../core/dataEngine/queryCompilerBulk.mts') as { compileDeleteIds: (t: unknown, ids: string[], f: unknown[], a: unknown, o: Obj) => { sql: string; params: unknown[] } };
-    const { OWNER_ACCESS } = nodeRequire('../core/dataEngine/accessFilter') as { OWNER_ACCESS: unknown };
-    const db = nodeRequire('../stores/studioAppDbStore') as { exec: (o: string, a: string, s: string, p: unknown[]) => Promise<{ changes?: number } | null> };
-    const books = nodeRequire('./actionExecutor/bookkeeping.mts') as { bumpVersion: (a: App, k: string) => Promise<void>; bumpCount: (a: App, k: string, d: number) => Promise<void> };
-    let deleted = 0;
-    for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
-        const { sql, params } = bulk.compileDeleteIds(table, ids.slice(i, i + DELETE_CHUNK), [], OWNER_ACCESS, {});
-        deleted += Number((await db.exec(app.userId, app.id, sql, params))?.changes) || 0;
-    }
-    if (deleted) {
-        await books.bumpVersion(app, table.key);
-        await books.bumpCount(app, table.key, -deleted);
-    }
-    return deleted;
+/** Delete exactly these rows as the owner, their details rows along (actionExecutor/detailsDeletes.mts deleteOwnRows). */
+function defaultDeleteRows(app: App, table: ImportTable, ids: string[], model: Model = {}): Promise<number> {
+    return (nodeRequire('./actionExecutor/detailsDeletes.mts') as typeof import('./actionExecutor/detailsDeletes.mts')).deleteOwnRows(app, model, table as never, ids);
 }
 
 async function defaultTableRoom(app: App, table: ImportTable): Promise<{ rows: number; cap: number }> {
@@ -138,6 +140,9 @@ function resolved(deps: WriteDeps) {
         importLog: deps.importLog === undefined ? lazyLogStore() : deps.importLog,
         now: deps.now || Date.now,
         keepClaim: deps.keepClaim || null,
+        compileKeyIndex: deps.compileKeyIndex,
+        query: deps.query,
+        openDeriveCode: deps.openDeriveCode,
     };
 }
 
@@ -186,7 +191,7 @@ async function firstPass(read: SheetReader, target: FileTarget, maxRows: number)
 
 /** A keyless import adds every row: refuse up front when the table cannot hold them. */
 async function assertRoom(target: FileTarget, total: number, keyed: boolean, seams: Seams): Promise<void> {
-    if (keyed) return;                 // how many keys are new is known only while writing: the quota checks each batch
+    if (keyed || openRowFilter(target.fi)) return;      // new keys, or the rows a filter keeps, are known only while writing: the quota checks each batch
     const room = await seams.tableRoom(target.app, target.table);
     if (room.cap > 0 && room.rows + total > room.cap) {
         throw problemError('table_full', `The file has ${fmt(total)} rows and the table holds at most ${fmt(room.cap)} (it has ${fmt(room.rows)} already). Your administrator can raise the limit (STUDIO_APP_MAX_ROWS_PER_TABLE).`, { limit: room.cap, total });
@@ -195,11 +200,17 @@ async function assertRoom(target: FileTarget, total: number, keyed: boolean, sea
 
 // ── Pass two: write ─────────────────────────────────────────────────────────
 
-type Tally = { inserted: string[]; touched: Set<string> | null; updated: number; unchanged: number; folded: number; emptyKeys: number; unreadableCells: number; done: number };
+type Tally = {
+    inserted: string[]; touched: Set<string> | null; updated: number; unchanged: number; folded: number; emptyKeys: number; unreadableCells: number; done: number;
+    /** Rule failures (one per row and rule), the rows the link rules added to other tables (per table id), what the row filter did. */
+    deriveErrors: number; deriveFailures: DeriveFailure[]; linked: Map<string, string[]>; filter: FilterTally | null;
+};
 
 function newTally(removeMissing: boolean): Tally {
-    return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0 };
+    return { inserted: [], touched: removeMissing ? new Set() : null, updated: 0, unchanged: 0, folded: 0, emptyKeys: 0, unreadableCells: 0, done: 0, deriveErrors: 0, deriveFailures: [], linked: new Map(), filter: null };
 }
+
+const fileExtra = (fi: FileImportConfig, file: string): Obj => (fi.fileNameField ? { [fi.fileNameField]: file } : {});
 
 /** The rows of a keyed batch about to be added must fit the table: the cap holds exactly. */
 function newRowsFit(target: FileTarget, total: number, seams: Seams) {
@@ -227,12 +238,13 @@ async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[]
     const { app, model, table } = target;
     const { seams, tally } = ctx;
     if (!keyFields.length) {
-        const ids = (await seams.writeRecordBatch(app, model, table, values, { viewer: ownerOf(app), multiRow: true })).map(String);
+        if (tally.filter) await newRowsFit(target, ctx.total, seams)(values.length);
+        const ids = (await seams.writeRecordBatch(app, model, table, values, { viewer: ownerOf(app), multiRow: true, derive: 'details' })).map(String);
         tally.inserted.push(...ids);
         await noteAdded(target, ids, ctx);
         return;
     }
-    const r = await seams.upsertRows(app, model, table, values, { keyFields, viewer: ownerOf(app), seen: ctx.seen, beforeWrite: newRowsFit(target, ctx.total, seams) });
+    const r = await seams.upsertRows(app, model, table, values, { keyFields, viewer: ownerOf(app), seen: ctx.seen, derive: 'details', beforeWrite: newRowsFit(target, ctx.total, seams) });
     tally.inserted.push(...r.inserted.map(String));
     await noteAdded(target, r.inserted.map(String), ctx);
     tally.updated += r.updated;
@@ -243,18 +255,25 @@ async function writeBatch(target: FileTarget, values: Obj[], keyFields: string[]
 }
 
 async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: { seams: Seams; tally: Tally; attempt: Attempt }): Promise<void> {
-    const { mapRows } = nodeRequire('./mailboxFileImport.mts') as typeof import('./mailboxFileImport.mts');
     const keyFields = keyFieldsOf(target.fi, target.table);
-    const extra = target.fi.fileNameField ? { [target.fi.fileNameField]: target.file } : {};
+    const shape = { plan: p.plan, extra: fileExtra(target.fi, target.file), filter: openRowFilter(target.fi) };
     const seen = new Set<string>();
     const beat = heartbeat(ctx.attempt, ctx.seams);
-    await read(async (rows) => {
-        const { values, unreadableCells } = mapRows(rows, target.table, p.plan, extra);
-        ctx.tally.unreadableCells += unreadableCells;
-        await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen, attempt: ctx.attempt, total: p.total });
-        ctx.tally.done += rows.length;
-        await beat(ctx.tally.done);
-    });
+    const derive = rowDeriver(target, ctx.seams, { added: ctx.tally.linked });
+    try {
+        await read(async (rows, header) => {
+            const { values, unreadableCells } = await tableRows(rows, target.table, { ...shape, header }, derive);
+            ctx.tally.unreadableCells += unreadableCells;
+            ctx.tally.deriveErrors = derive.errors();
+            ctx.tally.deriveFailures = derive.failures();
+            ctx.tally.filter = filterTally(shape.filter);
+            await writeBatch(target, values, keyFields, { seams: ctx.seams, tally: ctx.tally, seen, attempt: ctx.attempt, total: p.total });
+            ctx.tally.done += rows.length;
+            await beat(ctx.tally.done);
+        });
+    } finally {
+        derive.close();
+    }
 }
 
 /**
@@ -263,13 +282,27 @@ async function secondPass(read: SheetReader, target: FileTarget, p: Plan, ctx: {
  * entry says how far the file got, and the next attempt at the file removes them first.
  */
 async function rollBack(target: FileTarget, tally: Tally, seams: Seams): Promise<boolean> {
-    if (!tally.inserted.length) return true;
     try {
-        await seams.deleteRows(target.app, target.table, tally.inserted);
-        if (seams.importLog) await seams.importLog.dropRows(target.app.id, target.connectorId, tally.inserted);
+        if (tally.inserted.length) {
+            await seams.deleteRows(target.app, target.table, tally.inserted, target.model);
+            if (seams.importLog) await seams.importLog.dropRows(target.app.id, target.connectorId, tally.inserted);
+        }
+        await rollBackLinked(target, tally, seams);
         return true;
     } catch {
         return false;
+    }
+}
+
+/**
+ * The rows the link rules added to other tables, after the file's own rows are gone (nothing
+ * points at them any more). A row a keyed import UPDATED before the failure may still point at
+ * one: it then points at nothing until the file is imported again, which makes the row anew.
+ */
+async function rollBackLinked(target: FileTarget, tally: Tally, seams: Seams): Promise<void> {
+    for (const [tableId, ids] of tally.linked) {
+        const linked = (target.model.tables || []).find((t) => t && t.id === tableId);
+        if (linked && ids.length) await seams.deleteRows(target.app, linked, ids, target.model);
     }
 }
 
@@ -281,20 +314,26 @@ function failure(e: unknown, attempt: Attempt, tally: Tally, total: number, roll
 /** After a complete write: the rows earlier imports of this connector added that the file no longer has. */
 async function removeMissing(target: FileTarget, tally: Tally, seams: Seams): Promise<number> {
     const log = seams.importLog;
-    if (!target.fi.removeMissing || !log) return 0;
+    if (!canRemoveMissing(target, tally.filter) || !log) return 0;
     const { app, connectorId, table } = target;
     const keep = tally.touched || new Set<string>();
     for (const id of tally.inserted) keep.add(id);
     const gone = (await log.rowIds(app.id, connectorId, table.id)).filter((id) => !keep.has(id));
-    const removed = gone.length ? await seams.deleteRows(app, table, gone) : 0;
+    const removed = gone.length ? await seams.deleteRows(app, table, gone, target.model) : 0;
     if (gone.length) await log.dropRows(app.id, connectorId, gone);
     return removed;
 }
 
+/** A filter error leaves the row's membership unknown, so the file cannot reconcile deletions. */
+const canRemoveMissing = (target: FileTarget, filter: FilterTally | null): boolean =>
+    Boolean(target.fi.removeMissing) && !filter?.errors;
+
 function countsOf(total: number, tally: Tally, removed: number): ImportCounts {
     return {
         total, inserted: tally.inserted.length, updated: tally.updated, unchanged: tally.unchanged,
-        removed, folded: tally.folded, emptyKeys: tally.emptyKeys,
+        removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: tally.deriveErrors,
+        ...(tally.deriveFailures.length ? { deriveFailures: tally.deriveFailures } : {}),
+        ...filterCounts(tally.filter),
     };
 }
 
@@ -329,28 +368,33 @@ export async function importFile(read: SheetReader, target: FileTarget, opts: { 
  */
 export async function dryRunCounts(read: SheetReader, target: FileTarget, deps: WriteDeps): Promise<ImportCounts> {
     const seams = resolved(deps);
-    const { mapRows, planColumns } = nodeRequire('./mailboxFileImport.mts') as typeof import('./mailboxFileImport.mts');
+    const { planColumns } = nodeRequire('./mailboxFileImport.mts') as typeof import('./mailboxFileImport.mts');
     const keyFields = keyFieldsOf(target.fi, target.table);
     const tally = newTally(Boolean(target.fi.removeMissing));
     const seen = new Set<string>();
+    const derive = rowDeriver(target, deps, { dryRun: true });
+    const filter = openRowFilter(target.fi);
     let total = 0;
     let wouldAdd = 0;
-    await read(async (rows, header) => {
-        const { values } = mapRows(rows, target.table, planColumns(header, target.table, target.fi.columns));
-        total += rows.length;
-        if (!keyFields.length) { wouldAdd += values.length; return; }
-        const r = await seams.upsertRows(target.app, target.model, target.table, values, { keyFields, viewer: ownerOf(target.app), dryRun: true, seen });
-        wouldAdd += r.wouldInsert;
-        tally.updated += r.updated;
-        tally.unchanged += r.unchanged;
-        tally.folded += r.folded;
-        tally.emptyKeys += r.emptyKeys;
-        if (tally.touched) for (const id of r.matchedIds) tally.touched.add(id);
-    });
-    let removed = 0;
-    if (target.fi.removeMissing && seams.importLog) {
-        const keep = tally.touched || new Set<string>();
-        removed = (await seams.importLog.rowIds(target.app.id, target.connectorId, target.table.id)).filter((id) => !keep.has(id)).length;
+    // The derive session (a code rule's sandbox slot and isolate) is closed however the dry run ends.
+    try {
+        await read(async (rows, header) => {
+            const { values } = await tableRows(rows, target.table, { plan: planColumns(header, target.table, target.fi.columns), filter, header }, derive);
+            total += rows.length;
+            if (!keyFields.length) { wouldAdd += values.length; return; }
+            const r = await seams.upsertRows(target.app, target.model, target.table, values, { keyFields, viewer: ownerOf(target.app), dryRun: true, seen });
+            wouldAdd += r.wouldInsert;
+            for (const k of ['updated', 'unchanged', 'folded', 'emptyKeys'] as const) tally[k] += r[k];
+            if (tally.touched) for (const id of r.matchedIds) tally.touched.add(id);
+        });
+        let removed = 0;
+        const filtered = filterTally(filter);
+        if (canRemoveMissing(target, filtered) && seams.importLog) {
+            const keep = tally.touched || new Set<string>();
+            removed = (await seams.importLog.rowIds(target.app.id, target.connectorId, target.table.id)).filter((id) => !keep.has(id)).length;
+        }
+        return { total, inserted: wouldAdd, updated: tally.updated, unchanged: tally.unchanged, removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: derive.errors(), ...filterCounts(filtered) };
+    } finally {
+        derive.close();
     }
-    return { total, inserted: wouldAdd, updated: tally.updated, unchanged: tally.unchanged, removed, folded: tally.folded, emptyKeys: tally.emptyKeys };
 }

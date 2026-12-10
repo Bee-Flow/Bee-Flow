@@ -12,6 +12,7 @@ import type { HookAction } from './connectors/mailboxHook';
 import useIntegrationCatalogJs from './useIntegrationCatalog';
 import useTranslation from '@/hooks/useTranslation';
 import { useEditorChrome } from '../editor/EditorChromeContext';
+import type { OpenSplit } from '../tables/derive/deriveModel';
 
 export { connectorProblem } from './connectors/connectorModel';
 
@@ -64,6 +65,8 @@ export interface ConnectorsManagerProps {
     onCreateTable?: CreateTables;
     /** Adds a table made from a mail attachment and points the connector's file import at it. */
     onCreateImportTable?: CreateImportTable;
+    /** Opens "Split a column" on the import's target table (tables/derive). */
+    onSplitColumn?: OpenSplit | null;
     saved?: boolean;
     onSave?: (() => unknown) | null;
     /** The app's actions (definition.actions). */
@@ -97,7 +100,7 @@ function PickPrompt({ onPick, disabled }: { onPick: () => void; disabled?: boole
 }
 
 export default function ConnectorsManager({
-    connectors, onChange, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, saved = true, onSave = null, actions = null,
+    connectors, onChange, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, onSplitColumn = null, saved = true, onSave = null, actions = null,
 }: ConnectorsManagerProps) {
     const { t } = useTranslation();
     const list = useMemo(() => (Array.isArray(connectors) ? connectors : []), [connectors]);
@@ -176,6 +179,7 @@ export default function ConnectorsManager({
                         tables={tables}
                         onCreateTable={onCreateTable}
                         onCreateImportTable={onCreateImportTable}
+                        onSplitColumn={onSplitColumn}
                         saved={saved}
                         onSave={onSave}
                         catalog={catalog}

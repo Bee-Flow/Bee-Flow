@@ -126,6 +126,15 @@ test('a formula filter resolves against the synthetic OWNER scope (currentUser.i
     assert.strictEqual(r.bindings[0].rowCount, 2, 'the owner\'s two tasks: currentUser.id resolved to the owner');
 });
 
+test('a details filter waiting for a selection produces no empty-data warning', async () => {
+    const capture = [];
+    const def = appWith({ kind: 'records', tableId: 'tbl_task01', filter: [{ field: 'id', op: 'eq', value: { kind: 'formula', expr: 'screen.params.selected' } }] });
+    const r = await appDryRun({ def, dataModel: tasksModel(), datasets: [], app: APP, ownerId: OWNER, deps: depsReturning([], capture) }, {});
+    assert.equal(r.bindings[0].skipped, 'dynamic');
+    assert.deepEqual(r.emptyTables, []);
+    assert.deepEqual(capture, []);
+});
+
 test('a formula referencing an unpopulated root → binding skipped:dynamic (no query)', async () => {
     const capture = [];
     // `item` is a repeater-row root the synthetic screen-level scope cannot populate.

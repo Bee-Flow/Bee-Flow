@@ -157,7 +157,7 @@ const OP_SYNONYMS = Object.freeze({
     startswith: 'startsWith', beginswith: 'startsWith',
     endswith: 'endsWith',
     in: 'in', oneof: 'in', notin: 'notIn',
-    between: 'between',
+    between: 'between', search: 'search', haswords: 'search', allwords: 'search', fulltext: 'search',
     isnull: 'isNull', isempty: 'isNull', isnotnull: 'isNotNull', isnotempty: 'isNotNull',
 });
 

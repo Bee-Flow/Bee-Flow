@@ -234,7 +234,7 @@ test('an explicit ask that finds the turn held waits for it and is then answered
     setTimeout(() => w.releaseLock(), 30);
     assert.deepStrictEqual(await reply.done, { status: 'answered', messageId: 'id-2' });
     assert.ok(w.log.acquired.length > 1, 'it polled for the turn');
-    assert.deepStrictEqual(w.log.transient.map((e) => e.status), ['running', 'answered']);
+    assert.deepStrictEqual(w.log.transient.map((e) => e.status), ['running', 'answering', 'answered']);
     assert.strictEqual(w.log.released.length, 1);
 });
 
@@ -309,6 +309,7 @@ test('a queued answer: context, persona, knowledge, sealed answer, usage, events
 
     assert.deepStrictEqual(w.log.transient.map((e) => [e.kind, e.chatId, e.status]), [
         ['chat.ai.started', 'c1', 'running'],
+        ['chat.ai.progress', 'c1', 'answering'],
         ['chat.ai.finished', 'c1', 'answered'],
     ]);
     assert.deepStrictEqual(w.log.durable, [{
@@ -373,7 +374,7 @@ test('a failing model: status failed, no raw error text anywhere in the feed, lo
     assert.deepStrictEqual(w.log.durable.map((e) => [e.kind, e.payload.authorKind]), [['chat.message.created', 'system']]);
     const feed = JSON.stringify([w.log.transient, w.log.durable, w.log.appended]);
     assert.ok(!feed.includes('upstream') && !feed.includes('0612345678'));
-    assert.deepStrictEqual(w.log.transient.map((e) => e.status), ['running', 'failed']);
+    assert.deepStrictEqual(w.log.transient.map((e) => e.status), ['running', 'answering', 'failed']);
     assert.deepStrictEqual(w.log.released, [{ conversationId: 'c1', runId: 'pc::id-1' }]);
 
     // The turn is free again: the next question is not busy.

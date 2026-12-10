@@ -14,7 +14,9 @@
 // columnType()/sqlLiteral()/ddlForTable()/addColumnDdl().
 const { resolveDialect } = require('../engineFlag');
 // The only author-written SQL in the model: a stored computed expression.
-const { computedExprFor } = require('../computedDialect');
+const { computedExprFor, pgComputedType } = require('../computedDialect');
+// On Postgres a stored computed field is a plain column a row trigger assigns.
+const { storedComputedTriggerDdl } = require('./storedComputedTrigger.mts');
 // Lookup, rollup and many-relation fields have no column of their own (linkedFields.js).
 const { isColumnlessLinkField } = require('./linkedFields');
 
@@ -83,12 +85,8 @@ function pgType(field) {
             return 'DATE';
         case 'datetime':
             return 'TIMESTAMPTZ';
-        case 'computed': {
-            const rt = field.computed && field.computed.type;
-            if (rt === 'number') return 'NUMERIC';
-            if (rt === 'integer') return 'BIGINT';
-            return 'TEXT';
-        }
+        case 'computed':
+            return pgComputedType(field.computed && field.computed.type);
         // text, richtext, select, multiselect, relation, file
         default:
             return 'TEXT';
@@ -100,9 +98,11 @@ function columnType(field, dialect) {
     return resolveDialect({ dialect }) === 'pg' ? pgType(field) : sqliteType(field);
 }
 
-// A stored computed field is a GENERATED ALWAYS column: STORED at CREATE TABLE,
-// added later by ddlForStoredComputedColumn (VIRTUAL on SQLite). read-time
-// computed fields have no column at all.
+// A stored computed field has a column. On SQLite it is a GENERATED ALWAYS
+// column: STORED at CREATE TABLE, VIRTUAL when added later
+// (ddlForStoredComputedColumn). On Postgres it is a plain column of its result
+// type that the table's row trigger assigns (./storedComputedTrigger.mts).
+// read-time computed fields have no column at all.
 /**
  * @param {ModelField} field
  */
@@ -199,11 +199,11 @@ function columnDef(field, tableKeyById, dialect) {
     const parts = [qi(field.key), columnType(field, dialect)];
 
     if (isStoredComputed(field)) {
-        // The one place author-written SQL reaches the database. Templates
-        // author the SQLite form; computedDialect translates the known idioms
-        // on the way to Postgres (see that module for why this is not a
-        // per-dialect authoring choice).
-        parts.push(`GENERATED ALWAYS AS (${computedExprFor(field.computed.expr, resolveDialect({ dialect }))}) STORED`);
+        // Postgres: a plain column; the expression lives in the table's trigger
+        // function (./storedComputedTrigger.mts), which ddlForTable appends.
+        if (resolveDialect({ dialect }) === 'pg') return parts.join(' ');
+        // SQLite: the one place author-written SQL reaches a column definition.
+        parts.push(`GENERATED ALWAYS AS (${computedExprFor(field.computed.expr, 'sqlite')}) STORED`);
         return parts.join(' ');
     }
 
@@ -239,8 +239,14 @@ function columnDef(field, tableKeyById, dialect) {
  * Both are CREATE INDEX IF NOT EXISTS, so re-emitting them on an existing table
  * (a schema save, the repair button) is a no-op.
  *
+ * On Postgres a table with stored computed fields also gets the function and
+ * the trigger that assign them (./storedComputedTrigger.mts), both CREATE OR
+ * REPLACE, so a table made by this script alone computes its fields. The
+ * planner passes `storedComputedTrigger: false` and plans them itself, with a
+ * check per field (migrationTriggerSteps.mts).
+ *
  * @param {{ id: string, key: string, fields?: import('./migrationShape').ModelField[] }} table
- * @param {{ tableKeyById?: Map<string,string>, rowScope?: 'all'|'own', dialect?: 'pg'|'sqlite' }} [ctx]
+ * @param {{ tableKeyById?: Map<string,string>, rowScope?: 'all'|'own', dialect?: 'pg'|'sqlite', storedComputedTrigger?: boolean }} [ctx]
  *   id→key map so same-db relations resolve to a real FOREIGN KEY (omit for a
  *   standalone, FK-less table), plus the table's row scope, plus the dialect
  *   (engineFlag.resolveDialect).
@@ -293,29 +299,32 @@ function ddlForTable(table, ctx = {}) {
             );
         }
     }
+    if (dialect === 'pg' && ctx.storedComputedTrigger !== false) {
+        stmts.push(...storedComputedTriggerDdl(/** @type {import('./computedDeps.mts').DepTable} */ (table)));
+    }
     return stmts.join(';\n') + ';';
 }
 
-/**
- * DDL statements to add one field to an existing table. Returns an array
- * because a unique field needs a follow-up CREATE UNIQUE INDEX (SQLite ADD
- * COLUMN can't carry UNIQUE inline).
- */
-// ADD COLUMN for a stored-computed field — the migration-time twin of the
-// GENERATED ALWAYS branch in ddlForTable, sharing the same dialect translation
-// so a column added later cannot mean something different from the same field
-// created up front.
+// ADD COLUMN for a stored-computed field, the migration-time twin of the
+// stored-computed branch of columnDef.
 //
 // SQLite refuses `ADD COLUMN … STORED` ("cannot add a STORED column"); only a
 // VIRTUAL generated column can be added to an existing table. A VIRTUAL column
 // reads, filters and sorts exactly like a STORED one (it is computed on read),
-// so the ALTER path emits VIRTUAL there; CREATE TABLE keeps STORED. Postgres
-// adds STORED and fills every row inside the migration transaction.
+// so the ALTER path emits VIRTUAL there; CREATE TABLE keeps STORED.
+//
+// Postgres adds a plain column: the planner makes the table's trigger function
+// again and recomputes the rows afterwards (migrationTriggerSteps.mts).
+/**
+ * @param {string} tableKey
+ * @param {ModelField} field
+ * @param {string} [dialectOpt]
+ */
 function ddlForStoredComputedColumn(tableKey, field, dialectOpt) {
     const dialect = resolveDialect({ dialect: dialectOpt });
-    const addClause = dialect === 'pg' ? 'ADD COLUMN IF NOT EXISTS' : 'ADD COLUMN';
-    return `ALTER TABLE ${qi(tableKey)} ${addClause} ${qi(field.key)} ${columnType(field, dialect)} `
-        + `GENERATED ALWAYS AS (${computedExprFor(field.computed.expr, dialect)}) ${dialect === 'pg' ? 'STORED' : 'VIRTUAL'}`;
+    if (dialect === 'pg') return `ALTER TABLE ${qi(tableKey)} ADD COLUMN IF NOT EXISTS ${qi(field.key)} ${columnType(field, dialect)}`;
+    return `ALTER TABLE ${qi(tableKey)} ADD COLUMN ${qi(field.key)} ${columnType(field, dialect)} `
+        + `GENERATED ALWAYS AS (${computedExprFor(field.computed.expr, dialect)}) VIRTUAL`;
 }
 
 /**
@@ -335,6 +344,8 @@ function dropColumnDdl(tableKey, key, dialect) {
     return `ALTER TABLE ${qi(tableKey)} ${dropClause} ${qi(key)}`;
 }
 
+// The statements that add one field to an existing table: an array, because a unique
+// field needs a follow-up CREATE UNIQUE INDEX (SQLite ADD COLUMN can't carry UNIQUE inline).
 function addColumnDdl(tableKey, tableId, field, tableKeyById, dialectOpt) {
     const dialect = resolveDialect({ dialect: dialectOpt });
     if (!isAlterPhysical(field)) return []; // computed → read-time, no column

@@ -95,6 +95,7 @@ export interface GridChromeRowProps {
     clearFilters: () => void;
     table: GridTable;
     toolbarActions: GridAction[];
+    showViewOptions: boolean;
     runAction: RunAction;
     view: Record<string, string | undefined>;
     setViewKey: (key: string, value: string) => void;
@@ -104,7 +105,7 @@ export interface GridChromeRowProps {
 
 export function GridChromeRow({
     boxed, searchable, isRun, globalFilter, setGlobalFilter, activeColumnFilters, activeFilterCount,
-    clearFilters, table, toolbarActions, runAction, view, setViewKey, resetView, hasViewOverrides,
+    clearFilters, table, toolbarActions, runAction, showViewOptions, view, setViewKey, resetView, hasViewOverrides,
 }: GridChromeRowProps) {
     const { t } = useTranslation();
     return (
@@ -183,7 +184,7 @@ export function GridChromeRow({
                 ) : null}
                 {/* Pushed right: these belong to the table as a whole, not
                     to the search term sitting next to it. */}
-                {isRun ? (
+                {isRun && (showViewOptions || toolbarActions.length > 0) ? (
                     <div className="ml-auto flex items-center gap-2">
                         {toolbarActions.map((a, i) => {
                             const filled = a.tone === 'primary';
@@ -204,12 +205,12 @@ export function GridChromeRow({
                                 </button>
                             );
                         })}
-                        <GridViewMenu
+                        {showViewOptions ? <GridViewMenu
                             view={view}
                             onChange={setViewKey}
                             onReset={resetView}
                             hasOverrides={hasViewOverrides}
-                        />
+                        /> : null}
                     </div>
                 ) : null}
             </div>

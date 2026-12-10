@@ -15,6 +15,10 @@
         "key": "studio_apps_tab.act_list_runs",
         "en": "Read the run log"
     },
+    "app_list_triggers": {
+        "key": "studio_apps_schedule.act_list_triggers",
+        "en": "Read triggers"
+    },
     "app_move_section": {
         "key": "studio_apps_tab.act_move_section",
         "en": "Moved a section"
@@ -42,6 +46,10 @@
     "app_run_action": {
         "key": "studio_apps_tab.act_run_action",
         "en": "Test-ran an action"
+    },
+    "app_run_derive": {
+        "key": "studio_derive_tool.act_run_derive",
+        "en": "Ran the derive rules"
     },
     "app_run_tests": {
         "key": "studio_apps_tab.act_run_tests",

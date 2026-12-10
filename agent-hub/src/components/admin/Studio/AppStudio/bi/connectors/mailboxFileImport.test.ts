@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    columnChoice, repeatModeOf, withRepeatMode,
+    columnChoice, fileRowsByField, repeatModeOf, withRepeatMode,
     importTargetTables, mailAccountsFrom, providerOptions, retargetImport, sheetFromInput, signedInAccountName, withImportKey,
 } from './mailboxFileImport';
 import type { Connector } from './connectorModel';
@@ -104,6 +104,13 @@ describe('the column a field takes', () => {
         expect(columnChoice('price', { price: 'Price' }, file)).toEqual({ value: 'Price', auto: null, options: ['Nr', 'Price'], example: '12,50' });
         expect(columnChoice('price', { price: 'Prijs' }, file)).toEqual({ value: 'Prijs', auto: null, options: ['Prijs', 'Nr', 'Price'], example: '' });
         expect(columnChoice('nr', { other: 'Nr' }, file)?.auto).toBeNull();
+    });
+
+    it('reads the file rows by field key, through the column each field takes', () => {
+        const table = { id: 'tbl_p', key: 'p', fields: [{ key: 'nr', type: 'text' }, { key: 'price', type: 'number' }, { key: 'scan', type: 'file' }] };
+        const two = { ...file, rows: [['A-1', 'x', '12,50', 'dup'], ['A-2', 'y', '3', 'dup']] };
+        expect(fileRowsByField(table, { price: 'Price' }, two)).toEqual([{ nr: 'A-1', price: '12,50' }, { nr: 'A-2', price: '3' }]);
+        expect(fileRowsByField(table, {}, null)).toEqual([]);
     });
 });
 

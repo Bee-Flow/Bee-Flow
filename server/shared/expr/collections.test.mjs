@@ -11,7 +11,13 @@ import { CASES } from './corpus.mjs';
 import { COLLECTION_CASES } from './corpusCollections.mjs';
 import { COLLECTION_FUNCTION_DOCS } from './collections.mjs';
 import { WORKDAY_FUNCTION_DOCS } from './workdays.mjs';
+import { SCAN_FUNCTION_DOCS } from './scan.mjs';
 import { MAX_RANGE_ITEMS, MAX_LITERAL_DEPTH, getMaxValueNodes, setMaxValueNodes, DEFAULT_MAX_VALUE_NODES, getMaxEachSteps, setMaxEachSteps } from './limits.mjs';
+
+/** The regular-expression readers of the same version (regexExtract.mjs). */
+const REGEX_READERS = ['regexExtract', 'regexAll'];
+/** The scan functions of the same version (scan.mjs). */
+const SCANS = SCAN_FUNCTION_DOCS.map((d) => d.name);
 
 test('every addition is documented, callable and marked since: 3', () => {
     const names = ['sort', 'reverse', 'slice', 'groupBy', 'keys', 'values', 'merge', 'range', 'reduce'];
@@ -21,9 +27,10 @@ test('every addition is documented, callable and marked since: 3', () => {
         const doc = EXPR_FUNCTIONS.find((d) => d.name === name);
         assert.equal(doc?.since, 3, `${name} carries since: 3`);
     }
-    // Nothing older gained the mark; the working-day functions (workdays.mjs) are additions of the same version.
+    // Nothing older gained the mark; the working-day functions (workdays.mjs) and the regular-expression
+    // readers (regexExtract.mjs) and the scan functions (scan.mjs) are additions of the same version.
     const workdays = WORKDAY_FUNCTION_DOCS.map((d) => d.name);
-    assert.deepEqual(EXPR_FUNCTIONS.filter((d) => d.since !== undefined).map((d) => d.name).sort(), [...names, ...workdays].sort());
+    assert.deepEqual(EXPR_FUNCTIONS.filter((d) => d.since !== undefined).map((d) => d.name).sort(), [...names, ...workdays, ...REGEX_READERS, ...SCANS].sort());
     assert.deepEqual([...EXPR_FUNCTIONS.map((d) => d.name)].sort(), [...EXPR_FUNCTION_NAMES].sort());
 });
 
@@ -168,7 +175,10 @@ test('exprSince: 3 for anything that was an error before, 0 for everything else'
     // Every golden case from before the additions needs nothing; every case of the additions needs 3,
     // except the three that only show what did NOT change.
     const added = new Set(COLLECTION_CASES.map((c) => c.expr));
-    for (const { expr } of CASES) if (!added.has(expr)) assert.equal(exprSince(expr), 0, expr);
+    for (const { expr } of CASES) {
+        const readsRegex = REGEX_READERS.some((name) => expr.includes(`${name}(`));
+        if (!added.has(expr)) assert.equal(exprSince(expr), readsRegex ? 3 : 0, expr);
+    }
     const unchanged = COLLECTION_CASES.filter((c) => exprSince(c.expr) === 0).map((c) => c.expr);
     assert.deepEqual(unchanged, ['item.tags[0]', 'form.qty || 5']);
 });

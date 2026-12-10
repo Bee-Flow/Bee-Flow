@@ -15,6 +15,7 @@
     "push:dev": "./scripts/build-images.sh push dev",
     "push:prd": "./scripts/build-images.sh push prd",
     "lint:secrets": "./scripts/check-no-test-secrets.sh",
+    "lint:private-data": "node scripts/scan-private-data.mjs",
     "lint:deps": "node scripts/audit-ratchet.mjs",
     "lint:deps:test": "node --test scripts/audit-ratchet.test.mjs",
     "lint:budget": "node scripts/eslint-budget.mjs agent-hub && node scripts/eslint-budget.mjs server",

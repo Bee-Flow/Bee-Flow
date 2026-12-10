@@ -13,6 +13,7 @@ import { isOfficeStep, officeStepRow } from '../mirror/officeSteps';
 import { say as sayWith } from '../mirror/stepText';
 
 export { isOfficeStep };
+export { recoveredSteps } from '../mirror/stepRecovery';
 
 /** A sentence through the translator, or its English with the variables put in. */
 export function say(t: TranslateFn | null | undefined, key: string, fallback: string, vars: Record<string, string | number> = {}): string {
@@ -31,26 +32,6 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? 
 export function stepFileOf(args: unknown): string | null {
     const a = isPlainObject(args) ? args : {};
     const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
-    const file = named || str(a.name) || str(a.saveAs);
+    const file = named || str(a.name);
     return file ? file.toLowerCase() : null;
-}
-
-/**
- * Indexes of failed rows that a later row answered well: of the same tool, or about the same file (the web's
- * stepRecovery.ts). Such a row reads as done "after a second try", and is not counted as failed.
- */
-export function recoveredSteps(names: readonly (string | undefined)[], statuses: readonly string[], files: readonly (string | null)[] = []): Set<number> {
-    const out: number[] = [];
-    const doneTools = new Set<string>();
-    const doneFiles = new Set<string>();
-    // From the last step back: a failure is recovered when a step after it did the same tool or the same file well.
-    for (let i = statuses.length - 1; i >= 0; i -= 1) {
-        const name = names[i];
-        const file = files[i] ?? null;
-        if (statuses[i] === 'failed' && ((name && doneTools.has(name)) || (file && doneFiles.has(file)))) out.push(i);
-        if (statuses[i] !== 'done') continue;
-        if (name) doneTools.add(name);
-        if (file) doneFiles.add(file);
-    }
-    return new Set(out.reverse());
 }

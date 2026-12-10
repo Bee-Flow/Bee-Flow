@@ -79,6 +79,7 @@ const {
 } = require('../automationModel/constants');
 // Literals only — no store, no pool — so this one may be required eagerly.
 const { SYSTEM_COLUMNS } = require('../dataEngine/dataModel/vocabulary');
+const { searchTerms } = require('../dataEngine/dataModel/fulltext.mts');
 // The tenant + grade resolution, shared with the http_request step's cacheInto.
 const { resolveDatatableForStep } = require('./datatableResolve');
 const {
@@ -101,6 +102,17 @@ function resolveCondition(w, runState) {
 
 /** Ops that need no value: `isNull` / `isNotNull` are complete on their own. */
 const VALUELESS_OPS = new Set(['isNull', 'isNotNull']);
+
+/**
+ * A condition whose value came out empty. `search` counts its words: a value
+ * without one ("-", spaces) matches every row, so it is as empty as no value.
+ * @param {{ op?: unknown, value?: unknown }} c
+ */
+function isEmptyCondition(c) {
+    if (VALUELESS_OPS.has(/** @type {string} */ (c.op))) return false;
+    if (c.value === undefined || c.value === null || c.value === '') return true;
+    return c.op === 'search' && searchTerms(c.value).length === 0;
+}
 
 /**
  * The keyset cursor a `find_rows` step was given — a binding like every other
@@ -152,7 +164,7 @@ function resolveConditions(step, runState, { op, isWrite, table, filterable }) {
         if (!w || !w.field) continue;
         if (!filterable.has(w.field)) { unknownColumns.push(w.field); continue; }
         const c = resolveCondition(w, runState);
-        if (!VALUELESS_OPS.has(c.op) && (c.value === undefined || c.value === null || c.value === '')) {
+        if (isEmptyCondition(c)) {
             unresolved.push(w.field);
             continue;
         }
@@ -314,7 +326,7 @@ async function execDatatable(step, ctx, runState, mode) {
     return runDatatableWrite(t);
 }
 
-module.exports = { execDatatable, MIRROR_WRITE_MAX_PER_STEP, NC_WRITE_MAX_PER_STEP, _test: { readCursor } };
+module.exports = { execDatatable, MIRROR_WRITE_MAX_PER_STEP, NC_WRITE_MAX_PER_STEP, _test: { readCursor, isEmptyCondition } };
 
 /** @typedef {import('../automationModel/bind').BindRunState} BindRunState */
 

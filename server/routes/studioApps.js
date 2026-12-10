@@ -55,6 +55,7 @@ router.use('/', require('./studioApps/templates'));
 router.use('/', require('./studioApps/crud'));
 // POST /import — an app archive (no POST /:id exists for it to collide with).
 router.use('/', require('./studioApps/appImport'));
+router.use('/', require('./studioApps/appExport'));
 // PATCH /:id/publish, /:id/nextcloud-menu; GET /:id/versions, POST …/restore.
 router.use('/', require('./studioApps/publish'));
 // GET|POST /:id/public-pages, DELETE /:id/public-pages/:token.

@@ -30,7 +30,8 @@ const { createRecordingDb } = require('../testUtils/mockDb');
 const { preloadStubs } = require('../testUtils/stubRequire');
 
 process.env.NODE_ENV = 'test';
-delete process.env.STUDIO_APP_ENGINE;
+// The golden trace is the SQLite engine's; a server would default to Postgres.
+process.env.STUDIO_APP_ENGINE = 'sqlite';
 
 const GOLDEN = path.join(__dirname, 'studioAppDataStore.characterisation.golden.json');
 const TRACE = [];
@@ -78,7 +79,19 @@ const tables = {
     ],
 };
 const seed = JSON.parse(JSON.stringify(tables));
-const mock = createRecordingDb({ tables });
+const mock = createRecordingDb({
+    tables,
+    matchers: {
+        // The due list joins the app row for its engine, which the equality matcher cannot follow:
+        // a sync is listed when its app is on the engine asked for (an app row is on SQLite
+        // unless it says otherwise, as the column default has it).
+        studio_app_connector_sync: (rows, sql, params) => {
+            if (!/EXISTS \(SELECT 1 FROM studio_apps a/.test(sql)) return undefined;
+            const engineOf = (appId) => (tables.studio_apps.find((a) => a.id === appId) || {}).engine || 'sqlite';
+            return rows.filter((r) => engineOf(r.app_id) === params[2]);
+        },
+    },
+});
 function restoreSeed() {
     for (const k of Object.keys(seed)) {
         tables[k].length = 0;

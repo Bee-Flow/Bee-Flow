@@ -310,6 +310,7 @@ async function writeAnswer(ctx, { project, chat, trigger, triggerText, userId, o
         // Only an explicit ask may do things: an automatic answer nobody asked for is offered no tools.
         const definitions = auto ? [] : await ctx.projectTools().offered({ project, userId, orgId, session });
         const { options, messagesOut } = buildModelCall(ctx, { project, persona, knowledge, outbound, definitions, auto, reasonCode, model });
+        if (!auto) await ctx.announce(project.id, 'chat.ai.progress', userId, chat.id, 'answering');
         const started = Date.now();
         const { result, made, edited } = await askModel(ctx, {
             definitions, model, messagesOut, options, outbound, shieldConfig, project, userId, orgId, session, persona, chat,

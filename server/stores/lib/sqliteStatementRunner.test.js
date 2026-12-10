@@ -162,6 +162,31 @@ test('a read that is itself stopped after being sent again fails; it is not sent
     assert.ok(results[1].status === 'rejected' && results[1].reason instanceof StatementTimeoutError);
 });
 
+test('the deadline of a statement starts when its turn comes, not when it is sent', async (t) => {
+    // Calibrate a bounded count that takes a steady time on this machine, in this process.
+    const Database = require('better-sqlite3');
+    const mem = new Database(':memory:');
+    const countTo = (n) => `WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < ${n}) SELECT count(*) AS n FROM c`;
+    let n = 200_000;
+    let took = 0;
+    for (;;) {
+        const started = Date.now();
+        mem.prepare(countTo(n)).get();
+        took = Date.now() - started;
+        if (took >= 60 || n >= 50_000_000) break;
+        n *= 2;
+    }
+    mem.close();
+    const engine = makeEngine({ statementTimeoutMs: GENEROUS_MS });
+    t.after(() => engine.closeAll());
+    const id = freshId();
+    await engine.exec(OWNER, id, 'CREATE TABLE t (a)'); // the process is up before the deadline is cut
+    // Each statement takes ~40% of the deadline; four in a row take ~160% of it.
+    setDeadline(engine, OWNER, Math.max(250, Math.round(took * 2.5)));
+    const results = await Promise.allSettled([1, 2, 3, 4].map(() => engine.query(OWNER, id, countTo(n))));
+    for (const r of results) assert.strictEqual(r.status, 'fulfilled', r.status === 'rejected' ? r.reason.message : '');
+});
+
 test('blob parameters and blob cells cross the process boundary as Buffers', async (t) => {
     const engine = makeEngine({ statementTimeoutMs: GENEROUS_MS });
     t.after(() => engine.closeAll());

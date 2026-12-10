@@ -19,8 +19,6 @@ const {
     isAlterPhysical,
     isStoredComputed,
     uniqueIndexName,
-    ddlForStoredComputedColumn,
-    dropColumnDdl,
 } = require('./ddl');
 const { isPhysical, coerceModelShape } = require('./migrationShape');
 /** Postgres truncates identifiers past 63 bytes; a retired key never gets there. */
@@ -219,9 +217,20 @@ function retainConflicts(oldModel, newModel, opts = {}) {
  */
 const sqlText = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
-/** Name of the FOREIGN KEY an unretire adds back, from stable ids. */
-function retainedFkName(tableId, fieldId) {
-    return `fk_${tableId}_${fieldId}`;
+/**
+ * Add a Postgres foreign key after both tables exist. The stable name makes
+ * the statement safe to replay and survives table or column renames.
+ * @param {{ id: string, key: string }} table
+ * @param {{ id: string, key: string }} field
+ * @param {string} targetKey
+ */
+function addForeignKeyDdl(table, field, targetKey) {
+    const raw = `fk_${table.id}_${field.id}`;
+    const name = Buffer.byteLength(raw) <= MAX_IDENT ? raw : `fk_${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 40)}`;
+    return `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = ${sqlText(name)} `
+        + `AND conrelid = to_regclass(${sqlText(qi(table.key))})) THEN `
+        + `ALTER TABLE ${qi(table.key)} ADD CONSTRAINT ${qi(name)} `
+        + `FOREIGN KEY (${qi(field.key)}) REFERENCES ${qi(targetKey)}(id); END IF; END $$`;
 }
 
 /**
@@ -287,8 +296,14 @@ function retireDdl(table, field) {
  * name the field's own key. Only when that column is absent does the entry's
  * `key` count. Should neither exist, the column is added (nullable, as
  * addColumnDdl does), so the returning field never ends up without one.
+ *
+ * A stored computed field comes back the same way: its column is a plain column
+ * the table's row trigger assigns (./storedComputedTrigger.mts). The values in
+ * it are the ones it retired with, so the plan makes the trigger function again
+ * with the field in it and recomputes the rows (migrationComputedTrigger.mts
+ * counts a returning field as a new one).
  */
-function unretireDdl(table, field, meta, newKeyById, dialect) {
+function unretireDdl(table, field, meta, newKeyById) {
     if (!hasColumn(field)) return [];
     /** @type {string[]} */
     const out = [];
@@ -305,19 +320,9 @@ function unretireDdl(table, field, meta, newKeyById, dialect) {
             + `ALTER TABLE ${qi(table.key)} RENAME COLUMN ${qi(meta.key)} TO ${qi(field.key)};`
         );
     }
-    if (!stored) {
-        branches.push(`ELSIF ${absent} THEN ALTER TABLE ${qi(table.key)} ADD COLUMN ${qi(field.key)} ${pgType(field)};`);
-    }
+    branches.push(`ELSIF ${absent} THEN ALTER TABLE ${qi(table.key)} ADD COLUMN ${qi(field.key)} ${pgType(field)};`);
     out.push(`DO $$ BEGIN ${branches.join(' ')} END IF; END $$`);
-    if (stored) {
-        // A generated column carries its rule: one that changed while retired
-        // is rebuilt, exactly like step 4b does for a live one. The add is
-        // IF NOT EXISTS, so with the rule unchanged it only fills a column
-        // that went missing.
-        if (meta.expr !== field.computed.expr) out.push(dropColumnDdl(table.key, field.key, dialect));
-        out.push(ddlForStoredComputedColumn(table.key, field, dialect));
-        return out;
-    }
+    if (stored) return out;
     const want = retireMetaFor(field);
     if (meta.notNull && want.notNull) {
         out.push(`ALTER TABLE ${qi(table.key)} ALTER COLUMN ${qi(field.key)} SET NOT NULL`);
@@ -329,21 +334,13 @@ function unretireDdl(table, field, meta, newKeyById, dialect) {
         );
     }
     const targetKey = meta.fk && want.fk ? newKeyById.get(want.fk.table) : null;
-    if (targetKey) {
-        const name = retainedFkName(table.id, field.id);
-        out.push(
-            `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = ${sqlText(name)} `
-            + `AND conrelid = to_regclass(${sqlText(qi(table.key))})) THEN `
-            + `ALTER TABLE ${qi(table.key)} ADD CONSTRAINT ${qi(name)} `
-            + `FOREIGN KEY (${qi(field.key)}) REFERENCES ${qi(targetKey)}(id); END IF; END $$`
-        );
-    }
+    if (targetKey) out.push(addForeignKeyDdl(table, field, targetKey));
     return out;
 }
 
 module.exports = {
     retireMetaFor, retiredColumnKey, readRetireState, retainConflicts,
-    retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl,
+    retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl, addForeignKeyDdl,
 };
 
 /** @typedef {import('./migrationShape').ModelField} ModelField */

@@ -28,6 +28,7 @@ import { BindingRefusal, resolveRunBinding } from '../../runBindings.mts';
 import type { ReadData } from '../../runBindings.mts';
 import { MAX_INPUT_NAME, bridgeRefusal, isInputName } from '../../codeStepRules.mts';
 import type { CodeAnalysisLike } from '../../codeStepRules.mts';
+import { codeSandbox } from '../../codeSandboxDoor.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -73,7 +74,7 @@ const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' &
 const fail = (error: string, code: string, retryable = false): StepFailure => ({ ok: false, error, code, retryable });
 
 function defaultSandbox(): Sandbox {
-    return nodeRequire('../../../automation/codeSandbox.js') as Sandbox;
+    return codeSandbox() as Sandbox;
 }
 
 /** STUDIO_APP_CODE_INPUT_KB as bytes: unset or not a number is the default, 0 is no limit. */

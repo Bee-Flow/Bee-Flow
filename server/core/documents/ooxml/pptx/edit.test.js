@@ -117,10 +117,10 @@ test('a reordered slide list: slide numbers follow the list, not the part names'
     assert.equal((await slides(r.out, '2'))[0].shapes[0].paragraphs[0], 'Retitled');
 });
 
-test('slide, chart, table, master and layout operations are refused plainly; a near name points to the operation; nothing is written', async () => {
-    const r = await edit(base, [{ op: 'replace_text', find: 'Acme', replace: 'x' }, { op: 'delete_slide', slide: 2 }, { op: 'set_font' }, { op: 'edit_master' }, { op: 'paint' }]);
+test('unsupported chart and master edits are refused plainly; a near name points to the operation', async () => {
+    const r = await edit(base, [{ op: 'replace_text', find: 'Acme', replace: 'x' }, { op: 'set_chart_data', slide: 2 }, { op: 'set_font' }, { op: 'edit_master' }, { op: 'paint' }]);
     assert.deepEqual(r.result.errors.slice(0, 1), [
-        { i: 2, message: 'Operation 2: delete_slide is not possible here. Slides cannot be deleted or reordered, and chart and table data cannot be changed; a slide can be added as a copy (add_slide, duplicate_slide), and text, formatting, positions and pictures of shapes can be changed.' },
+        { i: 2, message: 'Operation 2: set_chart_data is not possible here. Use add_table to insert a native table. Existing chart and table data cannot be changed.' },
     ]);
     assert.ok(r.result.errors[1].message.startsWith('Operation 3: "set_font" is not an operation for PowerPoint files; use format_text: format_text {'), r.result.errors[1].message);
     assert.ok(r.result.errors[1].message.includes('Example: {"op":"format_text"'));
@@ -129,6 +129,20 @@ test('slide, chart, table, master and layout operations are refused plainly; a n
     assert.equal(r.out, null);
     const conflict = await edit(base, [{ op: 'replace_text', find: 'grew', replace: 'rose' }, { op: 'set_shape_text', slide: 1, shape: '3', paragraphs: ['x'] }]);
     assert.equal(conflict.result.errors[0].message, 'Operations 1 and 2 both change slide 1, shape "Text 1". Make that change in one operation, or in two separate edits.');
+});
+
+test('move and delete slides by original number, then insert and inspect a native table', async () => {
+    const original = await slides(base, '1-3');
+    const moved = await edit(base, [{ op: 'move_slide', slide: 3, after: 1 }, { op: 'delete_slide', slide: 2 }]);
+    assert.equal(moved.result.ok, true, JSON.stringify(moved.result));
+    assert.deepEqual((await slides(moved.out, '1-2')).map((s) => s.shapes[0].paragraphs), [original[0].shapes[0].paragraphs, original[2].shapes[0].paragraphs]);
+    const table = await edit(moved.out, [{ op: 'add_table', slide: 2, box: { x: 10, y: 30, w: 60, h: 25 }, rows: [['Fase', 'Status'], ['Ontwerp & test', 'Gereed']] }]);
+    assert.equal(table.result.ok, true, JSON.stringify(table.result));
+    const pkg = await openPackage(table.out);
+    const model = require('./model.mts').openPptx(pkg);
+    const native = model.slides[1].shapes.filter((shape) => shape.kind === 'table').at(-1);
+    assert.equal(native.cells[1][0][0].text, 'Ontwerp & test');
+    await assertPackageConsistent(table.out, base);
 });
 
 test('through the worker job table: pptx.inspect and pptx.edit', async () => {

@@ -178,7 +178,13 @@ function applyRemoveAction(draftWrap, args) {
 
 function applyBindAction(draftWrap, args) {
     const { nodeId, event } = args || {};
-    const actionId = args?.actionId ?? null;
+    if (args?.actionIds !== undefined && (args.actionId !== undefined || !Array.isArray(args.actionIds))) {
+        return { error: 'Pass actionIds as a list, or pass actionId for a single action or to unwire.' };
+    }
+    if (args?.actionIds === undefined && args?.actionId === undefined) {
+        return { error: 'Pass actionId or actionIds. Use actionId: null to unwire.' };
+    }
+    const actionId = args?.actionIds ?? args?.actionId ?? null;
     if (!EVENT_NAMES.includes(event)) {
         return { error: `event must be one of ${EVENT_NAMES.join(', ')} (got ${JSON.stringify(event)}).` };
     }

@@ -137,6 +137,35 @@ test('a database error is generic to the client; a compile error keeps the filte
     });
 });
 
+test('a read that times out answers query_timeout with its fields and a fix, on either engine, and runs once', async () => {
+    const { StatementTimeoutError } = require('../../stores/lib/sqliteStatementRunner');
+    const { mapPgError } = require('../../stores/lib/pgAppEngineHelpers');
+    const errors = [
+        new StatementTimeoutError('app statement exceeded the 5000 ms limit and was stopped'),
+        mapPgError(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' })),
+    ];
+    for (const err of errors) {
+        let calls = 0;
+        const failing = [
+            [studioAppStore, 'getStudioApp', async () => APP],
+            [studioAppDbStore, 'query', async () => { calls += 1; throw err; }],
+        ];
+        await withPatches(failing, async () => {
+            const r = await applyQueryData(wrap(), {
+                tableId: 'tbl_task01',
+                filter: [{ field: 'title', op: 'contains', value: 'needle-value' }],
+                search: { value: 'other-value', fields: ['status'] },
+                sort: { field: 'status', dir: 'asc' },
+            });
+            assert.strictEqual(r.code, 'query_timeout', JSON.stringify(r));
+            assert.deepStrictEqual(r.fields, ['title', 'status']);
+            assert.match(r._fixHint, /search/);
+            assert.ok(!JSON.stringify(r).includes('needle-value'));
+            assert.strictEqual(calls, 1);
+        });
+    }
+});
+
 test('rows are an allow-list of the declared fields, and the read runs in the app owner\'s scope', async () => {
     const calls = [];
     const extra = { ...row(1), secret_col: 'x', created_by: 'someone-else' };

@@ -15,13 +15,13 @@ const { initDB } = require('./schema');
 const { mapMetaRow } = require('./rowMappers');
 const { recountRows, bumpDataVersion } = require('./rowCounts');
 const { buildMigrationReport, applyPlanned, previewAgainst } = require('./migrationPreview.mts');
+const { isAdditiveStatement, changedRuleStatements } = require('./additiveStatements.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 const { carryModelBlindIndexes, sensitiveSwitches } = require('../lib/sensitiveFieldModel.mts');
 const { runTransaction, rollback } = require('../../utils/txRollback'); // db.withTransaction over io.getClient: a test hands in its own database
 
 // The data-model contract (appStudio/dataModel) sits in the server's import
 // cycle; the barrel hands it in through cycleDeps.
-const migrationPlan = (...a) => deps.dataModel.migrationPlan(...a);
 const planMigration = (...a) => deps.dataModel.planMigration(...a);
 const validateDataModel = (...a) => deps.dataModel.validateDataModel(...a);
 const emptyDataModel = (...a) => deps.dataModel.emptyDataModel(...a);
@@ -148,6 +148,9 @@ async function reconcileDataModel(appId, ownerId) {
  */
 async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = null, managedWrite = null, additiveOnly = false, convertTypes = false, onUnconvertible = 'refuse' } = {}) {
     await io.ready();
+    // Every save stores index references by field id and without the ones whose field is gone
+    // (core/dataEngine/dataModel/indexRefs.mts), whichever path the model came in by.
+    model = deps.dataModel.canonicalizeIndexRefs(model).model;
     const { errors } = validateDataModel(model);
     if (errors.length) return { ok: false, invalid: true, errors };
 
@@ -244,7 +247,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
     // and repair it — simply does not exist.
     const nextVersion = currentVersion + 1;
     const planned = planMigration(currentModel, model, stage ? {} : { convertTypes, onUnconvertible });
-    const applied = await applyPlanned(io, { ownerId, appId, client, planned, nextVersion, refuseUnsupported: convertTypes && !stage });
+    const applied = await applyPlanned(io, { ownerId, appId, client, planned, nextVersion, refuseUnsupported: convertTypes && !stage, current: currentModel });
     // A refusal is thrown so the transaction rolls back what the migration already ran.
     if ('result' in applied) throw Object.assign(new Error('data model change refused'), { saveResult: applied.result });
     const payload = JSON.stringify(model ?? {});
@@ -272,7 +275,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
 
 /** bumpDataVersion for every table whose rows a recompute or conversion changed (best-effort). */
 async function bumpTouchedTables(io, appId, ownerId, planned) {
-    const keys = new Set(planned.ops.filter((o) => o.kind !== 'unsupported').map((o) => o.tableKey));
+    const keys = new Set(planned.ops.filter((o) => o.kind === 'recompute' || o.kind === 'convert').map((o) => o.tableKey));
     for (const key of keys) {
         try { await (io.bumpDataVersion || bumpDataVersion)(appId, key, ownerId); } catch (err) { bestEffort('stores/studioAppData/dataModel:bumpTouchedTables', err); }
     }
@@ -299,6 +302,10 @@ async function previewDataModelChange(appId, ownerId, model, opts = {}) {
  * non-unique indexes. Anything else (a rename, a DROP, a unique index on an
  * existing table, a NOT NULL column) is listed in `refused`.
  *
+ * A stored computed field whose rule changes is refused too: on Postgres its
+ * statements read like those of a new one, so the plan's report decides
+ * (additiveStatements.mts changedRuleStatements).
+ *
  * Pure. `invalid` is the validator's errors when the merged model is not a
  * valid model (a new field reusing a retained field's key).
  *
@@ -308,8 +315,11 @@ function additiveModel(current, model) {
     const merged = retainRemoved(current, model);
     const { errors } = validateDataModel(merged);
     if (errors.length) return { model: merged, plan: [], refused: [], invalid: errors };
-    const plan = migrationPlan(current, merged);
-    return { model: merged, plan, refused: plan.filter((stmt) => !isAdditiveStatement(stmt)), invalid: null };
+    const planned = planMigration(current, merged);
+    const { statements: plan, newTableForeignKeys } = planned;
+    const refused = plan.filter((stmt) => !newTableForeignKeys.has(stmt) && !isAdditiveStatement(stmt));
+    for (const stmt of changedRuleStatements(planned)) if (!refused.includes(stmt)) refused.push(stmt);
+    return { model: merged, plan, refused, invalid: null };
 }
 
 /** `model` plus every table and field of `current` it leaves out (matched by stable id). */
@@ -329,21 +339,13 @@ function retainRemoved(current, model) {
     return { ...(model || {}), tables };
 }
 
-/** One plan entry an older release keeps working on: a new table, a nullable column, a plain index. */
-function isAdditiveStatement(stmt) {
-    const s = String(stmt).trim();
-    if (/^CREATE TABLE IF NOT EXISTS\s/i.test(s)) return true;
-    if (/^CREATE INDEX IF NOT EXISTS\s/i.test(s)) return true;
-    if (/^ALTER TABLE\s+"(?:[^"]|"")*"\s+ADD COLUMN\s/i.test(s)) return !/\bNOT NULL\b/i.test(s);
-    return false;
-}
-
 /**
  * saveDataModel over its collaborators: the store's own (db.js, the per-app
  * engine) for the app, a test's own for a pglite test of the lock.
  *
  * @param {{ getClient: () => Promise<any>, ready?: () => Promise<unknown>,
  *           applyMigration: Function, isPg: () => boolean, recountRows: Function,
+ *           bumpDataVersion?: (appId: string, tableKey: string, ownerId: string) => Promise<unknown>,
  *           managedParts?: { assertManagedWrite: Function }|null }} io
  */
 function makeDataModelSaver(io) {

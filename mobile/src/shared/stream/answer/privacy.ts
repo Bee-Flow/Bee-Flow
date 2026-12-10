@@ -130,7 +130,7 @@ export const privacyPayload = tokenisationSet((d, prev) => ({
 /** The model's reply before un-tokenising. Same opt-in. */
 export const privacyResponseRaw = tokenisationSet((d) => ({ rawResponse: str(d.rawResponse), rawTruncated: d.truncated === true }));
 
-/** `{ token: realValue }`, so the privacy sheet can show "[name_1] → Gerard". Same opt-in. */
+/** `{ token: realValue }`, so the privacy sheet can show "[name_1] → Harmen". Same opt-in. */
 export const privacyTokenMap = tokenisationSet((d, prev) => {
     const incoming = readTokenMap(d.tokenMap);
     return Object.keys(incoming).length ? { tokenMap: { ...prev.tokenMap, ...incoming } } : null;

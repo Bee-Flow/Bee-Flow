@@ -381,6 +381,7 @@ module.exports = {
     'datatables.op_neq': 'is not',
     'datatables.op_not_contains': 'does not contain',
     'datatables.op_not_in': 'is none of',
+    'datatables.op_search': 'has the words',
     'datatables.op_starts_with': 'starts with',
     'datatables.owner_grade': 'Owner',
     'datatables.owner_row': 'owner',

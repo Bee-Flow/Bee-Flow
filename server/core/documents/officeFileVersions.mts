@@ -163,6 +163,10 @@ export interface OfficeTurnFiles {
     pagesViewable?: () => boolean;
     /** The person's message of this turn (whether it asks for a picture to be replaced). */
     message?: () => string;
+    /** A retry may intentionally start before its own previous answer, with the observed library head as a precondition. */
+    retryHeadKey?: (documentId: string, sourceKey: string) => string | undefined;
+    /** The matching first version of a new, empty file owned by the caller. */
+    isBlankKey?: (documentId: string, sourceKey: string) => boolean;
 }
 
 export function createOfficeTurnFiles(uploads: () => unknown = () => []): OfficeTurnFiles {

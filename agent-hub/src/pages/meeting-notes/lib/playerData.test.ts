@@ -29,14 +29,14 @@ function manySpeakerSegments(n: number) {
 describe('buildSpeakerRows', () => {
     it('gives each speaker one row with merged blocks (lane semantics preserved)', () => {
         const { rows, others } = buildSpeakerRows([
-            { speaker: 'Gerard', start: 0, end: 30 },
-            { speaker: 'Gerard', start: 30, end: 90 },
+            { speaker: 'Harmen', start: 0, end: 30 },
+            { speaker: 'Harmen', start: 30, end: 90 },
             { speaker: 'Tom', start: 90, end: 120 },
         ], [], HOUR_40);
 
         expect(others).toBeNull();
         expect(rows).toHaveLength(2);
-        expect(rows[0].speakerId).toBe('Gerard'); // 90s > 30s
+        expect(rows[0].speakerId).toBe('Harmen'); // 90s > 30s
         expect(rows[0].blocks).toHaveLength(1);
         expect(rows[0].blocks[0].widthFraction).toBeCloseTo(90 / HOUR_40, 5);
         expect(rows[1].speakerId).toBe('Tom');
@@ -70,21 +70,21 @@ describe('buildSpeakerRows', () => {
 
     it('keeps a speaker\'s separate turns as separate blocks when someone interjects >1s', () => {
         const { rows } = buildSpeakerRows([
-            { speaker: 'Gerard', start: 0, end: 300 },
+            { speaker: 'Harmen', start: 0, end: 300 },
             { speaker: 'Tom', start: 300, end: 330 },
-            { speaker: 'Gerard', start: 330, end: 600 },
+            { speaker: 'Harmen', start: 330, end: 600 },
         ], [], HOUR_40);
-        const gerard = rows.find((r) => r.speakerId === 'Gerard');
-        expect(gerard!.blocks).toHaveLength(2);
+        const harmen = rows.find((r) => r.speakerId === 'Harmen');
+        expect(harmen!.blocks).toHaveLength(2);
     });
 
     it('drops sub-pixel slivers but keeps a real short interjection', () => {
         const { rows } = buildSpeakerRows([
-            { speaker: 'Gerard', start: 0, end: 300 },
+            { speaker: 'Harmen', start: 0, end: 300 },
             { speaker: 'Tom', start: 300, end: 300.5 },   // 0.008% — invisible
             { speaker: 'René', start: 300.5, end: 330 },  // ~0.5% — visible
         ], [], HOUR_40);
-        expect(rows.map((r) => r.speakerId).sort()).toEqual(['Gerard', 'René']);
+        expect(rows.map((r) => r.speakerId).sort()).toEqual(['Harmen', 'René']);
     });
 
     it('accepts speakerId as the field name and skips junk segments', () => {
@@ -191,10 +191,10 @@ describe('buildSpeakerColorMap', () => {
         ]);
         const after = buildSpeakerColorMap([
             { id: 'Ton', speakingSeconds: 900 },
-            { id: 'Gerard', speakingSeconds: 300 },
+            { id: 'Harmen', speakingSeconds: 300 },
         ]);
         expect(after.Ton).toBe(before['Guest-1']);
-        expect(after.Gerard).toBe(before['Guest-2']);
+        expect(after.Harmen).toBe(before['Guest-2']);
     });
 
     it('breaks ties deterministically by roster order', () => {

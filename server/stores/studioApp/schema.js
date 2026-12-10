@@ -89,6 +89,18 @@ async function _initDB() {
         // from. Flipped per app by the B3 migrator, in the same transaction as
         // the data copy.
         `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine TEXT NOT NULL DEFAULT 'sqlite'`,
+        // The move of an app from the sqlite engine to Postgres, which a server on
+        // the pg engine does at start (boot/startupStudioEngine.mts): why the last
+        // try could not move the app (NULL: never tried, or moved), and when it
+        // moved. An app with an error stays on sqlite and is tried again at the
+        // next start.
+        `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migration_error TEXT`,
+        `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migrated_at TIMESTAMPTZ`,
+        // The same failure per field (core/dataEngine/studioPgMoveProblems.mts: table, field,
+        // reason id and sentence), for the owner's data model screen and attention list, and the
+        // model version it is about: a later look tries the app again once its model changed.
+        `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migration_problems JSONB`,
+        `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migration_model_version INT`,
         // Studio Project membership. NULL = standalone, which is every existing
         // app and stays the default; set = the app belongs to a project, and
         // its members are an audience for it alongside shared_groups — a

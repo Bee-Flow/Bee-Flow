@@ -1,6 +1,6 @@
 {
     "full": {
-        "app_set_meta": "107dbf2bb98ca145ba5a2fc833548027a29bbe472753cd19c2b07c3e7ba103d0",
+        "app_set_meta": "bae5e517354ea1b5df6a7b034d301e4f9ca15ed306535f7021b2f0fea87b3c1e",
         "app_set_theme": "e7f4aa0557e4748e65ff42aff2c63e8bdb7f6bcebaec0ac102a42ca6d467ef37",
         "app_set_nav_groups": "b97336f6b9acd04fdbe2e7eb78fcbd81b0ba3f974fdd5680eb760b873df14c52",
         "app_add_screen": "6dd45c8c5655dc01fef4047d833ea14c02aa4856228dc46a210f941cf7cae830",
@@ -14,10 +14,10 @@
         "app_remove_node": "926744eb252cffbda26035c82971c9379d8308ecced1752e07765c83b421ba2a",
         "app_set_action": "f47b771f1dfcb18ad87b010ab7f713b884bc6cfbb794d57089ec636f679fa928",
         "app_remove_action": "ec5f93810448bdf0b96391b60be0ee45847e5b3605dabf0e853c74ab89a782b2",
-        "app_bind_action": "0460f6512ff7493f8d22c310220dcec88a5ca06467da98aba1bdff6d90d08411",
+        "app_bind_action": "5df165ff6554dcfaccf1d16e63df22e5317e18d2eda2bac2d4a0ffbcd8146508",
         "app_set_plan": "5da665985b5252583048d3e2ec4e8b3bbfc74a5a20c8180051766dd8d5f27907",
         "app_link_datatable": "faaca7f116392bf5ba9d0861b6e75bfde7c653950db463ddd576fd70e96f074b",
-        "app_upsert_table": "f39426120bf306887c5250195cb41c6fbf077edf8e144f392aedc11475176ce6",
+        "app_upsert_table": "d862c18ba61cd7bab0f088f6705bf89ed9766f92e1b2357fe97c27037db15a4c",
         "app_remove_table": "962d66fca0db077c3f60aad5b3bcf0b18b2bfe58655021616deb3e2c83e560ce",
         "app_set_roles": "c9c6fc60075d0361d6051f47279b4aa2e5f810bea6328e30058f1beaeecfe087",
         "app_set_variables": "868822a0caaca5a9551e532a13bcc03c1dbbfeff7e2e56912f34ba701f7c1f58",
@@ -49,7 +49,7 @@
         "app_read_document": "62efe0bbd458c670ccf94f4307afc0ce937d62f465d1d3e07eda555fa51cb963"
     },
     "core": {
-        "app_set_meta": "107dbf2bb98ca145ba5a2fc833548027a29bbe472753cd19c2b07c3e7ba103d0",
+        "app_set_meta": "bae5e517354ea1b5df6a7b034d301e4f9ca15ed306535f7021b2f0fea87b3c1e",
         "app_set_theme": "6d4ca04c2b646a4e24e725dff8b132c1faf32866b607a9bd6dc1bfada76ef4bc",
         "app_add_screen": "053c67002628596a90bca72af0f2d31f806194d32c01a1e59a24fd15cb713325",
         "app_add_components": "f7241d4e8985580a119e4b31f752005a56ce8b804c83cec5c1b9cd8c4266c1da",
@@ -57,10 +57,10 @@
         "app_move_node": "618af92fdfa9533d6f3594eb32308a992796f74a618e8d921032d0c685b06318",
         "app_remove_node": "926744eb252cffbda26035c82971c9379d8308ecced1752e07765c83b421ba2a",
         "app_set_action": "5a4a5a3e41912178aa500529784d2439810d742a766b948eee34aacb9ffa1b3c",
-        "app_bind_action": "7c956955d26ac3a6b73b946c9d9212527ea0755db73893100e70f25912b07027",
+        "app_bind_action": "5b4f1e14ab3b925967442d7ad621497fb2efe82612373bee4e7fb6f9e5050569",
         "app_set_plan": "5da665985b5252583048d3e2ec4e8b3bbfc74a5a20c8180051766dd8d5f27907",
         "app_link_datatable": "1abdab574e739a647f8f5be66965fd7b947da3e20cd0f9a3f268fe0de27df795",
-        "app_upsert_table": "84eb395ca52424ce369571dab61b262be254610897077df376d1f91a4be573fd",
+        "app_upsert_table": "923dc8937ca2ff3ceb3cd313884aa4caba8d108a33bc79e8088fa9fb2972b3db",
         "app_seed_records": "e00982cf32dc6b34c4d2df2881163c4ec6c4771360ad625eb1231eb13a394c27",
         "app_query_data": "a3b7278ef69a0b92fbfce2b032a6c65d593d9059edecd13642eb843b70064165",
         "app_inspect_catalog": "d2e02f913807e52a2b31c82a2d12d4f3649c7dadad3cbb30cb584e751e3a13d5",

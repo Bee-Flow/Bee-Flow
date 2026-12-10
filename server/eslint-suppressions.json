@@ -134,11 +134,6 @@
       "count": 1
     }
   },
-  "appStudio/actionExecutor/replaceRecords.mts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "appStudio/actionExecutor/shared.js": {
     "complexity": {
       "count": 1
@@ -342,11 +337,6 @@
     }
   },
   "appStudio/builderTools/dataToolsShared.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "appStudio/builderTools/dataToolsTables.js": {
     "complexity": {
       "count": 1
     }
@@ -3761,7 +3751,7 @@
   },
   "core/dataEngine/dataModel/retainedColumns.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "core/dataEngine/dataModel/tolerantDdl.js": {
@@ -4753,9 +4743,6 @@
   },
   "core/llm/llmClient.js": {
     "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
       "count": 1
     },
     "max-params": {
@@ -5405,21 +5392,8 @@
       "count": 2
     }
   },
-  "core/tools/datatableRows.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "core/tools/datatableToolDefs.js": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "core/tools/datatableTools.js": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -9266,11 +9240,6 @@
     }
   },
   "stores/studioAppData/dataModel.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "stores/studioAppData/migrationPreview.mts": {
     "complexity": {
       "count": 1
     }

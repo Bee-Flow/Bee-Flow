@@ -28,6 +28,8 @@ const WRITTEN_SOURCES = [
     'notebook_generate', 'voice', 'dictate', 'nextcloud_assistant', 'agent_persona', 'template_chat', 'playbook',
     // A scanned chat file read once by the chat's vision model (core/documents/scanTranscript.mts).
     'chat_file_read',
+    // Proposed derive rules for an app table (usecases/studioDerivePropose.mts).
+    'studio_derive_propose',
 ];
 
 test('every written source is in the table, and every table entry names a listed area', () => {

@@ -109,10 +109,26 @@ test('every topic the prompt asks for by name exists', () => {
     }
     // The index line of the full catalogue names topics by bare word: each is one.
     const index = renderCatalogText().split('\n')[0];
-    for (const name of ['formulas', 'sizing', 'sequences', 'actions', 'data_model', 'mail_apps', 'documents', 'theme', 'screens', 'node_logic', 'bindings', 'variables', 'limits']) {
+    for (const name of ['formulas', 'sizing', 'sequences', 'actions', 'data_model', 'mail_apps', 'derived_fields', 'documents', 'theme', 'screens', 'node_logic', 'bindings', 'variables', 'limits']) {
         assert.ok(index.includes(name) && CATALOG_TOPIC_NAMES.includes(name), `${name} is in the index and served`);
     }
-    assert.deepEqual([...CATALOG_TOPIC_NAMES].sort(), ['actions', 'bindings', 'data_model', 'design_css', 'design_example', 'documents', 'formulas', 'freeform', 'layout_dashboard', 'layout_form_wizard', 'layout_kanban_board', 'layout_landing', 'layout_list_detail', 'layout_report', 'layouts', 'limits', 'mail_apps', 'node_logic', 'screens', 'sequences', 'sizing', 'theme', 'variables']);
+    assert.deepEqual([...CATALOG_TOPIC_NAMES].sort(), ['actions', 'bindings', 'data_model', 'derived_fields', 'design_css', 'design_example', 'documents', 'formulas', 'freeform', 'layout_dashboard', 'layout_form_wizard', 'layout_kanban_board', 'layout_landing', 'layout_list_detail', 'layout_report', 'layouts', 'limits', 'mail_apps', 'node_logic', 'screens', 'sequences', 'sizing', 'theme', 'variables']);
+});
+
+test('topic derived_fields: the order to work in, the tool calls, the pattern subset; the mail topic points at it', async () => {
+    const served = (await inspect({ components: [`${TOPIC_PREFIX}derived_fields`] })).topics.derived_fields;
+    for (const fact of ['app_run_derive { tableId, rules: […] }', 'app_upsert_table { tableId, fields, derive: […] }', 'dryRun: false', 'status: true',
+        'no look-ahead, no look-behind, no back-references', 'function derive(row)', 'fires no record triggers', 'tableOption.derive', 'Owner only']) {
+        assert.ok(served.includes(fact), `topic derived_fields holds: ${fact}`);
+    }
+    // The base text only says that it exists: the topic in the index line, the option in the extension index.
+    assert.match(FULL, /mail_apps, derived_fields \(one text column split into fields by rules\), documents/);
+    assert.ok(FULL.includes('tableOption.derive') && !FULL.includes('function derive(row)'));
+    assert.ok((await inspect({ components: [`${TOPIC_PREFIX}mail_apps`] })).topics.mail_apps.includes('topic:derived_fields'));
+    // Every tool the topic names is on the menu.
+    const { TOOL_SCHEMAS } = require('../builderTools');
+    const names = new Set(TOOL_SCHEMAS.map((t) => t.function.name));
+    for (const tool of new Set([...served.matchAll(/\bapp_[a-z_]+/g)].map((m) => m[0]))) assert.ok(names.has(tool), `${tool} is a builder tool`);
 });
 
 test('a rarely used component type is one summary line, and its full entry is served by name', async () => {

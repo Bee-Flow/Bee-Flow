@@ -17,6 +17,8 @@ import { createRequire } from 'node:module';
 
 import type { Queryable } from './actionRuns.mts';
 import { envInt } from '../../utils/envNumber.mts';
+import { filterSampleOf, filterSampleParam, sampleOf, sampleParam, type DeriveFailureSample, type FilterFailureSample } from './mailFileImportSample.mts';
+export type { DeriveFailureSample, FilterFailureSample } from './mailFileImportSample.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -44,7 +46,18 @@ export { MAIL_IMPORT_DDL } from './mailFileImportsSchema.mts';
 export type AttachmentRef = { messageId: string; attachmentId: string; threadKey: string | null; size: number; format: string };
 
 /** What one file's import wrote. */
-export type ImportCounts = { total: number; inserted: number; updated: number; unchanged: number; removed: number; folded: number; emptyKeys: number };
+export type ImportCounts = {
+    total: number; inserted: number; updated: number; unchanged: number; removed: number; folded: number; emptyKeys: number;
+    /** Failures of the table's derive rules, one per row and rule (the target stayed empty). */
+    deriveErrors: number;
+    /** The first of those failures: the row of the file (from 1), the rule, the field it left empty, and why. */
+    deriveFailures?: DeriveFailureSample[];
+    /** Rows the import's row filter left out, and of those the rows it failed on (only with a filter). */
+    filtered?: number;
+    filterErrors?: number;
+    /** The first rows the filter failed on: the row of the file (from 1) and why. */
+    filterFailures?: FilterFailureSample[];
+};
 
 /** What the import records about one file. */
 export type FileImportEntry = {
@@ -84,14 +97,21 @@ const num = (v: unknown): number | null => (v === null || v === undefined ? null
 const whole = (v: unknown): number => Math.max(0, Math.floor(Number(v)) || 0);
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v ? v.slice(0, max) : null);
 
-const COUNT_COLUMNS: ReadonlyArray<[keyof ImportCounts, string]> = [
+const COUNT_COLUMNS: ReadonlyArray<[Exclude<keyof ImportCounts, 'deriveFailures' | 'filterFailures'>, string]> = [
     ['total', 'rows_total'], ['inserted', 'rows_new'], ['updated', 'rows_updated'], ['unchanged', 'rows_unchanged'],
     ['removed', 'rows_removed'], ['folded', 'rows_folded'], ['emptyKeys', 'rows_empty_key'],
+    ['deriveErrors', 'rows_derive_errors'], ['filtered', 'rows_filtered'], ['filterErrors', 'rows_filter_errors'],
 ];
+/** The placeholders of an entry's insert: thirteen fixed columns, the counts, the limit, the two failure samples. */
+const INSERT_PARAMS = Array.from({ length: 13 + COUNT_COLUMNS.length + 3 }, (_, i) => `$${i + 1}`).join(', ');
 
 function countsOf(r: Record<string, unknown>): Partial<ImportCounts> | null {
     const out: Partial<ImportCounts> = {};
     for (const [k, col] of COUNT_COLUMNS) { const v = num(r[col]); if (v !== null) out[k] = v; }
+    const sample = sampleOf(r.derive_error_sample);
+    if (sample.length) out.deriveFailures = sample;
+    const filterSample = filterSampleOf(r.filter_error_sample);
+    if (filterSample.length) out.filterFailures = filterSample;
     return Object.keys(out).length ? out : null;
 }
 
@@ -146,7 +166,7 @@ function rowOf(r: Record<string, unknown>): FileImportLogRow {
 }
 
 const SELECT = `SELECT id, file_name, outcome, rows_written, problem_code, problem_message, problem_limit, created_at, message_id, attachment_id,
-    thread_key, file_size, file_format, retried_at, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')},
+    thread_key, file_size, file_format, retried_at, derive_error_sample, filter_error_sample, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')},
     (COALESCE(updated_at, created_at) < ${STALE}) AS is_stale, ${SUPERSEDED} AS superseded
     FROM studio_app_mail_file_imports`;
 
@@ -309,11 +329,11 @@ export function makeMailFileImportStore(db: Queryable, { ready = async () => {},
     async function insert(appId: string, connectorId: string, ownerUserId: string, e: FileImportEntry | (Omit<FileImportEntry, 'outcome'> & { outcome: 'importing' })): Promise<string> {
         const { rows } = await db.query(
             `INSERT INTO studio_app_mail_file_imports (app_id, connector_id, owner_user_id, file_name, outcome, rows_written, problem_code, problem_message,
-                message_id, attachment_id, thread_key, file_size, file_format, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')}, problem_limit, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW()) RETURNING id`,
+                message_id, attachment_id, thread_key, file_size, file_format, ${COUNT_COLUMNS.map(([, c]) => c).join(', ')}, problem_limit, derive_error_sample, filter_error_sample, updated_at)
+             VALUES (${INSERT_PARAMS}, NOW()) RETURNING id`,
             [appId, connectorId, ownerUserId, String(e.file).slice(0, NAME_MAX), e.outcome === 'imported' || e.outcome === 'importing' ? e.outcome : 'skipped',
                 whole(e.rows), e.code ?? null, e.message ? String(e.message).slice(0, MESSAGE_MAX) : null, ...refParams(e.ref), ...countParams(e.counts),
-                'limit' in e && e.limit ? whole(e.limit) : null],
+                'limit' in e && e.limit ? whole(e.limit) : null, sampleParam(e.counts?.deriveFailures), filterSampleParam(e.counts?.filterFailures)],
         );
         return String(rows[0]?.id ?? '');
     }
@@ -344,9 +364,11 @@ export function makeMailFileImportStore(db: Queryable, { ready = async () => {},
         const counts = countParams(e.counts);
         await db.query(
             `UPDATE studio_app_mail_file_imports SET outcome = $2, rows_written = $3, problem_code = $4, problem_message = $5,
-                ${COUNT_COLUMNS.map(([, c], i) => `${c} = COALESCE($${6 + i}, ${c})`).join(', ')}, problem_limit = $${6 + COUNT_COLUMNS.length}, updated_at = NOW() WHERE id = $1`,
+                ${COUNT_COLUMNS.map(([, c], i) => `${c} = COALESCE($${6 + i}, ${c})`).join(', ')}, problem_limit = $${6 + COUNT_COLUMNS.length},
+                derive_error_sample = COALESCE($${7 + COUNT_COLUMNS.length}, derive_error_sample),
+                filter_error_sample = COALESCE($${8 + COUNT_COLUMNS.length}, filter_error_sample), updated_at = NOW() WHERE id = $1`,
             [id, e.outcome === 'imported' ? 'imported' : 'skipped', whole(e.rows), e.code ?? null, e.message ? String(e.message).slice(0, MESSAGE_MAX) : null, ...counts,
-                e.limit ? whole(e.limit) : null],
+                e.limit ? whole(e.limit) : null, sampleParam(e.counts?.deriveFailures), filterSampleParam(e.counts?.filterFailures)],
         );
     }
 

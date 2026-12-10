@@ -12,7 +12,7 @@ const same = { 'Speaker 1': 'Speaker 1', 'Speaker 2': 'Speaker 2', Tom: 'Tom' };
 
 describe('speakerCollision', () => {
     it('allows renames and a swap', () => {
-        expect(speakerCollision(SPEAKERS, { ...same, 'Speaker 1': 'Gerard' }, [])).toBeNull();
+        expect(speakerCollision(SPEAKERS, { ...same, 'Speaker 1': 'Harmen' }, [])).toBeNull();
         expect(speakerCollision(SPEAKERS, { ...same, 'Speaker 2': 'Tom', Tom: 'Speaker 2' }, [])).toBeNull();
     });
 
@@ -33,8 +33,8 @@ describe('speakerCollision', () => {
 
 describe('buildSpeakerEdit', () => {
     it('sends only the renames that change something, trimmed', () => {
-        expect(buildSpeakerEdit(SPEAKERS, { ...same, 'Speaker 2': ' Gerard ' }, [], null)).toEqual({
-            renames: { 'Speaker 2': 'Gerard' },
+        expect(buildSpeakerEdit(SPEAKERS, { ...same, 'Speaker 2': ' Harmen ' }, [], null)).toEqual({
+            renames: { 'Speaker 2': 'Harmen' },
             merges: [],
         });
     });

@@ -107,7 +107,7 @@
   "meeting_notes.player_aria": "Audiospeler voor de vergadering. Spatie om af te spelen of te pauzeren, pijltjestoetsen om te springen.",
   "meeting_notes.speaker_autodetect": "Namen automatisch herkennen",
   "meeting_notes.speaker_autodetect_desc": "Laat AI de sprekers aan echte namen koppelen op basis van het transcript. Vul in wie er in de vergadering zaten om het betrouwbaarder te maken.",
-  "meeting_notes.speaker_autodetect_ph": "Gerard, Tom, René… (optioneel)",
+  "meeting_notes.speaker_autodetect_ph": "Harmen, Tom, René… (optioneel)",
   "meeting_notes.speaker_detect": "Herkennen",
   "meeting_notes.speaker_editor_desc": "Hernoem een spreker of voeg twee sprekers samen. Wijzigingen gelden voor het transcript, de sprekerlijst en exports.",
   "meeting_notes.speaker_none": "Nog geen sprekers.",

@@ -25,6 +25,8 @@ const { readTimeComputedError } = require('../../core/dataEngine/queryCompilerCo
 const { fieldAccessErrors, tableColumnRightsFindings } = require('../../core/dataEngine/columnRightsSave.mts');
 const { linkedFieldErrors } = require('./linkedFieldsValidate');
 const { sensitiveFieldErrors } = require('../../core/dataEngine/sensitiveFields.mts');
+const { storedComputedErrors } = require('./storedComputedValidate.mts');
+const { fieldIndexErrors } = require('./fieldIndexValidate.mts');
 
 /**
  * The SHAPE of `table.source` — where the rows of this table live.
@@ -65,7 +67,8 @@ function tableSourceErrors(source, where) {
     return errors;
 }
 
-// The computed expression lands inside `GENERATED ALWAYS AS (…) STORED`, so it
+// The computed expression lands inside `GENERATED ALWAYS AS (…) STORED` (SQLite)
+// or in the table's trigger function (Postgres), so it
 // is read as the tokens an expression is made of (computedExprGuard.js): a
 // string that is bounded, balanced, and holds nothing but literals, column
 // names, expression keywords and listed functions.
@@ -100,6 +103,33 @@ function computedFieldFindings(field, table, fw, errors, warnings) {
     if (field.computed.stored === true && (field.required || field.unique)) {
         warnings.push(`${fw}: stored computed columns ignore required/unique`);
     }
+}
+
+/**
+ * The findings of every table's derive rules (appStudio/derive/deriveValidate.mts). A rule may
+ * name another table (a link rule) and is checked against the connectors (a mailbox import of
+ * the table keeps its key and its file columns for itself), so it runs over the whole model.
+ * @param {{ tables: Array<Record<string, unknown>>, connectors?: unknown }} model
+ * @returns {string[]}
+ */
+function deriveErrors(model) {
+    const tables = model.tables.filter(isPlainObject);
+    const has = (/** @type {unknown} */ v) => v !== undefined && v !== null;
+    if (!tables.some((t) => has(t.derive) || has(t.deriveDetails))) return [];
+    const { deriveRuleErrors } = require('../derive/deriveValidate.mts');
+    const { detailsSetErrors } = require('../derive/deriveDetails.mts');
+    /** @typedef {import('../derive/deriveShape.mts').DeriveTable} DeriveTable */
+    const tablesById = new Map(tables.filter((t) => typeof t.id === 'string').map((t) => [String(t.id), /** @type {DeriveTable} */ (/** @type {unknown} */ (t))]));
+    /** @type {string[]} */
+    const out = [];
+    model.tables.forEach((t, i) => {
+        if (!isPlainObject(t) || !Array.isArray(t.fields)) return;
+        const table = /** @type {DeriveTable} */ (/** @type {unknown} */ (t));
+        out.push(...deriveRuleErrors(table, `tables[${i}]`, { tablesById, connectors: model.connectors }));
+        // Rule sets that write a details table (`table.deriveDetails`).
+        out.push(...detailsSetErrors(table, `tables[${i}]`, model, { tablesById, connectors: model.connectors }));
+    });
+    return out;
 }
 
 /**
@@ -237,6 +267,12 @@ function validateDataModel(model) {
 
     // Lookup / rollup fields, many relations, onDelete rules, indexes: silent when absent.
     errors.push(...linkedFieldErrors(model));
+    // What stored computed fields read (a column of their own table, no circle): silent without them.
+    errors.push(...storedComputedErrors(model));
+    errors.push(...fieldIndexErrors(model));
+
+    // Derive rules (`table.derive`): silent when absent.
+    errors.push(...deriveErrors(model));
 
     // roles / roleMapping — shape checks only (RLS gateway enforces semantics).
     if (model.roles !== undefined) {

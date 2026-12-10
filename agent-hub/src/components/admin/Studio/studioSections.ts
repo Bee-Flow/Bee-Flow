@@ -507,8 +507,9 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         lockOn: 'disable',
         // AppList's NewAppModal (blank or from a template); "new" is its cue.
         create: { labelKey: 'studio.new.app', labelFallback: 'App', onCreate: navigateTo('studio/apps/new') },
-        getProps: ({ initialStudioAppId, onNavigate, setEditing }) => ({
+        getProps: ({ initialStudioAppId, initialStudioAppView, onNavigate, setEditing }) => ({
             initialAppId: initialStudioAppId,
+            initialAppView: initialStudioAppView,
             onNavigate,
             onEditingChange: setEditing,
         }),

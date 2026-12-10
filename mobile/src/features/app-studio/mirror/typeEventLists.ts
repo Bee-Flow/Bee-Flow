@@ -10,6 +10,8 @@ export const TYPE_EVENT_LISTS: Record<string, string[]> = {
     approval_list: ['onDecided'],
     card: ['onClick'],
     form: ['onSubmit'],
+    input_text: ['onChange'],
+    input_number: ['onChange'],
     input_select: ['onChange'],
     input_checkbox: ['onChange'],
     input_date: ['onChange'],

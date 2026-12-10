@@ -128,14 +128,16 @@ async function persistDraft(draftWrap, { finalize = false } = {}) {
                     if (orgId) draftWrap.orgId = orgId; // memoize
                 } catch (err) { fallback('appStudio/builderTools/persistence:persistDraft', err); /* keep null */ }
             }
+            const definition = await require('../defaultAppFormat').withDefaultAppFormat(def);
             const row = await studioAppStore.createStudioApp({
                 userId: draftWrap.userId,
                 organizationId: orgId,
                 name: def?.meta?.name || 'Untitled app',
                 description: def?.meta?.description || '',
                 icon: def?.meta?.icon || null,
-                definition: def,
+                definition,
             });
+            draftWrap.def = definition;
             draftWrap.appId = row.id;
             draftWrap.version = row.definitionVersion;
             return { ok: true, appId: row.id, version: row.definitionVersion, created: true };

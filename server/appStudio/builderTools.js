@@ -88,11 +88,25 @@ const DATA_MODEL_TOOLS = new Set([
     'app_seed_records', 'app_update_records', 'app_upsert_dataset', 'app_set_mailbox_hook',
 ]);
 
-// A registry tool (builderTools/tools/<name>.js) joins the two sets by its own flags.
+// The subset of MUTATING_TOOLS that writes rows (or nothing) and never the definition: no draft
+// is saved after one, so a long call never puts the definition it loaded back over a newer one.
+const ROWS_ONLY_TOOLS = new Set();
+
+// A registry tool (builderTools/tools/<name>.js) joins the sets by its own flags.
 const { registryTools, registryTool } = require('./builderTools/toolRegistry.mts');
 for (const tool of registryTools()) {
     if (tool.mutating) MUTATING_TOOLS.add(tool.name);
     if (tool.dataModel) DATA_MODEL_TOOLS.add(tool.name);
+    if (tool.rowsOnly) ROWS_ONLY_TOOLS.add(tool.name);
+}
+
+/**
+ * Whether the draft is saved after a successful call of `name` (the route, the confirm card and
+ * MCP all ask this).
+ * @param {string} name
+ */
+function savesDraftAfter(name) {
+    return MUTATING_TOOLS.has(name) && !ROWS_ONLY_TOOLS.has(name);
 }
 
 // ── Dispatcher ───────────────────────────────────────────────────────
@@ -212,6 +226,7 @@ module.exports = {
     TOOL_SCHEMAS,
     MUTATING_TOOLS,
     DATA_MODEL_TOOLS,
+    savesDraftAfter,
     applyToolCall,
     persistDraft,
     persistDataModel,

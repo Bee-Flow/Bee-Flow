@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-253 routes, 137 with a request schema. Back to the [endpoint reference](../reference.md).
+242 routes, 132 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -702,22 +702,6 @@ No request schema.
 
 ## `api/me`
 
-### `GET /api/me/encryption/automations`
-
-**Access:** Signed-in user
-
-No request schema.
-
-### `PUT /api/me/encryption/automations`
-
-**Access:** Signed-in user
-
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `allowAutomations` | boolean | yes |  |
-
 ### `GET /api/me/files`
 
 **Access:** Signed-in user
@@ -1223,106 +1207,6 @@ No request schema.
 
 **Query:** object (no other keys)
 
-## `api/public-app`
-
-### `GET /api/public-app/:token`
-
-**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
-
-No request schema.
-
-### `POST /api/public-app/:token/actions/:actionId/step`
-
-**Access:** middleware `requireVisitor`
-
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `stepIndex` | integer | yes | min 0; max 9007199254740991 |
-| `kind` | string |  | min length 1; max length 40 |
-| `formValues` | object or null |  |  |
-| `vars` | object or null |  |  |
-| `item` | any |  |  |
-| `index` | integer or null |  |  |
-| `value` | any |  |  |
-| `callPath` | array of integer |  | max items 3 |
-| `params` | object or null |  |  |
-| `error` | object |  |  |
-| `error.message` | string | yes | max length 500 |
-| `error.step` | string | yes | max length 60 |
-| `error.code` | string or null |  |  |
-| `error.attempts` | integer | yes | min 1; max 4 |
-| `error.stepIndex` | integer |  | min 0; max 9007199254740991 |
-| `runKey` | string |  | pattern `^rk_[A-Za-z0-9_-]{16,64}$` |
-| `screenParams` | object or null |  |  |
-| `forms` | object or null |  |  |
-| `actionResults` | object or null |  |  |
-
-### `GET /api/public-app/:token/assets/:assetId`
-
-**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
-
-No request schema.
-
-### `POST /api/public-app/:token/data/attachments`
-
-**Access:** middleware `uploadGuardMiddleware`, `requireVisitor`
-
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `fieldKey` | string |  | max length 100 |
-
-### `GET /api/public-app/:token/data/attachments/:fileId`
-
-**Access:** middleware `requireVisitor`
-
-No request schema.
-
-### `DELETE /api/public-app/:token/data/attachments/:fileId`
-
-**Access:** middleware `requireVisitor`
-
-No request schema.
-
-### `POST /api/public-app/:token/data/batch`
-
-**Access:** middleware `requireVisitor` · the handler also checks who the caller is
-
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `reads` | any |  |  |
-
-### `POST /api/public-app/:token/data/query`
-
-**Access:** middleware `requireVisitor` · the handler also checks who the caller is
-
-No request schema.
-
-### `GET /api/public-app/:token/data/tables/:tableId/records`
-
-**Access:** middleware `requireVisitor`
-
-**Query**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `filter` | string |  | max length 20000 |
-| `sort` | string |  | max length 20000 |
-| `match` | one of `"all"`, `"any"` |  |  |
-| `search` | string |  | max length 20000 |
-| `orderBy` | string |  | max length 20000 |
-| `expand` | string |  | max length 20000 |
-| `fields` | string |  | max length 20000 |
-| `cursor` | string |  | max length 500 |
-| `limit` | integer |  | min 1; max 9007199254740991 |
-| `sample` | one of `"0"`, `"1"` |  |  |
-| `total` | one of `"0"`, `"1"` |  |  |
-
 ## `api/public-share`
 
 ### `POST /api/public-share/ai/chat`
@@ -1486,7 +1370,7 @@ No request schema.
 
 ### `POST /api/search/embed`
 
-**Access:** middleware `searchApiKeyGate`
+**Access:** middleware `apiKeyAuth`
 
 **Body**
 
@@ -1497,13 +1381,13 @@ No request schema.
 
 ### `GET /api/search/health`
 
-**Access:** middleware `searchApiKeyGate`
+**Access:** middleware `apiKeyAuth`
 
 No request schema.
 
 ### `GET /api/search/kb/:kbId/documents/:documentId/content`
 
-**Access:** middleware `searchApiKeyGate`
+**Access:** middleware `apiKeyAuth`
 
 **Query**
 
@@ -1513,7 +1397,7 @@ No request schema.
 
 ### `DELETE /api/search/kb/documents/:documentId`
 
-**Access:** middleware `searchApiKeyGate`
+**Access:** middleware `apiKeyAuth`
 
 **Query**
 
@@ -1531,7 +1415,7 @@ No request schema.
 
 ### `POST /api/search/kb/ingest/json`
 
-**Access:** middleware `searchApiKeyGate`
+**Access:** middleware `apiKeyAuth`
 
 **Body**
 
@@ -1551,7 +1435,7 @@ No request schema.
 
 ### `POST /api/search/rerank`
 
-**Access:** middleware `searchApiKeyGate`
+**Access:** middleware `apiKeyAuth`
 
 **Body**
 
@@ -1563,7 +1447,7 @@ No request schema.
 
 ### `POST /api/search/tools/kb-search`
 
-**Access:** middleware `searchApiKeyGate`
+**Access:** middleware `apiKeyAuth`
 
 **Body**
 
@@ -1582,7 +1466,7 @@ No request schema.
 
 ### `POST /api/search/tools/search`
 
-**Access:** middleware `searchApiKeyGate` · the handler also checks who the caller is
+**Access:** middleware `apiKeyAuth` · the handler also checks who the caller is
 
 **Body**
 

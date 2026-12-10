@@ -118,8 +118,17 @@ async function eraseSkills(userId) {
 }
 
 /**
- * Everything left under the person's object-storage prefix (chat
- * attachments, generated images, recordings, avatars): the stores above
+ * The key families whose second segment is the owner's id. `users/`: chat attachments,
+ * generated images, recordings, page files. `studio-apps/`: what App Studio keeps per app, which
+ * includes the SQLite file a server on Postgres keeps as a backup after it moved the app; the
+ * app's delete removes that file, and this prefix catches the app whose delete could not reach
+ * storage and the files of apps that are long gone.
+ */
+const OWNER_PREFIX_FAMILIES = ['users', 'studio-apps'];
+
+/**
+ * Everything left under the person's object-storage prefixes (chat
+ * attachments, generated images, recordings, avatars, App Studio files): the stores above
  * remove what they know; this removes the rest. Nothing to do when no object
  * store was ever initialised (a test, an install without one); a configured
  * store that is unreachable throws, so the erasure is reported incomplete.
@@ -130,7 +139,9 @@ async function eraseStoragePrefix(userId) {
     const { mode, configured } = storageStore.getStatus();
     if (!mode && !configured) return 0;
     if (!mode) throw new Error('object storage is configured but unreachable');
-    return storageStore.deletePrefix(`users/${userId}/`);
+    let removed = 0;
+    for (const family of OWNER_PREFIX_FAMILIES) removed += await storageStore.deletePrefix(`${family}/${userId}/`);
+    return removed;
 }
 
 /**

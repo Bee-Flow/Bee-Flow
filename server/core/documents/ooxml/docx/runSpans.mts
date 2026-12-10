@@ -91,10 +91,14 @@ function formatMatch(job: Job, m: Span): string | null {
     if (blocked) return BOUNDARY_REASONS[blocked];
     const runs = runsIn(p.pt, m);
     const partial = runs.filter((r) => !r.whole);
-    if (partial.some((r) => job.split.has(r.run))) return SECOND_IN_RUN;
+    if (runs.some((r) => job.split.has(r.run))) return SECOND_IN_RUN;
     if (partial.some((r) => !splittable(p.pt, r.run))) return SHARED_RUN;
+    const planned = ctx.plan.replacements.get(p.el)?.items ?? [];
+    if (ctx.plan.claims.has(p.el) || partial.some(({ run }) => {
+        const piece = piecesOf(p.pt, run)[0] as TextPiece;
+        return planned.some(({ start, end }) => start < endOf(piece) && piece.start < end);
+    })) return 'An earlier operation rewrites this text. Format the exact wording in the next edit.';
     for (const r of runs) {
-        if (job.split.has(r.run)) return SECOND_IN_RUN;
         if (!r.whole) {
             const refused = splitAndFormat(job, r.run, r.from, r.to);
             if (refused) return refused;

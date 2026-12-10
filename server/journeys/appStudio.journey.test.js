@@ -1,12 +1,12 @@
 'use strict';
 
 /**
- * Journey: an App Studio app gets a table, rows and a query.
+ * Journey: an App Studio app with table data can be shared as an empty copy.
  *
- * The maker (an organisation admin) creates an app, saves a data model with
- * one table (the per-app Postgres schema of the pg engine, on PGlite), adds
- * three records, lists them and runs an aggregate over them; a member of
- * another organisation cannot open the app, read its records or query it.
+ * The maker saves a model with two related tables in the per-app Postgres
+ * schema, adds three records, lists them and runs an aggregate. A maker in
+ * another organisation imports the exported design with empty tables and
+ * is refused access to the original app.
  *
  * Run: cd server && npm run test:journeys
  */
@@ -31,6 +31,7 @@ const MODEL = {
         fields: [
             { id: 'fld_customer', key: 'customer', type: 'text' },
             { id: 'fld_amount', key: 'amount', type: 'number', subtype: 'integer' },
+            { id: 'fld_account', key: 'account', type: 'relation', relation: { table: 'tbl_accounts' } },
         ],
         access: {
             default: 'none',
@@ -40,6 +41,9 @@ const MODEL = {
             },
             rowFilters: {},
         },
+    }, {
+        id: 'tbl_accounts', key: 'accounts', name: 'Accounts',
+        fields: [{ id: 'fld_firstorder', key: 'first_order', type: 'relation', relation: { table: 'tbl_orders' } }],
     }],
 };
 
@@ -56,7 +60,7 @@ before(async () => {
 
 after(() => world?.close());
 
-test('create an app → save a table → add records → list and aggregate; another organisation is refused', { timeout: 60_000 }, async () => {
+test('create an app with records and import its design into another organisation', { timeout: 60_000 }, async () => {
     const maker = await world.login('app-maker', PW);
     const outsider = await world.login('app-outsider', PW);
 
@@ -84,8 +88,33 @@ test('create an app → save a table → add records → list and aggregate; ano
     assert.equal(total.status, 200, total.text);
     assert.equal(Number(total.body.rows[0].total), 230, total.text);
 
+    const exported = await maker.call('GET', `/api/studio-apps/${id}/export`);
+    assert.equal(exported.status, 200, exported.text);
+    assert.equal(exported.body.envelope.format, 'beeflow.app');
+    assert.equal(exported.body.envelope.content, undefined);
+    assert.doesNotMatch(exported.text, /Acme|Globex/);
+
+    const imported = await outsider.call('POST', '/api/studio-apps/import', { body: { envelope: exported.body.envelope } });
+    assert.equal(imported.status, 201, imported.text);
+    const copy = imported.body.app;
+    assert.notEqual(copy.id, id);
+    assert.equal(copy.name, 'Order desk');
+    assert.equal(copy.organizationId, 'org-app-b');
+    assert.equal(copy.isPublished, false);
+    assert.equal(imported.body.report.installed.rows, 0);
+
+    const copySchema = await outsider.call('GET', `/api/studio-apps/${copy.id}/schema`);
+    assert.equal(copySchema.status, 200, copySchema.text);
+    assert.deepEqual(copySchema.body.model.tables[0].fields.map((field) => field.key), ['customer', 'amount', 'account']);
+    assert.equal(copySchema.body.model.tables[0].fields[2].relation.table, 'tbl_accounts');
+    assert.equal(copySchema.body.model.tables[1].fields[0].relation.table, 'tbl_orders');
+    const copyRows = await outsider.call('GET', `/api/studio-apps/${copy.id}/data/tables/tbl_orders/records`);
+    assert.equal(copyRows.status, 200, copyRows.text);
+    assert.deepEqual(copyRows.body.records ?? copyRows.body.rows, []);
+
     for (const [method, url, body] of [
         ['GET', `/api/studio-apps/${id}`, undefined],
+        ['GET', `/api/studio-apps/${id}/export`, undefined],
         ['GET', `/api/studio-apps/${id}/data/tables/tbl_orders/records`, undefined],
         ['POST', `/api/studio-apps/${id}/data/query`, { tableId: 'tbl_orders', aggregate: { aggregates: [{ fn: 'sum', field: 'amount', as: 'total' }] } }],
         ['POST', `/api/studio-apps/${id}/data/tables/tbl_orders/records`, { values: { customer: 'Intruder', amount: 1 } }],
@@ -95,4 +124,28 @@ test('create an app → save a table → add records → list and aggregate; ano
     }
     const after = await maker.call('GET', `/api/studio-apps/${id}/data/tables/tbl_orders/records`);
     assert.equal((after.body.records || after.body.rows || []).length, 3, 'the refused write left no record');
+});
+
+test('export linked tables as local schemas while preserving legacy relations', async () => {
+    const maker = await world.login('app-maker', PW);
+    const created = await maker.call('POST', '/api/studio-apps', { body: { name: 'Invoice desk' } });
+    const id = created.body.app.id;
+    const tables = [{
+        id: 'tbl_invoices', key: 'invoices', name: 'Invoices',
+        fields: [{ id: 'fld_client', key: 'client', type: 'relation', relation: { table: 'tbl_dt0002' } }],
+        source: { kind: 'datatable', datatableId: 'tbl_dt0001', mode: 'read' },
+    }, {
+        id: 'tbl_clients', key: 'clients', name: 'Clients',
+        fields: [{ id: 'fld_label', key: 'label', type: 'text' }],
+        source: { kind: 'datatable', datatableId: 'tbl_dt0002', mode: 'read' },
+    }];
+    const schema = await maker.call('PUT', `/api/studio-apps/${id}/schema`, { body: { model: { tables } } });
+    assert.equal(schema.status, 200, schema.text);
+
+    const exported = await maker.call('GET', `/api/studio-apps/${id}/export`);
+    assert.equal(exported.status, 200, exported.text);
+    const localTables = exported.body.envelope.template.dataModel.tables;
+    assert.ok(localTables.every((table) => table.source === undefined));
+    assert.equal(localTables[0].fields[0].relation.table, 'tbl_clients');
+    assert.doesNotMatch(exported.text, /tbl_dt000[12]/);
 });

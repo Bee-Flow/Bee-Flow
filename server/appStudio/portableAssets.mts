@@ -23,7 +23,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { ASSET_LIMITS, ASSET_PREFIX, CSS_PATHS, bytesBudget, collectAssetRefs, isAssetId, isAssetRef, sniffAssetMime } from './appAssets.mts';
+import { ASSET_LIMITS, ASSET_PREFIX, CSS_PATHS, bytesBudget, collectAssetRefs, pdfAssetTextOf, isAssetId, isAssetRef, sniffAssetMime } from './appAssets.mts';
 
 export const PORTABLE_ASSET_ENV = 'STUDIO_APP_PORTABLE_ASSET_BYTES';
 /** Inside the 20 MB request body a template or archive file arrives in, base64 included. */
@@ -157,13 +157,15 @@ function remapText(holder: Obj, key: string, map: ReadonlyMap<string, string>, o
     out.textLeft += r.left;
 }
 
-/** The pictures of rich markdown blocks (markdownAssets.mts reads the same blocks). */
-function remapMarkdown(value: unknown, depth: number, map: ReadonlyMap<string, string>, out: RemapResult): void {
+/** Asset tokens inside rich markdown blocks and generated PDF HTML. */
+function remapEmbeddedText(value: unknown, depth: number, map: ReadonlyMap<string, string>, out: RemapResult): void {
     if (depth > MAX_WALK_DEPTH || !value || typeof value !== 'object') return;
-    if (Array.isArray(value)) { for (const item of value) remapMarkdown(item, depth + 1, map, out); return; }
+    if (Array.isArray(value)) { for (const item of value) remapEmbeddedText(item, depth + 1, map, out); return; }
     const node = value as Obj;
     if (node.type === 'markdown' && isObject(node.props) && node.props.rich === true) remapText(node.props, 'content', map, out);
-    for (const item of Object.values(node)) remapMarkdown(item, depth + 1, map, out);
+    const pdf = pdfAssetTextOf(node);
+    if (pdf) remapText(pdf.holder, pdf.key, map, out);
+    for (const item of Object.values(node)) remapEmbeddedText(item, depth + 1, map, out);
 }
 
 /**
@@ -176,7 +178,7 @@ export function remapAssetRefs(definition: unknown, map: ReadonlyMap<string, str
     const out: RemapResult = { remapped: 0, cleared: [], textLeft: 0 };
     if (!isObject(definition)) return out;
     for (const k of Object.keys(definition)) remapWhole(definition, k, k, 1, map, out);
-    remapMarkdown(definition, 0, map, out);
+    remapEmbeddedText(definition, 0, map, out);
     for (const path of CSS_PATHS) {
         let holder: unknown = definition;
         for (const key of path.slice(0, -1)) holder = isObject(holder) ? holder[key] : undefined;

@@ -22,7 +22,7 @@ function objectFailed(result: Record<string, unknown>): boolean {
     if (result.noResults === true) return false;
     const error = text(result.error);
     if (error) return !error.toLowerCase().startsWith(NOTHING_FOUND);
-    return result.ok === false;
+    return result.ok === false || result.editIncomplete === true;
 }
 
 function textFailed(raw: string): boolean {

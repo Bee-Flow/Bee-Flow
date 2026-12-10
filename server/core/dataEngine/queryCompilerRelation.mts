@@ -46,8 +46,13 @@ type FieldMap = Map<string, Field>;
 type AccessFilter = { where: string; params: unknown[] };
 type Entry = Record<string, unknown>;
 
-/** The table a relation field points at, with the viewer's access predicate on it. */
-export type RelatedTable = { tableMeta: TableMeta; accessFilter: AccessFilter; hidden?: ReadonlySet<string> };
+/**
+ * The table a relation field points at, with the viewer's access predicate on it.
+ * With `via`, the table is read BACKWARDS: a table whose single relation field `via`
+ * points at the table that is read (a details table, one row per row read). Such an
+ * entry is keyed by a name that is not a field of the read table (see reverseTarget).
+ */
+export type RelatedTable = { tableMeta: TableMeta; accessFilter: AccessFilter; hidden?: ReadonlySet<string>; via?: string };
 /** Keyed by the relation field's key on the table that is read. */
 export type RelatedTables = Record<string, RelatedTable>;
 
@@ -139,6 +144,39 @@ export function relationFilterSql(
     const { fkColumn, target } = parts;
     return {
         sql: `${fkColumn} IN (SELECT ${qi('id')} FROM ${qi(target.tableMeta.key as string)} WHERE (${target.accessFilter.where}) AND ${inner.sql})`,
+        params: [...target.accessFilter.params, ...inner.params],
+    };
+}
+
+/**
+ * The related table behind `name` when the caller handed it over as a table read
+ * backwards (`via`), else null. Only a name that is not a field of the read table
+ * qualifies, so a real relation field always means what it says. The `via` field
+ * must be a single relation of that table pointing at the read table.
+ */
+export function reverseTarget(fm: FieldMap, name: string, related: RelatedTables | undefined, tableMeta: TableMeta): RelatedTable | null {
+    if (fm.has(name) || !related || !Object.hasOwn(related, name)) return null;
+    const target = related[name];
+    if (!target || typeof target.via !== 'string') return null;
+    core.assertTableMeta(target.tableMeta);
+    core.assertAccessFilter(target.accessFilter);
+    const link = core.fieldMap(target.tableMeta).get(target.via) as (Field & { relation?: { many?: boolean } }) | undefined;
+    const points = link && link.type === 'relation' && link.relation && link.relation.many !== true ? link.relation.table : undefined;
+    if (!points || (points !== tableMeta.id && points !== tableMeta.key)) {
+        throw new CompileError(`"${name}" does not point back at "${tableMeta.key}"`);
+    }
+    return target;
+}
+
+/**
+ * The SQL of one `{ field: '<name>.<column>', … }` clause on a table read backwards:
+ * the rows read whose id a row of that table points at through `via`, under that
+ * table's own access predicate.
+ */
+export function reverseFilterSql(target: RelatedTable, inner: { sql: string; params: unknown[] }): { sql: string; params: unknown[] } {
+    const link = core.resolveColumn(target.tableMeta, target.via, core.fieldMap(target.tableMeta));
+    return {
+        sql: `${qi('id')} IN (SELECT ${link} FROM ${qi(target.tableMeta.key as string)} WHERE (${target.accessFilter.where}) AND ${link} IS NOT NULL AND ${inner.sql})`,
         params: [...target.accessFilter.params, ...inner.params],
     };
 }

@@ -1,8 +1,7 @@
 /**
- * A step the assistant recovered from: a call that failed, and later in the same answer the same tool, or any step on
- * the same file, doing its job. The person sees the first as done ("after a second try"), and the count of failed steps
- * counts only what stayed failed: a failure is counted when the answer's last word on that tool or file is a failure.
- * Pure, so the rule is tested without a DOM.
+ * A later successful call of the same tool or on the same file can explain
+ * a detour. Office edit failures stay visible because later calls can
+ * change a different part of the file.
  */
 
 /**
@@ -22,6 +21,8 @@ export function recoveredSteps(names: ReadonlyArray<string | undefined>, statuse
     statuses.forEach((status, i) => {
         if (status !== 'failed') return;
         const name = names[i];
+        // A later edit can succeed on different operations, or just inspect the file.
+        if (name === 'office_edit') return;
         const file = files[i];
         const bySameTool = !!name && (lastDone.get(name) ?? -1) > i;
         const bySameFile = !!file && (lastFileDone.get(file) ?? -1) > i;

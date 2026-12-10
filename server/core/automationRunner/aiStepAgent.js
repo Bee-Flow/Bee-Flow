@@ -462,9 +462,10 @@ async function agentToolsForStep({ binding, ctx, extraTools = [], extraToolsStar
  * The knowledge of the agent reaches this step via the path that does exist for it:
  * `knowledgeBaseIdsForStep` puts the bases in the union, and `execAi` searches them once
  * per run, with the automation owner as the asker. Offering a tool that cannot work is a
- * promise to the model that goes nowhere, so it is not offered. (If you want it later,
- * pass `agentId` in the dispatch context of execAi, but then that also switches on
- * `datatable_query`, and that is a second decision.)
+ * promise to the model that goes nowhere, so it is not offered. The dispatch context
+ * still carries no `agentId`; `datatable_query` gets the agent's table grants through
+ * `tableGrantAgentId` instead and reads rows as the run identity (`askerUserId`,
+ * aiStepToolLoop.js), so the tables this catalogue offers can also be read.
  *
  * The grants go along untouched: leaving them out would switch off the per-action
  * restrictions on ALL tools. A shallow copy: `binding.config` is the shared runtime

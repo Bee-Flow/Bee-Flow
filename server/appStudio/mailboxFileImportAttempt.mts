@@ -67,7 +67,7 @@ export async function clearEarlierAttempts(target: FileTarget, attempt: Attempt,
     if (keyed || !log || !attempt.entryId || !attempt.fileRef) return;
     const left = await log.earlierAttemptRows(target.app.id, target.connectorId, attempt.fileRef, attempt.entryId);
     if (!left.length) return;
-    await seams.deleteRows(target.app, target.table, left);
+    await seams.deleteRows(target.app, target.table, left, target.model);
     await log.dropRows(target.app.id, target.connectorId, left);
 }
 

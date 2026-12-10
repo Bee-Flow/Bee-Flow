@@ -119,6 +119,44 @@ and `app_set_mailbox_import` with `createTable: true` (optionally `tableName`, `
 The file passes the same checks as on import before it is read (type, size, the bytes, the
 malware scan), and only the app owner can see it.
 
+### One column with several facts in it
+
+A file often has a column that holds more than one thing: a description with a size, a colour
+code and a type in it. Derive rules on the table split it into fields of their own: a rule
+reads one field of the row and fills another, with a pattern, a list of keywords, a separator,
+a code list, a formula or a small function. The import runs the table's rules on every row
+before it writes it, in the preview too; a rule that cannot fill its field for a row leaves it
+empty and is counted under **Imported files** ("12 times a rule could not fill its field, left
+empty"), and never skips the row or the file. For rows that were imported before the rules
+existed, run the rules over the table once. [Derived fields](./derived-fields.md) has the rule
+kinds, how to try them and what a run does.
+
+### Only some rows of a file
+
+**Filter rows** takes a formula, in the same language as a split formula, that decides per row
+whether it is imported. It reads `row.<column>`, the row of the file by the column names of its
+header row (`row["Net price"]` for a name with spaces), and `fields.<field key>`, the value the field
+would get. A row is imported when the formula gives true (or any value that is not empty, 0 or
+false). For example, only the switches and sockets of a price list:
+
+```text
+pick(row.Description, ["SWITCH", "SOCKET"]) != null
+```
+
+or only one maker's rows above a price: `row.Maker == "TORVEL" && row["Net price"] >= 10`.
+
+A row the filter leaves out is never written and never reaches the table's rules. **Show the newest
+file** and **Preview the import** show only the rows the filter keeps: they read on through the file
+until they have them (at most `STUDIO_MAIL_IMPORT_FILTER_SCAN` rows) and say how many of the rows
+read passed ("48 of the first 1,200 rows pass the row filter"). The type detection of **Create a
+table from this file** looks at those rows too. After a change to the filter, show the newest file
+again to see its effect. **Imported files** counts the rows left out per file ("1,875 rows left out by the filter"). A filter that fails on a row (a
+function that refuses the value) leaves that row out too. The log counts those and shows the
+first few with their row number and the reason. The other rows are imported, and **The file is the
+whole list** skips all deletions for that file. **Import
+again** and **Import the newest file now** use the filter as it is saved now. With the AI builder,
+`app_set_mailbox_import` takes it as `rowFilter`.
+
 How it behaves:
 
 - **Once per mail.** A mail's files are imported on the sync that finds the mail for the first
@@ -142,8 +180,9 @@ How it behaves:
   (with **Import again**, or the next sync finding the mail again) first removes the rows that
   unfinished attempt added, then imports the whole file. With a match nothing needs removing: the
   rows are matched and the rest is added.
-- **The table limit holds exactly.** Without a match the whole file is checked against it before
-  anything is written; with a match each batch's new rows are counted before the batch is written.
+- **The table limit holds exactly.** Without a match or a row filter the whole file is checked
+  against it before anything is written; with either, each batch's new rows are counted before the
+  batch is written.
 - **No record triggers.** An import does not start the table's record triggers, so a list of
   300,000 rows never becomes 300,000 runs.
 - **A file that cannot be imported is skipped**, and the sync summary and the preview say why:
@@ -170,6 +209,8 @@ How it behaves:
 | `STUDIO_APP_MAX_DB_BYTES` | 256 MB (SQLite), 2 GB (Postgres) | Size of the app's database |
 | `STUDIO_MAIL_IMPORT_SAMPLE_ROWS` | 500 | Rows of a file the type detection reads |
 | `STUDIO_MAIL_IMPORT_PREVIEW_ROWS` | 20 | Rows of a file **Show the newest file** shows |
+| `STUDIO_MAIL_IMPORT_FILTER_SCAN` | 5,000 | With a row filter, rows of a file **Show the newest file** and **Preview the import** read to find the rows it keeps |
+| `STUDIO_MAIL_IMPORT_FILTER_SAMPLE` | 20 | Rows a row filter failed on that the log keeps per file (row, reason); `0` = none |
 | `STUDIO_MAIL_SAMPLE_MESSAGES` | 10 | Messages **Test it** shows |
 
 `0` means no cap of its own. The live spreadsheet mirror keeps its own read cap of 10,000 rows;

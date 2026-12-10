@@ -173,8 +173,18 @@ export function OverviewPage({
                     {byModel.length === 0 ? <Empty text={t('admin_monitoring.overview_no_model_data', 'No model data')} /> : (
                         <div>
                             {byModel.slice(0, 5).map((m, i) => (
-                                <ModelRow key={i} model={m} index={i} cost={costPerModel[m.model]} onClick={() => onSelectModel?.(m)} />
+                                <ModelRow key={m.model} model={m} index={i} cost={costPerModel[m.model]} onClick={() => onSelectModel?.(m)} />
                             ))}
+                            {byModel.length > 5 && (
+                                <details>
+                                    <summary className="cursor-pointer rounded px-2 py-2 text-sm text-[var(--ui-text-muted)]">
+                                        {t('adoption.show_more', 'Show more ({n} remaining)', { n: byModel.length - 5 })}
+                                    </summary>
+                                    {byModel.slice(5).map((m, i) => (
+                                        <ModelRow key={m.model} model={m} index={i + 5} cost={costPerModel[m.model]} onClick={() => onSelectModel?.(m)} />
+                                    ))}
+                                </details>
+                            )}
                         </div>
                     )}
                 </Card>

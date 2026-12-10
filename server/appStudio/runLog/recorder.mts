@@ -12,12 +12,13 @@
  *
  * Steps are buffered and written in batches (20 steps or 2 s). The log never breaks a run: the
  * first database error is logged once (message only) and the recorder goes quiet. With
- * STUDIO_APP_RUN_LOG=off it records nothing. No result, scope, prompt or variable is kept.
+ * STUDIO_APP_RUN_LOG=off it records nothing. No result, scope, prompt or variable is kept; an AI
+ * step keeps the trace of its tool loop (runTrace.mts StepTrace: rounds, lookups, counts, notes).
  */
 
 import { createRequire } from 'node:module';
-import { captureStep } from './runTrace.mts';
-import type { AiSummary } from './runTrace.mts';
+import { captureStep, mergeStepTraces } from './runTrace.mts';
+import type { AiSummary, StepTrace } from './runTrace.mts';
 import type { StepEndEvent, WalkHost } from '../sequenceWalkTypes.mts';
 import { maxStepsPerRun, newRunId, runLogEnabled, runLogError } from '../../stores/studioAppData/runPolicy.mts';
 import type { NewLoggedRun, RunLogStore, StepRecord } from '../../stores/studioAppData/runLogStore.mts';
@@ -34,7 +35,7 @@ export type RunEnd = {
 export interface RunRecorder {
     /** The run row's id, or null when nothing is recorded. */
     readonly id: string | null;
-    step(e: StepEndEvent & { ai?: AiSummary | null }): void;
+    step(e: StepEndEvent & { ai?: AiSummary | null; trace?: StepTrace | null }): void;
     flush(): Promise<void>;
     finish(o: RunEnd): Promise<void>;
 }
@@ -58,13 +59,13 @@ function defaultStore(): RunLogStore {
 }
 
 /** A walker step end as a stored step: the reason of a skip or refusal is kept like an error, cleaned. */
-export function toStepRecord(e: StepEndEvent & { ai?: AiSummary | null }, now: number): StepRecord {
+export function toStepRecord(e: StepEndEvent & { ai?: AiSummary | null; trace?: StepTrace | null }, now: number): StepRecord {
     const ms = Math.max(0, Math.floor(e.ms || 0));
     return {
         actionId: e.ownerActionId || null, stepIndex: e.ordinal, path: e.path, iteration: e.iteration, kind: e.kind,
         status: e.status, error: runLogError(e.error), errorCode: typeof e.code === 'string' ? e.code : null,
         attempts: typeof e.attempts === 'number' && e.attempts > 1 ? e.attempts : null, handled: e.handled === true,
-        mocked: e.mocked === true, startedAt: now - ms, durationMs: ms, ai: e.ai ?? null,
+        mocked: e.mocked === true, startedAt: now - ms, durationMs: ms, ai: e.ai ?? null, trace: e.trace ?? null,
     };
 }
 
@@ -146,6 +147,7 @@ function makeRecorder(id: string, owns: boolean, store: RunLogStore, o: { log: {
 export function withRunLog(host: WalkHost, recorder: RunRecorder): WalkHost {
     if (recorder === NOOP_RECORDER || !recorder.id) return host;
     const aiByPath = new Map<string, AiSummary>();
+    const traceByPath = new Map<string, StepTrace>();
     const add = (path: string, ai: AiSummary | null): void => {
         if (!ai) return;
         const prev = aiByPath.get(path);
@@ -161,14 +163,18 @@ export function withRunLog(host: WalkHost, recorder: RunRecorder): WalkHost {
     return {
         ...host,
         async execute(step, f, w) {
-            const { value, ai } = await captureStep(() => host.execute(step, f, w));
+            const { value, ai, trace } = await captureStep(() => host.execute(step, f, w));
             add(f.path, ai);
+            const merged = mergeStepTraces(traceByPath.get(f.path) ?? null, trace);
+            if (merged) traceByPath.set(f.path, merged);
             return value;
         },
         async onStepEnd(e) {
             const ai = aiByPath.get(e.path) ?? null;
             aiByPath.delete(e.path);
-            try { recorder.step({ ...e, ai }); } catch { /* the log never breaks a run */ }
+            const trace = traceByPath.get(e.path) ?? null;
+            traceByPath.delete(e.path);
+            try { recorder.step({ ...e, ai, trace }); } catch { /* the log never breaks a run */ }
             await host.onStepEnd?.(e);
         },
     };

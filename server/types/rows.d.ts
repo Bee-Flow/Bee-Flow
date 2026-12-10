@@ -3536,6 +3536,7 @@ declare namespace DbRow {
         started_at: Date;
         status: string;
         step_index: number | null;
+        trace: Json | null;
     }
     /** Row of `studio_app_action_runs`. */
     interface StudioAppActionRuns {
@@ -3615,6 +3616,7 @@ declare namespace DbRow {
         sha256: string;
         size: string;
         updated_at: Date;
+        uploaded_by_visitor: string | null;
     }
     /** Row of `studio_app_connector_sync`. */
     interface StudioAppConnectorSync {
@@ -3704,6 +3706,14 @@ declare namespace DbRow {
         table_id: string | null;
         updated_at: Date;
     }
+    /** Row of `studio_app_derive_stale`. */
+    interface StudioAppDeriveStale {
+        app_id: string;
+        last_marked_at: Date;
+        marked_at: Date;
+        reason: string;
+        table_id: string;
+    }
     /** Row of `studio_app_email_log`. */
     interface StudioAppEmailLog {
         app_id: string;
@@ -3777,6 +3787,32 @@ declare namespace DbRow {
         trigger_id: string;
         writer_key: string | null;
         writer_kind: string;
+    }
+    /** Row of `studio_app_table_jobs`. */
+    interface StudioAppTableJobs {
+        app_id: string;
+        changed: number;
+        done: number;
+        ended_at: Date | null;
+        error: string | null;
+        errors: number;
+        heartbeat_at: Date;
+        id: string;
+        kind: string;
+        rows: number;
+        rules_hash: string | null;
+        started_at: Date;
+        status: string;
+        table_id: string;
+    }
+    /** Row of `studio_app_table_profiles`. */
+    interface StudioAppTableProfiles {
+        app_id: string;
+        computed_at: Date;
+        data_version: number;
+        model_sig: string;
+        profile: Json;
+        table_id: string;
     }
     /** Row of `studio_app_templates`. */
     interface StudioAppTemplates {
@@ -3863,6 +3899,10 @@ declare namespace DbRow {
         definition_version: number;
         description: string | null;
         engine: string;
+        engine_migrated_at: Date | null;
+        engine_migration_error: string | null;
+        engine_migration_model_version: number | null;
+        engine_migration_problems: Json | null;
         icon: string | null;
         id: string;
         is_published: boolean;

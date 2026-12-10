@@ -16,6 +16,7 @@ import useEditorDerived from './builderSplit/useEditorDerived';
 import { useEditorSync, useMountedRef, useSkillPickerOutsideClose } from './builderSplit/useEditorEffects';
 import { createVersionRestore } from './builderSplit/versionRestore';
 import { READ } from './canUse/canUseFacts';
+import AppTablesPicker from './canUse/AppTablesPicker';
 import ToolChooser from './canUse/ToolChooser';
 import useAgentTests from './tests/useAgentTests';
 import useRelativeTime from '@/hooks/useRelativeTime';
@@ -132,7 +133,7 @@ export default function BuilderSplit({ agent: initialAgent, plan, history, tier,
     const canUse = useCanUseTab({
         activeTab, setActiveTab, agent, toolsConfig, setToolsConfig, enabledIntegrations, setEnabledIntegrations,
         attachedSkillIds, knowledgeBaseIds, allKbs, kbsState, allSkills, automations: boot.automations, stateRef, patchConfig,
-        setKnowledgeOpen, setSkillPickerOpen, setToolChooserOpen, setToolChooserAppId,
+        setKnowledgeOpen, setSkillPickerOpen, setToolChooserOpen, setToolChooserAppId, setAppTablesOpen: s.setAppTablesOpen,
     });
     const { datatableGrantCount, automationGrantCount } = canUse;
 
@@ -194,8 +195,9 @@ export default function BuilderSplit({ agent: initialAgent, plan, history, tier,
     }, [initialRefinement]);
 
     // The tool chooser stays here: ToolChooser is JS, its props cannot be typed in a .tsx file.
-    const toolChooser = s.toolChooserOpen && (
-        <ToolChooser
+    const toolChooser = (
+        <>
+            {s.toolChooserOpen && <ToolChooser
             t={t}
             ro={ro}
             open
@@ -209,7 +211,11 @@ export default function BuilderSplit({ agent: initialAgent, plan, history, tier,
             enabledIntegrations={enabledIntegrations}
             onCommit={canUse.onCommitTools}
             onClose={() => { setToolChooserOpen(false); setToolChooserAppId(null); }}
-        />
+            />}
+            {s.appTablesOpen && (
+                <AppTablesPicker t={t} ro={ro} toolsConfig={toolsConfig} onCommit={canUse.onCommitAppTables} onClose={() => s.setAppTablesOpen(false)} />
+            )}
+        </>
     );
 
     // Chat-panel resize — moved verbatim to builderSplit/useChatPanelResize.js.

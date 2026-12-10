@@ -27,7 +27,8 @@
  */
 import { tryEvaluate } from '@shared/expr/engine.mjs';
 import { clampErrorScope } from '@shared/appDefinition/stepFlow.mjs';
-import { resolveBinding } from '../resolveBinding';
+import { readActionBinding } from './actionBinding';
+import type { BindingInput } from '../resolveBinding.types';
 import type { ClientStepEnv } from './clientSteps';
 import { CANCELLED, MAX_LOOP_ITERATIONS, SEQ_ABORT, failureMessage, mergeAppEffects } from './core';
 import type { RunStep } from './core';
@@ -115,9 +116,9 @@ function caughtScope(env: FlowEnv, e: unknown): ErrorScope {
 const MAX_MESSAGE_CHARS = 500;
 const MAX_CODE_CHARS = 60;
 
-function runReturn(env: FlowEnv, step: RunStep, st: SeqState): never {
+async function runReturn(env: FlowEnv, step: RunStep, st: SeqState): Promise<never> {
     if (step.value !== undefined && step.value !== null) {
-        st.lastResult = resolveBinding(step.value, env.liveBag(st) as Parameters<typeof resolveBinding>[1]).value ?? null;
+        st.lastResult = (await readActionBinding(env, step.value, st)) ?? null;
     }
     throw RETURN;
 }
@@ -132,8 +133,8 @@ function runLoopExit(env: FlowEnv, step: RunStep): never {
     throw step.kind === 'break' ? BREAK : CONTINUE;
 }
 
-function runRaise(env: FlowEnv, step: RunStep, st: SeqState): never {
-    const { value } = resolveBinding(step.message as Parameters<typeof resolveBinding>[0], env.liveBag(st) as Parameters<typeof resolveBinding>[1]);
+async function runRaise(env: FlowEnv, step: RunStep, st: SeqState): Promise<never> {
+    const value = await readActionBinding(env, step.message as BindingInput, st);
     const text = value === null || value === undefined ? '' : String(value).slice(0, MAX_MESSAGE_CHARS);
     const failure = new StepFailure(text || env.ctx.tr('studio_apps_flow_control.runtime.raised', 'The action raised an error.'));
     failure.code = typeof step.code === 'string' && step.code ? step.code.slice(0, MAX_CODE_CHARS) : 'raised';
@@ -182,7 +183,7 @@ const ROUND_DONE = Symbol('actionRunner.roundDone');
 
 /** The base `loop` kind: one round per row of its source; takes break and continue. */
 export async function runLoop<E extends FlowEnv>(env: E, step: RunStep, st: SeqState, exec: ExecSteps<E>): Promise<void> {
-    const { value: src } = resolveBinding(step.source, env.liveBag(st) as Parameters<typeof resolveBinding>[1]);
+    const src = await readActionBinding(env, step.source, st);
     const arr: unknown[] = Array.isArray(src) ? src : [];
     const cap = Number.isInteger(step.maxIterations)
         ? Math.min(step.maxIterations as number, MAX_LOOP_ITERATIONS) : MAX_LOOP_ITERATIONS;
@@ -259,10 +260,10 @@ async function runTry<E extends FlowEnv>(env: E, step: RunStep, st: SeqState, ex
  */
 export async function runFlowStep<E extends FlowEnv>(env: E, step: RunStep, st: SeqState, exec: ExecSteps<E>): Promise<boolean> {
     switch (step.kind) {
-        case 'return': return runReturn(env, step, st);
+        case 'return': return await runReturn(env, step, st);
         case 'break':
         case 'continue': return runLoopExit(env, step);
-        case 'raise_error': return runRaise(env, step, st);
+        case 'raise_error': return await runRaise(env, step, st);
         case 'while': await runWhile(env, step, st, exec); return true;
         case 'try': await runTry(env, step, st, exec); return true;
         case 'parallel': await runParallel(env, step, st, exec); return true;

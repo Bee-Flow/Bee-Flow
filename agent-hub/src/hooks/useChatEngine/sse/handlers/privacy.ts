@@ -39,7 +39,7 @@ export const privacyHandlers: SseHandlerMap = {
                 // Also stash the info on the assistant message so the
                 // "How I got this answer" panel can render the privacy step.
                 if (m.id === assistantMsgId) {
-                    return { ...m, tokenisationInfo: info };
+                    return { ...m, tokenisationInfo: { ...m.tokenisationInfo, ...info } };
                 }
                 return m;
             }));
@@ -129,7 +129,7 @@ export const privacyHandlers: SseHandlerMap = {
         const { setMessages } = ctx;
         const { assistantMsgId } = ids;
         // Explicit { token: realValue } mapping. Server-gated by org `showRawPayload`.
-        // Lets the privacy panel render an exact "[name_1] → Gerard" table.
+        // Lets the privacy panel render an exact "[name_1] → Harmen" table.
         const incoming = data?.tokenMap || {};
         if (Object.keys(incoming).length === 0) return;
         setMessages(prev => prev.map(m => m.id === assistantMsgId

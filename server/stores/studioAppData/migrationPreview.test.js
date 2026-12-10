@@ -4,7 +4,7 @@
  * reasons. The per-app engine is a real in-memory better-sqlite3 database
  * behind the engine's query() shape.
  *
- * Run: cd server && node --test stores/studioAppData/migrationPreview.test.js
+ * Run: cd server && node --require ./testUtils/registerFeatures.js --test stores/studioAppData/migrationPreview.test.js
  */
 
 'use strict';
@@ -116,6 +116,87 @@ test('migrationFailureReason maps codes to fixed ids, and migrationFailureFor ne
     const failure = migrationFailureFor({ migrationStatementIndex: 1, code: 'SQLITE_ERROR', message: 'no such column: "customer value"' }, plan);
     assert.deepStrictEqual([failure.kind, failure.reason, failure.field], ['recompute', 'unknown_column', 'score2']);
     assert.strictEqual(failure.message, FAILURE_REASONS.unknown_column);
-    assert.strictEqual(migrationFailureFor({ migrationStatementIndex: 0 }, plan), null, 'the drop is no op of its own');
+    const dropped = migrationFailureFor({ migrationStatementIndex: 0, code: 'XX000', message: 'secret row value' }, plan);
+    assert.deepStrictEqual([dropped.kind, dropped.reason, dropped.field], ['drop', 'other', 'score2'], 'the drop names its field too');
+    assert.ok(!JSON.stringify(dropped).includes('secret'));
     assert.strictEqual(migrationFailureFor(new Error('x'), plan), null);
+});
+
+test('the reasons of a dependent stored computed field, a chain, an unknown function and a time-out', () => {
+    const reason = migrationFailureReason;
+    assert.strictEqual(reason({ code: '2BP01', message: 'cannot drop column a of table t because other objects depend on it' }), 'dependent_computed');
+    assert.strictEqual(reason({ code: 'SQLITE_ERROR', message: 'error in table tasks after drop column: no such column: score' }), 'dependent_computed');
+    assert.strictEqual(reason({ code: 'SQLITE_ERROR', message: 'error in index bfkey_1 after drop column: no such column: score' }), 'indexed_column');
+    assert.strictEqual(reason({ code: 'SQLITE_ERROR', message: 'error in trigger t1 after drop column: no such column: score' }), 'indexed_column');
+    assert.strictEqual(reason({ code: '42P17', message: 'cannot use generated column "a" in column generation expression' }), 'generated_chain');
+    assert.strictEqual(reason({ code: '42P17', message: 'generation expression is not immutable' }), 'not_deterministic');
+    assert.strictEqual(reason({ code: 'SQLITE_ERROR', message: 'non-deterministic use of random() in a generated column' }), 'not_deterministic');
+    assert.strictEqual(reason({ code: '42883', message: 'function strftime(unknown, text) does not exist' }), 'unknown_function');
+    assert.strictEqual(reason({ code: '42883', message: 'operator does not exist: text + integer' }), 'type_mismatch');
+    assert.strictEqual(reason({ code: 'SQLITE_ERROR', message: 'no such function: to_char' }), 'unknown_function');
+    assert.strictEqual(reason({ code: 'SQLITE_ERROR', message: 'unknown function: to_char()' }), 'unknown_function');
+    assert.strictEqual(reason({ code: '57014', message: 'canceling statement due to statement timeout' }), 'timeout');
+    for (const id of ['dependent_computed', 'generated_chain', 'not_deterministic', 'indexed_column', 'unknown_function', 'timeout']) {
+        assert.ok(FAILURE_REASONS[id], `${id} has a sentence`);
+    }
+});
+
+test('a failure names the fields from the model: the readers of a dropped column, what a new column reads', () => {
+    const PLUS = { id: 'fld_aaa555', key: 'plus', type: 'computed', computed: { expr: 'score2 + 1', type: 'number', stored: true }, required: false, unique: false };
+    const dropPlan = dataModel.planMigration(model([STATUS, SCORE, DUE, PLUS]), model([STATUS]), { dialect: 'pg' });
+    const drops = dropPlan.ops.filter((o) => o.kind === 'drop');
+    assert.deepStrictEqual(drops.map((o) => o.fieldKey), ['plus', 'score2', 'score'], 'the readers go first');
+    const scoreDrop = dropPlan.ops.indexOf(drops[2]);
+    const failure = migrationFailureFor({
+        migrationStatementIndex: dropPlan.ops[scoreDrop].first, code: '2BP01',
+        message: 'cannot drop column score of table tasks because other objects depend on it', detail: 'column drifted depends on column score',
+    }, dropPlan);
+    assert.deepStrictEqual([failure.kind, failure.reason, failure.field], ['drop', 'dependent_computed', 'score']);
+    assert.deepStrictEqual(failure.dependents, ['score2'], 'from the model the app has, never the database text');
+    assert.ok(!JSON.stringify(failure).includes('drifted'));
+
+    // A new stored computed field on Postgres: its check is the statement of its op.
+    const addPlan = dataModel.planMigration(model([STATUS, SCORE, DUE]), model([STATUS, SCORE, DUE, PLUS]), { dialect: 'pg' });
+    const added = addPlan.ops.find((o) => o.kind === 'recompute' && o.fieldKey === 'plus');
+    assert.deepStrictEqual([added.reason, added.storage, added.reads], ['new', 'trigger', ['score2']]);
+    const refused = migrationFailureFor({ migrationStatementIndex: added.last, code: '42883', message: 'function nosuch(numeric) does not exist' }, addPlan);
+    assert.deepStrictEqual([refused.kind, refused.reason, refused.field], ['recompute', 'unknown_function', 'plus']);
+
+    // A row that fails while the table's rows are recomputed: the line of the trigger function names the field.
+    const [trigger] = addPlan.triggers;
+    assert.deepStrictEqual(trigger.lines.map((l) => l.fieldKey), ['score2', 'plus'], 'in the order they are assigned');
+    const at = { migrationStatementIndex: trigger.backfillAt, code: '22012', message: 'division by zero' };
+    const failed = migrationFailureFor({ ...at, computedTrigger: { fn: trigger.name, line: trigger.lines[1].line } }, addPlan);
+    assert.deepStrictEqual([failed.kind, failed.reason, failed.table, failed.field], ['recompute', 'division_by_zero', 'tasks', 'plus']);
+    // A field the plan did not report (it only rides along in the function) is named all the same.
+    const along = migrationFailureFor({ ...at, computedTrigger: { fn: trigger.name, line: trigger.lines[0].line } }, addPlan);
+    assert.deepStrictEqual([along.kind, along.reason, along.field], ['recompute', 'division_by_zero', 'score2']);
+    assert.strictEqual(migrationFailureFor(at, addPlan), null, 'without the line no field is guessed');
+    assert.strictEqual(migrationFailureFor({ ...at, computedTrigger: { fn: '_sc_other', line: 2 } }, addPlan), null);
+});
+
+test('the report: an index build with its row count, a VIRTUAL column said to be computed on read, every statement in a dry run', async (t) => {
+    if (skip(t)) return;
+    const before = model([STATUS, SCORE]);
+    setup(t, before, [{ status: 'a', score: 1 }, { status: 'b', score: 2 }]);
+    const extra = Array.from({ length: 9 }, (_, i) => ({ id: `fld_bbb00${i}`, key: `extra_${i}`, type: 'text', required: false, unique: false }));
+    const after = model([{ ...STATUS, indexed: true, fulltext: true }, SCORE, DUE, ...extra]);
+    const res = await previewAgainst('app1', 'owner1', after, { model: before, modelVersion: 1 });
+    assert.strictEqual(res.ok, true, JSON.stringify(res.errors));
+    const { report } = res;
+    assert.deepStrictEqual(report.indexed.map((e) => [e.kind, e.table, e.fields, e.rows]), [['index', 'tasks', ['status'], 2], ['fulltext', 'tasks', ['status'], 2]]);
+    assert.match(report.indexed[0].name, /^ixd_[0-9a-f]{16}$/);
+    const [recomputed] = report.recomputed;
+    assert.deepStrictEqual([recomputed.field, recomputed.storage, recomputed.note], ['score2', 'virtual', 'computed on read on this engine']);
+    assert.ok(report.statements > 8);
+    assert.ok(!report.summary.includes('more'), 'a dry run names every statement');
+    assert.match(report.summary, /ADD COLUMN "extra_8"/);
+    assert.match(report.summary, /tasks: index on status, built over 2 row\(s\)/);
+    assert.match(report.summary, /tasks: word-search index on status, built over 2 row\(s\)/);
+    assert.match(report.summary, /tasks\.score2: 2 row\(s\) recomputed \(computed on read on this engine\)/);
+
+    const saved = buildMigrationReport(dataModel.planMigration(before, after, { dialect: 'pg' }), []);
+    assert.match(saved.summary, /… \+\d+ more/, 'a save keeps the short line');
+    assert.strictEqual(saved.recomputed[0].storage, 'trigger');
+    assert.strictEqual(saved.recomputed[0].note, undefined);
 });

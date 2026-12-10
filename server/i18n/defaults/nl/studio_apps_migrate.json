@@ -1,0 +1,13 @@
+{
+  "translations": {
+    "studio_apps_migrate.dependent_computed": "{field}: een opgeslagen berekend veld leest deze kolom nog, dus de kolom kan niet worden gewijzigd of verwijderd. Er is niets opgeslagen.",
+    "studio_apps_migrate.dependent_computed_named": "{field}: de opgeslagen berekende velden {fields} lezen deze kolom nog. Wijzig of verwijder ze in dezelfde opslag. Er is niets opgeslagen.",
+    "studio_apps_migrate.generated_chain": "{field}: in deze database kan een opgeslagen berekend veld geen ander opgeslagen berekend veld lezen. Er is niets opgeslagen.",
+    "studio_apps_migrate.generated_chain_named": "{field}: in deze database kan een opgeslagen berekend veld geen ander opgeslagen berekend veld lezen ({fields}). Er is niets opgeslagen.",
+    "studio_apps_migrate.unknown_function": "{field}: de formule gebruikt een functie die deze database niet heeft. Er is niets opgeslagen.",
+    "studio_apps_migrate.not_deterministic": "{field}: een opgeslagen berekend veld mag alleen functies gebruiken die voor dezelfde rij altijd hetzelfde antwoord geven. Er is niets opgeslagen.",
+    "studio_apps_migrate.indexed_column": "{field}: een index buiten het datamodel gebruikt deze kolom nog. Er is niets opgeslagen.",
+    "studio_apps_migrate.timeout": "{field}: de wijziging duurde langer dan de database toestaat. Er is niets opgeslagen."
+  },
+  "sameAsEnglish": []
+}

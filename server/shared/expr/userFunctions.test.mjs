@@ -63,8 +63,8 @@ test('a function reads only its parameters', () => {
     // The function with a problem still parses where it is called, and says why it has no answer.
     assert.match(tryEvaluate('leaky(1)', SCOPE, { host }).error, /reads vars/);
     // The caller's `it` and scope never leak in: a parameter of the same name wins, nothing else is visible.
-    const shadow = compileUserFunctions([{ name: 'pick', params: ['vars'], expr: 'vars.rate' }]);
-    assert.equal(evaluate('pick({ rate: 9 })', SCOPE, { host: shadow.host }), 9);
+    const shadow = compileUserFunctions([{ name: 'readRate', params: ['vars'], expr: 'vars.rate' }]);
+    assert.equal(evaluate('readRate({ rate: 9 })', SCOPE, { host: shadow.host }), 9);
 });
 
 test('recursion is refused, direct and through other functions', () => {

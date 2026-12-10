@@ -73,7 +73,10 @@ function deps({ stored = [], failing = {}, env = {} } = {}) {
         scanBuffer: async (buffer) => { log.scanned += 1; return { clean: !buffer.toString('latin1').includes('EICAR') }; },
         writeRecordBatch: async (_a, _m, table, rows) => { log.writes.push({ table: table.id, rows }); return rows.map((_, i) => `rec_${i}`); },
         compileKeyIndex: (_t, column, keys) => { assert.equal(column, 'provider_message_id'); return { sql: 'SELECT', params: keys }; },
-        query: async (_o, _a, _s, keys) => ({ rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
+        // Whether the import's table holds a row (it does once a write went in), else the key lookup of the stored mail.
+        query: async (_o, _a, sql, keys) => (sql.startsWith('SELECT 1 AS one FROM')
+            ? { rows: log.writes.some((w) => w.rows.length) ? [{ one: 1 }] : [] }
+            : { rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
         recordFileImports: async (a, connectorId, entries) => { log.logged.push({ appId: a.id, connectorId, entries }); },
         // The files the import log has as imported, from what this test logged (the store's query, in memory).
         importedKeys: async (_a, _c, messageIds) => new Set(log.logged.flatMap((l) => l.entries)
@@ -300,6 +303,21 @@ test('the preview reads the mailbox and shows the rows, the mapping and the igno
     assert.deepEqual(preview.files[1].problem.code, 'not_what_it_claims');
 });
 
+test('with a row filter the preview reads on through the file and shows the first rows it keeps, with how many passed', async () => {
+    FILES['tok-many'] = xlsx([['Article', 'Quantity'], ...Array.from({ length: 40 }, (_, i) => [`A-${i + 1}`, i + 1])]);
+    const filtered = mailbox({ rowFilter: 'row.Quantity > 25' });
+    const run = (env) => {
+        const d = deps({ env });
+        d.runConnector = async () => ({ grains: grains(att('m1', 'Many.xlsx', 'tok-many')), meta: {} });
+        return previewFileImport(app, MODEL, filtered, d);
+    };
+    const [file] = (await run({})).files;
+    assert.deepEqual(file.rows.map((r) => r.quantity), [26, 27, 28, 29, 30, 31, 32, 33, 34, 35], 'the first ten kept rows, from past the first ten of the file');
+    assert.deepEqual([file.filtered, file.filterErrors, 'leftOut' in file], [{ read: 40, kept: 15 }, 0, false]);
+    const [short] = (await run({ STUDIO_MAIL_IMPORT_FILTER_SCAN: '20' })).files;
+    assert.deepEqual([short.rows, short.filtered], [[], { read: 20, kept: 0 }], 'the scan is an env tunable');
+});
+
 test('the preview refuses a connector without an import or with a missing table', async () => {
     await assert.rejects(previewFileImport(app, MODEL, { ...mailbox(), fileImport: undefined }, deps()), (e) => e.code === 'no_file_import');
     await assert.rejects(previewFileImport(app, MODEL, mailbox({ tableId: 'tbl_gone00' }), deps()), (e) => e.code === 'table_missing');
@@ -344,7 +362,7 @@ test('the preview counts what a keyed import would do before anything is written
     };
     d.runConnector = async () => ({ grains: grains(att('m1', 'Orders.xlsx', 'tok-xlsx')), meta: {} });
     const preview = await previewFileImport(app, MODEL, mailbox({ matchOn: ['article'] }), d);
-    assert.deepEqual(preview.files[0].counts, { total: 2, inserted: 1, updated: 1, unchanged: 0, removed: 0, folded: 0, emptyKeys: 0 });
+    assert.deepEqual(preview.files[0].counts, { total: 2, inserted: 1, updated: 1, unchanged: 0, removed: 0, folded: 0, emptyKeys: 0, deriveErrors: 0 });
     assert.equal(d.log.writes.length, 0);
 });
 

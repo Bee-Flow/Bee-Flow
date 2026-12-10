@@ -30,18 +30,9 @@
  * 16 MB data dump of somebody's live records, re-installed by anyone who can
  * see it. Keeping them apart lets each say what it is for.
  *
- * ── THERE IS NO WRITER HERE, AND THAT IS THE DESIGN ───────────────────────
- *
- * templatePortability.js has `buildExport` beside `sanitizeImport`. This module
- * has only the reader. The product can OPEN an app archive and can never
- * produce one, so there is no button, no route and no permission that turns a
- * live app — its customer records, its mailbox, its attachments — into a file
- * somebody can carry out of the building. An archive is built deliberately, by
- * a script run by someone with a shell on the server, and that is a much
- * smaller door than a menu item.
- *
- * It also means the format has exactly one authority: this reader. Anything a
- * writer believes about the shape is a claim that gets re-decided here.
+ * The Studio writer (appExport.js) uses this reader to validate the design it
+ * exports. Its archives carry only the design, including the table schemas.
+ * The optional records and attachments can come from server-side scripts.
  *
  * ── Import does not trust, and re-decides everything ──────────────────────
  *

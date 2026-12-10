@@ -162,6 +162,7 @@ export default function PublicAppPage({ token }: { token: string }) {
 
     const load = useCallback(async () => {
         setState({ status: 'loading', payload: null, error: null });
+        const previous = readStoredVisitor(token);
         try {
             // authFetch is exactly what the transport intercepts, so this one call
             // has to reach the network on its own: it is where the visitor token
@@ -170,6 +171,7 @@ export default function PublicAppPage({ token }: { token: string }) {
             const res = await fetch(apiUrl('GET /api/public-app/{token}', { params: { token } }), {
                 credentials: 'omit',
                 cache: 'no-store',
+                headers: previous ? { Authorization: `Bearer ${previous}` } : undefined,
             });
             if (!res.ok) {
                 const err: PublicAppError = new Error(res.status === 404 ? 'not_found' : `Request failed (${res.status})`);

@@ -170,12 +170,13 @@ export async function prepareReplace(app: App, table: Table, replaceWhere: unkno
 /**
  * Delete the replaceWhere rows now (the key path: delete first, then upsert row by row).
  * `source`: the origin of the write; with it the deleted rows are recorded for the table's record triggers (bulkRecords.mts).
+ * `model`: the app's data model; with it the details rows of the deleted rows go along (detailsDeletes.mts).
  */
-export async function replaceBefore(app: App, table: Table, filters: Filter[], run: RunCtx, source?: unknown): Promise<number> {
+export async function replaceBefore(app: App, table: Table, filters: Filter[], run: RunCtx, { source, model }: { source?: unknown; model?: unknown } = {}): Promise<number> {
     const writer = writerOf(run);
     const target = await resolveWriteTarget(app, table, writer, 'delete');
     const by = source === undefined || source === null ? undefined : { app, source, viewer: writer };
-    const out = await eraseMatching(target, filters, LIMITS.MAX_BULK_WRITE_ROWS, by);
+    const out = await eraseMatching(target, filters, LIMITS.MAX_BULK_WRITE_ROWS, by, model ? { app, model, viewer: writer } : undefined);
     return out.changed;
 }
 

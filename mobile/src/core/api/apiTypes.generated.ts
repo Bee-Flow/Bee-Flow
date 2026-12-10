@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2115 operations. */
+/** 2104 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -3930,10 +3930,6 @@ export interface ApiOperations {
         enabled: boolean;
     }>;
     'DELETE /api/mcp-tokens/{id}': Op<{ id: string | number }>;
-    'GET /api/me/encryption/automations': Op;
-    'PUT /api/me/encryption/automations': Op<NoParams, UndeclaredQuery, {
-        allowAutomations: boolean;
-    }>;
     'GET /api/me/files': Op<NoParams, {
         before?: string;
     }>;
@@ -4811,10 +4807,6 @@ export interface ApiOperations {
         starterId?: string;
         templateId?: string;
     }>;
-    'GET /api/projects/{id}/encryption': Op<{ id: string | number }>;
-    'PUT /api/projects/{id}/encryption': Op<{ id: string | number }, UndeclaredQuery, {
-        allowAutomations: boolean;
-    }>;
     'GET /api/projects/{id}/files': Op<{ id: string | number }>;
     'POST /api/projects/{id}/files': Op<{ id: string | number }>;
     'DELETE /api/projects/{id}/files/{fileId}': Op<{ id: string | number; fileId: string | number }, UndeclaredQuery, Record<string, never>>;
@@ -5156,6 +5148,12 @@ export interface ApiOperations {
     }>;
     'POST /api/projects/{id}/visit': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/public-app/{token}': Op<{ token: string | number }>;
+    'POST /api/public-app/{token}/actions/{actionId}/runs/end': Op<{ token: string | number; actionId: string | number }, UndeclaredQuery, {
+        error?: string;
+        handled?: boolean;
+        runKey?: string;
+        status?: 'success' | 'error' | 'cancelled';
+    }>;
     'POST /api/public-app/{token}/actions/{actionId}/step': Op<{ token: string | number; actionId: string | number }, UndeclaredQuery, {
         actionResults?: Record<string, unknown> | null;
         callPath?: Array<number>;
@@ -5657,9 +5655,11 @@ export interface ApiOperations {
             name?: string;
             type: string;
         }>;
+        fileNameField?: string;
         fileTypes?: Array<'xlsx' | 'xls' | 'csv' | 'tsv' | 'json'>;
         headerRow?: number;
         nameContains?: string;
+        rowFilter?: string;
         sheet?: string | number;
     }>;
     'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log': Op<{ id: string | number; connectorId: string | number }, {
@@ -5685,6 +5685,42 @@ export interface ApiOperations {
         refresh?: '0' | '1' | 'true' | 'false';
     }>;
     'GET /api/studio-apps/{id}/data/tables': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/propose': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        from: string;
+        goal?: string;
+        mode?: 'ai' | 'static' | 'formula';
+        rows?: Array<Record<string, unknown>>;
+        targets?: Array<string>;
+        unmatched?: Array<string>;
+    }>;
+    'GET /api/studio-apps/{id}/data/tables/{tableId}/derive/run': Op<{ id: string | number; tableId: string | number }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/run': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        dryRun?: boolean;
+        fields?: Array<{
+            key: string;
+            name?: string;
+            type: string;
+        }>;
+        rules?: Array<Record<string, unknown>>;
+        sample?: number;
+    }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/try': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        destination?: {
+            kind: 'fields';
+        } | {
+            kind: 'details';
+            link: string;
+            table: string;
+        };
+        fields?: Array<{
+            key: string;
+            name?: string;
+            type: string;
+        }>;
+        rows?: Array<Record<string, unknown>>;
+        rules: Array<Record<string, unknown>>;
+        sample?: number;
+    }>;
     'GET /api/studio-apps/{id}/data/tables/{tableId}/records': Op<{ id: string | number; tableId: string | number }, {
         cursor?: string;
         expand?: string;
@@ -5749,10 +5785,7 @@ export interface ApiOperations {
         draft?: '0' | '1' | 'true' | 'false';
         node: string;
     }>;
-    'GET /api/studio-apps/{id}/encryption': Op<{ id: string | number }>;
-    'PUT /api/studio-apps/{id}/encryption': Op<{ id: string | number }, UndeclaredQuery, {
-        allowAutomations: boolean;
-    }>;
+    'GET /api/studio-apps/{id}/export': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/large-datasets': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/large-datasets': Op<{ id: string | number }, UndeclaredQuery, {
         bytes: number;
@@ -7909,7 +7942,6 @@ export interface ApiOperations {
     }>;
     'DELETE /apps/{id}': Op<{ id: string | number }>;
     'POST /auth/admin-login': Op<NoParams, UndeclaredQuery, {
-        loginAttemptId?: string;
         password: string;
         username: string;
     }>;
@@ -8205,78 +8237,46 @@ export interface ApiOperations {
         nextcloudUrl?: string;
     }>;
     'POST /auth/oauth-config/test': Op<NoParams, UndeclaredQuery, Record<string, never>>;
-    'POST /auth/opaque/login/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
-    'POST /auth/opaque/login/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
-    'POST /auth/opaque/pin/login/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
-    'POST /auth/opaque/pin/login/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
-    'POST /auth/opaque/pin/register/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
-    'POST /auth/opaque/pin/register/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
-    'POST /auth/opaque/register/finish': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
-    'POST /auth/opaque/register/start': Op<NoParams, UndeclaredQuery, Record<string, unknown>>;
-    'GET /auth/opaque/status': Op;
-    'POST /auth/opaque/v2/login/finish': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/login/finish': Op<NoParams, UndeclaredQuery, {
+        encryptedDEK?: Record<string, unknown> | null;
         finishLoginRequest: string;
         loginId: string;
-        reauth?: boolean;
-        sealedDEK?: {
-            authTag: string;
-            data: string;
-            iv: string;
-            v: 2;
-        } | null;
     }>;
-    'POST /auth/opaque/v2/login/start': Op<NoParams, UndeclaredQuery, {
-        loginAttemptId?: string;
+    'POST /auth/opaque/login/start': Op<NoParams, UndeclaredQuery, {
         startLoginRequest: string;
         username: string;
     }>;
-    'POST /auth/opaque/v2/pin/login/finish': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/pin/login/finish': Op<NoParams, UndeclaredQuery, {
+        encryptedDEK?: Record<string, unknown> | null;
         finishLoginRequest: string;
         loginId: string;
-        reauth?: boolean;
-        sealedDEK?: {
-            authTag: string;
-            data: string;
-            iv: string;
-            v: 2;
-        } | null;
     }>;
-    'POST /auth/opaque/v2/pin/login/start': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/pin/login/start': Op<NoParams, UndeclaredQuery, {
         startLoginRequest: string;
     }>;
-    'POST /auth/opaque/v2/pin/register/finish': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/pin/register/finish': Op<NoParams, UndeclaredQuery, {
         confirmReplace?: boolean;
-        recoverySalt?: string;
-        recoveryWrappedDEK?: {
-            authTag: string;
-            data: string;
-            iv: string;
-            v: 2;
-        };
+        recoveryWrappedDEK?: Record<string, unknown>;
         registrationRecord: string;
-        sessionDek?: string;
-        wrappedDEK: {
-            authTag: string;
-            data: string;
-            iv: string;
-            v: 2;
-        };
+        wrappedDEK: Record<string, unknown>;
     }>;
-    'POST /auth/opaque/v2/pin/register/start': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/pin/register/start': Op<NoParams, UndeclaredQuery, {
         registrationRequest: string;
+        username?: string;
     }>;
-    'POST /auth/opaque/v2/register/finish': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/register/finish': Op<NoParams, UndeclaredQuery, {
+        confirmReplace?: boolean;
+        kekSalt?: string;
+        recoveryWrappedDEK?: Record<string, unknown>;
         registrationRecord: string;
-        wrappedDEK: {
-            authTag: string;
-            data: string;
-            iv: string;
-            v: 2;
-        } | null;
+        username?: string;
+        wrappedDEK: Record<string, unknown>;
     }>;
-    'POST /auth/opaque/v2/register/start': Op<NoParams, UndeclaredQuery, {
+    'POST /auth/opaque/register/start': Op<NoParams, UndeclaredQuery, {
         registrationRequest: string;
+        username?: string;
     }>;
+    'GET /auth/opaque/status': Op;
     'GET /auth/org-roles': Op;
     'PUT /auth/org-roles/{roleId}': Op<{ roleId: string | number }, UndeclaredQuery, {
         permissions: Array<string>;
@@ -8309,10 +8309,6 @@ export interface ApiOperations {
     'GET /auth/organizations/{id}/encryption/backfill': Op<{ id: string | number }>;
     'POST /auth/organizations/{id}/encryption/backfill': Op<{ id: string | number }, UndeclaredQuery, {
         dryRun: boolean;
-    }>;
-    'GET /auth/organizations/{id}/encryption/kb-sources': Op<{ id: string | number }>;
-    'PUT /auth/organizations/{id}/encryption/kb-sources': Op<{ id: string | number }, UndeclaredQuery, {
-        skip: boolean;
     }>;
     'POST /auth/organizations/{id}/logo': Op<{ id: string | number }>;
     'DELETE /auth/organizations/{id}/logo': Op<{ id: string | number }>;
@@ -8357,7 +8353,6 @@ export interface ApiOperations {
         signupType?: 'consumer' | 'org';
     }>;
     'GET /auth/permissions': Op;
-    'GET /auth/pq/key': Op;
     'GET /auth/providers': Op;
     'GET /auth/providers/{provider}': Op<{ provider: string | number }>;
     'PUT /auth/providers/{provider}': Op<{ provider: string | number }, UndeclaredQuery, {

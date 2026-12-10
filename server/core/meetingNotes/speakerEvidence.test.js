@@ -101,10 +101,10 @@ test('offsets map to the right speaker deep into a long transcript', async () =>
 test('collects multiple distinct names spoken by one id', async () => {
     const segments = [
         { speaker: 'speaker_1', start: 0, end: 4, text: 'Ik ben Tom.' },
-        { speaker: 'speaker_1', start: 4, end: 8, text: 'Gerard, kun jij dat oppakken?' },
+        { speaker: 'speaker_1', start: 4, end: 8, text: 'Harmen, kun jij dat oppakken?' },
     ];
-    const ev = await evidenceFor(segments, ['Tom', 'Gerard']);
-    assert.deepStrictEqual(ev.namesBySpeaker.speaker_1.sort(), ['Gerard', 'Tom']);
+    const ev = await evidenceFor(segments, ['Tom', 'Harmen']);
+    assert.deepStrictEqual(ev.namesBySpeaker.speaker_1.sort(), ['Harmen', 'Tom']);
 });
 
 // ── graceful degradation — the guard is an optional sidecar ──────────

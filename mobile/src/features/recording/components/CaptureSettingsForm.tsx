@@ -55,7 +55,7 @@ export function CaptureSettingsForm({
                 label={t('mobile.recording.capture_attendees', 'Who is in the meeting?')}
                 value={value.attendees}
                 onChangeText={(attendees) => onChange({ attendees })}
-                placeholder={t('mobile.recording.capture_attendees_ph', 'Tom, Gerard, René')}
+                placeholder={t('mobile.recording.capture_attendees_ph', 'Tom, Harmen, René')}
                 hint={t('mobile.recording.capture_attendees_hint', 'Names, comma separated. This is what lets speakers be named instead of numbered.')}
                 autoCapitalize="words"
                 // The last field before the language chips: Done closes the

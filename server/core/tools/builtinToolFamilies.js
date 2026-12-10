@@ -262,11 +262,12 @@ async function executeSetAiTask(toolName, toolArgs, context) {
 // There is no fallback to `userId` on purpose — a caller that does not say
 // who is asking gets a refusal, which is the narrow reading of "I could
 // not tell". `agentId` is load-bearing too: the grants come off that
-// agent's published config.
+// agent's published config. An automation AI step names its agent as
+// `tableGrantAgentId` instead, so agentId's other effects stay off there.
 async function executeDatatable(toolName, toolArgs, context) {
     const { executeDatatableTool } = require('./datatableTools');
     return await executeDatatableTool(toolName, toolArgs, {
-        userId: context.askerUserId, agentId: context.agentId,
+        userId: context.askerUserId, agentId: context.agentId || context.tableGrantAgentId,
     });
 }
 

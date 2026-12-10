@@ -47,7 +47,7 @@ export function ReidentifyPanel({
                 label={t('mobile.recording.reid_roster', 'Who was in the meeting?')}
                 value={roster}
                 onChangeText={setRoster}
-                placeholder={t('mobile.recording.capture_attendees_ph', 'Tom, Gerard, René')}
+                placeholder={t('mobile.recording.capture_attendees_ph', 'Tom, Harmen, René')}
                 autoCapitalize="words"
             />
             <Button

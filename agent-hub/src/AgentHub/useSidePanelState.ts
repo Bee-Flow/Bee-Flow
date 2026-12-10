@@ -46,13 +46,14 @@ const useSidePanelState = () => {
     const webpageButtonRef = useRef<HTMLButtonElement | null>(null);
     const webpageButtonRefDirect = useRef<HTMLButtonElement | null>(null);
     // The file panel (a person's PDF or Office file, with selection): the fifth occupant of the slot.
-    const { close: closeFile, ...sideFileRest } = useSideFileState(useCallback(() => {
+    const sideFile = useSideFileState(useCallback(() => {
         setShowNotebook(false);
         setShowGammaPreview(false);
         setSidePanelWebpageId(null);
         setSidePanelDocumentId(null);
         setWebpagePickerOpen(false);
-    }, []));
+    }, [])),
+        closeFile = sideFile.close;
 
     const toggleNotebookPanel = useCallback(() => {
         setShowNotebook(prev => {
@@ -131,7 +132,7 @@ const useSidePanelState = () => {
         toggleNotebookPanel, closeSidePreview,
         openWebpageInSidePanel, closeWebpagePanel, clearWebpageSelection,
         openDocumentInSidePanel, closeDocumentPanel,
-        sideFile: { ...sideFileRest, close: closeFile },
+        sideFile,
     };
 };
 

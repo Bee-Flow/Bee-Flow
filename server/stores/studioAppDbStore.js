@@ -4,16 +4,19 @@
  * (per-app database). Exposes ONE frozen facade (contract below) and wires it,
  * at module load, to the engine STUDIO_APP_ENGINE selects:
  *
- *   'sqlite' (default)  stores/lib/sqliteBlobEngine — per-app data.db blob in
- *                       RustFS, handle map, LRU eviction, sha-gated debounced
- *                       flush. Unchanged behavior, byte for byte.
- *   'pg'                stores/lib/pgAppEngine — per-app Postgres SCHEMA
+ *   'pg' (default)      stores/lib/pgAppEngine — per-app Postgres SCHEMA
  *                       (app_<appId>) inside the existing beeflow_core DB.
+ *   'sqlite'            stores/lib/sqliteBlobEngine — per-app data.db blob in
+ *                       RustFS, handle map, LRU eviction, sha-gated debounced
+ *                       flush. One server replica only.
  *
  * The env flag picks THIS REPLICA's engine; the per-app safety interlock is
  * studio_apps.engine, which the selected engine verifies before touching an
- * app (pg refuses non-'pg' apps with { code: 'engine_mismatch' }; the sqlite
- * side of that interlock lands with the B3 migrator).
+ * app (pg refuses non-'pg' apps with { code: 'engine_not_moved' }, or
+ * { code: 'engine_migrating' } while the server is still moving apps at start;
+ * the sqlite side refuses an app that has moved, see assertServable below).
+ * A server on 'pg' moves the apps that are still on sqlite by itself at start:
+ * boot/startupStudioEngine.mts.
  *
  * ── TRUST BOUNDARY / SECURITY ───────────────────────────────────────
  * This store is MODULE-INTERNAL. Its query/exec/batch/applyMigration are ONLY
@@ -76,6 +79,9 @@ if (isPg()) {
         // Dashes kept: 'app_' + a 36-char UUID = 40 chars, safely inside PG's
         // 63-char identifier limit. Always quoted by the engine.
         schemaFor: (/** @type {string} */ appId) => 'app_' + appId,
+        // An app the start of this server has not moved to Postgres yet answers
+        // "being moved, try again" while the move runs (utils/studioEngineMigrationState.mts).
+        engineMigrating: () => require('../utils/studioEngineMigrationState.mts').isStudioEngineMigrating(),
     });
 
     module.exports = {
@@ -98,7 +104,7 @@ if (isPg()) {
         _normalizeParams: engine._normalizeParams,
     };
 } else {
-    // ── SQLite blob engine (default) ────────────────────────────────
+    // ── SQLite blob engine (STUDIO_APP_ENGINE=sqlite) ───────────────
     const storageStore = require('./storageStore');
     const { run } = require('../db');
     const { createSqliteBlobEngine } = require('./lib/sqliteBlobEngine');

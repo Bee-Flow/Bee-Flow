@@ -179,7 +179,9 @@ function PrivacyChip({ info, t }: { info: TokenisationInfo | undefined; t: Trans
     if (!info || !((info.count as number) > 0)) return null;
     const label = info.action === 'restore'
         ? t('chat_flow.tok_label_put_back', '{count} put back', { count: info.count })
-        : t('chat_flow.tok_label_hidden', '{count} hidden from the AI', { count: info.count });
+        : info.action === 'protected'
+            ? t('privacy.action_protected', 'Privacy active')
+            : t('chat_flow.tok_label_hidden', '{count} hidden from the AI', { count: info.count });
     const why = info.action === 'restore'
         ? t('chat_flow.tok_why_restored', 'The AI model wrote placeholders in this answer. Bee put the real values back before showing it.')
         : info.action === 'protected'

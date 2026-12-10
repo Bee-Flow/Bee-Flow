@@ -15,17 +15,17 @@ const { mapAttachmentRow } = require('./rowMappers');
 /**
  * @param appId
  * @param ownerId
- * @param {{ recordId?: string | null, fieldKey?: string | null, mimeType?: string, sha256?: string, size?: number }} [opts]
+ * @param {{ recordId?: string | null, fieldKey?: string | null, mimeType?: string, sha256?: string, size?: number, scanned?: boolean, uploadedByVisitor?: string }} [opts]
  */
-async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha256, size } = {}) {
+async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha256, size, scanned = false, uploadedByVisitor } = {}) {
     await initDB();
     if (!appId || !ownerId) throw new Error('appId and ownerId required');
     const id = crypto.randomUUID();
     const row = await getOne(
-        `INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+        `INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
         [id, appId, ownerId, recordId || null, fieldKey || null,
-         mimeType || 'application/octet-stream', sha256 || '', Number.isFinite(size) ? size : 0]
+         mimeType || 'application/octet-stream', sha256 || '', Number.isFinite(size) ? size : 0, scanned, uploadedByVisitor || null]
     );
     return mapAttachmentRow(row);
 }
@@ -51,13 +51,21 @@ async function listAttachments(appId, ownerId, { recordId } = {}) {
     return rows.map(mapAttachmentRow);
 }
 
-async function getAttachment(id, appId, ownerId) {
+/**
+ * @param {string} id
+ * @param {string} appId
+ * @param {string} ownerId
+ * @param {string} [visitorId] A verified public viewer. The ledger identity stays private.
+ */
+async function getAttachment(id, appId, ownerId, visitorId) {
     await initDB();
     const r = await getOne(
         `SELECT * FROM studio_app_attachments WHERE id = $1 AND app_id = $2 AND owner_user_id = $3`,
         [id, appId, ownerId]
     );
-    return r ? mapAttachmentRow(r) : null;
+    if (!r) return null;
+    const attachment = mapAttachmentRow(r);
+    return { ...attachment, ...(visitorId ? { isVisitorUpload: r.uploaded_by_visitor === visitorId } : {}) };
 }
 
 const ATTACHMENT_SCAN_COLUMNS = {

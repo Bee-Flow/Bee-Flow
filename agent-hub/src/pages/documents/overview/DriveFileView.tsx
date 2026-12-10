@@ -5,6 +5,7 @@
 // written gets each new version back; in a folder that may only be read the versions stay in Bee Flow.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { ExternalLink } from 'lucide-react';
 import { libraryFileDownloadUrl, restoreLibraryFile } from '@/api/libraryFilesApi';
 import { downloadDriveFile, useWorkingCopy, workingCopyOf, type DriveConnection, type DriveItem, type WorkingCopy } from '@/api/queries/driveFolders';
 import type { SideFileState } from '@/AgentHub/useSideFileState';
@@ -12,6 +13,7 @@ import SideFilePanel, { type LibraryFileHooks } from '@/components/chat/sideFile
 import { PanelFrame } from '@/components/chat/sideFile/PicturePanel';
 import { DriveFileBody } from '@/components/driveFolders/DriveFileViewer';
 import { providerName } from '@/components/driveFolders/driveLook';
+import { SECONDARY_ACTION } from '@/components/driveFolders/driveUi';
 import { driveErrorText } from '@/components/driveFolders/driveProblemText';
 import toast from '@/components/shared/Toast';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -83,7 +85,11 @@ export default function DriveFileView({ connection, item, side, fullScreen }: Dr
     const editable = editableInBeeFlow(item.name) && !copy.isPending;
     const toolbar = (
         <Toolbar line={lineOf(t, connection, copy.data)} name={item.name} title={t('documents_overview.edit_hint_ask')}
-            onEdit={editable ? () => void edit() : null} />
+            onEdit={editable ? () => void edit() : null} actions={item.webUrl && (
+                <a href={item.webUrl} target="_blank" rel="noopener noreferrer" className={SECONDARY_ACTION}>
+                    <ExternalLink size={15} aria-hidden="true" />{t('documents_drives.viewer.open_in', { provider: providerName(t, connection.provider) })}
+                </a>
+            )} />
     );
     if (copy.data) return <CopyPanel side={side} copy={copy.data} name={item.name} toolbar={toolbar} fullScreen={fullScreen} />;
     return (

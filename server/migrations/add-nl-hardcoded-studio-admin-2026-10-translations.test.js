@@ -9,6 +9,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const { NL_TRANSLATIONS, SAME_AS_ENGLISH, applyNl } = require('./add-nl-hardcoded-studio-admin-2026-10-translations');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
@@ -24,8 +26,13 @@ test('every English key in the Studio namespaces has Dutch (or is declared ident
     // Later rounds (the knowledge-base search log steps) seed their Dutch from their own catalogue.
     const later = require('./add-nl-kb-query-log-translations-2026-11').NL_TRANSLATIONS;
     const same = new Set([...SAME_AS_ENGLISH, ...Object.keys(later)]);
+    // A key added after that has its Dutch in its namespace file (i18n/defaults/nl/<namespace>.json).
+    const inNamespaceFile = (k) => {
+        const file = path.join(__dirname, '../i18n/defaults/nl', `${k.slice(0, k.indexOf('.'))}.json`);
+        return fs.existsSync(file) && k in require(file).translations;
+    };
     const untranslated = Object.keys(GUI_DEFAULTS)
-        .filter((k) => OWNED_PREFIXES.some((p) => k.startsWith(p)) && !(k in NL_TRANSLATIONS) && !same.has(k));
+        .filter((k) => OWNED_PREFIXES.some((p) => k.startsWith(p)) && !(k in NL_TRANSLATIONS) && !same.has(k) && !inNamespaceFile(k));
     assert.deepStrictEqual(untranslated, []);
 });
 
@@ -47,8 +54,6 @@ test('a second run changes nothing', () => {
 });
 
 test('the pinned data hash matches the data file, so a data change re-runs the migration', () => {
-    const fs = require('node:fs');
-    const path = require('node:path');
     const crypto = require('node:crypto');
     const { DATA_SHA256 } = require('./add-nl-hardcoded-studio-admin-2026-10-translations');
     const actual = crypto.createHash('sha256')

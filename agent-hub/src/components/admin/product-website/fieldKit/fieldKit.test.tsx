@@ -40,6 +40,34 @@ describe('field kit', () => {
         expect(labels).toEqual(['Beta', 'Alpha', 'Gamma']);
     });
 
+    it('RepeatableList opens the row openItem names, once per request, with the cursor in it', async () => {
+        const user = userEvent.setup();
+        const items = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }];
+        const row = (openItem: { id: string; n: number } | null) => (
+            <RepeatableList items={items} onChange={() => {}} collapsible openItem={openItem}
+                itemLabel={(it) => it.name} renderItem={(it) => <input aria-label={`edit ${it.name}`} />} />
+        );
+        const { rerender } = render(row(null));
+        expect(screen.queryByLabelText('edit Beta')).toBeNull();
+
+        rerender(row({ id: 'b', n: 1 }));
+        expect(screen.getByLabelText('edit Beta')).toHaveFocus();
+        expect(screen.queryByLabelText('edit Alpha')).toBeNull();
+
+        // Closed by hand, it stays closed until a new request opens it again.
+        await user.click(screen.getByText('Beta'));
+        rerender(row({ id: 'b', n: 1 }));
+        expect(screen.queryByLabelText('edit Beta')).toBeNull();
+        rerender(row({ id: 'b', n: 2 }));
+        expect(screen.getByLabelText('edit Beta')).toBeTruthy();
+    });
+
+    it('RepeatableList opens the named row when it mounts with a request', () => {
+        render(<RepeatableList items={[{ id: 'a', name: 'Alpha' }]} onChange={() => {}} collapsible openItem={{ id: 'a', n: 1 }}
+            renderItem={(it) => <span>body:{it.name}</span>} />);
+        expect(screen.getByText('body:Alpha')).toBeTruthy();
+    });
+
     it('LinkField flags a dangling page and creates a page inline through the context', async () => {
         const user = userEvent.setup();
         const onChange = vi.fn();

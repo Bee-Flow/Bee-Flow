@@ -7,6 +7,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { blockedConversions } from './fieldConversions';
 import type { ConversionEntry } from './fieldConversions';
+import { migrationFailureMessage } from './migrationFailureMessage';
+import type { MigrationFailure } from './migrationFailureMessage';
 import { emptyModel, fillersOf, newTableId, uniqueTableKey, withProposedTables } from './tablesManagerModel';
 import type { DataModel, ModelConnector, ModelTable } from './tablesManagerModel';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -15,6 +17,8 @@ import { connectorProblem as connectorProblemJs } from '../bi/ConnectorsManager'
 import { studioAppsApi } from '../studioAppsApi';
 import { errorStatus, messageOf } from '@/utils/caughtError';
 import { mailboxesWithoutTable, withImportTable, withMailboxTables, withoutPendingImports } from './mailboxSave';
+import { useEngineMove } from './useEngineMove';
+import type { EngineMove } from './useEngineMove';
 
 /** 'tables' | 'rows' | 'connectors' | 'relations' | 'people' */
 export type ManagerTab = 'tables' | 'rows' | 'connectors' | 'relations' | 'people';
@@ -45,19 +49,17 @@ interface SaveResult {
     conversionRefused?: boolean;
     conversions?: ConversionEntry[];
     migrationFailed?: boolean;
-    failure?: { reason?: string; table?: string; field?: string; kind?: string } | null;
-    report?: { recomputed?: Array<{ rows?: number | null }>; converted?: Array<{ rows?: number | null }> } | null;
-}
-
-/** The fixed reason of a migration the database refused, in the owner's words. */
-function failureMessage(res: SaveResult, t: TranslateFn): string {
-    const where = res.failure?.field ? `${res.failure.table}.${res.failure.field}` : '';
-    switch (res.failure?.reason) {
-        case 'division_by_zero': return t('studio_apps_tables.migration.division_by_zero', '{field}: the expression divides by zero for at least one row. Nothing was saved.', { field: where });
-        case 'unknown_column': return t('studio_apps_tables.migration.unknown_column', '{field}: the expression names a column the table does not have. Nothing was saved.', { field: where });
-        case 'duplicate_values': return t('studio_apps_tables.migration.duplicate_values', '{field} must be unique, but rows would share a value. Nothing was saved.', { field: where });
-        default: return t('studio_apps_tables.migration.failed', '{field}: the database refused the change. Nothing was saved.', { field: where });
-    }
+    failure?: MigrationFailure | null;
+    /** The data moved to the new database with this save (useEngineMove). */
+    moved?: boolean;
+    /** A refused move: the fields it could not carry. */
+    problems?: unknown;
+    report?: {
+        recomputed?: Array<{ rows?: number | null }>;
+        converted?: Array<{ rows?: number | null }>;
+        /** A moving save: the values it stored as empty (useEngineMove). */
+        emptied?: { values?: number; relations?: number };
+    } | null;
 }
 
 /** "Data model saved", plus how many rows a recompute or conversion touched. */
@@ -69,8 +71,12 @@ function savedMessage(res: SaveResult, t: TranslateFn): string {
 }
 
 /** Reports a save the server refused, in the owner's words. */
-function reportRefusal(res: SaveResult, t: TranslateFn, reload: () => void): void {
-    if (res.conflict) {
+function reportRefusal(res: SaveResult, t: TranslateFn, reload: () => void, engineMove: Pick<EngineMove, 'saved'>): void {
+    if (res.migrationFailed) {
+        // A refused move also says which fields are left (useEngineMove).
+        engineMove.saved(res);
+        toast.error(migrationFailureMessage(res.failure, t));
+    } else if (res.conflict) {
         toast.error(t('studio_apps_tables.manager.conflict', 'The data model changed elsewhere — reloading the latest.'));
         reload();
     } else if (res.invalid) {
@@ -80,6 +86,14 @@ function reportRefusal(res: SaveResult, t: TranslateFn, reload: () => void): voi
         // A Solution stage manages this app (409 managed_part).
         toast.error(res.error || res.managed.message || t('studio_apps_tables.manager.managed', 'This app is managed by a Solution stage.'));
     }
+}
+
+/** The refused conversions, with examples from a dry run when it answers. */
+async function refusedConversions(appId: string, sent: DataModel, conversions: ConversionEntry[] | undefined): Promise<ConversionEntry[]> {
+    // The dry run only adds examples; without it the refusal's counts stand.
+    const preview = await studioAppsApi.previewSchema(appId, sent).catch(() => null);
+    const previewed = blockedConversions(preview?.report?.converted);
+    return previewed.length ? previewed : blockedConversions(conversions);
 }
 
 /**
@@ -110,6 +124,7 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
     const [activeTab, setActiveTab] = useState<ManagerTab>('tables');
     // The conversions a save was refused for (values the new type cannot hold).
     const [refusal, setRefusal] = useState<ConversionEntry[] | null>(null);
+    const { loaded: engineLoaded, ...engineMove } = useEngineMove({ tables: model?.tables || [], setModel, setSelectedId, showTables: () => setActiveTab('tables'), t });
 
     // Load the editable owner model whenever the modal opens.
     const load = useCallback(async () => {
@@ -123,18 +138,20 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
             setModelVersion(res?.modelVersion || 0);
             setSavedSnapshot(JSON.stringify(loaded));
             setSelectedId(loaded.tables[0]?.id || null);
+            engineLoaded(res);
         } catch (err) {
             // A missing model (or endpoint) → start from a blank one; still usable.
             const blank = emptyModel();
             setModel(blank);
             setModelVersion(0);
             setSavedSnapshot(JSON.stringify(blank));
+            engineLoaded(null);
             const status = errorStatus(err);
             if (status && status !== 404) toast.error(messageOf(err, t('studio_apps_tables.manager.load_failed', 'Could not load the data model.')));
         } finally {
             setLoading(false);
         }
-    }, [appId, t]);
+    }, [appId, t, engineLoaded]);
 
     useEffect(() => {
         if (open) load();
@@ -212,14 +229,6 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
         if (selectedId === id) setSelectedId(next[0]?.id || null);
     };
 
-    /** The refused conversions, with examples from a dry run when it answers. */
-    const openRefusal = async (sent: DataModel, conversions: ConversionEntry[] | undefined) => {
-        // The dry run only adds examples; without it the refusal's counts stand.
-        const preview = await studioAppsApi.previewSchema(appId as string, sent).catch(() => null);
-        const previewed = blockedConversions(preview?.report?.converted);
-        setRefusal(previewed.length ? previewed : blockedConversions(conversions));
-    };
-
     const save = async (opts: { onUnconvertible?: 'refuse' | 'clear' } = {}): Promise<boolean> => {
         if (!appId || !model) return false;
         const problem = firstConnectorProblem(model, t);
@@ -244,13 +253,12 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
                 setModelVersion(res.version ?? modelVersion);
                 setSavedSnapshot(JSON.stringify(kept));
                 setRefusal(null);
-                toast.success(savedMessage(res, t));
+                if (!engineMove.saved(res)) toast.success(savedMessage(res, t));
                 refetchSaved();
                 return true;
             }
-            if (res.conversionRefused) await openRefusal(sent, res.conversions);
-            else if (res.migrationFailed) toast.error(failureMessage(res, t));
-            else reportRefusal(res, t, load);
+            if (res.conversionRefused) setRefusal(await refusedConversions(appId, sent, res.conversions));
+            else reportRefusal(res, t, load, engineMove);
         } catch (err) {
             toast.error(messageOf(err, t('studio_apps_tables.manager.save_failed', 'Saving the data model failed.')));
         } finally {
@@ -262,7 +270,7 @@ export function useDataModel(appId: string | null | undefined, open: boolean, t:
     return {
         model, tables, loading, saving, dirty, selectedId, setSelectedId, confirmDeleteId, setConfirmDeleteId,
         activeTab, setActiveTab, patchModel, patchDirectory, patchConnectors, createTableForConnector, createImportTable, addTable,
-        renameSelected, deleteTable, save, refusal, dismissRefusal: () => setRefusal(null),
+        renameSelected, deleteTable, save, refusal, dismissRefusal: () => setRefusal(null), engineMove,
     };
 }
 

@@ -464,7 +464,7 @@ const AgentHub = ({
         onNavigate,
         confirm,
         openAtLatest,
-        clearActiveProject: () => setActiveProject(null),
+        clearActiveProject: () => setActiveProject(null), setChatInput,
     });
     // A chat Edit in Documents made for a file and left without a word goes.
     useDropUntouchedFileChats({ chatId: directChatMode ? currentDirectConversation?.id ?? null : null, onScreen: currentPage === 'agents', messages, drop: handleDropUntouchedDirectConversation });

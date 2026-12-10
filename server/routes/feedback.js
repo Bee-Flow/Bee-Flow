@@ -188,15 +188,15 @@ const scopeOf = (orgId) => coveredScope(orgId, !orgId, (id) => userStore.getOrga
 // recent assistant call in this conversation. Lets us surface the actual
 // resolved model in the feedback UI when the agent is configured with a
 // tier (e.g. tier:auto). Returns { model, agent_name } or {}.
-/** @param {string | null | undefined} conversationId */
-async function lookupConversationContext(conversationId) {
-    if (!conversationId) return {};
+/** @param {string | null | undefined} conversationId @param {string | null} userId */
+async function lookupConversationContext(conversationId, userId) {
+    if (!conversationId || !userId) return {};
     try {
         const rows = await getAll(
             `SELECT model, agent_name FROM ai_usage_log
-             WHERE conversation_id = $1 AND tool_name IS NULL
+             WHERE conversation_id = $1 AND user_id = $2 AND tool_name IS NULL
              ORDER BY timestamp DESC LIMIT 1`,
-            [conversationId]
+            [conversationId, userId]
         );
         return rows?.[0] || {};
     } catch (_) { return {}; }
@@ -215,9 +215,12 @@ router.post('/', requireAuth, validate({ body: FeedbackBody }), async (req, res)
     } = req.body;
 
     const userId = req.session?.user?.id || /** @type {string | undefined} */ (req.session?.user?.username) || null;
-    // Resolve org from user's groups
+    // Platform administrators have no membership set. Their own account can
+    // still have a home organisation whose administrators read their feedback.
     const orgIds = await resolveUserOrgIds(req);
-    const organizationId = orgIds && orgIds.size > 0 ? Array.from(orgIds)[0] : null;
+    const organizationId = orgIds === null && userId
+        ? (await userStore.getUser(userId))?.organizationId || null
+        : orgIds?.values().next().value ?? null;
 
     // Backfill: when the frontend doesn't know the concrete model that
     // served the message (typical for tier:auto), look it up from the
@@ -226,7 +229,7 @@ router.post('/', requireAuth, validate({ body: FeedbackBody }), async (req, res)
     let resolvedModel = model || null;
     let resolvedAgentName = agentName || null;
     if (!resolvedModel || !resolvedAgentName) {
-        const ctx = await lookupConversationContext(conversationId);
+        const ctx = await lookupConversationContext(conversationId, userId);
         if (!resolvedModel) resolvedModel = ctx.model || null;
         if (!resolvedAgentName) resolvedAgentName = ctx.agent_name || null;
     }

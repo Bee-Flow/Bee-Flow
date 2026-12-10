@@ -4161,3 +4161,26 @@ studio_mail_import.fit_none
 studio_mail_import.fit_misfits
 studio_mail_import.columns_hint
 studio_mail_import.preview_handled
+
+# App Studio split wizard (2026-12): propose-first steps and plain-language rule lines
+# replaced the kind picker, the arrow summaries and the copy that said rules run only on import.
+studio_derive.destination_intro
+studio_derive.goal
+studio_derive.goal_placeholder
+studio_derive.kind
+studio_derive.kind_code
+studio_derive.kind_expr
+studio_derive.kind_keywords
+studio_derive.kind_link
+studio_derive.kind_map
+studio_derive.kind_regex
+studio_derive.kind_split
+studio_derive.no_rules_yet
+studio_derive.offer
+studio_derive.propose
+studio_derive.review_note
+studio_derive.review_rules
+studio_derive.samples
+studio_derive.section_hint
+studio_derive.summary
+studio_derive.summary_from

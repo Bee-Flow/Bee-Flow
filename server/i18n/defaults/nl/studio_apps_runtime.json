@@ -1,0 +1,7 @@
+{
+  "translations": {
+    "studio_apps_runtime.ui.clear_search": "Zoekopdracht wissen",
+    "studio_apps_runtime.ui.query_timeout": "Dit duurde te lang om te laden. Verfijn de zoekopdracht of de filters, of probeer het later opnieuw."
+  },
+  "sameAsEnglish": []
+}

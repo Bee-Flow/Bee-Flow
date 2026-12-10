@@ -111,7 +111,7 @@ async function testMergeFallsBackToDirectTable() {
     updateAgentRowCount = 0;
     updateDirectRowCount = 1;
 
-    dlpRunner.mergeTokenMap(convId, { '[person_1]': 'Gerard' });
+    dlpRunner.mergeTokenMap(convId, { '[person_1]': 'Harmen' });
     await tick();
 
     const writes = dbCalls.run.filter(c => /pii_token_map/i.test(c.sql));

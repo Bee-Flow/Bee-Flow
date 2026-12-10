@@ -8,6 +8,11 @@
  * column and failed at CREATE TABLE. Nothing caught it, because every existing
  * test either ran on SQLite or ran the migrator.
  *
+ * On Postgres a stored computed field is a plain column that the table's row
+ * trigger assigns (core/dataEngine/dataModel/storedComputedTrigger.mts); the
+ * table's own script carries the function and the trigger, and the translated
+ * expression is what the function holds.
+ *
  * Run: cd server && node --test appStudio/computedDialect.test.js
  */
 
@@ -109,4 +114,31 @@ test('the quote-intake model materialises on Postgres and computes correctly', a
     );
     const short = (await db.query('SELECT * FROM "projectregels" WHERE id = $1', ['rec_y'])).rows[0];
     assert.equal(short.regel_check, 'incomplete', 'a line without a CAD file or thickness is flagged');
+
+    // Kept by the table's row trigger, not by a generated column: an update computes it again.
+    const kept = await db.query(
+        `SELECT a.attgenerated, (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid = a.attrelid AND NOT g.tgisinternal AND g.tgname LIKE '\\_sc\\_%') AS triggers
+           FROM pg_attribute a WHERE a.attrelid = '"projectregels"'::regclass AND a.attname = 'regel_check'`,
+    );
+    assert.deepEqual([kept.rows[0].attgenerated, Number(kept.rows[0].triggers)], ['', 1]);
+    await db.query(`UPDATE "projectregels" SET cad_bestand = NULL WHERE id = 'rec_x'`);
+    const cleared = (await db.query('SELECT regel_check FROM "projectregels" WHERE id = $1', ['rec_x'])).rows[0];
+    assert.equal(cleared.regel_check, 'incomplete', 'the update computed the field again');
+});
+
+test('a template expression written for SQLite is what the trigger function holds, translated', () => {
+    const { ddlForTable } = require('./dataModel');
+    const table = {
+        id: 'tbl_lines01', key: 'lines',
+        fields: [
+            { id: 'fld_a00001', key: 'name', type: 'text' },
+            { id: 'fld_a00002', key: 'qty', type: 'number' },
+            { id: 'fld_a00003', key: 'csv', type: 'computed', computed: { stored: true, expr: "name || char(59) || rtrim(rtrim(CAST(qty AS TEXT),'0'),'.')" } },
+        ],
+    };
+    const pg = ddlForTable(table, { dialect: 'pg' });
+    assert.ok(!pg.includes('GENERATED ALWAYS'), pg);
+    assert.ok(pg.includes(`NEW."csv" := CAST((NEW."name" || chr(59) || trim_scale(NEW."qty")::text) AS TEXT);`), pg);
+    const sqlite = ddlForTable(table, { dialect: 'sqlite' });
+    assert.ok(sqlite.includes(`GENERATED ALWAYS AS (name || char(59) || rtrim(rtrim(CAST(qty AS TEXT),'0'),'.')) STORED`), sqlite);
 });

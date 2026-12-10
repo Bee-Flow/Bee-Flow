@@ -1695,6 +1695,11 @@
                 "onRowSelect"
             ],
             "props": {
+                "showViewOptions": {
+                    "type": "boolean",
+                    "since": 3,
+                    "description": "False hides the View menu. Defaults to true."
+                },
                 "source": {
                     "type": "binding",
                     "default": {
@@ -2712,7 +2717,13 @@
             "label": "Text input",
             "category": "Input",
             "isInput": true,
-            "description": "A single-line text field.",
+            "description": "A single-line text field. onChange fires when the field loses focus after an edit.",
+            "events": [
+                "onChange"
+            ],
+            "eventsSince": {
+                "onChange": 3
+            },
             "props": {
                 "name": {
                     "type": "string",
@@ -3038,6 +3049,11 @@
                         "type": "boolean",
                         "since": 3,
                         "description": "Lets this AI step search the web and read public pages before it answers. Runs only while the app owner has turned on web search in the app settings (aiWebSearch, which the builder cannot write), and the workspace allows web search. Leave it out for an answer from the step's own data."
+                    },
+                    "lookupTables": {
+                        "type": "stringList",
+                        "since": 3,
+                        "description": "Tables the AI step may search while it answers (lookup_table). Up to 4 table ids of this app, read as the viewer; word search and many lookups in one call, for a large table such as a price list or a product catalogue. Use contextSources for a few rows you can point at."
                     }
                 }
             },
@@ -3119,6 +3135,11 @@
                         "type": "boolean",
                         "since": 3,
                         "description": "Lets this AI step search the web and read public pages before it answers. Runs only while the app owner has turned on web search in the app settings (aiWebSearch, which the builder cannot write), and the workspace allows web search. Leave it out for an answer from the step's own data."
+                    },
+                    "lookupTables": {
+                        "type": "stringList",
+                        "since": 3,
+                        "description": "Tables the AI step may search while it answers (lookup_table). Up to 4 table ids of this app, read as the viewer; word search and many lookups in one call, for a large table such as a price list or a product catalogue. Use contextSources for a few rows you can point at."
                     }
                 }
             },
@@ -3889,6 +3910,11 @@
                         "since": 3,
                         "description": "Lets this AI step search the web and read public pages before it answers. Runs only while the app owner has turned on web search in the app settings (aiWebSearch, which the builder cannot write), and the workspace allows web search. Leave it out for an answer from the step's own data."
                     },
+                    "lookupTables": {
+                        "type": "stringList",
+                        "since": 3,
+                        "description": "Tables the AI step may search while it answers (lookup_table). Up to 4 table ids of this app, read as the viewer; word search and many lookups in one call, for a large table such as a price list or a product catalogue. Use contextSources for a few rows you can point at."
+                    },
                     "retry": {
                         "type": "retry",
                         "envelope": true
@@ -3984,6 +4010,11 @@
                         "type": "boolean",
                         "since": 3,
                         "description": "Lets this AI step search the web and read public pages before it answers. Runs only while the app owner has turned on web search in the app settings (aiWebSearch, which the builder cannot write), and the workspace allows web search. Leave it out for an answer from the step's own data."
+                    },
+                    "lookupTables": {
+                        "type": "stringList",
+                        "since": 3,
+                        "description": "Tables the AI step may search while it answers (lookup_table). Up to 4 table ids of this app, read as the viewer; word search and many lookups in one call, for a large table such as a price list or a product catalogue. Use contextSources for a few rows you can point at."
                     },
                     "retry": {
                         "type": "retry",
@@ -4986,7 +5017,12 @@
                             "html"
                         ],
                         "default": "markdown",
-                        "description": "How `content` is read: markdown, or html (scripts, frames and remote images are removed)."
+                        "description": "How `content` is read: markdown or html. In PDF HTML, use asset:<id> in an image src or a WOFF2 @font-face url(). Name the asset in the saved content binding."
+                    },
+                    "allowedImageUrls": {
+                        "type": "stringList",
+                        "maxItems": 12,
+                        "description": "Exact HTTPS image URLs this PDF HTML may fetch. Up to 12 images and fonts total, 5 MiB per file. Use direct PNG, JPEG, GIF or WebP URLs."
                     },
                     "title": {
                         "type": "binding",

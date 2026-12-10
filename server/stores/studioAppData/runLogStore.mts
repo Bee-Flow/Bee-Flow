@@ -22,7 +22,7 @@
 
 import { createRequire } from 'node:module';
 import type { Queryable, RunDb } from './actionRuns.mts';
-import { AGO, changed, clampInt, costMap, displayName, effectiveStatusSql, text, toListRow, toStoredStep } from './runLogRows.mts';
+import { AGO, changed, clampInt, costMap, displayName, effectiveStatusSql, text, toListRow, toStoredStep, traceJson } from './runLogRows.mts';
 import type { ListFilter, NewLoggedRun, Row, RunListRow, StepRecord, StoredStep } from './runLogRows.mts';
 
 export { BROWSER_ORIGINS, RUN_ORIGINS } from './runLogRows.mts';
@@ -121,15 +121,15 @@ export function makeRunLogStore(db: RunDb, { ready = async () => {} }: { ready?:
                 await client.query(
                     `INSERT INTO studio_app_action_run_steps
                         (run_id, seq, action_id, step_index, path, iteration, kind, status, error, error_code, attempts, handled, mocked,
-                         started_at, duration_ms, model, model_tier, ai_calls, prompt_tokens, completion_tokens, cost, cost_currency)
+                         started_at, duration_ms, model, model_tier, ai_calls, prompt_tokens, completion_tokens, cost, cost_currency, trace)
                      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, to_timestamp($14::double precision / 1000), $15,
-                             $16, $17, $18, $19, $20, $21, $22)
+                             $16, $17, $18, $19, $20, $21, $22, $23::jsonb)
                      ON CONFLICT DO NOTHING`,
                     [runId, seq, s.actionId, s.stepIndex, s.path.slice(0, 500), s.iteration, s.kind.slice(0, 60), s.status, s.error,
                         s.errorCode ? s.errorCode.slice(0, 60) : null, s.attempts, s.handled, s.mocked, s.startedAt, clampInt(s.durationMs),
                         s.ai?.model ? s.ai.model.slice(0, 200) : null, s.ai?.tier ? s.ai.tier.slice(0, 60) : null, clampInt(s.ai?.calls),
                         clampInt(s.ai?.promptTokens), clampInt(s.ai?.completionTokens),
-                        s.ai && Number.isFinite(s.ai.cost) ? s.ai.cost : null, s.ai?.currency ?? null],
+                        s.ai && Number.isFinite(s.ai.cost) ? s.ai.cost : null, s.ai?.currency ?? null, traceJson(s.trace)],
                 );
             }
             const last = steps[steps.length - 1];
@@ -162,7 +162,7 @@ export function makeRunLogStore(db: RunDb, { ready = async () => {} }: { ready?:
     }
 
     /** The browser's end report. Same actor only; a run the idle rule closed takes the reported status. */
-    async function endClickRun(appId: string, clientRunKey: string, actor: { viewerUserId: string | null; visitorKey?: string | null }, o: { status: string; error?: string | null; handled?: boolean }): Promise<boolean> {
+    async function endClickRun(appId: string, clientRunKey: string, actor: { viewerUserId: string | null; visitorKey?: string | null; actionId?: string }, o: { status: string; error?: string | null; handled?: boolean }): Promise<boolean> {
         await ready();
         return changed(await db.query(
             `UPDATE studio_app_action_runs
@@ -172,8 +172,8 @@ export function makeRunLogStore(db: RunDb, { ready = async () => {} }: { ready?:
                     handled_errors = CASE WHEN $7 AND handled_errors = 0 THEN 1 ELSE handled_errors END
               WHERE app_id = $1 AND client_run_key = $2 AND origin IN ('click', 'public')
                 AND viewer_user_id IS NOT DISTINCT FROM $3 AND visitor_key IS NOT DISTINCT FROM $4
-                AND (status = 'running' OR ended_by = 'idle')`,
-            [appId, clientRunKey, actor.viewerUserId, actor.visitorKey ?? null, o.status, o.error ?? null, o.handled === true],
+                AND ($8::text IS NULL OR action_id = $8) AND (status = 'running' OR ended_by = 'idle')`,
+            [appId, clientRunKey, actor.viewerUserId, actor.visitorKey ?? null, o.status, o.error ?? null, o.handled === true, actor.actionId ?? null],
         )) > 0;
     }
 

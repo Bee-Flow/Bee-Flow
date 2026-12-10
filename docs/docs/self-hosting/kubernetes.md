@@ -62,8 +62,9 @@ The server is configured entirely through environment variables. Mirror the `ser
 - `SEARCH_API_KEY` — the key of the server's own `/api/search` (the server calls itself there for knowledge-base search). `SERVICES_API_KEY` is accepted on that route only during the crypto transition window, so set this one from the start (`openssl rand -hex 24`).
 - `PII_SERVICE_URL` (+ `PII_SERVICE_API_KEY`) — points the server at the guard, if you deploy it.
 - `PORT` — the server's listen port (`3001` in the compose setup).
-- **`STUDIO_APP_ENGINE`** — set it to `pg` before you run more than one server replica; the
-  default (`sqlite`) supports one. See [the warning below](#server-replicas).
+- `STUDIO_APP_ENGINE` — leave it out: the default (`pg`) keeps App Studio's records in Postgres,
+  which every replica can share. `sqlite` supports one replica. See
+  [More than one server replica](#server-replicas).
 
 The full variable reference is [Environment variables](env.md). Do not carry over folklore from
 generic Node deployments: the server reads no `JWT_SECRET`, `DB_HOST` or `DB_NAME` — database
@@ -78,7 +79,7 @@ kind: Deployment
 metadata:
   name: beeflow-server
 spec:
-  replicas: 1   # raise only with STUDIO_APP_ENGINE=pg, see "More than one server replica" below
+  replicas: 1   # more is fine unless STUDIO_APP_ENGINE=sqlite, see "More than one server replica" below
   selector:
     matchLabels: { app: beeflow-server }
   template:
@@ -122,31 +123,61 @@ the signal reaches the server instead of a wrapper.
 
 ### More than one server replica {#server-replicas}
 
-:::warning[Two replicas need `STUDIO_APP_ENGINE=pg`]
+App Studio keeps the records of each app in its own Postgres schema in `beeflow_core`
+(`STUDIO_APP_ENGINE=pg`, the default), so any number of replicas can serve the same app.
 
-The default App Studio engine (`STUDIO_APP_ENGINE=sqlite`) keeps the records of each app in one
-SQLite file in object storage, written by a single server process. With two replicas, two pods
-end up writing the same app: the pod that saves second has its save refused, loses the changes
-it had not saved yet (up to a few seconds of work) and refuses every further write to that app.
-Run more than one replica only on the Postgres engine, which keeps each app in its own schema in
-`beeflow_core`:
+**Upgrading an install whose apps are on SQLite.** Earlier versions kept each app in one SQLite
+file in object storage. A server on the default engine moves those apps to Postgres by itself
+when it starts; there is no command to run:
 
-- **New install:** put `STUDIO_APP_ENGINE: "pg"` in the `beeflow-config` ConfigMap before anyone
-  makes an app.
-- **Apps already exist:** with one replica running, move them (the first command is a rehearsal
-  that changes nothing), then set the variable, let the Deployment roll and scale out:
+- One replica does the move (the others wait for it), app by app, each app in its own
+  transaction with its row counts checked before the commit.
+- While it runs, `GET /api/ready` answers `503 starting`, so the pod gets no traffic. After
+  `BOOT_READY_TIMEOUT_MS` (5 minutes by default) the pod reports ready anyway and the move goes
+  on; a request for an app that has not moved yet then gets `503` with the code
+  `engine_migrating` and a sentence that says to try again.
+- The SQLite file of a moved app stays in object storage as a backup
+  (`studio-apps/<owner>/<app>/data.db`) until the app is deleted.
+- An app that cannot be moved does not stop the others. It stays on SQLite, untouched, the
+  server log names it with the reason per field (the same text is in
+  `studio_apps.engine_migration_error`), and the next start tries it again. Its records answer
+  `503` with the code `engine_not_moved`; its owner changes the named field in the data model and
+  saves, and that save moves the app. To try one app by hand:
 
   ```bash
-  kubectl exec deploy/beeflow-server -- node scripts/migrateStudioAppsToPg.js --all --dry-run
-  kubectl exec deploy/beeflow-server -- node scripts/migrateStudioAppsToPg.js --all
+  kubectl exec deploy/beeflow-server -- node scripts/migrateStudioAppsToPg.js --app <app id>
   ```
 
-  The script moves each app into its own schema, checks the row counts before it commits and
-  leaves the old file in object storage as a backup. A moved app is not served by a pod that
-  still runs the default engine, so do the move and the roll in one maintenance window.
+- The move is one-way: a pod on SQLite (an older version included) does not serve a moved app.
 
-Until then keep `replicas: 1`. A server that starts in a cluster on the default engine logs a
-warning about this; with one replica that line can be ignored.
+Do the upgrade at a quiet moment. A pod of the old version keeps serving during the roll, and a
+change it makes in an app in the seconds that app is being moved is refused or lost. To check
+first, run the move as a dry run with the NEW server image (the script of an older image does not
+name every field): a one-off pod with the Deployment's environment, for example
+
+```bash
+kubectl run studio-precheck --rm -i --restart=Never --image=ghcr.io/bee-flow/server:<new tag> \
+  --overrides='{"spec":{"containers":[{"name":"studio-precheck","image":"ghcr.io/bee-flow/server:<new tag>","envFrom":[{"configMapRef":{"name":"beeflow-config"}},{"secretRef":{"name":"beeflow-secrets"}}],"command":["node","scripts/migrateStudioAppsToPg.js","--all","--dry-run"]}]}}'
+```
+
+It rolls every app back and names every app and field that would not move (exit code `1` then);
+the JSON report goes to `/tmp` in that pod, so keep the printed output. Fields that v2026.12.08.1
+turned into plain fields during its move are restored with
+`kubectl exec deploy/beeflow-server -- node scripts/restoreStudioComputedFields.js --all` (a dry
+run that does the full save and rolls it back, so it holds the same locks: run it at a quiet moment
+too; `--apply` restores). See [Upgrades](upgrades.md#app-studio-data-moves-to-postgres).
+
+:::warning[`STUDIO_APP_ENGINE=sqlite` supports one replica]
+
+To stay on SQLite, put `STUDIO_APP_ENGINE: "sqlite"` in the `beeflow-config` ConfigMap **before**
+the first start of a version that defaults to Postgres: an app that has moved does not go back,
+and a pod on SQLite does not serve it. That engine has a single server process write each app's
+file. With two replicas, two pods end up writing the same app: the pod that saves second has its
+save refused, loses the changes it had not saved yet (up to a few seconds of work) and refuses
+every further write to that app. Keep `replicas: 1` on it. A server that starts in a cluster on
+SQLite logs a warning about this; with one replica that line can be ignored. To leave SQLite
+later, remove the variable and let the Deployment roll: the server moves the apps at start as
+described above.
 
 The database a page of the Webpages feature can have is the same kind of single-writer file
 and has no Postgres engine: with several replicas, a page database that two pods write is

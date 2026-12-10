@@ -99,6 +99,35 @@ test('loop position, deferred toast/refresh, a leading confirm skipped', async (
     assert.deepEqual(s.executed[0].ctx.formValues, { id: 'o7' });
 });
 
+test('an AI step\'s activity lands in the progress in order, and the browser reads it while the run runs', async () => {
+    const seen = [];
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    s.execute = async (_a, _m, step, ctx) => {
+        if (step.kind !== 'ai_generate') return { ok: true, result: null };
+        ctx.onAiActivity({ kind: 'search', table: 'Products', words: 'TORVEL drill' });
+        while (!seen.some(Boolean)) await new Promise((r) => { setImmediate(r); });
+        // Two changes at once: the writes are chained and each writes the latest state, so the last write is the answer.
+        ctx.onAiActivity({ kind: 'search', table: 'Products', words: 'VANTRO saw' });
+        ctx.onAiActivity({ kind: 'answer' });
+        await gate;
+        return { ok: true, result: { text: 'ok' } };
+    };
+    const d = deps({ store: () => ({ ...store, updateProgress: async (id, p) => { seen.push(p.activity); return store.updateProgress(id, p); } }) });
+    const started = await BG.startBackgroundRun(input({ kind: 'sequence', background: true, steps: [{ kind: 'ai_generate', prompt: 'x' }, { kind: 'create_record', tableId: 't' }] }), d);
+    while (!seen.some((a) => a && a.kind === 'answer')) await new Promise((r) => { setImmediate(r); });
+    const running = BG.toJobView(await store.getRun('app_1', started.jobId));
+    assert.deepEqual(running.progress.activity, { kind: 'answer' });
+    release();
+    await BG._settled(started.jobId);
+    const written = seen.filter(Boolean);
+    assert.deepEqual(written[0], { kind: 'search', table: 'Products', words: 'TORVEL drill' });
+    assert.deepEqual(written.at(-1), { kind: 'answer' });
+    const row = await store.getRun('app_1', started.jobId);
+    assert.equal(row.status, 'success');
+    assert.equal(BG.toJobView(row).progress.activity, undefined, 'a finished run shows no activity');
+});
+
 test('a browser-only step makes the start refuse with 400', async () => {
     const out = await BG.startBackgroundRun(input({ kind: 'sequence', background: true, steps: [{ kind: 'navigate', screenId: 's' }] }), deps());
     assert.equal(out.ok, false);

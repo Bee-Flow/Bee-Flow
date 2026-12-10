@@ -96,6 +96,7 @@ const SOURCES = Object.freeze({
     studio_app_public: { area: 'apps' },
     studio_app_browse: { area: 'apps' },
     studio_app_builder: { area: 'apps', interactive: true },
+    studio_derive_propose: { area: 'apps', interactive: true },
     // Cowork: a run of a delegated job, and the composer that drafts one.
     cowork: { area: 'cowork' },
     cowork_compose: { area: 'cowork', interactive: true },

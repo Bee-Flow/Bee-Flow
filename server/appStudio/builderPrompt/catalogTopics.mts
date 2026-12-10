@@ -13,7 +13,7 @@
 
 import { createRequire } from 'node:module';
 import { TOPIC_PREFIX } from './catalogDiet.mts';
-import { DOCUMENTS_TOPIC, MAIL_APPS_TOPIC } from './promptTopics.mts';
+import { DERIVED_FIELDS_TOPIC, DOCUMENTS_TOPIC, MAIL_APPS_TOPIC } from './promptTopics.mts';
 import { renderFreeformTopic } from './freeformTopic.mts';
 import { LAYOUT_ARCHETYPES, renderDesignCssTopic, renderDesignExampleTopic, renderLayoutTopic, renderLayoutsTopic } from './designTopics.mts';
 
@@ -30,6 +30,7 @@ const TOPICS: Readonly<Record<string, { holds: string; render: () => string }>> 
     actions: { holds: 'every action kind, effects, modals, call_action in full', render: () => sections().actions },
     data_model: { holds: 'field types, keys, access modes, caps, changing a table that holds rows', render: () => `${sections().dataModel}\n${sections().dataModelChanges}` },
     mail_apps: { holds: 'an app around a mailbox: message_thread, attachments, the mailbox hook', render: () => MAIL_APPS_TOPIC },
+    derived_fields: { holds: 'splitting one text column into fields of its own: derive rules, trying them, running them over the stored rows', render: () => DERIVED_FIELDS_TOPIC },
     documents: { holds: 'showing, picking, comparing and copying the owner\'s documents', render: () => DOCUMENTS_TOPIC },
     theme: { holds: 'every theme and design key', render: () => `${sections().theme}\n${sections().design}` },
     screens: { holds: 'the screen keys', render: () => sections().screen },

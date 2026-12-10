@@ -65,6 +65,12 @@ function placeholderShape(slide: PptxSlide, types: readonly string[]): PptxShape
     return undefined;
 }
 
+function copyTextShape(slide: PptxSlide, key: 'title' | 'body', types: readonly string[]): PptxShape | undefined {
+    const placeholder = placeholderShape(slide, types);
+    if (placeholder) return placeholder;
+    return key === 'title' && slide.shapes.length === 1 && slide.shapes[0]?.kind === 'text' ? slide.shapes[0] : undefined;
+}
+
 /** The text changes the operation asks for on the copy, each on a text shape of the source slide. */
 function textChanges(op: Record<string, unknown>, slide: PptxSlide, i: number): TextChange[] | { error: string } {
     const out: TextChange[] = [];
@@ -81,7 +87,7 @@ function textChanges(op: Record<string, unknown>, slide: PptxSlide, i: number): 
     const shapesList = slide.shapes.filter((s) => s.kind === 'text').slice(0, 12).map((s) => `"${s.name}" (id ${s.id})`).join(', ') || 'none';
     for (const [key, types] of [['title', [...TITLE_TYPES]], ['body', BODY_TYPES]] as const) {
         if (op[key] === undefined) continue;
-        const shape = placeholderShape(slide, types);
+        const shape = copyTextShape(slide, key, types);
         if (!shape) return { error: `Operation ${i}: slide ${slide.number} has no ${key} placeholder to put "${key}" in. Name the shape with shapes:[{shape, paragraphs}]; its text shapes: ${shapesList}.` };
         const problem = add(shape, op[key], key, key === 'title' ? 'the title' : 'the body');
         if (problem) return { error: problem };

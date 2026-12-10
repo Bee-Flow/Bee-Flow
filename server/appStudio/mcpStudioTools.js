@@ -102,13 +102,25 @@ const STUDIO_TOOLS = [
     },
     {
         name: 'app_get_run',
-        description: 'One run of the app\'s run log with its steps in order (owner only, read-only): per step { path (as in app_run_action: "steps[0]", "steps[1].then[0]", "steps[0].call.steps[0]"; "#<n>" when a browser step could not be placed), kind, status: ok|error|skipped|refused|deferred, durationMs, error?, code?, attempts?, handled?, mocked?, iteration?, ai?: { calls, model, tier, promptTokens, completionTokens, cost, currency } }. The first failing step is the run\'s errorStep. No results, inputs or prompts are kept, only what happened and how long it took.',
+        description: 'One run of the app\'s run log with its steps in order (owner only, read-only): per step { path (as in app_run_action: "steps[0]", "steps[1].then[0]", "steps[0].call.steps[0]"; "#<n>" when a browser step could not be placed), kind, status: ok|error|skipped|refused|deferred, durationMs, error?, code?, attempts?, handled?, mocked?, iteration?, ai?: { calls, model, tier, promptTokens, completionTokens, cost, currency }, trace? }. trace (an AI step with tools, e.g. lookupTables) is what happened INSIDE the step, in order: { stepMs, rounds, modelMs, lookupCalls, lookupMs, maxLookupCalls, lookupCapHit, refusedLookups, omitted, events: [ { type: "model", round, kind: round|forced_answer|final_after_round_cap, ms, toolCalls, inputTokens, outputTokens, cachedTokens? }, { type: "lookup", call, table, ms, ask: { search, filters, sort, aggregate, distinct, findValues, lookups, limit, … }, got: { returned, total, totalCapped, hasMore, groups, error, code, notes } }, … ] }: which words the AI searched, what came back and the notes it read. The first failing step is the run\'s errorStep. No results, rows, inputs or prompts are kept, only what happened and how long it took (the trace keeps the AI\'s own search words and the notes it got).',
         parameters: {
             type: 'object',
             properties: {
                 runId: { type: 'string', description: 'The id app_list_runs, app_run_action or app_run_tests returned (sar_…).' },
             },
             required: ['runId'],
+        },
+    },
+    {
+        name: 'app_list_table_jobs',
+        description: 'The background jobs over the app\'s tables, newest first per table (read-only, the app\'s editors): today the derive runs that fill derived fields over the rows a table holds (app_run_derive { dryRun: false } starts one). Per job { tableId, table, kind, jobId, status: running|done|failed|interrupted, startedAt, endedAt, durationMs, rows (at the start), done, changed, errors, error? (a sentence, never a row value) }; behind: the tables whose derived values are marked as behind (a write that could not derive them waits for the background pass), with the reason and since when. Follow a run you started until its status is no longer running; a job silent for two minutes reads as interrupted (running it again finishes the rest).',
+        parameters: {
+            type: 'object',
+            properties: {
+                tableId: { type: 'string', description: 'Only the jobs of this table.' },
+                kind: { type: 'string', enum: ['derive'], description: 'Only jobs of this kind.' },
+                perTable: { type: 'integer', minimum: 1, maximum: 20, description: 'Jobs per table (default 3).' },
+            },
         },
     },
 ];

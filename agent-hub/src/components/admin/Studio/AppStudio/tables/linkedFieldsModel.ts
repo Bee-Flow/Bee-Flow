@@ -28,7 +28,7 @@ export function isManyRelation(field: ModelField | undefined): boolean {
 }
 
 /** A field with a column of its own: what a lookup shows, a rollup sums and an index names. */
-function hasColumn(field: ModelField | undefined): boolean {
+export function hasColumn(field: ModelField | undefined): boolean {
     if (!field || isLinkType(field.type) || isManyRelation(field)) return false;
     return field.type !== 'computed' || field.computed?.stored === true;
 }
@@ -97,14 +97,31 @@ export function withOnDelete(field: ModelField, rule: string): ModelField {
     return { ...field, relation };
 }
 
-export function indexesOf(table: ModelTable): IndexSpec[] {
-    const list = Array.isArray(table.indexes) ? table.indexes : [];
-    return list.filter(isRecord).map((e) => ({ fields: Array.isArray(e.fields) ? (e.fields as unknown[]).filter((k): k is string => typeof k === 'string') : [] }));
+/**
+ * How an index names a column: by the field's id, which stays when the field is renamed (the
+ * server stores it that way), or by its key while the field has no id yet.
+ */
+function columnRef(field: ModelField): string {
+    return (field.id || field.key) as string;
 }
 
-/** The columns an index may name, in the table's order: stored fields, then the system timestamps and creator. */
+/** The table's indexes, each column by its reference; a column stored by key reads as the same column. */
+export function indexesOf(table: ModelTable): IndexSpec[] {
+    const list = Array.isArray(table.indexes) ? table.indexes : [];
+    const fields = table.fields || [];
+    const refOf = (ref: string): string => {
+        const field = fields.find((f) => f.id === ref) || fields.find((f) => f.key === ref);
+        return field ? columnRef(field) : ref;
+    };
+    return list.filter(isRecord).map((e) => ({ fields: Array.isArray(e.fields) ? (e.fields as unknown[]).filter((k): k is string => typeof k === 'string').map(refOf) : [] }));
+}
+
+/**
+ * The columns an index may name, in the table's order: stored fields, then the system timestamps
+ * and creator. `key` is the reference the index stores (columnRef), `label` what the person reads.
+ */
 export function indexableColumns(table: ModelTable): Array<{ key: string; label: string }> {
-    const fields = (table.fields || []).filter((f) => hasColumn(f) && !!f.key).map((f) => ({ key: f.key as string, label: f.name || (f.key as string) }));
+    const fields = (table.fields || []).filter((f) => hasColumn(f) && !!f.key).map((f) => ({ key: columnRef(f), label: f.name || (f.key as string) }));
     return [...fields, ...SYSTEM_INDEX_COLUMNS.map((key) => ({ key, label: key }))];
 }
 

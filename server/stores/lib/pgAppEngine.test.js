@@ -6,7 +6,7 @@
  *
  * Proves the load-bearing pieces:
  *   • ownership refusal (same message shape as the sqlite engine) and the
- *     studio_apps.engine INTERLOCK ({ code:'engine_mismatch', status:503 });
+ *     studio_apps.engine INTERLOCK ({ code:'engine_not_moved', status:503 });
  *   • per-statement SAVEPOINT tolerance in applyMigration (42701/42P07 skip,
  *     anything else aborts the WHOLE plan) + schema-stamp atomicity;
  *   • caller-owned-transaction applyMigration({ client }) never commits;
@@ -112,18 +112,55 @@ test('a different ownerId is refused with the sqlite engine\'s message shape', a
     );
 });
 
-test('engine interlock: an app marked engine=sqlite is refused with engine_mismatch', async () => {
+test('engine interlock: an app marked engine=sqlite is refused with engine_not_moved, a sentence the routes pass on', async () => {
     await assert.rejects(
         () => engine.query(OWNER, APP_SQLITE, 'SELECT 1 AS one'),
         (err) => {
-            assert.strictEqual(err.code, 'engine_mismatch');
+            assert.strictEqual(err.code, 'engine_not_moved');
             assert.strictEqual(err.status, 503);
+            assert.strictEqual(err.message, 'The data of this app could not be moved to the new database yet. The owner can open the data model to see why.');
+            assert.ok(err.safe === true && err.expose === true, 'the routes answer this sentence, not a generic 500');
             return true;
         },
     );
     // exec and batch go through the same gate
-    await assert.rejects(() => engine.exec(OWNER, APP_SQLITE, 'SELECT 1'), /engine_mismatch/);
-    await assert.rejects(() => engine.batch(OWNER, APP_SQLITE, [{ sql: 'SELECT 1' }]), /engine_mismatch/);
+    await assert.rejects(() => engine.exec(OWNER, APP_SQLITE, 'SELECT 1'), (err) => err.code === 'engine_not_moved');
+    await assert.rejects(() => engine.batch(OWNER, APP_SQLITE, [{ sql: 'SELECT 1' }]), (err) => err.code === 'engine_not_moved');
+});
+
+test('while the server moves apps at start, an app that has not moved yet answers engine_migrating with a sentence', async () => {
+    let moving = true;
+    const atStart = createPgAppEngine({
+        runQuery, getClient, logPrefix: 'StudioAppDB', entityLabel: 'Studio App DB',
+        schemaFor: (appId) => 'app_' + appId,
+        engineMigrating: () => moving,
+    });
+    await assert.rejects(
+        () => atStart.query(OWNER, APP_SQLITE, 'SELECT 1 AS one'),
+        (err) => {
+            assert.strictEqual(err.code, 'engine_migrating');
+            assert.strictEqual(err.status, 503);
+            assert.strictEqual(err.message, 'The data of this app is being moved to a new database. Try again in a few minutes.');
+            assert.ok(err.safe === true && err.expose === true, 'the routes pass this sentence on as it is');
+            return true;
+        },
+    );
+    // An app that is on Postgres is served all the while.
+    assert.deepStrictEqual((await atStart.query(OWNER, APP, 'SELECT 1 AS one')).rows, [{ one: 1 }]);
+    // The move has ended and the app is still not on Postgres: it could not be moved.
+    moving = false;
+    await assert.rejects(() => atStart.query(OWNER, APP_SQLITE, 'SELECT 1 AS one'), (err) => err.code === 'engine_not_moved' && err.status === 503);
+});
+
+test('an app that moved a moment ago is served at once: "not on this engine" is never remembered', async () => {
+    const MOVING = 'app-moving-right-now';
+    await rawQuery(`INSERT INTO studio_apps (id, user_id, engine) VALUES ($1, $2, 'sqlite')`, [MOVING, OWNER]);
+    await assert.rejects(() => engine.query(OWNER, MOVING, 'SELECT 1 AS one'), (err) => err.code === 'engine_not_moved');
+    // Another replica commits the move; this process hears nothing of it.
+    await rawQuery(`UPDATE studio_apps SET engine = 'pg' WHERE id = $1`, [MOVING]);
+    assert.deepStrictEqual((await engine.query(OWNER, MOVING, 'SELECT 1 AS one')).rows, [{ one: 1 }]);
+    await rawQuery(`DELETE FROM studio_apps WHERE id = $1`, [MOVING]);
+    await engine.invalidate(MOVING);
 });
 
 test('an unknown app id is a 404, not a silent empty database', async () => {
@@ -383,7 +420,7 @@ test('invalidate drops the cached ownership facts so interlock flips take effect
     // cached facts still say 'pg' — the 60s cache serves them
     await engine.query(OWNER, APP, 'SELECT 1 AS one');
     await engine.invalidate(APP);
-    await assert.rejects(() => engine.query(OWNER, APP, 'SELECT 1 AS one'), /engine_mismatch/);
+    await assert.rejects(() => engine.query(OWNER, APP, 'SELECT 1 AS one'), (err) => err.code === 'engine_not_moved');
     await rawQuery(`UPDATE studio_apps SET engine = 'pg' WHERE id = $1`, [APP]);
     await engine.invalidate(APP);
 });
@@ -408,6 +445,7 @@ test('flush and closeAll are cheap no-ops (nothing to flush — commits are dura
 // ── The studioAppDbStore facade switch (STUDIO_APP_ENGINE=pg) ───────
 
 test('studioAppDbStore wires the pg engine when the flag is set, same surface', async () => {
+    const engineBefore = process.env.STUDIO_APP_ENGINE;
     process.env.STUDIO_APP_ENGINE = 'pg';
     const Module = require('module');
     const dbPath = require.resolve('../../db');
@@ -434,7 +472,8 @@ test('studioAppDbStore wires the pg engine when the flag is set, same surface', 
         await store.reset(OWNER, APP);
     } finally {
         Module._resolveFilename = originalResolve;
-        delete process.env.STUDIO_APP_ENGINE;
+        if (engineBefore === undefined) delete process.env.STUDIO_APP_ENGINE;
+        else process.env.STUDIO_APP_ENGINE = engineBefore;
         delete require.cache[require.resolve('../studioAppDbStore')];
         delete require.cache[dbPath];
     }

@@ -11,13 +11,14 @@
  *   endClickRun(meta, outcome)        the browser's end report
  *   browserStepPath(action, …)        the walker path of a browser step (stepPaths, identity)
  *
- * Only the step's kind, position, status, duration, cleaned error and AI usage are stored.
+ * Only the step's kind, position, status, duration, cleaned error, AI usage and an AI step's
+ * tool-loop trace (runTrace.mts) are stored.
  */
 
 import { createRequire } from 'node:module';
 import { stepPaths } from '../sequencePaths.mts';
 import type { Obj } from '../sequenceWalkTypes.mts';
-import type { AiSummary } from './runTrace.mts';
+import type { AiSummary, StepTrace } from './runTrace.mts';
 import { CLIENT_RUN_KEY_RE, maxStepsPerRun, newRunId, runLogEnabled, runLogError, visitorKey } from '../../stores/studioAppData/runPolicy.mts';
 import type { RunLogStore } from '../../stores/studioAppData/runLogStore.mts';
 
@@ -34,6 +35,8 @@ export type ClickStep = {
     kind: string; stepIndex: number | null; path: string; ownerActionId: string; iteration: number | null;
     startedAt: number; durationMs: number; result: { ok?: boolean; error?: unknown; code?: unknown } | null | undefined;
     ai: AiSummary | null;
+    /** The AI step's tool-loop trace (runTrace.mts), when it had one. */
+    trace?: StepTrace | null;
 };
 
 export type ClickDeps = { store?: () => RunLogStore; log?: { warn: (...a: unknown[]) => void }; enabled?: boolean; maxSteps?: number };
@@ -107,7 +110,7 @@ async function recordClickStep(begunP: Promise<Begun>, step: ClickStep, given?: 
             actionId: step.ownerActionId, stepIndex: step.stepIndex, path: step.path, iteration: step.iteration, kind: step.kind,
             status: ok ? 'ok' : 'error', error: ok ? null : runLogError(step.result?.error ?? 'Step failed'),
             errorCode: !ok && typeof step.result?.code === 'string' ? step.result.code : null, attempts: null, handled: false,
-            mocked: false, startedAt: step.startedAt, durationMs: step.durationMs, ai: step.ai,
+            mocked: false, startedAt: step.startedAt, durationMs: step.durationMs, ai: step.ai, trace: step.trace ?? null,
         };
         const maxSteps = deps.maxSteps ?? maxStepsPerRun();
         if (begun.runId) {
@@ -134,7 +137,7 @@ export async function endClickRun(meta: Omit<ClickMeta, 'draft' | 'definitionVer
     const deps = active(given);
     if (!key || !deps || off(deps)) return false;
     try {
-        return await storeOf(deps).endClickRun(meta.app.id, key, { viewerUserId: meta.actorUserId, visitorKey: meta.visitorKey }, {
+        return await storeOf(deps).endClickRun(meta.app.id, key, { viewerUserId: meta.actorUserId, visitorKey: meta.visitorKey, actionId: meta.actionId }, {
             status: outcome.status ?? 'success', error: runLogError(outcome.error), handled: outcome.handled === true,
         });
     } catch (e) {
@@ -189,13 +192,14 @@ export async function loggedClickStep<T>(s: LoggedStep, exec: () => Promise<T>):
     const t0 = Date.now();
     let value: T;
     let ai: AiSummary | null = null;
+    let trace: StepTrace | null = null;
     try {
-        ({ value, ai } = await captureStep(exec));
+        ({ value, ai, trace } = await captureStep(exec));
     } catch (e) {
         void endClickStep(begun, stepOf(s, t0, { ok: false, error: 'The step could not run' }, null));
         throw e;
     }
-    void endClickStep(begun, stepOf(s, t0, value as ClickStep['result'], ai));
+    void endClickStep(begun, { ...stepOf(s, t0, value as ClickStep['result'], ai), trace });
     return value;
 }
 
@@ -247,4 +251,10 @@ export function loggedPublicStep<T>(s: { app: AppRef; actionId: string; viewerId
         actorUserId: null, visitorKey: visitorKey(s.viewerId), runKey: s.body?.runKey, client: 'public',
     };
     return loggedClickStep({ ...meta, ...stepPart(s.def, s.step, s.body, s.ownerActionId) }, exec);
+}
+
+
+/** Public reports identify the visitor from the verified bearer, exactly as /step does. */
+export function endPublicRun(app: AppRef, actionId: string, viewerId: string, runKey: unknown, outcome: RunEndOutcome): Promise<boolean> {
+    return endClickRun({ app, actionId, origin: 'public', actorUserId: null, visitorKey: visitorKey(viewerId), runKey }, outcome);
 }

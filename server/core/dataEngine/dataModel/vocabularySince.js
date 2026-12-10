@@ -143,6 +143,29 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
                 + 'The person deleting must be allowed to change (setNull) or delete (cascade) every one of them, or nothing is deleted. '
                 + `At most ${linkedFields.DEFAULT_CASCADE_MAX_ROWS} records per delete by default. Leave it out for the plain behaviour. Single relations between app tables only.`,
         }),
+        indexed: Object.freeze({
+            since: 3,
+            shape: 'true | null',
+            description: 'An index on this column, so filters and sorts on it stay fast. '
+                + 'Only on a field with a stored column: not a lookup, rollup, many relation or read-time computed field; a stored computed field can have one. '
+                + 'It is the same index as a table `indexes` entry on this field alone. Adding or removing it changes no row; adding it reads every row once. '
+                + 'App tables only. null removes it.',
+        }),
+        fulltext: Object.freeze({
+            since: 3,
+            shape: 'true | null',
+            description: 'Word search on this field, through an index of its words. '
+                + 'Searching it then stays fast on a big table: a search finds the rows that hold every word, by the start of a word and whatever the case ("red bik" finds "Red Bike"). '
+                + 'text and richtext fields only. Turning it on builds the index over the rows the table holds, and every later write keeps it current. '
+                + 'App tables only. null removes it.',
+        }),
+        description: Object.freeze({
+            since: 3,
+            shape: `<text, at most ${vocabulary.MAX_FIELD_DESCRIPTION_LEN} characters> | null`,
+            description: 'One line on what the field means, for the assistant that reads rows. '
+                + 'The assistant that looks up rows in the table reads it beside the name. Say what a value stands for and how it is written ("Frame size in cm as printed on the tube"), not what the name already says. '
+                + 'Any field type; it stays through a type change. null removes it.',
+        }),
     }),
     // Keys of a table declaration (`model.tables[]`) beside id, key, name, icon, fields, access and source.
     tableOptions: Object.freeze({
@@ -151,10 +174,44 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
             shape: `[{ fields: [<field key>, …] }] (at most ${linkedFields.LINKED_FIELD_LIMITS.MAX_INDEXES}, each 1-${linkedFields.LINKED_FIELD_LIMITS.MAX_INDEX_FIELDS} fields)`,
             description: 'Indexes that make filters and sorts on these columns fast on big tables. '
                 + 'Each lists stored columns in order (no lookup, rollup, many relation or read-time computed field). '
-                + 'Adding or removing one never rebuilds the table or changes a row. App tables only.',
+                + 'Adding or removing one never rebuilds the table or changes a row. App tables only. '
+                + 'For one column the field option indexed says the same; an entry that names a removed field is dropped with the field.',
+        }),
+        derive: Object.freeze({
+            since: 3,
+            shape: '[{ id: "dr_<6-12 a-z0-9>", kind: regex|keywords|split|map|expr|code|link|formula, target, from?, when?: { field, op, value? }, …the kind\'s own keys }] (at most 40) | null',
+            description: 'Rules that fill fields of a row from its other fields, in order. '
+                + 'They run on every write of a row that sets a field they read (a form, an action, an import, a connector sync) and in a backfill over the stored rows (app_run_derive). '
+                + 'regex { patterns: [first that matches wins], group?: 1, flags?: "i", pick?: first|max|min|sum|count|join, range?: [min, max], otherwise? }; '
+                + 'keywords { cases: [{ value, patterns: […] }], otherwise? }; split { separator, position, trim? }; '
+                + 'map { values: { code: label }, splitBy?, join?, otherwise? }; expr { expr: "<formula over the row\'s field keys>" }; '
+                + 'code { code: "function derive(row) { return { <target>: value } }", targets: [<field key>, …] } (no target); '
+                + 'link { table: <table id>, matchField: <text field of that table>, create?: true } with a single relation field as target. '
+                + 'formula { from, formula: "{ <target>: word(value, 1), … }", targets: [<field key>, …] } (no target): value is the text of from, row the row; scan functions words, word, before, after, between, unit, numbers, pick, pickAll, hasDigit. '
+                + 'Patterns are regular expressions without look-ahead, look-behind or back-references, and without a repeat or | inside a repeated group. '
+                + 'A target is an ordinary stored field (text, number, date, datetime, bool, select, multiselect), not required or unique, and not a field the table\'s mailbox import matches on or fills from the file. '
+                + 'On a multiselect target regex gives every match, keywords every case that matches, map with splitBy every label. '
+                + 'A rule that fails on a row leaves its target empty and is counted. null removes the rules. App tables only.',
+        }),
+        deriveDetails: Object.freeze({
+            since: 3,
+            shape: '[{ id: "ds_<6-12 a-z0-9>", destination: { kind: "details", table: <table id>, link: <field id> }, rules: [<derive rules>] }] (at most 5) | null',
+            description: 'Rule sets that fill a DETAILS TABLE instead of this table\'s own fields. One row of that table per row of this one. '
+                + 'A details table is an app table with a single relation field to this table that is unique and has onDelete "cascade" (that field is `link`); '
+                + 'make it with app_upsert_table first. The rules read the fields of this table (as in derive) and their targets are fields of the details table. '
+                + 'The details row is made on the first derive, kept up to date on every write after it, and deleted with its row. '
+                + 'At most one set per details table. null removes the sets. App tables only.',
         }),
     }),
-    filterOps: Object.freeze({}),
+    filterOps: Object.freeze({
+        search: Object.freeze({
+            since: 3,
+            description: 'Rows whose text field holds every word of the value. '
+                + 'Each word matches at the start of a word, without regard to case: '
+                + '{ "field": "description", "op": "search", "value": "cable 3x2.5" }. Fast on a field with "fulltext": true (it reads the word index); '
+                + 'on any other field it works as a contains per word, which reads every row. A value without a word filters nothing.',
+        }),
+    }),
     aggFns: Object.freeze({
         countDistinct: Object.freeze({
             since: 3,

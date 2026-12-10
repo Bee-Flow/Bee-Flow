@@ -28,7 +28,7 @@ module.exports = {
         + 'timeZone (IANA, e.g. "Europe/Amsterdam") is the clock every moment is shown on; a plain calendar date (YYYY-MM-DD) never moves. '
         + 'One column, chart or stat overrides it with its own formatOptions. '
         + 'Translating the app\'s own texts is not part of this key. '
-        + 'No builder tool writes this key yet (the editor\'s Value format section in app settings does); formatOptions are written with app_add_components and app_update_component.',
+        + 'Set it with app_set_meta {format} or the editor\'s Value format section. Set per-component formatOptions with app_add_components or app_update_component.',
     /**
      * @param {unknown} value
      * @param {(code: string, path: string, message: string) => void} push

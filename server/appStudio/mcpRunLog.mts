@@ -39,7 +39,8 @@ function defaultDeps(): RunLogDeps {
     };
 }
 
-async function authorize(deps: RunLogDeps, appId: string, userId: string): Promise<App | { error: string }> {
+/** The access check of the MCP read tools of an app: the app exists and the caller may edit it, else "not found". */
+export async function authorize(deps: Pick<RunLogDeps, 'getApp' | 'canWrite'>, appId: string, userId: string): Promise<App | { error: string }> {
     let app: App | null = null;
     try { app = await deps.getApp(appId); } catch { app = null; }
     if (!app || !deps.canWrite(app, userId)) {

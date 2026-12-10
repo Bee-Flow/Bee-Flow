@@ -24,10 +24,11 @@ const { MATCH_MODES, compileWhere } = require('./queryCompilerFilter.mts');
  * @param {unknown} [match]
  * @param {unknown} [search]
  * @param {Record<string, { tableMeta: TableMeta, accessFilter: AccessFilter }>} [related]  for `<relation>.<column>` filters
+ * @param {{ requireSearchWords?: boolean }} [opts]  requireSearchWords: refuse a `search` clause without a word (bulk writes)
  * @returns {{ where: string, params: unknown[] }}
  */
-function buildWhere(tableMeta, fm, filters, accessFilter, dialect, match = 'all', search = null, related = undefined) {
-    return compileWhere({ tableMeta, fm, filters, accessFilter, dialect, match, search, related });
+function buildWhere(tableMeta, fm, filters, accessFilter, dialect, match = 'all', search = null, related = undefined, opts = {}) {
+    return compileWhere({ tableMeta, fm, filters, accessFilter, dialect, match, search, related, requireSearchWords: opts.requireSearchWords === true });
 }
 
 module.exports = {

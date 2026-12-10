@@ -18,12 +18,13 @@ import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 
-type Field = { key?: string; type?: string; computed?: { stored?: boolean } };
-type TableMeta = { key?: string; fields?: Field[] };
-type FieldMap = Map<string, Field>;
+type Field = import('./queryCompilerSearch.mts').Field;
+type TableMeta = import('./queryCompilerSearch.mts').TableMeta;
+type FieldMap = import('./queryCompilerSearch.mts').FieldMap;
+type Out = import('./queryCompilerSearch.mts').Out;
+type Clause = import('./queryCompilerSearch.mts').Clause;
+type OpEmitter = import('./queryCompilerSearch.mts').OpEmitter;
 type AccessFilter = { where: string; params: unknown[] };
-type Out = { sql: string[]; params: unknown[] };
-type Clause = Record<string, unknown>;
 
 /**
  * Everything compileWhere needs; the names of buildWhere's positional parameters.
@@ -39,6 +40,11 @@ type WhereInput = {
     search?: unknown;
     /** Per relation field: the table it points at and the viewer's access predicate on it (queryCompilerRelation.mts). */
     related?: RelatedTables;
+    /**
+     * A `search` clause without a word is refused instead of filtering nothing:
+     * set by the bulk writes, where "no filter" would change every row.
+     */
+    requireSearchWords?: boolean;
 };
 
 const core = nodeRequire('./queryCompilerCore') as {
@@ -50,12 +56,13 @@ const core = nodeRequire('./queryCompilerCore') as {
     assertAccessFilter(accessFilter: AccessFilter): void;
     fieldMap(tableMeta: TableMeta): FieldMap;
 };
-const { relationPath, relatedTarget, relationFilterSql, assertRelationFilterCount } = nodeRequire('./queryCompilerRelation.mts') as typeof import('./queryCompilerRelation.mts');
+const { relationPath, relatedTarget, relationFilterSql, reverseTarget, reverseFilterSql, assertRelationFilterCount } = nodeRequire('./queryCompilerRelation.mts') as typeof import('./queryCompilerRelation.mts');
 type RelatedTables = import('./queryCompilerRelation.mts').RelatedTables;
 const { manyFilterSql } = nodeRequire('./queryCompilerMany.mts') as typeof import('./queryCompilerMany.mts');
 const { compileSensitiveFilter, isSensitive, hasBlindIndex } =nodeRequire('./sensitiveFields.mts') as typeof import('./sensitiveFields.mts');
 type SensitiveField = import('./sensitiveFields.mts').SensitiveField;
 const { FILTER_OPS, SYSTEM_COLUMNS } = nodeRequire('./dataModel/vocabulary') as { FILTER_OPS: readonly string[]; SYSTEM_COLUMNS: readonly string[] };
+const { likeEscape, likeOf, textOf, emitSearch, compileSearch } = nodeRequire('./queryCompilerSearch.mts') as typeof import('./queryCompilerSearch.mts');
 const { isAnyGroup, isAllGroup, isNotGroup, countFilterLeaves, MAX_FILTER_DEPTH, FIELD_COMPARE_OPS } = nodeRequire('../../shared/expr/filterGroups.mjs') as {
     isAnyGroup(entry: unknown): boolean;
     isAllGroup(entry: unknown): boolean;
@@ -73,41 +80,29 @@ const { CompileError, resolveColumn, scalar } = core;
 // resolveColumn and every value is still a bound parameter.
 export const MATCH_MODES = Object.freeze(['all', 'any']);
 
-// Escape LIKE metacharacters so a `contains`/`startsWith` value can't smuggle
-// `%`/`_` wildcards. Paired with `ESCAPE '\'` in the emitted SQL.
-function likeEscape(v: unknown): string {
-    return String(v == null ? '' : v).replace(/[\\%_]/g, (c) => '\\' + c);
-}
-
-/** SQLite LIKE is ASCII-case-insensitive; pg ILIKE preserves that. */
-const likeOf = (dialect: string): string => (dialect === 'pg' ? 'ILIKE' : 'LIKE');
-
-/** One operator: append its SQL and its bound values to `out`. */
-type OpEmitter = (col: string, filter: Clause, out: Out, dialect: string) => void;
-
 const comparison = (sym: string): OpEmitter => (col, filter, out, dialect) => {
     out.sql.push(`${col} ${sym} ?`);
     out.params.push(scalar(filter.value, dialect));
 };
 
-const likeMatch = (prefix: string, suffix: string): OpEmitter => (col, filter, out, dialect) => {
-    out.sql.push(`${col} ${likeOf(dialect)} ? ESCAPE '\\'`);
+const likeMatch = (prefix: string, suffix: string): OpEmitter => (col, filter, out, dialect, target) => {
+    out.sql.push(`${textOf(col, target, dialect)} ${likeOf(dialect)} ? ESCAPE '\\'`);
     out.params.push(prefix + likeEscape(filter.value) + suffix);
 };
 
-const emitEq: OpEmitter = (col, filter, out, dialect) => {
+const emitEq: OpEmitter = (col, filter, out, dialect, target) => {
     // `ci: true` on a text match: equality without regard to case
     // (ILIKE/LIKE with no wildcard). Only for a string value.
     const ci = filter.ci === true && typeof filter.value === 'string';
-    out.sql.push(ci ? `${col} ${likeOf(dialect)} ? ESCAPE '\\'` : `${col} = ?`);
+    out.sql.push(ci ? `${textOf(col, target, dialect)} ${likeOf(dialect)} ? ESCAPE '\\'` : `${col} = ?`);
     out.params.push(ci ? likeEscape(filter.value) : scalar(filter.value, dialect));
 };
 
-const emitNotContains: OpEmitter = (col, filter, out, dialect) => {
+const emitNotContains: OpEmitter = (col, filter, out, dialect, target) => {
     // NOT (col LIKE ?), not `col NOT LIKE ?`: a NULL column makes the
     // bare NOT LIKE answer NULL, so the row is neither in nor out and
     // silently vanishes from a "does not contain" list.
-    out.sql.push(`(${col} IS NULL OR NOT (${col} ${likeOf(dialect)} ? ESCAPE '\\'))`);
+    out.sql.push(`(${col} IS NULL OR NOT (${textOf(col, target, dialect)} ${likeOf(dialect)} ? ESCAPE '\\'))`);
     out.params.push('%' + likeEscape(filter.value) + '%');
 };
 
@@ -164,6 +159,7 @@ const OPS = new Map<string, OpEmitter>([
     ['between', emitBetween],
     ['isNull', nullTest('IS NULL')],
     ['isNotNull', nullTest('IS NOT NULL')],
+    ['search', emitSearch],
 ]);
 
 /**
@@ -205,7 +201,11 @@ function compileFieldCompare(tableMeta: TableMeta, fm: FieldMap, clause: Clause,
 }
 
 /** One `{ field, op, value }` clause: the column is resolved first, then the operator is checked. */
-export function compileFilter(tableMeta: TableMeta, fm: FieldMap, filter: unknown, out: Out, dialect: string): void {
+/** How a clause compiles: the dialect, and whether a `search` without a word is refused (bulk writes). */
+type ClauseOpts = { dialect: string; requireSearchWords?: boolean };
+
+export function compileFilter(tableMeta: TableMeta, fm: FieldMap, filter: unknown, out: Out, opts: ClauseOpts): void {
+    const { dialect, requireSearchWords = false } = opts;
     if (!filter || typeof filter !== 'object' || Array.isArray(filter)) throw new CompileError('filter must be an object');
     const clause = filter as Clause;
     const op = clause.op;
@@ -220,7 +220,7 @@ export function compileFilter(tableMeta: TableMeta, fm: FieldMap, filter: unknow
     if (clause.otherField !== undefined && clause.otherField !== null) { compileFieldCompare(tableMeta, fm, clause, col, out); return; }
     const emit = OPS.get(op);
     if (!emit) throw new CompileError(`unsupported filter op: ${op}`);
-    emit(col, clause, out, dialect);
+    emit(col, clause, out, dialect, { tableMeta, field: fm.get(clause.field as string), name: clause.field as string, requireSearchWords });
 }
 
 /**
@@ -256,7 +256,7 @@ function compileNot(ctx: TreeCtx, group: Clause, depth: number, out: Out): void 
     out.params.push(...inner.params);
 }
 
-type TreeCtx = { tableMeta: TableMeta; fm: FieldMap; dialect: string; related?: RelatedTables; relationFilters: number };
+type TreeCtx = { tableMeta: TableMeta; fm: FieldMap; dialect: string; related?: RelatedTables; relationFilters: number; requireSearchWords?: boolean };
 
 /**
  * One clause: on a column of this table or, when the caller handed over the
@@ -270,16 +270,27 @@ function compileClause(ctx: TreeCtx, entry: unknown, out: Out): void {
     if (many) { out.sql.push(many.sql); out.params.push(...many.params); return; }
     const clause = ctx.related && entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Clause : null;
     const path = clause ? relationPath(clause.field) : null;
-    if (!clause || !path) { compileFilter(ctx.tableMeta, ctx.fm, entry, out, ctx.dialect); return; }
+    if (!clause || !path) { compileFilter(ctx.tableMeta, ctx.fm, entry, out, ctx); return; }
     if (clause.otherField !== undefined && clause.otherField !== null) {
         throw new CompileError('a filter through a relation compares with a value, not with another column');
+    }
+    const reverse = reverseTarget(ctx.fm, path.relation, ctx.related, ctx.tableMeta);
+    if (reverse) {
+        ctx.relationFilters += 1;
+        assertRelationFilterCount(ctx.relationFilters);
+        const inner: Out = { sql: [], params: [] };
+        compileFilter(reverse.tableMeta, core.fieldMap(reverse.tableMeta), { ...clause, field: path.column }, inner, ctx);
+        const built = reverseFilterSql(reverse, { sql: inner.sql[0], params: inner.params });
+        out.sql.push(built.sql);
+        out.params.push(...built.params);
+        return;
     }
     const fkColumn = resolveColumn(ctx.tableMeta, path.relation, ctx.fm);
     const target = relatedTarget(ctx.fm, path.relation, ctx.related, 'a filter');
     ctx.relationFilters += 1;
     assertRelationFilterCount(ctx.relationFilters);
     const inner: Out = { sql: [], params: [] };
-    compileFilter(target.tableMeta, core.fieldMap(target.tableMeta), { ...clause, field: path.column }, inner, ctx.dialect);
+    compileFilter(target.tableMeta, core.fieldMap(target.tableMeta), { ...clause, field: path.column }, inner, ctx);
     const built = relationFilterSql({ fkColumn, target }, { sql: inner.sql[0], params: inner.params });
     out.sql.push(built.sql);
     out.params.push(...built.params);
@@ -308,46 +319,16 @@ function compileEntry(ctx: TreeCtx, entry: unknown, depth: number, out: Out): vo
 }
 
 /** The client filter list as clauses (still uncombined) and their bound values. */
-function compileFilterList(tableMeta: TableMeta, fm: FieldMap, filters: unknown, dialect: string, related?: RelatedTables): Out {
+function compileFilterList(tableMeta: TableMeta, fm: FieldMap, filters: unknown, opts: ClauseOpts & { related?: RelatedTables }): Out {
+    const { dialect, related, requireSearchWords = false } = opts;
     const out: Out = { sql: [], params: [] };
     if (filters == null) return out;
     if (!Array.isArray(filters)) throw new CompileError('filters must be an array');
     const leaves = countFilterLeaves(filters);
     if (leaves > core.MAX_FILTERS) throw new CompileError(`too many filters: ${leaves} clauses (max ${core.MAX_FILTERS}, counting the clauses inside any groups)`);
-    const ctx: TreeCtx = { tableMeta, fm, dialect, related, relationFilters: 0 };
+    const ctx: TreeCtx = { tableMeta, fm, dialect, related, relationFilters: 0, requireSearchWords };
     for (const f of filters) compileEntry(ctx, f, 0, out);
     return out;
-}
-
-/**
- * ONE fixed extra group: "this word appears somewhere in the row".
- *
- * It is a named, server-built shape rather than a nested filter group. The
- * descriptor stays closed — every column still goes through resolveColumn
- * and the value is still a bound parameter — and the search ANDs with
- * whatever the filters said instead of joining their combinator, so a
- * `match:'any'` filter set cannot widen the search or the other way round.
- * Returns the clause, or null when no search was asked for; the values are
- * appended to `params`.
- */
-function compileSearch(tableMeta: TableMeta, fm: FieldMap, search: unknown, dialect: string, params: unknown[]): string | null {
-    if (!search || typeof search !== 'object') return null;
-    const spec = search as Clause;
-    const value = spec.value;
-    const fields: unknown[] = Array.isArray(spec.fields) ? spec.fields : [];
-    if (typeof value !== 'string' || !value) throw new CompileError('search needs a non-empty string');
-    if (!fields.length) throw new CompileError('search needs at least one column to look in');
-    if (fields.length > core.MAX_FILTERS) throw new CompileError(`search spans at most ${core.MAX_FILTERS} columns`);
-    const like = likeOf(dialect);
-    const parts: string[] = [];
-    for (const f of fields) {
-        // A sensitive column holds ciphertext: a word is never found in it, so it is left out of the search.
-        if (typeof f === 'string' && isSensitive(fm.get(f) as SensitiveField | undefined)) continue;
-        parts.push(`${resolveColumn(tableMeta, f, fm)} ${like} ? ESCAPE '\\'`);
-        params.push('%' + likeEscape(value) + '%');
-    }
-    if (!parts.length) return dialect === 'pg' ? 'FALSE' : '0';
-    return `(${parts.join(' OR ')})`;
 }
 
 /**
@@ -360,10 +341,10 @@ function compileSearch(tableMeta: TableMeta, fm: FieldMap, search: unknown, dial
  * whole security story: `access OR status='new'` would hand every row of the
  * table to anyone who asked for the right status.
  */
-export function compileWhere({ tableMeta, fm, filters, accessFilter, dialect, match = 'all', search = null, related }: WhereInput): { where: string; params: unknown[] } {
+export function compileWhere({ tableMeta, fm, filters, accessFilter, dialect, match = 'all', search = null, related, requireSearchWords = false }: WhereInput): { where: string; params: unknown[] } {
     core.assertAccessFilter(accessFilter);
     if (!MATCH_MODES.includes(match as string)) throw new CompileError(`match must be one of ${MATCH_MODES.join(', ')}`);
-    const out = compileFilterList(tableMeta, fm, filters, dialect, related);
+    const out = compileFilterList(tableMeta, fm, filters, { dialect, related, requireSearchWords });
     const user = (match === 'any' && out.sql.length > 1)
         ? [`(${out.sql.join(' OR ')})`]
         : out.sql;

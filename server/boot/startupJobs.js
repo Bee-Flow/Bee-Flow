@@ -250,6 +250,40 @@ function startRunnersAndFeeds() {
     }
 }
 
+/**
+ * The App Studio jobs that work on the rows of apps: the connector sync, the sweep of background
+ * actions, the wake of runs on hold and the server triggers. They start once the move of apps to
+ * Postgres at start has ended (boot/startupStudioEngine.mts), at once when there is none: a job
+ * that met an app still on its way would count a failure against it, and the mailbox file import
+ * turns repeated failures into a skipped file. Answers the promise of the start, for a test.
+ * @param {{ settled?: () => Promise<unknown>, connectorSync?: Startable, actionRuns?: Startable,
+ *   runWake?: { start: (o: { wake: () => unknown }) => unknown }, triggers?: { start: (o: { pass: () => unknown }) => unknown },
+ *   deriveStale?: { start: (o: { pass: () => unknown }) => unknown } }} [deps]
+ */
+function startStudioAppJobs(deps = {}) {
+    const settled = deps.settled || require('../utils/studioEngineMigrationState.mts').whenStudioEngineSettled;
+    return Promise.resolve(settled()).then(() => {
+        try {
+            // Connector → table sync. Refreshes the tables that studio apps fill from an
+            // external app on the owner's schedule, so viewers read local rows instead of
+            // hitting the upstream API on every screen paint. Advisory-locked; each sync is
+            // additionally claimed per (app, connector).
+            (deps.connectorSync || require('../jobs/studioAppConnectorSync')).start();
+            // Background actions: rows whose process died stop beating → interrupted.
+            (deps.actionRuns || require('../jobs/studioAppActionRuns')).start();
+            // Server runs on hold: the ones whose wake time passed go on (or end).
+            (deps.runWake || require('../jobs/studioAppRunWake')).start({ wake: () => require('../appStudio/backgroundRun.mts').wakeDueRuns() });
+            // Server triggers of published apps: the ones that are due fire, earlier fires are settled.
+            // The same pass delivers the changed records that wait for a record trigger (triggers/recordDrain.mts).
+            (deps.triggers || require('../jobs/studioAppTriggers')).start({ pass: () => require('../appStudio/triggers/recordDrain.mts').triggerAndRecordPass() });
+            // Derive rules: tables a write could not derive (marked stale) get their rules run again.
+            (deps.deriveStale || require('../jobs/studioAppDeriveStale')).start({ pass: () => require('../appStudio/derive/deriveStalePass.mts').staleDerivePass() });
+        } catch (err) {
+            log.warn('[Server] Studio app jobs load failed:', /** @type {Error} */ (err).message);
+        }
+    });
+}
+
 /** Support Studio, Nextcloud, project, learning, meeting-audio, App Studio and KB jobs. */
 function startSupportAndSyncJobs() {
     // Support Studio inbox sync — polls connected tenant mailboxes and turns
@@ -341,22 +375,9 @@ function startSupportAndSyncJobs() {
     } catch (err) {
         log.warn('[Server] Saved-audio backfill load failed:', err.message);
     }
-    // App Studio connector → table sync. Refreshes the tables that studio apps
-    // fill from an external app on the owner's schedule, so viewers read local
-    // rows instead of hitting the upstream API on every screen paint.
-    // Advisory-locked; each sync is additionally claimed per (app, connector).
-    if (isModuleAvailable('apps')) try {
-        require('../jobs/studioAppConnectorSync').start();
-        require('../jobs/datasetIngest').start();
-        // Background actions: rows whose process died stop beating → interrupted.
-        require('../jobs/studioAppActionRuns').start();
-        // Server runs on hold: the ones whose wake time passed go on (or end).
-        require('../jobs/studioAppRunWake').start({ wake: () => require('../appStudio/backgroundRun.mts').wakeDueRuns() });
-        // Server triggers of published apps: the ones that are due fire, earlier fires are settled.
-        // The same pass delivers the changed records that wait for a record trigger (triggers/recordDrain.mts).
-        require('../jobs/studioAppTriggers').start({ pass: () => require('../appStudio/triggers/recordDrain.mts').triggerAndRecordPass() });
-    } catch (err) {
-        log.warn('[Server] Studio app connector sync load failed:', err.message);
+    if (isModuleAvailable('apps')) {
+        try { require('../jobs/datasetIngest').start(); } catch (err) { log.warn('[Server] Dataset ingest load failed:', err.message); }
+        startStudioAppJobs();
     }
     // Knowledge-base source refresh. Keeps a KB's sources up to date on their
     // own schedule, so what an agent quotes is what the source says today
@@ -385,7 +406,7 @@ function startSupportAndSyncJobs() {
 
 module.exports = {
     startRetentionAndComplianceJobs, startConfigInvalidationListener, startModuleSchedulers,
-    startRunnersAndFeeds, startSupportAndSyncJobs, startSupportRetention, startCryptoTransition,
+    startRunnersAndFeeds, startSupportAndSyncJobs, startSupportRetention, startCryptoTransition, startStudioAppJobs,
 };
 
 /** A module whose background work boot starts by name. @typedef {{ start: () => unknown }} Startable */

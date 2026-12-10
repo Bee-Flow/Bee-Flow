@@ -101,6 +101,11 @@ async function dispatchAiToolCall(tc, callArgs, toolAudit, env) {
                     // 5 caller trace). Its own key: `agentId`
                     // would switch on agent-scoped tools.
                     callerAgentId: agentBinding ? agentBinding.agentId : null,
+                    // datatable_query: rows are read as the person this run
+                    // acts for, under the step agent's table grants. Its own
+                    // key for the same reason as callerAgentId.
+                    askerUserId: who.userId,
+                    tableGrantAgentId: agentBinding ? agentBinding.agentId : null,
                 }),
             };
         } catch (err) {

@@ -3,6 +3,7 @@ import { useFormField } from '../formContext';
 import type { BindingInput } from '../resolveBinding.types';
 import { Field, INPUT_CLASS, inputStyle } from '../uiBits';
 import useValueFrom from '../useValueFrom';
+import { useBlurChange } from '../useInputChange';
 import { textPartClasses } from '../styleKnobs/text';
 import type { NodeProps } from './appNode.types';
 
@@ -26,6 +27,7 @@ export default function AppInputText({ node }: NodeProps<InputTextProps>) {
     } = node.props || {};
     const { value, setValue, error } = useFormField<string>({ name, defaultValue, required, label });
     useValueFrom(node, setValue);
+    const change = useBlurChange(node, name);
     const id = `${node.id}-input`;
     return (
         <Field part="input_text" labelClass={textPartClasses(node.style)} id={id} label={label} required={required} error={error}>
@@ -38,6 +40,8 @@ export default function AppInputText({ node }: NodeProps<InputTextProps>) {
                 aria-required={required || undefined}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? `${id}-error` : undefined}
+                onFocus={(e) => change.focus(e.currentTarget.value)}
+                onBlur={(e) => change.blur(e.currentTarget.value)}
                 onChange={(e) => setValue(e.target.value)}
                 className={`${INPUT_CLASS} bfa-input_text__control`}
                 style={inputStyle(error)}

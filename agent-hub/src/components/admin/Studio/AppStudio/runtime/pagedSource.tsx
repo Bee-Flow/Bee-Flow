@@ -83,6 +83,7 @@ async function fetchRecordsPage(
         kind: 'records',
         tableId: binding.tableId,
         filters: binding.filter ?? undefined,
+        search: binding.search ?? undefined,
         sort: binding.sort ?? undefined,
         limit,
         total: true,
@@ -94,7 +95,7 @@ async function fetchRecordsPage(
         reportAppVersion(id, answer.appVersion as string | number | null | undefined);
         return pageOf(body);
     }
-    const query = qs({ filter: binding.filter, sort: binding.sort, limit, sample: sample ? 1 : undefined, cursor: cursor ?? undefined, total: 1 });
+    const query = qs({ filter: binding.filter, search: binding.search, sort: binding.sort, limit, sample: sample ? 1 : undefined, cursor: cursor ?? undefined, total: 1 });
     const res = await studioAppFetch(`${apiUrl('GET /api/studio-apps/{id}/data/tables/{tableId}/records', { params: { id: appId, tableId: binding.tableId ?? '' } })}${query}`);
     if (res.status === 404) return EMPTY_PAGE;
     let body = null;

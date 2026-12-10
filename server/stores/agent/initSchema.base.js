@@ -250,7 +250,7 @@ async function addConversationFlagColumns() {
         `ALTER TABLE direct_conversations ADD COLUMN IF NOT EXISTS labels_json TEXT DEFAULT '[]'`,
         `ALTER TABLE agent_conversations ADD COLUMN IF NOT EXISTS labels_json TEXT DEFAULT '[]'`,
         // Migration: Add pii_token_map column for Privacy Shield token round-trip
-        // across server restarts. Stores `{ "[person_1]": "Gerard …", … }` so that
+        // across server restarts. Stores `{ "[person_1]": "Harmen …", … }` so that
         // notebook content / tool history / saved messages with raw tokens can be
         // restored to real values on conversation reload even after the in-memory
         // map at server/core/dlp/dlpRunner.js has been wiped.

@@ -34,6 +34,12 @@ visitor's browser sends. Put every access rule a public page relies on where the
 checks it: the roles and row filters of the `public` role on each table, the column rights, and
 the conditions inside the server steps themselves.
 
+## Export and import an app
+
+In **Studio → Apps**, open the **⋯** menu on an app you own and choose **Export without table data**. The JSON file contains the app design, table schemas, saved queries and supported design assets. All tables start empty in the imported app. Linked tables become local tables, and you can configure automatic connector sync again after import.
+
+Choose **Import app** in the Apps toolbar and select the JSON file. You can give the copy a new name. Bee Flow opens it as an unpublished app in your organisation.
+
 ## Build with AI
 
 Open **Studio → Apps → New**, then describe the app in the builder chat:
@@ -337,6 +343,24 @@ The **Copy document** step (`copy_document`) copies a document into your library
 a presentation it can apply another presentation's look (`templateDocumentId`). Bind
 its result to a compare's right side, with the original on the left, and the user sees
 exactly what the new look changed.
+
+The `generate_document` step can include images and WOFF2 fonts in HTML PDFs.
+Upload the files as app assets and refer to them by ID in the step's saved
+content binding.
+
+```html
+<style>
+  @font-face { font-family: Poppins; src: url("asset:<font-id>") format("woff2"); }
+  main { font-family: Poppins, sans-serif; }
+</style>
+<img src="asset:<logo-id>" alt="Company logo">
+<p>Quote</p>
+```
+
+For an external image, use its direct HTTPS URL in `<img src>` and add the
+same URL to the step's `allowedImageUrls` list. Supported image formats are
+PNG, JPEG, GIF and WebP. The renderer can embed up to 12 images and fonts,
+up to 5 MiB each and 16 MiB combined.
 
 **Whose documents.** An app reads documents as its owner, and only the owner's own
 documents (or an organisation team template). A document merely shared with the owner

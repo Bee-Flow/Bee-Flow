@@ -121,6 +121,33 @@ test('name, icon, access and indexes as stored; a malformed access is refused', 
     assert.deepEqual([created.table.name, created.table.icon, created.model.tables.length, created.model.schemaVersion], ['notes', null, 2, 3]);
 });
 
+test('derive rules as stored: given replaces, null removes, absent keeps', () => {
+    const rule = (id, separator) => ({ id, kind: 'split', from: 'title', target: 'total', separator, position: 1 });
+    const withRules = { ...ORDERS, derive: [rule('dr_first001', '-')] };
+    const kept = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', name: 'Renamed', fields: keep(ORDERS) });
+    assert.deepEqual(kept.table.derive, [rule('dr_first001', '-')]);
+    const replaced = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', derive: [rule('dr_second01', '/')], fields: keep(ORDERS) });
+    assert.deepEqual(replaced.table.derive, [rule('dr_second01', '/')]);
+    assert.deepEqual(replaced.hints, [], 'no rows yet, nothing to backfill');
+    const populated = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', derive: [rule('dr_second01', '/')], fields: keep(ORDERS) }, { tbl_orders01: 12 });
+    assert.match(populated.hints[0], /^The derive rules run on every row written from now on \(a form, an action, an import, a connector sync\)\. The 12 row\(s\) already in the table keep their values: look with app_run_derive/);
+    const removed = mergeTableOp(model(withRules), { tableId: 'tbl_orders01', derive: null, fields: keep(ORDERS) });
+    assert.equal('derive' in removed.table, false);
+    const created = mergeTableOp(model(), { key: 'parts', derive: [rule('dr_first001', '-')], fields: [{ key: 'title', type: 'text' }, { key: 'total', type: 'number' }] });
+    assert.deepEqual(created.table.derive, [rule('dr_first001', '-')]);
+    assert.equal('derive' in mergeTableOp(model(), { key: 'plain', fields: [{ key: 'a', type: 'text' }] }).table, false);
+});
+
+test('rule sets for a details table as stored: given replaces, null removes, absent keeps', () => {
+    const set = (id) => ({ id, destination: { kind: 'details', table: 'tbl_specs001', link: 'fld_link0001' }, rules: [{ id: 'dr_size0001', kind: 'regex', from: 'title', target: 'size', patterns: ['(\\d+)CM'] }] });
+    const withSets = { ...ORDERS, deriveDetails: [set('ds_first001')] };
+    assert.deepEqual(mergeTableOp(model(withSets), { tableId: 'tbl_orders01', fields: keep(ORDERS) }).table.deriveDetails, [set('ds_first001')]);
+    const replaced = mergeTableOp(model(withSets), { tableId: 'tbl_orders01', deriveDetails: [set('ds_second01')], fields: keep(ORDERS) }, { tbl_orders01: 3 });
+    assert.deepEqual(replaced.table.deriveDetails, [set('ds_second01')]);
+    assert.match(replaced.hints[0], /^The derive rules run on every row written from now on/);
+    assert.equal('deriveDetails' in mergeTableOp(model(withSets), { tableId: 'tbl_orders01', deriveDetails: null, fields: keep(ORDERS) }).table, false);
+});
+
 test('the input model is never touched, and a create past the table limit is refused', () => {
     const m = model(ORDERS);
     const before = JSON.stringify(m);
@@ -129,4 +156,19 @@ test('the input model is never touched, and a create past the table limit is ref
     const full = model(...Array.from({ length: 50 }, (_, i) => ({ id: `tbl_t${i}`, key: `t${i}`, name: `t${i}`, fields: [fld(`fld_${i}`, 'a')] })));
     assert.equal(mergeTableOp(full, { key: 'one_more', fields: [{ key: 'a', type: 'text' }] }).error, 'The app already has 50 tables (the maximum).');
     assert.equal(mergeTableOp(full, { tableId: 'tbl_t0', fields: [{ key: 'b', type: 'text' }] }).error, undefined);
+});
+
+
+test('merge mode adds a field and keeps unmentioned computed columns and their stable ids', () => {
+    const computed = fld('fld_twice001', 'twice', 'computed', { computed: { expr: 'total * 2', type: 'number', stored: true } });
+    const base = { ...ORDERS, fields: [...ORDERS.fields, computed] };
+    const out = mergeTableOp(model(base), {
+        tableId: base.id,
+        fieldsMode: 'merge',
+        fields: [{ key: 'installer_notes', type: 'text' }],
+    });
+    assert.equal(out.error, undefined);
+    assert.deepEqual(out.table.fields.slice(0, base.fields.length), base.fields);
+    assert.equal(out.table.fields.at(-1).key, 'installer_notes');
+    assert.equal(out.hints.some((hint) => hint.startsWith('Dropped')), false);
 });

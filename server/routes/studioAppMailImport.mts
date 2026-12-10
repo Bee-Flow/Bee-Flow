@@ -90,6 +90,7 @@ const LogQuery = queryOf({ limit: wholeNumber(LOG_LIMIT_TEXT, { min: 1, max: LOG
 const text = (message: string, max: number) => worded(message).trim().min(1, message).max(max, message);
 const FIELD_TEXT = 'fields is a list of { key, name?, type, format? }: the fields of the table the rows would go into.';
 /** The import settings being edited, and the fields of the table they would fill (for the fit). */
+const ROW_FILTER_TEXT = 'rowFilter is the formula that decides which rows are imported (at most 8000 characters).';
 const FileSampleBody = bodyOf({
     fileTypes: z.array(choice([...IMPORT_FORMATS] as [string, ...string[]], `fileTypes lists one or more of ${IMPORT_FORMATS.join(', ')}.`), { error: 'fileTypes is a list of file types.' })
         .max(IMPORT_FORMATS.length, 'fileTypes lists each type once.').optional(),
@@ -97,9 +98,12 @@ const FileSampleBody = bodyOf({
     sheet: z.union([text('sheet is a worksheet name or its position from 1.', 100), z.number().int().min(1).max(100)], { error: 'sheet is a worksheet name or its position from 1.' }).optional(),
     headerRow: z.number({ error: 'headerRow is a whole number from 1 to 50.' }).int('headerRow is a whole number from 1 to 50.').min(1, 'headerRow is a whole number from 1 to 50.').max(50, 'headerRow is a whole number from 1 to 50.').optional(),
     columns: z.record(text('columns maps field keys to column names.', 63), text('columns maps field keys to column names.', 200), { error: 'columns maps field keys to column names in the file.' }).optional(),
+    fileNameField: text('fileNameField is the key of the field that gets the attachment name.', 63).optional(),
     fields: z.array(closedObject({
         key: text(FIELD_TEXT, 63), name: text(FIELD_TEXT, 200).optional(), type: text(FIELD_TEXT, 20), format: text(FIELD_TEXT, 10).optional(),
     }, 'A field'), { error: FIELD_TEXT }).max(200, 'fields holds at most 200 fields.').optional(),
+    // The filter's own wording is checked when the sample runs: one that cannot be read is shown with its reason.
+    rowFilter: z.string({ error: ROW_FILTER_TEXT }).max(8000, ROW_FILTER_TEXT).optional(),
 }, 'A file sample');
 
 function defaultDeps(): MailImportRouteDeps {
@@ -171,11 +175,14 @@ async function startNow(deps: MailImportRouteDeps, loaded: Loaded, res: Response
 }
 
 /**
- * Sign-in, manage_apps, and a limiter: the sync limiter for the preview and the log, the run limiter
- * for the samples (they are "Test it", the same read as running the connector), a bucket of its own
- * for "import again" and "import now" (each hit fetches and writes one file).
+ * Sign-in, manage_apps, and a limiter: the sync limiter for the preview, the run limiter for the
+ * samples (they are "Test it", the same read as running the connector), a bucket of its own for
+ * "import again" and "import now" (each hit fetches and writes one file), and the job-status
+ * limiter for the log: the screen reads it every few seconds while a file is importing, far more
+ * often than the sync limiter allows in a minute (a large file takes minutes), and the read is one
+ * indexed query of the core database.
  */
-function defaultGates(limiter: 'connectorSyncLimiter' | 'connectorRunLimiter' | 'importAgainLimiter'): Handler[] {
+function defaultGates(limiter: 'connectorSyncLimiter' | 'connectorRunLimiter' | 'importAgainLimiter' | 'jobStatusLimiter'): Handler[] {
     const { requireAuth } = nodeRequire('../auth/permissions.js') as { requireAuth: Handler };
     const { requireManageApps } = nodeRequire('./studioApps/access.js') as { requireManageApps: Handler };
     const limiters = nodeRequire('../appStudio/rateLimits.js') as Record<typeof limiter, Handler>;
@@ -221,6 +228,7 @@ export function mailImportRouter({ deps = defaultDeps(), gates, sampleGates }: {
     const syncGates = gates ?? defaultGates('connectorSyncLimiter');
     const runGates = sampleGates ?? gates ?? defaultGates('connectorRunLimiter');
     const againGates = gates ?? defaultGates('importAgainLimiter');
+    const logGates = gates ?? defaultGates('jobStatusLimiter');
     const small = express.json({ limit: '8kb' });
     const path = (tail: string) => `/:id/data/connectors/:connectorId/${tail}`;
     const samples = { ...defaultDeps(), ...deps };
@@ -247,7 +255,7 @@ export function mailImportRouter({ deps = defaultDeps(), gates, sampleGates }: {
             if (!loaded.connector.fileImport) { res.status(400).json({ error: 'This connector does not import files', code: 'no_file_import' }); return; }
             await startNow(samples, loaded, res);
         }));
-    router.get(path('import-log'), ...syncGates, validate({ params: ConnectorParams, query: LogQuery }),
+    router.get(path('import-log'), ...logGates, validate({ params: ConnectorParams, query: LogQuery }),
         async (req: Req, res: Response, next: NextFunction) => {
             try {
                 const loaded = await loadOwnedMailbox(req, res, deps);

@@ -26,24 +26,40 @@ const {
 } = require('./startupJobs');
 const { startRedisTlsPolicy } = require('./startupRedisTls');
 const { seedSystemAgentsAtBoot } = require('./startupSystemAgents');
+const { startStudioEngineMigration } = require('./startupStudioEngine.mts');
+const { startComputedTriggerConversion } = require('./startupComputedTriggers.mts');
 const { startPruneSchedulers } = require('./startupPrunes');
 
 /**
- * The warning for a server that runs in Kubernetes on the default App Studio
- * engine, or null. That engine keeps each app's records in one SQLite file that
- * one process writes (stores/lib/sqliteBlobFlush.js): a second replica that
- * writes the same app has its flush refused, loses what it had not flushed and
- * refuses that app's writes from then on. A Deployment is where a second
- * replica is one `kubectl scale` away, and the server cannot see the replica
- * count, so the line says it may not apply.
+ * The warning for a server that runs in Kubernetes with STUDIO_APP_ENGINE=sqlite, or null. That
+ * engine keeps each app's records in one SQLite file that one process writes
+ * (stores/lib/sqliteBlobFlush.js): a second replica that writes the same app has its flush
+ * refused, loses what it had not flushed and refuses that app's writes from then on. A
+ * Deployment is where a second replica is one `kubectl scale` away, and the server cannot see
+ * the replica count, so the line says it may not apply. Postgres is the default engine, so a
+ * server that gets this line was told to stay on SQLite.
  * @param {{ inCluster: boolean, engine: string }} where
  * @returns {string | null}
  */
 function studioEngineReplicaWarning({ inCluster, engine }) {
     if (!inCluster || engine !== 'sqlite') return null;
-    return '[Server] App Studio runs on its default engine (STUDIO_APP_ENGINE=sqlite), which supports ONE server replica. '
-        + 'With one replica this line does not apply. Before running more: move the apps with scripts/migrateStudioAppsToPg.js '
-        + 'and set STUDIO_APP_ENGINE=pg, or two replicas writing the same app lose data and refuse its writes.';
+    return '[Server] App Studio runs on the SQLite engine (STUDIO_APP_ENGINE=sqlite), which supports ONE server replica. '
+        + 'With one replica this line does not apply. Before running more: remove STUDIO_APP_ENGINE (or set STUDIO_APP_ENGINE=pg) '
+        + 'and restart, and the server moves the apps to Postgres by itself at start; '
+        + 'otherwise two replicas writing the same app lose data and refuse its writes.';
+}
+
+/**
+ * The warning for a STUDIO_APP_ENGINE that names neither engine, or null. Such a server runs on
+ * Postgres (the default) and moves its apps there at start, which is not what somebody who
+ * mistyped `sqlite` meant, so the line says what was read and what is understood.
+ * @param {string | null} value what utils/engineFlag.js unknownEngineValue() answered
+ * @returns {string | null}
+ */
+function studioEngineValueWarning(value) {
+    if (!value) return null;
+    return `[Server] STUDIO_APP_ENGINE is set to "${value.slice(0, 40)}", which is neither "pg" nor "sqlite"; `
+        + 'App Studio runs on Postgres (the default). Only STUDIO_APP_ENGINE=sqlite keeps a server on SQLite.';
 }
 
 function runStartupChecks() {
@@ -94,6 +110,8 @@ function runStartupChecks() {
         engine: require('../utils/engineFlag').getDialect(),
     });
     if (replicaWarning) log.warn(replicaWarning);
+    const valueWarning = studioEngineValueWarning(require('../utils/engineFlag').unknownEngineValue());
+    if (valueWarning) log.warn(valueWarning);
 
     // Run first-boot setup from INIT_* env vars (set by the installer or deployment env)
     const { runBootInit } = require('../boot-init');
@@ -141,6 +159,10 @@ const STARTUP_PHASES = [
     startRedisTlsPolicy,
     startBootProbes,
     startLicenseAndModuleRuntime,
+    // Before the job phases: the App Studio jobs wait for the apps to be on the engine this server runs.
+    startStudioEngineMigration,
+    // Waits for nothing and nothing waits for it: schemas with generated columns keep working as they are.
+    startComputedTriggerConversion,
     runOneShotTasks,
     startDunningAndTrialSchedulers,
     startPlanCapDriftAudit,
@@ -159,4 +181,4 @@ function runStartupTasks() {
     for (const phase of STARTUP_PHASES) phase();
 }
 
-module.exports = { runStartupChecks, runStartupTasks, STARTUP_PHASES, studioEngineReplicaWarning };
+module.exports = { runStartupChecks, runStartupTasks, STARTUP_PHASES, studioEngineReplicaWarning, studioEngineValueWarning };

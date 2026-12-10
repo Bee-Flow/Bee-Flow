@@ -9,7 +9,7 @@
 
 const MAX_SQL_BYTES = 500_000;   // mirrors sqliteBlobEngine
 const MAX_RESULT_ROWS = 10_000;  // mirrors sqliteBlobEngine
-const MAX_BATCH_STATEMENTS = 500;
+const { MAX_BATCH_STATEMENTS } = require('./appEngineLimits.mts');
 const OWNERSHIP_TTL_MS = 60_000;
 const SIZE_TTL_MS = 30_000;
 
@@ -166,6 +166,8 @@ function detailColumns(err) {
  *   23502 (not_null_violation)    → 422, code 'required_value', column named
  *   22xxx (data exception class)  → 422, code 'invalid_value'
  *   25006 (read-only tx)          → the sqlite engine's query()-refusal message
+ *   57014 (query_canceled)        → 504, code 'statement_timeout' (the SQLite runner's code)
+ *   42883 (undefined_function)    → 422, code 'type_mismatch'
  * Anything else passes through untouched (routes answer a generic 500).
  *
  * The MESSAGE always names the column the person typed into. `fld_9a1c2f` is
@@ -227,6 +229,28 @@ function mapPgError(err) {
         e.cause = err;
         return e;
     }
+    if (code === '57014') {
+        // query_canceled: the statement ran past statement_timeout. The same
+        // code as the SQLite runner's StatementTimeoutError, so a caller tests
+        // one shape (core/dataEngine/queryTimeout.mts) for both engines.
+        /** @type {EngineError} */
+        const e = new Error('The query took too long and was stopped');
+        e.status = 504;
+        e.code = 'statement_timeout';
+        e.cause = err;
+        return e;
+    }
+    if (code === '42883') {
+        // undefined_function: an operator or function that does not exist for
+        // the column's type (ILIKE on a number, say). The compiler casts where
+        // it knows to; this is the backstop, a refusal instead of a 500.
+        /** @type {EngineError} */
+        const e = new Error('A filter or expression does not fit the type of the field it uses');
+        e.status = 422;
+        e.code = 'type_mismatch';
+        e.cause = err;
+        return e;
+    }
     if (code === '25006') {
         /** @type {EngineError} */
         const e = new Error('query() refuses to run a statement that mutates the database — use exec() instead');
@@ -236,8 +260,42 @@ function mapPgError(err) {
     return err;
 }
 
+const TRIGGER_CONTEXT_START = 'PL/pgSQL function ';
+const ASSIGNMENT_CONTEXT_START = 'PL/pgSQL assignment ';
+const TRIGGER_CONTEXT_END = ' at assignment';
+const TRIGGER_NAME_RE = /^_sc_[a-z0-9_]{1,59}$/;
+
+/**
+ * Where a stored computed field failed, when the error comes from the row
+ * trigger that assigns a table's stored computed fields
+ * (core/dataEngine/dataModel/storedComputedTrigger.mts): Postgres puts
+ * `PL/pgSQL function <schema>._sc_<table id>() line <n> at assignment` first in
+ * the error's context (after a `PL/pgSQL assignment "…"` line, when it gives one). Answers the function's name and the line, or null for
+ * any other error. Only these two are read from the context; the text itself is
+ * never passed on.
+ * @param {unknown} err
+ * @returns {{ fn: string, line: number } | null}
+ */
+function computedTriggerSite(err) {
+    const where = err && typeof err === 'object' ? /** @type {{ where?: unknown }} */ (err).where : null;
+    if (typeof where !== 'string') return null;
+    // Postgres may put the failing assignment itself on a line of its own before the function.
+    const lines = where.split('\n');
+    const skip = lines[0] && lines[0].startsWith(ASSIGNMENT_CONTEXT_START) ? 1 : 0;
+    const first = lines[skip] || '';
+    if (!first.startsWith(TRIGGER_CONTEXT_START)) return null;
+    const call = first.indexOf('() line ');
+    if (call < 0 || !first.endsWith(TRIGGER_CONTEXT_END)) return null;
+    // The function is named with its schema: the trigger function sees only the built-in ones.
+    const qualified = first.slice(TRIGGER_CONTEXT_START.length, call);
+    const fn = qualified.slice(qualified.lastIndexOf('.') + 1);
+    const line = Number(first.slice(call + '() line '.length, first.length - TRIGGER_CONTEXT_END.length));
+    return TRIGGER_NAME_RE.test(fn) && Number.isInteger(line) && line > 0 ? { fn, line } : null;
+}
+
 module.exports = {
     MAX_SQL_BYTES,
+    computedTriggerSite,
     MAX_RESULT_ROWS,
     MAX_BATCH_STATEMENTS,
     OWNERSHIP_TTL_MS,

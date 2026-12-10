@@ -3,8 +3,9 @@
  *
  *   • pgType(): the fixed field→PG-type map (NUMERIC/BIGINT, DATE/TIMESTAMPTZ,
  *     BOOLEAN, TEXT-holding-JSON for multiselect/file — deliberately NOT jsonb);
- *   • ddlForTable() under 'pg': TIMESTAMPTZ system columns, GENERATED … STORED
- *     computed columns, FK references, unique indexes, TRUE/FALSE bool defaults;
+ *   • ddlForTable() under 'pg': TIMESTAMPTZ system columns, a plain column per
+ *     stored computed field with the function and trigger that assign it, FK
+ *     references, unique indexes, TRUE/FALSE bool defaults;
  *   • addColumnDdl() under 'pg': ADD COLUMN IF NOT EXISTS (native replay
  *     tolerance) — and migrationPlan flows through both;
  *   • table/field keys starting with pg_ / sqlite_ are validation errors in
@@ -22,6 +23,7 @@ process.env.NODE_ENV = 'test';
 
 const engineFlag = require('./engineFlag');
 const dm = require('./dataModel');
+const { probeSql, prepareColumnsSql } = require('../core/dataEngine/dataModel/storedComputedTrigger.mts');
 
 const f = (over) => ({ id: 'fld_aaaa11', key: 'x', required: false, unique: false, ...over });
 
@@ -69,7 +71,7 @@ const FULL_TABLE = {
 };
 const KEYS = new Map([['tbl_cust01', 'customers'], ['tbl_full01', 'orders']]);
 
-test('pg ddlForTable: TIMESTAMPTZ system columns, real types, GENERATED … STORED, unique index', (t) => {
+test('pg ddlForTable: TIMESTAMPTZ system columns, real types, a stored computed column with its trigger, unique index', (t) => {
     engineFlag._setForTests('pg');
     t.after(() => engineFlag._setForTests(null));
     const ddl = dm.ddlForTable(FULL_TABLE, { tableKeyById: KEYS });
@@ -89,10 +91,17 @@ test('pg ddlForTable: TIMESTAMPTZ system columns, real types, GENERATED … STOR
     assert.match(ddl, /"tags" TEXT/);
     assert.match(ddl, /"invoice" TEXT/);
     assert.match(ddl, /"customer" TEXT REFERENCES "customers"\(id\)/);
-    assert.match(ddl, /"total" NUMERIC GENERATED ALWAYS AS \(amount \* qty\) STORED/);
+    assert.match(ddl, /\n {2}"total" NUMERIC\n\)/, 'a stored computed field is a plain column of its result type');
+    assert.ok(!ddl.includes('GENERATED ALWAYS'), 'no generated column on Postgres');
+    assert.match(ddl, /CREATE OR REPLACE FUNCTION "_sc_tbl_full01"\(\) RETURNS trigger/);
+    assert.match(ddl, /NEW\."total" := CAST\(\(NEW\."amount" \* NEW\."qty"\) AS NUMERIC\);/);
+    assert.match(ddl, /CREATE OR REPLACE TRIGGER "_sc_tbl_full01" BEFORE INSERT OR UPDATE ON "orders" FOR EACH ROW EXECUTE FUNCTION "_sc_tbl_full01"\(\)/);
     assert.ok(!ddl.includes('"label"'), 'read-time computed gets no physical column');
     assert.match(ddl, /CREATE UNIQUE INDEX IF NOT EXISTS "uq_tbl_full01_fld_10" ON "orders" \("sku"\)/);
     assert.ok(!/\bREAL\b|\bINTEGER\b(?! PRIMARY)/.test(ddl.replace('id TEXT PRIMARY KEY', '')), 'no sqlite affinities leak into pg DDL');
+    // A table without stored computed fields gets no function and no trigger.
+    const bare = dm.ddlForTable({ ...FULL_TABLE, fields: FULL_TABLE.fields.filter((x) => x.type !== 'computed') }, { tableKeyById: KEYS });
+    assert.ok(!bare.includes('_sc_'));
 });
 
 test('pg addColumnDdl: ADD COLUMN IF NOT EXISTS (+ unique index follow-up)', (t) => {
@@ -117,14 +126,21 @@ test('pg migrationPlan emits pg-typed DDL end to end', (t) => {
     const oldModel = { tables: [] };
     const newModel = { tables: [FULL_TABLE] };
     const plan = dm.migrationPlan(oldModel, newModel);
-    assert.strictEqual(plan.length, 1);
+    // The table, its columns as the check needs them (nothing to do for a table that was just
+    // made), the check of its stored computed field, the function and the trigger.
+    assert.strictEqual(plan.length, 5);
     assert.match(plan[0], /TIMESTAMPTZ/);
-    assert.match(plan[0], /GENERATED ALWAYS AS/);
+    assert.ok(!plan[0].includes('_sc_'), 'the planner plans the function and the trigger as statements of their own');
+    const total = FULL_TABLE.fields.find((field) => field.computed && field.computed.stored);
+    assert.strictEqual(plan[1], prepareColumnsSql('orders', [total]));
+    assert.strictEqual(plan[2], probeSql(FULL_TABLE, total), 'the check of the expression, which touches no row');
+    assert.match(plan[3], /^CREATE OR REPLACE FUNCTION "_sc_tbl_full01"\(\)/);
+    assert.match(plan[4], /^CREATE OR REPLACE TRIGGER "_sc_tbl_full01"/);
 
     const plan2 = dm.migrationPlan(newModel, {
         tables: [{ ...FULL_TABLE, fields: [...FULL_TABLE.fields, { id: 'fld_15', key: 'extra', type: 'number' }] }],
     });
-    assert.deepStrictEqual(plan2, ['ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "extra" NUMERIC']);
+    assert.deepStrictEqual(plan2, ['ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "extra" NUMERIC'], 'a column nothing reads leaves the function alone');
 });
 
 test('sqlite dialect DDL is unchanged after the port (flag back to default)', () => {

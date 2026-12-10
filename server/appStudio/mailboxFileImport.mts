@@ -13,6 +13,8 @@
  *     fileNameField?,          a text field that gets the attachment's file name
  *     matchOn?,                field keys whose values identify a row (default: none, every row is added)
  *     removeMissing?,          rows earlier imports added that the new file lacks are removed (default false)
+ *     rowFilter?,              a formula that decides per row of the file whether it is imported
+ *                              (mailboxFileImportFilter.mts; default: every row)
  *   }
  *
  * The rules, decided once here so the validator, the sync, the preview and the AI
@@ -31,6 +33,7 @@
 
 import { createRequire } from 'node:module';
 import { valueShapeProblem } from '../core/dataEngine/fieldFormats.mts';
+import { rowFilterProblem } from './mailboxFileImportFilter.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { readCell } = nodeRequire('../core/dataEngine/sources/spreadsheetFile/cells') as {
@@ -71,6 +74,7 @@ export type FileImportConfig = {
     fileNameField?: string;
     matchOn?: string[];
     removeMissing?: boolean;
+    rowFilter?: string;
 };
 
 type Obj = Record<string, unknown>;
@@ -188,6 +192,13 @@ function keyErrors(fi: Obj, table: ImportTable | null, where: string): string[] 
     return out;
 }
 
+/** `rowFilter`: a formula over row and fields that the parser reads (mailboxFileImportFilter.mts). */
+function rowFilterErrors(fi: Obj, where: string): string[] {
+    if (fi.rowFilter === undefined) return [];
+    const problem = rowFilterProblem(fi.rowFilter);
+    return problem ? [`${where}.rowFilter: ${problem}`] : [];
+}
+
 /**
  * Where the mail of this connector already sits must outlive the window the sync looks
  * back over: a message that is deleted by retention and then found again counts as new,
@@ -219,6 +230,7 @@ export function fileImportErrors(connector: Obj, where: string, tablesById: Map<
         ...textOptionErrors(fi, at),
         ...columnErrors(fi, table, at),
         ...keyErrors(fi, table, at),
+        ...rowFilterErrors(fi, at),
         ...mailboxErrors(connector, at),
     ];
 }

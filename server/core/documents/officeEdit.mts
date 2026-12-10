@@ -57,7 +57,7 @@ export interface EditDone {
     format: string;
     applied: Applied[];
     warnings: string[];
-    notChanged: unknown[];
+    notChanged: Array<{ i?: number }>;
     /** Lines of the changed objects, as the format's layout view writes them. */
     after: string[];
     issues: EditIssue[];
@@ -99,12 +99,15 @@ export function checkOperations(raw: unknown, maxOps: number): { ops: Operation[
 interface Group { start: number; meta: boolean; ops: Operation[] }
 
 /** Consecutive operations of the same kind (metadata or the format's own) as one group. */
-function groupsOf(ops: Operation[]): Group[] {
+function groupsOf(ops: Operation[], family: string | null): Group[] {
     const groups: Group[] = [];
     ops.forEach((op, n) => {
         const meta = META_OPERATIONS.has(op.op);
         const last = groups[groups.length - 1];
-        if (last && last.meta === meta && !meta) last.ops.push(op);
+        const dependsOnReplacement = family === 'docx' && op.op === 'format_runs' && typeof op.find === 'string'
+            && op.refs === undefined && op.from === undefined && op.to === undefined
+            && last?.ops.some((prev) => prev.op === 'replace_text' && prev.replace === op.find && prev.find !== prev.replace);
+        if (last && last.meta === meta && !meta && !dependsOnReplacement) last.ops.push(op);
         else groups.push({ start: n, meta, ops: [op] });
     });
     return groups;
@@ -115,7 +118,7 @@ class Working {
     updated = false;
     readonly applied: Applied[] = [];
     readonly warnings: string[] = [];
-    readonly notChanged: unknown[] = [];
+    readonly notChanged: Array<{ i?: number }> = [];
     readonly after: string[] = [];
     readonly issues: EditIssue[] = [];
     readonly changed: string[] = [];
@@ -212,7 +215,7 @@ async function applyPackage(bytes: Buffer, ops: Operation[], acknowledge: string
     const probe = (await deps.runJob({ handler: 'package.signature', buffer: bytes, args: {} })).result as { signed: boolean; format: string };
     if (probe.signed && !acknowledge.includes('signature_removed')) return { ok: false, errors: [{ message: SIGNED_REFUSAL }] };
     const family = handlerFamily(probe.format);
-    const groups = groupsOf(ops);
+    const groups = groupsOf(ops, family);
     const missing = groups.find((g) => !g.meta && (!family || !deps.hasHandler(`${family}.edit`)));
     if (missing) return { ok: false, errors: [{ i: missing.start + 1, message: family ? notRegisteredSentence(family, 'change') : 'This kind of Office file cannot be changed here.' }] };
     const w = new Working(bytes);

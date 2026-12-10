@@ -61,10 +61,10 @@ test('a binding to a step that does not exist inside the query is flagged like o
 test('an encoded bracket query in the url is moved into query', async () => {
     const dw = await seeded();
     const r = await applyToolCall('builder_add_http_request', {
-        url: 'https://ondernemerskompas.inserve.nl/api/tickets?builder%5B0%5D%5BorderByDesc%5D=created_at&builder%5B1%5D%5Bwith%5D%5B0%5D=categories&builder%5B2%5D%5Bpaginate%5D=5&page=1',
+        url: 'https://support.example.test/api/tickets?builder%5B0%5D%5BorderByDesc%5D=created_at&builder%5B1%5D%5Bwith%5D%5B0%5D=categories&builder%5B2%5D%5Bpaginate%5D=5&page=1',
     }, dw);
     assert.ok(!r.error, r.error);
-    assert.strictEqual(r.added.url, 'https://ondernemerskompas.inserve.nl/api/tickets');
+    assert.strictEqual(r.added.url, 'https://support.example.test/api/tickets');
     assert.strictEqual(r.added.query.mode, 'json');
     assert.deepStrictEqual(JSON.parse(r.added.query.json).builder[2], { paginate: '5' });
     assert.ok((r._warnings || []).some((w) => /moved into `query`/.test(w)));

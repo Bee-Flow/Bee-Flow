@@ -12,6 +12,10 @@
  * by id with the filter applied again, so they can be read before they go
  * (triggers/recordCapture.mts). Every other replace runs the statements it always ran.
  *
+ * DERIVE RULES. The new rows get their derived fields before the batch is compiled, and their
+ * details rows once it ran (recordDerive.mts, as every create); `derive: false` skips it. The
+ * details rows of the rows it deletes go first in the same batch (detailsDeletes.mts).
+ *
  * Returns `{ ids, deleted }`. A source mirror is refused (`safe`, 422): its rows live in the
  * source and cannot be replaced together with the inserts.
  */
@@ -19,11 +23,12 @@
 import { createRequire } from 'node:module';
 import type { Filter } from './writeTarget.mts';
 import { applyFieldRulesToRows } from '../../core/dataEngine/fieldRules.mts';
-import { assertNoDeleteRules } from './cascadeDelete.mts';
+import { assertSetDeletable, bookkeepDetails, detailsDeletes } from './detailsDeletes.mts';
 import { execSegments } from './recordWriteExec.mts';
 import type { Segment } from './recordWriteExec.mts';
 import { matchIds, resolveWriteTarget } from './writeTarget.mts';
 import { armedOn } from '../triggers/recordCapture.mts';
+import { deriveCreates } from './recordDerive.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -37,7 +42,7 @@ type Bound = {
     datatable: Obj & { id: string; organizationId?: string | null };
 };
 type BatchResult = { changes?: number }[] | null | undefined;
-export type ReplaceOpts = { viewer?: unknown; filters: Filter[]; limit: number; source?: unknown };
+export type ReplaceOpts = { viewer?: unknown; filters: Filter[]; limit: number; source?: unknown; derive?: boolean | 'details' };
 
 const records = nodeRequire('./records') as {
     compileInserts(t: unknown, rows: Obj[], o: { createdBy: unknown; orgId: unknown; dialect?: string }): { statements: Statement[]; ids: string[] };
@@ -71,14 +76,32 @@ async function deleteSegments(app: App, table: Table, viewer: Viewer, access: un
     return ids.length ? [{ statements: [bulk().compileDeleteIds(table, ids, filters, access, {})], rows: { table, event: 'delete', ids } }] : [];
 }
 
-export async function replaceRecordBatch(app: App, model: unknown, table: Table, rows: Obj[], { viewer, filters, limit, source }: ReplaceOpts): Promise<{ ids: string[]; deleted: number }> {
-    const writer: Viewer = viewer && typeof viewer === 'object' ? viewer as Viewer : {};
-    const list = applyFieldRulesToRows(table, Array.isArray(rows) ? rows : [], { op: 'create', viewerId: writer.id, role: writer.role ?? null });
-    if (datatableSource.isDatatableBacked(table)) return replaceDatatableBatch(app, table, list, { viewer, filters, limit });
+/** The delete segments with the details rows of the rows they delete in front (detailsDeletes.mts); `details` says what they delete. */
+function withDetails(model: unknown, table: Table, viewer: Viewer, dels: Segment[]): { segments: Segment[]; details: ReturnType<typeof detailsDeletes> | null } {
+    const del = dels[0]?.statements[0];
+    if (!del) return { segments: dels, details: null };
+    const details = detailsDeletes(model, table, del, { role: viewer.role ?? null, viewer });
+    return details.statements.length ? { segments: [{ statements: details.statements }, ...dels], details } : { segments: dels, details: null };
+}
+
+export async function replaceRecordBatch(app: App, model: unknown, table: Table, rows: Obj[], opts: ReplaceOpts): Promise<{ ids: string[]; deleted: number }> {
+    const writer: Viewer = opts.viewer && typeof opts.viewer === 'object' ? opts.viewer as Viewer : {};
+    const ruled = applyFieldRulesToRows(table, Array.isArray(rows) ? rows : [], { op: 'create', viewerId: writer.id, role: writer.role ?? null });
+    const derived = await deriveCreates({ app, model, table }, ruled, opts.derive);
+    const out = datatableSource.isDatatableBacked(table)
+        ? await replaceDatatableBatch(app, table, derived.rows, opts)
+        : await replaceOwnBatch(app, model, table, derived.rows, opts);
+    await derived.after(out.ids);
+    return out;
+}
+
+/** The app's own storage: the delete and the inserts as one batch of segments. */
+async function replaceOwnBatch(app: App, model: unknown, table: Table, list: Obj[], { viewer, filters, limit, source }: ReplaceOpts): Promise<{ ids: string[]; deleted: number }> {
     const v: Viewer = (viewer && typeof viewer === 'object') ? viewer as Viewer : {};
     const role = v.role ?? null;
-    // A set-based delete does not walk relation onDelete rules (cascadeDelete.mts): refused on such a table.
-    assertNoDeleteRules(model, table);
+    // A set-based delete does not walk relation onDelete rules (cascadeDelete.mts): refused on such a
+    // table, except for details links, whose rows go along (detailsDeletes.mts).
+    assertSetDeletable(model, table);
     rlsGateway.assertCanWrite(table, role, 'delete');
     rlsGateway.assertCanWrite(table, role, 'create');
     if (list.length) {
@@ -86,11 +109,13 @@ export async function replaceRecordBatch(app: App, model: unknown, table: Table,
         await quota().assertDbByteQuota(app);
     }
     const access = rlsGateway.compileAccessFilter(table, role, v, 'delete');
-    const dels = await deleteSegments(app, table, v, access, { filters, limit, source });
+    const dels = withDetails(model, table, v, await deleteSegments(app, table, v, access, { filters, limit, source }));
     const { statements, ids } = records.compileInserts(table, list, { createdBy: v.id ?? null, orgId: app.organizationId || null });
-    const segments: Segment[] = [...dels, ...(statements.length ? [{ statements, rows: { table, event: 'create' as const, ids } }] : [])];
+    const segments: Segment[] = [...dels.segments, ...(statements.length ? [{ statements, rows: { table, event: 'create' as const, ids } }] : [])];
     const results = segments.length ? await execSegments(dbStore(), app, segments, { source, viewer: v }) : [];
-    const deleted = dels.length ? deletedOf(results) : 0;
+    const skip = dels.details ? dels.details.statements.length : 0;
+    const deleted = dels.segments.length ? deletedOf(results.slice(skip)) : 0;
+    if (dels.details) await bookkeepDetails(app, dels.details, results);
     await bumpVersion(app, table.key);
     if (ids.length - deleted) await bumpCount(app, table.key, ids.length - deleted);
     return { ids, deleted };

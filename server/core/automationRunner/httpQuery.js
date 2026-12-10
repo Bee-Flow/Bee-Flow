@@ -324,8 +324,8 @@ function parseStepUrl(url) {
 // The Privacy Shield scans what a request CARRIES (path, query, body,
 // headers), not where it GOES: the host is the destination the author chose,
 // and it is logged as such. Handing the whole URL to the Shield let an
-// organisation-name detection turn "ondernemerskompas.inserve.nl" into
-// "[organization_1].inserve.nl", and every call then failed with a bare
+// organisation-name detection turn "support.example.test" into
+// "[organization_1].example.test", and every call then failed with a bare
 // "Invalid URL" that named neither the Shield nor the setting.
 /**
  * @param {string | URL} url

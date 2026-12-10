@@ -9,14 +9,15 @@
  *   text        replace_text, set_shape_text, set_notes                     ./textOps.mts
  *   formatting  format_text, set_fill_line                                  ./formatOps.mts
  *   shapes      set_geometry, copy_geometry, align, distribute, add_shape   ./shapeOps.mts
+ *   tables      add_table                                                  ./tableOps.mts
  *   slides      set_background, set_slide_layout, set_theme                 ./slideOps.mts
  *   new slides  duplicate_slide, add_slide (a copy of a slide)               ./slideCopy.mts
+ *   slide order move_slide, reorder_slides, delete_slide                    ./slideOrder.mts
  *   pictures    replace_picture, add_picture                                ./pictureOps.mts
  *
  * Shapes are named by ref ("s2/7") or by slides + match (./targets.mts); the
- * signatures are in ./opArgs.mts. A slide is added only as a copy of another;
- * slides are not removed or reordered, chart and table data are not changed,
- * and masters and layouts are not changed. Every
+ * signatures are in ./opArgs.mts. Use a separate call to change slide order.
+ * Chart and existing table data, masters and layouts are read-only. Every
  * operation reads the presentation as it was before this edit; when one is
  * refused, nothing is stored.
  *
@@ -41,6 +42,8 @@ import { addPicture, replacePicture } from './pictureOps.mts';
 import { addShape, align, copyGeometry, distribute, setGeometry } from './shapeOps.mts';
 import { addSlide, copyConflicts, duplicateSlide } from './slideCopy.mts';
 import { setBackground, setSlideLayout, setTheme } from './slideOps.mts';
+import { planSlideOrder, SLIDE_ORDER_OPS } from './slideOrder.mts';
+import { addTable } from './tableOps.mts';
 import { fitWarnings, replaceText, setNotes, setShapeText } from './textOps.mts';
 
 export { findShape } from './textOps.mts';
@@ -50,12 +53,12 @@ const TEXT_OPS: ReadonlyMap<string, OpHandler> = new Map([['replace_text', repla
 const FORMAT_OPS: ReadonlyMap<string, OpHandler> = new Map([
     ['format_text', formatText], ['set_fill_line', setFillLine], ['set_geometry', setGeometry], ['copy_geometry', copyGeometry],
     ['align', align], ['distribute', distribute], ['add_shape', addShape], ['set_background', setBackground],
-    ['set_slide_layout', setSlideLayout], ['set_theme', setTheme], ['replace_picture', replacePicture], ['add_picture', addPicture],
+    ['set_slide_layout', setSlideLayout], ['set_theme', setTheme], ['replace_picture', replacePicture], ['add_picture', addPicture], ['add_table', addTable],
 ]);
 
 const SLIDE_OPS: ReadonlyMap<string, OpHandler> = new Map([['duplicate_slide', duplicateSlide], ['add_slide', addSlide], ['insert_slide', addSlide], ['copy_slide', duplicateSlide]]);
 
-const NOT_POSSIBLE = new Set(['delete_slide', 'move_slide', 'reorder_slides', 'set_chart_data', 'set_table_data', 'set_table_cell', 'add_table_row']);
+const NOT_POSSIBLE = new Set(['set_chart_data', 'set_table_data', 'set_table_cell', 'add_table_row']);
 const MASTER_OPS = new Set(['edit_master', 'edit_layout', 'set_layout_placeholder', 'set_master_placeholder', 'format_master', 'format_layout']);
 const ALIASES: Readonly<Record<string, string>> = Object.freeze({
     replace_image: 'replace_picture', set_image: 'replace_picture', insert_picture: 'add_picture', add_image: 'add_picture', insert_image: 'add_picture',
@@ -63,11 +66,11 @@ const ALIASES: Readonly<Record<string, string>> = Object.freeze({
 });
 
 function refusalFor(name: string, i: number): string {
-    if (NOT_POSSIBLE.has(name)) return `Operation ${i}: ${name} is not possible here. Slides cannot be deleted or reordered, and chart and table data cannot be changed; a slide can be added as a copy (add_slide, duplicate_slide), and text, formatting, positions and pictures of shapes can be changed.`;
+    if (NOT_POSSIBLE.has(name)) return `Operation ${i}: ${name} is not possible here. Use add_table to insert a native table. Existing chart and table data cannot be changed.`;
     if (MASTER_OPS.has(name)) return `Operation ${i}: ${name} is not possible here: slide masters and layouts are not changed in this round. Change the slides themselves, all at once with "slides" and "match" (for example format_text {slides:"all", match:{role:"title"}, ...}).`;
     const alias = ALIASES[name];
     if (alias) return `Operation ${i}: "${name}" is not an operation for PowerPoint files; use ${alias}: ${SIGNATURES[alias]?.sig}. Example: ${SIGNATURES[alias]?.example}`;
-    return `Operation ${i}: "${name}" is not an operation for PowerPoint files. The operations: ${[...TEXT_OPS.keys(), ...FORMAT_OPS.keys(), 'add_slide', 'duplicate_slide'].join(', ')}.`;
+    return `Operation ${i}: "${name}" is not an operation for PowerPoint files. The operations: ${[...TEXT_OPS.keys(), ...FORMAT_OPS.keys(), 'add_slide', 'duplicate_slide', ...SLIDE_ORDER_OPS].join(', ')}.`;
 }
 
 function runOperation(ctx: PptxEditContext, op: Record<string, unknown>, i: number): void {
@@ -126,7 +129,10 @@ export function applyPptxEdit(pkg: OoxmlPackage, args: unknown, options: PptxEdi
     };
     const signature = signatureState(pkg, acknowledgements(args));
     if (signature.refusal) return refused({ ok: false, errors: [{ message: signature.refusal }] });
-    ops.forEach((op, n) => runOperation(ctx, op, n + 1));
+    if (ops.some((op) => SLIDE_ORDER_OPS.has(String(op.op)))) {
+        if (ops.every((op) => SLIDE_ORDER_OPS.has(String(op.op)))) planSlideOrder(ctx, ops);
+        else plan.fail('Apply slide moves and deletions in their own office_edit call, then inspect the new slide numbers before editing their content.');
+    } else ops.forEach((op, n) => runOperation(ctx, op, n + 1));
     for (const sentence of copyConflicts(ctx, changedParts(plan))) plan.fail(sentence);
     if (plan.errors.length || !plan.prepare()) return refused(plan.result());
     fitWarnings(ctx);

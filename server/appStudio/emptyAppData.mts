@@ -19,7 +19,11 @@
  *
  * After the commit: the blobs behind the deleted files (refcounted, purgeAttachments), the cached
  * row count (0) and the data version of every emptied table, and the sync state of every connector
- * that fills one of them, so its next run refills from the lookback window as a first run.
+ * that fills one of them, so its next run refills from the lookback window as a first run. The
+ * import log of every mailbox file import that writes into an emptied table goes with it (in the
+ * same transaction as the reset; the rows themselves live in the app's own database, so not in the
+ * transaction of the DELETEs): without it a later import would find the file "in the table
+ * already" and add nothing.
  */
 
 import { createRequire } from 'node:module';
@@ -29,7 +33,7 @@ const nodeRequire = createRequire(import.meta.url);
 
 type Field = { key: string; type?: string; required?: boolean; relation?: { table?: string; many?: boolean } | null };
 type Table = { id?: string; key: string; fields?: Field[]; source?: unknown; rowsLocked?: boolean };
-type Connector = { id: string; sync?: { tableId?: string; children?: Array<{ tableId?: string }> } | null };
+type Connector = { id: string; sync?: { tableId?: string; children?: Array<{ tableId?: string }> } | null; fileImport?: { tableId?: string } | null };
 type Model = { tables?: Table[]; connectors?: Connector[] };
 type Row = Record<string, unknown>;
 type BatchResult = { rows?: Row[]; changes?: number };
@@ -45,7 +49,8 @@ export type EmptyDeps = {
     purgeAttachments: (fileIds: string[]) => Promise<void>;
     setRowCount: (appId: string, tableKey: string, count: number, ownerId: string) => Promise<unknown>;
     bumpDataVersion: (appId: string, tableKey: string, ownerId: string) => Promise<unknown>;
-    resetSyncStates: (appId: string, ownerId: string, connectorIds: string[]) => Promise<number>;
+    /** `forget`: the emptied tables and the connectors whose file import writes into one (their import log goes). */
+    resetSyncStates: (appId: string, ownerId: string, connectorIds: string[], forget?: { connectorIds: string[]; tableIds: string[] }) => Promise<number>;
 };
 
 export type EmptyResult = {
@@ -229,6 +234,33 @@ export function connectorsFilling(model: Model, tableIds: Set<string>): string[]
     return out;
 }
 
+/** Ids of the connectors whose mailbox file import writes into one of these tables. */
+export function connectorsImportingInto(model: Model, tableIds: Set<string>): string[] {
+    return (model?.connectors || []).filter((c) => c?.id && typeof c.fileImport?.tableId === 'string' && tableIds.has(c.fileImport.tableId)).map((c) => c.id);
+}
+
+/** The model's tables and where each mailbox file import writes (stores/studioAppData/connectorSync.js forgetImportsOfGoneTables). */
+export function importTargetsOf(model: Model): { tableIds: string[]; importers: Array<{ connectorId: string; tableId: string }> } {
+    const tableIds = (model?.tables || []).map(idOf);
+    const importers = (model?.connectors || [])
+        .filter((c) => c?.id && typeof c.fileImport?.tableId === 'string')
+        .map((c) => ({ connectorId: c.id, tableId: String(c.fileImport?.tableId) }));
+    return { tableIds, importers };
+}
+
+/** The connectors' sync state and file import log, after the commit (a failure is logged, never the answer). */
+async function resetConnectors(app: App, model: Model, emptiedIds: Set<string>, deps: EmptyDeps, log: { warn: (m: string) => void }): Promise<number> {
+    const connectorIds = connectorsFilling(model, emptiedIds);
+    const importers = connectorsImportingInto(model, emptiedIds);
+    if (!connectorIds.length && !importers.length) return 0;
+    try {
+        return await deps.resetSyncStates(app.id, app.userId, connectorIds, { connectorIds: importers, tableIds: [...emptiedIds] });
+    } catch (e) {
+        log.warn(`[AppData] emptying ${app.id}: connector sync state not reset: ${(e as Error).message}`);
+        return 0;
+    }
+}
+
 /** Plan, run in one transaction, then clean up after the commit. Returns the result or a refusal. */
 export async function emptyAppData(app: App, model: Model, tableIds: string[] | undefined, deps: EmptyDeps): Promise<EmptyResult | EmptyRefusal> {
     const plan = planEmpty(model, tableIds);
@@ -265,13 +297,7 @@ export async function emptyAppData(app: App, model: Model, tableIds: string[] | 
             await deps.bumpDataVersion(app.id, t.key, app.userId);
         } catch (e) { log.warn(`[AppData] emptying ${app.id}/${t.key}: counters not updated: ${(e as Error).message}`); }
     }
-    let connectorsReset = 0;
-    const connectorIds = connectorsFilling(model, new Set(plan.ordered.map(idOf)));
-    if (connectorIds.length) {
-        try { connectorsReset = await deps.resetSyncStates(app.id, app.userId, connectorIds); } catch (e) {
-            log.warn(`[AppData] emptying ${app.id}: connector sync state not reset: ${(e as Error).message}`);
-        }
-    }
+    const connectorsReset = await resetConnectors(app, model, new Set(plan.ordered.map(idOf)), deps, log);
     log.info(`[AppData] app ${app.id} emptied: ${emptied.map((e) => `${e.key}=${e.rows}`).join(', ') || 'nothing'}`);
     return { emptied, skipped: plan.skipped, connectorsReset, files: uniqueFiles.length };
 }

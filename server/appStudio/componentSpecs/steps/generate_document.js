@@ -20,7 +20,8 @@ module.exports = {
     side: 'server',
     fields: {
         content: { type: 'binding', required: true, description: 'The text of the document: markdown (headings, lists, tables, bold), e.g. { "kind": "formula", "expr": "vars.summary.text" } for what an ai_generate step wrote, a record field, or a static template with {{form.x}} / {{vars.x}} placeholders. At most 2,000,000 characters.' },
-        contentFormat: { type: 'enum', values: ['markdown', 'html'], default: 'markdown', description: 'How `content` is read: markdown, or html (scripts, frames and remote images are removed).' },
+        contentFormat: { type: 'enum', values: ['markdown', 'html'], default: 'markdown', description: 'How `content` is read: markdown or html. In PDF HTML, use asset:<id> in an image src or a WOFF2 @font-face url(). Name the asset in the saved content binding.' },
+        allowedImageUrls: { type: 'stringList', maxItems: 12, description: 'Exact HTTPS image URLs this PDF HTML may fetch. Up to 12 images and fonts total, 5 MiB per file. Use direct PNG, JPEG, GIF or WebP URLs.' },
         title: { type: 'binding', description: 'The document title: the heading of the first page and the file\'s title. Optional.' },
         format: { type: 'enum', values: ['pdf', 'docx'], default: 'pdf', description: 'pdf (a PDF) or docx (a Word file).' },
         fileName: { type: 'binding', required: true, description: 'The file name without extension, e.g. { "kind": "formula", "expr": "\\"Report \\" + item.number" }. The extension follows `format`.' },
@@ -48,6 +49,7 @@ module.exports = {
     description: 'Renders text (markdown) into a PDF or Word file. No designed document is needed. '
         + 'Give `content` (markdown: "# " headings, lists, tables), `fileName` and `resultVar`; optionally `title`, `format` (pdf or docx) and `houseStyle` (a Word file in the organisation\'s Word house style, default true). '
         + 'Use it for a report built from a record\'s fields (a formula or template binding), a summary an ai_generate step wrote (vars.<its resultVar>.text), or a letter. To fill a layout the owner designed under Documents use fill_document instead; for slides, generate_presentation. '
+        + 'For contentFormat:"html" PDFs, use <img src="asset:<id>"> or @font-face with url("asset:<id>") for an uploaded WOFF2 font. The saved content binding must name the asset. External images need their exact HTTPS URLs in allowedImageUrls. '
         + 'Set `aiGenerated: true` when the content came from an AI step: the file then carries the organisation\'s AI content marking (a visible line and the file metadata) when the organisation marks AI output. '
         + 'The result in vars.<resultVar> is the attachment descriptor generate_file returns ({ kind: "studio_attachment", fileId, name, mime, size, format, marked }), so file_preview shows it, download_file hands it over, a send_email attachment carries it and a file column of a record takes it. '
         + 'Set attachToRecordId and attachToFieldKey (a `file` column) together, or only the app owner can download the file. When no browser renderer is available the PDF uses a plain layout and the result says degraded: true. '

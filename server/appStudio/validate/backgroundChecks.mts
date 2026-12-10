@@ -15,7 +15,7 @@ import type * as ActionCalls from '../actionCalls.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 // Required, not imported: agent-hub's typecheck reaches this file through validate.js (see callChecks.mts).
-const { backgroundActionProblems, readRunOptions } = nodeRequire('../backgroundRunPolicy.mts') as typeof Policy;
+const { backgroundActionProblems, readRunOptions, runsOnServer } = nodeRequire('../backgroundRunPolicy.mts') as typeof Policy;
 const { callTargets, ownAction } = nodeRequire('../actionCalls.mts') as typeof ActionCalls;
 const { childStepLists } = nodeRequire('../../shared/appDefinition/stepFlow.mjs') as { childStepLists: (s: unknown) => unknown[][] };
 const { validateBinding } = nodeRequire('./bindings.js') as { validateBinding: (field: string, value: unknown, path: string, ctx: Ctx) => void };
@@ -61,7 +61,7 @@ export function checkRunOptions(action: Obj, id: string, path: string, ctx: Ctx)
     if (opts.progressVar && !writesVar(action.steps, opts.progressVar) && !(ctx.knownVars && ctx.knownVars.has(opts.progressVar))) {
         ctx.pushW({ code: 'action.progress_var_unknown', severity: 'warning', path: `${path}.progressVar`, message: `Action "${id}" shows vars.${opts.progressVar} as its progress, but no step of it writes that variable.`, hint: `Add set_variable steps with name "${opts.progressVar}" (e.g. "Reading document 2 of 5").` });
     }
-    const caller = Object.entries(isObject(ctx.actions) ? ctx.actions : {}).find(([other, a]) => other !== id && callTargets(a).some((t) => t.actionId === id));
+    const caller = Object.entries(isObject(ctx.actions) ? ctx.actions : {}).find(([other, a]) => other !== id && (opts.background || !runsOnServer(a)) && callTargets(a).some((t) => t.actionId === id));
     if (caller && opts.background) {
         ctx.pushW({ code: 'action.background_in_called_action', severity: 'warning', path: `${path}.background`, message: `Action "${id}" runs in the background when it is clicked, but "${caller[0]}" calls it: a called action runs inside its caller, so there its background and lockKey are ignored.`, hint: 'Set background on the action that is clicked.' });
     } else if (caller) {

@@ -337,7 +337,7 @@ test('migrationPlan: a stored-computed field ADDED to an existing table material
         ['ALTER TABLE "lines" DROP COLUMN "check"']);
     assert.deepEqual(dm.migrationPlan(withField(false), before), []);
 });
-test('migrationPlan: an ALTER-added stored-computed column is VIRTUAL on SQLite, STORED on Postgres and in CREATE TABLE', () => {
+test('migrationPlan: an ALTER-added stored-computed column is VIRTUAL on SQLite and STORED in its CREATE TABLE; a plain column with a trigger on Postgres', () => {
     // SQLite refuses ADD COLUMN … STORED ("cannot add a STORED column"); VIRTUAL
     // reads, filters and sorts the same. CREATE TABLE keeps STORED byte-for-byte.
     const EXPR = 'qty * 2';
@@ -348,8 +348,16 @@ test('migrationPlan: an ALTER-added stored-computed column is VIRTUAL on SQLite,
     ] }] };
     assert.deepEqual(dm.migrationPlan(before, after, { dialect: 'sqlite' }),
         [`ALTER TABLE "lines" ADD COLUMN "dbl" REAL GENERATED ALWAYS AS (${EXPR}) VIRTUAL`]);
-    assert.deepEqual(dm.migrationPlan(before, after, { dialect: 'pg' }),
-        [`ALTER TABLE "lines" ADD COLUMN IF NOT EXISTS "dbl" NUMERIC GENERATED ALWAYS AS (${EXPR}) STORED`]);
+    // Postgres: a plain column, the expression checked, then the function, the trigger and the rows.
+    const pg = dm.migrationPlan(before, after, { dialect: 'pg' });
+    assert.ok(!pg.join('\n').includes('GENERATED ALWAYS'));
+    assert.deepEqual(pg.filter((s) => !/^(DO|CREATE OR REPLACE FUNCTION) /.test(s)), [
+        'DROP TRIGGER IF EXISTS "_sc_tl" ON "lines"',
+        'ALTER TABLE "lines" ADD COLUMN IF NOT EXISTS "dbl" NUMERIC',
+        'UPDATE "lines" SET "dbl" = ("qty" * 2) WHERE false',
+        'CREATE OR REPLACE TRIGGER "_sc_tl" BEFORE INSERT OR UPDATE ON "lines" FOR EACH ROW EXECUTE FUNCTION "_sc_tl"()',
+        'UPDATE "lines" SET "id" = "id"',
+    ]);
     const created = dm.migrationPlan({ tables: [] }, after, { dialect: 'sqlite' });
     assert.match(created[0], /"dbl" REAL GENERATED ALWAYS AS \(qty \* 2\) STORED/);
 });

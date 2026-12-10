@@ -37,6 +37,7 @@ export function errorOf(result: unknown, preview?: unknown): string | null {
         const e = str(result.error);
         if (e) return e;
         if (result.ok === false) return str(result.message) || str(result.reason) || JSON.stringify(result).slice(0, 120);
+        if (result.editIncomplete === true) return '';
         return null;
     }
     const text = str(result) || str(preview);

@@ -25,6 +25,12 @@ const appliedTo = (setter: ReturnType<typeof vi.fn>, list: ConversationRow[]) =>
     return update(list);
 };
 
+it.each([true, false])('clears the previous draft on New chat (direct mode %s)', (directChatMode) => {
+    const { result, stub } = actions({ directChatMode, selectedAgent: { id: 'a1' } });
+    act(() => result.current.handleNewChat());
+    expect(stub('setChatInput')).toHaveBeenCalledWith('');
+});
+
 describe('a direct chat that went away by itself (an untouched new file left behind)', () => {
     it('is current no more and leaves the chat lists', () => {
         const { result, stub } = actions({ directChatMode: true, currentDirectConversation: { id: 'x1' } });

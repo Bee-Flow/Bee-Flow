@@ -98,7 +98,7 @@ function sheetOf(value: unknown): unknown {
 /** The import settings the call gives, as the connector stores them (absent keys stay absent). */
 function importFromArgs(args: Obj): FileImportConfig {
     const out: Obj = { tableId: args.tableId };
-    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'fileNameField', 'matchOn', 'removeMissing']) {
+    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'fileNameField', 'matchOn', 'removeMissing', 'rowFilter']) {
         if (args[k] !== undefined && args[k] !== null) out[k] = k === 'sheet' ? sheetOf(args[k]) : args[k];
     }
     return out as FileImportConfig;
@@ -228,7 +228,7 @@ async function recentImports(app: App, connector: Obj, deps: MailImportDeps): Pr
 
 /** The import settings a file sample reads by: which files, which sheet, which row holds the names. */
 function sampleSettings(args: Obj, fields?: unknown): Obj {
-    const { tableId: _t, fileNameField: _f, matchOn: _m, removeMissing: _r, ...settings } = importFromArgs(args) as Obj;
+    const { tableId: _t, matchOn: _m, removeMissing: _r, ...settings } = importFromArgs(args) as Obj;
     return { ...settings, ...(Array.isArray(fields) && fields.length ? { fields } : {}) };
 }
 
@@ -240,6 +240,7 @@ function compactSample(sample: Obj): Obj {
     return {
         file: sample.file, message: sample.message, sheets: sample.sheets, sheet: sample.sheet, headerRow: sample.headerRow,
         header: sample.header, rows: Array.isArray(sample.rows) ? sample.rows.slice(0, 10) : [],
+        ...(sample.filter ? { rowFilter: sample.filter } : {}),
         columns: columns.map((c) => ({ column: c.header, kind: c.kind, type: c.field.type, ...(c.strays ? { wouldBeEmpty: c.strays } : {}), ...(c.choiceOptions ? { choiceOptions: c.choiceOptions } : {}) })),
         proposedTable: sample.proposal,
         ...(sample.proposedKey ? { proposedKey: sample.proposedKey, proposedKeyNote: 'A proposal from the first rows only: this column is filled and different on each of them. Pass it as matchOn when a file of the same list comes again (updates instead of duplicates).' } : {}),

@@ -163,7 +163,7 @@ spreadsheet you already have stays readable and editable if the plan changes.
 ### Spreadsheets in the chat
 
 Choose **Edit** in a spreadsheet's header: a new chat opens with the sheet beside it. Ask
-in your own words, for example "replace Sem by Gerard in the first-name column", "add a
+in your own words, for example "replace Sem by Harmen in the first-name column", "add a
 VAT column at 21%", "which customer spent the most?", "fix the errors in column E" or
 "make a summary table per region". The tab you are on and the cells you have selected go
 along with every message, so "this column" or "these rows" means what you see.

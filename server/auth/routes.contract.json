@@ -424,7 +424,7 @@
     },
     "DELETE /api/search/kb/documents/:documentId": {
       "gate": "middleware",
-      "via": "searchApiKeyGate"
+      "via": "apiKeyAuth"
     },
     "DELETE /api/skills/:id": {
       "gate": "auth"
@@ -2514,9 +2514,6 @@
     "GET /api/mcp-tokens": {
       "gate": "auth"
     },
-    "GET /api/me/encryption/automations": {
-      "gate": "auth"
-    },
     "GET /api/me/files": {
       "gate": "auth"
     },
@@ -2735,9 +2732,6 @@
     "GET /api/projects/:id/document-folders": {
       "gate": "auth"
     },
-    "GET /api/projects/:id/encryption": {
-      "gate": "auth"
-    },
     "GET /api/projects/:id/files": {
       "gate": "auth"
     },
@@ -2870,11 +2864,11 @@
     },
     "GET /api/search/health": {
       "gate": "middleware",
-      "via": "searchApiKeyGate"
+      "via": "apiKeyAuth"
     },
     "GET /api/search/kb/:kbId/documents/:documentId/content": {
       "gate": "middleware",
-      "via": "searchApiKeyGate"
+      "via": "apiKeyAuth"
     },
     "GET /api/session-token": {
       "gate": "handler",
@@ -3086,6 +3080,13 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/data/tables/:tableId/derive/run": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/data/tables/:tableId/records": {
       "gate": "permission",
       "anyOf": [
@@ -3134,12 +3135,11 @@
         "use_apps"
       ]
     },
-    "GET /api/studio-apps/:id/encryption": {
+    "GET /api/studio-apps/:id/export": {
       "gate": "permission",
       "anyOf": [
         "all",
-        "manage_apps",
-        "use_apps"
+        "manage_apps"
       ]
     },
     "GET /api/studio-apps/:id/large-datasets": {
@@ -4256,10 +4256,6 @@
       "gate": "handler",
       "via": "registry:handler"
     },
-    "GET /auth/organizations/:id/encryption/kb-sources": {
-      "gate": "handler",
-      "via": "registry:handler"
-    },
     "GET /auth/organizations/:orgId/active-beta-features": {
       "gate": "scope",
       "via": "orgAdminOfParam"
@@ -4297,10 +4293,6 @@
         "all",
         "manage_users"
       ]
-    },
-    "GET /auth/pq/key": {
-      "gate": "open",
-      "reason": "the public key of the transport seal: a client needs it before it can seal its sign-in, so before any session. Answers a public key, its id and the id of the previous key; nothing of a user or an organisation (auth/pqSeal/keyRoutes.mts)."
     },
     "GET /auth/providers": {
       "gate": "platform",
@@ -6622,6 +6614,10 @@
     "POST /api/projects/package/install": {
       "gate": "auth"
     },
+    "POST /api/public-app/:token/actions/:actionId/runs/end": {
+      "gate": "middleware",
+      "via": "requireVisitor"
+    },
     "POST /api/public-app/:token/actions/:actionId/step": {
       "gate": "middleware",
       "via": "requireVisitor"
@@ -6668,23 +6664,23 @@
     },
     "POST /api/search/embed": {
       "gate": "middleware",
-      "via": "searchApiKeyGate"
+      "via": "apiKeyAuth"
     },
     "POST /api/search/kb/ingest/json": {
       "gate": "middleware",
-      "via": "searchApiKeyGate"
+      "via": "apiKeyAuth"
     },
     "POST /api/search/rerank": {
       "gate": "middleware",
-      "via": "searchApiKeyGate"
+      "via": "apiKeyAuth"
     },
     "POST /api/search/tools/kb-search": {
       "gate": "middleware",
-      "via": "searchApiKeyGate"
+      "via": "apiKeyAuth"
     },
     "POST /api/search/tools/search": {
       "gate": "middleware",
-      "via": "searchApiKeyGate"
+      "via": "apiKeyAuth"
     },
     "POST /api/skills": {
       "gate": "permission",
@@ -6954,6 +6950,27 @@
         "all",
         "manage_apps",
         "use_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/derive/propose": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/derive/run": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/derive/try": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
       ]
     },
     "POST /api/studio-apps/:id/data/tables/:tableId/records": {
@@ -7651,61 +7668,29 @@
     },
     "POST /auth/opaque/login/finish": {
       "gate": "open",
-      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
+      "reason": "second half of the OPAQUE password exchange: the OPAQUE proof is the credential, bound to the state /opaque/login/start put on the session (auth/opaqueRoutes.js)"
     },
     "POST /auth/opaque/login/start": {
       "gate": "open",
-      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
-    },
-    "POST /auth/opaque/pin/login/finish": {
-      "gate": "open",
-      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
-    },
-    "POST /auth/opaque/pin/login/start": {
-      "gate": "open",
-      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
-    },
-    "POST /auth/opaque/pin/register/finish": {
-      "gate": "open",
-      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
-    },
-    "POST /auth/opaque/pin/register/start": {
-      "gate": "open",
-      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
-    },
-    "POST /auth/opaque/register/finish": {
-      "gate": "open",
-      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
-    },
-    "POST /auth/opaque/register/start": {
-      "gate": "open",
-      "reason": "the first OPAQUE version, retired: answers 410 opaque_v1_retired to everyone and touches nothing, so an old phone falls back to the password and PIN routes (auth/opaqueRoutes.js)"
-    },
-    "POST /auth/opaque/v2/login/finish": {
-      "gate": "handler",
-      "via": "handler"
-    },
-    "POST /auth/opaque/v2/login/start": {
-      "gate": "open",
-      "reason": "The OPAQUE half of the login endpoint — anonymous by necessity, same as POST /auth/admin-login. loginThrottle.checkLoginAllowed(req, username) in the body is ABUSE RESISTANCE, not authorization. An unknown name, a legacy account and an OPAQUE account answer alike: the library's dummy answer under a stand-in identifier and a deterministic stand-in key (opaqueSupportRoutes.js), so the handshake fails on the client and at login/finish. Verified by journeys/opaque.journey.test.js.",
+      "reason": "The OPAQUE half of the login endpoint — anonymous by necessity, same as POST /auth/admin-login. loginThrottle.checkLoginAllowed(req, username) in the body is ABUSE RESISTANCE, not authorization. It was added when this route turned out to have been left out of the login hardening entirely: it answered 401 for an unknown name, 400 {useLegacy} for a legacy one and 200 for an OPAQUE one, which made it an account-existence oracle needing no timing measurement. Absent accounts now get a fake credential (see opaqueRoutes.js) and the handshake fails at login/finish. Verified by auth/opaqueRoutes.enumeration.test.js.",
       "via": "registry"
     },
-    "POST /auth/opaque/v2/pin/login/finish": {
+    "POST /auth/opaque/pin/login/finish": {
       "gate": "auth"
     },
-    "POST /auth/opaque/v2/pin/login/start": {
+    "POST /auth/opaque/pin/login/start": {
       "gate": "auth"
     },
-    "POST /auth/opaque/v2/pin/register/finish": {
+    "POST /auth/opaque/pin/register/finish": {
       "gate": "auth"
     },
-    "POST /auth/opaque/v2/pin/register/start": {
+    "POST /auth/opaque/pin/register/start": {
       "gate": "auth"
     },
-    "POST /auth/opaque/v2/register/finish": {
+    "POST /auth/opaque/register/finish": {
       "gate": "auth"
     },
-    "POST /auth/opaque/v2/register/start": {
+    "POST /auth/opaque/register/start": {
       "gate": "auth"
     },
     "POST /auth/organizations": {
@@ -8312,9 +8297,6 @@
       "gate": "platform",
       "via": "superAdmin"
     },
-    "PUT /api/me/encryption/automations": {
-      "gate": "auth"
-    },
     "PUT /api/me/notification-prefs": {
       "gate": "middleware",
       "via": "requireUser"
@@ -8396,9 +8378,6 @@
       "gate": "auth"
     },
     "PUT /api/projects/:id/document-folders/placement": {
-      "gate": "auth"
-    },
-    "PUT /api/projects/:id/encryption": {
       "gate": "auth"
     },
     "PUT /api/projects/:id/kind": {
@@ -8485,14 +8464,6 @@
       "anyOf": [
         "all",
         "manage_apps"
-      ]
-    },
-    "PUT /api/studio-apps/:id/encryption": {
-      "gate": "permission",
-      "anyOf": [
-        "all",
-        "manage_apps",
-        "use_apps"
       ]
     },
     "PUT /api/studio-apps/:id/large-datasets/:datasetId/parts/:n": {
@@ -8702,10 +8673,6 @@
       "via": "orgAdminOfParam"
     },
     "PUT /auth/organizations/:id/encryption": {
-      "gate": "handler",
-      "via": "registry:handler"
-    },
-    "PUT /auth/organizations/:id/encryption/kb-sources": {
       "gate": "handler",
       "via": "registry:handler"
     },

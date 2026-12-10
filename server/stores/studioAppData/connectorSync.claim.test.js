@@ -98,3 +98,20 @@ test('a finished sync, or one without a token, is never refreshed', async () => 
     assert.equal(await touch(null), false);
     assert.equal(await touch(''), false);
 });
+
+test('the due list holds only the syncs of apps on this server\'s engine', async () => {
+    await pg.query(`INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, status, next_run_at)
+        VALUES ('app-1', 'conn-1', 'owner-1', 'idle', NOW() - INTERVAL '1 minute')`);
+    await pg.query(`UPDATE studio_apps SET engine = 'sqlite' WHERE id = 'app-1'`);
+    const due = async (engine) => (await sync.listDueSyncs(10, { engine })).map((s) => `${s.appId}:${s.connectorId}`);
+    assert.deepEqual(await due('sqlite'), ['app-1:conn-1']);
+    // A Postgres server whose start has not moved the app yet (or could not): the sync waits, uncounted.
+    assert.deepEqual(await due('pg'), []);
+    const row = (await pg.query('SELECT status, consecutive_errors, last_error FROM studio_app_connector_sync')).rows[0];
+    assert.deepEqual(row, { status: 'idle', consecutive_errors: 0, last_error: null }, 'nothing was claimed and no failure was counted');
+    // The app has moved: its sync is due at once.
+    await pg.query(`UPDATE studio_apps SET engine = 'pg' WHERE id = 'app-1'`);
+    assert.deepEqual(await due('pg'), ['app-1:conn-1']);
+    assert.deepEqual(await due('sqlite'), [], 'and a server still on SQLite leaves it alone');
+    await pg.query(`UPDATE studio_apps SET engine = 'sqlite' WHERE id = 'app-1'`);
+});

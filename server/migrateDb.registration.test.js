@@ -189,6 +189,7 @@ test('elke geregistreerde store bestaat en exporteert een awaitbare initDB', () 
 const RAW_DDL_EXEMPT = new Map([
     ['stores/lib/pgAppEngine.js', 'per-tenant engine: DROP SCHEMA of one app, on demand'],
     ['stores/lib/pgAppEnginePartsTx.js', 'per-tenant engine: CREATE SCHEMA/TABLE of one app, on demand'],
+    ['stores/studioApp/deleteApp.js', 'per-tenant engine: DROP SCHEMA of an app that moved to Postgres while it was being deleted'],
 ]);
 
 // `.query(` with a literal that starts with a schema statement, or with a

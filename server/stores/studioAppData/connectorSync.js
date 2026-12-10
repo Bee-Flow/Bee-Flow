@@ -5,9 +5,10 @@
  */
 
 const crypto = require('crypto');
-const { run, getOne, getAll } = require('../../db');
+const { run, getOne, getAll, withTransaction } = require('../../db');
 const { initDB } = require('./schema');
 const { toIso } = require('./rowMappers');
+const { getDialect } = require('../../utils/engineFlag');
 
 // ── Connector sync state ────────────────────────────────────────────
 //
@@ -144,17 +145,26 @@ async function finishSync(appId, connectorId, { status, watermark, rowsWritten, 
  * Syncs whose next_run_at has passed. The background job walks this; the LIMIT
  * bounds one tick so a backlog drains over several minutes instead of stalling
  * the tick (and every other job behind it).
+ *
+ * Only the syncs of apps on the engine this server runs (`engine`, by default
+ * utils/engineFlag). An app that has not moved to it yet (the move at start is
+ * still running, or failed and waits for the next start) cannot be written by
+ * this server: its sync stays due, uncounted, and runs on the first tick after
+ * the app has moved. Listing it would fail the sync on every tick, and the
+ * mailbox file import turns repeated failures into a skipped file.
  * @param {number} [limit]
+ * @param {{ engine?: string }} [opts]
  */
-async function listDueSyncs(limit = 25) {
+async function listDueSyncs(limit = 25, { engine = getDialect() } = {}) {
     await initDB();
     const rows = await getAll(
-        `SELECT * FROM studio_app_connector_sync
-          WHERE next_run_at IS NOT NULL AND next_run_at <= NOW()
-            AND (status <> 'running' OR started_at IS NULL OR started_at < $2)
-          ORDER BY next_run_at ASC
+        `SELECT * FROM studio_app_connector_sync s
+          WHERE s.next_run_at IS NOT NULL AND s.next_run_at <= NOW()
+            AND (s.status <> 'running' OR s.started_at IS NULL OR s.started_at < $2)
+            AND EXISTS (SELECT 1 FROM studio_apps a WHERE a.id = s.app_id AND a.engine = $3)
+          ORDER BY s.next_run_at ASC
           LIMIT $1`,
-        [Math.max(1, Math.min(200, parseInt(limit) || 25)), new Date(Date.now() - SYNC_STALE_MS).toISOString()],
+        [Math.max(1, Math.min(200, parseInt(limit) || 25)), new Date(Date.now() - SYNC_STALE_MS).toISOString(), engine],
     );
     return (rows || []).map(mapSyncRow);
 }
@@ -261,29 +271,66 @@ async function reconcileSyncStates(appId, ownerId, syncedConnectorIds = []) {
     return { seeded, removed };
 }
 
+/** The non-empty strings of a list, each once. @param {unknown} list @returns {string[]} */
+const idList = (list) => [...new Set((Array.isArray(list) ? list : []).filter((id) => typeof id === 'string' && id))];
+
 /**
  * Make the next sync of these connectors a FIRST run that refills from the lookback window:
  * the watermark and `last_run_at` are cleared and the run is due now. The connector stays
  * scheduled (the row is kept or created, never deleted) and a run that is in flight keeps its
  * claim. Used after the app's tables were emptied. Returns how many connectors were reset.
+ *
+ * `forget`: the tables that were emptied and the connectors whose file import writes into one of
+ * them. Their import log goes, and the row ledger of those tables: the log is what tells a later
+ * import that a file is in the table already, and after the emptying it is not. In the same
+ * transaction as the reset.
  * @param {string} appId
  * @param {string} ownerId
  * @param {string[]} connectorIds
+ * @param {{ connectorIds?: string[], tableIds?: string[] } | null} [forget]
  */
-async function resetSyncStates(appId, ownerId, connectorIds = []) {
+async function resetSyncStates(appId, ownerId, connectorIds = [], forget = null) {
     await initDB();
-    const ids = [...new Set((connectorIds || []).filter((id) => typeof id === 'string' && id))];
-    for (const connectorId of ids) {
-        await run(
-            `INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, status, next_run_at)
-             VALUES ($1, $2, $3, 'idle', NOW())
-             ON CONFLICT (app_id, connector_id) DO UPDATE
-                SET watermark = NULL, last_run_at = NULL, next_run_at = NOW(), rows_written = 0,
-                    last_error = NULL, consecutive_errors = 0, updated_at = NOW()`,
-            [appId, connectorId, ownerId],
-        );
-    }
+    const ids = idList(connectorIds);
+    const importers = idList(forget?.connectorIds);
+    const tableIds = idList(forget?.tableIds);
+    if (!ids.length && !importers.length && !tableIds.length) return 0;
+    await withTransaction(async (/** @type {{ query: (sql: string, params: unknown[]) => Promise<unknown> }} */ client) => {
+        for (const connectorId of ids) {
+            await client.query(
+                `INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, status, next_run_at)
+                 VALUES ($1, $2, $3, 'idle', NOW())
+                 ON CONFLICT (app_id, connector_id) DO UPDATE
+                    SET watermark = NULL, last_run_at = NULL, next_run_at = NOW(), rows_written = 0,
+                        last_error = NULL, consecutive_errors = 0, updated_at = NOW()`,
+                [appId, connectorId, ownerId],
+            );
+        }
+        if (importers.length) await client.query('DELETE FROM studio_app_mail_file_imports WHERE app_id = $1 AND connector_id = ANY($2::text[])', [appId, importers]);
+        if (tableIds.length) await client.query('DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND table_id = ANY($2::text[])', [appId, tableIds]);
+    });
     return ids.length;
+}
+
+/**
+ * After a model save: forget what the file imports logged for tables missing from the model (a
+ * table deleted, or made anew under a new id). The log of a connector whose file import points at
+ * a table that is gone, and the row ledger of every table that is gone. A connector that imports
+ * into a table of the model keeps its log. Answers how many log entries went.
+ * @param {string} appId
+ * @param {{ tableIds: string[], importers: Array<{ connectorId: string, tableId: string }> }} model
+ */
+async function forgetImportsOfGoneTables(appId, { tableIds, importers }) {
+    await initDB();
+    const tables = idList(tableIds);
+    const orphaned = idList((importers || []).filter((c) => !tables.includes(c.tableId)).map((c) => c.connectorId));
+    return withTransaction(async (/** @type {{ query: (sql: string, params: unknown[]) => Promise<{ rowCount?: number | null }> }} */ client) => {
+        const res = orphaned.length
+            ? await client.query('DELETE FROM studio_app_mail_file_imports WHERE app_id = $1 AND connector_id = ANY($2::text[])', [appId, orphaned])
+            : null;
+        await client.query('DELETE FROM studio_app_mail_import_rows WHERE app_id = $1 AND NOT (table_id = ANY($2::text[]))', [appId, tables]);
+        return res?.rowCount || 0;
+    });
 }
 
 module.exports = {
@@ -296,6 +343,7 @@ module.exports = {
     deleteSyncState,
     reconcileSyncStates,
     resetSyncStates,
+    forgetImportsOfGoneTables,
     SYNC_STALE_MS,
     logEmailSend,
     listEmailSends,

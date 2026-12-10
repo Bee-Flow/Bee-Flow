@@ -18,6 +18,9 @@
 
 'use strict';
 
+// The catalog digest uses SQLite's storage limits. The limits are read on import.
+process.env.STUDIO_APP_ENGINE = 'sqlite';
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -378,7 +381,7 @@ test('every callable function name in the engine is rendered in the catalog', ()
     assert.ok(EXPR_FUNCTION_NAMES.length > 20, 'sanity: the engine has a real whitelist');
     // Schema version 3 vocabulary (`since: 3`) stays out of the pinned text and is served on demand.
     const { SINCE_3 } = require('./formulaGuide');
-    assert.deepStrictEqual([...SINCE_3].sort(), ['addWorkdays', 'groupBy', 'keys', 'merge', 'range', 'reduce', 'reverse', 'slice', 'sort', 'values', 'workdaysBetween']);
+    assert.deepStrictEqual([...SINCE_3].sort(), ['addWorkdays', 'after', 'before', 'between', 'groupBy', 'hasDigit', 'keys', 'merge', 'numbers', 'pick', 'pickAll', 'range', 'reduce', 'regexAll', 'regexExtract', 'reverse', 'slice', 'sort', 'unit', 'values', 'word', 'words', 'workdaysBetween']);
     // Every other name is in the text: with its signature, or (the long tail) by name with the topic that holds it.
     const topic = renderTopic('formulas');
     const named = section.split('\n').find((l) => l.startsWith('Also callable'));
@@ -599,7 +602,10 @@ test('the validation types in the catalog are the ones the tool surface declares
 // 2,000,000 rows/app) — 45_290 chars.
 // 2026-12-04, the background line says what gradient really is and where a bolder band comes from
 // (primary/contrast, topic:design_css) — 45_657 chars.
-const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'f995dcfcf97437b6edcd1adb1e0be0bb8d5aff4b7906d996eb01302958d21835';
+// 2026-12-08, large tables: the derived_fields topic in the topic index — 45_718 chars (with the
+// SQLite caps: a test run names that engine).
+// Text and number input events and updated value-format guidance — 45_832 chars.
+const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'dcd8fda61ec4289bc3da8b2088dbc123ee84190414f4335603b83f84659e81d8';
 
 test('renderCatalogText is byte-identical after the section refactor (stored digest)', () => {
     const text = renderCatalogText();

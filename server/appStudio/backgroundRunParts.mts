@@ -88,12 +88,40 @@ export type JobView = {
         stepIndex: number | null; kind: string | null; executed: number; message: string | null; loop: { index: number; count: number } | null; waiting: string | null;
         /** A run on hold for an approval: who decides (await_approval). */
         waitingFor?: Obj;
+        /** What the running AI step does now: searching a table, or writing its answer (aiTableLookup.mts). */
+        activity?: AiActivity | null;
     };
     result?: unknown; vars?: Obj; effects?: unknown[];
     error: string | null; errorStep: Obj | null; startedAt: string | null; finishedAt: string | null; durationMs: number | null;
     /** A run on hold only: when the server continues it by itself (null: when something resumes it) and what it waits for. */
     wakeAt?: string | null; waitKind?: string | null;
 };
+
+/** An AI step's activity as the browser reads it: `search` with the table and the words, or `answer`. */
+export type AiActivity = { kind: 'search'; table: string; words: string } | { kind: 'answer' };
+
+const ACTIVITY_TEXT_MAX = 120;
+
+/** The activity a run row holds, checked and cut short; null for anything else. */
+export function aiActivityView(raw: unknown): AiActivity | null {
+    if (!isObject(raw)) return null;
+    if (raw.kind === 'answer') return { kind: 'answer' };
+    if (raw.kind !== 'search') return null;
+    const text = (v: unknown): string => (typeof v === 'string' ? v.slice(0, ACTIVITY_TEXT_MAX) : '');
+    return { kind: 'search', table: text(raw.table), words: text(raw.words) };
+}
+
+/**
+ * An AI step's activity into a run's progress (`progress.activity`); `write` saves the progress.
+ * The writes are chained and each saves the latest state, so an older one never lands last.
+ */
+export function activityWriter(job: { progress: JobView['progress'] }, write: () => Promise<void>): (a: AiActivity) => void {
+    let chain: Promise<void> = Promise.resolve();
+    return (a) => {
+        job.progress.activity = aiActivityView(a);
+        chain = chain.then(write, write);
+    };
+}
 
 function minutesAgo(iso: string | null, now: number): number {
     const t = iso ? Date.parse(iso) : NaN;
@@ -132,6 +160,7 @@ export function toJobView(row: ActionRunRow): JobView {
             executed: typeof p.executed === 'number' ? p.executed : 0,
             message: typeof p.message === 'string' ? p.message : null,
             loop, waiting: typeof p.waiting === 'string' ? p.waiting : null,
+            ...(row.status === 'running' && aiActivityView(p.activity) ? { activity: aiActivityView(p.activity) } : {}),
             ...(row.status === 'paused' && isObject(p.waitingFor) ? { waitingFor: p.waitingFor } : {}),
         },
         ...(row.status === 'success' ? { result: row.result ?? null } : {}),

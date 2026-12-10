@@ -9,7 +9,9 @@
  * on a failure the same read runs again with every computed field NULL (the
  * compiled `fallbackSql`, same params) and the answer says which fields read
  * empty. When that read fails too, the first error is thrown, so a read that
- * fails for any other reason fails exactly as it did before.
+ * fails for any other reason fails exactly as it did before. A read that ran
+ * out of time is thrown at once: running it again would double the wait, and
+ * the fault is the read, not a computed field (queryTimeout.mts).
  *
  * Each engine call is its own statement (studioAppDbStore `query`: one
  * transaction per call on Postgres), so the failed attempt leaves nothing open.
@@ -22,6 +24,7 @@ import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../../telemetry/log') as { warn(msg: string, meta?: Record<string, unknown>): void };
+const { isQueryTimeout } = nodeRequire('./queryTimeout.mts') as typeof import('./queryTimeout.mts');
 
 type ComputedMeta = { keys: string[]; refused: string[]; fallbackSql: string };
 type CompiledRead = { sql: string; params: unknown[]; readTimeComputed?: ComputedMeta };
@@ -45,6 +48,7 @@ export async function queryWithComputed<R>(
         const result = await query(compiled.sql, compiled.params);
         return { result, notes: meta.refused.map(computedNote) };
     } catch (err) {
+        if (isQueryTimeout(err)) throw err;
         let result: R;
         try {
             result = await query(meta.fallbackSql, compiled.params);

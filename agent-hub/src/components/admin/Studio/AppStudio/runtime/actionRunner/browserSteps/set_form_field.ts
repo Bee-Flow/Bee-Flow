@@ -1,4 +1,4 @@
-import { resolveBinding } from '../../resolveBinding';
+import { readActionBinding } from '../actionBinding';
 import { setAppFormField } from '../../formContext';
 import type { BrowserStepModule } from '../browserSteps';
 
@@ -9,9 +9,9 @@ import type { BrowserStepModule } from '../browserSteps';
  */
 const entry: BrowserStepModule = {
     kind: 'set_form_field',
-    run: ({ liveBag }, step, st) => {
+    run: async (env, step, st) => {
         if (typeof step.form !== 'string' || !step.form || typeof step.field !== 'string' || !step.field) return;
-        const { value } = resolveBinding(step.value, liveBag(st));
+        const value = await readActionBinding(env, step.value, st);
         setAppFormField(step.form, step.field, value);
     },
 };

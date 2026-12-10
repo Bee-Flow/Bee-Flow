@@ -1,0 +1,11 @@
+{
+  "translations": {
+    "studio_field_index.indexed": "Geïndexeerd",
+    "studio_field_index.indexed_help": "Filteren en sorteren op dit veld blijft snel, ook in een grote tabel.",
+    "studio_field_index.word_search": "Zoeken op woorden",
+    "studio_field_index.word_search_help": "Vind rijen snel op de woorden in dit veld, ook in een grote tabel.",
+    "studio_field_index.help_both": "Geïndexeerd houdt filteren en sorteren snel in een grote tabel. Met zoeken op woorden vindt de app rijen op de woorden in dit veld.",
+    "studio_field_index.help_indexed": "Geïndexeerd houdt filteren en sorteren op dit veld snel in een grote tabel."
+  },
+  "sameAsEnglish": []
+}

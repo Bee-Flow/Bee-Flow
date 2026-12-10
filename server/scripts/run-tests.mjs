@@ -71,6 +71,7 @@ if (!process.env.NODE_ENV) process.env.NODE_ENV = 'test';
 if (process.env.NODE_ENV === 'test') {
     process.env.SESSION_SECRET ??= 'ci-session-secret-value-at-least-32-chars-long';
     process.env.MASTER_ENCRYPTION_KEY ??= 'ci-master-encryption-key-for-tests-only!!';
+    process.env.STUDIO_APP_ENGINE ??= 'sqlite'; // a test names Postgres itself (testUtils/registerFeatures.js)
 }
 
 // ── Exclusion list ──────────────────────────────────────────────────────────
