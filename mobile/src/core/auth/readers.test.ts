@@ -93,39 +93,31 @@ describe('readPermissions', () => {
 });
 
 describe('the login answers', () => {
-    it('keeps the OPAQUE hint and leaves unsent flags unsaid', () => {
-        expect(readLoginResponse({ useOpaque: true })).toMatchObject({ useOpaque: true, success: undefined });
-        expect(readLoginResponse(undefined).useOpaque).toBeUndefined();
+    it('keeps the OPAQUE hints and leaves unsent flags unsaid', () => {
+        expect(readLoginResponse({ opaqueAccount: true })).toMatchObject({ opaqueAccount: true, success: undefined });
+        expect(readLoginResponse({ opaqueMigration: { dek: 'REVL' } }).opaqueMigration).toEqual({ dek: 'REVL' });
+        expect(readLoginResponse({ opaqueMigration: { dek: null } }).opaqueMigration).toEqual({ dek: null });
+        expect(readLoginResponse(undefined).opaqueMigration).toBeUndefined();
         expect(readLoginResponse({ mfaRequired: true, mfaMethods: ['totp', 7, 'security_key'] }).mfaMethods).toEqual(['totp', 'security_key']);
     });
 
-    it('reads a wrapped key whole, or not at all', () => {
-        const start = readOpaqueLoginStart({
-            loginResponse: 'lr',
-            loginId: 'l1',
-            wrappedDEK: { iv: 'a', authTag: 'b', data: 'c', extra: 1 },
-            recoveryWrappedDEK: null,
-        });
-        expect(start).toEqual({
-            loginResponse: 'lr',
-            loginId: 'l1',
-            wrappedDEK: { iv: 'a', authTag: 'b', data: 'c' },
-            recoveryWrappedDEK: null,
+    it('passes the wrapped key on as it came: opening it is what checks it', () => {
+        const envelope = { v: 2, iv: 'a', authTag: 'b', data: 'c' };
+        expect(readOpaqueLoginStart({ loginResponse: 'lr', loginId: 'l1', wrappedDEK: envelope })).toEqual({
+            loginResponse: 'lr', loginId: 'l1', wrappedDEK: envelope,
         });
         expect(readOpaqueLoginStart('nope')).toBeNull();
     });
 
-    it('reads the finish as failed unless it says success', () => {
+    it('reads the finish as failed unless it says success, and keeps no session key', () => {
         expect(readOpaqueLoginFinish({ user: { id: 'u1' } })?.success).toBe(false);
         // The finish may ask for the second factor instead of signing in.
         expect(readOpaqueLoginFinish({ mfaRequired: true, mfaMethods: ['totp'] })).toMatchObject({
             success: false, mfaRequired: true, mfaMethods: ['totp'],
         });
-        expect(readOpaqueLoginFinish({ success: true, user: { id: 'u1' }, sessionKey: 'k' })).toMatchObject({
-            success: true,
-            sessionKey: 'k',
-            user: { id: 'u1' },
-        });
+        const done = readOpaqueLoginFinish({ success: true, user: { id: 'u1' }, sessionKey: 'k' });
+        expect(done).toMatchObject({ success: true, user: { id: 'u1' } });
+        expect(done).not.toHaveProperty('sessionKey');
     });
 });
 

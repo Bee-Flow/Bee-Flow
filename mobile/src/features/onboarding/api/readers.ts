@@ -8,8 +8,6 @@
  */
 
 import { field, nullable, shapeOf } from '@/core/api/contract';
-import { readWrappedKey } from '@/core/auth/readers';
-import type { WrappedKey } from '@/core/crypto/keys';
 
 /**
  * GET /auth/setup-status — the pre-auth capability document
@@ -58,40 +56,54 @@ export const readPickup: (raw: unknown) => { sessionToken?: string; pending?: bo
     shapeOf({ sessionToken: field.optStr, pending: field.optBool }),
 );
 
-/** POST /auth/opaque/pin/register/start. */
+/** POST /auth/opaque/v2/pin/register/start. */
 export const readRegistrationStart: (raw: unknown) => { registrationResponse?: string } | null = nullable(
     shapeOf({ registrationResponse: field.optStr }),
 );
 
-/** POST /auth/opaque/pin/login/start: an OPAQUE answer, or "this account has no PIN yet". */
+/**
+ * POST /auth/opaque/v2/pin/login/start: an OPAQUE answer, `legacy` (the PIN is still checked by
+ * the old unlock route, which then offers the move) or `needsSetup` (no PIN on this account).
+ */
 export const readPinLoginStart: (raw: unknown) => {
+    legacy?: boolean;
     needsSetup?: boolean;
     loginResponse?: string;
     loginId?: string;
-    wrappedDEK: WrappedKey | null;
+    /** Checked where it is opened (shared/opaqueKeys unwrapDek). */
+    wrappedDEK: unknown;
 } | null = nullable(
     shapeOf({
+        legacy: field.optBool,
         needsSetup: field.optBool,
         loginResponse: field.optStr,
         loginId: field.optStr,
-        wrappedDEK: readWrappedKey,
+        wrappedDEK: (value: unknown) => value,
     }),
 );
+
+const readMigrationOffer = (value: unknown): { dek: string } | undefined => {
+    const dek = value && typeof value === 'object' ? (value as { dek?: unknown }).dek : undefined;
+    return typeof dek === 'string' && dek ? { dek } : undefined;
+};
 
 /**
  * The legacy PIN routes and recovery (/auth/sso-encryption-setup, -unlock,
  * /auth/sso-recovery) and the OPAQUE PIN finish: success, and what came with it.
+ * `opaqueMigration`: a sealed legacy unlock offers the move of the PIN to OPAQUE.
  */
 export const readPinOutcome: (raw: unknown) => {
     success?: boolean;
     needsSetup?: boolean;
     recoveryKey?: string;
     error?: string;
+    opaqueMigration?: { dek: string };
 } | null = nullable(
     shapeOf({
         success: field.optBool,
         needsSetup: field.optBool,
         recoveryKey: field.optStr,
         error: field.optStr,
+        opaqueMigration: readMigrationOffer,
     }),
 );
