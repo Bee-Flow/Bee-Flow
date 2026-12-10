@@ -173,11 +173,14 @@ const FACTS: Record<string, FactFn> = {
     sensitivity: sensitivityFact,
     allowlist: allowlistFact,
     customterms: ownTypesFact,
-    action: (row, { t }) => ({
-        value: row.value.action === 'tokenize'
-            ? t('dlp.action_tokenize_label', 'Replace with placeholders')
-            : t('dlp.action_block_label', 'Do not send the message'),
-    }),
+    action: (row, { t }) => {
+        if (row.value.on === false) return { value: t('shield_checks.scan_chat_model_off_short', 'AI scan off') };
+        return {
+            value: row.value.action === 'tokenize'
+                ? t('dlp.action_tokenize_label', 'Replace with placeholders')
+                : t('dlp.action_block_label', 'Do not send the message'),
+        };
+    },
     transparency: (row, { t }) => ({ value: onOff(row.value.on, t) }),
     automations: (row, { t }) => ({ value: covered(row.value.on, t) }),
     knowledge: (row, { t }) => ({ value: covered(row.value.on, t) }),

@@ -42,6 +42,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { appPoliciesSchema, appPolicyForTool, normaliseAppPolicies, type AppPiiPolicies } from './toolAppPolicies.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { z } = nodeRequire('../../utils/zod.js') as typeof import('../../utils/zod.js');
@@ -58,6 +59,7 @@ export type AppExemptions = Record<string, string[]>;
 export interface ClassPolicy {
     blockCategories?: unknown;
     appExemptions?: unknown;
+    appPolicies?: unknown;
 }
 
 export type ToolPolicyLike = Partial<Record<ToolClass, ClassPolicy | null | undefined>> | null | undefined;
@@ -173,15 +175,22 @@ export function effectiveBlockCategories(classPolicy: ClassPolicy | null | undef
  */
 export function blockCategoriesForTool(policy: unknown, toolClass: string, toolName: unknown): string[] {
     const classPolicy = (policy as Record<string, ClassPolicy | null | undefined> | null | undefined)?.[toolClass];
+    const app = appPolicyForTool(policy, toolClass, toolName);
+    if (app) {
+        if (!app.scanEnabled) return [];
+        const hard = effectiveBlockCategories(classPolicy, null).filter((c): c is string => typeof c === 'string' && HARD_BLOCKED_CATEGORIES.has(c));
+        return [...new Set([...app.blockCategories, ...hard])];
+    }
     if (!classPolicy || !Array.isArray(classPolicy.blockCategories)) return [];
     return effectiveBlockCategories(classPolicy, toolName) as string[];
 }
 
 /** One class of a stored row as the resolver hands it on: its string list, and its exceptions only when it holds some. */
-export function normaliseClassPolicy(v: ClassPolicy | null | undefined): { blockCategories: string[]; appExemptions?: AppExemptions } {
+export function normaliseClassPolicy(v: ClassPolicy | null | undefined): SavedClass {
     const blockCategories = Array.isArray(v?.blockCategories) ? (v.blockCategories as unknown[]).filter((c): c is string => typeof c === 'string') : [];
     const appExemptions = normaliseAppExemptions(v?.appExemptions, blockCategories);
-    return appExemptions ? { blockCategories, appExemptions } : { blockCategories };
+    const appPolicies = normaliseAppPolicies(v?.appPolicies);
+    return { blockCategories, ...(appExemptions && { appExemptions }), ...(appPolicies && { appPolicies }) };
 }
 
 /**
@@ -252,22 +261,31 @@ export function toolClassPolicySchema(policyText: string) {
     return z.object({
         blockCategories: z.array(z.string({ error: listText }), { error: listText }).optional(),
         appExemptions: AppExemptionsSchema.optional(),
+        appPolicies: appPoliciesSchema(isExemptableApp).optional(),
     }, { error: policyText }).strict();
 }
 
-type SavedClass = { blockCategories: string[]; appExemptions?: AppExemptions };
-type PolicyIn = Record<string, { appExemptions?: unknown } | null | undefined> | null | undefined;
+type SavedClass = { blockCategories: string[]; appExemptions?: AppExemptions; appPolicies?: AppPiiPolicies };
+type PolicyIn = Record<string, { appExemptions?: unknown; appPolicies?: unknown } | null | undefined> | null | undefined;
 
-function unknownOwnTypes(cls: ToolClass, sent: unknown, ownTypeIds: ReadonlySet<string>): Array<{ path: string; message: string }> {
+function unknownOwnTypes(cls: ToolClass, sent: unknown, ownTypeIds: ReadonlySet<string>, key = 'appExemptions'): Array<{ path: string; message: string }> {
     const details: Array<{ path: string; message: string }> = [];
     for (const [appId, cats] of Object.entries(sent && typeof sent === 'object' ? sent as Record<string, unknown> : {})) {
         for (const c of Array.isArray(cats) ? cats : []) {
             if (isCustomTypeId(c) && !ownTypeIds.has(c)) {
-                details.push({ path: `body.toolPiiPolicy.${cls}.appExemptions.${appId}`, message: `${c} is not one of this organisation's own data types.` });
+                details.push({ path: `body.toolPiiPolicy.${cls}.${key}.${appId}`, message: `${c} is not one of this organisation's own data types.` });
             }
         }
     }
     return details;
+}
+
+function appPolicyEdits(cls: ToolClass, sent: unknown, stored: unknown, ownTypeIds: ReadonlySet<string>) {
+    const listed = Object.fromEntries(Object.entries(normaliseAppPolicies(sent) ?? {}).map(([id, rule]) => [id, rule.blockCategories]));
+    return {
+        details: unknownOwnTypes(cls, listed, ownTypeIds, 'appPolicies'),
+        appPolicies: normaliseAppPolicies(sent ?? stored, ownTypeIds),
+    };
 }
 
 /**
@@ -286,6 +304,9 @@ export function withAppExemptionsForSave(policy: Record<ToolClass, SavedClass>, 
         details.push(...unknownOwnTypes(cls, sent, ownTypeIds));
         const kept = normaliseAppExemptions(sent !== undefined ? sent : storedPolicy?.[cls]?.appExemptions, policy[cls].blockCategories);
         if (kept) policy[cls].appExemptions = kept;
+        const edits = appPolicyEdits(cls, sentPolicy?.[cls]?.appPolicies, storedPolicy?.[cls]?.appPolicies, ownTypeIds);
+        details.push(...edits.details);
+        if (edits.appPolicies) policy[cls].appPolicies = edits.appPolicies;
     }
     if (details.length) {
         const { badRequest } = nodeRequire('../http/errors.js') as { badRequest: (code: string, message: string, details: unknown) => Error };
@@ -294,7 +315,7 @@ export function withAppExemptionsForSave(policy: Record<ToolClass, SavedClass>, 
     return policy;
 }
 
-type SentToolPolicy = Record<string, { blockCategories?: unknown; appExemptions?: unknown } | null | undefined> | null | undefined;
+type SentToolPolicy = Record<string, { blockCategories?: unknown; appExemptions?: unknown; appPolicies?: unknown } | null | undefined> | null | undefined;
 
 /**
  * The tool policy a save stores: per class the built-in kinds (capped at 40) then the org's own types,

@@ -1,4 +1,4 @@
-import { cx, TEXT_XS } from '@/ui/cx';
+import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { EVIDENCE_DAYS, type ShieldEvidence } from '../../activity/useShieldEvidence';
 import LicenceLock from '../../parts/LicenceLock';
 import ToggleCard, { ROW_CLASS, ROW_COLS, ROW_DESC, ROW_TITLE } from '../../parts/ToggleCard';
@@ -47,15 +47,21 @@ function EuDescription({ t }: { t: TranslateFn }) {
     );
 }
 
-function SearchRows({ f, readOnly, licence, t }: {
+function SearchRows({ f, readOnly, licence, onGoTo, t }: {
     f: ChecksFields;
     readOnly: boolean;
     licence: ChecksLicence;
+    onGoTo?: GoTo;
     t: TranslateFn;
 }) {
     return (
         <>
-            {licence.canUseWebSearchGuard ? (
+            {licence.canUseWebSearchGuard && f.toolPiiPolicy?.external.appPolicies?.['agent-search'] ? (
+                <div className={ROW_CLASS}>
+                    <button type="button" className={cx('justify-self-start underline text-[var(--ui-accent-ink)]', TEXT_SM, FOCUS_RING)}
+                        onClick={() => onGoTo?.('detection')}>{t('shield_apps.web_rule_link', 'Edit the web search rule')}</button>
+                </div>
+            ) : licence.canUseWebSearchGuard ? (
                 <ToggleCard
                     title={t('admin.shield_web_guard', 'Protect web searches')}
                     description={t('admin.shield_web_guard_desc', 'Stop search terms that contain personal data from being sent to an outside search engine.')}
@@ -112,7 +118,7 @@ export function LeavingCard({
                     disabled={readOnly}
                 />
             )}
-            {env.hasWebSearchEnabled && <SearchRows f={f} readOnly={readOnly} licence={licence} t={t} />}
+            {env.hasWebSearchEnabled && <SearchRows f={f} readOnly={readOnly} licence={licence} onGoTo={onGoTo} t={t} />}
             <ToggleCard
                 title={t('admin.shield_integ_monitor', 'Check connected-app traffic for personal data')}
                 description={t('shield_checks.integ_monitor_desc', 'Every connected-app call is always logged. This also checks its content, so the reports can show what kind of data left.')}

@@ -148,6 +148,7 @@ function fullPayload(overrides = {}) {
 
         storeBlobs[STORE_KEY] = { enabled: true, piiDetectionCategories: [] };
         const legacy = await request('GET', `/api/org-privacy-shield/${ORG_ID}`);
+        assert.strictEqual(legacy.body.scanChatModel, true);
         assert.deepStrictEqual(legacy.body.piiDetectionCategories, require('../core/privacy/piiDetection/categories').ALL_PII_CATEGORY_IDS);
 
         // ── 2. Saved EMPTY categories must stay empty on reload (A1 bug) ──
@@ -171,6 +172,15 @@ function fullPayload(overrides = {}) {
         assert.strictEqual(getNarrow.body.piiDetectionConfidenceThreshold, 0.5, 'threshold round-trips');
         assert.strictEqual(getNarrow.body.piiDetectionAction, 'tokenize', 'enterprise action round-trips');
         assert.strictEqual(getNarrow.body.enabled, true, 'enabled round-trips');
+
+        const optOut = await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, {
+            body: fullPayload({ scanChatModel: false }),
+        });
+        assert.strictEqual(optOut.status, 200);
+        await request('PUT', `/api/org-privacy-shield/${ORG_ID}`, { body: fullPayload() });
+        const savedOptOut = await request('GET', `/api/org-privacy-shield/${ORG_ID}`);
+        assert.strictEqual(savedOptOut.body.scanChatModel, false);
+        assert.strictEqual(savedOptOut.body.enabled, true);
 
         console.log('✓ routes/orgPrivacyShield.persistence.test.js — all assertions passed');
     } finally {

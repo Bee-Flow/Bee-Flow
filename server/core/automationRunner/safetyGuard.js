@@ -267,7 +267,7 @@ async function guardToolInput(inputs, policy, auditBase, mode, ctx = null) {
         direction: 'input', scopeOn: policy.scope.toolInput !== false, mode, ctx,
         // The one scope where a redaction cannot protect anything and can only
         // break the call: the ids this call addresses records BY.
-        exemptIdentifiers: true,
+        exemptIdentifiers: policy.scanIdentifiers !== true,
     });
 }
 

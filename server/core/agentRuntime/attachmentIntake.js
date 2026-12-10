@@ -167,7 +167,7 @@ function attachOptions({ modelToUse, persistedByLive, dlpShield, conversation, o
     return {
         modelId: modelToUse,
         persistedByLive,
-        orgShield: dlpShield,
+        orgShield: dlpShield?.scanChatModel === false ? null : dlpShield,
         conversationId: conversation?.id,
         emit: onEvent,
         provider: classifyProvider(config || {}, dlpShield?.dlpAllowlistedHosts || []),

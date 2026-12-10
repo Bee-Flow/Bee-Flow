@@ -40,10 +40,13 @@ const { recordedIntegrationRead, answersFromRecordings } = require('./recordedRe
  * flows through dispatchStep's catch → on_error edge or a fail-loud run.
  */
 async function guardInputs(step, ctx, mode, inputs, safety) {
-    const policy = await safety.resolveAutomationPolicy(ctx);
+    const defaults = await safety.resolveAutomationPolicy(ctx);
+    const { policyForApp } = require('./toolAppPolicy');
+    const policy = policyForApp(defaults, step.tool, inputs);
     const auditBase = safety.buildAuditBase(ctx, step);
     try {
-        return { policy, auditBase, guardedIn: await safety.guardToolInput(inputs, policy, auditBase, mode, ctx) };
+        const values = policy === defaults ? inputs : safety.restoreForRunState(inputs, ctx);
+        return { policy, auditBase, guardedIn: await safety.guardToolInput(values, policy, auditBase, mode, ctx) };
     } catch (err) {
         // A blocked call still belongs in the egress ledger: "we stopped this
         // from leaving" is exactly the evidence the Art-44 record needs, and

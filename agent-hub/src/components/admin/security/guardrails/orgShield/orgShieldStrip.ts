@@ -37,6 +37,7 @@ export interface StripItem {
 /** The shield fields the read-outs look at (a slice of `useOrgShield().fields`). */
 interface StripFields {
     enabled?: boolean;
+    scanChatModel?: boolean;
     piiCategories?: readonly string[];
     piiConfidenceThreshold?: number;
     piiAction?: string;
@@ -96,6 +97,7 @@ function detectionReadOut({ f, total, t }: StripInput): ReadOut {
 }
 
 function processingReadOut({ f, licence, t }: StripInput): ReadOut {
+    if (f.scanChatModel === false) return { text: t('shield_checks.scan_chat_model_off_short', 'AI scan off') };
     const tokenize = f.piiAction === 'tokenize';
     return {
         text: tokenize
@@ -107,7 +109,7 @@ function processingReadOut({ f, licence, t }: StripInput): ReadOut {
 }
 
 function outboundReadOut({ f, t }: StripInput): ReadOut {
-    const check = f.dlpEnabled
+    const check = f.dlpEnabled && f.scanChatModel !== false
         ? t('admin.shield_summary_check_on', 'check on')
         : t('admin.shield_summary_check_off', 'no last check');
     // No kind held back from outside tools: whatever a connected app sends

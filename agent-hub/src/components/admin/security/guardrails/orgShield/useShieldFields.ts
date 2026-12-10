@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import type { AppExemptions, ShieldFields, ToolClassPolicy, ToolPiiPolicy } from './orgShieldDoc';
+import type { AppExemptions, AppPiiPolicy, ShieldFields, ToolClassPolicy, ToolPiiPolicy } from './orgShieldDoc';
 import type { CustomDataType, TestsDoc } from './ownData/ownDataModel';
 
 type Setter<K extends keyof ShieldFields> = Dispatch<SetStateAction<ShieldFields[K]>>;
@@ -17,6 +17,7 @@ function withBlockList(current: ToolClassPolicy, ids: string[]): ToolClassPolicy
 /** The form's fields and their setters, as `useOrgShield().fields` hands them to the panes. */
 export interface ShieldFieldBindings extends Omit<ShieldFields, 'piiFailureMode'> {
     setEnabled: Setter<'enabled'>;
+    setScanChatModel: Setter<'scanChatModel'>;
     setEuModeEnabled: Setter<'euModeEnabled'>;
     setWebSearchGuard: Setter<'webSearchGuard'>;
     setDisableSearchOnUpload: Setter<'disableSearchOnUpload'>;
@@ -36,6 +37,7 @@ export interface ShieldFieldBindings extends Omit<ShieldFields, 'piiFailureMode'
     setScanKnowledgeBases: Setter<'scanKnowledgeBases'>;
     /** One app's exception in one tool class: the held-back kinds it may receive, or null to remove it. */
     setAppExemption: (cls: keyof ToolPiiPolicy, appId: string, ids: string[] | null) => void;
+    setAppPolicy: (cls: keyof ToolPiiPolicy, appId: string, rule: AppPiiPolicy | null) => void;
 }
 
 export interface ShieldFieldsState {
@@ -52,6 +54,7 @@ export interface ShieldFieldsState {
 /** The Privacy Shield form state: one useState per field, in the order the form was written. */
 export default function useShieldFields(): ShieldFieldsState {
     const [enabled, setEnabled] = useState(false);
+    const [scanChatModel, setScanChatModel] = useState(true);
     const [euModeEnabled, setEuModeEnabled] = useState(false);
     const [webSearchGuard, setWebSearchGuard] = useState(false);
     const [disableSearchOnUpload, setDisableSearchOnUpload] = useState(false);
@@ -87,6 +90,7 @@ export default function useShieldFields(): ShieldFieldsState {
 
     const applyFields = useCallback((f: ShieldFields) => {
         setEnabled(f.enabled);
+        setScanChatModel(f.scanChatModel);
         setEuModeEnabled(f.euModeEnabled);
         setWebSearchGuard(f.webSearchGuard);
         setDisableSearchOnUpload(f.disableSearchOnUpload);
@@ -120,6 +124,14 @@ export default function useShieldFields(): ShieldFieldsState {
         };
     }), []);
 
+    const setAppPolicy = useCallback<ShieldFieldBindings['setAppPolicy']>((cls, appId, rule) => setToolPiiPolicy(prev => {
+        const current = prev[cls];
+        const appPolicies = { ...current.appPolicies };
+        if (rule) appPolicies[appId] = rule;
+        else delete appPolicies[appId];
+        return { ...prev, [cls]: { ...current, appPolicies } };
+    }), []);
+
     const setToolPiiCats = useCallback((cls: keyof ToolPiiPolicy, ids: string[]) => setToolPiiPolicy(prev => ({
         ...prev,
         [cls]: withBlockList(prev[cls] || { blockCategories: [] }, ids),
@@ -135,7 +147,7 @@ export default function useShieldFields(): ShieldFieldsState {
     }), []);
 
     const values: ShieldFields = {
-        enabled, euModeEnabled, webSearchGuard, disableSearchOnUpload,
+        enabled, scanChatModel, euModeEnabled, webSearchGuard, disableSearchOnUpload,
         monitorIntegrations, applyToAutomations, dlpEnabled, dlpMode, dlpAlwaysReview,
         customDataTypes, customDataTests, piiAllowTerms, piiAllowPublicOrgs, toolPiiPolicy,
         piiCategories, piiConfidenceThreshold, piiAction, piiFailureMode, showRawPayload,
@@ -143,6 +155,7 @@ export default function useShieldFields(): ShieldFieldsState {
     };
     const fields: ShieldFieldBindings = {
         enabled, setEnabled,
+        scanChatModel, setScanChatModel,
         euModeEnabled, setEuModeEnabled,
         webSearchGuard, setWebSearchGuard,
         disableSearchOnUpload, setDisableSearchOnUpload,
@@ -155,7 +168,7 @@ export default function useShieldFields(): ShieldFieldsState {
         customDataTests, setCustomDataTests,
         piiAllowTerms, setPiiAllowTerms,
         piiAllowPublicOrgs, setPiiAllowPublicOrgs,
-        toolPiiPolicy, setAppExemption,
+        toolPiiPolicy, setAppExemption, setAppPolicy,
         piiCategories, setPiiCategories,
         piiConfidenceThreshold, setPiiConfidenceThreshold,
         piiAction, setPiiAction,

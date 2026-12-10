@@ -23,6 +23,7 @@ const nodeRequire = createRequire(import.meta.url);
 
 export interface ShieldLike {
     enabled?: unknown;
+    scanChatModel?: unknown;
     piiDetectionAction?: unknown;
     privacyAction?: unknown;
     piiDetectionConfidenceThreshold?: unknown;
@@ -40,7 +41,7 @@ export function shieldStateOf(shield: unknown): ShieldState {
     if (shield === null) return { on: false, unknown: false, shield: null };
     if (shield && typeof shield === 'object' && typeof (shield as ShieldLike).enabled === 'boolean') {
         const s = shield as ShieldLike;
-        return { on: s.enabled === true, unknown: false, shield: s };
+        return { on: s.enabled === true && s.scanChatModel !== false, unknown: false, shield: s };
     }
     return { on: true, unknown: true, shield: null };
 }

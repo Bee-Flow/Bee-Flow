@@ -178,7 +178,7 @@ async function runInputPiiGate({ messages, docShield, notebookId, modelId, send,
             try { existingTokenMap = await require('../../../core/dlp/dlpRunner').getConversationTokenMapAsync(notebookId); }
             catch (err) { bestEffort('routes/ai/notebookChat/inputGates:runInputPiiGate', err); /* hydration is best-effort */ }
         }
-        if (orgPiiEnabled) {
+        if (orgPiiEnabled && orgShield.scanChatModel !== false) {
             const { validateInputForPii } = require('../../../core/privacy/piiDetection');
             const _np = startPrivacyScanPhase(send, messageText(messages[messages.length - 1]));
             let piiResult;

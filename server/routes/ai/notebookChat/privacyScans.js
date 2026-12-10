@@ -91,7 +91,7 @@ function makeTurnScans({ docShield, notebookId, send, res }) {
      * @param {string} filename
      */
     const _scanAttBody = async (text, filename) => {
-        if (!text || !docShield?.enabled) return { text };
+        if (!text || !docShield?.enabled || docShield.scanChatModel === false) return { text };
         try {
             const { scanAttachmentText } = require('../../../core/dlp/attachmentScanner');
             const r = await scanAttachmentText({ text, filename: filename || 'attachment', orgShield: docShield, conversationId: notebookId });

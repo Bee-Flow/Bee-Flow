@@ -120,6 +120,7 @@ const ORG_SHAPE = {
     scope: Scope.optional(),
     action: choice(['delete', 'redact'], 'action is delete or redact.'),
     euModeEnabled: flag('euModeEnabled'),
+    scanChatModel: flag('scanChatModel'),
     webSearchGuardEnabled: flag('webSearchGuardEnabled'),
     disableSearchOnUpload: flag('disableSearchOnUpload'),
     piiDetectionCategories: textList('piiDetectionCategories'),
@@ -265,7 +266,7 @@ async function _tierClamps({ organizationId, userId }) {
  * In-place clamp of a stored config blob to the tier's allowed values.
  * Returns the list of fields that had to be clamped so the caller can
  * surface a `clamped_fields` marker in the response.
- * @param {{ webSearchGuardEnabled?: boolean, webSearchGuardPiiCategories?: string[], toolPiiPolicy?: { external?: { blockCategories?: string[] }, internal?: { blockCategories?: string[] } } }} config
+ * @param {{ webSearchGuardEnabled?: boolean, webSearchGuardPiiCategories?: string[], toolPiiPolicy?: { external?: { blockCategories?: string[], appPolicies?: object }, internal?: { blockCategories?: string[] } } }} config
  * @param {{ hasWebSearchGuard: boolean }} clamps
  */
 function _applyTierClamps(config, { hasWebSearchGuard }) {
@@ -286,7 +287,7 @@ function _applyTierClamps(config, { hasWebSearchGuard }) {
         // External-tool PII blocking shares the Web-Search-Guard licence gate
         // (it's the generalization). Internal-tool blocking is left untouched
         // on every tier (the data never leaves the box).
-        if ((config.toolPiiPolicy?.external?.blockCategories?.length ?? 0) > 0) { // undefined > 0 is false too
+        if (config.toolPiiPolicy?.external?.blockCategories?.length || config.toolPiiPolicy?.external?.appPolicies) {
             config.toolPiiPolicy = {
                 ...config.toolPiiPolicy,
                 external: { blockCategories: [] },
@@ -382,6 +383,7 @@ router.get('/:orgId', requireAuth, async (/** @type {import('express').Request<{
     // the (potentially shared) configStore reference.
     const clamps = await _tierClamps({ organizationId: orgId, userId: req.session?.user?.id });
     const responseConfig = JSON.parse(JSON.stringify(config));
+    responseConfig.scanChatModel = config.scanChatModel !== false;
     responseConfig.piiDetectionCategories = selectedPiiCategories(responseConfig) ?? [...ALL_PII_CATEGORY_IDS];
     const clampedFields = _applyTierClamps(responseConfig, clamps);
 
@@ -414,10 +416,7 @@ router.put('/:orgId', requireAuth, validate({ body: OrgShieldBody }), async (req
     refuseStrangers(req.body.scope, storedRow && storedRow.scope, SCOPE_SHAPE, 'body.scope');
 
     const { enabled, collectionIds, scope, action, euModeEnabled, webSearchGuardEnabled, disableSearchOnUpload, piiDetectionCategories, piiDetectionConfidenceThreshold, piiDetectionAction, piiFailureMode, webSearchGuardPiiCategories, toolPiiPolicy, monitorIntegrations, applyToAutomations,
-        // Screen documents on their way INTO a knowledge base (K4). The page
-        // has sent it since that setting existed; this handler never wrote it,
-        // so "off" was dropped on every save and the runtime read the absent
-        // key as ON (orgShield.js / ingestPrivacy.js: `!== false`).
+        // Screen documents on the way into a knowledge base.
         privacy_scan_knowledge_bases,
         // Large-file / attachment scan policy
         attachmentLargeInputPolicy,
@@ -464,6 +463,7 @@ router.put('/:orgId', requireAuth, validate({ body: OrgShieldBody }), async (req
 
     const config = {
         enabled: !!enabled,
+        scanChatModel: (req.body.scanChatModel ?? storedRow?.scanChatModel) !== false,
         collectionIds: Array.isArray(collectionIds) ? collectionIds : [],
         // Drop legacy `toolInput`/`toolOutput` scope flags — no runtime code
         // reads them, and keeping them in the form just confuses admins.

@@ -54,6 +54,7 @@ export interface GuardStatus {
 /** The slice of the shield form the Overview reads (and the one switch it writes). */
 export interface OverviewFields {
     enabled: boolean;
+    scanChatModel?: boolean;
     setEnabled: (next: boolean) => void;
     piiAction?: string;
     showRawPayload?: boolean;

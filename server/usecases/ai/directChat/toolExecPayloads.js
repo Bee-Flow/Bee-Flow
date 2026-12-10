@@ -127,11 +127,13 @@ function buildUsageRow(ctx, toolName) {
 /**
  * Arguments of logToolEgress for one tool call.
  * @param {ToolCtx} ctx
- * @param {{ toolName: string, toolArgs?: object, toolResult?: unknown, toolError?: Error | string, outboundProbe?: object, dispatchT0: number }} call
+ * @param {{ toolName: string, toolArgs?: Record<string, unknown>, toolResult?: unknown, toolError?: Error | string, outboundProbe?: object, dispatchT0: number }} call
  */
 function buildEgressArgs(ctx, { toolName, toolArgs, toolResult, toolError, outboundProbe, dispatchT0 }) {
+    const skipPiiScan = require('../../../core/privacy/toolPiiGate').skipDestinationScan(ctx.orgShield, toolName, toolArgs);
     return {
         toolName,
+        ...(skipPiiScan && { skipPiiScan }),
         toolArgs,
         result: toolResult,
         error: toolError,

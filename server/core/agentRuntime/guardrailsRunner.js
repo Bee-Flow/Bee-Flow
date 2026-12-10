@@ -76,12 +76,13 @@ async function runInputGuardrails({ agent, messages, userMessage, globalConfig, 
     // path here — the downstream dlpRunner call in the turn preflight will do the
     // scan and apply the user's chosen action (ask/redact/block). Running both
     // leads to double scans and conflicting actions.
-    const dlpWillHandle = !!(orgShield?.enabled && orgShield?.dlpEnabled);
+    const scanModelInput = orgShield?.scanChatModel !== false && !!(globalConfig?.piiDetectionEnabled || orgPiiEnabled);
+    const dlpWillHandle = scanModelInput && !!(orgPiiEnabled && orgShield?.dlpEnabled);
     if (dlpWillHandle) piiReport.status = 'deferred_to_dlp';
-    else if (!(globalConfig?.piiDetectionEnabled || orgPiiEnabled)) piiReport.status = 'disabled';
+    else if (!scanModelInput) piiReport.status = 'disabled';
     /** @type {import('./inputPiiGate').PiiGateOut} */
     let pii = { moderationViolation: null, processedUserMessage, userPrivacyMeta: null, assistantTokenisationInfo: null };
-    if (!dlpWillHandle && (globalConfig?.piiDetectionEnabled || orgPiiEnabled)) {
+    if (!dlpWillHandle && scanModelInput) {
         pii = await runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, userId, conversationId, model, eventCtx, piiReport, processedUserMessage, globalFailureMode: globalConfig?.piiFailureMode || null }, PII_GATE_DEPS);
     }
     processedUserMessage = pii.processedUserMessage;

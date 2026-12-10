@@ -17,8 +17,29 @@ const log = require('../telemetry/log');
 const { requireAuth, isOrgAdminForOrg } = require('../auth/permissions');
 const { sessionUser } = require('../core/http/sessionUser');
 const exemptions = require('../core/privacy/toolPiiExemptions.mts');
+const { WEB_SEARCH_APP_ID } = require('../core/privacy/toolAppPolicies.mts');
+const { fallback } = require('../utils/bestEffort');
 
 const router = express.Router({ mergeParams: true });
+
+/** @param {string} orgId */
+async function connectedApps(orgId) {
+    const [custom, servers, available] = await Promise.all([
+        require('../stores/orgCustomIntegrationStore').listActiveForOrg(orgId)
+            .catch(error => fallback('privacyShieldApps:custom', error, [])),
+        require('../stores/mcpStore').getEnabledServers()
+            .catch(error => fallback('privacyShieldApps:mcp', error, [])),
+        require('../core/entitlements/entitlements').resolveEntitlements({ userId: null, orgId })
+            .catch(error => fallback('privacyShieldApps:entitlements', error, null)),
+    ]);
+    const ids = new Set(available?.orgAvailable?.integration || []);
+    const outside = ['external'];
+    return [
+        ...custom.flatMap(row => row ? [{ id: `custom:${row.slug}`, label: row.name, logoId: row.kind === 'mcp_remote' ? 'mcp' : null, classes: outside }] : []),
+        ...servers.filter(server => ids.has(`mcp:${server.id}`))
+            .map(server => ({ id: `mcp:${server.id}`, label: server.name || server.id, logoId: 'mcp', classes: outside })),
+    ];
+}
 
 /**
  * @param {string} orgId
@@ -34,10 +55,14 @@ async function exemptableAppsFor(orgId, viewerOrgId) {
     } catch (e) {
         log.warn(`[OrgPrivacyShield] integration availability for org ${orgId} could not be read: ${/** @type {Error} */ (e).message}`);
     }
-    return exemptions.listExemptableApps()
+    const apps = exemptions.listExemptableApps()
+        .filter(app => app.id !== WEB_SEARCH_APP_ID)
         .filter(app => integrations?.[app.id]?.available !== false)
-        .map(app => ({ id: app.id, label: app.label, classes: [...new Set(app.actions.map(n => classifyToolClass(n, {})))].sort() }))
-        .sort((a, b) => a.label.localeCompare(b.label));
+        .map(app => ({ id: app.id, label: app.label, logoId: app.id, classes: [...new Set(app.actions.map(n => classifyToolClass(n, {})))].sort() }));
+    return [
+        { id: WEB_SEARCH_APP_ID, label: 'Web Search', logoId: WEB_SEARCH_APP_ID, classes: ['external'] },
+        ...[...apps, ...await connectedApps(orgId)].sort((a, b) => a.label.localeCompare(b.label)),
+    ];
 }
 
 router.get('/', requireAuth, async (/** @type {import('express').Request<{ orgId: string }>} */ req, /** @type {import('express').Response} */ res) => {

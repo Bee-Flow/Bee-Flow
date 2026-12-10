@@ -14,9 +14,8 @@
  * Every field comes from the resolution layer the message path itself runs;
  * this file adds no truth of its own.
  *
- *   enabled         the input-PII gate, verbatim from chatWithAgent.js,
- *                   cowork/coworkShield.js and piiDetection/validate.js:
- *                   `aiConfig.piiDetectionEnabled || !!shield?.enabled`
+ *   enabled         whether the chat input scan is active, including the
+ *                   organisation's model scan setting
  *   source          which switch made it true — 'org' (the org shield),
  *                   'personal' (the caller's own shield; for accounts without
  *                   an org that is the implicit secure default, BFSF-289),
@@ -187,6 +186,7 @@ function isGuardReachable() {
 function summarizeShield({ aiConfig, orgShield, userShield, orgId, coworkFlagOn, guardReachable, euMode, chatMonitoring = null }) {
     const shield = orgShield || userShield || null;
     const platformOn = !!aiConfig?.piiDetectionEnabled;
+    const scanChatModel = shield?.scanChatModel !== false;
     let enabled = platformOn || !!shield?.enabled;
 
     /** @type {string | null} */
@@ -220,9 +220,9 @@ function summarizeShield({ aiConfig, orgShield, userShield, orgId, coworkFlagOn,
     const failMode = FAIL_MODES.includes(rawFailMode) ? rawFailMode : 'fail_closed';
 
     return {
-        enabled,
-        source,
-        action: ACTIONS.includes(action) ? action : null,
+        enabled: scanChatModel && enabled,
+        source: scanChatModel ? source : 'off',
+        action: scanChatModel && ACTIONS.includes(action) ? action : null,
         failMode,
         guardReachable: !!guardReachable,
         euMode: !!euMode,
@@ -305,6 +305,7 @@ module.exports = Object.assign(router, {
 /**
  * The settings the fold reads: the global AI config, an org shield or a user shield.
  * @typedef {{ enabled?: boolean,
+ *   scanChatModel?: boolean,
  *   piiDetectionEnabled?: boolean,
  *   piiDetectionAction?: string,
  *   piiFailureMode?: string,

@@ -15,6 +15,8 @@ const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const { checkRegexPatterns } = require('../../privacy/guardrails');
 const { isCustomTypeId } = require('../../privacy/customTypes/ids');
 const { withoutPublicNames } = require('../../dlp/allowTerms');
+const { skipsChatFileScan } = require('../../privacy/toolPiiGate');
+const { appPolicyForTool, appScanFailsClosed, isWebSearchTool } = require('../../privacy/toolAppPolicies.mts');
 const testChatMod = require('../testChat');
 const log = require('../../../telemetry/log');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
@@ -24,14 +26,14 @@ const { fallback, bestEffort } = require('../../../utils/bestEffort');
 /**
  * The org tool-PII policy for this tool's CLASS. Read before the DLP restore,
  * on the arguments as the model wrote them, exactly as before.
- * @returns {{ _toolClass: string, _piiThreshold: number, _blockCats: Set<string> }}
+ * @returns {{ _toolClass: string, _piiThreshold: number, _blockCats: Set<string>, app?: import('../../privacy/toolAppPolicies.mts').AppPiiPolicy }}
  * @param {import('../toolRoundExecutor').ToolRoundContext} rc
  * @param {import('../toolRoundExecutor').ToolRoundDeps} deps
  * @param {string} toolName
  * @param {Record<string, unknown>} toolArgs
  */
 function resolveToolPiiPolicy(rc, deps, toolName, toolArgs) {
-    const { dlpShield, webSearchGuardEnabled, webSearchGuardPiiCategories } = rc;
+    const { dlpShield } = rc;
     // Org tool-PII policy for this tool's CLASS (external = data leaves
     // the box, internal = on-box). Resolved once per tool call and
     // reused by the pre-dispatch block check AND the result-redaction
@@ -41,6 +43,7 @@ function resolveToolPiiPolicy(rc, deps, toolName, toolArgs) {
     const _toolClass = shieldMod.classifyToolClass(toolName, toolArgs);
     const _piiThreshold = (typeof dlpShield?.piiDetectionConfidenceThreshold === 'number')
         ? dlpShield.piiDetectionConfidenceThreshold : 0.7;
+    if (skipsChatFileScan(dlpShield, toolName)) return { _toolClass, _piiThreshold, _blockCats: new Set() };
     // The class's list minus what this tool's own app is exempted from
     // (core/privacy/toolPiiExemptions.mts; the app comes from the tool name,
     // never from the arguments). Decides the argument check AND the strip of
@@ -49,15 +52,16 @@ function resolveToolPiiPolicy(rc, deps, toolName, toolArgs) {
     const _classList = typeof shieldMod.blockCategoriesForTool === 'function'
         ? shieldMod.blockCategoriesForTool(dlpShield?.toolPiiPolicy, _toolClass, toolName)
         : dlpShield?.toolPiiPolicy?.[_toolClass]?.blockCategories;
-    const _blockCats = new Set(_classList || []);
-    // Legacy Web Search Guard: its category list still BLOCKS external
-    // tools, but only when the guard is actually enabled. Orgs that
-    // picked categories with the guard DISABLED stay monitor-only
-    // (logged, not blocked) — handled in the guard below.
-    if (_toolClass === 'external' && webSearchGuardEnabled && Array.isArray(webSearchGuardPiiCategories)) {
-        for (const c of webSearchGuardPiiCategories) _blockCats.add(c);
-    }
-    return { _toolClass, _piiThreshold, _blockCats };
+    const app = appPolicyForTool(dlpShield?.toolPiiPolicy, _toolClass, toolName);
+    const legacy = app ? [] : legacyBlockCategories(rc, _toolClass);
+    return { _toolClass, _piiThreshold, _blockCats: new Set([...(_classList || []), ...legacy]), app };
+}
+
+/** @param {import('../toolRoundExecutor').ToolRoundContext} rc @param {string} toolClass */
+function legacyBlockCategories(rc, toolClass) {
+    const { webSearchGuardEnabled, webSearchGuardPiiCategories } = rc;
+    return toolClass === 'external' && webSearchGuardEnabled && Array.isArray(webSearchGuardPiiCategories)
+        ? webSearchGuardPiiCategories : [];
 }
 
 /**
@@ -117,9 +121,9 @@ function regexInputGuard(rc, { toolCall, toolName, toolArgs }) {
  * @param {string} toolName
  */
 function monitorCategoriesFor(rc, toolName) {
-    const { webSearchGuardEnabled, webSearchGuardPiiCategories } = rc;
-    const _isSearchTool = /^(agent_search|web_search|search|brave_search|browse_web|read_url|web_screenshot)$/i.test(toolName || '');
-    const _monitorCats = (_isSearchTool && !webSearchGuardEnabled
+    const { dlpShield, webSearchGuardEnabled, webSearchGuardPiiCategories } = rc;
+    if (appPolicyForTool(dlpShield?.toolPiiPolicy, 'external', toolName)) return null;
+    const _monitorCats = (isWebSearchTool(toolName) && !webSearchGuardEnabled
         && Array.isArray(webSearchGuardPiiCategories) && webSearchGuardPiiCategories.length)
         ? webSearchGuardPiiCategories : null;
     return _monitorCats;
@@ -163,10 +167,11 @@ async function checkArgumentPii(rc, deps, { toolCall, toolName, toolArgs, policy
             _argPii.degradedReason || 'unknown');
     }
 
-    if (_guardErr) {
+    const appFailClosed = appScanFailsClosed(dlpShield?.piiFailureMode, policy.app);
+    if (_guardErr || (appFailClosed && (!_argPii || _argPii.guardAbsent))) {
         // Fail-closed ONLY for block-action orgs with an active block
         // list; otherwise fail-open (matches the legacy guard).
-        if (_blockCats.size > 0 && dlpShield?.privacyAction === 'block') {
+        if (_blockCats.size > 0 && (policy.app ? appFailClosed : dlpShield?.privacyAction === 'block')) {
             onEvent('tool_end', { name: toolName, result: `[Tool blocked — PII guard unavailable (fail-closed)]` });
             return {
                 toolCall, toolName, toolArgs,

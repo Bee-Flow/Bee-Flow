@@ -157,9 +157,10 @@ async function buildDocumentContext({ documentContent, notebook, notebookId, doc
     // the user/assistant message turns, not the system prompt.
     let docPiiTokenMap = null;
     let scannedDocumentContent = documentContent;
+    const scanDocument = docShield?.enabled && docShield.scanChatModel !== false;
     if (documentContent && documentContent.trim() && documentContent !== '<p></p>') {
         try {
-            if (docShield?.enabled) {
+            if (scanDocument) {
                 const scanRes = await _scanViaLedger(documentContent, 'notebook-document');
                 if (scanRes.blocked) { _abortBlocked('document'); return STOP; }
                 if (scanRes.text !== null) {
@@ -191,7 +192,7 @@ async function buildDocumentContext({ documentContent, notebook, notebookId, doc
         // the RAW, never-scanned mirror and shipped it to the provider,
         // defeating the scan entirely. With the shield on, always use the
         // scanned body.
-        const scannedMarkdown = (!docShield?.enabled && notebook.documentMd)
+        const scannedMarkdown = (!scanDocument && notebook.documentMd)
             ? notebook.documentMd
             : htmlToMarkdown(scannedDocumentContent);
         const fit = fitIntoTokenBudget(scannedMarkdown, DOCUMENT_CONTEXT_TOKENS);

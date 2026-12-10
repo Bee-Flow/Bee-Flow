@@ -44,6 +44,11 @@ interface ShieldPaneProps {
     activityOrgId?: string | null;
 }
 
+function savedWebSearchCategories(saved: Shield['saved']): string[] | undefined {
+    const categories = saved?.webSearchGuardPiiCategories;
+    return Array.isArray(categories) && categories.length ? categories : undefined;
+}
+
 /** The pane of the active step, capped and centred (see shieldLayout.ts). */
 export default function ShieldPane({
     tab, f, posture, guard, meta, readOnly, evidence, showActivity, showActivityTab, licence, env, t, onGoTo,
@@ -77,6 +82,7 @@ export default function ShieldPane({
                     evidence={evidence}
                     toggleToolPiiCat={toggleToolPiiCat}
                     orgId={orgId}
+                    webSearchCategories={savedWebSearchCategories(saved)}
                     onGoTo={onGoTo}
                     t={t}
                 />
