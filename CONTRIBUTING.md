@@ -134,15 +134,26 @@ once per clone:
 git config core.hooksPath .githooks
 ```
 
-`.githooks/pre-commit` then scans what each commit records with both
-scanners (`--staged`: the staged files, not the whole tree), and a finding
-blocks the commit. The required `scan` check still scans the whole tree and
-every commit of the pull request. The full-tree scans by hand:
+`.githooks/pre-commit` checks staged changes. `.githooks/pre-push` checks the
+outgoing commits, including data added in one commit and deleted in the next.
+The required GitHub `scan` check also reviews the pull request's commits,
+title and description. The local pre-push check is what catches data before
+the branch reaches GitHub.
 
 ```bash
 npm run lint:gitleaks   # gitleaks over tracked files
 npm run lint:secrets    # test-fixture keys outside test files
+npm run lint:private-data   # staged private data checks
 ```
+
+Use synthetic names and reserved domains such as `example.invalid` in
+fixtures. Keep email files, Office documents, archives and raw transcripts
+outside the checkout. For a local exact-term check, put each distinctive
+customer name, domain or document title on its own line in
+`info/private-data-terms` under the directory printed by
+`git rev-parse --path-format=absolute --git-common-dir`. Git does not track
+that file. Review a pull request or issue draft locally with
+`node scripts/scan-private-data.mjs --stdin < /path/to/draft.md`.
 
 Never commit real `.env` files, credentials, keys, or customer data. See
 [SECURITY.md](./SECURITY.md) for reporting vulnerabilities.
