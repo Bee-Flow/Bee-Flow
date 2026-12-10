@@ -1,9 +1,9 @@
 {
   "id": "cowork-hands-on",
   "icon": "🚀",
-  "estMinutes": 13,
+  "estMinutes": 12,
   "title": "Ship one real delegation — and repair it",
-  "desc": "Create a Cowork assignment, approve its tested steps, run it for real, correct it in Settings, and read a failure without guessing.",
+  "desc": "Create a Cowork assignment, approve its tested steps, run it, correct it in Settings, and read a failure without guessing.",
   "gate": {},
   "learningGoal": "After this lesson you have one Cowork assignment that has really run, and you can turn a failure card into a fixed assignment without guessing.",
   "steps": [
@@ -12,21 +12,21 @@
       "id": "plan",
       "icon": "🎒",
       "title": "The chapter where you stop reading",
-      "bodyMd": "Bart is a buyer at Van Dijk Groep. Every morning he re-reads supplier mail to work out what needs answering today: twenty minutes gone before he has started on anything of his own.\n\nReading about handing that over does not get it handed over. In this chapter you make one assignment of your own, approve its steps, run it for real while you watch, read what it did, and learn where a failure shows up and what to press.\n\nPick something **small, repeatable, and harmless if the first result is mediocre**, and let it send only to yourself. A first assignment does not have to impress anyone; it has to teach you where to look when the next one fails."
+      "bodyMd": "Bart is a buyer at Van Dijk Groep. Every morning he re-reads supplier mail to work out what needs answering today: twenty minutes gone before he has started on anything of his own.\n\nReading about handing that over does not get it handed over. In this chapter you make one assignment of your own, approve its steps, run it while you watch, read what it did, and learn where a failure shows up and what to press.\n\nPick something **small, repeatable, and harmless if the first result is mediocre**, and let it send only to yourself. A first assignment does not have to impress anyone; it has to teach you where to look when the next one fails."
     },
     {
       "type": "slide",
       "id": "undo",
       "icon": "↩️",
       "title": "Nothing here is permanent, except one button",
-      "bodyMd": "Handing work to something that runs while you are not looking feels like losing control, so take the way back first.\n\n- **Pause**, at the top of the assignment, stops it from starting; **Resume** puts it back. The assignment keeps its settings, its steps and its history.\n- **Delete this assignment**, at the very bottom of the assignment's History, is the one-way door: *It stops for good, with its runs. This cannot be undone.*\n\nYou can have **10 assignments**. A paused assignment still counts; only deleting gives a place back. So make one now, and at the end of the chapter pause it if you might want it later, or delete it if you are sure you will not."
+      "bodyMd": "Handing work to something that runs while you are not looking feels like losing control, so take the way back first.\n\n- **Pause**, at the top of the assignment, stops it from starting; **Resume** puts it back. The assignment keeps its settings, its steps and its history.\n- **Delete**, in the **More actions** menu of the assignment, is the one-way door: *Delete '{name}'? It stops for good, with its runs. This cannot be undone.*\n\nYou can have **10 assignments**. A paused assignment still counts; only deleting gives a place back. So make one now, and at the end of the chapter pause it if you might want it later, or delete it if you are sure you will not."
     },
     {
       "type": "slide",
       "id": "flow",
       "icon": "🧭",
       "title": "What happens after you press Set up and test",
-      "bodyMd": "1. The home shows your assignment's name with **Setting up the steps**, then *I’m trying the steps once. Nothing is sent.*, then **Ready for your check**. The status reads **Testing** meanwhile.\n2. Under **Needs you**: *The steps are ready and tested. Check them once.* Press **Open and approve**.\n3. The assignment opens. Read **This is what you would have received**: the real output of the test. Press **Approve**, or **Change something** if it is not right.\n4. Press **Run for real now** at the top. That run is real: it reads your data and sends to who is under Sends to.\n\nIf setting up does not work, a card says *Cowork could not set up the steps.* and lets you choose **Try setting up again** or **Let Bee work it out every run**. Until you choose, the assignment waits."
+      "bodyMd": "1. The home follows your assignment: **Making and testing the steps**. This usually takes 1 to 2 minutes and you can leave the page. The status reads **Making the steps**, then **Testing**.\n2. When it is ready: *The steps are ready and tested. Look at the result and approve it.* Press **Look at it**, or **Open and approve** on the card under **Needs you**.\n3. Read **This is what you would have received**: the real output of the test. Press **Approve** (it names what it does, such as *Approve and run every weekday 07:30*), or **Change something** if it is not right.\n4. Press **Run now** at the top to see it work at once. That run is real: it reads your data and sends to who is under Result to.\n\nIf setting up does not work, a card says *Cowork could not set up the steps.* and lets you choose **Try setting up again** or **Let Bee work it out every run**. Until you choose, the assignment waits."
     },
     {
       "type": "action",
@@ -34,7 +34,7 @@
       "icon": "🤝",
       "checkId": "cowork-first",
       "title": "Make it, approve it, run it: we check your real list",
-      "instruction": "Open Cowork, type one sentence for work you would genuinely hand over, and choose **Preview assignment**. Check the four lines and leave only **Me** under Sends to. Press **Set up and test** (or **Start**, where that is the button), approve the steps under Needs you, and press **Run for real now** on the assignment. The checklist reads your own assignment list: it wants an assignment that exists and one run for real; the test does not count. An assignment you made earlier counts too. Use the minimise button at the top of this lesson to tuck it away while you work.",
+      "instruction": "Open Cowork, tell Bee one sentence for work you would genuinely hand over, and send it. Check the readback and leave only **You** under Result to. Press **Set up and test** (or **Start**, where that is the button), approve the steps, and press **Run now** on the assignment. The checklist reads your own assignment list: it wants an assignment that exists and one real run; the test does not count. An assignment you made earlier counts too. Use the minimise button at the top of this lesson to tuck it away while you work.",
       "launch": {
         "navigateTo": "cowork",
         "label": "Open Cowork"
@@ -44,12 +44,12 @@
       "type": "quiz",
       "id": "q-held",
       "icon": "🔒",
-      "question": "On Bart's new assignment, Run for real now is greyed out, and under it reads: \"It cannot run for real yet: its steps wait for your approval.\" What gets him going?",
+      "question": "On Bart's new assignment, Run now is greyed out, and under it reads: \"It cannot run yet: its steps wait for your approval.\" What gets him going?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Approve the steps: Open and approve under Needs you, read what the test produced, then Approve.",
+          "label": "Approve the steps: Look at it, or Open and approve under Needs you, read what the test produced, then Approve.",
           "correct": true
         },
         {
@@ -72,7 +72,7 @@
       "id": "read-task",
       "icon": "📖",
       "title": "Reading the assignment after its first run",
-      "bodyMd": "Open the assignment once the run is over.\n\n- At the top: its latest result, *Done · Today 07:31*, with the result itself and **Next:** with its next moment. *Nothing to do · …* is a run that found nothing to do.\n- **Steps**: *Fixed steps, the same on every run, top to bottom.* Each step says what it does: **Reads**, **Changes**, **Sends**, or **AI writes or decides**. **Test, sends nothing** tries them again on today's data.\n- **History**: **Runs** (every run in plain words), **Changes** (every change to the assignment, with Restore for earlier approved steps) and **Proof of each run**.\n\nThe result also reached your notifications, under Cowork."
+      "bodyMd": "Open the assignment once the run is over.\n\n- **Overview**: its latest result, *Done · Today 07:31*, with the result itself and its next moment. *Nothing to do · …* is a run that found nothing to do.\n- **Steps**: *Fixed steps, the same on every run, top to bottom.* Each step says what it does: **Reads**, **Changes**, **Sends**, or **AI writes or decides**. **Test, sends nothing** tries them again on today's data.\n- **Runs**: every run in plain words, **Changes** (every change to the assignment, with **Restore these steps** for earlier approved steps) and **Proof of each run**.\n\nThe result also reached your notifications, under Cowork."
     },
     {
       "type": "quiz",
@@ -106,7 +106,7 @@
       "id": "settings-fix",
       "icon": "✏️",
       "title": "Correct it under Settings, not by starting over",
-      "bodyMd": "There is no Edit button. Everything is under **Settings**, in the same four rows as the card, each with **Change**:\n\n- **What**: the name, the sentence, and a **Target to track**.\n- **When**: when it starts, how often, which days, at what time.\n- **Uses**: the apps it may use and how it works.\n- **Sends to**: who receives it, and the one **Ask me** choice.\n\nTwo things to know before you save:\n\n- A name or a time is saved at once. A new sentence or other apps on an assignment with fixed steps is **Save and test**: Cowork rebuilds the steps, tests them once without sending, and you approve the changed steps before it runs again.\n- Recipients are not changed here. To send to someone else, *say so in the sentence under What*."
+      "bodyMd": "There is no Edit button. Everything is under the **Settings** tab, in four rows, each with **Change**:\n\n- **What**: the name, the sentence, and a **Target to track**.\n- **When**: when it starts, how often, which days, at what time.\n- **Uses**: the apps it may use and how it works.\n- **Sends to**: who receives it, and the one **Ask me** choice (*Ask me before every change or message*, *Show me each message first* or *Don't ask*).\n\nTwo things to know before you save:\n\n- A name or a time is saved at once. A new sentence or other apps on an assignment with fixed steps is **Save and test**: Cowork rebuilds the steps, tests them once without sending, and you approve the changed steps before it runs again.\n- Recipients follow the sentence. To send to someone else, *say so in the sentence under What*."
     },
     {
       "type": "quiz",
@@ -122,7 +122,7 @@
         },
         {
           "id": "b",
-          "label": "Delete this assignment, and make it again in three weeks.",
+          "label": "Delete the assignment, and make it again in three weeks.",
           "correct": false,
           "feedback": "The confirmation is blunt about it: it stops for good, with its runs, and this cannot be undone. He would also have to set up and approve the steps again."
         },
@@ -139,14 +139,14 @@
           "feedback": "The assignment would still run, just blind, and on an assignment with fixed steps other apps mean Save and test and a new approval. That is not a pause."
         }
       ],
-      "explanation": "Pause is the reversible control: nothing starts, the assignment keeps its steps, settings and history, and Resume puts it back. Delete this assignment is the only irreversible button."
+      "explanation": "Pause is the reversible control: nothing starts, the assignment keeps its steps, settings and history, and Resume puts it back. Delete is the only irreversible button."
     },
     {
       "type": "slide",
       "id": "failnote",
       "icon": "🔔",
       "title": "What a failure looks like",
-      "bodyMd": "When a run goes wrong, the assignment's word becomes **Failed** and a card appears under **Needs you**, on the home and on the assignment alike. The card:\n\n- names the step and the cause in plain words, such as *'Check the order list' did not work in the last run.*;\n- offers **one** action that resolves it, and a way out;\n- keeps the raw error message under **Technical details**, for when you need it.\n\nA failed run also sends a notification, *Cowork failed*, that links straight to the assignment.\n\nWhat Cowork can repair without letting the assignment do more than before, it repairs by itself, tests, and tells you with **Undo**."
+      "bodyMd": "When a run goes wrong, the assignment's word becomes **Failed** and a card appears under **Needs you**, on the Assignments list and on the assignment alike. The card:\n\n- names the step and the cause in plain words, such as *'Check the order list' did not work in the last run.*;\n- offers **one** action that resolves it, and a way out;\n- keeps the raw error message under **Technical details**, for when you need it.\n\nA failed run also sends a notification, *Cowork failed*, that links straight to the assignment.\n\nWhat Cowork can repair without letting the assignment do more than before, it repairs by itself, tests, and tells you with **Undo**."
     },
     {
       "type": "sim",
@@ -188,7 +188,7 @@
       "type": "quiz",
       "id": "q-where-reconnect",
       "icon": "🧭",
-      "question": "A card on Bart's assignment says that the sign-in of his mail app ran out. He opens Settings, and his admin also opens the admin dashboard on her own screen. Which screen does Bart need?",
+      "question": "A card on Bart's assignment says that the sign-in of his mail app ran out. He opens Settings, and his admin also opens Admin on her own screen. Which screen does Bart need?",
       "multi": false,
       "choices": [
         {
@@ -198,7 +198,7 @@
         },
         {
           "id": "b",
-          "label": "Admin dashboard → Security & access → Access → Grants.",
+          "label": "Admin → Access.",
           "correct": false,
           "feedback": "That admin screen decides who is allowed to use an integration; it never holds Bart's own credential. Even after a grant, Bart signs in to his own account under Settings → Connections."
         },
@@ -215,7 +215,7 @@
           "feedback": "Security covers his own sign-in to Bee Flow, not the accounts Bee Flow connects out to. Those live under Connections."
         }
       ],
-      "explanation": "Settings → Connections is personal and holds your credentials; the admin's Grants decide who may connect at all. An expired sign-in is always the first one. Reconnecting also switches back on the assignments that paused themselves for it."
+      "explanation": "Settings → Connections is personal and holds your credentials; the admin's Access page decides who may connect at all. An expired sign-in is always the first one. Reconnecting also switches back on the assignments that paused themselves for it."
     },
     {
       "type": "exercise",
@@ -233,7 +233,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "You have a Cowork assignment that has really run, and a way back from anything it does next.\n\n- **Get it running.** Set up and test, approve what the test produced, then Run for real now. A greyed-out button always says what it waits for.\n- **Correct instead of delete.** Settings holds What, When, Uses and Sends to; a new sentence or other apps means Save and test and one more approval. Pause and Resume are the reversible pair.\n- **Read the card before you act.** A failure is a card under Needs you with one action: Sign in again, Fix it for me, See what is wrong or Run it again. Nothing to do is not a failure.\n\nIf the assignment you just made was only practice, pause it, or delete it to get the place back."
+      "bodyMd": "You have a Cowork assignment that has really run, and a way back from anything it does next.\n\n- **Get it running.** Set up and test, approve what the test produced, then Run now. A greyed-out button always says what it waits for.\n- **Correct instead of delete.** Settings holds What, When, Uses and Sends to; a new sentence or other apps means Save and test and one more approval. Pause and Resume are the reversible pair.\n- **Read the card before you act.** A failure is a card under Needs you with one action: Sign in again, Fix it for me, See what is wrong or Run it again. Nothing to do is not a failure.\n\nIf the assignment you just made was only practice, pause it, or delete it to get the place back."
     }
   ],
   "rubrics": {
@@ -244,7 +244,7 @@
         "Moves the time under Settings → When (Change), and says it is saved at once without a new approval.",
         "Adds the recipient by saying it in the sentence under Settings → What (Sends to itself cannot be edited on the assignment page), and says that an assignment with fixed steps then rebuilds and tests its steps (Save and test) and needs approving again.",
         "Does not delete and recreate the assignment, and does not use Pause as a fix.",
-        "Names something concrete to check after the next run: the latest result at the top, History → Runs, a message waiting under Needs you for the colleague's copy, or the notification."
+        "Names something concrete to check after the next run: the latest result at the top, the Runs tab, a message waiting under Needs you for the colleague's copy, or the notification."
       ],
       "passScore": 70,
       "guidance": "Pass a plain, correct description even if informal. Do not pass an answer that edits recipients under Sends to directly, that looks for an Edit button, that deletes and recreates the assignment, or that claims the changed steps run without a new approval. Mentioning that the message to the colleague first waits under Needs you (Show me each message first) is a plus."
@@ -254,10 +254,10 @@
     "title": "Running, reading and repairing a Cowork assignment",
     "summary": "How a new assignment gets from Set up and test to its first real run, how to read and correct it, and what each kind of failure card asks you to press.",
     "facts": [
-      "After Set up and test the home shows 'Setting up the steps', 'I’m trying the steps once. Nothing is sent.' and 'Ready for your check', then a Needs you card 'The steps are ready and tested. Check them once.' with 'Open and approve'.",
-      "Run for real now is off while the steps wait for approval and says why under it: 'It cannot run for real yet: its steps wait for your approval.'; approving does not itself start a run.",
-      "The test of the steps and the approval do not count as a run; the assignment's first real run comes from Run for real now or from its schedule.",
-      "Pause and Resume are reversible; 'Delete this assignment' sits at the very bottom of History and its confirmation says it stops for good, with its runs, and cannot be undone. Each person can have 10 assignments, paused ones included.",
+      "After Set up and test the home shows 'Making and testing the steps' (1 to 2 minutes, the person may leave), then 'The steps are ready and tested. Look at the result and approve it.' and a Needs you card with 'Open and approve'.",
+      "Run now is off while the steps wait for approval and says why under it: 'It cannot run yet: its steps wait for your approval.'; approving does not itself start a run.",
+      "The test of the steps and the approval do not count as a run; the assignment's first real run comes from Run now or from its schedule.",
+      "Pause and Resume are reversible; Delete sits in the More actions menu of the assignment and its confirmation says it stops for good, with its runs, and cannot be undone. Each person can have 10 assignments, paused ones included.",
       "There is no Edit screen: Settings holds What, When, Uses and Sends to; a name or a time saves at once, a new sentence or other apps on an assignment with fixed steps is 'Save and test' and needs a new approval.",
       "Recipients cannot be edited on the assignment page; the Sends to row says to say it in the sentence under What.",
       "A failure is always a card under Needs you that names the step and the cause, with one action such as Sign in again, Fix it for me, See what is wrong or Run it again; the raw error sits under Technical details.",

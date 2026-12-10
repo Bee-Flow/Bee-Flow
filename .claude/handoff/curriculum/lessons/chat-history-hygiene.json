@@ -12,7 +12,7 @@
       "id": "why",
       "icon": "🧭",
       "title": "Two weeks from now you will want this chat back",
-      "bodyMd": "Sanne at Van Dijk Groep asks Bee to draft a price-increase letter on a Tuesday. It works. Three weeks later the customer replies, and she wants that draft again.\n\nBy then she has forty conversations. Bee Flow does name each one for you: in a direct chat, as soon as the first answer is complete, a fast model reads that exchange and writes a title of about five words — and then **never renames it again**, however far the conversation later drifts. A chat that opened with a vague question still carries that vague title in March, and one whose titling failed stays plain **New Chat**.\n\nFive minutes of housekeeping is the difference between finding that letter and writing it twice."
+      "bodyMd": "Sanne at Van Dijk Groep asks Bee to draft a price-increase letter on a Tuesday. It works. Three weeks later the customer replies, and she wants that draft again.\n\nBy then she has forty conversations. Bee Flow does name each one for you: in a direct chat, as soon as the first answer is complete, a fast model reads that exchange and writes a title of about five words — and then **never renames it again**, however far the conversation later drifts. A chat that opened with a vague question still carries that vague title in March, and one whose titling failed stays plain **Untitled chat**.\n\nFive minutes of housekeeping is the difference between finding that letter and writing it twice."
     },
     {
       "type": "tour",
@@ -39,7 +39,7 @@
       "icon": "✏️",
       "exerciseId": "ex-chat-history-hygiene-rename",
       "title": "Your turn: rename Sanne's chat",
-      "instruction": "One of Sanne's conversations is still called *New Chat*. In it she asked the assistant to draft a price-increase letter for Van Dijk Groep's customer De Boer Bouw, to go out in January. Write the exact title she should type into **Rename**, then add one sentence saying why that title will still work for her in three weeks. A strong title is short enough to read in a narrow sidebar column, names the specific thing rather than the category, and contains a word she would actually type into search later.",
+      "instruction": "One of Sanne's conversations is still called *Untitled chat*. In it she asked the assistant to draft a price-increase letter for Van Dijk Groep's customer De Boer Bouw, to go out in January. Write the exact title she should type into **Rename**, then add one sentence saying why that title will still work for her in three weeks. A strong title is short enough to read in a narrow sidebar column, names the specific thing rather than the category, and contains a word she would actually type into search later.",
       "placeholder": "e.g. Price increase letter — De Boer Bouw, January … and then one sentence on why that title survives three weeks.",
       "passScore": 70,
       "maxAttempts": 4
@@ -56,7 +56,7 @@
       "id": "filters",
       "icon": "🎚️",
       "title": "Where to look, and how far back",
-      "bodyMd": "Under the search box sits one row of chips, **Where to look**: **All**, **Chats**, **Meetings**, **Documents**, **Projects** and **Tasks**. Pick **Chats** and the meetings and documents that happen to use the same word drop away. Change the chip and the search re-runs on the spot; you never retype the query.\n\nFor chats, Search reads the text of your most recent conversations first, and says so under the hits: *Searched the text of your … most recent chats.* When the line you remember is older than that, **Search older chats** goes through the rest.\n\nAnd when nothing turns up, the screen says *Nothing found for \"…\"* together with what it searched, so you know whether to widen the chips or try other words."
+      "bodyMd": "Under the search box sits one row of chips (a group the screen reader calls *Where to look*): **All**, **Chats**, **Meetings**, **Documents**, **Projects** and **Tasks**. Pick **Chats** and the meetings and documents that happen to use the same word drop away. Change the chip and the search re-runs on the spot; you never retype the query.\n\nFor chats, Search reads the text of your most recent conversations first, and says so under the hits: *Searched the text of your … most recent chats.* When the line you remember is older than that, **Search older chats** goes through the rest.\n\nAnd when nothing turns up, the screen says *Nothing found for \"…\"* together with what it searched, so you know whether to widen the chips or try other words."
     },
     {
       "type": "sim",
@@ -77,7 +77,7 @@
           },
           {
             "id": "scope",
-            "label": "Click the Chats chip under Where to look"
+            "label": "Click the Chats chip under the search box"
           },
           {
             "id": "older",
@@ -153,7 +153,7 @@
           },
           {
             "id": "rename",
-            "left": "Nine conversations in her list are all still called New Chat and she cannot tell them apart",
+            "left": "Nine conversations in her list are all still called Untitled chat and she cannot tell them apart",
             "right": "Rename",
             "note": "The title is written once, early in the conversation, and never refreshed — renaming is the only way to fix a bad one."
           },
@@ -229,7 +229,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Rename the moment the auto-title misses.** It is written once, early on, and never refreshed — so the fix is yours to make.\n- **Pin what is live, label what belongs together.** Pinned sits at the top of the sidebar, and the coloured name pill shows directly on the row, so a long list is scannable.\n- **Find anything with Ctrl+K, then narrow.** Two characters to start, then the **Where to look** chips — **Chats** when it was a conversation — and **Search older chats** when it was long ago.\n- **Delete only what you want gone.** There is no bin and no undo.\n\nSanne spends two minutes on a Friday doing exactly that: pin what is live next week, unpin what has closed, rename anything still called **New Chat**. Her price-increase letter is now one keyboard shortcut, one word and one chip away — three weeks later."
+      "bodyMd": "- **Rename the moment the auto-title misses.** It is written once, early on, and never refreshed — so the fix is yours to make.\n- **Pin what is live, label what belongs together.** Pinned sits at the top of the sidebar, and the coloured name pill shows directly on the row, so a long list is scannable.\n- **Find anything with Ctrl+K, then narrow.** Two characters to start, then the chips under the box — **Chats** when it was a conversation — and **Search older chats** when it was long ago.\n- **Delete only what you want gone.** There is no bin and no undo.\n\nSanne spends two minutes on a Friday doing exactly that: pin what is live next week, unpin what has closed, rename anything still called **Untitled chat**. Her price-increase letter is now one keyboard shortcut, one word and one chip away — three weeks later."
     }
   ],
   "rubrics": {
@@ -243,7 +243,7 @@
         "The explanation connects the title to later retrieval — a word they would type into search, or how it is told apart from similar conversations"
       ],
       "passScore": 70,
-      "guidance": "Pass any answer whose title a colleague could match to this conversation without opening it. Do not pass 'New Chat', 'AI chat', a bare 'letter', a full prompt rewritten as a title, or an answer that only theorises about good titles without giving one. Do not pass an answer that supplies a title but no reason at all. Dutch or English is equally fine, and spelling does not matter."
+      "guidance": "Pass any answer whose title a colleague could match to this conversation without opening it. Do not pass 'Untitled chat', 'AI chat', a bare 'letter', a full prompt rewritten as a title, or an answer that only theorises about good titles without giving one. Do not pass an answer that supplies a title but no reason at all. Dutch or English is equally fine, and spelling does not matter."
     }
   },
   "practiceTopic": {

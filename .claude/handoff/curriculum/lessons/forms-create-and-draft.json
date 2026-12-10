@@ -1,7 +1,7 @@
 {
   "id": "forms-create-and-draft",
   "icon": "📋",
-  "estMinutes": 13,
+  "estMinutes": 12,
   "title": "A form is an automation's front door",
   "desc": "Create one, let AI draft the questions, style it, and understand what you are really building.",
   "gate": {
@@ -178,39 +178,6 @@
       "maxAttempts": 4
     },
     {
-      "type": "quiz",
-      "id": "q-limit",
-      "question": "The intake grew and page one now carries 41 questions. You press Save. What happens?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "The save is refused — a page holds at most 40 questions.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "It saves, but the form cannot be switched on until you trim it.",
-          "correct": false,
-          "feedback": "That is how an *empty* form behaves — no questions is a warning while you are drafting and a blocker only at activation. Too many questions is refused outright, at save."
-        },
-        {
-          "id": "c",
-          "label": "It saves and the 41st question is quietly dropped.",
-          "correct": false,
-          "feedback": "Nothing about forms discards your work silently. The limit is enforced with a message, not by trimming."
-        },
-        {
-          "id": "d",
-          "label": "A second form is created automatically for the overflow.",
-          "correct": false,
-          "feedback": "Bee Flow never creates a form behind your back. Extra pages are form pages you add to the automation yourself."
-        }
-      ],
-      "explanation": "Forty questions per page is a hard limit. The way past it is not a shorter form but a longer journey: later pages are form-page steps in the same automation, and the visitor walks through them on one link.",
-      "icon": "❓"
-    },
-    {
       "type": "slide",
       "id": "columns",
       "icon": "🧾",
@@ -293,7 +260,6 @@
       "The \"Build it with AI\" card reports \"{count} questions drafted — review them below, then Save.\" and offers an Undo; the draft is not stored anywhere.",
       "Nothing is written until Save: the sticky bar offers Discard changes and Save, and leaving warns \"Unsaved changes\".",
       "Question types are Short text, Long text, Email, Number, Date, Dropdown, Checkbox, File upload, Download button and Open in Notebooks.",
-      "A page holds at most 40 questions; saving a page with more is refused, and the way past it is a later form page in the same automation.",
       "On a collecting form, renaming a question renames its column, removing one retires the column as \"no longer on the form\", and changing its type adds a new column beside the retired one.",
       "Styling offers the presets Clean, Corporate, Friendly, Night and Match visitor, an Accent colour (twelve swatches plus a custom one) and the knobs Corners, Spacing, Text size and Appearance; a new form starts on Clean.",
       "A Form is filled in by signed-in colleagues only — its audience is the people and groups you list, or everyone in the organisation. The anonymous /p/ page is an App Studio screen, a different object."

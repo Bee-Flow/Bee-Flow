@@ -15,6 +15,8 @@ const path = require('node:path');
 
 const { NL_REWORDED, DATA_SHA256, dataHash, applyNl } = require('./update-nl-learn-shell-2026-11');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
+/** Keys a later round retired, or whose English placeholders changed since: update-nl-learn-refresh-2026-12 owns their Dutch now. */
+const { supersedes } = require('./update-nl-learn-refresh-2026-12');
 
 const ME = 'update-nl-learn-shell-2026-11';
 /** The catalogues whose Dutch an install may hold for these keys, in boot order. */
@@ -33,6 +35,7 @@ test('the pinned hash matches the data file, so a data change re-runs the migrat
 test('every reworded key is a lesson text that exists in English', () => {
     assert.ok(Object.keys(NL_REWORDED).length > 100);
     for (const key of Object.keys(NL_REWORDED)) {
+        if (supersedes(key)) continue;
         assert.ok(key in GUI_DEFAULTS, key);
         assert.ok(key.startsWith('learn.'), key);
     }
@@ -53,6 +56,7 @@ test('`was` is Dutch a catalogue of the boot ladder shipped for that key', () =>
         }
     }
     for (const [key, { was }] of Object.entries(NL_REWORDED)) {
+        if (supersedes(key)) continue;
         assert.ok(was.length > 0, key);
         for (const w of was) assert.ok(shipped[key] && shipped[key].has(w), `${key}: "${w.slice(0, 60)}…" never shipped`);
     }
@@ -60,6 +64,7 @@ test('`was` is Dutch a catalogue of the boot ladder shipped for that key', () =>
 
 test('the new Dutch differs from the old and from the English, and keeps the placeholders', () => {
     for (const [key, { was, now }] of Object.entries(NL_REWORDED)) {
+        if (supersedes(key)) continue;
         assert.ok(now.trim() && !was.includes(now), `${key}: not reworded`);
         if (!SAME_AS_ENGLISH.has(key)) assert.notStrictEqual(now, GUI_DEFAULTS[key], `${key}: English copied`);
         assert.deepStrictEqual(placeholders(now), placeholders(GUI_DEFAULTS[key]), key);

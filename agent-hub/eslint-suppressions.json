@@ -10164,17 +10164,6 @@
       "count": 1
     }
   },
-  "src/pages/settings/LearningCenterSection.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    }
-  },
   "src/pages/settings/MeetingNotesSection.tsx": {
     "max-lines-per-function": {
       "count": 1

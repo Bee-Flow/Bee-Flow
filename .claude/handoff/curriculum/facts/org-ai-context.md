@@ -50,9 +50,8 @@ Neither is a premium feature. Neither route calls `requireLicenseFeature` or `ha
 
 ### 2.1 Getting there
 
-Settings → left nav item **Organisation** (an accordion with a chevron; clicking it expands and
-auto-selects the first sub-item, **Licence & usage**, or **Sign-in Method** on self-host) → the
-sub-item list. The two entries of this area are, in menu order:
+Admin → left menu, side **Organisation**, group Workspace (since #830 the Settings accordion is gone; pages hold tabs). The entry **Chat & models** holds the Models, Conversations and Memory tabs; **Conversations** is the AI-context tab. Old links resolve through `adminPathAliases.ts`.
+The two tabs of interest on that page are, in order:
 
 - **Conversations** (`settings.ai_context`, Brain icon, amber `#f59e0b`)
 - **answer reuse** (`settings.integration_cache`, DatabaseZap icon, cyan `#06b6d4`)

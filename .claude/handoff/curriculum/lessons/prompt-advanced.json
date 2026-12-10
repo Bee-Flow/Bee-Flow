@@ -7,22 +7,70 @@
   "gate": {},
   "learningGoal": "Choose between showing an example and asking for a plan, and apply the right one.",
   "stepOutline": [
-    { "kind": "slide", "purpose": "When a better sentence stops helping: shape problems and approach problems" },
-    { "kind": "slide", "purpose": "Show, don't tell: worked input→output examples" },
-    { "kind": "slide", "purpose": "What makes an example work: two, same shape, the awkward case, a boundary line" },
-    { "kind": "quiz", "purpose": "A format it keeps missing: which technique fixes it" },
-    { "kind": "slide", "purpose": "Ask for a plan in three steps, then the work" },
-    { "kind": "slide", "purpose": "Make the plan stop and wait" },
-    { "kind": "sim", "purpose": "Match pairs: four stubborn tasks onto few-shot or plan-first" },
-    { "kind": "slide", "purpose": "Depth pays off once you asked for a plan — and Write is not a deeper stop" },
-    { "kind": "quiz", "purpose": "Depth ladder vs modes: Think/Deep Thinking against Write, and the admin-side names" },
-    { "kind": "quiz", "purpose": "Why two examples usually beat five more sentences of instruction" },
-    { "kind": "slide", "purpose": "Three ways these two backfire" },
-    { "kind": "slide", "purpose": "The example that names a customer: the Privacy Shield review" },
-    { "kind": "quiz", "purpose": "Plan-first on a nearly-right draft is overhead" },
-    { "kind": "slide", "purpose": "Where a winning prompt should live: memory, a skill, an agent, a Cowork brief" },
-    { "kind": "exercise", "purpose": "ex-advanced-technique: a prompt that visibly uses one technique" },
-    { "kind": "slide", "purpose": "Badge earned — and where to practise so it sticks" }
+    {
+      "kind": "slide",
+      "purpose": "When a better sentence stops helping: shape problems and approach problems"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Show, don't tell: worked input→output examples"
+    },
+    {
+      "kind": "slide",
+      "purpose": "What makes an example work: two, same shape, the awkward case, a boundary line"
+    },
+    {
+      "kind": "quiz",
+      "purpose": "A format it keeps missing: which technique fixes it"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Ask for a plan in three steps, then the work"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Make the plan stop and wait"
+    },
+    {
+      "kind": "sim",
+      "purpose": "Match pairs: four stubborn tasks onto few-shot or plan-first"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Depth pays off once you asked for a plan — and Write is not a deeper stop"
+    },
+    {
+      "kind": "quiz",
+      "purpose": "Depth ladder vs modes: Think/Deep Thinking against Write, and the admin-side names"
+    },
+    {
+      "kind": "quiz",
+      "purpose": "Why two examples usually beat five more sentences of instruction"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Three ways these two backfire"
+    },
+    {
+      "kind": "slide",
+      "purpose": "The example that names a customer: the Privacy Shield review"
+    },
+    {
+      "kind": "quiz",
+      "purpose": "Plan-first on a nearly-right draft is overhead"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Where a winning prompt should live: memory, a skill, an agent, a Cowork brief"
+    },
+    {
+      "kind": "exercise",
+      "purpose": "ex-advanced-technique: a prompt that visibly uses one technique"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Badge earned — and where to practise so it sticks"
+    }
   ],
   "steps": [
     {
@@ -133,24 +181,24 @@
       "id": "depth",
       "icon": "🎚️",
       "title": "Depth pays off once you asked for a plan",
-      "bodyMd": "In the composer sits the depth pill - **\"The depth the next answer runs at\"**. The depth ladder has four rungs: **Auto** (\"Optimal choice\"), **Fast** (\"Quick answers\"), **Think** (\"Complex problems\") and **Deep Thinking** (\"Advanced reasoning\").\n\nThe same menu also holds **Write** (\"Long-form content\") and the beta **Flow** and **Swarm** tiers. Those are separate modes, not deeper rungs - Write is not \"a bit more than Think\", it is a different job. And when an admin restricts a group's **Allowed tiers**, the same set appears under its admin-side names: **⚡ Fast**, **🧠 Thinking**, **✍️ Writer**, **✨ Deep Thinking**.\n\nMatch depth to the move you just picked:\n\n- **Few-shot on a rewrite** - Fast is fine. The examples do the work; there is little to reason about.\n- **Plan-first on three quotes or a tender** - Think or Deep Thinking. You asked for reasoning, so give it room.\n\nAsking for a plan at the shallowest depth is asking a model told to hurry for a thoughtful outline. On Auto you are not left guessing: the pill then reads **\"Auto · Deep Thinking\"**, naming the depth it chose."
+      "bodyMd": "In a direct chat the depth sits in a small **gauge** beside Send; hover it and it reads **\"How Bee thinks\"**. Click it for a slider with four stops: **Auto** (\"Optimal choice\"), **Fast** (\"Quick answers\"), **Think** (\"Complex problems\") and **Deep Thinking** (\"Advanced reasoning\").\n\nWhere your organisation has them on, **Write**, **Flow** and **Swarm** appear as pills under the slider. They are kinds of work, not deeper stops: Write is not \"a bit more than Think\". An admin's **Allowed tiers** list the same set as **⚡ Fast**, **🧠 Thinking**, **✍️ Writer**, **✨ Deep Thinking**.\n\nMatch depth to the move you picked:\n\n- **Few-shot on a rewrite** - Fast is fine. The examples do the work.\n- **Plan-first on three quotes or a tender** - Think or Deep Thinking. You asked for reasoning, so give it room.\n\nOn Auto, **How I got this answer** shows a chip such as **\"Auto → Deep Thinking\"** afterwards, naming the depth it chose."
     },
     {
       "type": "quiz",
       "id": "q-depth",
-      "question": "Bas is about to ask for a three-step plan before the quote comparison. He opens the depth pill, sees Write sitting there, and wonders whether it is a rung above Think. What is the right read?",
+      "question": "Bas is about to ask for a three-step plan before the quote comparison. He opens the depth gauge, sees the Write pill sitting there, and wonders whether it is a rung above Think. What is the right read?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Pick Think or Deep Thinking: those are the deep rungs, while Write is a separate mode for long-form content.",
+          "label": "Pick Think or Deep Thinking: those are the deep rungs, while Write is a separate kind of work for long texts.",
           "correct": true
         },
         {
           "id": "b",
           "label": "Pick Write - it sits between Think and Deep Thinking, so it reasons harder than Think.",
           "correct": false,
-          "feedback": "The menu is not one ranking. Auto, Fast, Think and Deep Thinking are the depth ladder; Write, Flow and Swarm are modes that share the menu. Putting Write between Think and Deep Thinking claims an order that does not exist."
+          "feedback": "The gauge is not one ranking. Auto, Fast, Think and Deep Thinking are the depth ladder; Write, Flow and Swarm are kinds of work shown as pills, not stops on the slider. Putting Write between Think and Deep Thinking claims an order that does not exist."
         },
         {
           "id": "c",
@@ -162,10 +210,10 @@
           "id": "d",
           "label": "Ask an admin to turn on the Writer tier for his group so the plan comes back richer.",
           "correct": false,
-          "feedback": "Allowed tiers only restricts which tiers a group may pick - and Writer is just the admin-side name for Write, the long-form mode. A longer answer is not a better plan."
+          "feedback": "Allowed tiers only restricts which tiers a group may pick - and Writer is just the admin-side name for Write, the long-text pill. A longer answer is not a better plan."
         }
       ],
-      "explanation": "Depth answers \"how hard should it think\", and it runs Auto, Fast, Think, Deep Thinking. Write, Flow and Swarm answer a different question and share the same menu. One control set, two vocabularies: the admin screen calls Think \"Thinking\" and Write \"Writer\"."
+      "explanation": "Depth answers \"how hard should it think\", and it runs Auto, Fast, Think, Deep Thinking. Write, Flow and Swarm answer a different question and sit beside the slider as pills. One control set, two vocabularies: the admin screen calls Think \"Thinking\" and Write \"Writer\"."
     },
     {
       "type": "quiz",
@@ -293,7 +341,7 @@
       "Two examples are usually enough - five drawn from one narrow case start to narrow every answer to that case.",
       "A boundary line such as \"Now do:\" stops the model treating your examples as the material it should process.",
       "Plan-first prompting asks for a short numbered outline, and optionally an explicit wait for approval, before any of the work is written.",
-      "The composer's depth ladder is Auto, Fast, Think and Deep Thinking (on Auto the pill reads \"Auto · <tier>\"); Write (Long-form content), Flow and Swarm share that menu but are modes, not deeper rungs - and an admin's Allowed tiers pills call the same set Fast, Thinking, Writer, Deep Thinking.",
+      "The depth gauge has four stops: Auto, Fast, Think, Deep Thinking (Auto's pick shows later in How I got this answer); Write, Flow and Swarm are pills beside the slider, kinds of work, not deeper stops - and an admin's Allowed tiers pills call the same set Fast, Thinking, Writer, Deep Thinking.",
       "Plan-first is wasted on a nearly-right answer; a targeted follow-up in the same chat is the cheaper fix there.",
       "A prompt worth reusing can become a Skill, described in the composer as a reusable instruction pack for this chat; a skill holds what it does, when to use it, its steps and its rules.",
       "When the Privacy Shield's last check before an outside AI is set to Ask, the \"Check this before it goes to the AI\" review offers Redact and send, Send anyway, or Block."

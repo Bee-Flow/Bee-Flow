@@ -1,7 +1,7 @@
 {
   "id": "integrations-org-access",
   "icon": "🎛️",
-  "estMinutes": 14,
+  "estMinutes": 11,
   "title": "Granting the organisation its tools",
   "desc": "The grant-only access matrix, plus the estate surfaces: org-owned n8n and Maps credentials, MCP servers, GitHub sync and Nextcloud.",
   "gate": {
@@ -14,14 +14,14 @@
       "id": "three-gates",
       "icon": "🪜",
       "title": "Three gates stand between a tool and a person",
-      "bodyMd": "Pieter, the buyer in Van Dijk Groep's Inkoop team, asks the question every admin gets sooner or later: *\"why can't the agent read our shared drive?\"* It sounds like a bug. It is almost always access — and access is three gates stacked on top of each other.\n\n1. **The ceiling** — does the subscription (cloud) or the server licence (self-hosted) include this integration at all? You cannot raise it.\n2. **The grant** — have you handed it out, in **Admin dashboard → Security & access → Access → Grants**?\n3. **The connection** — has Pieter stored his own credential under **Settings → Connections**?\n\nMiss one and the tool is simply absent from the agent's toolbox. No error, no warning. Gate 2 is the one you own, and every screen in this lesson is really the same question in a different costume: *who is this for, and who owns the credential?*"
+      "bodyMd": "Pieter, the buyer in Van Dijk Groep's Inkoop team, asks the question every admin gets sooner or later: *\"why can't the agent read our shared drive?\"* It sounds like a bug. It is almost always access — and access is three gates stacked on top of each other.\n\n1. **The ceiling** — does the subscription (cloud) or the server licence (self-hosted) include this integration at all? You cannot raise it.\n2. **The grant** — have you handed it out, in **Admin → Access**?\n3. **The connection** — has Pieter stored his own credential under **Settings → Connections**?\n\nMiss one and the tool is simply absent from the agent's toolbox. No error, no warning. Gate 2 is the one you own, and every screen in this lesson is really the same question in a different costume: *who is this for, and who owns the credential?*"
     },
     {
       "type": "slide",
       "id": "scopes",
       "icon": "👥",
       "title": "All members, or one group",
-      "bodyMd": "The **Grants** tab of **Admin dashboard → Security & access → Access** has a left rail: **All members** at the top, then **Groups** with the count in brackets. With no groups yet it reads *\"No groups yet. Create groups under Users & Groups to grant capabilities per team.\"*\n\nPick a scope, switch an integration on, done — it saves itself after about half a second and the header shows **\"Saved\"**.\n\nTwo rules decide everything that follows.\n\n- **Grants stack.** Someone has a capability if it is granted to All members **or** to any group they belong to. The group pane says so in its header: *grants stack on top of All members*.\n- **Grants never subtract.** There is no per-group \"off\" switch. Inside a group, anything already given to everyone shows ticked, greyed and labelled **\"Granted to all members\"**."
+      "bodyMd": "**Admin → Access** has a left rail: **All members** at the top, then **Groups** with the count in brackets. With no groups yet it reads *\"No groups yet. Create groups under Admin → People → Groups to grant capabilities per team.\"*\n\nPick a scope, switch an integration on, done — it saves itself after about half a second and the header shows **\"Saved\"**.\n\nTwo rules decide everything that follows.\n\n- **Grants stack.** Someone has a capability if it is granted to All members **or** to any group they belong to. The group pane says so in its header: *grants stack on top of All members*.\n- **A group cannot switch off what All members has.** Inside a group, anything already given to everyone shows ticked and greyed, with the line **\"Everyone already has this.\"** next to a link, **Only this group**. That link is how you narrow: it takes the grant away from All members and gives it to this group alone."
     },
     {
       "type": "quiz",
@@ -33,11 +33,11 @@
           "id": "a",
           "label": "Open each other group and untick it there",
           "correct": false,
-          "feedback": "You cannot. Inside a group, a capability that came from All members is read-only and reads \"Granted to all members\" — the matrix only ever adds."
+          "feedback": "You cannot. Inside a group, a capability that came from All members is read-only and reads \"Everyone already has this.\" — you narrow it from the group that should keep it, not from the others."
         },
         {
           "id": "b",
-          "label": "Remove the grant on All members, then grant it to the Sales group",
+          "label": "Open the Sales group and, on that row, choose Only this group",
           "correct": true
         },
         {
@@ -53,14 +53,14 @@
           "feedback": "Housekeeping by request is not access control. Anyone can simply reconnect, because the grant still says they may."
         }
       ],
-      "explanation": "Narrowing always means: take away the broad grant first, then hand it to the groups that should keep it. Warn Sales that the tool blinks off for a moment in between."
+      "explanation": "Only this group does the two moves in one confirmed step: it takes the grant away from All members and gives it to Sales. Everyone outside Sales loses the tool at once, so warn them first; you can switch it back on for All members at any time."
     },
     {
       "type": "slide",
       "id": "hidden-locked",
       "icon": "🔒",
-      "title": "An absence has two meanings",
-      "bodyMd": "Integrations outside your subscription are **not shown at all** on Grants — no padlock, no greyed-out row. You can only hand out what you have — but because a missing row looks the same as a row that was never built, admins report *\"that integration does not exist\"* when they mean *\"we never bought it\"*. An empty tab reads **\"Your subscription doesn't include any integrations yet.\"**\n\nTo see what you *do* have, open **Admin dashboard → Security & access → Access → Ceiling**: a read-only list of your organisation's capabilities, grouped as **Features**, **Beta features** and **Integrations** with a count each. Absent there means the plan or licence does not include it. Check it before you promise anything.\n\nThe **Grants** rail beside it is where an org admin hands out Features, Beta features and Integrations alike; **Admin dashboard → Connections → Integration status** holds the integrations' own settings."
+      "title": "A padlocked row has a reason",
+      "bodyMd": "Integrations outside your subscription are not missing from **Access**: they show a padlock, and the line under the row says why — **\"Not in your subscription plan\"** on Bee Flow Cloud, or **\"Not available to this organisation: not in the licence, or switched off by the server administrator\"** on a self-hosted server. You can only hand out what you have, and the padlock is the page telling you so. An empty integrations list reads **\"Your subscription doesn't include any integrations yet.\"**\n\nA row can also carry the chip **\"Not set up on this server\"** — the licence allows it, but nobody has installed or configured it yet. Granting it changes nothing until then.\n\nOnly a platform administrator gets the second tab, **What the organisation may use**, where the plan or licence ceiling is set per organisation. The **Who gets it** page is where an org admin hands out Features, Beta features and Integrations alike; **Admin → Integrations → Integration status** holds the integrations' own settings."
     },
     {
       "type": "sim",
@@ -81,13 +81,13 @@
             "id": "p2",
             "left": "\"Only HR may reach payroll and leave planning.\"",
             "right": "Grant it to the HR group alone",
-            "note": "Never grant a sensitive tool to All members first: you cannot take it back per group afterwards."
+            "note": "Never grant a sensitive tool to All members first: everyone has it from that moment, until you narrow it with Only this group."
           },
           {
             "id": "p3",
-            "left": "\"Inkoop — purchasing — wants a supplier portal, and it is on neither the Integrations tab nor the Ceiling list.\"",
+            "left": "\"Inkoop — purchasing — wants a supplier portal, and its row on Access is padlocked: Not in your subscription plan.\"",
             "right": "Change the subscription — the ceiling is not yours",
-            "note": "Missing from the read-only Ceiling list means the plan or licence does not include it. No amount of granting helps."
+            "note": "A padlocked row means the plan or licence does not include it. No amount of granting helps; the ceiling belongs to the platform administrator."
           },
           {
             "id": "p4",
@@ -103,7 +103,7 @@
       "id": "settings-tab",
       "icon": "🔧",
       "title": "The other tab: where org-owned credentials live",
-      "bodyMd": "Their own settings are on **Admin dashboard → Connections → Integration status**, which promises at the top: *\"Configure the integrations themselves — credentials, instance URLs and workflows.\"*\n\nSo far every credential has been personal. This page holds the exceptions: tools wired **once, for the whole organisation**, where nobody is asked for an account of their own. That changes nothing about the audience question — it only moves who does the typing.\n\nThe biggest row is **n8n**, *\"Connect n8n workflows as AI tools\"*. n8n is a self-hosted workflow automation tool, and wiring it here turns each of its workflows into a tool your agents can call. The row opens three tabs of its own:\n\n- **Connection** — the **n8n Instance URL** (for Van Dijk: `https://flows.vandijkgroep.nl`) and the **API Key**, then **Test Connection**, which runs diagnostics and names what is wrong before anyone depends on it — including whether n8n is granted at all, and whether your own account may run its tools.\n- **Workflows** — the workflows that connection brings back, so you can see what you actually wired up.\n- **Permissions** — which groups may *run* workflows and which may *modify* them.\n\nGranting and configuring stay two separate jobs. Van Dijk had to do both before Inkoop saw a single n8n workflow."
+      "bodyMd": "Their own settings are on **Admin → Integrations → Integration status**, which promises at the top: *\"Configure the integrations themselves — credentials, instance URLs and workflows.\"*\n\nSo far every credential has been personal. This page holds the exceptions: tools wired **once, for the whole organisation**, where nobody is asked for an account of their own. That changes nothing about the audience question — it only moves who does the typing.\n\nThe biggest row is **n8n**, *\"Connect n8n workflows as AI tools\"*. n8n is a self-hosted workflow automation tool, and wiring it here turns each of its workflows into a tool your agents can call. The row opens three tabs of its own:\n\n- **Connection** — the **n8n Instance URL** (for Van Dijk: `https://flows.vandijkgroep.nl`) and the **API Key**, then **Test Connection**, which runs diagnostics and names what is wrong before anyone depends on it — including whether n8n is granted at all, and whether your own account may run its tools.\n- **Workflows** — the workflows that connection brings back, so you can see what you actually wired up.\n- **Permissions** — which groups may *run* workflows and which may *modify* them.\n\nGranting and configuring stay two separate jobs. Van Dijk had to do both before Inkoop saw a single n8n workflow."
     },
     {
       "type": "sim",
@@ -116,7 +116,7 @@
         "items": [
           {
             "id": "tab",
-            "label": "Open Admin dashboard → Connections → Integration status"
+            "label": "Open Admin → Integrations → Integration status"
           },
           {
             "id": "conn",
@@ -136,7 +136,7 @@
           },
           {
             "id": "grant",
-            "label": "Open Access → Grants and grant n8n to the Inkoop group"
+            "label": "Open Admin → Access and grant n8n to the Inkoop group"
           }
         ],
         "solution": [
@@ -163,7 +163,7 @@
         },
         {
           "id": "b",
-          "label": "Access → Grants → grant n8n to the Inkoop group a second time",
+          "label": "Admin → Access → grant n8n to the Inkoop group a second time",
           "correct": false,
           "feedback": "They already have the grant — that is why running works at all. The grant is one switch per capability; how far someone may go inside the tool is decided on the tool's own Permissions tab."
         },
@@ -177,95 +177,17 @@
           "id": "d",
           "label": "Raise the ceiling — modifying workflows is a separate subscription item",
           "correct": false,
-          "feedback": "The ceiling decides whether n8n exists for your organisation at all, not what one group may do with it. Nothing on the Ceiling list splits running from modifying."
+          "feedback": "The ceiling decides whether n8n exists for your organisation at all, not what one group may do with it. Nothing on What the organisation may use splits running from modifying."
         }
       ],
-      "explanation": "Two levers, two questions. **Grants** answers *may this group use the tool*; the row's own **Permissions** tab answers *how far may they go*. Run and modify are separate — handing out modify means the AI may create, change and delete workflows in your n8n instance on someone's behalf, so keep it with the people who own those workflows."
+      "explanation": "Two levers, two questions. **Access** answers *may this group use the tool*; the row's own **Permissions** tab answers *how far may they go*. Run and modify are separate — handing out modify means the AI may create, change and delete workflows in your n8n instance on someone's behalf, so keep it with the people who own those workflows."
     },
     {
       "type": "slide",
       "id": "maps",
       "icon": "🗺️",
       "title": "Google Maps: one key, and the small print",
-      "bodyMd": "The same page carries a **Google Maps** row — *\"Directions, route maps & places search in chat\"*. Paste an API key, save, and the sub-line becomes *\"Maps, directions & places — configured\"* with a green **Connected** pill.\n\nOne key, one organisation. There is no per-group key and nobody adds a personal one, so the audience is still decided where it always is: on **Grants**. Grant Maps to Inkoop alone and only Inkoop's supplier-visit routes run on the key you stored — and on the bill behind it.\n\nThe pill only means a key is stored. Under the field sits the part most people skim: enable **Directions API**, **Places API** and **Maps Embed API** in Google Cloud Console. A key with, say, only Places enabled saves cleanly, shows green, and then fails the first time Pieter asks for a route.\n\nSo a green badge is not proof of a working tool. It is proof that somebody filled in a field — which is why the n8n row has a **Test Connection** button and this one does not. If the whole page reads *\"No integrations are enabled for this organisation. Contact your platform administrator\"*, there is nothing here to configure."
-    },
-    {
-      "type": "slide",
-      "id": "arrivals",
-      "icon": "📥",
-      "title": "Rows you did not create, and the condition behind each",
-      "bodyMd": "Two rows in this area appear on somebody else's say-so. Recognising the condition saves an afternoon of hunting.\n\n**MCP servers.** An MCP server is an external tool server that hands your agents extra tools. Installing one means running a program on the deployment, so it is a *platform super-admin* act, and an **Enterprise** feature. Once installed it stops being special: it shows up in the **Integrations** section of the access matrix as an ordinary card, you grant it to All members or a group, and every user stores their own credential for it under **Settings → Connections**.\n\n**GitHub Sync.** The **Admin dashboard → Connections → GitHub sync** row — mirroring agent configurations to a repository — appears once GitHub is available to the organisation, or a sync was set up before. Working with it needs a GitHub personal access token with **repo** scope connected on **Settings → Connections**: the status check reads *your own* account, not the organisation's.\n\nSame shape as the ceiling, one step down: an absent row is usually a condition somebody has not met yet, not a missing feature."
-    },
-    {
-      "type": "quiz",
-      "id": "mcp-who",
-      "question": "Inkoop wants an MCP server the deployment does not have yet, so its agents can reach the supplier catalogue. Who does what?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "You install it from Admin dashboard → Connections → Integration status",
-          "correct": false,
-          "feedback": "There is no install button there. Grants only hands out capabilities that already exist on the deployment."
-        },
-        {
-          "id": "b",
-          "label": "A platform super-admin installs it, you grant it like any integration, each user stores their own credential",
-          "correct": true
-        },
-        {
-          "id": "c",
-          "label": "Each user adds it themselves under Settings → Connections",
-          "correct": false,
-          "feedback": "Connections stores credentials for servers that already exist. It cannot define a new one — installing an MCP server means running a program on the server itself."
-        },
-        {
-          "id": "d",
-          "label": "MCP servers are instance-wide, so they cannot be limited to one group",
-          "correct": false,
-          "feedback": "Once installed, a server appears as a normal grantable card in the Integrations section, so it can go to a single group like anything else."
-        }
-      ],
-      "explanation": "Installing an MCP server is an instance-wide act reserved for a platform super-admin, and it is an Enterprise feature. After that it behaves like every other integration: your grant, their credential."
-    },
-    {
-      "type": "slide",
-      "id": "nextcloud",
-      "icon": "☁️",
-      "title": "Nextcloud breaks the rule on purpose",
-      "bodyMd": "Same question — who may use what — with the answer inverted. If your organisation is paired to a Nextcloud instance, **Integration status** also shows **Nextcloud integrations**, and it is the one surface here that subtracts.\n\n- **Org-wide** — tick the Nextcloud apps your agents may touch. That is the default for every member.\n- **Per-group exceptions** — expand a synced group and tick **\"Disable <tool>\"**. It is a *disable* list, and **enable wins**: a user keeps a tool as long as one of their groups still allows it.\n\nSo the habit from the matrix — *grant it to the one group that should have it* — backfires here: you must switch it on for everyone and then disable it for **every** group that should not have it, or a second membership hands it straight back.\n\nA tool switched off org-wide is greyed everywhere, tooltip *\"Enable org-wide first\"*. An empty group list means nothing has synced yet — press **Sync now** on **Admin dashboard → Connections → Nextcloud**, which decides which *people* come across, while this panel decides which *apps* agents may use."
-    },
-    {
-      "type": "quiz",
-      "id": "github-row",
-      "question": "The director — Van Dijk's only organisation admin — wants to mirror agent configurations to a repository, but there is no GitHub sync row under Connections. Why?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "GitHub is not available to the organisation: its plan or this server does not offer it, and no sync was set up before",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "The subscription does not include it, so it is hidden like a locked integration",
-          "correct": false,
-          "feedback": "Your own token matters once you work on the page — the panel says so when it is missing — but it never hides the row. The row follows whether GitHub is available to the organisation."
-        },
-        {
-          "id": "c",
-          "label": "You must grant GitHub under Access → Grants before the row appears",
-          "correct": false,
-          "feedback": "A grant never creates a menu row. The row follows whether GitHub is available to the organisation at all, not who it was handed to."
-        },
-        {
-          "id": "d",
-          "label": "GitHub sync only exists on self-hosted deployments",
-          "correct": false,
-          "feedback": "No deployment hides it: GitHub sync is not deployment-specific."
-        }
-      ],
-      "explanation": "The row appears once GitHub is available to the organisation. The work on it then runs on a personal token with repo scope — so write down whose token it is: if that person leaves, the mirroring stops."
+      "bodyMd": "The same page carries a **Google Maps** row — *\"Directions, route maps & places search in chat\"*. Paste an API key, save, and the sub-line becomes *\"Maps, directions & places — configured\"* with a green **Connected** pill.\n\nOne key, one organisation. There is no per-group key and nobody adds a personal one, so the audience is still decided where it always is: on **Access**. Grant Maps to Inkoop alone and only Inkoop's supplier-visit routes run on the key you stored — and on the bill behind it.\n\nThe pill only means a key is stored. Under the field sits the part most people skim: enable **Directions API**, **Places API** and **Maps Embed API** in Google Cloud Console. A key with, say, only Places enabled saves cleanly, shows green, and then fails the first time Pieter asks for a route.\n\nSo a green badge is not proof of a working tool. It is proof that somebody filled in a field — which is why the n8n row has a **Test Connection** button and this one does not. If the whole page reads *\"No integrations are enabled for this organisation. Contact your platform administrator\"*, there is nothing here to configure."
     },
     {
       "type": "action",
@@ -273,7 +195,7 @@
       "icon": "🎛️",
       "checkId": "org-group-grant",
       "title": "Grant one integration to one group",
-      "instruction": "Open Access → Grants, pick a group in the left rail (create one under People if the list is empty), and switch on a single integration that group actually needs — one All members does not already have, or the card will be greyed as inherited. Wait for \"Saved\", then come back: we check that at least one group carries a grant of its own.",
+      "instruction": "Open Admin → Access, pick a group in the left rail (create one under People if the list is empty), and switch on a single integration that group actually needs — one All members does not already have, or the row reads \"Everyone already has this.\" Wait for \"Saved\", then come back: we check that at least one group carries a grant of its own.",
       "launch": {
         "navigateTo": "admin/access",
         "label": "Open Access"
@@ -285,7 +207,7 @@
       "icon": "🎯",
       "exerciseId": "ex-org-access-aim-plan",
       "title": "Your turn: aim three tools at three audiences",
-      "instruction": "Van Dijk Groep asks for three things in one week. (1) Everybody should be able to turn a chat answer into a slide deck. (2) Only HR may reach the payroll system — and the board hints that Finance might need it later too. (3) Inkoop wants route planning in chat for supplier visits, and its purchase-order workflows from n8n available to their agents. Write five to seven sentences: for each of the three, which scope you grant it on and why, and what still has to happen after the grant before anyone sees the tool work. Name the surface you would use for each follow-up step — and be explicit about which of these credentials you type once for the whole organisation and which each colleague must supply. Say which request you would check against the Ceiling list before you promise anything.",
+      "instruction": "Van Dijk Groep asks for three things in one week. (1) Everybody should be able to turn a chat answer into a slide deck. (2) Only HR may reach the payroll system — and the board hints that Finance might need it later too. (3) Inkoop wants route planning in chat for supplier visits, and its purchase-order workflows from n8n available to their agents. Write five to seven sentences: for each of the three, which scope you grant it on and why, and what still has to happen after the grant before anyone sees the tool work. Name the surface you would use for each follow-up step — and be explicit about which of these credentials you type once for the whole organisation and which each colleague must supply. Say which request you would first check for a padlocked row on Access before you promise anything.",
       "placeholder": "e.g. The deck tool goes on All members — nothing sensitive, everyone benefits. Payroll goes to the HR group only, never All members, because … After the grant, each of them still has to … For Inkoop the credentials are different, because …",
       "passScore": 70,
       "maxAttempts": 3
@@ -307,18 +229,18 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Aim a capability.** All members for anything harmless, a group for anything sensitive — and narrow by removing the broad grant first, because a group can never un-inherit.\n- **Read an absence correctly.** Hidden on Grants means outside the subscription; **Admin dashboard → Security & access → Access → Ceiling** tells you what you really have. A row that is missing from Connections is usually an unmet condition: no paired Nextcloud, GitHub not available to the organisation.\n- **Know who owns the credential.** Most are personal, under **Settings → Connections**. The **n8n Instance URL** and **API Key** and the **Google Maps** key are org-owned, typed once on **Integration status** — and the audience is still the grant.\n- **Know when the rules flip.** How far a group may go inside n8n is decided on that row's own **Permissions** tab, run apart from modify; **Test Connection** is the only proof you wired it right. Nextcloud integrations subtracts instead of adding, and enable wins.\n\nEvery grant is reversible with the same toggle you used to give it. The personal connection is the half that is never yours to make — that part always belongs to the colleague."
+      "bodyMd": "- **Aim a capability.** All members for anything harmless, a group for anything sensitive — and narrow with **Only this group**, because a group cannot switch off what All members has.\n- **Read a padlock correctly.** A padlock on Access means outside the subscription or licence, and the line under the row says which. Only a platform administrator can change that ceiling.\n- **Know who owns the credential.** Most are personal, under **Settings → Connections**. The **n8n Instance URL** and **API Key** and the **Google Maps** key are org-owned, typed once on **Integration status** — and the audience is still the grant.\n- **Know that a grant is not proof.** How far a group may go inside n8n is decided on that row's own **Permissions** tab, run apart from modify; **Test Connection** is the only proof you wired it right.\n\nEvery grant is reversible with the same toggle you used to give it. The personal connection is the half that is never yours to make — that part always belongs to the colleague."
     }
   ],
   "rubrics": {
     "ex-org-access-aim-plan": {
       "title": "Aiming three tools at three audiences",
-      "task": "The learner had to pick a scope for three requests — a slide-deck tool for everyone, a payroll system for HR only (with Finance possibly joining later), and route planning plus n8n workflows for Inkoop — say what still has to happen after each grant before the tool works, name the surface for each follow-up, separate org-owned credentials from personal ones, and say which request they would check against the Ceiling list first.",
+      "task": "The learner had to pick a scope for three requests — a slide-deck tool for everyone, a payroll system for HR only (with Finance possibly joining later), and route planning plus n8n workflows for Inkoop — say what still has to happen after each grant before the tool works, name the surface for each follow-up, separate org-owned credentials from personal ones, and say which request they would check for a padlocked row on Access first.",
       "criteria": [
-        "Puts the broad, harmless tool on All members and the sensitive payroll tool on the HR group alone, with the grant-only reason: an All-members grant cannot be taken back per group, and Finance can simply be added as a second group grant later.",
+        "Puts the broad, harmless tool on All members and the sensitive payroll tool on the HR group alone, with the grant-only reason: a grant on All members reaches everyone at once, and a group cannot switch off what All members has; Finance can simply be added as a second group grant later.",
         "Says the grant is only half of it: for the payroll and deck tools each user still stores a personal credential under Settings → Connections, and an agent stays silent until they do.",
         "Treats Inkoop's two tools as org-owned and says so: the Google Maps key and n8n's Instance URL plus API Key are typed once on Integration status, so the audience is still decided by the grant — bonus for Test Connection or the Workflows tab as the proof step, for the Permissions tab splitting run from modify, or for the three Google Cloud APIs (Directions, Places, Maps Embed).",
-        "Checks the ceiling before promising — naming Admin dashboard → Security & access → Access → Ceiling, or the fact that an integration outside the subscription is hidden rather than padlocked on Grants."
+        "Checks the ceiling before promising — noticing that an integration outside the subscription or licence shows a padlock on Admin → Access, with the reason under the row, and that only the platform administrator can change it."
       ],
       "passScore": 70,
       "guidance": "Pass an answer that aims all three sensibly and shows the grant-versus-credential split at least once, including that Inkoop's two tools are wired once for the organisation. Fail an answer that grants payroll to All members 'and then restricts HR', that expects users to add a personal Maps or n8n credential under Connections, or that treats a saved key or a granted card as proof the tool works. Granting payroll to HR and Finance now passes only if it says why that is acceptable here but never on All members. Ignore spelling and Dutch or English wording."
@@ -328,13 +250,10 @@
     "title": "Organisation integrations and access",
     "summary": "How an org admin hands out integrations to All members or a group, and which surface owns which decision.",
     "facts": [
-      "Admin dashboard → Security & access → Access → Grants decides who may use what; Admin dashboard → Connections → Integration status carries the org-owned credentials — the n8n row (\"Connect n8n workflows as AI tools\") and the Google Maps row (\"Directions, route maps & places search in chat\").",
+      "Admin → Access decides who may use what; Admin → Integrations → Integration status carries the org-owned credentials — the n8n row (\"Connect n8n workflows as AI tools\") and the Google Maps row (\"Directions, route maps & places search in chat\").",
       "The n8n row has its own Connection, Workflows and Permissions tabs: Connection holds the n8n Instance URL and API Key with a \"Test Connection\" button, Workflows lists what comes back, and Permissions decides which groups may run workflows and which may modify them.",
-      "The access matrix is grant-only: effective access is All-members grants plus every group the person belongs to, and inside a group an All-members grant is ticked, read-only and labelled \"Granted to all members\" — it can never be un-inherited.",
-      "Integrations outside the subscription are hidden on Grants, not padlocked; Admin dashboard → Security & access → Access → Ceiling is a read-only list of the capabilities the organisation does have, grouped as Features, Beta features and Integrations.",
-      "Installing an MCP server is a platform super-admin act and an Enterprise feature; the org admin only grants the installed server, and each user stores their own credential.",
-      "The Connections → GitHub sync row appears once GitHub is available to the organisation; working with it needs a GitHub personal access token with repo scope on Settings → Connections — the check reads your own account's status.",
-      "Nextcloud integrations is the exception: Org-wide defaults plus per-group \"Disable <tool>\" exceptions, where a user keeps a tool if at least one of their groups still allows it.",
+      "The access matrix only adds: effective access is All-members grants plus every group the person is in. In a group, a row All members already has reads \"Everyone already has this.\" with an Only this group link that moves it from All members to that group after a confirmation.",
+      "Integrations outside the subscription or licence show a padlock on Admin → Access with the reason under the row (\"Not in your subscription plan\" on cloud); the second tab, What the organisation may use, is for platform administrators and sets the ceiling per organisation.",
       "A grant is not a connection: the Google Maps key also needs Directions API, Places API and Maps Embed API enabled in Google Cloud Console before routes work, and a green \"Connected\" pill only means a key is stored."
     ]
   },
@@ -343,7 +262,7 @@
       "checkId": "org-group-grant",
       "existing": false,
       "label": "Grant an integration to a group",
-      "hint": "In Admin dashboard → Security & access → Access → Grants, pick a group in the left rail and switch one integration on.",
+      "hint": "In Admin → Access, pick a group in the left rail and switch one integration on.",
       "endpoints": [
         {
           "method": "GET",
@@ -361,7 +280,7 @@
         {
           "id": "not-inherited",
           "label": "The grant is the group's own, not inherited",
-          "hint": "A card labelled \"Granted to all members\" is inherited and does not count — grant something the whole organisation does not already have.",
+          "hint": "A row that reads \"Everyone already has this.\" is inherited and does not count — grant something the whole organisation does not already have.",
           "rule": "groups.some(g => (g.granted || []).some(id => !everyone.includes(id)))"
         }
       ]

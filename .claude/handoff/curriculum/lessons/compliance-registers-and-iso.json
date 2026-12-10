@@ -1,21 +1,21 @@
 {
   "id": "compliance-registers-and-iso",
   "icon": "📚",
-  "estMinutes": 15,
+  "estMinutes": 11,
   "title": "The documents an auditor asks for",
-  "desc": "ROPA, DPIAs, the SoA, policies, risks, competence and the evidence bundle.",
+  "desc": "ROPA, DPIAs, the SoA, policies and the Stage-1 evidence bundle.",
   "gate": {
     "permission": "admin_compliance",
     "feature": "compliance_hub_gdpr"
   },
-  "learningGoal": "After this lesson you can review and stamp your organisation's processing register, keep the risk register and the competence record current, and say what is inside an ISO 27001 Stage-1 document pack and who decided each part of it.",
+  "learningGoal": "After this lesson you can review and stamp your organisation's processing register, attest what the platform cannot measure, and say what is inside an ISO 27001 Stage-1 document pack and who decided each part of it.",
   "steps": [
     {
       "type": "slide",
       "id": "self-written",
       "icon": "🧭",
       "title": "The register writes itself, you sign it",
-      "bodyMd": "An auditor's first question is almost never about your firewall. It is: *show me the record of what you process, and who signed it off.*\n\nArticle 30 requires that record. In Bee Flow it is not a form you fill in. Open Admin dashboard → Security & access → **Compliance** → **Processing register (ROPA)** and it is already built from what this workspace actually runs:\n\n- **Controller** — your organisation, your DPO, data residency and legal bases from setup.\n- **Processing activities** — one row per **published** agent: **Activity · Purpose · Data categories · Retention · Transfers**. A draft you are still editing is not in the register; the published configuration is.\n- **Processors** — the next card.\n\nThe toolbar carries **Regenerate from live configuration**, **Download ROPA (PDF)** and **Mark as reviewed**.\n\nThe synthesis is the machine's work. The signature is yours."
+      "bodyMd": "An auditor's first question is almost never about your firewall. It is: *show me the record of what you process, and who signed it off.*\n\nArticle 30 requires that record. In Bee Flow it is not a form you fill in. Open Admin → **Compliance** → **Processing register (ROPA)** and it is already built from what this workspace actually runs:\n\n- **Controller** — your organisation, your DPO, data residency and legal bases from setup.\n- **Processing activities** — one row per **published** agent: **Activity · Purpose · Data categories · Retention · Transfers**. A draft you are still editing is not in the register; the published configuration is.\n- **Processors** — the next card.\n\nThe toolbar carries **Regenerate from live configuration**, **Download ROPA (PDF)** and **Mark as reviewed**.\n\nThe synthesis is the machine's work. The signature is yours."
     },
     {
       "type": "slide",
@@ -170,98 +170,17 @@
     },
     {
       "type": "slide",
-      "id": "risks",
-      "icon": "🎲",
-      "title": "The risk register is the one nobody generates for you",
-      "bodyMd": "Rail → **Risk register**. Unlike the ROPA, nothing here is synthesised: rows arrive through **Seed suggested risks** or **Add risk**, with **Title · Description · Category · Likelihood (1–5) · Impact (1–5) · Owner · Next review**. Categories are **Confidentiality / Integrity / Availability / Compliance**.\n\nLikelihood times impact gives a score from 1 to 25, shown in the **Score** column as `L4 × I3`. From **10** upward a risk counts as high, and the stats strip above the table reads **Total risks · Open · High (score ≥ 10) · Reviews overdue**.\n\nA row carries a status — **Open / Treating / Accepted / Closed** — an owner, and a review date. Miss that date and the row wears a **review overdue** pill. Marieke schedules her reviews before the certification body does it for her."
-    },
-    {
-      "type": "quiz",
-      "id": "q-risk",
-      "question": "Marieke has a risk scored L4 × I3 = 12. Treating it is expensive, so management decides to live with it and she sets the status to Accepted. What is now true?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "It still counts as high (score ≥ 10) and stays in the register with its owner and review date — and the acceptance is stamped with who decided it and when.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "Accepting re-scores the risk, so it drops out of the High count.",
-          "correct": false,
-          "feedback": "The score is only likelihood × impact. Status and score are separate columns: an accepted risk keeps its 12 and keeps counting under High (score ≥ 10) until somebody changes the likelihood or the impact."
-        },
-        {
-          "id": "c",
-          "label": "A high risk cannot be accepted — the register holds it at Treating until the score falls below 10.",
-          "correct": false,
-          "feedback": "Nothing is blocked. High is a threshold for the statistics, not a gate, and all four statuses — Open, Treating, Accepted, Closed — stay available. Accepting is a management decision the register records, not one it refuses."
-        },
-        {
-          "id": "d",
-          "label": "The next six-hourly sweep re-evaluates the row and reopens it if a linked check is still failing.",
-          "correct": false,
-          "feedback": "The sweep never touches this register — risks are written by people, not by checks. The only clock on a risk row is its Next review date, and passing it shows a review overdue pill rather than a status change."
-        }
-      ],
-      "explanation": "Accepting a risk is an explicit management decision, so treat it as one: record it with an owner and a realistic Next review, not as a way to tidy the table. The Risk register (PDF) in the Stage-1 pack is simply this register printed — an auditor reading it sees exactly which risks you decided to live with."
-    },
-    {
-      "type": "slide",
-      "id": "training",
-      "icon": "🎓",
-      "title": "Competence: two things measured, one declared",
-      "bodyMd": "Rail → **Training & competence**, the **People & competence** card: *\"Per member: which policies they acknowledged, platform learning progress, and a security-training attestation for courses completed outside Bee Flow.\"*\n\nTwo of those three the platform can count. Each person's row shows `{n} policies acknowledged` — against the exact published versions from the Policies section — and `{count} learning modules` from their progress in the Learning Center you are sitting in right now.\n\nThe third it cannot see. A classroom course, an e-learning provider, a certificate: for those there is **Attest training** → **Record attestation**, with an optional note — *\"Optional note — course, provider, certificate…\"* Afterwards the row reads **Training attested {date}** with **Re-attest** beside it.\n\nSame family as SCC attested and an attested DPIA: a declaration with an actor and a timestamp. The rail badge counts `{done}/{total}` people."
-    },
-    {
-      "type": "sim",
-      "id": "competence-order",
-      "icon": "🧾",
-      "title": "How one colleague's row fills up",
-      "instruction": "A new colleague joins Van Dijk Groep. Put the four moves in the order that actually produces evidence on their Training & competence row.",
-      "sim": {
-        "kind": "order",
-        "items": [
-          {
-            "id": "seed",
-            "label": "In Policies, press Seed policy templates — the 13 documents appear as drafts."
-          },
-          {
-            "id": "publish",
-            "label": "Edit the information-security policy so it describes this company, then press Publish to freeze that version."
-          },
-          {
-            "id": "ack",
-            "label": "The colleague acknowledges that published version; their row counts one more under policies acknowledged."
-          },
-          {
-            "id": "attest",
-            "label": "They finish an external security-awareness course, so you press Attest training and record it with a note naming the provider."
-          }
-        ],
-        "solution": [
-          "seed",
-          "publish",
-          "ack",
-          "attest"
-        ],
-        "feedback": "Nothing can be acknowledged before it is published, and publishing an unedited template only gets people to acknowledge somebody else's words — so the edit sits between the seed and the publish. The attestation comes last because it is the fallback for what Bee Flow cannot count: training that happened outside it."
-      }
-    },
-    {
-      "type": "slide",
       "id": "stage1",
       "icon": "📦",
       "title": "What a Stage-1 pack actually is",
-      "bodyMd": "Your certification body asks for documents before anyone visits. That is Stage 1: a desk review of paper.\n\nOverview → **Reports** hands you five downloads, and each one is somebody's decision made visible:\n\n- **Statement of Applicability (PDF)** — your 93 decisions, with justification and owner.\n- **Clause conformity (PDF)** — clauses 4–10, each marked in place, partial or not recorded.\n- **Risk register (PDF)** — your rows from the Risk register, with their scores, owners and statuses.\n- **Policy pack (PDF)** — the published policy versions, as acknowledged.\n- **Full evidence bundle (ZIP)** — the hash-chained rows underneath all of it.\n\nThe platform generates the files. Every judgement inside them was made by a person in your organisation — which is exactly what Stage 1 is checking. A risk register nobody filled in prints as an empty page, and Clause 7.2 competence is asked about at the visit, so keep **Training & competence** current too."
+      "bodyMd": "Your certification body asks for documents before anyone visits. That is Stage 1: a desk review of paper.\n\nOverview → **Reports** hands you five downloads, and each one is somebody's decision made visible:\n\n- **Statement of Applicability (PDF)** — your 93 decisions, with justification and owner.\n- **Clause conformity (PDF)** — clauses 4–10, each marked in place, partial or not recorded.\n- **Risk register (PDF)** — your rows from the Risk register, with their scores, owners and statuses.\n- **Policy pack (PDF)** — the published policy versions, as acknowledged.\n- **Full evidence bundle (ZIP)** — the hash-chained rows underneath all of it.\n\nThe platform generates the files. Every judgement inside them was made by a person in your organisation — which is exactly what Stage 1 is checking. A risk register nobody filled in prints as an empty page, so keep the **Risk register** and **Training & competence** current too — each has its own lesson."
     },
     {
       "type": "slide",
       "id": "wrap",
       "icon": "🏁",
       "title": "What you can do now",
-      "bodyMd": "- **Hand over a processing register you can defend.** It is generated from published agents and 180 days of observed outbound calls, you attest the SCC per non-EU operator, and **Mark as reviewed** records who reviewed it and when.\n- **Tell an attestation from a measurement.** SCC attested, an attested DPIA, training attested — all three are declarations with an actor and a timestamp, never proof that the underlying document exists.\n- **Keep the two hand-written registers alive.** Risks are scored likelihood × impact, high from 10 up, each with an owner and a **Next review**; **Training & competence** counts acknowledged policies and learning modules per person, and **Attest training** covers the courses taken elsewhere.\n- **Assemble a Stage-1 pack** from Overview → **Reports**, and say for each file whose decision it carries.\n- **Watch the clocks.** A register never reviewed warns, one past a year fails, an expired DPIA warns, an overdue risk review shows a pill — and the sweep runs every six hours, so you find out quickly.\n\nThat is the last chapter of this course. The registers are now yours to keep current."
+      "bodyMd": "- **Hand over a processing register you can defend.** It is generated from published agents and 180 days of observed outbound calls, you attest the SCC per non-EU operator, and **Mark as reviewed** records who reviewed it and when.\n- **Tell an attestation from a measurement.** SCC attested and an attested DPIA are declarations with an actor and a timestamp, never proof that the underlying document exists.\n- **Make the SoA and the policies yours.** 93 decisions with a justification and an owner, and policy text edited before it is published.\n- **Assemble a Stage-1 pack** from Overview → **Reports**, and say for each file whose decision it carries.\n- **Watch the clocks.** A register never reviewed warns, one past a year fails, an expired DPIA warns — and the sweep runs every six hours, so you find out quickly.\n\nThe Risk register and Training & competence have their own lessons in this course."
     }
   ],
   "rubrics": {
@@ -280,16 +199,14 @@
   },
   "practiceTopic": {
     "title": "Registers, attestations and the ISO document pack",
-    "summary": "How the processing register, DPIAs, the Statement of Applicability, the ISMS policies, the risk register and the competence record are produced, reviewed and handed to an auditor.",
+    "summary": "How the processing register, DPIAs, the Statement of Applicability, the ISMS policies and the Stage-1 pack are produced, reviewed and handed to an auditor.",
     "facts": [
       "The processing register (ROPA) is generated by Bee Flow (activities from published agents, processors from outbound calls over the last 180 days); its toolbar has Regenerate from live configuration, Download ROPA (PDF) and Mark as reviewed.",
       "The Art. 30 check warns while the register has never been reviewed and fails once the last review is more than a year old.",
       "Each non-EU processor row offers Attest SCC, which records the operator, the acting user and the timestamp as an attestation and re-runs the Art. 44 check at once — EU operators read EU — not required instead.",
       "The DPIA list holds published agents the Art. 35 check flags as high-risk; a missing assessment is a failure, an expired one is only a warning, and Attest existing DPIA is valid for twelve months.",
       "ISO/IEC 27001:2022 Annex A has 93 controls; Fill missing rows creates rows that are absent and never overwrites a decision, and Approved is disabled while a control's linked live check needs attention.",
-      "Policies keep a template not customised flag until the saved draft body diverges from the seeded template; publishing freezes a sha256-stamped version that members acknowledge.",
-      "The Risk register is written by hand via Seed suggested risks or Add risk: Likelihood (1-5) x Impact (1-5) gives a score of 1-25, high means score >= 10, statuses are Open / Treating / Accepted / Closed, and a missed Next review shows a review overdue pill.",
-      "Training & competence shows per member the policies they acknowledged and their learning-module count, plus Attest training -> Record attestation (with an optional note) for courses taken outside Bee Flow, after which the row reads Training attested {date} with Re-attest."
+      "Policies keep a template not customised flag until the saved draft body diverges from the seeded template; publishing freezes a sha256-stamped version that members acknowledge."
     ]
   },
   "actionChecks": [
@@ -297,7 +214,7 @@
       "checkId": "ropa-reviewed",
       "existing": false,
       "label": "Review the processing register",
-      "hint": "In Admin dashboard → Security & access → Compliance → Processing register (ROPA), read the generated record and press Mark as reviewed.",
+      "hint": "In Admin → Compliance → Processing register (ROPA), read the generated record and press Mark as reviewed.",
       "endpoints": [
         {
           "method": "GET",

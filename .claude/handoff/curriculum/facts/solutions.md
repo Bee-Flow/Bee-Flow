@@ -1,5 +1,13 @@
 # Fact sheet — Studio → Solutions (audience: builder)
 
+## Refresh 2026-12 (read first; where it contradicts the text below, this wins)
+
+Checked against `studioSections.ts` (`solutions` section), `permissionsCatalog.js`, `orgRolePolicy.js` and `server/i18n/defaults/en/{solutions,projects}.js`.
+
+- **A Solutions permission now exists**: `use_solutions` ("Solutions"; "Bundle automations, apps and webpages into one installable Solution"). The Studio row needs the licence feature `projects` plus `use_solutions`; a missing licence feature shows it locked, a missing permission hides it. Organisation Admin, Agent Admin and Agent Editor hold it by default and an organisation can change that per role. Packaging (Export, Publish) additionally needs `blueprint_packaging`.
+- Inside a Solution nothing at organisation level decides who may do what: that is the per-project role viewer, editor, owner. Export, Publish, Versions, Installs and Update it stay owner-only ("Only the project owner can package it").
+- Install wizard titles, step names (What is in it, Connect it up, Who can reach it), the footer "Everything arrives as a draft.", the result line "Not installed: {kind} — {why}", "Still to grant, on the pages themselves", and the upgrade strings (See what would change, Update it, "Updated. {replaced} replaced, {added} added.") were re-checked and are unchanged.
+
 Status: **the area exists and is fully built** (not a stub). One caveat on the brief: there is **no
 cross-instance marketplace**. What the brief calls "marketplace" is the **Catalogue** tab — the
 Blueprints kept on *this* instance, scoped to your own organisation. `SolutionsOverview.jsx` says so

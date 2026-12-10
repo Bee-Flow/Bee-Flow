@@ -1,7 +1,7 @@
 {
   "id": "apps-edit-the-canvas",
   "icon": "🎛️",
-  "estMinutes": 14,
+  "estMinutes": 12,
   "title": "Change it yourself on the canvas",
   "desc": "Add, place and inspect a component by hand, share one named value across the screens — and read the badges, the save pill and the conflict dialog the canvas answers with.",
   "gate": {
@@ -15,7 +15,7 @@
       "id": "edit-is-a-place",
       "icon": "🧭",
       "title": "Edit is the workshop, Preview is the shop floor",
-      "bodyMd": "The AI built Van Dijk Groep's **Inkoopaanvragen** app in a few minutes. Now Nadia in the office wants one thing changed: a line of explanation above the amount field. That is a two-second job by hand and a whole conversation to describe.\n\nThe view control in the editor header has five segments: **Edit · Preview · Data · Logic · Roles**. The last three open a panel over the app. The first two are the same canvas in two modes — **Edit**, where every block can be picked up, and **Preview**, which runs the screen the way the app will actually behave.\n\nEverything you do in Edit lands in the *draft*. Nobody else is looking at the draft, so you can take the screen apart without anyone noticing."
+      "bodyMd": "The AI built Van Dijk Groep's **Inkoopaanvragen** app in a few minutes. Now Nadia in the office wants one thing changed: a line of explanation above the amount field. That is a two-second job by hand and a whole conversation to describe.\n\nThe view control in the editor header has four segments: **Edit · Preview · Data · Roles**. **Data** and **Roles** open a panel over the app; a fifth, **Logic**, joins them once you turn on **Advanced mode** (the Inspector card shows how). The first two are the same canvas in two modes — **Edit**, where every block can be picked up, and **Preview**, which runs the screen the way the app will actually behave.\n\nEdit is drawn inside the real app shell, with the same menu, fonts and look as Preview, so the screen you arrange is the screen people will see.\n\nEverything you do in Edit lands in the *draft*. Nobody else is looking at the draft, so you can take the screen apart without anyone noticing."
     },
     {
       "type": "slide",
@@ -87,50 +87,11 @@
       "bodyMd": "Click a component and its own chrome appears around it.\n\n- The **drag handle** moves it. Its tooltip says *Drag to move · Alt+↑/↓ to reorder*, so you never have to fight the mouse for one place up or down.\n- **Resize width** and **Resize height** are the edge handles. Drag them, or use the keyboard: *Drag to resize width · ←/→ to adjust*.\n- **Duplicate** copies it in place, **Delete** removes it.\n\nDeleting a container asks first — **Delete this card?** — and tells you the price: *It contains 3 components — everything inside is deleted with it.*\n\nSay yes anyway. Every one of these is a single undo away, which is why the honest way to work here is to move fast and lean on Cmd/Ctrl+Z rather than hesitate over every block."
     },
     {
-      "type": "quiz",
-      "id": "q-delete",
-      "question": "Nadia selects the card holding two input fields on Nieuwe aanvraag, clicks Delete on its chrome and confirms. A second later she wants it back. What happened, and what gets her out of it?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "The card and both fields inside it are gone from the draft, and one undo (Cmd/Ctrl+Z) brings the whole lot back.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "Only the card was removed; the two fields moved up into the section and are still on the screen.",
-          "correct": false,
-          "feedback": "The confirm dialog is explicit about this: everything nested inside a container is deleted with it. That is precisely why it asks."
-        },
-        {
-          "id": "c",
-          "label": "The delete is refused while the card still has components inside it, so nothing changed.",
-          "correct": false,
-          "feedback": "Nothing refuses it. The dialog counts the children for you and deletes them along with the parent once you confirm."
-        },
-        {
-          "id": "d",
-          "label": "Her colleagues have just lost those fields too, so she must publish again to repair it.",
-          "correct": false,
-          "feedback": "Colleagues are not watching the draft. Everyone but the owner runs the copy frozen at the last publish, so a canvas mistake never reaches them."
-        }
-      ],
-      "explanation": "Deleting a container takes its contents with it — the confirm dialog says so and counts them for you. It is still one undo step, so Cmd/Ctrl+Z restores the card and both fields together."
-    },
-    {
-      "type": "slide",
-      "id": "many-at-once",
-      "icon": "⌨️",
-      "title": "More than one at a time",
-      "bodyMd": "Drag a box across empty canvas and you select everything it touches. A small bar appears reading **3 selected**, with **Duplicate selected** and **Delete selected** beside it. Deleting a group asks once — **Delete 3 components?** — and warns that containers take their contents along.\n\nThe keyboard does the rest, and only while your cursor is not in a text field:\n\n- **Cmd/Ctrl+C / X / V** — copy, cut and paste the selection. A cut is one undo step, not two.\n- **Cmd/Ctrl+D** — duplicate and select the copy.\n- **↑ / ↓** — step to the previous or next component in the same parent.\n- **Escape** — let go of the selection.\n\nWhile the AI builder is mid-build it owns the draft, and all of these pause until it is done."
-    },
-    {
       "type": "slide",
       "id": "inspector",
       "icon": "🔍",
       "title": "The Inspector asks two questions",
-      "bodyMd": "The panel on the right is the Inspector, and its screen-reader name is the whole idea: **What to edit**. It splits into two tabs.\n\n**Look** — what the component *is*. **Content** holds its own settings: the words in a heading, the columns of a grid, the table a form is bound to. **Style** holds width, spacing and tone.\n\n**Behaviour** — what it *does*. **Actions** lists the events this type can react to (**When clicked**, **When submitted**, **When it changes**, **When a row is clicked**) and what runs on each. Under it, **Logic** decides whether it is on screen at all, and whether it can be used once it is.\n\nSelect a heading and the Behaviour tab is honest about it: *This component has nothing to react to — it shows information rather than taking input.* That is an answer, not an empty panel."
+      "bodyMd": "The panel on the right is the Inspector, and its screen-reader name is the whole idea: **What to edit**. It splits into two tabs.\n\n**Look** — what the component *is*. **Content** holds its own settings: the words in a heading, the columns of a grid, the table a form is bound to. **Style** holds width, spacing and tone.\n\n**Behaviour** — what it *does*, in plain sentences: one per event, such as *adds a row to Requests when it is clicked*. **Change with AI** (or **Set up with AI** when nothing is wired yet) writes a message in the Assistant for you to finish; it never sends it.\n\nTurn on **Advanced mode** — header ⋯ menu, *Show the step-by-step logic editors* — and Behaviour also shows the editors: **Actions** lists the events this type can react to (**When clicked**, **When submitted**, **When it changes**, **When a row is clicked**) and what runs on each, and **Logic** decides whether it is on screen at all, and whether it can be used once it is. The mode is remembered per user and starts off.\n\nSelect a heading and the Behaviour tab is honest about it: it has nothing to react to — it shows information rather than taking input. That is an answer, not an empty panel."
     },
     {
       "type": "sim",
@@ -177,7 +138,7 @@
       "id": "badges",
       "icon": "🏷️",
       "title": "The canvas answers back in badges",
-      "bodyMd": "A component that behaves differently at run time says so on the canvas, so Preview never has to be a guessing game. The badges you will meet:\n\n- **Hidden in the running app** — someone switched it off in Logic.\n- **Only shown when {expr}** and **Only usable when {expr}** — it appears, or becomes clickable, only while that condition holds.\n- **Checks 4 rules before submitting** — this input carries validation rules.\n- **points at an action that no longer exists** — the thing this control was wired to has been deleted or replaced.\n\nThe `{expr}` in those two condition badges is the app's expression language. It can read the row in front of it and the values on the screen — and one thing that belongs to no component at all, which the next card is about.\n\nThe dangling-action badge is the useful one. A draft save will not stop you over it — data references are demoted to warnings on a draft so half-finished work stays saveable — but the control does nothing when a person clicks it."
+      "bodyMd": "A component that behaves differently at run time says so on the canvas, so Preview never has to be a guessing game. The badges you will meet:\n\n- **Hidden in the running app** — its **Visible** switch is off (under Logic, in Advanced mode).\n- **Only shown when {expr}** and **Only usable when {expr}** — it appears, or becomes clickable, only while that condition holds.\n- **Checks 4 rules before submitting** — this input carries validation rules.\n- **points at an action that no longer exists** — the thing this control was wired to has been deleted or replaced.\n\nThe `{expr}` in those two condition badges is the app's expression language. It can read the row in front of it and the values on the screen — and one thing that belongs to no component at all, which the next card is about.\n\nThe dangling-action badge is the useful one. A draft save will not stop you over it — data references are demoted to warnings on a draft so half-finished work stays saveable — but the control does nothing when a person clicks it."
     },
     {
       "type": "quiz",
@@ -187,7 +148,7 @@
       "choices": [
         {
           "id": "a",
-          "label": "The action the button was wired to has been removed or renamed; open the button's Behaviour tab under Actions and point it at a live one.",
+          "label": "The action the button was wired to has been removed or renamed; open the button's Behaviour tab and point it at a live action — with the AI button there, or under Actions in Advanced mode.",
           "correct": true
         },
         {
@@ -209,14 +170,14 @@
           "feedback": "A missing screen is a different problem. This badge is about the action itself — the wiring, not its destination."
         }
       ],
-      "explanation": "Every badge on a node is the editor showing you a run-time difference while you can still see the component. This one says the wiring is dangling: the fix is in Behaviour → Actions, and it is worth fixing before you publish rather than after."
+      "explanation": "Every badge on a node is the editor showing you a run-time difference while you can still see the component. This one says the wiring is dangling: the fix is in the Behaviour tab, and it is worth fixing before you publish rather than after."
     },
     {
       "type": "slide",
       "id": "variables",
       "icon": "🧮",
       "title": "One value the whole app can see",
-      "bodyMd": "A condition has to read *something*. A grid filtered to one status, a section that only appears once a choice is made, a button that stays unusable until a row is picked — none of those belong to a single component. They need a value that sits above the screen.\n\nThat is a **variable**: a named value your screens and actions share, which formulas read as `vars.<name>`.\n\nThey live in one place — header → **Data**, then the **Variables** tab beside Tables, with a badge counting the ones you have. **New variable** gives you **Name** (one word, and it is exactly what `vars.<name>` refers to), **Shown as**, **Holds** (what kind of value) and **Starts out as**.\n\nThat last field is the one people skip. Without a starting value, a grid filtered on `vars.status_filter` shows *everything* until something sets it.\n\nSetting is an action's job: a **Set a variable** step, filed under **On screen** — *Put a value in one of the app's shared variables.*\n\nAn app holds **30** variables and one starting value may be at most **2 048 bytes**. They are for a status, a choice, a filter — not for parking a table in."
+      "bodyMd": "A condition has to read *something*. A grid filtered to one status, a section that only appears once a choice is made, a button that stays unusable until a row is picked — none of those belong to a single component. They need a value that sits above the screen.\n\nThat is a **variable**: a named value your screens and actions share, which formulas read as `vars.<name>`.\n\nThey live in one place — header → **Data**, then the **Variables** tab beside Tables, with a badge counting the ones you have. **New variable** gives you **Name** (one word, and it is exactly what `vars.<name>` refers to), **Shown as**, **Holds** (what kind of value) and **Starts out as**.\n\nThat last field is the one people skip. Without a starting value, a grid filtered on `vars.status_filter` shows *everything* until something sets it.\n\nSetting is an action's job: a **Set a variable** step, filed under **On screen** — *Put a value in one of the app's shared variables.* You add it under Behaviour → Actions in Advanced mode, or ask the Assistant to.\n\nAn app holds **30** variables and one starting value may be at most **2 048 bytes**. They are for a status, a choice, a filter — not for parking a table in."
     },
     {
       "type": "sim",
@@ -241,7 +202,7 @@
           },
           {
             "id": "d",
-            "label": "Select the button: Behaviour → Actions → When clicked, add a Set a variable step writing goedgekeurd into status_filter"
+            "label": "With Advanced mode on, select the button: Behaviour → Actions → When clicked, add a Set a variable step writing goedgekeurd into status_filter"
           },
           {
             "id": "e",
@@ -278,42 +239,10 @@
       "icon": "🎯",
       "exerciseId": "ex-apps-edit-the-canvas-plan",
       "title": "Your turn: plan the hand edit",
-      "instruction": "Van Dijk Groep's Openstaand screen shows a grid of open purchase requests. The office manager wants a short heading above the grid reading \"Wacht op jouw akkoord\", and a Goedkeuren button beside it that should only be clickable once a row has been selected. Write the edit as a short list of moves: which mode you work in, which category of the component strip each piece comes from, which Inspector tab and section you open for each setting, and which badge you expect to see on the button when you are done.",
+      "instruction": "Van Dijk Groep's Openstaand screen shows a grid of open purchase requests. The office manager wants a short heading above the grid reading \"Wacht op jouw akkoord\", and a Goedkeuren button beside it that should only be clickable once a row has been selected. Write the edit as a short list of moves: which mode you work in, which category of the component strip each piece comes from, which Inspector tab and section you open for each setting (the step editors need Advanced mode), and which badge you expect to see on the button when you are done.",
       "placeholder": "e.g. Switch the view control to Edit. From Content in the strip, click Heading; with it selected, open Look → Content and type…",
       "passScore": 70,
       "maxAttempts": 4
-    },
-    {
-      "type": "quiz",
-      "id": "q-conflict",
-      "question": "Nadia has been rearranging Openstaand for ten minutes when the save stops on \"This app changed in another tab\". What do the two buttons actually do?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "Load latest replaces the canvas with the newer saved copy; Overwrite with mine pushes her version over it and the other save's changes are lost.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "They merge the two versions, keeping every change from both sides.",
-          "correct": false,
-          "feedback": "There is no merge. The editor cannot know which of two edits to the same screen you meant, so it puts the choice in front of you instead of inventing one."
-        },
-        {
-          "id": "c",
-          "label": "It is about the published copy: Load latest re-publishes, Overwrite with mine unpublishes.",
-          "correct": false,
-          "feedback": "Publishing is not involved. This dialog is only about the draft — two saves of the same draft that disagree about where they started."
-        },
-        {
-          "id": "d",
-          "label": "Nothing is lost either way, because every draft save is kept in Version history.",
-          "correct": false,
-          "feedback": "Version history is written on publish, on restore and at the AI builder's phase boundaries — not on every draft save. There is no snapshot of the ten minutes in question."
-        }
-      ],
-      "explanation": "The editor never retries a conflicting save on its own. Before you choose Overwrite with mine, it is worth knowing who else had the app open — and worth publishing, or letting the builder reach a phase boundary, before a long stretch of hand editing."
     },
     {
       "type": "action",
@@ -332,7 +261,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Work in Edit, check in Preview.** The five-segment view control puts Data, Logic and Roles in a panel; Edit and Preview are the same canvas in two modes, and both show only your draft.\n- **Add a component by hand.** The **Components** strip, **Start here** or **All**, six categories and a search box, and every card offering the same two ways in: *Click to add — or drag it onto the canvas*.\n- **Place it.** Drag handle (*Alt+↑/↓ to reorder*), the width and height handles, Duplicate, Delete — and a group of them at once with **3 selected**, Cmd/Ctrl+D, Cmd/Ctrl+C / X / V.\n- **Find the setting.** **Look** for Content and Style, **Behaviour** for Actions and Logic.\n- **Share a value.** Header → **Data** → **Variables**: **Name**, **Shown as**, **Holds**, **Starts out as** — read anywhere as `vars.<name>`, written by a **Set a variable** step, 30 per app.\n- **Read the canvas.** The badges on a node, the **Saved · v14** pill, **3 to check** with its **Show me** — and undo, or the conflict dialog, when a change was not the one you meant.\n\nThe AI builder is still the fastest way to get a first version. This is how you take it from there."
+      "bodyMd": "- **Work in Edit, check in Preview.** The view control puts Data and Roles (and Logic, in Advanced mode) in a panel; Edit and Preview are the same canvas in two modes, and both show only your draft.\n- **Add a component by hand.** The **Components** strip, **Start here** or **All**, six categories and a search box, and every card offering the same two ways in: *Click to add — or drag it onto the canvas*.\n- **Place it.** Drag handle (*Alt+↑/↓ to reorder*), the width and height handles, Duplicate, Delete — and Cmd/Ctrl+Z when it was not the change you meant.\n- **Find the setting.** **Look** for Content and Style, **Behaviour** for what it does — plain sentences, with **Actions** and **Logic** once Advanced mode is on.\n- **Share a value.** Header → **Data** → **Variables**: **Name**, **Shown as**, **Holds**, **Starts out as** — read anywhere as `vars.<name>`, written by a **Set a variable** step, 30 per app.\n- **Read the canvas.** The badges on a node, the **Saved · v14** pill, **3 to check** with its **Show me** — and undo, or the conflict dialog, when a change was not the one you meant.\n\nThe AI builder is still the fastest way to get a first version. This is how you take it from there."
     }
   ],
   "rubrics": {
@@ -342,7 +271,7 @@
       "criteria": [
         "Names Edit as the mode, and adds both pieces from the Components strip — the heading from Content and the button from Basics.",
         "Puts the heading's words under Content on the Look tab, not in Behaviour.",
-        "Sets the button's condition under Behaviour → Logic so it stays visible but is not usable until a row is selected, rather than hiding the button outright.",
+        "Sets the button's condition under Behaviour → Logic (which needs Advanced mode) so it stays visible but is not usable until a row is selected, rather than hiding the button outright.",
         "Expects the badge 'Only usable when {expr}' on the button, and mentions checking the result in Preview."
       ],
       "passScore": 70,
@@ -353,10 +282,10 @@
     "title": "Editing an app canvas by hand",
     "summary": "Adding, placing and inspecting components on an App Studio screen without asking the AI builder, and reading what the editor reports back.",
     "facts": [
-      "The editor's view control has five segments — Edit, Preview, Data, Logic and Roles — and Edit and Preview are two modes of the same canvas while the other three open a panel.",
+      "The editor's view control has the segments Edit, Preview, Data and Roles, plus Logic when Advanced mode is on; Edit and Preview are two modes of the same canvas (Edit is drawn in the real app shell) while the others open a panel.",
       "The Components strip opens on Start here, offers All with the categories Basics, Content, Layout, Data, Input and AI, has a Search a component… box, and every card reads 'Click to add — or drag it onto the canvas'.",
-      "A component's chrome carries a drag handle ('Drag to move · Alt+↑/↓ to reorder'), Resize width and Resize height handles, Duplicate and Delete; a multi-selection shows '{n} selected' with Duplicate selected and Delete selected.",
-      "The Inspector splits into a Look tab (Content, Style) and a Behaviour tab (Actions, Logic); the app's shared named values sit under Data → Variables, and formulas read them as vars.<name>.",
+      "A component's chrome carries a drag handle ('Drag to move · Alt+↑/↓ to reorder'), Resize width and Resize height handles, Duplicate and Delete; every change is one undo step.",
+      "The Inspector splits into a Look tab (Content, Style) and a Behaviour tab (plain sentences by default; Actions and Logic with Advanced mode on); the app's shared named values sit under Data → Variables, and formulas read them as vars.<name>.",
       "Canvas badges include 'Hidden in the running app', 'Only shown when {expr}', 'Only usable when {expr}', 'Checks {n} rules before submitting' and 'points at an action that no longer exists'.",
       "The header pill reads Saving…, Saved · v{version} or Saving failed; notices sit under 'From the last save' and each row has a Show me that selects the node.",
       "An app may hold 40 screens, 40 sections per screen, 500 nodes, 6 levels of nesting and 30 variables (each starting value at most 2 048 bytes), and the definition may not exceed 512 KB.",

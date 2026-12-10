@@ -168,7 +168,7 @@
             "id": "night-read",
             "left": "A night-time automation that has to read conversations while nobody is logged in",
             "right": "The encryption tier: Managed, not Zero-knowledge",
-            "note": "On Managed each user's key is also wrapped with the organisation's key, so background jobs — automations, 3 a.m. summaries — can read message bodies. On Zero-knowledge the server holds no key for them, and an automation that depends on reading chat cannot work. Both tiers need Enterprise."
+            "note": "On Managed each user's key is also wrapped with the organisation's key, so background jobs — automations, 3 a.m. summaries — can read message bodies. On Zero-knowledge the server holds no key for them, and an automation that depends on reading chat cannot work. Managed is on every plan; Zero-knowledge needs Enterprise."
           },
           {
             "id": "no-row",

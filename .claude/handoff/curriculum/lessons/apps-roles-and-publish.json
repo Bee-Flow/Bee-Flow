@@ -1,7 +1,7 @@
 {
   "id": "apps-roles-and-publish",
   "icon": "🔐",
-  "estMinutes": 15,
+  "estMinutes": 12,
   "title": "Who sees which rows",
   "desc": "Roles, screen access, row rules — and publishing to the right audience.",
   "gate": {
@@ -147,7 +147,7 @@
       "id": "publish",
       "icon": "📣",
       "title": "Publishing picks the audience",
-      "bodyMd": "The **Publish app** dialog offers three audiences: **Private draft**, **Everyone in your organization**, and **Specific groups**. Groups must all come from one organisation.\n\n**Check this app** runs the app's screens and logic first without changing anything. If a publish is refused for something broken, nothing changes for your readers — they stay on the version you published last.\n\nVan Dijk Groep publishes Inkoopaanvragen to **Specific groups** and picks *Uitvoering*, so colleagues outside site work never even see the app in their list.\n\nWhat gets frozen is the canvas: screens, components and actions. Roles and row rules are not in that copy — they are saved with the app’s data and the server applies them to every request, so a tightened rule bites without a new publish.\n\nThe \"Show in the Nextcloud app menu\" tick is a separate thing: that icon is instance-wide, so everyone there sees it and only your chosen audience can use the app."
+      "bodyMd": "The **Publish app** dialog has an **Audience** tab (the **Public page** tab comes below) with three audiences: **Private draft**, **Everyone in your organization**, and **Specific groups**. Groups must all come from one organisation.\n\n**Check this app** runs the app's screens and logic first without changing anything. If a publish is refused for something broken, nothing changes for your readers — they stay on the version you published last.\n\nVan Dijk Groep publishes Inkoopaanvragen to **Specific groups** and picks *Uitvoering*, so colleagues outside site work never even see the app in their list.\n\nWhat gets frozen is the canvas: screens, components and actions. Roles and row rules are not in that copy — they are saved with the app’s data and the server applies them to every request, so a tightened rule bites without a new publish.\n\nThe \"Show in the Nextcloud app menu\" tick is a separate thing: that icon is instance-wide, so everyone there sees it and only your chosen audience can use the app."
     },
     {
       "type": "quiz",
@@ -189,115 +189,18 @@
       "bodyMd": "Nobody in the office opens App Studio. They open **More → Applications** in the sidebar: **Recently used** above **All apps**, with **Search apps…** and a row of category pills — **All · Sales · Service · Finance · HR · Internal**.\n\nThat row is a closed list, not free text. An app with no category is still reachable under **All**, but it mints no pill of its own — so give Inkoopaanvragen one. And **Recently used** is not \"newest\": it is the handful of apps this reader has opened themselves, on this device, at most three.\n\nThe line under the list is the rule of the page: *Only what you are allowed to use appears here.* A colleague outside the *Uitvoering* group gets no locked tile — they get nothing where the app would be. Published nothing to them at all, and the page reads **No apps yet**.\n\nA direct link fails differently. Sent the address from outside the audience, they are refused — **This app is shared with specific groups**, or **This app is not available to you**. That is not the same failure as opening the app and finding the tables empty, and it has a different fix."
     },
     {
-      "type": "sim",
-      "id": "sim-find",
-      "icon": "🔎",
-      "title": "From your canvas to Nadia's Apps page",
-      "instruction": "Nadia works in Van Dijk Groep's office and is in the Uitvoering group. Put the five things in the order they have to happen before Inkoopaanvragen shows up for her under Recently used.",
-      "sim": {
-        "kind": "order",
-        "items": [
-          {
-            "id": "cat",
-            "label": "Give the app a category from the closed list — Finance — in its own settings"
-          },
-          {
-            "id": "check",
-            "label": "In Publish app, run Check this app and fix anything it lists as broken"
-          },
-          {
-            "id": "pub",
-            "label": "Choose Specific groups, pick Uitvoering, and press Apply"
-          },
-          {
-            "id": "open",
-            "label": "Nadia opens Apps, filters on the Finance pill and opens the tile under All apps"
-          },
-          {
-            "id": "recent",
-            "label": "From her next visit, the app sits under Recently used at the top of her page"
-          }
-        ],
-        "solution": [
-          "cat",
-          "check",
-          "pub",
-          "open",
-          "recent"
-        ],
-        "feedback": "What the builder controls comes first: the category decides which pill the app answers to, and Check this app runs inside the Publish dialog before you press Apply. Only once the audience includes Uitvoering does a tile exist for Nadia. Recently used comes last because it is her own history — it stays empty for her until she has opened the app once herself."
-      }
-    },
-    {
-      "type": "quiz",
-      "id": "q-notavail",
-      "question": "A site manager you never added to the Uitvoering group is sent the link to Inkoopaanvragen. What happens, and where do you fix it?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "They are refused — \"This app is shared with specific groups\" or \"This app is not available to you\" — and the app is absent from their Apps list too. Fix it in the Publish app dialog.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "The app opens with every table empty, because the row rules hand them nothing. Fix it on the Row rules tab.",
-          "correct": false,
-          "feedback": "Audience is decided before any row rule is consulted: someone outside it never reaches a screen. Empty tables are what an over-narrow row rule looks like for someone who IS in the audience — which is why the two failures point at different panels."
-        },
-        {
-          "id": "c",
-          "label": "The app opens read-only until you add them to the group.",
-          "correct": false,
-          "feedback": "There is no read-only visitor mode on a published app. The audience is a yes or a no; what someone may then read is decided by their role and its row rules."
-        },
-        {
-          "id": "d",
-          "label": "A greyed-out tile appears in their Apps list with a request-access button.",
-          "correct": false,
-          "feedback": "The Apps list shows only what a person may already use — the page says so: \"Only what you are allowed to use appears here.\" There is no locked tile and no request button; you widen the audience yourself."
-        }
-      ],
-      "explanation": "Two failures, two panels. Outside the audience: a refusal page and no tile at all, fixed by publishing to Everyone in your organization or by adding their group under Specific groups. Inside the audience but short of rows: their role and its row rules."
-    },
-    {
       "type": "slide",
       "id": "public",
       "icon": "🌍",
-      "title": "The public page, and the role called public",
-      "bodyMd": "One **screen** of an app can be opened to people without an account, at an address of the form /p/ plus a long token. You open it by asking the AI builder — “make the intake screen publicly reachable”. There is no panel for it in the editor, and the address is minted over the API.\n\nMind the word *form* here. A **Form**, in Studio → Forms, is a different object, and that one is only ever filled in by signed-in colleagues of your own organisation. What goes public here is an app **screen** — it may carry a form component, but it is the app's public page that lets an outsider reach it. Promise an outsider a link and this is what you are promising, never a Form.\n\nAnonymous visitors carry a reserved role, **public**, denied on every table by default. It never inherits the table's ordinary setting, precisely because that setting starts out open. Grant it explicitly and narrowly: on Van Dijk Groep's leave-request app the *Aanvraag indienen* screen is the public one, and seasonal workers may add a row and read back only their own.\n\nThe app must be published before the address works, an app can hold three live addresses, and minting a new one does not retire the old — revoke it yourself."
+      "title": "A public page, set up on purpose",
+      "bodyMd": "A few **screens** of an app can be opened to people without an account, at an address of the form /p/ plus a long token. You set it up in the **Publish app** dialog, on its **Public page** tab: switch on **Open a public page**, choose the **Entry screen** and the **Screens** a visitor may open (at most 12 — a short flow, not a whole app), and press **Create a public URL**. The tab also lists what a visitor can reach: those screens, the actions behind their buttons, and what the `public` role may do in each table.\n\nThe app must be published before the address works, and changes on the tab go live with the next **Apply**. An app can hold three public URLs; creating a new one does not retire the old — **Revoke** it yourself (only the owner can)."
     },
     {
-      "type": "quiz",
-      "id": "q-versions",
-      "question": "Version history is the undo of last resort. Which description matches what it actually keeps and does?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "The newest 20 snapshots, written when you publish, when you restore, and at the AI builder's checkpoints; restoring one puts it back on your canvas without publishing it.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "Every draft save, so any wording you typed earlier can be recovered.",
-          "correct": false,
-          "feedback": "Draft saves write over each other. A snapshot is written on a publish, on a restore and at the AI builder's phase checkpoints — not on every edit."
-        },
-        {
-          "id": "c",
-          "label": "Every snapshot the app has ever had; nothing is ever dropped.",
-          "correct": false,
-          "feedback": "Only the newest 20 per app survive. As new snapshots arrive the oldest are pruned, so a very old state is not a safety net you can count on."
-        },
-        {
-          "id": "d",
-          "label": "The snapshots — and restoring one immediately hands your readers that older version back.",
-          "correct": false,
-          "feedback": "A restore lands on your canvas only. Readers keep the copy you published last, which is usually what you want while you check that the restore was the right one."
-        }
-      ],
-      "explanation": "Restoring creates a new version — nothing is lost, as the dialog says. It replaces what is on your canvas, leaves the published copy alone, and the history keeps the newest 20 snapshots per app — written on a publish, on a restore, and at the AI builder's checkpoints."
+      "type": "slide",
+      "id": "public-role",
+      "icon": "🔓",
+      "title": "The role called public",
+      "bodyMd": "Mind the word *form* here. A **Form**, in Studio → Forms, is a different object, only ever filled in by signed-in colleagues. What goes public here is an app **screen** — it may carry a form component. Promise an outsider a link and this is what you are promising, never a Form.\n\nAnonymous visitors carry a reserved role, **public**, denied on every table by default. It never inherits the table's ordinary setting, precisely because that setting starts out open. Grant it explicitly and narrowly: on Van Dijk Groep's leave-request app the *Aanvraag indienen* screen is the public one, and seasonal workers may add a row and read back only their own."
     },
     {
       "type": "action",
@@ -342,9 +245,8 @@
       "A viewer's role resolves in a fixed order: the app owner, then a person assigned by name, then a mapped organisation group, then “Default role (everyone else)” — a drop-down offering “App default (full access)”, “No access” and every role the app has — then no access at all.",
       "The base-access presets on the Row rules tab are \"See, change and delete every row\", \"Only the rows they added\" and \"No access\", and one click sets reading, adding, editing and deleting together.",
       "“View as” lists “Owner (full view)” plus each role and shows a “Previewing as” banner: screens and components hidden from that role are hidden, but lists and tables still show every row the owner can see — row security bites only when that person opens the app themselves.",
-      "The Publish app dialog offers Private draft, Everyone in your organization and Specific groups, groups must come from one organisation, and publishing freezes a copy of the canvas — roles and row rules sit with the app’s data and apply as soon as they are saved.",
-      "Anonymous visitors on a /p/ page carry the reserved role public, which is denied on every table until it is granted explicitly, and an app can hold at most three live public addresses.",
-      "Version history keeps the newest 20 snapshots per app, written on publish, on restore and at the AI builder's checkpoints; restoring one changes your canvas, not what readers see.",
+      "The Publish app dialog has an Audience tab (Private draft, Everyone in your organization, Specific groups — groups must come from one organisation) and a Public page tab; publishing freezes a copy of the canvas — roles and row rules sit with the app’s data and apply as soon as they are saved.",
+      "The Public page tab holds 'Open a public page', an Entry screen, up to 12 screens, a Look and Links ('Create a public URL', up to three, Revoke); visitors carry the reserved role public, denied on every table until it is granted explicitly, and the app must be published first.",
       "Colleagues open apps from Apps: “Recently used” (max three, only ones they opened) above “All apps”, a search box, closed category pills (All · Sales · Service · Finance · HR · Internal) and “Only what you are allowed to use appears here”; outside the audience, “This app is not available to you”."
     ]
   },

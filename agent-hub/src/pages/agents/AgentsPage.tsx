@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
+import { useLearnHelp } from '@/components/onboarding/learnHelp/useLearnHelp';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
+import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import { cx, PAGE_COLUMN } from '@/ui/cx';
@@ -29,6 +31,8 @@ function readShelf(): Shelf {
 export default function AgentsPage({ agents, skills, onNewAgent }: { agents: ReactNode; skills: ReactNode; onNewAgent?: (() => void) | null }) {
     const { t } = useTranslation();
     const [shelf, setShelf] = useState<Shelf>(readShelf);
+    // The header's menu holds "Learn" (lessons and examples about agents) where the plan has the Learning Center.
+    const learn = useLearnHelp('agents');
     const pick = (next: Shelf) => {
         scopedStorage.setJSON(SHELF_KEY, next);
         setShelf(next);
@@ -38,7 +42,9 @@ export default function AgentsPage({ agents, skills, onNewAgent }: { agents: Rea
             <PageHeader
                 title={t('shell.places.agents', 'Agents')}
                 primary={onNewAgent ? <Button variant="primary" icon={Plus} onClick={onNewAgent} data-testid="agents-new-agent">{t('shell.agents.new_agent', 'New agent')}</Button> : null}
+                more={learn.item ? <Menu items={[learn.item]} /> : undefined}
             />
+            {learn.panel}
             <div className={cx('shrink-0', PAGE_COLUMN)}>
                 <Tabs
                     items={[

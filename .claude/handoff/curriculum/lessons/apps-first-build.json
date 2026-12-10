@@ -22,7 +22,7 @@
       "id": "start-blank",
       "icon": "✳️",
       "title": "Create it, then brief it like a colleague",
-      "bodyMd": "Open **Studio → Apps** and click **New app**. The modal offers two tabs: **Start blank** and **From template**. Stay on **Start blank**, type a name — `Inkoopaanvragen` — and click **Create app**.\n\nThe editor opens in three columns: the **AI builder** chat on the left, the canvas in the middle, the **Inspector** on the right. Above the composer sit three shortcuts — **Use my data**, **New screen** and **Fix errors** — and the composer itself says *\"Describe a change, or paste a screenshot…\"*.\n\nNow you brief it, the way you would brief a colleague. A brief the builder can act on answers three things: **what the app is for**, **who uses it**, and **what every record must keep**. \"Something for purchasing\" answers none of them — there is nothing in that sentence to make a table out of, so the AI guesses, and you correct the guess later."
+      "bodyMd": "Open **Studio → Apps** and click **New app**. The modal offers two tabs: **Start blank** and **From template**. Stay on **Start blank**, type a name — `Inkoopaanvragen` — and click **Create app**.\n\nThe editor opens in three columns: the **Assistant** (the AI builder) on the left, the canvas in the middle, the **Inspector** on the right. On an empty app the Assistant asks *\"What should the app do? Tell me in your own words.\"* and offers **Describe it**, marked *Recommended* (it asks a few questions first, writes a plan in plain words and builds after your OK), with a few examples below. The composer itself says *\"Describe a change, or paste a screenshot…\"*, and a picker beside it sets how the Assistant works: **Describe it**, **Just advise**, **Ask, plan, then build** or **Change it right away**.\n\nNow you brief it, the way you would brief a colleague. A brief the builder can act on answers three things: **what the app is for**, **who uses it**, and **what every record must keep**. \"Something for purchasing\" answers none of them — there is nothing in that sentence to make a table out of, so the AI guesses, and you correct the guess later."
     },
     {
       "type": "exercise",
@@ -40,7 +40,7 @@
       "id": "plan-card",
       "icon": "📋",
       "title": "Read the plan before it builds",
-      "bodyMd": "Ask for a **new app with two or more screens**, or for any data model at all, and the AI does not build straight away. It answers with a **plan card**: what it means to create — screens, tables with their fields, roles, actions and datasets — plus the questions it wants answered. A small ask — one screen, an edit, a fix — is built directly.\n\nThe card is editable: rename a table, delete a screen you did not ask for, add a field it forgot.\n\nTwo buttons sit at the bottom. **Discuss** puts the cursor back in the composer so you can talk it over; the card stays. **Build it** approves the plan *as you edited it*.\n\nCorrect course here: a wrong table costs one line of typing now, or a rebuild later."
+      "bodyMd": "In **Describe it** and **Ask, plan, then build** the AI always starts with a plan; in **Change it right away** it plans only for a big ask — a new app with several screens, or any data model — unless you untick **Check with me for big changes**. The plan arrives as a **plan card**: what it means to create — screens, tables with their fields, roles, actions and datasets — plus the questions it wants answered. A small ask — one screen, an edit, a fix — is built directly.\n\nThe card is editable: rename a table, delete a screen you did not ask for, add a field it forgot.\n\nTwo buttons sit at the bottom. **Discuss** puts the cursor back in the composer so you can talk it over; the card stays. **Build it** approves the plan *as you edited it*.\n\nCorrect course here: a wrong table costs one line of typing now, or a rebuild later."
     },
     {
       "type": "slide",
@@ -122,7 +122,7 @@
       "icon": "🏗️",
       "checkId": "app-created",
       "title": "Build your first app — we will check it",
-      "instruction": "In Studio → Apps click New app, stay on Start blank, name it and click Create app. Type the brief you just wrote into the AI builder composer. If it answers with a plan card, read it, correct anything wrong and press Build it. When the banner says it is done, switch the header to Preview and submit one test record — then switch to Data and read the table it made for you, field by field.",
+      "instruction": "In Studio → Apps click New app, stay on Start blank, name it and click Create app. Type the brief you just wrote into the AI builder composer. If it answers with a plan card, read it, correct anything wrong and press Build it. When the banner says it is done, switch the header to Preview and submit one test record — then open Data → Tables and read the table it made for you, field by field.",
       "launch": {
         "navigateTo": "studio/apps",
         "label": "Open Apps"
@@ -166,7 +166,7 @@
     "summary": "How the AI builder turns a brief into an app, and what separates the draft you edit from the copy everyone else runs.",
     "facts": [
       "Studio → Apps → New app offers two tabs, Start blank and From template; the blank tab has a Name field and a Create app button.",
-      "The plan-first flow kicks in for a new app with two or more screens or any data model; small asks are built directly.",
+      "In Describe it and Ask, plan, then build the Assistant always plans first; in Change it right away it plans only for a big ask (a new app with several screens, or a data model) unless 'Check with me for big changes' is off; small asks are built directly.",
       "For a larger request the AI builder proposes an editable plan card listing screens, tables with their fields, roles and datasets; its two buttons are Discuss (back to the composer) and Build it (approve the plan as edited).",
       "While building, the canvas banner shows Building with the elapsed time and either Plan {done}/{total} or Phase {i}/{n}, plus Follow the build; it ends with a line like 'Built · 23 components · 2 screens'.",
       "Everyone except the owner runs the published copy; the header pill reads Publish changes when the canvas is ahead of the published version.",

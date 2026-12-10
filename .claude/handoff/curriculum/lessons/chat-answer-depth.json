@@ -24,21 +24,21 @@
       "timeoutMs": 7000,
       "icon": "⌨️",
       "title": "The gauge lives next to Send",
-      "body": "In a direct chat — the one you get from New Chat — a small speedometer sits in the row of icons beside the message box. Hovering it names your current depth and what it is for — \"Auto — Optimal choice\". Clicking it opens a panel with the slider; the control is labelled \"Response depth\" for screen readers."
+      "body": "In a direct chat — the one you get from New chat — a small speedometer sits in the row of icons beside the message box. Hovering it reads \"How Bee thinks: Auto — Optimal choice\". Clicking it opens a panel headed \"How Bee thinks\" with the slider; the panel is labelled \"Response depth\" for screen readers."
     },
     {
       "type": "slide",
       "id": "labels",
       "icon": "🎚️",
       "title": "Four stops on one slider",
-      "bodyMd": "Open the gauge and you get a slider with four stops. The panel names your current choice above the track:\n\n- **Auto** — *Optimal choice*. Bee Flow decides for you. This is what you start with.\n- **Fast** — *Quick answers*. Lookups, rewrites, short questions.\n- **Think** — *Complex problems*. Comparisons, planning, anything with a trade-off in it.\n- **Deep Thinking** — *Advanced reasoning*. Long, layered work you are willing to wait for.\n\nOn Auto the needle disappears and an **A** takes its place, with the whole arc lit faintly — because Auto is not a position on the dial, it is \"pick for me\"."
+      "bodyMd": "Open the gauge and you get a slider with four stops. The panel names your current choice above the track, under the heading **How Bee thinks**:\n\n- **Auto** — *Optimal choice*. Bee Flow decides for you. This is what you start with.\n- **Fast** — *Quick answers*. Lookups, rewrites, short questions.\n- **Think** — *Complex problems*. Comparisons, planning, anything with a trade-off in it.\n- **Deep Thinking** — *Advanced reasoning*. Long, layered work you are willing to wait for.\n\nOn Auto the needle disappears and an **A** takes its place, with the whole arc lit faintly — because Auto is not a position on the dial, it is \"pick for me\"."
     },
     {
       "type": "slide",
       "id": "auto-picks",
       "icon": "🔀",
       "title": "What Auto actually does",
-      "bodyMd": "Auto is not a random pick. Before answering, the server reads your message and looks for structural signals: a greeting of a dozen characters goes straight to Fast, while three or more links to research, or a very large block of code, go straight to Deep Thinking. Anything in between is handed to a small classifier that judges the intent, in whatever language you wrote it.\n\nYou cannot see the verdict before the answer — the choice is made while the reply streams. Afterwards, open **How I got this answer** under the reply: it shows a pill reading **Auto → Think**, next to things like **2 tools · 6s**. The gauge asks; that pill reports."
+      "bodyMd": "Auto is not a random pick. Before answering, the server reads your message and looks for structural signals: a greeting of a dozen characters goes straight to Fast, while three or more links to research, or a very large block of code, go straight to Deep Thinking. Anything in between is handed to a small classifier that judges the intent, in whatever language you wrote it.\n\nYou cannot see the verdict before the answer — the choice is made while the reply streams. Afterwards, open **How I got this answer** under the reply: it shows a pill reading **Auto → Think**, next to chips such as **3 actions**. The gauge asks; that pill reports."
     },
     {
       "type": "sim",
@@ -114,14 +114,14 @@
       "id": "kinds-of-work",
       "icon": "🐝",
       "title": "Flow, Swarm and Write are not depths",
-      "bodyMd": "Some organisations also switch on **Flow** (*Multi-stage orchestration*), **Swarm** (*Parallel agents, synthesised answer*) and **Write** (*Long-form content*). When they are available they appear as **pills underneath the slider**, never as a stop on it.\n\nSo the slider is four stops and only four: **Auto, Fast, Think, Deep Thinking**. If you have seen Write listed in the middle of that run, as though it sat between Think and Deep Thinking, read it as a slip — it would claim a ranking that does not exist. Flow, Swarm and Write are *kinds* of work, not amounts of it, and nothing in the product orders them against the depths.\n\nFlow and Swarm carry a **beta** badge and are switched on per organisation; Write appears only where an administrator has configured it. On most installs that row is empty and the panel is just the slider, and nothing is broken if you never see it."
+      "bodyMd": "Some organisations also switch on **Flow** (*Works through a hard question in several steps*), **Swarm** (*Several Bees research at once and combine their answers*) and **Write** (*Long texts such as reports, letters and articles*). When they are available they appear as **pills underneath the slider**, never as a stop on it.\n\nSo the slider is four stops and only four: **Auto, Fast, Think, Deep Thinking**. If you have seen Write listed in the middle of that run, as though it sat between Think and Deep Thinking, read it as a slip — it would claim a ranking that does not exist. Flow, Swarm and Write are *kinds* of work, not amounts of it, and nothing in the product orders them against the depths.\n\nFlow and Swarm carry a **beta** badge and are switched on per organisation; Write appears only where an administrator has configured it. On most installs that row is empty and the panel is just the slider, and nothing is broken if you never see it."
     },
     {
       "type": "slide",
       "id": "other-names",
       "icon": "🏷️",
       "title": "The same four stops, spelled differently elsewhere",
-      "bodyMd": "One thing will trip you up later: the depths are not spelled the same on every screen.\n\n- **In the chat composer** — the labels you have just learned: Auto, Fast, **Think**, Deep Thinking.\n- **In Admin dashboard → Workspace → People → Groups**, under *Allowed tiers*, an admin sees pills reading **⚡ Fast**, **🧠 Thinking**, **✍️ Writer** and **✨ Deep Thinking** — the stored names for the same settings. Think appears as *Thinking*, Write as *Writer*, and Auto is not in that list at all, because a group restricts what may be picked, not whether you may ask Bee Flow to pick.\n\nSame control set, two vocabularies. When Marieke tells Pieter she has \"allowed Thinking\", she means the stop his slider calls **Think**.\n\nAnd there is no third menu: the actions under an answer are **Retry response** and **Retry with different model** — neither of them offers a list of depths. The depth is set before you send, in the gauge."
+      "bodyMd": "One thing will trip you up later: the depths are not spelled the same on every screen.\n\n- **In the chat composer** — the labels you have just learned: Auto, Fast, **Think**, Deep Thinking.\n- **In Admin → People → Groups**, under *Allowed tiers*, an admin sees pills reading **⚡ Fast**, **🧠 Thinking**, **✍️ Writer** and **✨ Deep Thinking** — the stored names for the same settings. Think appears as *Thinking*, Write as *Writer*, and Auto is not in that list at all, because a group restricts what may be picked, not whether you may ask Bee Flow to pick.\n\nSame control set, two vocabularies. When Marieke tells Pieter she has \"allowed Thinking\", she means the stop his slider calls **Think**.\n\nAnd there is no third menu: the actions under an answer are **Retry response** and **Retry with different model** — neither of them offers a list of depths. The depth is set before you send, in the gauge."
     },
     {
       "type": "quiz",

@@ -20,6 +20,9 @@ describe('pageTitle', () => {
         expect(pageTitle({ currentPage: 'forms' }, t)).toBe('Forms - Bee Flow');
         expect(pageTitle({ currentPage: 'webpages' }, t)).toBe('Webpages - Bee Flow');
         expect(pageTitle({ currentPage: 'settings', showSettings: true, pathname: '/app/settings/learning' }, t)).toBe('Learning Center - Bee Flow');
+        // Its own address, and a course or a part of it, is the Learning Center too.
+        expect(pageTitle({ currentPage: 'settings', showSettings: true, pathname: '/app/learn' }, t)).toBe('Learning Center - Bee Flow');
+        expect(pageTitle({ currentPage: 'settings', showSettings: true, pathname: '/app/learn/course-foundations' }, t)).toBe('Learning Center - Bee Flow');
         expect(pageTitle({ currentPage: 'settings', showSettings: true, pathname: '/app/settings/memory' }, t)).toBe('Settings - Bee Flow');
         expect(pageTitle({ currentPage: 'notFound' }, t)).toBe('Page not found - Bee Flow');
     });

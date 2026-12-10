@@ -1,7 +1,7 @@
 {
   "id": "automation-hands-on",
   "icon": "🚀",
-  "estMinutes": 13,
+  "estMinutes": 12,
   "title": "Build it for real",
   "desc": "Your own automation: drafted, dry-run, activated, and watched on its first run.",
   "gate": {
@@ -17,43 +17,11 @@
       "bodyMd": "Most first automations are never switched on: the one people pick is too big to finish, so it stays a draft nobody trusts.\n\nNadia runs operations at **Van Dijk Groep**, a 60-person Dutch installation firm. Three jobs annoy her every week; she is building **one** of them today.\n\nA first automation you can finish has three properties:\n\n- **One trigger** — every automation has exactly one primary trigger, so the job needs one clear starting moment.\n- **Data you already have** — a table, an inbox, a form you control.\n- **One destination** — one notification, one row, one document. Not \"and it also updates four systems\".\n\nHer pick: *every Monday at 08:00, read the open quotes from the `offertes` table, have AI write five bullets, notify the sales lead.* A trigger and three steps. Nothing irreversible."
     },
     {
-      "type": "quiz",
-      "id": "q-scope",
-      "question": "Nadia has three candidates. Which one is the right first build — the one she can get live today?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "Monday 08:00: read the open rows from the quotes table, have AI summarise them, send the sales lead a notification.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "Every invoice mail with a PDF: scan it for personal data, extract six fields, ask the purchasing manager to approve anything over 2500 euro, then write a table row.",
-          "correct": false,
-          "feedback": "A fine automation — for next month. It needs an app-event trigger with a working filter, an extraction step, a branch and a second person to press Approve before you ever see it finish. Too many things that can be wrong at once for a first build."
-        },
-        {
-          "id": "c",
-          "label": "\"Make the Monday admin less annoying.\"",
-          "correct": false,
-          "feedback": "That is a complaint, not a job. An automation needs a starting moment, an input and a destination. Without those three there is nothing to put on the canvas."
-        },
-        {
-          "id": "d",
-          "label": "Replace the whole quoting process end to end, so nobody has to touch it again.",
-          "correct": false,
-          "feedback": "An automation that replaces a process has to be right the first time or people lose trust in it. Start with something whose worst failure is a missing notification."
-        }
-      ],
-      "explanation": "One trigger, data that already exists, one destination. Option A is four steps over a table she already keeps — small enough to dry-run, activate and check inside one morning."
-    },
-    {
       "type": "slide",
       "id": "two-roads",
       "icon": "🛤️",
       "title": "Two ways in — and they end in the same place",
-      "bodyMd": "**By hand.** Open **Studio → Automations**, start a new automation, and the canvas asks *\"What does this automation start with?\"* — the seven trigger cards. Pick **Schedule**, then add steps from the ribbon. Every change autosaves: *\"Changes save automatically.\"*\n\n**With the assistant.** Start a new automation the same way, then press **Assistant** on the empty canvas, where it says *\"Or describe the automation:\"*. A chat opens beside the canvas. Describe the trigger and what should happen; the canvas narrates itself while it works (*\"Building · 0:07 · Placing Gmail…\"*) and editing is paused until it finishes.\n\nBoth roads end at the same door. **An automation the assistant just finished is still a draft.** Nothing fires until a person presses **Activate** — the builder tooling cannot switch an automation on, by design."
+      "bodyMd": "**By hand.** Open **Studio → Automations**, start a new automation and, under *\"or start from how it begins\"*, pick one of the seven trigger cards: **Schedule**. Then add steps from the ribbon. Every change autosaves: *\"Changes save automatically.\"*\n\n**With the assistant.** Start a new automation the same way; the canvas leads with *\"What should happen? Tell me in your own words.\"* Press **Describe it to the assistant** (or send one of the example briefs) and a chat opens beside the canvas. Describe the trigger and what should happen; the canvas narrates itself while it works (*\"Building · 0:07 · Placing Gmail…\"*) and editing is paused until it finishes.\n\nBoth roads end at the same door. **An automation the assistant just finished is still a draft.** Nothing fires until a person presses **Activate** — the builder tooling cannot switch an automation on, by design."
     },
     {
       "type": "action",

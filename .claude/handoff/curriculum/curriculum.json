@@ -185,6 +185,68 @@
           }
         },
         {
+          "id": "chat-cards-and-forms",
+          "title": "Cards, buttons and forms in an answer",
+          "desc": "Sometimes the answer is a card with figures or buttons, or a short form: what each one does and how to answer it.",
+          "icon": "🗂️",
+          "estMinutes": 6,
+          "areas": [
+            "chat-basics"
+          ],
+          "learningGoal": "After this lesson the learner can answer a question form or a card button in chat, knows that typing the answer works just as well, and can find the current version of a card the AI has updated.",
+          "stepOutline": [
+            {
+              "kind": "slide",
+              "purpose": "Not every answer is a paragraph"
+            },
+            {
+              "kind": "tour",
+              "purpose": "The box still works"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Answering a question form"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "The assistant asks Ruben one question, \"Book the van for Thursday?\", with two buttons: Yes and No. He clicks Yes. What happens?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "After you answer"
+            },
+            {
+              "kind": "sim",
+              "purpose": "What happens next?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Cards, and the buttons on them"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Ruben scrolls up to yesterday's answer. Where the quotes card used to be he now sees one line with its title and \"Updated in a later answer\". What does that mean?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "When you will not see them"
+            },
+            {
+              "kind": "exercise",
+              "purpose": "Your turn: answer a form in words"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Ruben sets up a Cowork task that runs every Monday at 7:00 and plans the week's visits. Will it stop and show him a form when it needs the number of fitters?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What you can do now"
+            }
+          ],
+          "gate": {}
+        },
+        {
           "id": "chat-attachments",
           "title": "Bring your documents into the chat",
           "desc": "Attach files the way that works, ground a chat on a knowledge base, and know the limits before they bite.",
@@ -358,6 +420,64 @@
             "id": "chat-history-hygiene",
             "titleFallback": "Find it again next week"
           }
+        },
+        {
+          "id": "chat-incognito",
+          "title": "Incognito chat: what is and is not kept",
+          "desc": "An incognito chat leaves no conversation, title or memory behind. Learn what that covers, what still applies, and when to use it.",
+          "icon": "👻",
+          "estMinutes": 5,
+          "areas": [
+            "chat-basics"
+          ],
+          "learningGoal": "After this lesson the learner can start an incognito chat and decide when it is the right choice, knowing what it does not store and what still applies.",
+          "stepOutline": [
+            {
+              "kind": "slide",
+              "purpose": "Thinking out loud, without a trace"
+            },
+            {
+              "kind": "tour",
+              "purpose": "Start from a new chat"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Switching it on"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What is not kept"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What still applies"
+            },
+            {
+              "kind": "sim",
+              "purpose": "Incognito or not?"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Halfway through her incognito chat, Sanne's browser tab reloads. What does she find?"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "A colleague says: \"Use incognito when you ask the knowledge base about salaries, then nobody can ever see you asked.\" Is that right?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "When to use it, and when not"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Sanne has already sent two messages in a normal chat and now wishes it were incognito. What can she do?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What you can do now"
+            }
+          ],
+          "gate": {}
         },
         {
           "id": "chat-create-media",
@@ -1104,6 +1224,70 @@
           }
         },
         {
+          "id": "connected-folders",
+          "title": "Work with your OneDrive and Nextcloud folders",
+          "desc": "Connect a cloud folder to read and edit its files with your own rights, or make it a knowledge-base source everyone can search.",
+          "icon": "☁️",
+          "estMinutes": 7,
+          "areas": [
+            "org-integrations"
+          ],
+          "learningGoal": "After this lesson the learner can choose between a connected folder and a cloud-folder knowledge source for a OneDrive or Nextcloud folder, and say who can see its contents in each case.",
+          "stepOutline": [
+            {
+              "kind": "slide",
+              "purpose": "The files are already somewhere"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Your administrator opens the door"
+            },
+            {
+              "kind": "tour",
+              "purpose": "Connect the account first"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Connecting a folder"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Anne connects the OneDrive folder \"Contracten\". Her colleague Pieter cannot open that folder in OneDrive. What does Pieter see of it in Bee Flow?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Opening and editing a file"
+            },
+            {
+              "kind": "sim",
+              "purpose": "What is this folder telling you?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "A cloud folder as knowledge"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Anne adds the Nextcloud folder \"Servicerapporten\" to the knowledge base the whole field team uses. Some fitters have no access to that folder in Nextcloud. Can they find the reports through the knowledge base?"
+            },
+            {
+              "kind": "exercise",
+              "purpose": "Your turn: which route?"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Anne no longer needs the \"Contracten\" folder in Bee Flow and clicks Disconnect. What happens to the contracts in OneDrive?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What you can do now"
+            }
+          ],
+          "gate": {
+            "feature": "integrations"
+          }
+        },
+        {
           "id": "chat-agents-and-skills",
           "title": "Borrow a colleague's specialist",
           "desc": "The agent store, agent chat, session skills and the Apps panel — using what other people built.",
@@ -1316,6 +1500,118 @@
               "purpose": "What you can do now"
             }
           ]
+        },
+        {
+          "id": "mobile-app",
+          "title": "Bee Flow on your Android phone",
+          "desc": "Connect the app to your organisation's server, sign in safely, share files into a chat and know what to expect from notifications.",
+          "icon": "📱",
+          "estMinutes": 6,
+          "areas": [
+            "chat-basics"
+          ],
+          "learningGoal": "After this lesson a member can connect the Android app to the right server over an encrypted connection, sign in with two-factor, send a file from another app into a chat, and explain why a phone notification can arrive later than the message itself.",
+          "stepOutline": [
+            {
+              "kind": "slide",
+              "purpose": "Your workspace in your pocket"
+            },
+            {
+              "kind": "slide",
+              "purpose": "First launch: which server?"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Femke types the address her administrator sent and sees \"That connection is not encrypted\". She is on hotel Wi-Fi. What should she do first?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Signing in, same account as on the web"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Femke's authenticator app was on her old phone, which she has wiped. How does she get past the two-factor step on the new phone?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Getting around"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Share straight into a chat"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Why a notification can be late"
+            },
+            {
+              "kind": "sim",
+              "purpose": "What happens where?"
+            },
+            {
+              "kind": "exercise",
+              "purpose": "Your turn: help a colleague"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What you can do now"
+            }
+          ],
+          "gate": {}
+        },
+        {
+          "id": "desktop-app",
+          "title": "Bee Flow as a desktop app",
+          "desc": "Connect the desktop app to your server, decide how it starts and closes, and know which links it opens by itself and which ones it asks about.",
+          "icon": "🖥️",
+          "estMinutes": 6,
+          "areas": [
+            "chat-basics"
+          ],
+          "learningGoal": "After this lesson a member can connect the desktop app to the right server, set it to start and close the way they work, and recognise a link that tries to change the server or link an account before saying yes to it.",
+          "stepOutline": [
+            {
+              "kind": "slide",
+              "purpose": "The same workspace, in its own window"
+            },
+            {
+              "kind": "slide",
+              "purpose": "First run: connect to your server"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Ruben's administrator updates the Bee Flow server over the weekend. What does Ruben need to do on Monday to see the new screens in the desktop app?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "How it starts and closes"
+            },
+            {
+              "kind": "sim",
+              "purpose": "Which setting does Ruben want?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Bee Flow links open in the app"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Ruben clicks a link in an e-mail from an unknown sender, and the app asks \"Connect to a different Bee Flow server?\" with an address he does not know. What should he do?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Linking your Nextcloud"
+            },
+            {
+              "kind": "exercise",
+              "purpose": "Your turn: set it up for a colleague"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What you can do now"
+            }
+          ],
+          "gate": {}
         }
       ]
     },
@@ -1715,6 +2011,74 @@
               "purpose": "Ask a real question and have one named page opened (check: web-cited — GET /ai/direct/conversations/:id shows a turn with web sources)"
             }
           ]
+        },
+        {
+          "id": "chat-web-search-sources",
+          "title": "Check where a web answer came from",
+          "desc": "Citation chips, the source row under the answer and the full source list: how to trace a claim back to the page it came from.",
+          "icon": "🔎",
+          "estMinutes": 6,
+          "areas": [
+            "search-research"
+          ],
+          "learningGoal": "After this lesson the learner can trace a claim in a web-sourced answer to its page through the citation chip, the source row and the full source list, and can tell a sourced answer from an unsourced one.",
+          "stepOutline": [
+            {
+              "kind": "slide",
+              "purpose": "A number you are about to repeat"
+            },
+            {
+              "kind": "tour",
+              "purpose": "Search starts here"
+            },
+            {
+              "kind": "slide",
+              "purpose": "When does it actually search?"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Search the internet is on. Which of these questions will most likely make the assistant search the web?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Chips: the source sits next to the claim"
+            },
+            {
+              "kind": "slide",
+              "purpose": "The source row under the answer"
+            },
+            {
+              "kind": "sim",
+              "purpose": "Where do you look?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "The full list, with filters"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Bart sets Period to Past week and the list shows \"3 of 14 sources\". What did that do?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Looking does not tell the websites"
+            },
+            {
+              "kind": "exercise",
+              "purpose": "Your turn: check before you repeat it"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "An answer gives a precise figure, but there is no chip anywhere in the text and no source row under it. How should Bart treat that figure?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What you can do now"
+            }
+          ],
+          "gate": {
+            "feature": "integrations"
+          }
         },
         {
           "id": "research-grounded-chat",
@@ -4601,6 +4965,71 @@
           }
         },
         {
+          "id": "apps-mailbox-import",
+          "title": "Import mailed files into an app table",
+          "desc": "Let an app read a mailbox and turn the Excel or CSV files people mail you into rows of a table, without importing twice.",
+          "icon": "📥",
+          "estMinutes": 8,
+          "areas": [
+            "apps"
+          ],
+          "learningGoal": "After this lesson the learner can set up a mailbox connector that imports attached Excel, CSV, TSV or JSON files into an app table, and choose how a file that arrives again updates the rows.",
+          "stepOutline": [
+            {
+              "kind": "slide",
+              "purpose": "Every Monday, the same spreadsheet"
+            },
+            {
+              "kind": "slide",
+              "purpose": "The mailbox connector"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Turn attachments into rows"
+            },
+            {
+              "kind": "sim",
+              "purpose": "Set it up in the right order"
+            },
+            {
+              "kind": "slide",
+              "purpose": "When a file comes again"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "The supplier's Monday file always holds the complete, current price list. Dropped articles simply disappear from it. Which setting keeps Anne's Articles table right?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Look before it writes"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Anne set everything up on Wednesday. This Monday's price list is still sitting in the inbox. On the next refresh, is it imported?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Reading the import log"
+            },
+            {
+              "kind": "exercise",
+              "purpose": "Your turn: write down the settings"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Anne matches rows on the article number. The file says 00004711, her table says 4711. What happens on the next import with \"Update the rows that are already there\"?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What you can do now"
+            }
+          ],
+          "gate": {
+            "feature": "app_studio",
+            "permission": "manage_apps"
+          }
+        },
+        {
           "id": "apps-roles-and-publish",
           "title": "Who sees which rows",
           "desc": "Roles, screen access, row rules — and publishing to the right audience.",
@@ -6632,6 +7061,70 @@
               "purpose": "What you can do now"
             }
           ]
+        },
+        {
+          "id": "support-inbox",
+          "title": "Work a ticket in the support inbox",
+          "desc": "For support staff: read a ticket's status, reply or leave a note, decide how much the AI does, and file a bug without passing on personal data.",
+          "icon": "🛟",
+          "estMinutes": 7,
+          "areas": [
+            "org-users-access"
+          ],
+          "learningGoal": "After this lesson a support staff member can take a ticket from the right view to a reply or a resolution, choosing between a reply, an internal note and an AI draft, without sending customer data to an issue tracker.",
+          "stepOutline": [
+            {
+              "kind": "slide",
+              "purpose": "One inbox for customer questions"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Statuses, and the view that matters"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Lotte wants the tickets where a customer is waiting for an answer from staff. Which view shows exactly those?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "How much does the AI do?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Reply or internal note"
+            },
+            {
+              "kind": "sim",
+              "purpose": "Which tool for which moment?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "SLA clocks"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "Lotte answered a Normal-priority ticket on Monday. It has been in Sent for two days, longer than the resolution target. Has it breached its SLA?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "Filing a bug without the customer in it"
+            },
+            {
+              "kind": "exercise",
+              "purpose": "Your turn: write the issue"
+            },
+            {
+              "kind": "quiz",
+              "purpose": "The desk decides to stop feeding the inbox from the old support mailbox and clicks Disconnect mailbox. What happens to the tickets?"
+            },
+            {
+              "kind": "slide",
+              "purpose": "What you can do now"
+            }
+          ],
+          "gate": {
+            "permission": "admin_support"
+          }
         }
       ]
     },

@@ -15,6 +15,8 @@ const path = require('node:path');
 
 const { NL_REWORDED, DATA_SHA256, dataHash, applyNl } = require('./update-nl-learn-gui-2026-12');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
+/** Keys a later round retired, or whose English placeholders changed since: update-nl-learn-refresh-2026-12 owns their Dutch now. */
+const { supersedes } = require('./update-nl-learn-refresh-2026-12');
 
 const ME = 'update-nl-learn-gui-2026-12';
 /** The learn catalogues whose Dutch an install may hold for these keys, in boot order. */
@@ -58,6 +60,7 @@ test('`was` is Dutch a catalogue of the boot ladder shipped for that key', () =>
 
 test('the new Dutch differs from the old and from the English, and keeps the placeholders', () => {
     for (const [key, { was, now }] of Object.entries(NL_REWORDED)) {
+        if (supersedes(key)) continue;
         assert.ok(now.trim() && !was.includes(now), `${key}: not reworded`);
         assert.notStrictEqual(now, GUI_DEFAULTS[key], `${key}: English copied`);
         assert.deepStrictEqual(placeholders(now), placeholders(GUI_DEFAULTS[key]), key);

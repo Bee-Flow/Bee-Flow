@@ -141,7 +141,8 @@ describe('the organisation theme, icon packs and the Academy', () => {
         expect(read('routes/ai/learning.js')).toContain("router.get('/org-overview'");
         expect(read('routes/ai.js')).toContain("require('./ai/learning')");
         expectAll(read('learning/orgOverview.js'), [
-            'userId: u.id',
+            // m is the member built from the user row (m.id = String(u.id)).
+            'userId: m.id',
             'coursesDone,',
             'certificates,',
             'lastActivity: last,',

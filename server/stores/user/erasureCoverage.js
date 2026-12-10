@@ -140,6 +140,8 @@ const ERASURE_COVERAGE = Object.freeze({
     project_item_reads: { mode: 'deleted', column: 'user_id' },
     project_member_colors: { mode: 'deleted', column: 'user_id' },
     project_sidebar_pins: { mode: 'deleted', column: 'user_id' },
+    // When the reminder job last wrote to the person about an assigned course: theirs alone.
+    learning_assignment_reminders: { mode: 'deleted', column: 'user_id' },
     // The folders the person connected from their own drive: references only, no file content.
     drive_connections: { mode: 'deleted', column: 'user_id' },
     project_member_state: { mode: 'deleted', column: 'user_id' },
@@ -188,6 +190,8 @@ const ERASURE_COVERAGE = Object.freeze({
     guardrail_events: { mode: 'detached', column: 'user_id' },
     license_keys: { mode: 'detached', column: 'user_id' },
     agent_versions: { mode: 'detached', column: 'created_by' },
+    // The organisation's course assignments: the assignment stays, its creator column is cleared.
+    learning_assignments: { mode: 'detached', column: 'created_by' },
     documents: { mode: 'detached', column: 'created_by' },
     kb_sources: { mode: 'detached', column: 'created_by' },
     collab_docs: { mode: 'detached', column: 'created_by' },

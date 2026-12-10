@@ -3,7 +3,7 @@
   "icon": "🤝",
   "estMinutes": 11,
   "title": "Work that runs without you",
-  "desc": "What a Cowork assignment is, how one sentence becomes one, why it waits for your approval, and where its result lands.",
+  "desc": "What a Cowork assignment is, how one sentence to Bee becomes one, why it waits for your approval, and where its result lands.",
   "gate": {},
   "learningGoal": "After this lesson you can describe the full life of a Cowork assignment, from the sentence you type to the result that reports back, and say which jobs belong in Cowork rather than in chat.",
   "steps": [
@@ -12,7 +12,7 @@
       "id": "hand-over",
       "icon": "🤝",
       "title": "Ask it here, or have it done for you",
-      "bodyMd": "At Van Dijk Groep, buyer Bart starts every morning the same way: he opens a chat and retypes the same request, *what came in from suppliers overnight, and what needs an answer today?*\n\nBee Flow has two halves for that.\n\n- **Chat** answers you here, while you wait. You are present, so you can ask a follow-up.\n- **Cowork** does recurring work for you while you do something else: on a schedule, or when something happens, and it reports back.\n\nThe page asks it plainly: **What should be done for you?** Each job you hand over becomes a **assignment**.\n\nWe follow one assignment the whole way: Bart's sentence, the card that checks it, the steps he approves, and the result waiting for him at 07:30."
+      "bodyMd": "At Van Dijk Groep, buyer Bart starts every morning the same way: he opens a chat and retypes the same request, *what came in from suppliers overnight, and what needs an answer today?*\n\nBee Flow has two halves for that.\n\n- **Chat** answers you here, while you wait. You are present, so you can ask a follow-up.\n- **Cowork** does recurring work for you while you do something else: on a schedule, or when something happens, and it reports back.\n\nCowork opens on **Bee**: you tell Bee what to do, in your own words, now, later, or again and again. Each job you hand over becomes an **assignment**.\n\nWe follow one assignment the whole way: Bart's sentence, what Bee reads back, the steps he approves, and the result waiting for him at 07:30."
     },
     {
       "type": "tour",
@@ -23,7 +23,7 @@
       "timeoutMs": 6000,
       "icon": "🧭",
       "title": "Cowork has a row of its own",
-      "body": "Cowork sits in the sidebar, under Agents. The badge on this row counts what waits for you, approvals included. Open it and you land on the Cowork home: one column with the box at the top, then what needs you, then your assignments."
+      "body": "Cowork sits in the sidebar, under Agents. The badge on this row counts what waits for you. Open it and you land on Bee: an orb with a box to talk to her. The **Assignments** button at the top opens your list. The first time, a short introduction plays once and asks how you want to work: **Talk to Bee** or **Advanced**; you can change that later in the ⋯ menu."
     },
     {
       "type": "tour",
@@ -34,15 +34,15 @@
       "optional": true,
       "timeoutMs": 8000,
       "icon": "⌨️",
-      "title": "One sentence, then Preview assignment",
-      "body": "Type what should happen, and when, in this box. The button reads Preview assignment: it only reads your sentence and shows you what Cowork made of it. Nothing is created yet. Start from a template, beside it, begins from work your organisation already set up."
+      "title": "One sentence, then Bee reads it back",
+      "body": "Type what should happen, and when, in this box. Bee reads your sentence and shows what she understood, in a card headed *This is what I understood. Is it right?* Nothing is created yet. Under an empty box Bee offers an example to try, and the ⋯ menu holds **Start from a template** and **Set it up yourself**."
     },
     {
       "type": "slide",
       "id": "card",
       "icon": "🪪",
-      "title": "Four lines answer your sentence",
-      "bodyMd": "Bart types: *\"Every weekday at 07:30, summarise the new supplier mail in my mailbox per supplier, with the order number, the amount and the reply deadline, and send it to me.\"* He chooses **Preview assignment**.\n\nA card headed **Review your assignment** answers with four lines, and every line can be changed right there:\n\n- **What**: the assignment's name, worked out of the sentence.\n- **When**: the day and the time it heard, here every weekday at 07:30.\n- **Uses**: the apps his sentence names by their own name, as chips. *My mailbox* names no app, so the line says Cowork picks the apps it needs while it sets up the steps.\n- **Sends to**: **Me**, and any e-mail address written in the sentence.\n\nThe same four questions come back on every assignment, so remember them: What, When, Uses, Sends to."
+      "title": "The readback: what Bee understood",
+      "bodyMd": "Bart types: *\"Every weekday at 07:30, summarise the new supplier mail in my mailbox per supplier, with the order number, the amount and the reply deadline, and send it to me.\"* After a few seconds (*Bee is reading your request…*) a card answers, and every row can be changed right there:\n\n- **What I do**: the assignment's name and what it will do, worked out of the sentence.\n- **When**: the day and time Bee heard, here every weekday at 07:30, with **Change**. A sentence that does not say when leaves this row open: *Choose when I do this.*\n- **Result to**: **You**, plus any e-mail address written in the sentence. With nobody named it reads *You find it here, in the assignment.*\n- **Apps and model**, folded away: the apps it uses. *My mailbox* names no app, so Cowork picks the apps it needs while it sets up the steps.\n\nTwo buttons close the card: **Set up and test**, and **Change my request**, which puts the sentence back in the box.\n\nEvery assignment keeps the same four questions in its Settings: **What**, **When**, **Uses**, **Sends to**. Remember them."
     },
     {
       "type": "quiz",
@@ -53,7 +53,7 @@
       "choices": [
         {
           "id": "a",
-          "label": "Nothing. Preview assignment only read his sentence; no assignment exists until he presses Set up and test.",
+          "label": "Nothing. Bee only read his sentence back; no assignment exists until he presses Set up and test.",
           "correct": true
         },
         {
@@ -66,30 +66,30 @@
           "id": "c",
           "label": "It is saved as a draft under Your assignments, and runs once he opens Cowork again.",
           "correct": false,
-          "feedback": "There are no drafts. If the card was never confirmed, there is no row under Your assignments either."
+          "feedback": "There are no drafts. The sentence may still be waiting in the box, but with no assignment made there is no row under Your assignments either."
         }
       ],
-      "explanation": "Reading the sentence and making the assignment are two separate presses. The card lets you see and correct what Cowork understood before anything exists."
+      "explanation": "Reading the sentence and making the assignment are two separate presses. The card lets you see and correct what Bee understood before anything exists."
     },
     {
       "type": "slide",
       "id": "set-up",
       "icon": "🧪",
       "title": "Set up and test: fixed steps, tried once",
-      "bodyMd": "Bart presses **Set up and test**. Now the assignment exists, and the home shows three lines ticking past:\n\n1. **Setting up the steps**: Cowork turns his sentence into fixed steps, the same on every run, with AI only where something has to be written or judged.\n2. *I’m trying the steps once. Nothing is sent.* The steps run on his real mail, but change and send nothing.\n3. **Ready for your check**.\n\nThen a card appears under **Needs you**: *The steps are ready and tested. Check them once.* with **Open and approve**.\n\nUntil he approves, the assignment does not run for real. Not at 07:30, and not by hand either.\n\n(In an organisation without fixed steps the button reads **Start** instead, and the AI works the assignment out on every run.)"
+      "bodyMd": "Bart presses **Set up and test**. Now the assignment exists, and the page follows its set-up:\n\n1. **Making and testing the steps**: Cowork turns his sentence into fixed steps, the same on every run, with AI only where something has to be written or judged. Then it tries them once on his real mail. Nothing is sent or changed.\n2. This usually takes 1 to 2 minutes, and he may leave the page: *I go on, and you find it under Assignments.* **Stop** ends it early.\n3. When it is ready: *The steps are ready and tested. Look at the result and approve it.* The assignment opens by itself, or waits behind **Look at it** if he is busy elsewhere. Under **Needs you** a card says *The steps are ready and tested. Check them once.* with **Open and approve**.\n\nUntil he approves, the assignment does not run for real. Not at 07:30, and not by hand either.\n\n(In an organisation without fixed steps the button reads **Start** instead, and the AI works the assignment out on every run.)"
     },
     {
       "type": "slide",
       "id": "approve",
       "icon": "✅",
       "title": "The first approval shows what the test produced",
-      "bodyMd": "**Open and approve** opens the assignment as a page. At the top sits **This is what you would have received**: the actual text the test produced, from his real data, and who it would have gone to. Nothing was sent.\n\nBart reads it the way he would read tomorrow's digest. Then he chooses, on that same card:\n\n- **Approve**: *Approved. It runs by itself from now on.*\n- **Change something**: opens the assignment's **What** so he can say it differently first.\n\nThat is the deal Cowork makes with you: you see a real result before it ever runs for real."
+      "bodyMd": "**Look at it** or **Open and approve** opens the assignment as a page. On its Overview sits **This is what you would have received**: the actual text the test produced, from his real data, and who it would have gone to. Nothing was sent.\n\nBart reads it the way he would read tomorrow's digest. Then he chooses, on that same card:\n\n- **Approve**: the button names what approving does, for example *Approve and run every weekday 07:30*. Approving starts nothing itself; the clock does. *Approved. It runs by itself from now on.*\n- **Change something**: say it differently first.\n- **Test, sends nothing**: try the steps once more on today's data.\n\nThat is the deal Cowork makes with you: you see a real result before it ever runs for real."
     },
     {
       "type": "quiz",
       "id": "q-hold",
       "icon": "❓",
-      "question": "Saskia in HR pressed Set up and test on Friday for a report every Monday at 08:00, then went home without opening Needs you. It is Monday 09:00. What has happened?",
+      "question": "Saskia in HR pressed Set up and test on Friday for a report every Monday at 08:00, then went home without opening the assignment. It is Monday 09:00. What has happened?",
       "multi": false,
       "choices": [
         {
@@ -131,13 +131,13 @@
             "id": "once",
             "left": "A one-off comparison of three steel-frame suppliers, ready to read after this afternoon's site visit.",
             "right": "An assignment that runs once, today",
-            "note": "Real work, no repeat. If the sentence does not say when, the card asks Which day? and Just once, today is the first choice."
+            "note": "Real work, no repeat. If the sentence does not say when, the When row stays open and asks you to choose: Now, Later or Repeat."
           },
           {
             "id": "weekday",
             "left": "Every working day at 07:30, a digest of the new supplier mail with order number, amount and deadline.",
             "right": "An assignment that runs every weekday",
-            "note": "Monday to Friday, whether or not Bart opens Bee Flow. The card's When line shows the day and the time."
+            "note": "Monday to Friday, whether or not Bart opens Bee Flow. The When row shows the day and the time."
           },
           {
             "id": "monthly",
@@ -152,8 +152,8 @@
       "type": "slide",
       "id": "home",
       "icon": "🏠",
-      "title": "The home: what needs you comes first",
-      "bodyMd": "Under the box the home lists, top to bottom:\n\n- **Needs you**: one card per thing that waits for you. Steps to approve, a message to look at before it goes out, a failure. A failure is always in plain words with one action.\n- **Your assignments**: one row per assignment, with one status word.\n- **Shared with you**: assignments colleagues shared with you, only when there are any.\n- **Teamwork**: assignments of different people that hand work to each other.\n\nThe status word is always one of eight: **Done**, **Failed**, **Needs you**, **Scheduled**, **Running**, **Testing**, **Paused** or **Nothing to do**."
+      "title": "Your assignments, and what needs you",
+      "bodyMd": "The **Assignments** button at the top of Cowork opens the list, with a dot when something waits for you:\n\n- **Needs you (n)**: one card per thing that waits. Steps to approve, a message to look at before it goes out, a failure. A failure is always in plain words with one action.\n- **Your assignments**: one row per assignment, with one status word, and filters **All**, **On**, **Paused**, **Finished** and **Shared with me**.\n\nAn assignment is **Done**, **Failed**, **Needs you**, **On**, **Running**, **Testing**, **Paused**, **Stopped** or **Nothing to do**, and while its steps are being built **Making the steps** or **Working on a change**. **Advanced** shows the list on the page itself, under Bee, instead of in a drawer."
     },
     {
       "type": "quiz",
@@ -187,7 +187,7 @@
       "id": "task-page",
       "icon": "🗂️",
       "title": "An assignment opens as a page",
-      "bodyMd": "Click a row under **Your assignments** and the assignment opens as a page, with **Assignments** to go back. From top to bottom:\n\n- its status, its name and three buttons: **Run for real now**, **Pause** and **Share**. A button that cannot be used says why underneath;\n- what needs you, or what it is doing right now, or its latest result, such as *Done · Today 07:31*;\n- **Settings**: the same four rows as the card, What, When, Uses and Sends to, each with **Change**. There is no separate Edit screen;\n- **Steps**, **People** and **History**.\n\nThe result itself also reaches you in your notifications, under Cowork."
+      "bodyMd": "Click a row and the assignment opens as a page, with **Cowork** to go back. From top to bottom:\n\n- its name, who can open it (**Private**, or **Shared with {n}**) and its buttons: **Run now** and **Pause**. A button that cannot be used says why. **More actions** holds **Share**, **Change when it runs**, **Settings**, **Runs**, **Give away** and **Delete**;\n- four tabs: **Overview** (Bee, with what it is at, its latest result such as *Done · Today 07:31*, and what waits for you), **Runs**, **Steps** and **Settings**;\n- **Settings**: the same four rows as the card, What, When, Uses and Sends to, each with **Change**. There is no separate Edit screen.\n\n**Ask Bee** sits beside the page: ask a question about this assignment, or tell Bee what to change. The result also reaches you in your notifications, under Cowork."
     },
     {
       "type": "quiz",
@@ -205,7 +205,7 @@
           "id": "b",
           "label": "Everyone in the organisation: Your assignments is a workspace list, like a shared calendar.",
           "correct": false,
-          "feedback": "Your assignments lists only your own. A colleague sees an assignment only under Shared with you, after its owner shared it."
+          "feedback": "Your assignments lists only your own. A colleague sees an assignment only under Shared with me, after its owner shared it."
         },
         {
           "id": "c",
@@ -222,7 +222,7 @@
       "icon": "🎯",
       "exerciseId": "ex-cowork-basics-life",
       "title": "Your turn: walk the life of one assignment",
-      "instruction": "Pick one job you would genuinely hand over, yours or Bart's supplier digest. In four to six sentences, walk it from beginning to end: the sentence you type, what the card's four lines would say, what happens when you press Set up and test, what you check before you approve, and where you read the result once it has run. Write it for a colleague who has never opened Cowork.",
+      "instruction": "Pick one job you would genuinely hand over, yours or Bart's supplier digest. In four to six sentences, walk it from beginning to end: the sentence you type, what Bee's readback would say (What I do, When, Result to), what happens when you press Set up and test, what you check before you approve, and where you read the result once it has run. Write it for a colleague who has never opened Cowork.",
       "placeholder": "e.g. I type \"Every Friday at 16:00, list this week's quotes that have had no reply, with customer, amount and days of silence, and send it to me.\" The card would say: What, Open quotes; When, every Friday at 16:00…",
       "passScore": 70,
       "maxAttempts": 4
@@ -232,34 +232,34 @@
       "id": "now",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Tell the two halves apart.** If you want the answer in front of you and may ask a follow-up, chat. If the work should happen while you are elsewhere, make it a Cowork assignment.\n- **Predict what your sentence becomes.** Preview assignment answers with What, When, Uses and Sends to, and nothing exists until you press Set up and test.\n- **Know why it waits, and where to read it.** It runs for real only after you approved what the test produced; afterwards the assignment page, its History and your notifications hold every result.\n\nNext chapter: writing the one sentence so the four lines come out right the first time."
+      "bodyMd": "- **Tell the two halves apart.** If you want the answer in front of you and may ask a follow-up, chat. If the work should happen while you are elsewhere, make it a Cowork assignment.\n- **Predict what your sentence becomes.** Bee reads it back as What I do, When and Result to, and nothing exists until you press Set up and test.\n- **Know why it waits, and where to read it.** It runs for real only after you approved what the test produced; afterwards the assignment page, its Runs tab and your notifications hold every result.\n\nNext chapter: writing the one sentence so the readback comes out right the first time."
     }
   ],
   "rubrics": {
     "ex-cowork-basics-life": {
       "title": "The life of a Cowork assignment",
-      "task": "The learner picks one job to hand to Cowork and describes it end to end in four to six sentences: the sentence they type, what the confirmation card's four lines (What, When, Uses, Sends to) would say, what Set up and test does, what they check before approving, and where the result is read afterwards.",
+      "task": "The learner picks one job to hand to Cowork and describes it end to end in four to six sentences: the sentence they type, what Bee's readback would say (What I do, When, Result to), what Set up and test does, what they check before approving, and where the result is read afterwards.",
       "criteria": [
         "Names a concrete job with a timing (once, a day and time, or a repeat) rather than a vague wish.",
-        "Describes the card's lines, or at least When and Sends to, and shows that nothing exists until Set up and test (or Start) is pressed.",
+        "Describes the readback, or at least When and Result to, and shows that nothing exists until Set up and test (or Start) is pressed.",
         "Says that the steps are set up and tested once without sending anything, and that the assignment only runs for real after they approve what the test produced.",
         "Says where the result is read: the assignment page or its History, or the notifications; not in an open chat window or a colleague's screen."
       ],
       "passScore": 70,
-      "guidance": "Pass a plain, specific walkthrough even if the wording is informal. Do not pass an answer that only says \"it runs automatically\", that skips the approval and claims the assignment runs straight after it is created, that describes a back-and-forth conversation, or that sends the result to colleagues without naming them under Sends to. Using the old words (Run, Schedule, chips) instead of Preview assignment and Set up and test should fail the second criterion but need not sink the whole answer."
+      "guidance": "Pass a plain, specific walkthrough even if the wording is informal. Do not pass an answer that only says \"it runs automatically\", that skips the approval and claims the assignment runs straight after it is created, that describes a back-and-forth conversation, or that sends the result to colleagues without naming them under Sends to. Using the old words (Run, Schedule, chips) instead of the readback and Set up and test should fail the second criterion but need not sink the whole answer."
     }
   },
   "practiceTopic": {
     "title": "Cowork basics",
-    "summary": "How one sentence becomes a Cowork assignment, why it waits for your approval, how the home and an assignment page are laid out, and who can see an assignment.",
+    "summary": "How one sentence to Bee becomes a Cowork assignment, why it waits for your approval, how Cowork and an assignment page are laid out, and who can see an assignment.",
     "facts": [
-      "The Cowork row sits in the sidebar under Agents, and its badge counts what waits for you, approvals included.",
-      "Preview assignment reads the sentence and answers with a card headed 'Review your assignment' with four lines, What, When, Uses and Sends to; it creates nothing.",
-      "Set up and test creates the assignment, sets up fixed steps and tests them once on real data while sending nothing; where the organisation has no fixed steps the button reads Start and the AI works the assignment out on every run.",
-      "An assignment created through the card does not run for real until its steps are approved; the first approval shows 'This is what you would have received' with Approve and Change something.",
-      "The home lists Needs you, Your assignments, Shared with you (when not empty) and Teamwork; a failure is always a card under Needs you.",
-      "Every assignment has one status word: Done, Failed, Needs you, Scheduled, Running, Testing, Paused or Nothing to do; Nothing to do is a run that found nothing to do, not a failure.",
-      "An assignment opens as a page with Run for real now, Pause and Share at the top, then Settings with the rows What, When, Uses and Sends to, then Steps, People and History.",
+      "The Cowork row sits in the sidebar under Agents, and its badge counts what waits for you.",
+      "Cowork opens on Bee, an orb with a box to talk to her; Bee reads the sentence back in a card headed 'This is what I understood. Is it right?' with What I do, When and Result to, and Apps and model folded away; reading it creates nothing.",
+      "Set up and test creates the assignment, makes fixed steps and tests them once on real data while sending nothing, usually in 1 to 2 minutes, and the person may leave the page; where the organisation has no fixed steps the button reads Start and the AI works the assignment out on every run.",
+      "An assignment made this way does not run for real until its steps are approved; the first approval shows 'This is what you would have received' with Approve (named after what it does, such as 'Approve and run every weekday 07:30'), Change something and Test, sends nothing.",
+      "The Assignments button opens the list: Needs you (n) with one card per thing that waits, and Your assignments with the filters All, On, Paused, Finished and Shared with me; a failure is always a card under Needs you.",
+      "Every assignment has one status word such as Done, Failed, Needs you, On, Running, Testing, Paused, Stopped or Nothing to do; Nothing to do is a run that found nothing to do, not a failure.",
+      "An assignment opens as a page with Run now and Pause at the top, a More actions menu (Share, Change when it runs, Settings, Runs, Give away, Delete) and the tabs Overview, Runs, Steps and Settings; Settings holds the rows What, When, Uses and Sends to.",
       "An assignment belongs to its owner; colleagues see it only when the owner shares it (Can see or Can answer), and only the owner can change it."
     ]
   },

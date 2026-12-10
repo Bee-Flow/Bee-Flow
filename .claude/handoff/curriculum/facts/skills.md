@@ -1,5 +1,14 @@
 # Fact sheet — Skills (Studio → Skills)
 
+## Refresh 2026-12 (read first; where it contradicts the text below, this wins)
+
+Checked against `admin/Studio/SkillsStudio` and the Admin Access page labels in the English dictionary.
+
+- **Skill store**: skills are found and added from a store door in Studio; a skill added there can be attached to agents through the agent's **Can use** tab. A skill is used **Only through agents**; it is not a chat command.
+- **Structured wizard skills**: the agent wizard proposes **Suggested skills**; the creating-skills flow offers the same suggestions with a structured form (name, when to use, steps) instead of a free text box.
+- Sharing and audience moved to the **Access** page labels in Admin; the lesson on audience uses those exact words.
+- `data-tour="skill-create"` exists only in the legacy SkillsGrid, so lessons do not anchor a tour step on it.
+
 Audience: **builder**. Verified against the working tree on branch `claude/builder-redesign-fase-1-6sun0h`, 2026-09-14.
 Every label below is copied from the source (English default of the `t()` call or `agent-hub/src/i18n/en-defaults.js`).
 

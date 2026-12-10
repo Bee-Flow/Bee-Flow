@@ -1,0 +1,213 @@
+{
+  "id": "apps-mailbox-import",
+  "icon": "📥",
+  "estMinutes": 8,
+  "title": "Import mailed files into an app table",
+  "desc": "Let an app read a mailbox and turn the Excel or CSV files people mail you into rows of a table, without importing twice.",
+  "gate": { "feature": "app_studio", "permission": "manage_apps" },
+  "learningGoal": "After this lesson the learner can set up a mailbox connector that imports attached Excel, CSV, TSV or JSON files into an app table, and choose how a file that arrives again updates the rows.",
+  "steps": [
+    {
+      "type": "slide",
+      "id": "why",
+      "icon": "🧭",
+      "title": "Every Monday, the same spreadsheet",
+      "bodyMd": "Every Monday a supplier mails Van Dijk Groep a price list as an Excel file. Anne copies it into the **Articles** table of her purchasing app by hand: two hundred rows, a few changed prices, now and then an article that has been dropped.\n\nAn app in App Studio can do that itself. It reads the mailbox with the account Anne signed in with, takes the attached file, and turns its rows into rows of a table.\n\nThe hard part is not reading the file. It is deciding what should happen **the second time** a file arrives. That is where this lesson spends most of its time."
+    },
+    {
+      "type": "slide",
+      "id": "where",
+      "icon": "📬",
+      "title": "The mailbox connector",
+      "bodyMd": "Open the app in App Studio, switch the header to **Data** and choose the **Connectors** tab. Under **Gets data from**, pick **My mailbox** (*For inboxes*).\n\n*\"Reads mail into a table using the Google or Microsoft account you signed in to Bee Flow with. Your own inbox, or a shared one you have access to.\"* There is no separate sign-in.\n\n- **Mail provider**: Gmail or Outlook.\n- **Mine** or **A shared mailbox** (with its address).\n- **Folder or label**: *Inbox*, or a folder inside another, such as *Inbox/Orders*.\n- **Only mail matching (optional)**: keeps the table to the mail you want.\n\n**Check access** confirms the mailbox is reachable before you rely on it."
+    },
+    {
+      "type": "slide",
+      "id": "files",
+      "icon": "📊",
+      "title": "Turn attachments into rows",
+      "bodyMd": "Switch on **Import attached files into a table**. The intro says what follows: *\"Excel, CSV, TSV or JSON files attached to mail in this folder become rows of a table. A file in new mail is imported by itself, once.\"*\n\nThe form then walks you through:\n\n1. **Which files**: **File types** (none ticked takes them all) and **Only files whose name contains**, such as *prijslijst*.\n2. **Look at the newest file**: **Show the newest file** shows its first rows. Nothing is written.\n3. **Where the rows go**: an existing table under **Rows go into**, or **Create a table from this file**. A field takes the column with the same name.\n4. **Filter rows**, optional.\n5. **When a file comes again**."
+    },
+    {
+      "type": "sim",
+      "id": "order",
+      "icon": "🧩",
+      "title": "Set it up in the right order",
+      "instruction": "Put Anne's setup in the order the connector asks for it.",
+      "sim": {
+        "kind": "order",
+        "items": [
+          { "id": "a", "label": "Choose My mailbox, the folder and Check access" },
+          { "id": "b", "label": "Switch on Import attached files into a table and tick Excel under File types" },
+          { "id": "c", "label": "Show the newest file to see its first rows" },
+          { "id": "d", "label": "Point Rows go into at the Articles table" },
+          { "id": "e", "label": "Pick what happens when a file comes again" },
+          { "id": "f", "label": "Preview the import, then save" }
+        ],
+        "solution": ["a", "b", "c", "d", "e", "f"],
+        "feedback": "First a mailbox that answers, then which files count, then a look at a real file before you decide where its columns go. The repeat rule comes last because it depends on the table, and a preview before saving shows what the next sync would do."
+      }
+    },
+    {
+      "type": "slide",
+      "id": "again",
+      "icon": "🔁",
+      "title": "When a file comes again",
+      "bodyMd": "Three answers, and the right one depends on what the file *is*:\n\n- **Add every row**: each file adds all of its rows. A file that comes twice is in the table twice. Right for a log of new orders.\n- **Update the rows that are already there**: a row already in the table gets the new values, a new row is added, nothing is added twice.\n- **The file is the whole list**: like updating, and rows an earlier file brought that are no longer in the file are **removed**. Rows people added themselves always stay.\n\nFor updating, tick the field under **Rows are matched on** that identifies a row, such as the article number. Values are compared exactly as written: *\"00000010\" is not \"10\", and capitals count.*"
+    },
+    {
+      "type": "quiz",
+      "id": "q-again",
+      "question": "The supplier's Monday file always holds the complete, current price list. Dropped articles simply disappear from it. Which setting keeps Anne's Articles table right?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "The file is the whole list, matched on the article number",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Add every row",
+          "correct": false,
+          "feedback": "Every Monday would add all two hundred rows again. After a month each article is in the table four times."
+        },
+        {
+          "id": "c",
+          "label": "Update the rows that are already there, matched on the article number",
+          "correct": false,
+          "feedback": "Close: prices stay right and nothing is doubled. But a dropped article stays in the table for ever, because updating never removes a row."
+        },
+        {
+          "id": "d",
+          "label": "The file is the whole list, with no field ticked",
+          "correct": false,
+          "feedback": "Without a field to match on, each file just replaces the rows of the file before it. It works, but every row is rewritten each week instead of only the changed ones."
+        }
+      ],
+      "explanation": "A complete list wants \"The file is the whole list\": changed prices are updated, new articles added, dropped articles removed. Matching on the article number tells the import which row is which."
+    },
+    {
+      "type": "slide",
+      "id": "preview",
+      "icon": "🔭",
+      "title": "Look before it writes",
+      "bodyMd": "Two buttons let you check without changing a single row.\n\n- **Show the newest file**: the newest attached file that matches your settings, with its first rows, and whether it is in the table already.\n- **Preview the import**: reads the mailbox now and shows what the next sync would do, for example *\"If it were imported now: 3 new, 12 updated, 185 unchanged, 1 removed.\"* Nothing is written.\n\nAn optional **row filter** narrows what gets in: *\"Only import rows for which this formula is true\"*. It reads a column of the file as `row.Description`, or `row[\"Net price\"]` for a name with spaces.\n\nThen save. Files are only imported, and the log only shows them, after you have saved."
+    },
+    {
+      "type": "quiz",
+      "id": "q-old",
+      "question": "Anne set everything up on Wednesday. This Monday's price list is still sitting in the inbox. On the next refresh, is it imported?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "No: only files in new mail are imported by themselves; she uses Import the newest file now for this one",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Yes, every matching file in the folder is imported on the first refresh",
+          "correct": false,
+          "feedback": "A file that was already in the mailbox is not taken in by itself. Only new mail is, once."
+        },
+        {
+          "id": "c",
+          "label": "Yes, but only if she ticks Add every row",
+          "correct": false,
+          "feedback": "The repeat rule decides how rows are written, not which mail is read."
+        },
+        {
+          "id": "d",
+          "label": "No, she has to forward the mail to herself first",
+          "correct": false,
+          "feedback": "There is a button for exactly this: Import the newest file now brings in the newest matching file."
+        }
+      ],
+      "explanation": "\"A file in new mail is imported by itself, once.\" A file that was already in the mailbox before the import existed is brought in with Import the newest file now."
+    },
+    {
+      "type": "slide",
+      "id": "log",
+      "icon": "🧾",
+      "title": "Reading the import log",
+      "bodyMd": "Under **Imported files** each file gets a line: *\"200 rows: 3 new, 12 updated, 185 unchanged\"*, or while it runs *\"Importing: 120 of 200 rows\"*.\n\nA file that did not go in says why, after **Skipped:**, for example:\n\n- *no column matches a field of the table*: the file's headers do not match your fields;\n- *the table is full* or *the file is too large*: a limit your administrator can raise;\n- *it did not pass the malware scan*.\n\nIf an import stopped part-way, the rows it wrote stay. Importing the file again finishes it **without adding any row twice**. And **Refresh now** next to the **Refresh schedule** fetches new mail at once instead of waiting."
+    },
+    {
+      "type": "exercise",
+      "id": "ex",
+      "icon": "🎯",
+      "exerciseId": "ex-apps-mailbox-import-plan",
+      "title": "Your turn: write down the settings",
+      "instruction": "A second supplier mails Van Dijk Groep a CSV of *delivered orders* every evening. Each file holds only that day's deliveries, with columns Order number, Article, Quantity and Delivery date. The files go to the shared mailbox inkoop@ and land in the folder Inbox/Leveringen. Write the settings Anne should choose: mailbox and folder, which files, where the rows go, and what happens when a file comes again, with a one-line reason for the repeat rule.",
+      "placeholder": "e.g. Mailbox: A shared mailbox, inkoop@…, folder Inbox/Leveringen. Files: …",
+      "passScore": 70,
+      "maxAttempts": 4
+    },
+    {
+      "type": "quiz",
+      "id": "q-zeros",
+      "question": "Anne matches rows on the article number. The file says 00004711, her table says 4711. What happens on the next import with \"Update the rows that are already there\"?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "They do not match, so 00004711 is added as a new row next to 4711",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "They match: leading zeros are ignored",
+          "correct": false,
+          "feedback": "Values are compared exactly as written. \"00000010\" is not \"10\", and capitals count too."
+        },
+        {
+          "id": "c",
+          "label": "The import stops with an error",
+          "correct": false,
+          "feedback": "Nothing is wrong with the file. The row simply finds no partner, so it counts as new."
+        },
+        {
+          "id": "d",
+          "label": "The existing 4711 row is overwritten with 00004711",
+          "correct": false,
+          "feedback": "Updating only touches a row whose matching value is equal. These two are not."
+        }
+      ],
+      "explanation": "Matching is exact. Make sure the match field is written the same way in the file and in the table, or the import treats known articles as new ones."
+    },
+    {
+      "type": "slide",
+      "id": "now",
+      "icon": "✅",
+      "title": "What you can do now",
+      "bodyMd": "- **Connect a mailbox.** Data → Connectors → **My mailbox**, the folder, and **Check access**. No separate sign-in.\n- **Import attachments.** **Import attached files into a table**: which files, a look at the newest one, the table the rows go into. New mail is imported by itself, once; an older file with **Import the newest file now**.\n- **Choose the repeat rule on purpose.** Add every row for logs, update for changing records, *The file is the whole list* for complete lists, matched on a field that is written exactly the same in file and table."
+    }
+  ],
+  "rubrics": {
+    "ex-apps-mailbox-import-plan": {
+      "title": "Mailbox import settings for daily delivery files",
+      "task": "Choose mailbox, folder, file settings, target table and repeat rule for a daily CSV of that day's delivered orders (Order number, Article, Quantity, Delivery date) sent to the shared mailbox inkoop@, folder Inbox/Leveringen.",
+      "criteria": [
+        "Uses A shared mailbox with the inkoop@ address and the folder Inbox/Leveringen",
+        "Restricts the files sensibly: CSV under File types and/or a name filter",
+        "Names a target table (an existing deliveries table, or Create a table from this file)",
+        "Picks Add every row, or Update the rows that are already there matched on Order number, and gives a reason; does NOT pick The file is the whole list, because each file only holds one day"
+      ],
+      "passScore": 70,
+      "guidance": "The key judgement is the repeat rule: each file is one day's deliveries, so 'The file is the whole list' would delete earlier days. Add every row is acceptable; updating matched on Order number is better because a re-sent file is not doubled. Do not pass an answer that chooses 'The file is the whole list' or leaves the repeat rule out."
+    }
+  },
+  "practiceTopic": {
+    "title": "Importing mailed files into an app table",
+    "summary": "A mailbox connector in App Studio reads mail with your signed-in account and can turn attached Excel, CSV, TSV or JSON files into table rows.",
+    "facts": [
+      "The mailbox connector is under Data, Connectors, Gets data from: My mailbox, and reads mail with the Google or Microsoft account you signed in to Bee Flow with.",
+      "Import attached files into a table takes Excel, CSV, TSV or JSON attachments; a file in new mail is imported by itself, once.",
+      "When a file comes again: Add every row, Update the rows that are already there, or The file is the whole list, which also removes rows an earlier file brought; rows people added themselves always stay.",
+      "Rows are matched on a ticked field, compared exactly as written: '00000010' is not '10', and capitals count.",
+      "Show the newest file and Preview the import read the mailbox and show what would happen without writing anything.",
+      "A file that was already in the mailbox before the import was set up is brought in with Import the newest file now."
+    ]
+  }
+}

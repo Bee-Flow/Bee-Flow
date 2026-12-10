@@ -1,5 +1,14 @@
 # Fact sheet — Automations (Studio → Automations)
 
+> **Refresh 2026-12-10 (read against the code; wins over the text below where they differ)**
+> - **Where Studio is.** Studio is the right half of the Chat | Studio switch at the top of the menu (`[data-tour="nav-studio"]`); its sections are grouped Build (Automations, Datatables, Webpages, Documents, Apps, Forms), AI (Agents, Skills, Knowledge) and Bundle (Playbooks, Solutions, Runs & log). Approvals has no Studio row of its own: it is under **More** (kept in the menu on request) and in Cowork's ⋯ menu. **More** holds Tasks, Meetings, Applications, Forms, Webpages, Approvals and the Learning Center.
+> - **Start screen of Studio → Automations** has four tabs: **All automations**, **Find repeating work**, **Templates**, **Runs** (there is no "Build with AI" tab and no Steps tab; building blocks sit in the automations list, the arrow beside + makes a new one).
+> - **Empty canvas.** With the assistant available it leads with **"What should happen? Tell me in your own words."** (sub-line: *The assistant builds it with you and asks when something is unclear.*), three example briefs that send at once, the button **"Describe it to the assistant"**, then **"or start from how it begins"** with the seven trigger cards. Only without an assistant does it ask **"What does this automation start with?"** (sub-line *Every automation has exactly one way to start. Pick one.*). The old line "Every automation has exactly one trigger." is gone.
+> - **Assistant work modes** (picker beside the composer, shared with App Studio): **Describe it** (asks a few questions, plans, builds, tests, hands over), **Just advise**, **Ask, plan, then build**, **Show me before changing**, **Change it right away**; a tick **"Check with me for big changes"**. Canvas banner words: *Building*, *Adding {n} steps…*, *Reviewing the automation…*, *Built · {n} steps · {t}*, *Stopped — draft saved*, *Follow the build*.
+> - **Organisation answer reuse** is at **Admin dashboard → Integrations → Automations** (the Integrations page, group Connections; tab label "Automations", key `admin_nav.answer_cache`), with *Keep answers for a short while* and the picture-to-AI-model setting beside it.
+> - Trigger palette (verbatim, `flow/stepPalette.ts`): Trigger manually, On form submission, On a schedule, On webhook call, On app event, When an agent calls it, From a Studio App.
+
+
 Audience: **builder** (someone who designs and ships automations for their team).
 Everything below was read from the repo the repo root on 2026-09-14
 (branch `claude/builder-redesign-fase-1-6sun0h`). UI strings are quoted verbatim from

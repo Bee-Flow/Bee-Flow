@@ -218,7 +218,8 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/admin/*', page: 'admin', access: 'admin' },
     { pattern: '/app/org-settings/*', page: 'orgSettings', access: 'orgAdmin' },
     { pattern: '/org-settings/*', page: 'orgSettings', access: 'orgAdmin' },
-    // The Learning Center has an address of its own; the old one under Settings (notification and welcome-mail links) goes there.
+    // The Learning Center has an address of its own (pages/learn/LearnPage, drawn by the Settings shell as its 'learning' page tab);
+    // the old one under Settings (notification and welcome-mail links) goes there.
     { pattern: '/app/settings/learning', page: 'settings', redirect: '/app/learn' },
     { pattern: '/app/settings/learning/:step/*', page: 'settings', redirect: '/app/learn/:step' },
     { pattern: '/app/learn/*', page: 'settings' },

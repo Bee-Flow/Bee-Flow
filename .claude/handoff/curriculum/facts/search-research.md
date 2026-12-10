@@ -4,6 +4,15 @@ Repo: the repo root · verified against source on 2026-09-14 (branch `claude/bui
 Everything below was read in the code. Where a label is quoted it is the literal English default string
 (`t('key', 'English default')`) from `agent-hub/src/...` or `agent-hub/src/i18n/en-defaults.js`.
 
+## Current UI (re-read from the code 2026-12-10; this block wins over older text below)
+
+- One composer menu, "+" labelled **Add, create and tools** ("Message tools" is only a fallback). Top group: **Search the internet** (hint "Let this turn look things up online"; blocked: "Web search disabled by organisation policy (files attached)"), **Browse websites** (needs search on: "Needs Search the internet on"; hint "Bee may open websites in a browser, for pages a search cannot read"), image and memory toggles; then Add from Bee Flow, Create, Knowledge, Skills, Apps, Upload files. The pill "Web search on" still shows; the Apps panel still lists a "Web Search" row.
+- Search tool (`agent_search`): a 2 to 6 word query, `queries`, `mode` web or images, `recency` day/week/month/year. The model no longer chooses a depth (basic/detailed/highly_detailed): the depth statements below are stale. Search lists each page once, at most two hits per site. Citation rule: a markdown link after the claim, text is the site name; no source list at the end, because sources are shown under the answer. Bing was removed.
+- `read_url` is the first tool for a pasted address (plain fetch, `find` parameter, PDF text); `browse_web` only for JS-rendered, login or click pages, 30 to 120 seconds, queue wait 45 s, "Waiting for an available browser session ({position} ahead)…", "Opening the browser…", result ends with "Pages read:".
+- Step lines: "Searching the internet" / "Searched the internet", "Reading a web page" / "Read a web page", "Opening a website" / "Opened a website"; panel "Steps taken"; "How I got this answer" still exists. "Agent Search" and "Loading tools…" are no longer the visible names.
+- Sources UI (#844): citation chips with hover preview (picture, title, site, date, snippet); a sources row under the answer with cited sources first ("Cited"); **All sources** opens a right-hand panel with tabs Sources / Photos and filters Searches, Sites, Period (Any time, Past week, month, year), Sort (Relevance, Newest first, Oldest first, Site A-Z), Cited, Clear filters.
+- Swarm tier subtitle in the picker is "Several Bees research at once and combine their answers" (not "Parallel agents, synthesised answer"). Notebooks and Word templates (Documents, Templates tab) re-checked: labels unchanged.
+
 ---
 
 ## 0. Does this area exist? — YES, but it is not one page

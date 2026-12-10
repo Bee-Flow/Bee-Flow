@@ -12,7 +12,7 @@
       "id": "why",
       "icon": "🧭",
       "title": "Someone has already built this",
-      "bodyMd": "Anna at Van Dijk Groep writes quotations. Her colleague Bram has already saved an assistant that knows the quotation template and the price list, and published it to the organisation.\n\nAnna does not need to build anything. She opens **Agents** in the left sidebar, picks Bram's assistant, and asks.\n\nTwo kinds of chat share one composer:\n\n- **New Chat** — the bare assistant. You set how deep the answer should go, per message.\n- **Agent chat** — a saved agent. It brings its own instructions and runs at the depth its maker chose.\n\nYou can see which one you are in without looking anywhere else: the box says *Ask Bee anything...* in a direct chat, and *Message* followed by the agent's own name in an agent chat."
+      "bodyMd": "Anna at Van Dijk Groep writes quotations. Her colleague Bram has already saved an assistant that knows the quotation template and the price list, and published it to the organisation.\n\nAnna does not need to build anything. She opens **Agents** in the left sidebar, picks Bram's assistant, and asks.\n\nTwo kinds of chat share one composer:\n\n- **New chat** — the bare assistant. You set how deep the answer should go, per message.\n- **Agent chat** — a saved agent. It brings its own instructions and runs at the depth its maker chose.\n\nYou can see which one you are in without looking anywhere else: the box says *Ask Bee anything...* in a direct chat, and *Message* followed by the agent's own name in an agent chat."
     },
     {
       "type": "tour",
@@ -85,7 +85,7 @@
           {
             "id": "p1",
             "left": "Tidy up a paragraph she has just typed. Nothing about Van Dijk Groep's way of working comes into it.",
-            "right": "New Chat with the bare assistant",
+            "right": "New chat with the bare assistant",
             "note": "A one-off with no house rules and no company documents. Opening an agent only adds instructions she does not need, and she keeps control of the depth per message."
           },
           {
@@ -115,8 +115,8 @@
       "icon": "🎯",
       "exerciseId": "ex-chat-agents-and-skills-lane",
       "title": "Your turn: pick the lane",
-      "instruction": "Think of one job you actually do in a normal week. In three or four sentences: describe the job, say which of the three you would send it to — New Chat with the bare assistant, an agent from the Agents store, or a skill switched on for one chat — and name the one thing that decides it. Good deciders: does anyone else need the same answer, does it need company documents or an app, and is it a one-off or a habit.",
-      "placeholder": "e.g. Every Monday I write the site report for the week. Colleagues send the same report, so I would look for an agent in the store first — the wording and the safety paragraph have to match across all of us. If nothing is published yet, I would do it in New Chat and switch on a skill once the format settles.",
+      "instruction": "Think of one job you actually do in a normal week. In three or four sentences: describe the job, say which of the three you would send it to — New chat with the bare assistant, an agent from the Agents store, or a skill switched on for one chat — and name the one thing that decides it. Good deciders: does anyone else need the same answer, does it need company documents or an app, and is it a one-off or a habit.",
+      "placeholder": "e.g. Every Monday I write the site report for the week. Colleagues send the same report, so I would look for an agent in the store first — the wording and the safety paragraph have to match across all of us. If nothing is published yet, I would do it in New chat and switch on a skill once the format settles.",
       "passScore": 70,
       "maxAttempts": 4
     },
@@ -158,7 +158,7 @@
           "feedback": "Nothing is cleared. Your threads stay in the sidebar under Chats, grouped by date, until you delete them yourself."
         }
       ],
-      "explanation": "Add an agent to favourites and it is stored with your account, so it follows you to every machine you sign in from. Last Used is a convenience of the browser in front of you. And when you want to start clean with the same agent, use the ⋮ menu in the agent's chat header: **New Chat** there keeps the agent and empties the thread, while **New Chat** in the sidebar takes you back to the bare assistant."
+      "explanation": "Add an agent to favourites and it is stored with your account, so it follows you to every machine you sign in from. Last Used is a convenience of the browser in front of you. And when you want to start clean with the same agent, use the ⋮ menu in the agent's chat header: **New chat** there keeps the agent and empties the thread, while **New chat** in the sidebar takes you back to the bare assistant."
     },
     {
       "type": "action",
@@ -183,10 +183,10 @@
   "rubrics": {
     "ex-chat-agents-and-skills-lane": {
       "title": "Pick the lane, and say why",
-      "task": "The learner names one real job from their own week, chooses between the bare assistant in New Chat, a published agent from the Agents store, and a skill switched on for one chat, and gives the reason that decides it.",
+      "task": "The learner names one real job from their own week, chooses between the bare assistant in New chat, a published agent from the Agents store, and a skill switched on for one chat, and gives the reason that decides it.",
       "criteria": [
         "Describes a concrete, recognisable job — a named task with an output, not \"answering questions\" or \"using AI\".",
-        "Picks exactly one of the three and names it the way the product does: New Chat / the bare assistant, an agent from the Agents store, or a skill switched on for the chat.",
+        "Picks exactly one of the three and names it the way the product does: New chat / the bare assistant, an agent from the Agents store, or a skill switched on for the chat.",
         "Justifies the choice with a real difference between them: whether colleagues need the same answer, whether company knowledge or a connected app is needed, or whether it is a one-off versus a habit.",
         "Shows the choice is understood rather than guessed — for example by naming what would change it, or what the chosen lane would not solve."
       ],
@@ -205,7 +205,7 @@
       "A skill attached by the agent shows a link badge and the tooltip \"Attached by this agent — always on\"; it counts towards the five and cannot be switched off from the chat.",
       "Skills, in the composer's + menu, only appears when the organisation has Skills switched on; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
       "The Apps panel is headed \"Apps\" with an \"{active}/{total} active\" chip and the line \"Click to use · Toggle to enable/disable\"; its switches are a personal preference that carries to your next chat.",
-      "Favourites are stored with your account, while the Last Used tab is remembered by the browser you are sitting at; the ⋮ menu in an agent chat offers New Chat, Add to favorites and Remove from favorites."
+      "Favourites are stored with your account, while the Last Used tab is remembered by the browser you are sitting at; the ⋮ menu in an agent chat offers New chat, Add to favorites and Remove from favorites."
     ]
   },
   "actionChecks": [

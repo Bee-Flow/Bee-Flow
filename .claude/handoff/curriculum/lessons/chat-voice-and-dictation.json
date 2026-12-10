@@ -248,7 +248,7 @@
       "checkId": "chat-spoken",
       "existing": false,
       "label": "Send a dictated message and get an answer",
-      "hint": "New Chat, click the microphone, speak your question, click stop, tidy the transcript and press Enter.",
+      "hint": "New chat, click the microphone, speak your question, click stop, tidy the transcript and press Enter.",
       "endpoints": [
         {
           "method": "GET",

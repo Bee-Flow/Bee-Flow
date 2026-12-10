@@ -1,5 +1,10 @@
 # Fact sheet — Toolbox → Webpages (audience: builder)
 
+> **Refresh 2026-12-10**
+> - **Where Studio is.** Studio is the right half of the Chat | Studio switch at the top of the menu (`[data-tour="nav-studio"]`); its sections are grouped Build (Automations, Datatables, Webpages, Documents, Apps, Forms), AI (Agents, Skills, Knowledge) and Bundle (Playbooks, Solutions, Runs & log). Approvals has no Studio row of its own: it is under **More** (kept in the menu on request) and in Cowork's ⋯ menu. **More** holds Tasks, Meetings, Applications, Forms, Webpages, Approvals and the Learning Center.
+> - Webpages are **made and changed in Studio → Webpages** (box *Describe the page…*, **Pick a source**, **Build**; an open page: **Ask Bee to change it**, code under ⋯ → Advanced → Edit code). **More → Webpages** ("Pages made with Bee, to open and to share.") only opens pages, and is not shown on a phone. The page has a **Data & links** tab (Overview, the *Apps & data* grants under Actions, **Who can see it**) and a History tab. The 2026-11-28 note below about the Toolbox is superseded by this.
+
+
 > **Update 2026-11-28 — Webpages left Studio for the Toolbox.** This section wins over §1 (the
 > Studio nav entry), §2.1, §2.2, W1 and W3 below, which describe the old Studio screens.
 >

@@ -1,0 +1,190 @@
+{
+  "id": "desktop-app",
+  "icon": "🖥️",
+  "estMinutes": 6,
+  "title": "Bee Flow as a desktop app",
+  "desc": "Connect the desktop app to your server, decide how it starts and closes, and know which links it opens by itself and which ones it asks about.",
+  "gate": {},
+  "learningGoal": "After this lesson a member can connect the desktop app to the right server, set it to start and close the way they work, and recognise a link that tries to change the server or link an account before saying yes to it.",
+  "steps": [
+    {
+      "type": "slide",
+      "id": "why",
+      "icon": "🖥️",
+      "title": "The same workspace, in its own window",
+      "bodyMd": "Bee Flow has a desktop app for **Linux, macOS and Windows**. The window shows the same workspace you know from the browser, loaded from **your organisation's own server**. So the app never runs an older version than the server: when the server is updated, the app shows the new screens straight away.\n\nWhat the app adds is around the window: it can start with your computer, wait in the tray, open Bee Flow links, and link your Nextcloud account.\n\nRuben from the finance team installs it on his laptop."
+    },
+    {
+      "type": "slide",
+      "id": "connect",
+      "icon": "🔌",
+      "title": "First run: connect to your server",
+      "bodyMd": "The first window says **Connect to your Bee Flow server**. Type the address your administrator gave you into **Server address** and click **Connect**. Addresses you used before are under **Recently used**.\n\nUntil you do, the app stays quiet: *nothing about this computer is sent anywhere until a server is set*, and afterwards it talks to that address and nowhere else.\n\nIf the address uses plain http to another machine, the app shows the connection as **not encrypted**. It also refuses to follow a server that tries to send it from https to http.\n\nTo switch servers later: **Settings → General → Server → Change…**"
+    },
+    {
+      "type": "quiz",
+      "id": "q-update",
+      "question": "Ruben's administrator updates the Bee Flow server over the weekend. What does Ruben need to do on Monday to see the new screens in the desktop app?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Nothing: the window loads the workspace from the server, so it already shows the new version",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Reinstall the desktop app",
+          "correct": false,
+          "feedback": "The workspace is not stored in the app. The window loads it from the server each time."
+        },
+        {
+          "id": "c",
+          "label": "Click Connect again on the first-run screen",
+          "correct": false,
+          "feedback": "The server address is remembered. Connecting again is only needed to switch to a different server."
+        },
+        {
+          "id": "d",
+          "label": "Use the browser until the desktop app catches up",
+          "correct": false,
+          "feedback": "There is nothing to catch up: browser and app show the same workspace from the same server."
+        }
+      ],
+      "explanation": "The desktop app carries no copy of the workspace. It always shows what the server serves, so it can never drift behind the server."
+    },
+    {
+      "type": "slide",
+      "id": "start",
+      "icon": "⚙️",
+      "title": "How it starts and closes",
+      "bodyMd": "Under **Settings → General**, *Starting and closing*:\n\n- **Start Bee Flow when I sign in**: the app starts with your computer.\n- **Start hidden**: *opens straight to the tray rather than to a window*.\n- **Closing the window keeps Bee Flow running**: closing the window leaves the app in the tray. On Windows and Linux this is on by default, on macOS off. *Turn this off to quit when the last window closes.*\n\nThe tray icon's menu has **Open Bee Flow**, **Settings…** and **Quit Bee Flow**, and shows which server you are on. To stop the app completely, use **Quit Bee Flow**; closing the window may only hide it."
+    },
+    {
+      "type": "sim",
+      "id": "settings",
+      "icon": "🧩",
+      "title": "Which setting does Ruben want?",
+      "instruction": "Match each wish to the setting or menu item that gives it.",
+      "sim": {
+        "kind": "match",
+        "pairs": [
+          {
+            "id": "p1",
+            "left": "Bee Flow should be there as soon as he logs in to his laptop",
+            "right": "Start Bee Flow when I sign in",
+            "note": "The app starts with the computer."
+          },
+          {
+            "id": "p2",
+            "left": "…but without a window popping up in the morning",
+            "right": "Start hidden",
+            "note": "It opens straight to the tray."
+          },
+          {
+            "id": "p3",
+            "left": "Clicking the window's close button should really end the app",
+            "right": "Turn off Closing the window keeps Bee Flow running",
+            "note": "With it off, closing the last window quits."
+          },
+          {
+            "id": "p4",
+            "left": "He wants to stop the app right now, from the tray",
+            "right": "Quit Bee Flow",
+            "note": "Quit ends the app; closing a window may only hide it."
+          }
+        ]
+      }
+    },
+    {
+      "type": "slide",
+      "id": "links",
+      "icon": "🔗",
+      "title": "Bee Flow links open in the app",
+      "bodyMd": "Links that start with `beeflow://` open in the desktop app instead of the browser. Links to a **chat**, **knowledge**, **documents**, **tasks** or **automations** go straight to that page.\n\nThree kinds of link never act by themselves. The app always asks first:\n\n- **Connect to a different Bee Flow server?** *Only continue if you recognise that address. Connecting sends your sign-in to it.*\n- **Link a Nextcloud account?** *Only continue if this is your own Nextcloud.*\n- **Show this file?** Only for files in your Nextcloud folders or Downloads, and the app shows the file in its folder; it never opens or runs it."
+    },
+    {
+      "type": "quiz",
+      "id": "q-link",
+      "question": "Ruben clicks a link in an e-mail from an unknown sender, and the app asks \"Connect to a different Bee Flow server?\" with an address he does not know. What should he do?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Say no: connecting would send his sign-in to that address",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Say yes: the app checks the address is safe before asking",
+          "correct": false,
+          "feedback": "The app asks precisely because it cannot know. It cannot tell your real server from a lookalike."
+        },
+        {
+          "id": "c",
+          "label": "Say yes, then switch back under Settings if it looks wrong",
+          "correct": false,
+          "feedback": "By then it is too late: signing in there hands that server his sign-in details."
+        },
+        {
+          "id": "d",
+          "label": "It does not matter, links cannot change the app's server",
+          "correct": false,
+          "feedback": "This kind of link can, which is exactly why the app always asks first."
+        }
+      ],
+      "explanation": "A link that wants to change the server, link an account or show a file always asks first. Say yes only to an address you recognise, such as one your administrator sent you."
+    },
+    {
+      "type": "slide",
+      "id": "nextcloud",
+      "icon": "☁️",
+      "title": "Linking your Nextcloud",
+      "bodyMd": "If your organisation uses Nextcloud, the **Nextcloud** tab in Settings shows whether the Nextcloud desktop client was found and which folders it syncs. The tray's **Nextcloud** menu has **Open sync folder** and **Look for Nextcloud again**.\n\n**Link a Nextcloud account…** signs you in to Nextcloud **in your normal browser**. Nextcloud then issues an app password, which goes to your Bee Flow server so it can read your Nextcloud files. You never type your Nextcloud password into Bee Flow, and you can revoke that app password in Nextcloud at any time.\n\nThe app keeps its secrets in your computer's keyring, or only in memory when there is no keyring."
+    },
+    {
+      "type": "exercise",
+      "id": "ex",
+      "icon": "🎯",
+      "exerciseId": "ex-desktop-app-setup-note",
+      "title": "Your turn: set it up for a colleague",
+      "instruction": "A colleague on Windows says: \"I want Bee Flow ready when I start my laptop, but I hate windows popping up. And yesterday a link asked me to connect to some other server, should I have clicked yes?\" Write a short reply (three to five sentences). A strong answer names the two settings for starting with the computer without a window, says where to find them, tells them how to stop the app completely, and gives a clear rule for the server question.",
+      "placeholder": "Under Settings → General, turn on …",
+      "passScore": 70,
+      "maxAttempts": 4
+    },
+    {
+      "type": "slide",
+      "id": "now",
+      "icon": "✅",
+      "title": "What you can do now",
+      "bodyMd": "- **Connect once.** The address comes from your administrator; the app talks to that server and nowhere else, and always shows the server's current version.\n- **Make it fit your day.** Start with the computer, start hidden in the tray, and decide whether closing the window quits. **Quit Bee Flow** in the tray always stops it.\n- **Read before you say yes.** Links to a chat or a document just open. A link that wants to change the server, link an account or show a file asks first; say yes only when you recognise it."
+    }
+  ],
+  "rubrics": {
+    "ex-desktop-app-setup-note": {
+      "title": "A useful setup reply",
+      "task": "Reply in three to five sentences to a colleague who wants the desktop app ready at start-up without a window, and who saw a link asking to connect to another server.",
+      "criteria": [
+        "Names Start Bee Flow when I sign in and Start hidden (or describes them accurately)",
+        "Says they are under Settings (General)",
+        "Says Quit Bee Flow in the tray stops the app completely, or that closing the window keeps it running on Windows",
+        "Gives a clear rule: only say yes to a server address you recognise or got from the administrator, because connecting sends your sign-in there"
+      ],
+      "passScore": 70,
+      "guidance": "Pass a plain, correct reply covering at least three criteria including the server rule. Fail a reply that advises saying yes to an unknown server address."
+    }
+  },
+  "practiceTopic": {
+    "title": "The Bee Flow desktop app",
+    "summary": "A desktop app for Linux, macOS and Windows that shows the workspace loaded from your organisation's own server.",
+    "facts": [
+      "The window loads the workspace from your own server, so the app always matches the server's version.",
+      "On first run you enter the Server address and click Connect; nothing about the computer is sent anywhere until a server is set.",
+      "Settings → General has Start Bee Flow when I sign in, Start hidden, and Closing the window keeps Bee Flow running (on by default on Windows and Linux, off on macOS).",
+      "Quit Bee Flow in the tray menu stops the app completely.",
+      "beeflow:// links to a chat, knowledge, documents, tasks or automations open that page in the app.",
+      "A link that wants to connect to a different server, link a Nextcloud account or show a file always asks first."
+    ]
+  }
+}

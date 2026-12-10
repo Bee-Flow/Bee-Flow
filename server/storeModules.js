@@ -43,6 +43,9 @@ const STORE_MODULES = [
     { name: 'projectPinStore', file: './stores/projectPinStore' },
     // The projects a person pinned to the sidebar (project_sidebar_pins, stores/ddl/project-sidebar-pins-2026-11.js); refers to projects.
     { name: 'projectSidebarPinsStore', file: './stores/projectSidebarPins.mts' },
+    // Courses and learning paths an organisation admin assigned (learning_assignments,
+    // learning_assignment_reminders, stores/ddl/learning-assignments-2026-12.js); refers to organizations.
+    { name: 'learningAssignmentStore', file: './stores/learningAssignmentStore.mts' },
     { name: 'projectBoardStore', file: './stores/projectBoardStore' },
     // Blueprints captured from a Solution. Owns its own DDL, so a standalone
     // db:migrate must create the table too — otherwise it only appears the

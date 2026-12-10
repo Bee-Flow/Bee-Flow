@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2104 operations. */
+/** 2110 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -807,6 +807,25 @@ export interface ApiOperations {
         }>;
         title: string;
     }>;
+    'GET /ai/learning/assignments': Op<NoParams, {
+        orgId?: string;
+    }>;
+    'POST /ai/learning/assignments': Op<NoParams, {
+        orgId?: string;
+    }, {
+        audienceType: 'everyone' | 'group';
+        dueDate?: string | null;
+        groupId?: string | null;
+        remind?: boolean;
+        targetId: string;
+        targetType: 'course' | 'path';
+    }>;
+    'GET /ai/learning/assignments/mine': Op;
+    'POST /ai/learning/assignments/remove': Op<NoParams, {
+        orgId?: string;
+    }, {
+        id: string;
+    }>;
     'GET /ai/learning/catalog': Op;
     'POST /ai/learning/certificate': Op<NoParams, UndeclaredQuery, {
         certificateId?: string;
@@ -839,6 +858,13 @@ export interface ApiOperations {
         stepId?: string;
     }>;
     'GET /ai/learning/training-gates': Op;
+    'GET /ai/learning/training-record': Op<NoParams, {
+        format: 'csv' | 'pdf';
+        from?: string;
+        locale?: string;
+        orgId?: string;
+        to?: string;
+    }>;
     'GET /ai/learning/training-rules': Op;
     'PUT /ai/learning/training-rules': Op<NoParams, UndeclaredQuery, {
         areas: Record<string, unknown>;
@@ -2562,6 +2588,12 @@ export interface ApiOperations {
         status?: 'todo' | 'reviewed' | 'approved';
     }>;
     'GET /api/compliance/iso/training': Op;
+    'GET /api/compliance/iso/training/record': Op<NoParams, {
+        format: 'csv' | 'pdf';
+        from?: string;
+        locale?: string;
+        to?: string;
+    }>;
     'POST /api/compliance/iso/training/{userId}/attest': Op<{ userId: string | number }, UndeclaredQuery, {
         note?: string | null;
     }>;

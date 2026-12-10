@@ -1,7 +1,7 @@
 {
   "id": "apps-data-and-screens",
   "icon": "🧩",
-  "estMinutes": 16,
+  "estMinutes": 12,
   "title": "Tables, screens and what shows when",
   "desc": "Design an app's tables, add screens, build them from the component strip, and show a component only when it matters.",
   "gate": {
@@ -15,7 +15,7 @@
       "id": "own-database",
       "icon": "🗄️",
       "title": "Every app carries its own database",
-      "bodyMd": "Van Dijk Groep's purchase requests live in a shared spreadsheet that four people edit at the same time. In the previous chapter the AI built the screens for their **Inkoopaanvragen** app. The rows those screens show have to live somewhere, and that somewhere is the app's own database — private to this one app.\n\nYou open it from the editor header: switch the view control to **Data**. A dialog appears, titled **Tables** — *\"Design the data behind your app, then drop a form or grid onto the current screen.\"* Its tabs are **Tables · Rows · Relationships · Connectors · People**.\n\nThe room is generous: up to 50 tables in an app, 100 fields in a table, 100 000 rows in a table and 256 MB of database in total."
+      "bodyMd": "Van Dijk Groep's purchase requests live in a shared spreadsheet that four people edit at the same time. In the previous chapter the AI built the screens for their **Inkoopaanvragen** app. The rows those screens show have to live somewhere, and that somewhere is the app's own database — private to this one app.\n\nYou open it from the editor header: switch the view control to **Data**. The panel has two tabs, **Tables** and **Variables**; on Tables press **Open the table designer**. The designer reads *\"Design the data behind your app, then drop a form or grid onto the current screen.\"* and has its own tabs: **Tables · Rows · Relationships · Connectors · People**.\n\nThe room is generous: up to 50 tables in an app, 100 fields in a table, 100 000 rows in a table and 256 MB of database in total."
     },
     {
       "type": "slide",
@@ -23,48 +23,6 @@
       "icon": "🏷️",
       "title": "A field has a name, a column name and a type",
       "bodyMd": "Press **New table** and give it a **Table name**: `Aanvragen`. The hint underneath, *Stored as: aanvragen*, is the name the database itself uses.\n\nThen **Add field** for each thing you want to keep. A field carries three things:\n\n- **Name** — what people read on the screen.\n- **Column name** — what the app refers to it by. It follows the name until you edit it yourself.\n- **Type** — Text, Rich text, Number, Date, Date & time, Yes / no, Select, Multi-select, Relation, File or Computed.\n\nTick **Required** or **Unique** where it matters. A Select then asks for its **Choices**, a Relation for a **Related table**, a Computed field for an expression such as `price * quantity`.\n\nFive names are taken before you start: every table already carries `id`, `created_at`, `updated_at`, `created_by` and `org_id` — so never add a \"who filled this in\" field of your own."
-    },
-    {
-      "type": "sim",
-      "id": "match-types",
-      "icon": "🧩",
-      "title": "Pick the type for each thing Van Dijk stores",
-      "instruction": "Nadia listed what a purchase request has to record. Match each one to the field type you would choose in the designer.",
-      "sim": {
-        "kind": "match",
-        "pairs": [
-          {
-            "id": "bedrag",
-            "left": "The amount the site manager expects to spend, so the office can total the month",
-            "right": "Number",
-            "note": "A Number can be compared, summed and charted; the same figure as Text cannot."
-          },
-          {
-            "id": "status",
-            "left": "Whether the request is nieuw, goedgekeurd or afgewezen — always one of those three",
-            "right": "Select",
-            "note": "A Select carries the choices you define, so nobody invents a fourth status by typing."
-          },
-          {
-            "id": "nodig",
-            "left": "The day the materials have to be on site — the time of day is irrelevant",
-            "right": "Date",
-            "note": "Date is a day with no time of day; Date & time is for a moment."
-          },
-          {
-            "id": "offerte",
-            "left": "The supplier's quotation, as the PDF they e-mailed",
-            "right": "File",
-            "note": "A File field takes an attachment; 25 MB is the ceiling per file."
-          },
-          {
-            "id": "totaal",
-            "left": "The line total the app works out from price and quantity — nobody types it",
-            "right": "Computed",
-            "note": "A Computed field is worked out from other fields, which is also why a form never offers an input for it."
-          }
-        ]
-      }
     },
     {
       "type": "slide",
@@ -111,38 +69,6 @@
       "icon": "🔗",
       "title": "The second kind of table: linked",
       "bodyMd": "Van Dijk Groep already keeps its suppliers in **Studio → Datatables**. Copying that list into the app would leave the office with two lists to maintain, so the app **links** it instead.\n\nA linked table wears a **Linked** badge and the line **Linked to a Studio table** — *\"The columns below describe what this app expects to find there. Changing them does not change the Studio table.\"* Beside it sits the mode: **Read only** or **Read and write**.\n\nIts rows are read live and the app gets no storage of its own for it, so the **Rows** tab sends you elsewhere with the hint *\"Rows come from a Studio table.\"*\n\nA link hands out no access either. What a colleague sees through it is the strictest of three answers: their own access to that Studio table, the app owner's access to it, and what their role in the app allows."
-    },
-    {
-      "type": "quiz",
-      "id": "q-rename",
-      "question": "The app's Leveranciers table is linked to a Studio datatable. In the app's Data view you rename its field's column name from contact to contactpersoon and save. What have you changed?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "Only what this app expects to find in the Studio table — which now no longer matches, so the app looks for a column the source has not got.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "The column in the Studio datatable is renamed too, and everything reading that table follows along.",
-          "correct": false,
-          "feedback": "The strip above the fields says it outright: changing these columns does not change the Studio table. The app-side list only describes what the app expects to find there."
-        },
-        {
-          "id": "c",
-          "label": "Nothing — a linked table is read-only, so the editor refuses the rename.",
-          "correct": false,
-          "feedback": "Read only and Read and write describe what the app may do to the rows, not whether you can edit the app-side column list. The rename is accepted; it is the result that hurts."
-        },
-        {
-          "id": "d",
-          "label": "The app copies the rows into its own database under the new column name.",
-          "correct": false,
-          "feedback": "A linked table never gets storage inside the app — that is the whole point of linking. There is no copy for a rename to land in."
-        }
-      ],
-      "explanation": "An app-side column list on a linked table is an expectation, not a definition. Change the real column in Studio → Datatables, then ask the builder to refresh the link so the app's copy of the column names matches again."
     },
     {
       "type": "slide",
@@ -242,38 +168,6 @@
       }
     },
     {
-      "type": "quiz",
-      "id": "q-readonly",
-      "question": "On the linked Leveranciers table, set to Read only, the Add to this screen panel offers Make a grid but no Make a form. Why is the form button missing?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "A form writes rows, and this link may only read — offering it would break at the first submission instead of at the moment you ask for it.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "The generator only builds forms for tables with a handful of fields; a supplier list has too many.",
-          "correct": false,
-          "feedback": "Field count has nothing to do with it. A form is generated with one input per writable field, however many there are."
-        },
-        {
-          "id": "c",
-          "label": "Forms can only be generated for tables the app created itself, never for linked ones.",
-          "correct": false,
-          "feedback": "A link set to Read and write does get the form button. It is the mode that decides, not the fact that the table is linked."
-        },
-        {
-          "id": "d",
-          "label": "The app has not been published yet, and generators are disabled in a draft.",
-          "correct": false,
-          "feedback": "The generators work in the draft — that is the only place you ever build. Publishing is about who may open the finished app."
-        }
-      ],
-      "explanation": "A Read only link says the app may look at those rows and nothing more. Refusing the form up front is kinder than a form that submits into a wall; the grid still shows the list."
-    },
-    {
       "type": "slide",
       "id": "home-and-nav",
       "icon": "🏠",
@@ -281,43 +175,11 @@
       "bodyMd": "One screen is the **home screen**: the one the app opens on, marked with a little home badge on its tab. **Screen options → Set as home screen** moves it, and if you delete the home screen the badge falls to the first remaining screen.\n\n**Screen options → Manage navigation…** opens **Manage navigation** — *\"Group screens into sections. Grouped screens appear under their section in the sidebar; the tab bar shows them after the ungrouped ones.\"* Give a group a **Group label** (up to 40 characters) and an **Icon**, then tick the screens that belong to it. A screen can sit in one group only — tick it elsewhere and the dialog tells you which group already has it — and an app holds at most 10 groups.\n\nEach screen also carries its own menu entry: an icon, a **Menu description** and a **Show in navigation** toggle. Turn that off for a screen you want reachable from a button but not from the menu."
     },
     {
-      "type": "quiz",
-      "id": "q-home",
-      "question": "Van Dijk's app has an Overzicht screen and a Nieuwe aanvraag screen. The office should land on Overzicht, and Nieuwe aanvraag should be reachable only from the \"Nieuwe aanvraag\" button. Which pair of settings does that?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "Set as home screen on Overzicht, and Show in navigation off for Nieuwe aanvraag — the button still takes people there.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "Set as home screen on Overzicht, and Delete screen on Nieuwe aanvraag — the button brings it back when it is clicked.",
-          "correct": false,
-          "feedback": "Delete screen removes the screen and everything on it, and nothing recreates it. The button is then left pointing at an action that no longer exists — one of the things the editor flags on the canvas."
-        },
-        {
-          "id": "c",
-          "label": "Put both screens in one navigation group; the first screen of a group is the one the app opens on.",
-          "correct": false,
-          "feedback": "Groups only decide how the menu is arranged — grouped screens under their section, ungrouped ones first in the tab bar. Which screen opens is Set as home screen and nothing else."
-        },
-        {
-          "id": "d",
-          "label": "Set as home screen on Overzicht, and hide Nieuwe aanvraag for everyone under Roles → Screen access.",
-          "correct": false,
-          "feedback": "Screen access puts a screen out of reach for a role altogether, so the button would lead those people nowhere either. Show in navigation only keeps the screen out of the menu."
-        }
-      ],
-      "explanation": "Three separate questions, three separate controls: Set as home screen decides where people land, Show in navigation decides whether a screen appears in the menu, and Roles → Screen access decides who may open it at all."
-    },
-    {
       "type": "slide",
       "id": "visible-when",
       "icon": "👁️",
       "title": "Show a component only when it matters",
-      "bodyMd": "Select a component on the canvas and open the inspector's **Behaviour** tab. Under **Logic** sit three controls:\n\n- **Visible** — a plain toggle: *\"Hide this component from the running app.\"*\n- **Only show when** — a formula, for example `form.priority == 'high'`. The component appears only while that comes out true.\n- **Enabled when** — the same idea for usable rather than visible, for example `form.agree == true` on a submit button.\n\nEmpty the formula and the rule is gone again.\n\nThe canvas repeats every rule back at you as a badge on the node: **Hidden in the running app**, **Only shown when {expr}**, **Only usable when {expr}**. A component that has vanished in Preview is therefore never a mystery — its badge says so in Edit.\n\nThis is how a long form stays short: an *Andere leverancier* text box that only appears when the Select says so, a *Reden van afwijzing* box that waits for the status `afgewezen`."
+      "bodyMd": "Select a component on the canvas, turn on **Advanced mode** (header ⋯ menu) and open the inspector's **Behaviour** tab. Under **Logic** sit three controls:\n\n- **Visible** — a plain toggle: *\"Hide this component from the running app.\"*\n- **Only show when** — a formula, for example `form.priority == 'high'`. The component appears only while that comes out true.\n- **Enabled when** — the same idea for usable rather than visible, for example `form.agree == true` on a submit button.\n\nEmpty the formula and the rule is gone again. (With Advanced mode off, Behaviour lists the same rules in plain sentences under *Rules on this component*, and **Change with AI** edits them.)\n\nThe canvas repeats every rule back at you as a badge on the node: **Hidden in the running app**, **Only shown when {expr}**, **Only usable when {expr}**. A component that has vanished in Preview is therefore never a mystery — its badge says so in Edit.\n\nThis is how a long form stays short: an *Andere leverancier* text box that only appears when the Select says so, a *Reden van afwijzing* box that waits for the status `afgewezen`."
     },
     {
       "type": "sim",
@@ -361,7 +223,7 @@
       "icon": "🏗️",
       "checkId": "app-has-table",
       "title": "Build it — we will verify it",
-      "instruction": "Open one of your own apps, or create one, and switch the header view control to Data. Add a table for the purchase requests with at least an aanvrager (Text), a bedrag (Number), a nodig op (Date) and a status (Select with nieuw, goedgekeurd, afgewezen). Press Save changes, open Rows and add one row by hand. Then press Add screen, use Make a form to put a working form on it, and set the other screen as the home screen. Finish by giving one component an Only show when rule and checking its badge on the canvas.",
+      "instruction": "Open one of your own apps, or create one, and switch the header view control to Data and press Open the table designer. Add a table for the purchase requests with at least an aanvrager (Text), a bedrag (Number), a nodig op (Date) and a status (Select with nieuw, goedgekeurd, afgewezen). Press Save changes, open Rows and add one row by hand. Then press Add screen, use Make a form to put a working form on it, and set the other screen as the home screen. Finish by turning on Advanced mode and giving one component an Only show when rule and checking its badge on the canvas.",
       "launch": {
         "navigateTo": "studio/apps",
         "label": "Open Apps"

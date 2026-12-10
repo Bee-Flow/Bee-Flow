@@ -68,7 +68,7 @@
       "id": "tags",
       "icon": "🏷️",
       "title": "A tag is how you find the note again",
-      "bodyMd": "Under the note sits a tag row with **\"Add tag\"**. A tag is free text — up to **50** per note, each trimmed to **80** characters. Sandra tags the pipeline call `sales`.\n\nThe first thing that reads a tag is the library itself. Tags appear there as **filter chips with counts**, beside **\"All\"**, **\"Mine\"** and **\"Shared\"**, so `sales 4` is one click away. At most **five** tag chips show; the rest fold behind **\"+{n} tags\"**, and **\"Fewer tags\"** folds them back.\n\nWhich is why one tag you would genuinely filter on next month beats five you invent once and never type again."
+      "bodyMd": "Under the note sits a tag row with **\"Add tag\"**. A tag is free text — up to **50** per note, each trimmed to **80** characters. Sandra tags the pipeline call `sales`.\n\nThe first thing that reads a tag is the library itself. Tags appear there as **filter chips with counts**, beside **\"All\"**, **\"Mine\"** and **\"Shared with me\"**, so `sales 4` is one click away. At most **five** tag chips show; the rest fold behind **\"+{n} tags\"**, and **\"Fewer tags\"** folds them back.\n\nWhich is why one tag you would genuinely filter on next month beats five you invent once and never type again."
     },
     {
       "type": "slide",
@@ -118,7 +118,7 @@
       "id": "visibility",
       "icon": "👥",
       "title": "Sharing gives reading, never editing",
-      "bodyMd": "A note is personal until its owner says otherwise. In the header sits the visibility capsule with three settings: **Personal** (*\"Only you can access\"*), **Entire organisation** (*\"All members can access\"*), or one or more groups under **\"Or specific groups\"**. Widening asks first — **\"Share more widely?\"** with **\"Share\"** or **\"Keep as is\"**.\n\nShared means readable. Colleagues cannot rename the note, edit the speakers, regenerate the summary, re-transcribe it or delete it — all of that stays with Sandra, and the capsule will not even open for anyone else.\n\nOne thing the capsule does not control: a knowledge base has its own audience, which can be wider than the note's."
+      "bodyMd": "A note is personal until its owner says otherwise. In the header a chip names who can open it: **Private**, **Shared with {n}** or **Whole organisation**. Click it and a **Share** dialog opens: add people or groups under *\"Add people or groups…\"* and read who has access under **\"People with access\"**. For the whole audience, the editor **\"Who can open this meeting\"** offers **Personal** (*\"Only you can access\"*), **Entire organisation** (*\"All members can access\"*) or **\"Or specific groups\"**. Widening asks first: **\"Share more widely?\"** with **\"Share\"** or **\"Keep as is\"**.\n\nShared means readable. Colleagues cannot rename the note, edit the speakers, regenerate the summary, re-transcribe it or delete it. All of that stays with Sandra, and the sharing controls do not open for anyone else.\n\nOne thing sharing does not control: a knowledge base has its own audience, which can be wider than the note's."
     },
     {
       "type": "exercise",
@@ -170,7 +170,7 @@
       "icon": "🏗️",
       "checkId": "meeting-tagged",
       "title": "Route one action and tag the note",
-      "instruction": "Open one of your own finished meeting notes. On the Summary tab, pick an action item, click its destination control and send it somewhere real — a table you may add rows to, an automation you can start by hand, or a knowledge base. Then add a tag to the note with \"Add tag\", using a word you would genuinely filter on later, and glance at \"What happens to this meeting\" underneath.",
+      "instruction": "Open one of your own finished meeting notes. On the Notes tab, pick an action item, click its destination control and send it somewhere real — a table you may add rows to, an automation you can start by hand, or a knowledge base. Then add a tag to the note with \"Add tag\", using a word you would genuinely filter on later, and glance at \"What happens to this meeting\" underneath.",
       "launch": {
         "navigateTo": "meetings",
         "label": "Open Meetings"
@@ -190,7 +190,7 @@
         },
         {
           "id": "b",
-          "label": "Use \"Delete this meeting\" — the knowledge base then has nothing to collect.",
+          "label": "Use \"Delete meeting\" — the knowledge base then has nothing to collect.",
           "correct": false,
           "feedback": "True, but it takes the note with it, and the answer the knowledge base could give disappears too. Deletion is also refused on the first press while something still collects or runs on the note: you are shown that list, and only a confirmed second press goes through."
         },
@@ -207,7 +207,7 @@
           "feedback": "Visibility decides who may open the note. It is the tag that a knowledge base source and a \"Meeting note ready\" automation match on — those are two different controls."
         }
       ],
-      "explanation": "Tagging is reversible, deleting is not: the tag chip has a **\"Remove tag {tag}\"** control, and nine times out of ten removing the tag is what you actually meant. When you really do want a note gone, the header's **\"Used by {n}\"** tab tells you first what depends on it — knowledge bases, automations and notebooks — and the delete dialog repeats that list before it will proceed."
+      "explanation": "Tagging is reversible, deleting is not: the tag chip has a **\"Remove tag {tag}\"** control, and nine times out of ten removing the tag is what you actually meant. When you really do want a note gone, the **\"Used by\"** block beside the note tells you first what depends on it — knowledge bases, automations and notebooks — and the delete dialog repeats that list before it will proceed."
     },
     {
       "type": "slide",
@@ -240,7 +240,7 @@
       "Only columns that can hold one of those values are offered for mapping: Text, Long text, One of a list, Date and Date and time. Number and Yes / no columns are never offered.",
       "The note records only a reference to where an action went — the kind, the container, the label that was on screen, the moment, and (when the write returned one) the id of the row, run or source it created — never a copy of what that thing holds.",
       "A note carries at most 50 tags of 80 characters each, and the library shows at most five tag chips before folding the rest behind \"+{n} tags\".",
-      "The visibility capsule offers Personal, Entire organisation or specific groups; sharing grants reading only, while rename, edit speakers, regenerate, re-transcribe and delete stay with the owner.",
+      "The sharing chip offers Personal, Entire organisation or specific groups; sharing grants reading only, while rename, edit speakers, regenerate, re-transcribe and delete stay with the owner.",
       "An automation can start by itself on the trigger \"Meeting note ready\" filtered on tags, and that trigger passes only the note id, the tags, the organisation and a reprocessed flag — never the summary or the attendees.",
       "Deleting a note that a knowledge base, automation or notebook still uses is refused the first time and shows that list; only a confirmed second press goes through."
     ]
@@ -250,7 +250,7 @@
       "checkId": "meeting-tagged",
       "existing": false,
       "label": "Route an action and tag the note",
-      "hint": "In Meeting Notes, open a finished note you own: send one action item to a destination, then use \"Add tag\" under the summary.",
+      "hint": "In Meeting Notes, open a finished note you own: send one action item to a destination, then use \"Add tag\" under the notes.",
       "endpoints": [
         {
           "method": "GET",
@@ -267,7 +267,7 @@
         {
           "id": "tagged",
           "label": "A meeting note you own carries at least one tag",
-          "hint": "Open the meeting in Meetings and use \"Add tag\" under the summary.",
+          "hint": "Open the meeting in Meetings and use \"Add tag\" under the notes.",
           "rule": "GET /api/transcriptions has a row with isOwner true and a non-empty tags array"
         },
         {

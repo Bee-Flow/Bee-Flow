@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { askBeeWithFiles, takeComposerHandoff, takeImageWanted, useComposerHandoff, useImageWanted } from './composerHandoff';
+import { askBeeWithFiles, openChatWithPrompt, takeComposerHandoff, takeImageWanted, useComposerHandoff, useImageWanted } from './composerHandoff';
 
 /**
  * Files handed to the composer of a new regular chat ("Ask Bee" on a filled-in template): the app goes to a new
@@ -50,6 +50,18 @@ describe('handing files to a new chat', () => {
         renderHook(() => useComposerHandoff(true, accept));
         act(() => askBeeWithFiles([docx()]));
         expect(accept).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('a prompt typed into a new chat (a scenario\'s Try it)', () => {
+    it('opens a new direct chat whose composer takes the text, without files and without sending it', () => {
+        openChatWithPrompt('Summarise this thread into actions');
+        expect(window.location.pathname).toBe('/app');
+        expect(window.history.state).toEqual({ hub: true, home: 'direct' });
+        const accept = vi.fn();
+        renderHook(() => useComposerHandoff(true, accept));
+        expect(accept).toHaveBeenCalledWith([], 'Summarise this thread into actions');
+        expect(takeImageWanted()).toBe(false);
     });
 });
 

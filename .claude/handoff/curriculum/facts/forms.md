@@ -1,5 +1,11 @@
 # Fact sheet — Forms (Studio → Forms), audience: builder
 
+> **Refresh 2026-12-10**
+> - **Where Studio is.** Studio is the right half of the Chat | Studio switch at the top of the menu (`[data-tour="nav-studio"]`); its sections are grouped Build (Automations, Datatables, Webpages, Documents, Apps, Forms), AI (Agents, Skills, Knowledge) and Bundle (Playbooks, Solutions, Runs & log). Approvals has no Studio row of its own: it is under **More** (kept in the menu on request) and in Cowork's ⋯ menu. **More** holds Tasks, Meetings, Applications, Forms, Webpages, Approvals and the Learning Center.
+> - People open the forms they may fill in under **More → Forms** ("Forms to fill in, and what they set in motion."); building and sharing is **Studio → Forms** (button **New form**).
+> - The Questions editor labels remain: **Form title**, **Intro text** (**Heading** / **Message** on a closing page), **Add a question**, **Preview the form** / **Hide preview**, **Styling**, **Save**, **Discard changes**.
+
+
 Status: **the feature exists and is substantial** (not a stub). Roughly 3.3k lines of frontend in
 `agent-hub/src/components/admin/Studio/Forms/` + `agent-hub/src/pages/PublicFormPage.jsx` +
 `agent-hub/src/components/forms/PublicFormRenderer.jsx`, and ~2.7k lines of backend in

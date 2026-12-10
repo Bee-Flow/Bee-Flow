@@ -1,7 +1,7 @@
 {
   "id": "datatables-create",
   "icon": "🗃️",
-  "estMinutes": 15,
+  "estMinutes": 12,
   "title": "A table that outlives the run",
   "desc": "Scope, technical name, the mandatory purpose, drafting the columns with AI — and finding one row again.",
   "gate": {
@@ -27,7 +27,7 @@
       "timeoutMs": 7000,
       "icon": "🧭",
       "title": "Tables live in Studio",
-      "body": "Datatables sit in the Studio rail, described there as \"Rows your automations keep between runs\". The button top right is \"New table\"."
+      "body": "Datatables sit in Studio's Build group, described there as \"Rows your automations keep between runs\". The button top right is \"New table\"."
     },
     {
       "type": "slide",
@@ -167,48 +167,6 @@
       "explanation": "\"Draft the columns\" only fills the form in front of you. Every rule from the previous cards still applies to what it produced: the purpose sentence is yours to stand behind, and the technical name becomes final the moment you press \"Create\"."
     },
     {
-      "type": "sim",
-      "id": "dialog-match",
-      "icon": "🧩",
-      "title": "Which box does it go in?",
-      "instruction": "Anna has the \"New datatable\" dialog open on \"All options\". Five boxes, and five things worth knowing before she fills them in. Match each one to its box.",
-      "sim": {
-        "kind": "match",
-        "pairs": [
-          {
-            "id": "name",
-            "left": "The only name here she can change later",
-            "right": "Name",
-            "note": "The friendly name, shown on the card and in pickers. Rename it whenever you like from the table's menu — nothing else about the table moves when you do."
-          },
-          {
-            "id": "key",
-            "left": "Lowercase letters, numbers and underscores — and final the second she clicks Create",
-            "right": "Technical name",
-            "note": "Lowercase letters, numbers and underscores, derived from the Name unless you type it yourself under \"All options\". This one is final."
-          },
-          {
-            "id": "purpose",
-            "left": "Leave it empty and the server answers \"Say what this table is for\"",
-            "right": "What is it for?",
-            "note": "Required, because this sentence is the processing purpose that goes into your organisation's processing record."
-          },
-          {
-            "id": "scope",
-            "left": "Decides whether a colleague's automation will ever be able to read the rows",
-            "right": "Who is it for?",
-            "note": "Organisation or this account only. An organisation table still starts Private — you choose afterwards who may read or change the rows."
-          },
-          {
-            "id": "cols",
-            "left": "Safe to skip now and fill in afterwards",
-            "right": "Columns",
-            "note": "The hint beside this box says it: \"optional · can also be added later\". The Columns tab takes them just as well once the table exists."
-          }
-        ]
-      }
-    },
-    {
       "type": "action",
       "id": "build",
       "icon": "🏗️",
@@ -268,84 +226,18 @@
       "explanation": "Read the sentence you are trying to make before you touch the builder. \"and\" between your conditions means \"all conditions\"; \"plus\", \"or\", \"either\" means \"any condition\". Everything else — the operators, up to twenty conditions — is detail next to that one switch."
     },
     {
-      "type": "quiz",
-      "id": "q-duplicate",
-      "icon": "❓",
-      "question": "Anna wants a second table shaped like the invoice one, for credit notes. She uses \"Duplicate\" in the table's menu. What does she get?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "The columns and the purpose sentence — and nothing else.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "The columns and the rows, so she can experiment on a copy safely.",
-          "correct": false,
-          "feedback": "The menu item spells it out underneath: \"columns only, no rows\". To carry rows across, Export CSV from the original and paste it into the copy with Import."
-        },
-        {
-          "id": "c",
-          "label": "The columns, the rows and whoever the original was shared with.",
-          "correct": false,
-          "feedback": "Neither rows nor sharing travel. A duplicate starts as a private table of its own, and you grant access to it separately."
-        },
-        {
-          "id": "d",
-          "label": "The columns and the retention window, so rows age out the same way.",
-          "correct": false,
-          "feedback": "The retention window is not copied either. The duplicate keeps rows until something deletes them, until you set retention on it yourself."
-        }
-      ],
-      "explanation": "Duplicate copies the shape and the purpose sentence: no rows, no audience, no invited people, no retention. It asks you nothing either — the copy is called \"<name> (copy)\", and its technical name is derived from that name on the spot and final from then on. When the name matters, use \"New table\" instead."
-    },
-    {
       "type": "slide",
       "id": "tabs",
       "icon": "🗂️",
       "title": "The tabs, and the repair you hope never to need",
-      "bodyMd": "Across the top of a table, in the command bar: **\"Columns\"** (where an ordinary table opens), **\"Rows\"** with the row count, **\"Retention\"**, **\"Sharing\"**, and **\"Used by\"** with its count, last. Under the bar sit the description and a line like `6 columns · 412 rows`.\n\nThere is a sixth tab you cannot add yourself: **\"Dashboard\"**. It belongs to the answers table a form makes when it collects its answers, and it is the default tab there. An ordinary table never grows one — for numbers out of your own table, filter the rows and take them out with **\"Export CSV\"**.\n\nThe ⋯ menu, **\"More about this table\"**, holds the rest: **\"Rename table\"**, **\"Duplicate\"**, **\"Export (CSV)\"**, **\"Technical name\"** (which copies the key), **\"Check & repair\"** and **\"Delete this table…\"**.\n\n**\"Check & repair\"** answers one question: does the storage still hold every column the table says it should? Either *\"Everything matches: the table and every column it should have are there.\"*, or a count of *\"column(s) … in the model but not in the storage\"* and a **\"Repair it\"** button. It is deliberately timid: *\"It only ever adds — it cannot drop a column or touch a row.\"*"
-    },
-    {
-      "type": "quiz",
-      "id": "q-repair",
-      "icon": "❓",
-      "question": "Monday's automation stops with an error about a column it cannot find, although Anna can see that column on the Columns tab. She opens ⋯ → \"Check & repair\". What can it do for her?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "Report which columns are in the model but not in the storage, and add the missing ones back.",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "Rebuild the table from the model, rewriting the rows so they match it again.",
-          "correct": false,
-          "feedback": "It never rewrites rows. The modal says so in a line: \"It only ever adds — it cannot drop a column or touch a row.\" Repairing is safe precisely because it is that narrow."
-        },
-        {
-          "id": "c",
-          "label": "Tidy the other way round: remove anything in the storage that is no longer in the model.",
-          "correct": false,
-          "feedback": "Dropping is exactly what it will not do. Removing a column is a destructive change you make deliberately on the Columns tab, where the dialog is titled \"This throws away data\"."
-        },
-        {
-          "id": "d",
-          "label": "Fix the automation's Datatable step, since that is what threw the error.",
-          "correct": false,
-          "feedback": "Check & repair only ever touches this table's own storage. If the step is the thing that is wrong, you fix it in the automation — the \"Used by\" tab tells you which automations to open."
-        }
-      ],
-      "explanation": "Check & repair reconciles the table's model with its storage, add-only. Reach for it when a column is visibly there but something reading the table insists it is not; reach for \"Used by\" when the mismatch is between the table and the automations that read it."
+      "bodyMd": "Across the top of a table, in the command bar: **\"Columns\"** (where an ordinary table opens), **\"Rows\"** with the row count, **\"Data & retention\"**, **\"Sharing\"**, and **\"Used by\"** with its count, last. Under the bar sit the description and a line like `6 columns · 412 rows`.\n\nThere is a sixth tab you cannot add yourself: **\"Dashboard\"**. It belongs to the answers table a form makes when it collects its answers, and it is the default tab there. An ordinary table never grows one — for numbers out of your own table, filter the rows and take them out with **\"Export CSV\"**.\n\nThe ⋯ menu, **\"More about this table\"**, holds the rest: **\"Rename table\"**, **\"Duplicate\"** (columns only, no rows), **\"Export (CSV)\"**, **\"Technical name\"** (which copies the key), **\"Check & repair\"** and **\"Delete this table…\"**.\n\n**\"Check & repair\"** answers one question: does the storage still hold every column the table says it should? Either *\"Everything matches: the table and every column it should have are there.\"*, or a count of *\"column(s) … in the model but not in the storage\"* and a **\"Repair it\"** button. It is deliberately timid: *\"It only ever adds — it cannot drop a column or touch a row.\"*"
     },
     {
       "type": "slide",
       "id": "now",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Create a table that outlives a run**, and choose \"Your organisation\" or \"This account only\" knowing that personal can never be shared with anyone, administrators included — and that the organisation half of that choice is what needs the manage-datatables permission.\n- **Pick a technical name you can live with**, because the friendly name can be changed later and the key never can.\n- **Let \"Build it with AI\" draft the columns** from a brief or a pasted header row, and check what it filled in — nothing is created until \"Create\".\n- **Write the purpose sentence** that lands in your organisation's processing record, and fill the table by hand, by paste, or from an automation.\n- **Find one row again**: search the text columns, or build a filter and choose \"all conditions\" or \"any condition\" on purpose.\n- **Know your way round the tabs** — Columns, Rows, Retention, Sharing, Used by, plus the Dashboard only a form's answers table gets — and reach for ⋯ → \"Check & repair\" when a column is there but the storage disagrees.\n\nNext chapter: changing a table that automations already depend on — without breaking the run that happens at three in the morning."
+      "bodyMd": "- **Create a table that outlives a run**, and choose \"Your organisation\" or \"This account only\" knowing that personal can never be shared with anyone, administrators included — and that the organisation half of that choice is what needs the manage-datatables permission.\n- **Pick a technical name you can live with**, because the friendly name can be changed later and the key never can.\n- **Let \"Build it with AI\" draft the columns** from a brief or a pasted header row, and check what it filled in — nothing is created until \"Create\".\n- **Write the purpose sentence** that lands in your organisation's processing record, and fill the table by hand, by paste, or from an automation.\n- **Find one row again**: search the text columns, or build a filter and choose \"all conditions\" or \"any condition\" on purpose.\n- **Know your way round the tabs** — Columns, Rows, Data & retention, Sharing, Used by, plus the Dashboard only a form's answers table gets — and reach for ⋯ → \"Check & repair\" when a column is there but the storage disagrees.\n\nNext chapter: changing a table that automations already depend on — without breaking the run that happens at three in the morning."
     }
   ],
   "rubrics": {
@@ -372,7 +264,7 @@
       "Rows arrive via \"Add a row\", via \"Import\" (\"Paste from a spreadsheet\", up to 5,000 rows per paste), or from an automation's Datatable step; \"Export CSV\" takes them out; \"Duplicate\" is \"columns only, no rows\".",
       "The Rows toolbar has a search box, \"Search the text columns…\", shown only when the table has a text-ish column; with no hit the grid says \"No rows match that search.\" and \"Clear\" resets it.",
       "The filter builder opens on \"Show rows that match\" with \"all conditions\" or \"any condition\", then \"Add a condition\" and \"Apply {n} conditions\"; at most 20 conditions, and conditions cannot be nested.",
-      "A table's tabs are Columns, Rows, Retention, Sharing and \"Used by\", with \"Dashboard\" only on a form's answers table; ⋯ → \"Check & repair\" adds back columns missing from the storage and never drops a column or touches a row.",
+      "A table's tabs are Columns, Rows, Data & retention, Sharing and \"Used by\", with \"Dashboard\" only on a form's answers table; ⋯ → \"Check & repair\" adds back columns missing from the storage and never drops a column or touches a row.",
       "\"Build it with AI\" takes a description or a pasted header row and \"Draft the columns\" (\"Drafting…\") fills Name, \"What is it for?\" and Columns in the unsaved dialog — \"{count} columns drafted — check them below, then Create.\" Nothing is stored and nothing is created until Create."
     ]
   },

@@ -602,14 +602,14 @@ router.get('/certificate/:certId/certificate.pdf', requireAuth, (/** @type {impo
 
 // ── Org learning overview (admin) ─────────────────────────────────────────────
 
-// Per-member completion summary for req.primaryOrgId (own org; a platform admin's ?orgId) — courses done,
-// badges, certificates (ids/levels/dates only, never serials or tokens),
-// last activity. Org-admin gated; 60s-cached aggregation over two batched
-// configStore reads, so safe to refresh freely from the panel.
+// Per-member completion summary for req.primaryOrgId (own org; a platform admin's ?orgId): courses done, badges,
+// certificates (ids/levels/dates only, never serials or tokens), assigned courses, last activity. Org-admin
+// gated; a 60s-cached aggregation over batched reads, so safe to refresh freely from the panel.
 router.get('/org-overview', requireAuth, requirePrimaryOrgAdmin(), async (req, res) => {
-    const overview = await getOrgOverview(req.primaryOrgId);
-    res.json(overview);
+    res.json(await getOrgOverview(req.primaryOrgId));
 });
+// Assignments, team progress and the training record (learningTeam.mts; org-admin gated there).
+router.use('/', require('./learningTeam.mts').createLearningTeamRouter());
 
 // ── Required training ────────────────────────────────────────────────────
 //

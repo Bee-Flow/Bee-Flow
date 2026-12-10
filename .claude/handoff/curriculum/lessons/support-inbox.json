@@ -1,0 +1,229 @@
+{
+  "id": "support-inbox",
+  "icon": "🛟",
+  "estMinutes": 7,
+  "title": "Work a ticket in the support inbox",
+  "desc": "For support staff: read a ticket's status, reply or leave a note, decide how much the AI does, and file a bug without passing on personal data.",
+  "gate": { "permission": "admin_support" },
+  "learningGoal": "After this lesson a support staff member can take a ticket from the right view to a reply or a resolution, choosing between a reply, an internal note and an AI draft, without sending customer data to an issue tracker.",
+  "steps": [
+    {
+      "type": "slide",
+      "id": "why",
+      "icon": "🧭",
+      "title": "One inbox for customer questions",
+      "bodyMd": "The **Support inbox** sits in Admin: *\"Questions and requests from customers, in one inbox.\"* It is a staff tool. Ordinary members never see it; they write in from **Settings → Help & Support**, where the AI assistant replies first and hands off to a human when needed.\n\nTickets arrive from three places:\n\n- that **Help & Support** section inside the app;\n- the **contact form** on the website;\n- a **connected mailbox**, if one feeds the inbox. The inbox has no mailbox of its own.\n\nLotte has just started on the support desk. This lesson follows her first morning."
+    },
+    {
+      "type": "slide",
+      "id": "views",
+      "icon": "🗂️",
+      "title": "Statuses, and the view that matters",
+      "bodyMd": "Every ticket has a status: **Open**, **AI replying**, **Awaiting agent**, **Awaiting user**, **Resolved** or **Closed**.\n\nThe views along the top group them:\n\n- **Active**: everything still in play (open, AI replying, awaiting agent, awaiting user).\n- **Awaiting**: tickets where *we* owe the customer an answer.\n- **Sent**: we answered; the customer has the next move.\n- **Follow-up** (only when there are any): a linked development issue moved, and nobody has told the customer yet. **Mark followed up** clears it.\n- **Resolved** and **All**.\n\nLotte's morning starts in **Awaiting**, not in Active."
+    },
+    {
+      "type": "quiz",
+      "id": "q-view",
+      "question": "Lotte wants the tickets where a customer is waiting for an answer from staff. Which view shows exactly those?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Awaiting",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Sent",
+          "correct": false,
+          "feedback": "Sent is the opposite: staff answered and the ticket is awaiting the customer."
+        },
+        {
+          "id": "c",
+          "label": "Active",
+          "correct": false,
+          "feedback": "Active holds every ticket still in play, including ones waiting on the customer and ones the AI is answering. Too wide for this question."
+        },
+        {
+          "id": "d",
+          "label": "Follow-up",
+          "correct": false,
+          "feedback": "Follow-up is for tickets whose linked issue moved. It cuts across status and is not about who owes the next reply."
+        }
+      ],
+      "explanation": "Awaiting lists the tickets with status Awaiting agent: the customer is waiting on staff. Sent is Awaiting user, the customer's turn."
+    },
+    {
+      "type": "slide",
+      "id": "ai",
+      "icon": "🤖",
+      "title": "How much does the AI do?",
+      "bodyMd": "Under the inbox's **Settings**, the **AI behaviour** tab holds one choice that shapes everything: **AI replies**, for messages from the contact form and in-app tickets.\n\n- **Off**: *no message text goes to an AI model*; staff read and answer every message.\n- **Draft for staff**: the AI writes a draft, a person sends it.\n- **Answer automatically**: the AI answers itself.\n\nWith answering on, the **Auto-resolve confidence threshold** decides when the AI may close a ticket: when it signals it fully resolved the issue *and* the top knowledge-base match scores above the threshold, the ticket is marked resolved and the customer gets a confirmation and a satisfaction (CSAT) e-mail. When the AI cannot help, the activity log shows *AI escalated to a human*."
+    },
+    {
+      "type": "slide",
+      "id": "reply",
+      "icon": "✉️",
+      "title": "Reply or internal note",
+      "bodyMd": "The composer under a ticket does two different things, and mixing them up is the classic support mistake.\n\n- **Reply**: *\"Reply to the customer… (type / for templates)\"*, then **Send reply**. This goes to the customer.\n- **Internal note**: *\"Internal note (only visible to staff)…\"*, then **Save note**. Only colleagues see it.\n\nType **/** in a reply to insert a template; variables such as `{{requester_name}}` are filled in on send.\n\nIf an outgoing e-mail fails, the ticket says so, ending in *\"the customer has not been told.\"* Treat that as unanswered.\n\nPictures in a customer's e-mail are not loaded until you click **Show images**, so the sender cannot see that you opened it."
+    },
+    {
+      "type": "sim",
+      "id": "tools",
+      "icon": "🧩",
+      "title": "Which tool for which moment?",
+      "instruction": "Four moments from Lotte's morning. Match each one to the right move.",
+      "sim": {
+        "kind": "match",
+        "pairs": [
+          {
+            "id": "p1",
+            "left": "She wants a colleague to check a refund before anyone answers",
+            "right": "Internal note, Save note",
+            "note": "Only staff see an internal note. The customer is not told anything yet."
+          },
+          {
+            "id": "p2",
+            "left": "The answer is a standard password-reset explanation",
+            "right": "Type / in the reply for a template",
+            "note": "Templates are reusable replies; variables are filled in on send."
+          },
+          {
+            "id": "p3",
+            "left": "The ticket shows an outbound e-mail failed",
+            "right": "Treat it as unanswered and send again",
+            "note": "The inbox says it plainly: the customer has not been told."
+          },
+          {
+            "id": "p4",
+            "left": "A linked bug was fixed and the ticket is in Follow-up",
+            "right": "Tell the customer, then Mark followed up",
+            "note": "Follow-up exists so a customer hears when the issue behind their ticket moves."
+          }
+        ]
+      }
+    },
+    {
+      "type": "slide",
+      "id": "sla",
+      "icon": "⏱️",
+      "title": "SLA clocks",
+      "bodyMd": "Under **SLA**, targets are set per priority (Low, Normal, High, Urgent): a **first response** time and a **resolution** time, in minutes.\n\nA ticket that misses a target is flagged **SLA breached** and its assignee is notified.\n\nOne rule makes the clock fair: it **pauses while a ticket is waiting on the customer**. Time spent in Sent does not count against the desk.\n\nThe **Insights** tab then shows how the desk is doing: median and 90th-percentile first response and resolution, open backlog, the share the AI handled, SLA breaches and CSAT over 30 days."
+    },
+    {
+      "type": "quiz",
+      "id": "q-sla",
+      "question": "Lotte answered a Normal-priority ticket on Monday. It has been in Sent for two days, longer than the resolution target. Has it breached its SLA?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Not for those two days: the clock pauses while a ticket waits on the customer",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Yes, the resolution clock runs until the ticket is resolved",
+          "correct": false,
+          "feedback": "The SLA policies say the clock pauses while a thread is waiting on the customer. Sent means exactly that."
+        },
+        {
+          "id": "c",
+          "label": "Yes, and the ticket is closed automatically",
+          "correct": false,
+          "feedback": "A breach flags the ticket and notifies the assignee. Nothing is closed because of an SLA."
+        },
+        {
+          "id": "d",
+          "label": "SLA targets only apply to Urgent tickets",
+          "correct": false,
+          "feedback": "Targets are set per priority, so every priority can have its own."
+        }
+      ],
+      "explanation": "SLA clocks pause while the ticket is waiting on the customer. Time in Sent is the customer's time, not the desk's."
+    },
+    {
+      "type": "slide",
+      "id": "issues",
+      "icon": "🐞",
+      "title": "Filing a bug without the customer in it",
+      "bodyMd": "When a ticket points to a real bug, link it to a development issue under **Development issues**. Search first: *\"Search before creating one — the bug may already be filed.\"*\n\nCreating a new one asks for an **Issue title** — *\"describe the problem, not the customer\"* — and a description *\"in your own words. Don't quote the customer\"*.\n\nThe point is privacy: *the customer's name, address and organisation never reach the issue tracker.* The issue carries the ticket reference and a link only staff can open.\n\nThe same rule holds for team chat notifications: **Also send the ticket subject** is off by default, because a subject often carries a name. Detaching an issue leaves the issue itself where it is."
+    },
+    {
+      "type": "exercise",
+      "id": "ex",
+      "icon": "🎯",
+      "exerciseId": "ex-support-inbox-neutral-issue",
+      "title": "Your turn: write the issue",
+      "instruction": "A customer, Mr de Vries of Bakkerij De Vries in Zwolle, writes: \"Since yesterday our exported invoice PDF shows the VAT line twice, see invoice 2026-118 for customer Jansen.\" Write the issue title and a two- to three-sentence description Lotte files. A strong answer describes the problem and how to see it, contains no customer name, company, town, customer-of-customer name or invoice number, does not quote the customer, and leaves the link to the ticket to Bee Flow.",
+      "placeholder": "Title: Exported invoice PDF shows the VAT line twice\nDescription: …",
+      "passScore": 75,
+      "maxAttempts": 4
+    },
+    {
+      "type": "quiz",
+      "id": "q-disconnect",
+      "question": "The desk decides to stop feeding the inbox from the old support mailbox and clicks Disconnect mailbox. What happens to the tickets?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Tickets that came in over that mailbox are permanently deleted; website and in-app tickets stay",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Nothing: tickets always stay, only new mail stops",
+          "correct": false,
+          "feedback": "The dialog warns otherwise: tickets that came in over that mailbox are permanently deleted, with their messages and history."
+        },
+        {
+          "id": "c",
+          "label": "Every ticket in the inbox is deleted",
+          "correct": false,
+          "feedback": "Only the mailbox's own tickets go. Tickets from the website form and from inside the app are untouched."
+        },
+        {
+          "id": "d",
+          "label": "The tickets are moved to Resolved",
+          "correct": false,
+          "feedback": "They are not resolved but deleted, and it cannot be undone. Finish or export what you need first."
+        }
+      ],
+      "explanation": "Disconnecting a mailbox permanently deletes the tickets that came in over it, with their messages and history; tickets from the website form and from inside the app stay. It cannot be undone."
+    },
+    {
+      "type": "slide",
+      "id": "now",
+      "icon": "✅",
+      "title": "What you can do now",
+      "bodyMd": "- **Start in the right view.** Awaiting is what staff owe; Sent is the customer's move; Follow-up is a customer who should hear that their issue moved.\n- **Reply, note or template.** Send reply goes to the customer; Save note stays with staff; **/** inserts a template. Decide under AI behaviour whether the AI is off, drafts, or answers itself.\n- **Keep the customer out of the tracker.** Describe the problem, not the customer; the ticket link is added for you."
+    }
+  ],
+  "rubrics": {
+    "ex-support-inbox-neutral-issue": {
+      "title": "A neutral development issue",
+      "task": "Write the title and a two- to three-sentence description for a development issue about an exported invoice PDF that shows the VAT line twice, reported by a named customer about a named invoice.",
+      "criteria": [
+        "The title describes the problem (the VAT line appears twice on the exported invoice PDF), not the customer",
+        "The description says how to see the problem (export an invoice to PDF, look at the VAT line) and since when, in the writer's own words",
+        "Contains none of: the customer's name, the company, the town, the customer-of-customer name 'Jansen', the invoice number",
+        "Does not paste or quote the customer's message"
+      ],
+      "passScore": 75,
+      "guidance": "Fail any answer that contains 'de Vries', 'Bakkerij', 'Zwolle', 'Jansen' or '2026-118', or that quotes the customer's sentence. A short, technical description of the symptom passes."
+    }
+  },
+  "practiceTopic": {
+    "title": "The support inbox",
+    "summary": "The Support inbox in Admin gathers tickets from the in-app Help & Support section, the website contact form and a connected mailbox.",
+    "facts": [
+      "Views: Active (everything in play), Awaiting (staff owe a reply), Sent (awaiting the customer), Follow-up (a linked issue moved), Resolved and All.",
+      "AI replies can be Off (no message text goes to an AI model), Draft for staff, or Answer automatically.",
+      "Send reply goes to the customer; an internal note, saved with Save note, is only visible to staff; typing / in a reply inserts a template.",
+      "SLA targets are set per priority in minutes; a breach flags the ticket and notifies the assignee, and the clock pauses while the ticket waits on the customer.",
+      "When filing a development issue, the customer's name, address and organisation never reach the issue tracker; the issue carries a ticket reference and a staff-only link.",
+      "Disconnecting a mailbox permanently deletes the tickets that came in over it; tickets from the website form and from inside the app stay."
+    ]
+  }
+}

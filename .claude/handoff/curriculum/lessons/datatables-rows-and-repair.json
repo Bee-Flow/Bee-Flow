@@ -149,7 +149,7 @@
         },
         {
           "id": "d",
-          "label": "The \"Retention\" tab, where \"About to expire\" shows the recent rows.",
+          "label": "The \"Data & retention\" tab, where \"About to expire\" shows the recent rows.",
           "correct": false,
           "feedback": "\"About to expire\" counts rows going out in the next seven days, which is the far end of the life of a row. It is a warning, not a measure of what came in."
         }

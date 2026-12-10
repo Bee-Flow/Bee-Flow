@@ -1,5 +1,72 @@
 # Fact sheet — Chat basics (audience: everyday users)
 
+> **Refreshed 2026-12-10 against the current code.** This block is authoritative. Where a section
+> further down names a JSX-era file or an older label and disagrees, this block wins. Labels are
+> the English defaults in `server/i18n/defaults/en/*.js`; components are the `.tsx` ones under
+> `agent-hub/src/components/chat/` and `components/shell/`.
+>
+> **Shell and navigation.** One menu for everyone; no Simple Mode (Settings says so itself: "Simple
+> Mode is gone"). The switch at the top of the sidebar moves between **Chat**, **Studio** and
+> **Admin** (only the sides you may enter; `shell/sidebar/ShellRail.tsx`). The sidebar has
+> **New chat** (`sidebar.new_chat`), a search entry, **Pinned** chats on top and the other chats
+> grouped by date; a chat without a title shows as **Untitled chat**. Places such as Agents,
+> Projects, Documents and Cowork are rows in the menu (`data-tour="nav-<place>"`), reachable
+> through **More** when the user's own menu does not list them. The profile menu (your name at the
+> bottom) holds **Settings**, the Light / Dark / System switch and **Sign out**. It no longer holds
+> an admin link.
+>
+> **Settings has six sections, always in this order:** Account, Appearance, Memory, Notifications,
+> Connections, Help (`pages/settings/settingsNavItems.tsx`). Learn is a page of its own.
+>
+> **Composer placeholders.** "Ask Bee anything..." in a new direct chat, "Ask a follow-up..." once
+> a conversation is under way, "Message {agent name}..." in an agent chat.
+>
+> **The "+" menu** (hint "Add, create and tools"; `InputArea/composerTools.ts`) is the one place for
+> what used to be separate buttons. Rows, top to bottom: the memory control, **Search the
+> internet**, **Browse websites**, the image switch, **Add from Bee Flow**, **Create**,
+> **Knowledge**, **Skills**, **Apps**, and **Upload files** last. Which rows exist depends on the
+> organisation's features and licence; a row that is not granted is simply absent.
+>
+> **Depth ("How Bee thinks").** In a direct chat a gauge sets the depth per message: **Auto**,
+> **Fast**, **Think**, **Deep Thinking** (`components/licensing/TierSlider`). **Flow**, **Swarm** and
+> **Write** are pills under the slider. In an agent chat the gauge is replaced by a tier pill with
+> the tooltip "The depth this agent runs at"; it cannot be changed per message.
+>
+> **Attachments.** Limit per file **14.5 MB** and per message **14 MB** in total (the turn body
+> travels as JSON, capped at 20 MB). A file over the limit is refused with a notice, for example
+> "quote-steel.pdf is too large to attach (maximum 14.5 MB)." (`chat.attachment_too_large`). The
+> chosen files show as a source bar, **Sources (n)**, with a chip per file and its state; the
+> drawer **Files in this chat** lists everything the conversation holds.
+>
+> **Under an answer: "How I got this answer".** A line of chips: "N actions", "N documents",
+> "Auto -> Tier" (the depth that ran), the model name, and a privacy chip ("N hidden from the AI",
+> "N put back", "Privacy active"). Opening it shows **What I did**, the Privacy protection panel
+> (**Sent to**, **Detected:**, and only when an admin allows it, the original and sent text plus a
+> **Token mapping** behind **Click to reveal**) and, for knowledge-base answers, "N sources from M
+> documents" (`MessageItem/HowIGotThisAnswer.tsx`, `PrivacyPanel.tsx`, `KbSourcesPanel`).
+>
+> **Under your own message.** `MessageItem/PrivacyLine.tsx` shows a lock line: "1 value replaced
+> with [email_1] - the real value stayed here" when this screen can show the placeholder, and "N
+> values were replaced before this went to the AI - this screen cannot show which placeholders took
+> their place" when it cannot. Nothing is shown when nothing was replaced. An amber **Scan
+> incomplete** badge (`TokenisedBadge.tsx`) means part of a large attachment went unredacted; an
+> image-only case reads **Picture not checked**.
+>
+> **Shield line beside the composer** (desktop only): exactly one of "Personal data is replaced
+> before sending", the blocking and asking variants ("You are asked first when personal data is
+> found"), "Personal data is checked before sending", or the amber "Privacy Shield is on, but
+> personal data cannot be checked right now". No line = shield off or status unreadable.
+> Review-dialog timeouts read "Blocked: DLP decision timed out." (`dlp.blocked_timeout`).
+>
+> **Memory in chat** is a three-state control (On / Read only / Off for this chat), remembered per
+> browser; locks: paused by the user, switched off by the organisation, or an incognito chat.
+> Details in `memory.md`.
+>
+> **Corrected numbers:** attachment **14.5 MB per file / 14 MB per message** (the "20 MB per file,
+> silently skipped" row below is obsolete: files are refused with a notice); Simple Mode no longer
+> exists, so the "forced below 768 px" row below no longer applies.
+
+
 Status: **the area exists and is the product's main screen.** Everything below was read out of the
 working tree on branch `claude/builder-redesign-fase-1-6sun0h` (2026-09-14). UI strings are quoted
 from `agent-hub/src/i18n/en-defaults.js` or from the JSX fallback in the component; endpoints were
@@ -366,7 +433,7 @@ that runs on its own (now or on a schedule). The mode is locked after the first 
 
 | Thing | Value | Where |
 |---|---|---|
-| Attachment size, client-side | **20 MB** per file; anything bigger is silently skipped (console warning only) | `InputArea.jsx` `processFiles` |
+| Attachment size, client-side | **14.5 MB** per file and **14 MB** per message; a larger file is refused with a notice | `InputArea/attachmentFiles.ts` |
 | Request body, server-side | **20 MB** total JSON | `server/index.js` `bodyParser.json({ limit: '20mb' })` |
 | Accepted file types (file picker) | `image/*, .pdf, .docx, .csv, .xlsx, .xls, .txt, .md, .json, .js, .jsx, .ts, .tsx, .py, .html, .css` | `InputArea.jsx` `accept=` |
 | Image downscale before upload | longest edge **1568 px**, JPEG **q 0.92** | `utils/imageResize.js` |
@@ -387,7 +454,7 @@ that runs on its own (now or on a schedule). The mode is locked after the first 
 | Labels | max **50** per conversation, **64** chars each | idem |
 | Conversation notebook/workspace | max **10 MB** | idem |
 | Starter prompts shown | **3**, drawn at random from **24** | `utils/prompts.js` |
-| Simple Mode forced | every viewport **< 768 px** | `AgentHub.jsx`, `useViewport.js` |
+| Simple Mode | removed; one menu for everyone | `member_settings.notice_simple_mode` |
 | Shield status polling | every **30 s**; guard probe memoised **15 s** process-wide | `useShieldStatus.js`, `privacyShieldStatus.js` |
 
 ---

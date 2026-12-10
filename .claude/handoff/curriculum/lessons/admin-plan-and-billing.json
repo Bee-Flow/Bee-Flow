@@ -14,14 +14,14 @@
       "id": "why",
       "icon": "🧭",
       "title": "One screen where the answer is yes or no",
-      "bodyMd": "Van Dijk Groep runs about forty people on Bee Flow Cloud. In one week their admin, Erik, gets two requests: sales wants Meeting Notes, and procurement wants a fourth knowledge base.\n\nEverything else in this course **reports** — Usage & Monitoring shows what was spent, the cap gauge shows how close you are. Only one screen **changes** what the organisation is allowed to do: **Admin dashboard → Workspace → Licence & usage**.\n\nThis lesson is about the four buttons on it — **Subscribe**, **Change plan**, **Manage Billing**, **Cancel subscription** — what each one does to the bill, on what date, and which of them you can take back."
+      "bodyMd": "Van Dijk Groep runs about forty people on Bee Flow Cloud. In one week their admin, Erik, gets two requests: sales wants Meeting Notes, and procurement wants a fourth knowledge base.\n\nEverything else in this course **reports** — Usage & Monitoring shows what was spent, the cap gauge shows how close you are. Only one screen **changes** what the organisation is allowed to do: **Admin → Organisation → Licence & usage**.\n\nThis lesson is about the four buttons on it — **Subscribe**, **Change plan**, **Manage Billing**, **Cancel subscription** — what each one does to the bill, on what date, and which of them you can take back."
     },
     {
       "type": "slide",
       "id": "where",
       "icon": "📍",
       "title": "Where it is, and who may press it",
-      "bodyMd": "In the admin dashboard, open **Workspace → Licence & usage**. That row is there on Bee Flow Cloud (some cloud accounts see the same screen titled **Subscription & Usage**). On a self-hosted install the row does not exist at all — the end of this lesson explains why.\n\nThe heading reads **Licence & usage** and the subtitle **\"Your current plan and usage for this billing period\"** — a reminder that every number under it follows the billing period, not the calendar month.\n\nTwo things worth knowing before you look for it:\n\n- This is a desktop screen.\n- Reading the card is harmless, but subscribing, changing and cancelling are checked again on the server: they need an organisation admin."
+      "bodyMd": "Open **Admin → Organisation → Licence & usage**. That tab is there on Bee Flow Cloud (some cloud accounts see the same screen titled **Subscription & Usage**). On a self-hosted install the tab does not exist at all — the end of this lesson explains why.\n\nThe heading reads **Licence & usage** and the subtitle **\"Your current plan and usage for this billing period\"** — a reminder that every number under it follows the billing period, not the calendar month.\n\nTwo things worth knowing before you look for it:\n\n- This is a desktop screen.\n- Reading the card is harmless, but subscribing, changing and cancelling are checked again on the server: they need an organisation admin."
     },
     {
       "type": "slide",
@@ -168,7 +168,7 @@
         "items": [
           {
             "id": "open",
-            "label": "Open Admin dashboard → Workspace → Licence & usage and read the plan card and the billing cycle date"
+            "label": "Open Admin → Organisation → Licence & usage and read the plan card and the billing cycle date"
           },
           {
             "id": "compare",
@@ -209,34 +209,34 @@
       "id": "selfhost",
       "icon": "🏠",
       "title": "Self-hosted: the row is gone on purpose",
-      "bodyMd": "If Van Dijk Groep ran Bee Flow on their own server, this lesson would end differently: on a self-hosted install **Licence & usage is not in the admin dashboard at all**, and a link to it opens a notice instead: *\"On this server the licence is managed for the whole server, under Licence & features.\"* The subscriptions API answers *not available in self-hosted*, so plan cards, the plan picker and the cap gauge never appear. That is expected, not a fault.\n\nInstead, one **server-wide licence** sets the tier for every organisation on the server. Whoever administers the whole installation applies and reads it in the admin dashboard, under **Whole server → Licence & features → Server licence** — a row only those installation-wide administrators see.\n\nSo on a self-hosted install the honest answer to \"can we upgrade?\" is: not on this screen, and not by the organisation admin — it is a question for whoever runs the server."
+      "bodyMd": "If Van Dijk Groep ran Bee Flow on their own server, this lesson would end differently: on a self-hosted install **Licence & usage is not in Admin at all**, and a link to it opens a notice instead: *\"On this server the licence is managed for the whole server, under Licence & features.\"* The subscriptions API answers *not available in self-hosted*, so plan cards, the plan picker and the cap gauge never appear. That is expected, not a fault.\n\nInstead, one **server-wide licence** sets the tier for every organisation on the server. Whoever administers the whole installation applies and reads it on the Server side of Admin, under **Admin → Server → Licence & features → Server licence** — a page only those installation-wide administrators see.\n\nSo on a self-hosted install the honest answer to \"can we upgrade?\" is: not on this screen, and not by the organisation admin — it is a question for whoever runs the server."
     },
     {
       "type": "quiz",
       "id": "q-selfhost",
-      "question": "A client of Van Dijk Groep runs Bee Flow on their own server. Their admin can open People and Privacy Shield, but there is no Licence & usage row anywhere. What should you tell them?",
+      "question": "A client of Van Dijk Groep runs Bee Flow on their own server. Their admin can open People and Privacy Shield, but there is no Licence & usage tab anywhere. What should you tell them?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "On a self-hosted install that row is removed; the tier comes from the server licence, set by whoever runs the server.",
+          "label": "On a self-hosted install that tab is removed; the tier comes from the server licence, set by whoever runs the server.",
           "correct": true
         },
         {
           "id": "b",
-          "label": "Their organisation-admin role is missing, so the licensing row is hidden from them.",
+          "label": "Their organisation-admin role is missing, so the licensing tab is hidden from them.",
           "correct": false,
-          "feedback": "Without that role the organisation's rows of the admin dashboard would be hidden, not one row among them — and they can clearly open the other rows."
+          "feedback": "Without that role the organisation's pages in Admin would be hidden, not one tab among them — and they can clearly open the other pages."
         },
         {
           "id": "c",
           "label": "Their subscription was cancelled, so the screen hides itself until a new plan is bought.",
           "correct": false,
-          "feedback": "An organisation with no plan still gets the row: it shows \"No license assigned\" with an invitation to set one up."
+          "feedback": "An organisation with no plan still gets the tab: it shows \"No license assigned\" with an invitation to set one up."
         },
         {
           "id": "d",
-          "label": "It moved into Usage & Monitoring, one row down.",
+          "label": "It moved into Usage & Monitoring, further down the menu.",
           "correct": false,
           "feedback": "Usage & Monitoring is read-only reporting. It never carried the plan controls; it only ever pointed at them."
         }
@@ -260,7 +260,7 @@
       "icon": "🧾",
       "checkId": "licence-plan-known",
       "title": "Read your own plan card — and press nothing",
-      "instruction": "On Bee Flow Cloud, open Admin dashboard → Workspace → Licence & usage. Note the plan name, the cost cap / month and every Plan limits tile, and which of Change plan, Manage Billing, Subscribe and Cancel subscription your workspace offers. Do not press any of them. On a self-hosted install the button opens a notice instead, because Licence & usage does not exist there: your tier comes from the server-wide licence, so find out who runs the server. Either way, the checklist only confirms that your workspace answers with a licence tier.",
+      "instruction": "On Bee Flow Cloud, open Admin → Organisation → Licence & usage. Note the plan name, the cost cap / month and every Plan limits tile, and which of Change plan, Manage Billing, Subscribe and Cancel subscription your workspace offers. Do not press any of them. On a self-hosted install the button opens a notice instead, because Licence & usage does not exist there: your tier comes from the server-wide licence, so find out who runs the server. Either way, the checklist only confirms that your workspace answers with a licence tier.",
       "launch": {
         "navigateTo": "admin/organisation/license",
         "label": "Open Licence & usage"
@@ -271,7 +271,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Read the card correctly.** Plan name and billing cycle at the top, cost cap / month at the right, and Plan limits showing only the caps that really exist — a missing tile means unlimited, not blocked.\n- **Change a plan with the date in hand.** An upgrade is immediate with a prorated charge today; a downgrade waits for the end of the billing period and can be released with Keep current plan. A cancellation keeps full access until its date and is reversed with Keep subscription.\n- **Say why a button is missing.** No plan, a free plan or the highest plan each hides a different control. On a self-hosted install the whole row is gone: the tier comes from the server-wide licence, and only whoever runs the server can change it."
+      "bodyMd": "- **Read the card correctly.** Plan name and billing cycle at the top, cost cap / month at the right, and Plan limits showing only the caps that really exist — a missing tile means unlimited, not blocked.\n- **Change a plan with the date in hand.** An upgrade is immediate with a prorated charge today; a downgrade waits for the end of the billing period and can be released with Keep current plan. A cancellation keeps full access until its date and is reversed with Keep subscription.\n- **Say why a button is missing.** No plan, a free plan or the highest plan each hides a different control. On a self-hosted install the whole tab is gone: the tier comes from the server-wide licence, and only whoever runs the server can change it."
     }
   ],
   "rubrics": {
@@ -305,7 +305,7 @@
       "checkId": "licence-plan-known",
       "existing": false,
       "label": "Read the workspace's licence and plan",
-      "hint": "On Bee Flow Cloud: Admin dashboard → Workspace → Licence & usage. On a self-hosted install that row does not exist and the tier comes from the server-wide licence. The check reads your workspace's licence status; it passes once the tier and its feature list come back.",
+      "hint": "On Bee Flow Cloud: Admin → Organisation → Licence & usage. On a self-hosted install that row does not exist and the tier comes from the server-wide licence. The check reads your workspace's licence status; it passes once the tier and its feature list come back.",
       "endpoints": [
         {
           "method": "GET",

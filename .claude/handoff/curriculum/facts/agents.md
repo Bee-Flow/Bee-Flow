@@ -1,5 +1,16 @@
 # Fact sheet — Agents (Studio → Agents), audience: builder
 
+## Refresh 2026-12 (read first; where it contradicts the text below, this wins)
+
+Checked against `agent-hub/src/components/{shell,agents,admin/Studio}`, `server/i18n/defaults/en/*.js` (the English dictionary is now one file per namespace) and `server/core/agentRuntime/`.
+
+- The shell switch is **Chat | Studio | Admin**; Agents lives in Studio. A member's agent editor has four tabs, **Role / Can use / Test / Used by**, and an **Advanced settings** drawer for the rest.
+- **Can use** is the one place for tools, knowledge and skills. The old separate knowledge tab anchor (`agent-knowledge`) no longer exists; `agent-system-prompt` and `agent-tools` survive only in the legacy designer. Lessons do not point tours at them.
+- **App table** is a grant kind in Can use (an agent may read or write one Studio table).
+- **Suggested skills** appears in the wizard step for the prompt: the builder proposes skills from the Skill store to attach.
+- Chat memory control: **On / Read only / Off for this chat** (`utils/memoryMode.ts`). "Paused" is the old word for Read only.
+- Studio sections are gated by licence feature plus a role permission; a failed permission hides the row, a missing licence feature shows it locked.
+
 Source of truth: the repo root on branch `claude/builder-redesign-fase-1-6sun0h`, read 2026-09-14.
 Frontend: `agent-hub/src/components/agents/**`, `agent-hub/src/components/admin/Studio/**`.
 Backend: `server/routes/agents/**`, `server/stores/agent/**`, `server/core/agentRuntime/**`.

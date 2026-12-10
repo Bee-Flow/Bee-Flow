@@ -16,6 +16,8 @@ const path = require('node:path');
 
 const { NL_REWORDED, DATA_SHA256, manifestHash, applyNl } = require('./update-nl-admin-dashboard-2026-11');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
+/** Keys a later round retired, or whose English placeholders changed since: update-nl-learn-refresh-2026-12 owns their Dutch now. */
+const { supersedes } = require('./update-nl-learn-refresh-2026-12');
 
 /** The catalogues that seed Dutch: a migration and its data file (none: the Dutch is inline in the migration). */
 const UI_COMPLETE = { migration: 'add-nl-ui-complete-2026-10-translations', data: 'ui-complete-2026-10-nl.json' };
@@ -104,11 +106,12 @@ test('the pinned hash matches the manifests, so a manifest change re-runs the mi
 
 test('every reworded key exists in English, and there is something to reword', () => {
     assert.ok(Object.keys(NL_REWORDED).length > 0);
-    for (const key of Object.keys(NL_REWORDED)) assert.ok(key in GUI_DEFAULTS, key);
+    for (const key of Object.keys(NL_REWORDED)) if (!supersedes(key)) assert.ok(key in GUI_DEFAULTS, key);
 });
 
 test('`was` is the Dutch that shipped, so existing installs match it', () => {
     for (const [key, { was, now }] of Object.entries(NL_REWORDED)) {
+        if (supersedes(key)) continue;
         for (const { migration, data } of shippersOf(key)) {
             // The catalogue in the last commit is what installs received; the working copy now ships the new text.
             let blob;
@@ -134,6 +137,7 @@ test('`was` is the Dutch that shipped, so existing installs match it', () => {
 
 test('the catalogue data now ships the new Dutch, so a fresh install starts there', async () => {
     for (const [key, { now }] of Object.entries(NL_REWORDED)) {
+        if (supersedes(key)) continue;
         for (const { migration, data } of shippersOf(key)) {
             if (data) {
                 const table = seededData(data);
@@ -166,6 +170,7 @@ test('SHIPPED_BY names every catalogue of the boot ladder that seeds a reworded 
         }
     }
     for (const key of Object.keys(NL_REWORDED)) {
+        if (supersedes(key)) continue;
         const shippers = shippersOf(key).map((s) => s.migration).sort();
         assert.deepStrictEqual((seeders[key] || []).sort(), shippers, `${key}: seeded by ${JSON.stringify(seeders[key] || [])}`);
     }

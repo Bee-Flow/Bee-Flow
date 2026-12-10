@@ -12,7 +12,7 @@
       "id": "sanne",
       "icon": "🧭",
       "title": "One quote, one question",
-      "bodyMd": "Sanne works at **Van Dijk Groep**, a sixty-person installation firm near Zwolle. A supplier's quote for steel profiles has just landed in her inbox — eleven pages of PDF — and her manager wants to know one thing: what are the payment terms.\n\nShe could read all eleven pages. Or she could put the file in a chat and ask.\n\nThat takes about ten seconds once you know where files go — and how to tell that one really arrived, because when an attachment fails Bee Flow does not always say so. Three ways in, one thing to check every time, and one decision: attach the file, or point the chat at a whole shelf of documents instead."
+      "bodyMd": "Sanne works at **Van Dijk Groep**, a sixty-person installation firm near Zwolle. A supplier's quote for steel profiles has just landed in her inbox — eleven pages of PDF — and her manager wants to know one thing: what are the payment terms.\n\nShe could read all eleven pages. Or she could put the file in a chat and ask.\n\nThat takes about ten seconds once you know where files go — and how to tell that one really arrived, because a file that did not arrive should never be a surprise. Three ways in, one thing to check every time, and one decision: attach the file, or point the chat at a whole shelf of documents instead."
     },
     {
       "type": "tour",
@@ -38,7 +38,7 @@
       "id": "the-chip",
       "icon": "🔖",
       "title": "The chip is your proof",
-      "bodyMd": "Once a file is accepted, a **chip** appears above the text box with the file name and its size. A picture shows as a small thumbnail instead. Either one has a remove button (**Remove attachment**) if you grabbed the wrong file.\n\n**No chip means no attachment.** A file larger than **20 MB** is skipped without a word — no error, no red text, just nothing. If Sanne drags a 34 MB scanned quote onto the chat, the box looks exactly as it did before, and the message she sends carries her question and nothing else. Several files can ride along with one message, but they share that same 20 MB budget, so a handful of big ones fails too.\n\nSo make it a habit: attach, see the chip, then type."
+      "bodyMd": "Once a file is accepted, a **chip** appears above the text box with the file name and its size. A picture shows as a small thumbnail instead. Either one has a remove button (**Remove attachment**) if you grabbed the wrong file.\n\n**No chip means no attachment.** A single file can be at most **14.5 MB**, and the files of one message together at most **14 MB**. A file over the limit is refused with a short red notice — *\"quote-steel.pdf is too large to attach (maximum 14.5 MB).\"* — that fades after a few seconds, and the box stays as it was. If Sanne drags a 34 MB scanned quote onto the chat and looks away, she misses the notice, and the message she sends carries her question and nothing else.\n\nA type Bee cannot read still gets its chip, with a notice that the file is attached but Bee won't see what is in it.\n\nSo make it a habit: attach, see the chip, then type."
     },
     {
       "type": "quiz",
@@ -48,7 +48,7 @@
       "choices": [
         {
           "id": "a",
-          "label": "The file is over 20 MB, so it was dropped silently — nothing is attached.",
+          "label": "The file is over the size limit (14.5 MB), so it was refused — Bee Flow showed a short red notice, and nothing is attached.",
           "correct": true
         },
         {
@@ -67,10 +67,10 @@
           "id": "d",
           "label": "A scanned PDF is not an accepted file type, so the chip is hidden.",
           "correct": false,
-          "feedback": "PDF is very much accepted. And even a type Bee Flow cannot read still gets a chip — it just means the AI receives the file name rather than the contents. A missing chip is about size, not type."
+          "feedback": "PDF is very much accepted. And even a type Bee Flow cannot read still gets a chip — it just means the AI receives the file name rather than the contents. A missing chip is about size or a refused drop, not type."
         }
       ],
-      "explanation": "The 20 MB limit is enforced quietly: oversized files are dropped with no message on screen. Sanne needs a lighter version — fewer pages, or a compressed scan — and a two-second glance at the chip before she presses Enter, because that chip is the only confirmation she gets."
+      "explanation": "The size limit is enforced before you send: an oversized file is refused with a notice that fades quickly. Sanne needs a lighter version — fewer pages, or a compressed scan — and a two-second glance at the chip before she presses Enter, because that chip is the confirmation that the file is really there."
     },
     {
       "type": "slide",
@@ -89,6 +89,13 @@
       "placeholder": "e.g. Attached is a quote from our steel supplier for the Kampen job. List the payment terms, the delivery time and how long the price is valid, one line each, and quote the payment terms word for word.",
       "passScore": 70,
       "maxAttempts": 4
+    },
+    {
+      "type": "slide",
+      "id": "source-bar",
+      "icon": "📎",
+      "title": "After you send: the Sources bar",
+      "bodyMd": "Once the message is sent, the file does not disappear. Above the box a bar called **Sources (1)** lists every file of this chat as a chip, each with its state: **Reading…**, **Ready**, **Partly used** (the file is very long, or only its pictures could be seen), **Couldn't be read** or **No longer available**.\n\nClick **Sources (1)** or a chip to open the drawer **Files in this chat**; the **+** at the end of the bar (**Add a file**) adds another one. The files stay listed for the whole conversation, so if a file cannot be used any more you see it before the answer goes wrong, not after.\n\nA file marked **Ready** is used for every answer in this chat, not only the first."
     },
     {
       "type": "slide",
@@ -167,7 +174,7 @@
             "id": "big",
             "left": "The scan of the full tender is one 40 MB PDF and no chip appears when she drops it in.",
             "right": "Make it smaller first, then attach",
-            "note": "Over 20 MB is dropped silently. Split the scan or export a lighter version, and check the chip appears."
+            "note": "Over 14.5 MB is refused with a notice. Split the scan or export a lighter version, and check the chip appears."
           }
         ]
       }
@@ -177,7 +184,7 @@
       "id": "sources",
       "icon": "🔍",
       "title": "Check the answer against the source",
-      "bodyMd": "When an answer was built on a knowledge base, the proof sits under the reply in **How I got this answer**. Expand it and a line counts what was used — **7 sources from 2 documents** — alongside which model ran and how long it thought.\n\nEach document in that list opens to the passages the AI actually read. A passage shows its section heading (or **Chunk 1**), the page when the document has pages — *p. 12* — and a bar for how well it matched. Open one and you are reading the exact text the answer stands on.\n\nSanne does this before she forwards anything. If the documents named there are not the ones she expected, the answer is about the wrong thing, however confident it sounds."
+      "bodyMd": "When an answer was built on a knowledge base, the proof sits under the reply in **How I got this answer**. Expand it and a line counts what was used — **7 sources from 2 documents** — next to the depth and the model that wrote the answer.\n\nEach document in that list opens to the passages the AI actually read. A passage shows its section heading (or **Chunk 1**), the page when the document has pages — *p. 12* — and a bar for how well it matched. Open one and you are reading the exact text the answer stands on.\n\nSanne does this before she forwards anything. If the documents named there are not the ones she expected, the answer is about the wrong thing, however confident it sounds."
     },
     {
       "type": "quiz",
@@ -228,7 +235,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Get the file in and prove it landed** — **+** → **Upload files**, a drag onto **Drop files here**, or Ctrl+V — then look for the chip, because anything over 20 MB is dropped in silence.\n- **Know the rest of the + menu** — **Search the internet**, **Image**, **Add from Bee Flow**, **Create**, **Knowledge**, **Skills**, **Apps** and **Memory**. Which rows you see is an organisation setting; the mic beside the box is **Dictate**.\n- **Ask properly** — name the document, what you want out of it, and the shape of the answer. A file with no instruction earns a summary nobody asked for.\n- **Choose where it lives** — a one-off document is an attachment; a shelf everyone keeps asking about belongs in a knowledge base, where **How I got this answer** lets you open the exact passage a claim came from."
+      "bodyMd": "- **Get the file in and prove it landed** — **+** → **Upload files**, a drag onto **Drop files here**, or Ctrl+V — then look for the chip, because a file over 14.5 MB is refused and leaves no chip.\n- **Know the rest of the + menu** — **Search the internet**, **Image**, **Add from Bee Flow**, **Create**, **Knowledge**, **Skills**, **Apps** and **Memory**. Which rows you see is an organisation setting; the mic beside the box is **Dictate**.\n- **Ask properly** — name the document, what you want out of it, and the shape of the answer. A file with no instruction earns a summary nobody asked for.\n- **Choose where it lives** — a one-off document is an attachment; a shelf everyone keeps asking about belongs in a knowledge base, where **How I got this answer** lets you open the exact passage a claim came from."
     }
   ],
   "rubrics": {
@@ -251,7 +258,7 @@
     "facts": [
       "Files go into a chat three ways: the + button then Upload files, dragging onto the Drop files here overlay, or pasting with Ctrl+V. The picker accepts images, .pdf, .docx, .csv, .xlsx, .xls, .txt, .md and code files; other types can be dragged in but only the name reaches the AI.",
       "An accepted file shows as a chip above the message box with its name and size, and a Remove attachment button; images show as a thumbnail. After sending, the line \"Reading attachment {name}…\" appears while the text is extracted.",
-      "A file larger than 20 MB is skipped without any message on screen, so a missing chip is the only signal that it did not attach.",
+      "A file over 14.5 MB (or files over 14 MB together in one message) is refused with a short red notice, and no chip appears for it.",
       "The + button (\"Message tools\") holds Search the internet, Image, Add from Bee Flow, Create (documents, templates, and Create music or video where a generator and key exist), Knowledge, Skills, Apps, Memory and Upload files; Image and the generators appear only when the organisation has enabled them.",
       "The microphone button beside the box is Dictate — speak your instruction and it becomes editable text, up to 120 seconds per take.",
       "The Knowledge row in the + menu opens a panel titled Knowledge bases with the hint \"Pick one or more to ground this chat\"; once attached, every turn searches those documents, up to 50 bases per conversation.",
@@ -281,7 +288,7 @@
         {
           "id": "attached",
           "label": "One of your chats holds a message with an attachment",
-          "hint": "The chip must have appeared before you pressed Enter — a file over 20 MB is dropped and never reaches the conversation.",
+          "hint": "The chip must have appeared before you pressed Enter — a file over 14.5 MB is refused and never reaches the conversation.",
           "rule": "for conversations from GET /ai/direct/conversations (newest first, cap 10), GET /ai/direct/conversations/:id and pass if any message has attachments array length > 0"
         }
       ]

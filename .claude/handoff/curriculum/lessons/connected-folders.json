@@ -1,0 +1,234 @@
+{
+  "id": "connected-folders",
+  "icon": "☁️",
+  "estMinutes": 7,
+  "title": "Work with your OneDrive and Nextcloud folders",
+  "desc": "Connect a cloud folder to read and edit its files with your own rights, or make it a knowledge-base source everyone can search.",
+  "gate": { "feature": "integrations" },
+  "learningGoal": "After this lesson the learner can choose between a connected folder and a cloud-folder knowledge source for a OneDrive or Nextcloud folder, and say who can see its contents in each case.",
+  "steps": [
+    {
+      "type": "slide",
+      "id": "why",
+      "icon": "🧭",
+      "title": "The files are already somewhere",
+      "bodyMd": "Anne at Van Dijk Groep keeps supplier contracts in OneDrive and the service reports in Nextcloud. She wants Bee to read them, and sometimes to change one. What she does not want is a second copy of every file that drifts away from the original.\n\nBee Flow offers two ways to bring a cloud folder in, and they answer different questions:\n\n- **Connected folder**: *\"I want to open and work on my files from Bee Flow.\"* You see the folder live, with your own rights.\n- **Cloud folder in a knowledge base**: *\"I want everyone who uses this knowledge base to be able to search what is in it.\"*\n\nThe difference is who gets to see the contents."
+    },
+    {
+      "type": "slide",
+      "id": "admin",
+      "icon": "🗝️",
+      "title": "Your administrator opens the door",
+      "bodyMd": "Connected folders only appear once an administrator switches them on, under **Folders from OneDrive and Nextcloud** in the organisation settings. Per cloud they decide:\n\n- whether people may connect **their own folders**;\n- which **shared locations** exist, for everyone or for chosen groups;\n- whether access is **Read only** or **Read and write**.\n\nThe rule underneath never changes: *\"Bee Flow looks with each person's own rights: nobody sees a file through Bee Flow that they cannot open in OneDrive or Nextcloud.\"*\n\nTwo things cannot be connected at all: end-to-end encrypted Nextcloud folders (Bee Flow cannot read them) and, for now, SharePoint sites. If nothing is switched on you see *\"Your administrator has not switched on folders from OneDrive or Nextcloud.\"*"
+    },
+    {
+      "type": "tour",
+      "id": "connections",
+      "target": "[data-tour=\"integration-card\"]",
+      "navigateTo": "settings/integrations",
+      "placement": "bottom",
+      "optional": true,
+      "timeoutMs": 8000,
+      "icon": "🔌",
+      "title": "Connect the account first",
+      "body": "Your OneDrive or Nextcloud account is connected here, in Connections. Further down this page, under Connected folders, you then choose the folders you want to see in Bee Flow."
+    },
+    {
+      "type": "slide",
+      "id": "connect",
+      "icon": "📁",
+      "title": "Connecting a folder",
+      "bodyMd": "Under **Connected folders** click **Connect a folder**.\n\n1. **Where is the folder?** **My OneDrive** (or **My Nextcloud**), **Shared with me in OneDrive**, or a **Shared location** your administrator made. Shared locations you may use are also listed with a **Connect** button of their own.\n2. Pick the folder.\n3. **What Bee may do in this folder**: with *read and write*, Bee saves the changes you ask for back to the file; with *read only*, they stay as versions in Bee Flow.\n4. **Name in Bee Flow**: the folder keeps its own name in the cloud.\n\n**Connect**, and the folder appears in **Documents**, under **Locations**."
+    },
+    {
+      "type": "quiz",
+      "id": "q-rights",
+      "question": "Anne connects the OneDrive folder \"Contracten\". Her colleague Pieter cannot open that folder in OneDrive. What does Pieter see of it in Bee Flow?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Nothing: Bee Flow shows each person only what they can open in OneDrive themselves",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Everything, because Anne connected it for the organisation",
+          "correct": false,
+          "feedback": "A connected folder is Anne's own view. Bee Flow looks with each person's own rights, so Pieter's OneDrive access is what counts."
+        },
+        {
+          "id": "c",
+          "label": "The file names but not the contents",
+          "correct": false,
+          "feedback": "There is no half-way view. If Pieter cannot open it in OneDrive, he does not see it through Bee Flow at all."
+        },
+        {
+          "id": "d",
+          "label": "Everything, but read only",
+          "correct": false,
+          "feedback": "Read only describes what Bee may do with files you can see. It never widens who can see them."
+        }
+      ],
+      "explanation": "Connected folders follow the cloud's own permissions, person by person: nobody sees a file through Bee Flow that they cannot open in OneDrive or Nextcloud."
+    },
+    {
+      "type": "slide",
+      "id": "open",
+      "icon": "✍️",
+      "title": "Opening and editing a file",
+      "bodyMd": "Open a folder under **Locations** and click a file. PDF, Word, Excel, PowerPoint, pictures and text files open on the right to read; anything else you open in the cloud or download.\n\nThe line above the file tells you where it lives and what happens to changes: *\"Changes are saved to OneDrive\"*, *\"Read only: changes stay in Bee Flow\"*, or *\"Bee Flow has a newer version than OneDrive\"*.\n\nFor Word, Excel, PowerPoint and PDF there is **Edit**: it takes the file into Bee Flow as a working copy and opens the chat with the file beside it, so you can let Bee change something or ask about it.\n\n**Disconnect** only removes the folder from your Bee Flow. Nothing changes in OneDrive or Nextcloud."
+    },
+    {
+      "type": "sim",
+      "id": "states",
+      "icon": "🧩",
+      "title": "What is this folder telling you?",
+      "instruction": "Four lines Anne might see next to a connected folder. Match each to what she should do.",
+      "sim": {
+        "kind": "match",
+        "pairs": [
+          {
+            "id": "p1",
+            "left": "Sign in again under Connections",
+            "right": "Reconnect the cloud account in Settings",
+            "note": "Her sign-in to the cloud expired. The folder comes back once the account is connected again."
+          },
+          {
+            "id": "p2",
+            "left": "Locked until you unlock your encryption",
+            "right": "Unlock with her encryption PIN or sign in again",
+            "note": "On an encrypted workspace the folder's details stay locked until her key is loaded."
+          },
+          {
+            "id": "p3",
+            "left": "Switched off by your administrator",
+            "right": "Ask the administrator; nothing to fix herself",
+            "note": "The organisation switched this cloud off. Her files in the cloud are untouched."
+          },
+          {
+            "id": "p4",
+            "left": "No longer shared with you",
+            "right": "Ask to be added to the group again",
+            "note": "The shared location is now for groups she is not in."
+          }
+        ]
+      }
+    },
+    {
+      "type": "slide",
+      "id": "kb",
+      "icon": "📚",
+      "title": "A cloud folder as knowledge",
+      "bodyMd": "The other route is for builders who may manage knowledge. In **Studio → Knowledge**, open a knowledge base, **Add a source**, then **Cloud folder**.\n\n- **Which cloud?** Nextcloud, OneDrive or Google Drive. A cloud you have not connected is shown greyed, with where to connect it.\n- **Include subfolders**: on unless you switch it off.\n- **Keep it up to date**: *Only when I ask*, *On a schedule*, or *When it changes*.\n\nThe folder is read with the account of **the person who added it**. And the form says the consequence plainly:\n\n*\"Everyone who can see this knowledge base can search what is in this folder, whether or not they can open it in the cloud themselves.\"*"
+    },
+    {
+      "type": "quiz",
+      "id": "q-kb",
+      "question": "Anne adds the Nextcloud folder \"Servicerapporten\" to the knowledge base the whole field team uses. Some fitters have no access to that folder in Nextcloud. Can they find the reports through the knowledge base?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Yes: everyone who can see the knowledge base can search what is in the folder",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "No: the knowledge base checks each fitter's Nextcloud rights",
+          "correct": false,
+          "feedback": "That is how connected folders work, not knowledge bases. The folder is read once, with Anne's account, and its contents become searchable for the knowledge base's audience."
+        },
+        {
+          "id": "c",
+          "label": "Only the file names, not the contents",
+          "correct": false,
+          "feedback": "The whole point of a knowledge source is that the contents can be searched and quoted in answers."
+        },
+        {
+          "id": "d",
+          "label": "Only after each fitter connects their own Nextcloud",
+          "correct": false,
+          "feedback": "The fitters' own connections play no part. The source runs as the person who added it."
+        }
+      ],
+      "explanation": "A cloud folder in a knowledge base is read with the account of whoever added it, and its contents are searchable by everyone the knowledge base reaches. Choose the folder with that audience in mind."
+    },
+    {
+      "type": "exercise",
+      "id": "ex",
+      "icon": "🎯",
+      "exerciseId": "ex-connected-folders-choose",
+      "title": "Your turn: which route?",
+      "instruction": "Van Dijk Groep has two folders. \"Personeelsdossiers\" in OneDrive holds employee files that only HR may open. \"Montagehandleidingen\" in Nextcloud holds installation manuals the whole field team should be able to search. For each folder, say which route Anne should use (a connected folder or a cloud folder in a knowledge base) and why, in two to four sentences. A strong answer names the route per folder, ties the choice to who may see the contents, and mentions one setting that matters (for example read only, or keeping the knowledge source up to date).",
+      "placeholder": "e.g. Personeelsdossiers: a connected folder, because …",
+      "passScore": 70,
+      "maxAttempts": 4
+    },
+    {
+      "type": "quiz",
+      "id": "q-disconnect",
+      "question": "Anne no longer needs the \"Contracten\" folder in Bee Flow and clicks Disconnect. What happens to the contracts in OneDrive?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Nothing: they stay where they are; only her view in Bee Flow goes",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "They are moved to Bee Flow's Documents",
+          "correct": false,
+          "feedback": "Connected folders never copy the folder into Bee Flow, and disconnecting moves nothing either."
+        },
+        {
+          "id": "c",
+          "label": "They are deleted from OneDrive",
+          "correct": false,
+          "feedback": "The dialog says it in so many words: nothing changes in OneDrive; the folder and its files stay where they are."
+        },
+        {
+          "id": "d",
+          "label": "They become read only in OneDrive",
+          "correct": false,
+          "feedback": "Bee Flow does not change the cloud's own permissions. Read only only ever described what Bee may do."
+        }
+      ],
+      "explanation": "Disconnecting removes the folder from your Bee Flow view. The folder and its files stay in OneDrive or Nextcloud, untouched."
+    },
+    {
+      "type": "slide",
+      "id": "now",
+      "icon": "✅",
+      "title": "What you can do now",
+      "bodyMd": "- **Connect a folder.** Settings → Connections → **Connect a folder**; it appears in Documents under **Locations**, shown with your own cloud rights.\n- **Work on a file.** Open it to read; **Edit** takes Word, Excel, PowerPoint or PDF into a chat, and the line above the file says whether changes go back to the cloud.\n- **Pick the right route.** Your own working view is a connected folder; something a whole team should search is a cloud folder in a knowledge base, which everyone who sees that knowledge base can search."
+    }
+  ],
+  "rubrics": {
+    "ex-connected-folders-choose": {
+      "title": "Connected folder or knowledge source",
+      "task": "For an HR-only OneDrive folder of employee files and a Nextcloud folder of installation manuals for the whole field team, choose between a connected folder and a cloud folder in a knowledge base, and explain why.",
+      "criteria": [
+        "Employee files: a connected folder (or not in a shared knowledge base), because a connected folder follows each person's own OneDrive rights",
+        "Installation manuals: a cloud folder in a knowledge base, so the whole field team can search them",
+        "Links the choice to who may see the contents, not to convenience alone",
+        "Mentions one relevant setting: read only versus read and write, Include subfolders, or Keep it up to date"
+      ],
+      "passScore": 70,
+      "guidance": "Do not pass an answer that puts the employee files into a knowledge base the field team can see, or that claims a knowledge base checks each reader's cloud rights. Short answers are fine if both choices and the audience reason are there."
+    }
+  },
+  "practiceTopic": {
+    "title": "Folders from OneDrive and Nextcloud",
+    "summary": "Connected folders show cloud files with your own rights; a cloud folder in a knowledge base makes them searchable for its whole audience.",
+    "facts": [
+      "Connected folders must be switched on by an administrator under Folders from OneDrive and Nextcloud, per cloud, with shared locations and Read only or Read and write access.",
+      "Bee Flow looks with each person's own rights: nobody sees a file through Bee Flow that they cannot open in OneDrive or Nextcloud.",
+      "You connect a folder under Settings, Connections, Connected folders; it then appears in Documents under Locations.",
+      "Edit on a Word, Excel, PowerPoint or PDF file of a connected folder takes it into Bee Flow as a working copy and opens the chat with it beside it.",
+      "Disconnecting a folder changes nothing in OneDrive or Nextcloud: the folder and its files stay where they are.",
+      "A Cloud folder source in a knowledge base can come from Nextcloud, OneDrive or Google Drive, is read as the person who added it, and is searchable by everyone who can see the knowledge base."
+    ]
+  }
+}

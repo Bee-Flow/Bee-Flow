@@ -31,14 +31,14 @@
       "timeoutMs": 7000,
       "icon": "🗃️",
       "title": "Everything is on one screen",
-      "body": "Settings → Memory shows Stored memories with a running count and a chip per type. Manage memories opens the full list, where every single line can be searched, edited or deleted. Nothing is hidden from you."
+      "body": "Settings → Memory starts with the **Use memory** switch (On, or Paused: kept, not used or saved), then Stored memories with a running count and a chip per type. Manage memories opens the full list, where every single line can be searched, edited or deleted. Nothing is hidden from you."
     },
     {
       "type": "slide",
       "id": "extraction",
       "icon": "✍️",
       "title": "How a sentence becomes a memory",
-      "bodyMd": "Once Bee Flow has finished answering, a second, smaller AI re-reads the exchange in the background and asks one question: was anything said here that is still true tomorrow?\n\n- It runs **after** the reply, so it can never slow your answer down.\n- Very short turns are skipped — a few characters give it nothing to work with.\n- At most **5** memories come out of one exchange, each kept under about 100 characters and written in **English**, even when you chatted in Dutch.\n- Say the same thing twice and you get no duplicate: the existing line is confirmed.\n- Say something that has *changed* and the new line replaces the old one, so you only ever see the current value.\n\nNothing is instant. Give it a few seconds, then reopen the panel."
+      "bodyMd": "Once Bee Flow has finished answering, a second, smaller AI re-reads the exchange in the background and asks one question: was anything said here that is still true tomorrow?\n\n- It runs **after** the reply, so it can never slow your answer down.\n- Very short turns are skipped — a few characters give it nothing to work with.\n- At most **5** memories come out of one exchange, each kept under about 100 characters and written in **English**, even when you chatted in Dutch.\n- Say the same thing twice and you get no duplicate: the existing line is confirmed.\n- Say something that has *changed* and the new line replaces the old one, so you only ever see the current value.\n\nNothing is instant. A few seconds after the answer, a line **Remembered: …** can appear under it, with **Undo** (forget it again) and **Edit** (open the memory panel)."
     },
     {
       "type": "quiz",
@@ -78,7 +78,7 @@
       "id": "recall",
       "icon": "🎯",
       "title": "What the AI actually sees",
-      "bodyMd": "Before each answer, Bee Flow scores your stored memories against what you just typed — the type weight, how close the meaning is, how recent it is, how important it was marked — and pastes the winners into the prompt (the text the AI receives) under a heading called **Active Memory**. Standing rules sit in a sub-section headed **Standing instructions from the user**. The heading also tells the AI that no memory outranks the instructions of the agent, skill or task you are using: where the two disagree, those instructions win.\n\nThat block is small: about a paragraph. The highest scorers fill it until the space runs out, so a low-ranked line is simply left behind. Instructions go in whatever their score — which is why Bas's approval rule still surfaces two weeks on.\n\nIn an agent chat you can watch it happen: the status line reads **Recalling memory…**.\n\nMemory is never the assistant reading your whole past — just a handful of lines, picked for this one question."
+      "bodyMd": "Before each answer, Bee Flow scores your stored memories against what you just typed — the type weight, how close the meaning is, how recent it is, how important it was marked — and pastes the winners into the prompt (the text the AI receives) under a heading called **Active Memory**. Standing rules sit in a sub-section headed **Standing instructions from the user**. The heading also tells the AI that no memory outranks the instructions of the agent, skill or task you are using: where the two disagree, those instructions win.\n\nThat block is small: about a paragraph. The highest scorers fill it until the space runs out, so a low-ranked line is simply left behind. Instructions go in whatever their score — which is why Bas's approval rule still surfaces two weeks on.\n\nIn an agent chat you can watch it happen: the status line reads **Recalling memory…**. Afterwards, **Used 3 memories** under the answer opens the list — **Always used** (your standing instructions and preferences) and **Relevant to this message** — and **Forget this memory** removes one on the spot.\n\nMemory is never the assistant reading your whole past — just a handful of lines, picked for this one question."
     },
     {
       "type": "sim",
@@ -125,7 +125,7 @@
       "id": "add-by-hand",
       "icon": "➕",
       "title": "Write one yourself",
-      "bodyMd": "You do not have to wait for the assistant to notice something. In **Manage memories**, click **Add Memory**, pick a type button — Instruction, Person, Preference, Workflow, Fact or Context — type one sentence and click **Save**. The card appears at the top of the list straight away and counts from the very next turn.\n\nBas adds one by hand: *\"Always ask for a delivery date and payment terms before drafting a purchase order.\"* He picks **Instruction**, because he wants it applied every time, not only when it happens to look relevant.\n\nTwo rules of thumb: **one idea per memory**, and write it as a standing rule — *always…*, *never…*, *keep…* — not as a request for one job."
+      "bodyMd": "You do not have to wait for the assistant to notice something. In **Manage memories**, click **Add memory**, pick a type button — Instruction, Person, Preference, Workflow, Fact or Context — type one sentence and click **Save**. The card appears at the top of the list straight away and counts from the very next turn.\n\nBas adds one by hand: *\"Always ask for a delivery date and payment terms before drafting a purchase order.\"* He picks **Instruction**, because he wants it applied every time, not only when it happens to look relevant.\n\nTwo rules of thumb: **one idea per memory**, and write it as a standing rule — *always…*, *never…*, *keep…* — not as a request for one job."
     },
     {
       "type": "slide",
@@ -137,7 +137,7 @@
     {
       "type": "quiz",
       "id": "q-pause",
-      "question": "Before a sensitive chat about a supplier dispute, Bas opens the response-depth panel in the composer and clicks the brain icon in its corner, so it now reads \"Memory saving paused — click to resume\". What does that actually do?",
+      "question": "Before a sensitive chat about a supplier dispute, Bas opens the response-depth panel in the composer and clicks the memory icon in its corner (the brain) once, so the tooltip now reads \"Read only: uses what is remembered, saves nothing from this chat\". What does that actually do?",
       "multi": false,
       "choices": [
         {
@@ -164,7 +164,7 @@
           "feedback": "It is remembered per browser, not on the account. Open Bee Flow on his phone and saving starts out switched on again."
         }
       ],
-      "explanation": "Pause is a write switch for this browser. Recall keeps working, nothing is deleted, and another device is unaffected — so glance at the icon before a conversation you would rather not have remembered.",
+      "explanation": "The memory icon has three states and each click moves on to the next: **On**, **Read only** and **Off for this chat**. Read only is a write switch for this browser: recall keeps working, nothing is deleted, and another device is unaffected. A second click turns memory off for this browser's chats until you change it back. Glance at the icon before a conversation you would rather not have remembered.",
       "icon": "❓"
     },
     {
@@ -179,7 +179,7 @@
       "id": "bulk-tools",
       "icon": "🧹",
       "title": "Spring cleaning, and moving in",
-      "bodyMd": "In **Manage memories** you get **Search memories...**, an **All** chip plus one small chip per type you actually have (its icon and its count), and **Select** for multi-select with **Select All** and **Delete n**. Long lists page with **Load more**.\n\nIn the footer: **Export JSON** downloads up to 1,000 lines as a file you keep, and **Clear All** wipes your whole personal memory — irreversible, so export first. A project's own pool is separate and is left alone.\n\nComing over from another assistant? Settings → Memory → **Import** hands you a ready-made prompt to run in your old tool. Paste its answer back (up to 50,000 characters) and click **Add to memory**. You get a count of what landed — *\"Added 31 memories\"* — plus how many were skipped. It is paste-only; there is no file upload."
+      "bodyMd": "In **Manage memories** you get **Search memories...**, an **All** chip plus one small chip per type you actually have (its icon and its count), and **Select** for multi-select with **Select all** and **Delete n**. Long lists page with **Load more (n remaining)**.\n\nIn the footer: **Export JSON** downloads up to 1,000 lines as a file you keep, and **Clear All** wipes your whole personal memory — irreversible, so export first. A project's own pool is separate and is left alone.\n\nComing over from another assistant? Settings → Memory → **Import** hands you a ready-made prompt to run in your old tool. Paste its answer back (up to 50,000 characters) and click **Add to memory**. You get a count of what landed — *\"Added 31 memories\"* — plus how many were skipped. It is paste-only; there is no file upload."
     },
     {
       "type": "exercise",
@@ -198,7 +198,7 @@
       "icon": "🏗️",
       "checkId": "memory-instruction",
       "title": "Save it for real — we will check",
-      "instruction": "Open Settings → Memory and click Manage memories. Click Add Memory, choose the Instruction type button, type the rule you just wrote and click Save. Come back here and we will confirm that at least one Instruction is now stored for you.",
+      "instruction": "Open Settings → Memory and click Manage memories. Click Add memory, choose the Instruction type button, type the rule you just wrote and click Save. Come back here and we will confirm that at least one Instruction is now stored for you.",
       "launch": {
         "navigateTo": "settings/memory",
         "label": "Open Memory"
@@ -209,7 +209,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "You have been round the whole loop: written, stored, recalled.\n\n- **Read and fix what is there.** Settings → Memory → **Manage memories** lists every line. Search it, correct one that has gone stale, delete one that should never have been written.\n- **Add the rules that matter.** **Add Memory**, type **Instruction**, one idea per line — and it counts from your very next question.\n- **Keep it safe.** Pause saving before a conversation you would rather not keep, store the rule and never the person, and **Export JSON** before you ever touch **Clear All**.\n\nBas said his approval rule once. From here on, so do you."
+      "bodyMd": "You have been round the whole loop: written, stored, recalled.\n\n- **Read and fix what is there.** Settings → Memory → **Manage memories** lists every line. Search it, correct one that has gone stale, delete one that should never have been written.\n- **Add the rules that matter.** **Add memory**, type **Instruction**, one idea per line — and it counts from your very next question.\n- **Keep it safe.** Set the composer's memory icon to Read only or Off before a conversation you would rather not keep, store the rule and never the person, and **Export JSON** before you ever touch **Clear All**.\n\nBas said his approval rule once. From here on, so do you."
     }
   ],
   "rubrics": {
@@ -234,7 +234,7 @@
       "Memory has seven types — Instructions, People, Projects, Preferences, Workflows, Facts and Context — and Instructions are the only type recalled unconditionally.",
       "Extraction runs in the background after the reply is finished, so it never delays an answer, and it keeps at most five memories from one exchange.",
       "Recalled memories are pasted into the prompt under a heading called Active Memory, with standing rules under Standing instructions from the user, and no memory outranks the instructions of the current agent, skill or task.",
-      "The brain icon reading \"Memory saving paused\" stops writing for that browser only: existing memories are still recalled and nothing is deleted.",
+      "The memory icon in the composer cycles On, Read only and Off for this chat. Read only stops writing for that browser only: existing memories are still recalled and nothing is deleted.",
       "Manage memories offers search, type filter chips, multi-select delete, Export JSON of up to 1,000 lines, and an irreversible Clear All.",
       "Memories are stored as plain text with real values, so personal data such as an IBAN should never be typed into one — the read-time scrubber only hides it from the model.",
       "Project memory is a shared pool that every member of the project can see, while general memory belongs to one person alone.",
@@ -246,7 +246,7 @@
       "checkId": "memory-instruction",
       "existing": false,
       "label": "Save a standing instruction",
-      "hint": "Settings → Memory → Manage memories → Add Memory → pick Instruction → Save.",
+      "hint": "Settings → Memory → Manage memories → Add memory → pick Instruction → Save.",
       "endpoints": [
         {
           "method": "GET",

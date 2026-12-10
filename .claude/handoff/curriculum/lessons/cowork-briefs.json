@@ -3,55 +3,55 @@
   "icon": "📝",
   "estMinutes": 10,
   "title": "Writing a brief nobody has to clarify",
-  "desc": "One sentence that fills What, When, Uses and Sends to correctly, and what to correct on the card before you start.",
+  "desc": "One sentence that answers What, When, Uses and Sends to, and what to correct on Bee's readback before you start.",
   "gate": {},
-  "learningGoal": "After this lesson you can write the one sentence for a Cowork assignment so that the card's four lines come out right, and correct the lines that did not before you press Set up and test.",
+  "learningGoal": "After this lesson you can write the one sentence for a Cowork assignment so that Bee's readback comes out right, and correct the rows that did not before you press Set up and test.",
   "steps": [
     {
       "type": "slide",
       "id": "nobody-there",
       "icon": "🌙",
       "title": "Nobody is there to answer",
-      "bodyMd": "At 07:30 tomorrow a run starts, and nobody is awake to answer a question about it.\n\nBart does procurement at Van Dijk Groep, a Dutch building-supplies firm. His first sentence reads: **\"Keep an eye on the supplier mail.\"**\n\nCowork does not come back to ask *which* mailbox, *when*, or what *\"an eye\"* means. It works with what the sentence says. When the AI works an assignment out on a run, it is even told outright: do not ask follow-up questions, this runs unattended.\n\nIn chat a vague prompt costs you one follow-up message. In Cowork it costs you the whole run, and you find out the next morning. The good news: before anything exists, Cowork shows you what it understood, so you can catch it on the card."
+      "bodyMd": "At 07:30 tomorrow a run starts, and nobody is awake to answer a question about it.\n\nBart does procurement at Van Dijk Groep, a Dutch building-supplies firm. His first sentence reads: **\"Keep an eye on the supplier mail.\"**\n\nBee does not come back to ask *which* mailbox, *when*, or what *\"an eye\"* means. It works with what the sentence says. When the AI works an assignment out on a run, it is even told outright: do not ask follow-up questions, this runs unattended.\n\nIn chat a vague prompt costs you one follow-up message. In Cowork it costs you the whole run, and you find out the next morning. The good news: before anything exists, Bee reads your sentence back, so you can catch it there."
     },
     {
       "type": "slide",
       "id": "four-lines",
       "icon": "🧩",
       "title": "One sentence, four answers",
-      "bodyMd": "The card asks four questions of every sentence. Write the answers in, and nothing is left to guess.\n\n1. **What**: the work that comes out. A digest, a list, a draft, a table, with the detail that makes it useful: which fields, how many, what to leave out.\n2. **When**: a day and a time, or how often.\n3. **Uses**: the apps to read from, by their name.\n4. **Sends to**: who gets it. Yourself, and anyone else by e-mail address.\n\nBart's second attempt:\n\n> *Every weekday at 07:30, summarise the new supplier mail in [your mail app] per supplier, with the order number, the amount and the reply deadline, and send it to me and inkoop@vandijk.nl.*\n\nWhere it says [your mail app], write the app by its own name, as it is listed under Settings → Connections.\n\nSame job. Every line of the card has its answer."
+      "bodyMd": "Every assignment answers four questions, and your sentence has to hold them. Write the answers in, and nothing is left to guess.\n\n1. **What**: the work that comes out. A digest, a list, a draft, a table, with the detail that makes it useful: which fields, how many, what to leave out.\n2. **When**: a day and a time, or how often.\n3. **Uses**: the apps to read from, by their name.\n4. **Sends to**: who gets it. Yourself, and anyone else by e-mail address.\n\nBart's second attempt:\n\n> *Every weekday at 07:30, summarise the new supplier mail in [your mail app] per supplier, with the order number, the amount and the reply deadline, and send it to me and inkoop@vandijk.nl.*\n\nWhere it says [your mail app], write the app by its own name, as it is listed under Settings → Connections.\n\nSame job. Every question has its answer."
     },
     {
       "type": "sim",
       "id": "diagnose",
       "icon": "🔍",
       "title": "Which line will come out wrong?",
-      "instruction": "Four sentences Bart nearly sent. Each one leaves one of the four lines to chance. Match the sentence to what the card will show.",
+      "instruction": "Four sentences Bart nearly sent. Each one leaves one of the four questions to chance. Match the sentence to what Bee's readback will show.",
       "sim": {
         "kind": "match",
         "pairs": [
           {
             "id": "when",
             "left": "\"Summarise the new supplier mail with order number, amount and deadline, and send it to me.\"",
-            "right": "When: the card asks Which day?",
-            "note": "No day or time at all. The card says your sentence does not say when, and the start button stays off until you pick a day."
+            "right": "When: Bee asks you to choose",
+            "note": "No day or time at all. The When row reads Choose when I do this, with Now, Later and Repeat to pick from, and nothing is set up until you choose."
           },
           {
             "id": "uses",
             "left": "\"Every Monday at 08:00, list last week's late deliveries per supplier and send it to me.\"",
-            "right": "Uses: Cowork picks the apps itself",
+            "right": "Uses: Bee picks the apps itself",
             "note": "No app is named, so none is pre-selected. Cowork picks the apps while it sets up the steps, and you see them before anything runs. Name the app if you already know it."
           },
           {
             "id": "sends",
             "left": "\"Every Friday at 16:00, list this week's open quotes from my mail and send it to the purchasing team.\"",
-            "right": "Sends to: only Me",
-            "note": "\"The purchasing team\" is not an address. Only e-mail addresses written in the sentence reach Sends to; add the team's address, or type it on the card."
+            "right": "Result to: only You",
+            "note": "\"The purchasing team\" is not an address. Only e-mail addresses written in the sentence reach Result to; add the team's address to the sentence."
           },
           {
             "id": "what",
             "left": "\"Every weekday at 07:30, keep an eye on my mail and send it to me.\"",
-            "right": "What: nothing to produce",
+            "right": "What I do: nothing to produce",
             "note": "A topic is not a deliverable. Say digest, list, table or draft, with its fields, or the steps guess what to make, differently every time."
           }
         ]
@@ -61,35 +61,35 @@
       "type": "slide",
       "id": "what-happens",
       "icon": "🪄",
-      "title": "How Cowork reads each line",
-      "bodyMd": "- **What** on the card is the assignment's **name**, at most 60 characters, so the list stays scannable. What the assignment should do is kept beside it, and you find it again on the assignment under Settings → What.\n- **When**: vague times become fixed hours. *Morning* is 08:00, *midday* 12:00, *afternoon* 14:00, *evening* 18:00, *night* 21:00.\n- **Uses**: only apps your sentence names by their name are pre-selected. Name none, and the card says Cowork picks the apps it needs while it sets up the steps.\n- **Sends to**: **Me** is always there to start with, plus every e-mail address written in the sentence. *\"Send it to me and sam@…\"* shows both.\n\nReading the sentence creates nothing. Nothing reaches **Your assignments** until you press **Set up and test**."
+      "title": "How Bee reads each part",
+      "bodyMd": "- **What I do** is the assignment's **name** plus what it should do. The name is kept short so the list stays scannable; the full text sits on the assignment under Settings → What.\n- **When**: vague times become fixed hours. *Morning* is 08:00, *midday* 12:00, *afternoon* 14:00, *evening* 18:00, *night* 21:00.\n- **Uses** (folded under **Apps and model**): only apps your sentence names by their name are pre-selected. Name none, and Cowork picks the apps it needs while it sets up the steps.\n- **Result to**: **You** is always there to start with, plus every e-mail address written in the sentence. *\"Send it to me and sam@…\"* shows both. With nobody else named it reads *You find it here, in the assignment.*\n\nReading the sentence creates nothing. Nothing reaches **Your assignments** until you press **Set up and test**."
     },
     {
       "type": "quiz",
       "id": "q-team",
       "icon": "❓",
-      "question": "Bart writes \"…and send it to purchasing\". On the card, Sends to shows only Me. What should he do?",
+      "question": "Bart writes \"…and send it to purchasing\". Result to shows only You. What should he do?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Add purchasing's e-mail address on the card (or write it in the sentence) before he presses Set up and test.",
+          "label": "Put purchasing's e-mail address in the sentence (Change my request) before he presses Set up and test.",
           "correct": true
         },
         {
           "id": "b",
           "label": "Nothing: at 07:30 the run will work out who purchasing is and send it there.",
           "correct": false,
-          "feedback": "The run is told exactly who to send to, and that is what Sends to shows. A name of a team is not an address, so nobody in purchasing would get it."
+          "feedback": "The run is told exactly who to send to, and that is what Result to shows. A team name is not an address, so nobody in purchasing would get it."
         },
         {
           "id": "c",
           "label": "Start it now and add the address later on the assignment page.",
           "correct": false,
-          "feedback": "On the assignment page, Sends to only shows who receives it; to send it to someone else you say so in the sentence under What, and that rebuilds and retests the steps. The card is the easy place."
+          "feedback": "Afterwards, Settings → Sends to only shows who receives it; to send it to someone else you say so in the sentence under What, and that rebuilds and retests the steps. The readback is the easy place."
         }
       ],
-      "explanation": "Only written e-mail addresses become recipients. The card has an address field with Add for exactly this, and a chip with × to take one off."
+      "explanation": "Only written e-mail addresses become recipients. Change my request puts the sentence back in the box so you can add one."
     },
     {
       "type": "tour",
@@ -101,48 +101,48 @@
       "timeoutMs": 7000,
       "icon": "⌨️",
       "title": "Try a sentence here",
-      "body": "Type a sentence with all four answers in it and choose Preview assignment. The card appears right under this box. Nothing is created until you press Set up and test, so Cancel is always safe."
+      "body": "Type a sentence with all four answers in it and send it. Bee reads it back right here. Nothing is created until you press Set up and test, and Change my request is always safe."
     },
     {
       "type": "slide",
       "id": "correct-card",
       "icon": "🎛️",
-      "title": "What you can correct on the card",
-      "bodyMd": "Every line of **Review your assignment** can be changed before the assignment exists:\n\n- **What**: type a better name in the field.\n- **When**: **Change** opens **Which day?** with *Just once, today*, *Every day*, weekdays or one weekday, and the time beside it.\n- **Uses**: take an app off with its ×, or pick one under **Add an app**.\n- **Sends to**: take **Me** or an address off, add an address with **Add**.\n\nAnd you can still edit the sentence itself. The card reads it again (*Reading your sentence again…*) and follows the new words, except on the lines you changed by hand: those stay as you set them."
+      "title": "What you can correct on the readback",
+      "bodyMd": "Before the assignment exists you can change these on Bee's readback:\n\n- **What I do**: the name and what Bee will do.\n- **When**: **Change** opens the options *Now*, *Later* and *Repeat*, with the day and the time.\n- **Result to**: **Change** adds or takes off recipients.\n- **Apps and model**: take an app off or add one, and choose the agent or model.\n\nOr say it in words: under the card, *Or tell me below what should be different.* Bee reads your sentence again (*Reading your sentence again…*) and follows the new words. **Change my request** puts the whole sentence back in the box."
     },
     {
       "type": "quiz",
       "id": "q-hand-wins",
       "icon": "❓",
-      "question": "Bart changed When on the card to every weekday at 07:30. Then he adds \"…and flag anything due within two days\" to the sentence, which still says \"every day\". What does When show after the card reads it again?",
+      "question": "Bart's sentence is \"Summarise the new supplier mail per supplier and send it to me.\" The readback reads it back. What does the When row show?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Still every weekday at 07:30: a line he changed by hand keeps his choice, the other lines follow the new sentence.",
+          "label": "Choose when I do this: Bee does not guess a time, and asks him to pick Now, Later or Repeat.",
           "correct": true
         },
         {
           "id": "b",
-          "label": "Every day, because the sentence was read again from the start.",
+          "label": "Every day at 08:00, because that is the usual time.",
           "correct": false,
-          "feedback": "Reading again only replaces the lines he did not touch. What he set by hand on the card is kept."
+          "feedback": "Bee does not make up a moment. Only a vague time that is written (morning, midday) maps to a fixed hour; a missing one is asked."
         },
         {
           "id": "c",
-          "label": "The card closes and he has to start over.",
+          "label": "Now: it starts straight away, since nothing else was said.",
           "correct": false,
-          "feedback": "Editing the sentence never throws the card away. Only emptying the box, or Cancel, closes it."
+          "feedback": "Nothing starts from a readback. Even Now is only run after the steps are tested and you approved them."
         }
       ],
-      "explanation": "Fix the sentence for the work, fix the card for the details. A line you change by hand wins over what the sentence says."
+      "explanation": "When a sentence leaves out the moment, the When row stays open and asks. Say the moment in the sentence and it fills itself."
     },
     {
       "type": "slide",
       "id": "show-first",
       "icon": "👀",
       "title": "When it sends to someone else",
-      "bodyMd": "As soon as Sends to holds anyone besides you, the card shows a checkbox **Show me each message first**, ticked. With it, *nothing goes to someone else before you have seen it, under Needs you*: a card shows the message with **Send** and **Don’t send**.\n\nUnticking it does not make the assignment send on its own right away. The card says so: *Cowork still shows you each message at first. After 10 runs you let through, you can choose “Don’t ask” in the assignment.*\n\nThat choice lives on the assignment afterwards, under **Settings → Sends to → Ask me**, and it applies to assignments with fixed steps."
+      "bodyMd": "As soon as Result to holds anyone besides you, the card says *I show you each message before it goes to someone else.* Nothing goes to someone else before you have seen it, under **Needs you**: a card shows the message with **Send** and **Don't send**.\n\nUnder Result to, **Change** lets you untick that, but the card then tells you: *Cowork still shows you each message at first. After 10 runs you let through, you can choose “Don’t ask” in the assignment.*\n\nThat choice lives on the assignment afterwards, under **Settings → Sends to → Ask me**, and it applies to assignments with fixed steps."
     },
     {
       "type": "quiz",
@@ -177,7 +177,7 @@
       "icon": "🎯",
       "exerciseId": "ex-cowork-brief",
       "title": "Your turn: the sentence for the thing you redo every week",
-      "instruction": "Think of the job you retype most often: the Monday list, the weekly summary, the check you keep forgetting. Write it as ONE sentence for Cowork that answers all four lines: what comes out (with the fields or length that make it useful), when, which app it reads from by name, and who it goes to (yourself, and any colleague by e-mail address). Then add one short line: which line of the card you would check first, and why.",
+      "instruction": "Think of the job you retype most often: the Monday list, the weekly summary, the check you keep forgetting. Write it as ONE sentence for Cowork that answers all four questions: what comes out (with the fields or length that make it useful), when, which app it reads from by name, and who it goes to (yourself, and any colleague by e-mail address). Then add one short line: which row of Bee's readback you would check first, and why.",
       "placeholder": "e.g. Every Friday at 15:00, list this week's closed support tickets from Zendesk with the three most common problems and one example each, and send it to me and lead@example.com. I would check Sends to first, because…",
       "passScore": 70,
       "maxAttempts": 4
@@ -187,34 +187,34 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Write one sentence with four answers**: what comes out, when, which app by name, and who gets it by address. No question left in it for someone who will not be there.\n- **Read the card before you start**: Which day? means you did not say when; no app chips means Cowork will pick them; only Me under Sends to means no address was written.\n- **Correct on the card, not afterwards**: a line you change by hand keeps your choice, and every message to someone else waits for you at first.\n\nNext chapter you make one for real, approve its steps, run it, and read a failure on purpose."
+      "bodyMd": "- **Write one sentence with four answers**: what comes out, when, which app by name, and who gets it by address. No question left in it for someone who will not be there.\n- **Read the readback before you start**: When asking you to choose means you did not say when; no apps under Apps and model means Cowork will pick them; only You under Result to means no address was written.\n- **Correct before you set up**: change a row or reword the request, and every message to someone else waits for you at first.\n\nNext chapter you make one for real, approve its steps, run it, and read a failure on purpose."
     }
   ],
   "rubrics": {
     "ex-cowork-brief": {
       "title": "Write the sentence for a Cowork assignment",
-      "task": "Write one sentence for a Cowork assignment that answers the four lines of the confirmation card: what comes out (with the detail that makes it useful), when it runs, which app it reads from by name, and who receives it (the learner, and anyone else by e-mail address). Then add one line saying which line of the card they would check first and why.",
+      "task": "Write one sentence for a Cowork assignment that answers the four questions Bee's readback checks: what comes out (with the detail that makes it useful), when it runs, which app it reads from by name, and who receives it (the learner, and anyone else by e-mail address). Then add one line saying which row of the readback they would check first and why.",
       "criteria": [
         "States a concrete result (a digest, list, draft, table) with the detail that makes it useful, not just a topic to watch.",
         "Says when it runs: a day and a time, a repeat, or explicitly once today.",
         "Names the app or source it reads from by name (a mailbox app, a calendar, meeting notes, a ticket system).",
-        "Says who receives it, with any colleague given as an e-mail address rather than a team name, and adds a sensible line about which card line to check first."
+        "Says who receives it, with any colleague given as an e-mail address rather than a team name, and adds a sensible line about which readback row to check first."
       ],
       "passScore": 70,
-      "guidance": "Reward sentences that would fill the card correctly with nobody available to clarify. Score below pass: a topic with no result (\"keep an eye on our competitors\"), no timing at all, a recipient given only as a team or role (\"send it to purchasing\") with no address, or a sentence that asks the reader a question. A sentence that only sends to the learner is fine. Naming what to do when there is nothing to report is a plus, not a requirement."
+      "guidance": "Reward sentences that would come out right on the readback with nobody available to clarify. Score below pass: a topic with no result (\"keep an eye on our competitors\"), no timing at all, a recipient given only as a team or role (\"send it to purchasing\") with no address, or a sentence that asks the reader a question. A sentence that only sends to the learner is fine. Naming what to do when there is nothing to report is a plus, not a requirement."
     }
   },
   "practiceTopic": {
     "title": "Writing the sentence for a Cowork assignment",
-    "summary": "How one sentence becomes the card's What, When, Uses and Sends to, what each line needs to come out right, and what can be corrected on the card.",
+    "summary": "How one sentence becomes Bee's readback (What I do, When, Result to, Apps and model), what each part needs to come out right, and what can be corrected before setting up.",
     "facts": [
-      "The confirmation card 'Review your assignment' has four lines: What (the assignment's name, at most 60 characters), When, Uses and Sends to.",
-      "When the sentence does not say when, the card asks 'Which day?' and the start button stays off until a day is picked; the choices include 'Just once, today', every day, weekdays and one weekday.",
+      "Bee reads the sentence back in a card headed 'This is what I understood. Is it right?' with the rows What I do, When and Result to, and a fold Apps and model; the buttons are Set up and test (or Start) and Change my request.",
+      "What I do holds the assignment's short name and what it should do; the full text is kept under Settings, What.; When the sentence does not say when, the When row asks the person to choose, with Now, Later and Repeat; Bee does not guess a moment.",
       "Vague times map to fixed hours: morning is 08:00, midday 12:00, afternoon 14:00, evening 18:00 and night 21:00.",
-      "Uses pre-selects only the apps the sentence names by name; with none named the card says Cowork picks the apps it needs while it sets up the steps.",
-      "Sends to starts with Me and adds every e-mail address written in the sentence; a team name is not an address.",
-      "Editing the sentence makes the card read it again ('Reading your sentence again…'); lines changed by hand on the card keep their value.",
-      "When someone besides the owner is under Sends to, 'Show me each message first' is ticked; unticked, Cowork still shows each message at first, and 'Don't ask' is offered on the assignment only after 10 runs let through.",
+      "Uses pre-selects only the apps the sentence names by name; with none named, Cowork picks the apps it needs while it sets up the steps.",
+      "Result to starts with You and adds every e-mail address written in the sentence; a team name is not an address.",
+      "Telling Bee below what should be different makes the card read the sentence again ('Reading your sentence again…'); Change my request puts the sentence back in the box.",
+      "When someone besides the owner receives the result, each message is shown first; unticked, Cowork still shows each message at first, and 'Don't ask' is offered on the assignment only after 10 runs let through.",
       "When the AI works an assignment out on a run it is told not to ask follow-up questions, because the run is unattended."
     ]
   }

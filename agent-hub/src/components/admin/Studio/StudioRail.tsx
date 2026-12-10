@@ -1,4 +1,4 @@
-import { Lock, Search } from 'lucide-react';
+import { GraduationCap, Lock, Search } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { groupStudioApps, studioLockHint } from './studioApps';
@@ -11,6 +11,17 @@ import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
 import { PanelHeader, searchShortcut } from '@/components/shell/sidebar/SidebarChrome';
+import { useLearnHelp } from '@/components/onboarding/learnHelp/useLearnHelp';
+import type { ScenarioSurface } from '@/components/onboarding/scenarios';
+
+/** The Studio sections that have a part of the Learning Center of their own: the rail's "Learn" row opens it. */
+const LEARN_SURFACE: Readonly<Record<string, ScenarioSurface>> = {
+    agents: 'agents',
+    knowledge: 'knowledge',
+    aiTasks: 'automations',
+    apps: 'apps',
+    documents: 'documents',
+};
 
 /**
  * StudioRail — the 260px panel (as wide as the sidebar's, so switching does not resize) that REPLACES the workspace sidebar's panel on
@@ -150,6 +161,9 @@ export default function StudioRail({
     footer,
 }: StudioRailProps) {
     const { t, locale } = useTranslation();
+    // "Learn" for the section on screen: its lessons and examples, in a panel on the right.
+    const learnSurface = activeSection ? LEARN_SURFACE[activeSection] ?? null : null;
+    const learn = useLearnHelp(learnSurface ?? 'automations');
     // Read inside the key handler without rebinding it on every render.
     const openSearchRef = useRef(onOpenSearch);
     useEffect(() => { openSearchRef.current = onOpenSearch; }, [onOpenSearch]);
@@ -267,6 +281,12 @@ export default function StudioRail({
                     </div>
                 ))}
             </nav>
+            {learnSurface && learn.item && (
+                <div className="px-2 pb-2 flex-shrink-0">
+                    <RailRow label={learn.item.label} Icon={GraduationCap} iconColor="var(--text-secondary)" onClick={learn.item.onSelect} testId="studio-rail-learn" />
+                </div>
+            )}
+            {learn.panel}
             {footer}
         </div>
     );

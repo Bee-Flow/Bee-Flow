@@ -4,6 +4,17 @@ Status: **the feature exists and is fully built** (frontend `agent-hub/src/pages
 backend `server/routes/transcriptions/*`, `server/core/meetingNotes/*`). Verified against the code on
 branch `claude/builder-redesign-fase-1-6sun0h`, 2026-09-14.
 
+## Current UI (re-read from the code 2026-12-10; this block wins over older text below)
+
+- Capture modal is **New meeting** (not "New transcription"). Tiles: Record audio, Upload a file (.mp3 .wav .m4a .webm .mp4, up to 500 MB), Nextcloud Talk, Google Meet, **Microsoft Teams** ("Import a Teams meeting you organised"); Talk, Meet and Teams only when connected.
+- Upcoming (48 hours) covers Talk, Meet and Teams; per-meeting switch "Make notes of {title}"; chips Will record, Recording, Note created, Decides at start, Not a moderator, Organizer only, "Record in Meet", "Record in Teams". Meetings sits under More (anchor `nav-meetings`); Ctrl+Shift+M opens the capture palette.
+- Library: tabs Past / Upcoming; filter "Filter by title, tag or what was said…"; All / Mine / Shared with me; "Report across meetings" in the ⋯ menu ("Pick up to {max} meetings for the report ({selected} picked).", max 10, "Write report").
+- Note page tabs: **Notes**, **Transcript**, **Insights**, **Recording**; a side column holds "Used by" and the chips Balance, Interactivity, Silence; Insights is a set of cards (Overview, People, Flow, Topics, Follow-up), empty ones left out. The summary has a "Regenerate" caret menu (Built-in, My templates, Organization, New template…).
+- ⋯ "More actions": Rename, Regenerate notes, **Notes style** (drawer "Notes styles"), **Export as Markdown**, **Export as Text**, Move to project…, Copy transcript, Edit speakers, Re-transcribe, Delete meeting.
+- Series card "Previously in this series — {title} · {date}" with "Open note" and "Still open: …" works for Talk rooms and Meet codes only (Teams has no series key).
+- Sharing: header chip Private / Shared with {n} / Whole organisation opens a Share dialog ("Add people or groups…", "People with access"); the audience editor "Who can open this meeting" has Personal / Entire organisation / specific groups, confirm "Share more widely?" (Share / Keep as is).
+- Admin path: Admin dashboard → AI & agents → **Meetings** (was "Meeting notes"); "Per-person meeting insights" lives there. Voice profile is still Settings → Memory.
+
 ---
 
 ## 1. What it is for

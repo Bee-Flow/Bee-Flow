@@ -19,6 +19,8 @@
 
 import type { ReactNode } from 'react';
 import { cx, PAGE_COLUMN, TEXT_MD } from '@/ui/cx';
+import { useLearnHelp } from '@/components/onboarding/learnHelp/useLearnHelp';
+import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -52,9 +54,12 @@ function tabPanelProps(chrome: AdminPageChrome | null) {
 function Header({ title, chrome, sticky }: { title: string; chrome: AdminPageChrome | null; sticky: boolean }) {
     const { t } = useTranslation();
     const tabs = chrome?.tabs ?? [];
+    // The header's menu holds "Learn" (lessons and examples about running the workspace) where the plan has the Learning Center.
+    const learn = useLearnHelp('admin');
     return (
         <div className={cx('shrink-0 bg-[var(--ui-bg-surface)]', sticky && 'sticky top-0 z-10')} data-testid="admin-page-header">
-            <PageHeader title={title} home={chrome?.home} />
+            <PageHeader title={title} home={chrome?.home} more={learn.item ? <Menu items={[learn.item]} /> : undefined} />
+            {learn.panel}
             {chrome && tabs.length > 1 && (
                 <div className={PAGE_COLUMN} data-testid="admin-page-tabs">
                     <Tabs

@@ -246,10 +246,17 @@
       "bodyMd": "- **No fields found** — Edit says *\"No fields found yet\"*, and the form *\"This template has no fields yet, so the file comes out as it is.\"* Usually the file is a scan, an almost-empty page, or the box was unticked on a document with no `{{...}}` in it. Fix it in Word: type the fields yourself and upload it again as a new template.\n- **A field you typed is not found** — Word cut the tag into pieces because its formatting changed halfway. Retype the whole tag in one go.\n- **Wrong file type** — *\"Choose a Word file (.docx).\"*\n- **Deleting** asks once, *\"Delete “Offerte-sjabloon”?\"*, and means it; the files you filled with it stay.\n\nYour Word templates are yours alone: the list only ever shows what you uploaded, and someone else's template simply does not exist for you. A colleague who needs the same letter uploads it too."
     },
     {
+      "type": "slide",
+      "id": "which-one",
+      "icon": "🔀",
+      "title": "Notebook AI fill, or a Word template?",
+      "bodyMd": "Both fill `{{...}}` blanks. They are for different documents.\n\n**AI fill, inside a notebook** — the document you are writing right now, in the notebook editor, filled from that notebook's sources. Use it for a one-off: a briefing where you type the skeleton with `{{afwijkingen}}` and `{{risico}}` in it and let the sources do the rest. It leaves through the **Download** menu, as Word or PDF.\n\n**A Word template** — a document you will send a hundred times, whose layout must survive untouched. Upload the .docx once; each fill takes its values from the form, or from a chat with Bee that follows the template's instructions and knowledge bases. It leaves as a filled .docx.\n\nRule of thumb: if the layout matters to someone outside the company, it belongs in a Word template."
+    },
+    {
       "type": "quiz",
       "id": "q-diagnose",
       "icon": "❓",
-      "question": "Fatima writes a memo inside a notebook, clicks \"AI fill\", and gets: \"No {{parameters}} found in the document to fill.\" What is actually wrong?",
+      "question": "Fatima writes a memo inside a notebook, clicks \"AI fill\" in the toolbar's AI menu, and gets: \"No {{parameters}} found in the document to fill.\" What is actually wrong?",
       "multi": false,
       "choices": [
         {
@@ -277,13 +284,6 @@
         }
       ],
       "explanation": "The two ways an AI fill comes back empty read very differently. \"No {{parameters}} found in the document to fill.\" means you wrote no blanks. \"AI Fill returned no content. Please try again.\" means the blanks were found and the attempt itself produced nothing — worth a retry."
-    },
-    {
-      "type": "slide",
-      "id": "which-one",
-      "icon": "🔀",
-      "title": "Notebook AI fill, or a Word template?",
-      "bodyMd": "Both fill `{{...}}` blanks. They are for different documents.\n\n**AI fill, inside a notebook** — the document you are writing right now, in the notebook editor, filled from that notebook's sources. Use it for a one-off: a briefing where you type the skeleton with `{{afwijkingen}}` and `{{risico}}` in it and let the sources do the rest. It leaves through the **Download** menu, as Word or PDF.\n\n**A Word template** — a document you will send a hundred times, whose layout must survive untouched. Upload the .docx once; each fill takes its values from the form, or from a chat with Bee that follows the template's instructions and knowledge bases. It leaves as a filled .docx.\n\nRule of thumb: if the layout matters to someone outside the company, it belongs in a Word template."
     },
     {
       "type": "exercise",

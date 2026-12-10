@@ -1,13 +1,13 @@
 {
   "id": "research-web-and-browse",
   "icon": "🌐",
-  "estMinutes": 13,
+  "estMinutes": 12,
   "title": "Ask the web, or make it read one page",
-  "desc": "The search toggle, short queries, Browse Web, and what 'Pages read' proves.",
+  "desc": "The search toggle, short queries, the sources under an answer, and when a page is read or opened in a browser.",
   "gate": {
     "feature": "integrations"
   },
-  "learningGoal": "Get a cited web answer, and steer the assistant into opening the exact page you name.",
+  "learningGoal": "Get a cited web answer, check its sources, and steer the assistant into reading the exact page you name.",
   "stepOutline": [
     {
       "kind": "slide",
@@ -15,7 +15,7 @@
     },
     {
       "kind": "tour",
-      "purpose": "The composer and the \"+\" (Message tools) button beside it"
+      "purpose": "The composer and the \"+\" (Add, create and tools) button beside it"
     },
     {
       "kind": "slide",
@@ -31,15 +31,15 @@
     },
     {
       "kind": "slide",
-      "purpose": "The three depths a search can read at, and what each costs"
+      "purpose": "Steering recency and kind of search, and one-site limits"
     },
     {
       "kind": "quiz",
-      "purpose": "A paraphrased clause: ask for the deep read, not for more results"
+      "purpose": "An old article leads: ask for a recent window, not for more results"
     },
     {
       "kind": "slide",
-      "purpose": "Reading the activity line, the Sources section and How I got this answer"
+      "purpose": "Reading the step names, citation chips, the sources row and the All sources panel"
     },
     {
       "kind": "quiz",
@@ -47,11 +47,11 @@
     },
     {
       "kind": "sim",
-      "purpose": "Match four questions onto search, Browse Web, knowledge or no search at all"
+      "purpose": "Match four questions onto search, reading a page, knowledge or no search at all"
     },
     {
       "kind": "slide",
-      "purpose": "Browse Web: live thumbnail, the queue, the step and time limits"
+      "purpose": "Reading one page, and when a browser is needed: queue and time"
     },
     {
       "kind": "quiz",
@@ -59,7 +59,7 @@
     },
     {
       "kind": "slide",
-      "purpose": "\"Pages read\" as the receipt, and checking the date on the page"
+      "purpose": "Cited sources and \"Pages read\" as the receipt, and checking the date"
     },
     {
       "kind": "exercise",
@@ -71,7 +71,7 @@
     },
     {
       "kind": "action",
-      "purpose": "Get one cited answer, then one opened page, in a real chat"
+      "purpose": "Get one cited answer, then one page read, in a real chat"
     },
     {
       "kind": "slide",
@@ -84,7 +84,7 @@
       "id": "two-jobs",
       "icon": "🧭",
       "title": "Two different jobs, two different tools",
-      "bodyMd": "Bart buys steel, timber and fittings for **Van Dijk Groep**, a sixty-person installation firm near Zwolle that fits kitchens and window frames. A new supplier has sent a quote, and he has two very different questions.\n\nThe first is *\"who are these people and what is being said about them this year?\"* He has no page in mind — he needs to **find** pages. That is **web search**.\n\nThe second is *\"what exactly does article 7 of their terms say about late delivery?\"* He already has the address of that page. He does not want a search; he wants that page **opened and read**. That is **Browse Web**.\n\nBoth live inside an ordinary chat, and the assistant chooses between them. Most of the skill in this lesson is saying clearly which of the two you want."
+      "bodyMd": "Bart buys steel, timber and fittings for **Van Dijk Groep**, a sixty-person installation firm near Zwolle that fits kitchens and window frames. A new supplier has sent a quote, and he has two very different questions.\n\nThe first is *\"who are these people and what is being said about them this year?\"* He has no page in mind — he needs to **find** pages. That is **web search**.\n\nThe second is *\"what exactly does article 7 of their terms say about late delivery?\"* He already has the address of that page. He does not want a search; he wants that page **opened and read**. That is **reading that page**: plainly, or in a browser when the page needs one.\n\nBoth live inside an ordinary chat, and the assistant chooses between them. Most of the skill in this lesson is saying clearly which of the two you want."
     },
     {
       "type": "tour",
@@ -96,14 +96,14 @@
       "timeoutMs": 7000,
       "icon": "⌨️",
       "title": "Everything happens around this box",
-      "body": "Your question goes in the box. The small \"+\" button beside it is labelled \"Message tools\" — that menu holds the web-search switch we are about to look at. Nothing in this lesson needs a separate page."
+      "body": "Your question goes in the box. The \"+\" button beside it opens one menu, \"Add, create and tools\", and that menu holds the web-search switch we are about to look at. Nothing in this lesson needs a separate page."
     },
     {
       "type": "slide",
       "id": "the-switch",
       "icon": "🔀",
       "title": "The real web-search switch",
-      "bodyMd": "Open **+** (\"Message tools\") and you will see a row with a globe called **Search the internet**. It is **on by default**, its hint reads *\"Let this turn look things up online\"*, and while it is on a pill under the box says **Web search on** — one click on that pill switches it off for this chat.\n\nSwitching it off is quite literal: the web-search tool is removed from that turn. The assistant is not asked to be restrained — it has no way to search, and answers from what it already knows. With search off there is no internet at all.\n\nUnder it, in a direct chat where your organisation allows the browser and the server can open one, sits a second switch: **Browse websites**. The rows say *Finds pages and reads them* and *Opens sites and clicks through them*. Browse websites needs **Search the internet** on: with search off it is greyed out, and it returns as you left it. Off, Browse Web is removed from the turn.\n\nOne trap. The **Apps** panel in the same menu also lists a row called **Web Search**. Toggling that one does **not** switch searching off; web search is always on at user level there. The row in the **+** menu is the switch that counts."
+      "bodyMd": "Open **+** (\"Add, create and tools\") and you will see a row with a globe called **Search the internet**. It is **on by default**, its hint reads *\"Let this turn look things up online\"*, and while it is on a pill under the box says **Web search on**. One click on that pill switches it off for this chat.\n\nSwitching it off is quite literal: the web-search tool is removed from that turn. The assistant has no way to search, and answers from what it already knows.\n\nUnder it, where your organisation allows the browser, sits **Browse websites** (*Bee may open websites in a browser, for pages a search cannot read*). It needs **Search the internet** on: with search off it is greyed out (*Needs Search the internet on*). Off, Browse Web is removed from the turn.\n\nOne trap. The **Apps** panel also lists a row called **Web Search**. Toggling that one does **not** switch searching off. The row in the **+** menu is the switch that counts."
     },
     {
       "type": "slide",
@@ -149,48 +149,48 @@
       "type": "slide",
       "id": "how-deep",
       "icon": "📏",
-      "title": "How much of each page comes back",
-      "bodyMd": "A search has a second knob beside the words: **how much of every page it read is handed back**. The assistant picks one of three depths per search.\n\n- **basic** — a compact summary of three to five bullets, roughly 300 words' worth. For a founding year, an opening time, a price.\n- **detailed** — key points plus the page's sections. This is the default and it suits most questions.\n- **highly_detailed** — as much of the page as can be preserved, several thousand words' worth. For a technical standard, a full article, a long set of terms.\n\nDepth is the cost dial. Deeper means more of the page for the assistant to reason over, and a slower, heavier turn; shallower is quick but throws away the sentence you may have needed. You steer it the way you steer the query — in words. Bart writes *\"just the headline figure\"* for a quick check, and *\"read the full article, I need the exact wording of the clause\"* when the detail is the point."
+      "title": "Steering what it looks for",
+      "bodyMd": "Besides the words, a search has two more knobs, and the assistant sets both from what you write:\n\n- **How recent**: a day, a week, a month or a year. Ask for *\"news from this week\"* and old pages stop crowding the first hits.\n- **What kind**: pages (the default) or **pictures**. Ask for *\"photos of the facade system\"* and it searches for images.\n\nA search also lists each page once and keeps at most two hits from the same website, so one big site cannot fill the whole result.\n\nSo steer in words, as you steer the query. Bart writes *\"only the last month\"* for a price check, and *\"look for pictures of the profile\"* when he needs to see it."
     },
     {
       "type": "quiz",
       "id": "q-depth",
       "icon": "❓",
-      "question": "Bart asks the assistant to check the fire-safety standard a facade supplier keeps citing, because he needs the exact wording of one clause. The answer comes back as five tidy bullets that paraphrase the standard. What should he change?",
+      "question": "Bart asks about a supplier's reorganisation and the answer leans on a three-year-old article, because it ranks first. What should he change?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Ask again for the deepest reading — say he needs the full text of the clause, not a summary — so the search returns as much of the page as it can preserve instead of a short bullet summary.",
+          "label": "Say how recent it must be, for example \"only news from the last month\", so the search looks at recent pages.",
           "correct": true
         },
         {
           "id": "b",
-          "label": "Ask for more results, so more pages are summarised.",
+          "label": "Ask for more results, so more pages are listed.",
           "correct": false,
-          "feedback": "More results widens the net; it does not deepen any single page. He would get five short summaries instead of one, and still no clause wording."
+          "feedback": "More results widens the net, but one site is limited to two hits and the old article may still lead. A time window is what removes it."
         },
         {
           "id": "c",
-          "label": "Switch the turn to the fast, snippet-only mode.",
+          "label": "Turn off Search the internet so the assistant uses its own knowledge.",
           "correct": false,
-          "feedback": "That goes the wrong way. The snippet-only mode is for one trivial fact — a date, a price, a yes or no — and it never opens the page in full."
+          "feedback": "That goes the wrong way: without search the assistant knows nothing recent and gives an unsourced answer."
         },
         {
           "id": "d",
-          "label": "Nothing — a search can only ever return a summary, so he has to open the standard himself.",
+          "label": "Nothing: a search always returns the newest page first.",
           "correct": false,
-          "feedback": "The deepest setting is built to preserve the page's content for exactly this case. And if he has the address, Browse Web opens that one page and reads it end to end."
+          "feedback": "Ranking is by relevance, so an old page can come first. A recency window, said in words, is the fix. The sources panel can also sort by Newest first."
         }
       ],
-      "explanation": "Three depths exist: a three-to-five-bullet summary for quick facts, the default middle setting of key points plus sections, and a deep setting that preserves as much of the page as possible for technical documents and full articles. Say what you need the text for and the right depth follows — and when you already hold the address, Browse Web reads that page directly."
+      "explanation": "Recency is something you say, not something you hope for. And once the answer is there, the sources panel under it lets you filter by period and sort by date to check what the answer rested on."
     },
     {
       "type": "slide",
       "id": "read-it",
       "icon": "🧾",
       "title": "Reading the answer like evidence",
-      "bodyMd": "While the answer is being built, one live line under your message names what is running: *\"Loading tools…\"*, then **Agent Search** (that is the display name of the web-search tool), then *\"Thinking…\"*.\n\nThe answer itself should carry links inside the text and finish with a **Sources** section. Under the answer, open **How I got this answer** to see how many tools ran and how long the turn took.\n\nIf there is no Sources section and no links, treat the answer as unsourced — it is telling you what it already knew, which for news, prices or rules is exactly the answer you cannot use."
+      "bodyMd": "While the answer is being built, the steps are named in plain words: **Searching the internet**, then **Reading a web page**, and for a page that needs a browser **Opening a website**. They turn into *Searched the internet* and *Read a web page* when done, and **Steps taken** lists them.\n\nThe answer itself carries its evidence:\n\n- a **link after the claim**, shown as a small chip with the site's name. Hover it for a preview: picture, title, site, date and a snippet;\n- a **sources row under the answer**, with the cited sources first, marked **Cited**. **All sources** opens a panel on the right, with tabs **Sources** and **Photos** and filters for **Searches**, **Sites**, **Period** and **Sort** (*Relevance*, *Newest first*, *Oldest first*, *Site A–Z*).\n\nThe assistant does not end with a list of sources, because the sources are shown under the answer. If there are no chips and no sources row, treat the answer as unsourced: it is telling you what it already knew, which for news, prices or rules is exactly the answer you cannot use."
     },
     {
       "type": "quiz",
@@ -243,8 +243,8 @@
           {
             "id": "p2",
             "left": "Bart has the supplier's terms-and-conditions address and wants the delivery clause summarised.",
-            "right": "Browse Web",
-            "note": "You already hold the page. The tool guidance is explicit: with a URL in hand, open it instead of searching for it."
+            "right": "Reading that page (or Browse Web if it needs a browser)",
+            "note": "You already hold the page. The instructions are explicit: with an address in hand, read it instead of searching for it; use the browser only when the page needs one."
           },
           {
             "id": "p3",
@@ -265,8 +265,8 @@
       "type": "slide",
       "id": "browse-web",
       "icon": "🖥️",
-      "title": "Browse Web opens the page in front of you",
-      "bodyMd": "Browse Web drives a real browser: it navigates, clicks through a cookie wall, scrolls, follows links, and reads PDF documents. Inside the message you get a live thumbnail — first *\"Opening the browser…\"*, then frames of the page as it works, then a small **done**.\n\nThat browser is shared and capacity-limited. If every session is busy you see *\"Waiting for an available browser session…\"*, sometimes with how many are ahead. It queues rather than failing, and gives up after about 45 seconds with a note to try again shortly.\n\nOne browse takes **8 steps** by default (20 at the very most) inside a 90-second limit. If it runs out you still get an answer, with a note that the browser stopped at its time limit and the result may be partial."
+      "title": "Reading one page, and when it needs a browser",
+      "bodyMd": "When your message holds an address, the assistant first **reads that page**: a plain fetch of its text, which also works for a PDF at an address. For a long page it can look for the passage around *article 7* or a phrase. You see **Reading a web page**.\n\nSome pages cannot be read that way: they build themselves with JavaScript, hide behind a cookie wall or a login, or need clicks. For those it uses **Browse Web**, a real browser that navigates and reads step by step. You see **Opening a website** and *Opening the browser…*, and a live thumbnail. It takes 30 to 120 seconds, so it is for pages that need it.\n\nThat browser is shared and capacity-limited. If every session is busy you see *Waiting for an available browser session (n ahead)…*. It queues rather than failing, and gives up after about 45 seconds with a note to try again shortly. If it runs out of time you still get an answer, with a note that the result may be partial."
     },
     {
       "type": "quiz",
@@ -277,7 +277,7 @@
       "choices": [
         {
           "id": "a",
-          "label": "The assistant searched instead of opening his page. Saying \"open this page and …\" steers it to Browse Web.",
+          "label": "The assistant searched instead of reading his page. Saying \"open this page and …\" steers it to that address.",
           "correct": true
         },
         {
@@ -290,7 +290,7 @@
           "id": "c",
           "label": "Browse Web only reads plain HTML, so a modern page is handed to search.",
           "correct": false,
-          "feedback": "Browse Web runs a real browser with JavaScript, and it reads PDF documents too. The wrong tool was chosen; the page was never the problem."
+          "feedback": "Pages that need a browser are opened in one, with JavaScript. The wrong tool was chosen; the page was never the problem."
         },
         {
           "id": "d",
@@ -299,14 +299,14 @@
           "feedback": "That is the wrong way round. Summaries of other websites are what web search produces — so search clearly ran."
         }
       ],
-      "explanation": "Both tools are offered on the same turn and the assistant decides. Its instructions say to open a URL you already have with Browse Web and to use search only to discover pages you do not have — but a bare pasted link with a vague request can still tip it the wrong way. Name the action: \"Open this page and give me article 7 word for word.\" With Browse websites off, or on an installation with no browser backend, Browse Web is simply not there and search is all the assistant has."
+      "explanation": "The assistant decides which tool to use. Its instructions say to read an address you already have, and to search only to discover pages you do not have. A bare pasted link with a vague request can still tip it the wrong way. Name the action: \"Open this page and give me article 7 word for word.\" With Browse websites off, or without a browser on the installation, a page that needs one cannot be opened and search is all the assistant has."
     },
     {
       "type": "slide",
       "id": "pages-read",
       "icon": "🧷",
-      "title": "\"Pages read\" is your receipt",
-      "bodyMd": "What the browser hands back ends with **Pages read:** — the addresses it actually visited — and the line *\"Read live via a headless browser. Only the content above was actually on the page(s).\"* A good Browse Web answer carries both through to the bottom of the message. If yours does not, ask which pages were opened.\n\nThat is the difference between a summary of a page and a summary of the idea of a page — and it is the line you can put in front of a colleague.\n\nTwo habits make that receipt worth having: open at least one of the addresses before you repeat a number in a meeting, and check the date on the page you land on. A result can be five years old and still come first."
+      "title": "Your receipt: the pages it really read",
+      "bodyMd": "A good answer shows which pages it stood on. For a search answer, that is the **Cited** sources under the answer. For a page read in the browser, what comes back ends with **Pages read:** (the addresses it actually visited) and the line *Read live via a headless browser. Only the content above was actually on the page(s).* If yours does not, ask which pages were opened.\n\nThat is the difference between a summary of a page and a summary of the idea of a page, and it is the line you can put in front of a colleague.\n\nTwo habits make that receipt worth having: open at least one of the sources before you repeat a number in a meeting, and check the date on the page you land on. A result can be five years old and still come first."
     },
     {
       "type": "exercise",
@@ -314,7 +314,7 @@
       "icon": "🎯",
       "exerciseId": "ex-research-web-and-browse-open-page",
       "title": "Your turn: make it open one page",
-      "instruction": "Write the message Bart sends when he already has one address in hand. A strong answer does four things: it gives the address, it says plainly that the page should be opened and read, it names exactly what to find there (a clause, a figure, a date — not \"summarise the site\"), and it says what the answer should look like: how many bullets, which language, whether the wording should be quoted. Write it as you would actually send it.",
+      "instruction": "Write the message Bart sends when he already has one address in hand. A strong answer does four things: it gives the address, it says plainly that the page should be opened and read, it names exactly what to find there (a clause, a figure, a date, not \"summarise the site\"), and it says what the answer should look like: how many bullets, which language, whether the wording should be quoted. Write it as you would actually send it.",
       "placeholder": "e.g. Open https://staalhandelnoord.nl/algemene-voorwaarden and read article 7. Give me the delivery time, the penalty for late delivery and the payment term — three bullets in Dutch, quoting the exact wording.",
       "passScore": 70,
       "maxAttempts": 4
@@ -332,7 +332,7 @@
       "icon": "🏗️",
       "checkId": "web-cited",
       "title": "Get one answer you could show someone",
-      "instruction": "Open a new chat and check that the **Web search on** pill shows under the box (or switch on Search the internet in the + menu). Ask a real question from your own work that needs current information, and read the Sources section at the bottom. Then, in the same chat, paste an address you care about and write \"open this page and …\" — a page that needs a browser needs **Browse websites** on, which in turn needs Search the internet on. We look for a turn in that conversation where the web-search or Browse Web tool actually ran.",
+      "instruction": "Open a new chat and check that the **Web search on** pill shows under the box (or switch on Search the internet in the + menu). Ask a real question from your own work that needs current information, and look at the sources under the answer. Then, in the same chat, paste an address you care about and write \"open this page and …\". We look for a turn in that conversation where a web search or a page read actually ran.",
       "launch": {
         "navigateTo": "agents",
         "label": "Open a chat"
@@ -343,7 +343,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Switch searching on or off knowingly.** The switch that counts is **Search the internet** in the **+** menu, with the **Web search on** pill under the box while it is on; it is on by default, and turning it off removes the tool from the turn. The Apps row called Web Search does not. **Browse websites**, under it, controls the browser, and only works while Search the internet is on.\n- **Steer the query and the depth, not the sentence.** Name the two or three words that must appear and the language to search in, and say how deeply you need each page read — a headline figure, or the full wording of a clause. If it comes back with nothing, change the words or try English — zero results is rarely proof that nothing exists.\n- **Ask for the page you already have.** Say \"open this page\" and check the **Pages read** list the answer normally ends with; for a search answer, check the **Sources** section and click one link before you quote it."
+      "bodyMd": "- **Switch searching on or off knowingly.** The switch that counts is **Search the internet** in the **+** menu, with the **Web search on** pill under the box while it is on; it is on by default, and turning it off removes the tool from the turn. The Apps row called Web Search does not. **Browse websites**, under it, controls the browser, and only works while Search the internet is on.\n- **Steer the query and the window, not the sentence.** Name the two or three words that must appear, the language to search in, and how recent it must be. If it comes back with nothing, change the words or try English; zero results is rarely proof that nothing exists.\n- **Ask for the page you already have, and check the sources.** Say \"open this page\"; for a search answer, hover a citation chip, open **All sources** and click one before you quote it. For a page read in the browser, check the **Pages read** list."
     }
   ],
   "rubrics": {
@@ -362,16 +362,16 @@
   },
   "practiceTopic": {
     "title": "Web search and Browse Web in chat",
-    "summary": "Switching web search and the browser on or off, steering the query and how deeply each page is read, telling search and Browse Web apart, and checking the receipts an answer leaves behind.",
+    "summary": "Switching web search and the browser on or off, steering the query and its time window, telling search, page reading and the browser apart, and checking the sources an answer shows.",
     "facts": [
-      "The web-search switch is the row named \"Search the internet\" in the composer's \"+\" menu (its button is labelled \"Message tools\"); it is on by default, its hint reads \"Let this turn look things up online\", and while it is on a \"Web search on\" pill shows under the box.",
-      "Turning Search the internet off means no internet at all for that message, browser included. Browse websites, a second switch under it (direct chats with a browser available), needs search on, is greyed out without it, and keeps its setting.",
-      "The assistant is instructed to write a short search-box query of two to six words and to search in the language most likely to give good results.",
-      "A search also chooses how much of each page comes back: \"basic\" is a 3-5 bullet summary of about 300 tokens for quick facts, \"detailed\" is the default (key points plus sections), and \"highly_detailed\" preserves the maximum content — 2000 tokens or more — for technical documents and full articles.",
-      "A web-search answer should carry links inside the text and end with a \"Sources\" section; the tool tells the assistant to cite only addresses that came back in the results and never to invent one.",
+      "The web-search switch is the row named \"Search the internet\" in the composer's \"+\" menu (\"Add, create and tools\"); it is on by default, and while it is on a \"Web search on\" pill shows under the box.",
+      "Turning Search the internet off means no internet for that message, browser included. Browse websites, a second switch under it, needs search on and is greyed out without it (\"Needs Search the internet on\").",
+      "The assistant writes a short search-box query of two to six words, in the language most likely to give good results; it also sets a recency window (day, week, month, year) and pages or pictures from what the person writes.",
+      "A search lists each page once and keeps at most two hits from the same site; the answer puts a link after each claim, shown as a chip with the site name, and does not end with a list of sources.",
+      "Under the answer a sources row shows cited sources first (\"Cited\"); \"All sources\" opens a right-hand panel with tabs Sources and Photos and filters for searches, sites, period and sort.",
+      "An address in the message is first read as a plain page (\"Reading a web page\", with a find option for a passage, also for a PDF); Browse Web, a real browser, is for pages that need JavaScript, a login or clicks, takes 30 to 120 seconds and ends with a \"Pages read:\" list.",
       "An empty search is returned to the assistant as an error suggesting a shorter query or a retry in English, and ending with an instruction not to fabricate sources or article content.",
-      "Browse Web drives a real browser and shows a live thumbnail in the message (\"Opening the browser…\", then \"done\"); its result ends with a \"Pages read:\" list of the addresses actually visited, and one browse runs 8 steps by default and 20 at most inside a 90-second limit.",
-      "With the organisation setting \"No web search while a file is attached\" switched on, the Search the internet row is disabled and reads \"Web search disabled by organisation policy (files attached)\" while a file is attached, and the search tool then stays out of every later turn in that conversation."
+      "With the organisation setting \"No web search while a file is attached\" the Search the internet row is disabled while a file is attached (\"Web search disabled by organisation policy (files attached)\") and search stays out of every later turn in that conversation."
     ]
   },
   "actionChecks": [
@@ -379,7 +379,7 @@
       "checkId": "web-cited",
       "existing": false,
       "label": "Get a web-sourced answer in a chat",
-      "hint": "New chat, + menu, Search the internet on, ask a question that needs current information; then, with Browse websites on, paste an address and write \"open this page and …\".",
+      "hint": "New chat, + menu, Search the internet on, ask a question that needs current information; then paste an address and write \"open this page and …\".",
       "endpoints": [
         {
           "method": "GET",
@@ -395,9 +395,9 @@
       "criteria": [
         {
           "id": "web-turn",
-          "label": "A chat turn where web search or Browse Web ran",
+          "label": "A chat turn where web search or a page read ran",
           "hint": "Check that Search the internet is on in the + menu, then ask something that needs current information — or paste an address and ask for it to be opened.",
-          "rule": "for the newest conversations from GET /ai/direct/conversations, fetch each and pass when any assistant message has a toolHistory entry whose name is 'agent_search' or 'browse_web'"
+          "rule": "for the newest conversations from GET /ai/direct/conversations, fetch each and pass when any assistant message has a toolHistory entry whose name is 'agent_search', 'read_url' or 'browse_web'"
         }
       ]
     }
