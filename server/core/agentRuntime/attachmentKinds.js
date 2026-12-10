@@ -103,7 +103,7 @@ async function uploadImageForInference(base64DataUrl, mimeType, userId, filename
         const ext = path.extname(filename) || `.${mimeType.split('/')[1] || 'png'}`;
         const key = `users/${userId}/attachments/${randomUUID()}${ext}`;
 
-        await storageStore.uploadFile(key, buffer, mimeType);
+        await storageStore.uploadSealedFile(key, buffer, mimeType, { type: 'ud', id: userId });
 
         // Generate a 15-minute HMAC-signed temp URL (served by our own proxy)
         const { generateTempDownloadUrl } = require('../../utils/tempDownloadUrl');

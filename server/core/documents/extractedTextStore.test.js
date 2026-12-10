@@ -12,11 +12,12 @@ const storageStore = require('../../stores/storageStore');
 const store = require('./extractedTextStore');
 
 test('a long text keeps head and tail with a neutral marker and its key on the side', async () => {
-    const orig = { isAvailable: storageStore.isAvailable, buildKey: storageStore.buildKey, uploadFile: storageStore.uploadFile };
+    const orig = { isAvailable: storageStore.isAvailable, buildKey: storageStore.buildKey, uploadFile: storageStore.uploadFile, uploadSealedFile: storageStore.uploadSealedFile };
     Object.assign(storageStore, {
         isAvailable: () => true,
         buildKey: (/** @type {string} */ u, /** @type {string} */ f, /** @type {string} */ n) => `users/${u}/${f}/${n}`,
         uploadFile: async () => undefined,
+        uploadSealedFile: async () => ({ key: '' }),
     });
     try {
         const out = await store.persistExtractedText('a'.repeat(20_000), 'u1', 'plan.pdf');

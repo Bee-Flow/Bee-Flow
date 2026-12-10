@@ -50,7 +50,7 @@ async function persistExtractedText(text, userId, name) {
         try {
             const filename = `extract_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.txt`;
             const key = storageStore.buildKey(userId, 'extractions', filename);
-            await storageStore.uploadFile(key, Buffer.from(safe, 'utf8'), 'text/plain; charset=utf-8');
+            await storageStore.uploadSealedFile(key, Buffer.from(safe, 'utf8'), 'text/plain; charset=utf-8', { type: 'ud', id: userId });
             extractionKey = key;
             log.info(`[ExtractedTextStore] Tiered extraction → RustFS (${safe.length} chars, ${log.nameForLog(name)})`);
         } catch (err) {

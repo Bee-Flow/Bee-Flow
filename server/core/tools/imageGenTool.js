@@ -193,7 +193,11 @@ async function storeImage(image, owner) {
         if (storageStore.isAvailable()) {
             const userId = owner.userId || 'anonymous';
             const key = storageStore.buildKey(userId, 'images', filename);
-            await storageStore.uploadFile(key, Buffer.from(image.imageBase64, 'base64'), image.mimeType || 'image/png');
+            const bytes = Buffer.from(image.imageBase64, 'base64');
+            const mime = image.mimeType || 'image/png';
+            // Sealed under the owner's key; an image without an owner has no key to seal under.
+            if (owner.userId) await storageStore.uploadSealedFile(key, bytes, mime, { type: 'ud', id: owner.userId });
+            else await storageStore.uploadFile(key, bytes, mime);
             log.info('[ImageGen Tool] Saved image to storage');
             return { imageUrl: storageStore.buildProxyUrl(key), ref: await registerAsset(key, image.mimeType, owner) };
         }

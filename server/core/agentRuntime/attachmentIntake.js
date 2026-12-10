@@ -62,7 +62,7 @@ async function appendUserTurn({ messageMetadata, userMessage, userId, messages, 
                             const ext = att.type.includes('jpeg') || att.type.includes('jpg') ? 'jpg' : 'png';
                             const filename = `upload_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
                             const key = storageStore.buildKey(userId, 'uploads', filename);
-                            await storageStore.uploadFile(key, Buffer.from(base64Data, 'base64'), att.type);
+                            await storageStore.uploadSealedFile(key, Buffer.from(base64Data, 'base64'), att.type, { type: 'ud', id: userId });
                             imageProxyUrl = storageStore.buildProxyUrl(key);
                             storageKey = key;
                             log.info(`[AgentRuntime] Uploaded attachment image to RustFS: ${key}`);
@@ -82,7 +82,7 @@ async function appendUserTurn({ messageMetadata, userMessage, userId, messages, 
                             const base64Data = att.content.split(',')[1] || att.content;
                             const filename = `upload_${Date.now()}_${crypto.randomBytes(4).toString('hex')}_${(att.name || 'document').replace(/[^a-zA-Z0-9.\-_]/g, '_')}`;
                             const key = storageStore.buildKey(userId, 'uploads', filename);
-                            await storageStore.uploadFile(key, Buffer.from(base64Data, 'base64'), att.type);
+                            await storageStore.uploadSealedFile(key, Buffer.from(base64Data, 'base64'), att.type, { type: 'ud', id: userId });
                             pdfProxyUrl = storageStore.buildProxyUrl(key);
                             log.info(`[AgentRuntime] Uploaded attachment PDF to RustFS: ${key}`);
                         }
@@ -101,7 +101,7 @@ async function appendUserTurn({ messageMetadata, userMessage, userId, messages, 
                             const base64Data = att.content.split(',')[1] || att.content;
                             const filename = `upload_${Date.now()}_${crypto.randomBytes(4).toString('hex')}_${(att.name || 'file').replace(/[^a-zA-Z0-9.\-_]/g, '_')}`;
                             const key = storageStore.buildKey(userId, 'uploads', filename);
-                            await storageStore.uploadFile(key, Buffer.from(base64Data, 'base64'), att.type || 'application/octet-stream');
+                            await storageStore.uploadSealedFile(key, Buffer.from(base64Data, 'base64'), att.type || 'application/octet-stream', { type: 'ud', id: userId });
                             fileProxyUrl = storageStore.buildProxyUrl(key);
                             log.info(`[AgentRuntime] Uploaded attachment file to RustFS: ${key}`);
                         }

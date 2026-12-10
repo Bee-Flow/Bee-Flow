@@ -52,6 +52,7 @@ function useAzure(t, { failure = null } = {}) {
     t.mock.method(storageStore, 'isAvailable', () => true);
     t.mock.method(storageStore, 'buildKey', (userId, folder, name) => `users/${userId}/${folder}/${name}`);
     t.mock.method(storageStore, 'uploadFile', async (key) => { uploads.push(key); });
+    t.mock.method(storageStore, 'uploadSealedFile', async (key) => { uploads.push(key); return { key }; });
     t.mock.method(storageStore, 'buildProxyUrl', (key) => `/api/storage/file/${key}`);
     t.mock.method(toolSeams, 'assets', () => ({
         register: async (a) => { registered.push(a); return { ref: 'asset:img_0123456789abcdef01234567' }; },

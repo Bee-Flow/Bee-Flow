@@ -21,6 +21,7 @@ configStore.getConfig = async () => null;
 const storageStore = require('../../../stores/storageStore');
 storageStore.isAvailable = () => true;
 storageStore.uploadFile = async () => undefined;
+storageStore.uploadSealedFile = async (key) => ({ key });
 require('../../studioDocuments/sheetGate').sheetsAllowedFor = async () => true;
 const DOC_ID = '11111111-2222-3333-4444-555555555555';
 require('../../../core/documents/sheetImport').importWorkbook = async () => ({
