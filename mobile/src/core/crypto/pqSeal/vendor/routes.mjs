@@ -38,6 +38,8 @@ export const PQ_SEAL_ROUTES = Object.freeze({
     // An administrator creating an account or changing one: the body may carry a password.
     'auth.user-create': { method: 'POST', path: '/auth/users' },
     'auth.user-update': { method: 'PUT', path: '/auth/users/:id' },
+    // The desktop client handing a Nextcloud app password to the server.
+    'auth.save-app-password': { method: 'POST', path: '/auth/save-app-password' },
     'opaque.register.start': { method: 'POST', path: '/auth/opaque/v2/register/start' },
     'opaque.register.finish': { method: 'POST', path: '/auth/opaque/v2/register/finish' },
     'opaque.login.start': { method: 'POST', path: '/auth/opaque/v2/login/start' },
