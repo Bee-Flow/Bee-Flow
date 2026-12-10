@@ -32,7 +32,7 @@ const { withDocumentPictures } = require('../../core/documents/pictures/inlinePi
 const projectRole = require('../lib/projectRole');
 
 const { swap, restore } = makeSwaps();
-const KEYS = { user: crypto.randomBytes(32), org: crypto.randomBytes(32), session: crypto.randomBytes(32) };
+const KEYS = { user: crypto.randomBytes(32), org: crypto.randomBytes(32), project: crypto.randomBytes(32), session: crypto.randomBytes(32) };
 let tier = 'none';
 let logo;
 
@@ -48,6 +48,7 @@ before(async () => {
     swap(contentCrypto.keySources, 'policy', async () => ({ enabled: tier !== 'none', tier }));
     swap(contentCrypto.keySources, 'userKey', async () => KEYS.user);
     swap(contentCrypto.keySources, 'orgKey', async () => KEYS.org);
+    swap(contentCrypto.keySources, 'projectKey', async () => KEYS.project);
     swap(projectRole.lookup, 'roleOf', async (userId, projectId) => (projectId === 'p1' && userId === 'ann' ? 'owner' : null));
 });
 afterEach(() => { tier = 'none'; });
@@ -114,7 +115,7 @@ test('managed to zero-knowledge: the next write seals the pictures under the per
     });
 });
 
-test('a sharing change and filing into a project seal the pictures with the organisation key, like the body', async () => {
+test('a sharing change seals the pictures with the organisation key, filing into a project with the project key, like the body', async () => {
     tier = 'managed';
     const shared = await make({ kind: 'template' });
     const one = await pictureOf(shared.id);
@@ -124,7 +125,7 @@ test('a sharing change and filing into a project seal the pictures with the orga
     const filed = await make();
     const two = await pictureOf(filed.id);
     assert.equal(await store.setDocumentProject(filed.id, 'ann', 'p1'), true);
-    await assertSealed(filed.id, two, { scope: 'organisation', tier: 'managed' });
+    await assertSealed(filed.id, two, { scope: 'project', tier: 'managed' });
 });
 
 test('the pictures go with their document: deleted for good, the owner erased, the organisation erased', async () => {

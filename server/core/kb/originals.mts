@@ -169,16 +169,28 @@ function defaultDeps(): OriginalsDeps {
             if (!mode) throw new Error('object storage is configured but unreachable');
             await storage().deletePrefix(prefix);
         },
-        seal: async (kb, key, bytes) => {
-            const crypto = nodeRequire('../../stores/lib/documentCrypto.js');
-            const resource = { type: 'notebook-file', id: key, userId: kb.tenant_id, organizationId: kb.organization_id ?? null };
-            const context = await crypto.writeContext(resource, true);
-            if (!context) return bytes;
-            return nodeRequire('../../stores/lib/notebookFileCrypto.js').sealBuffer(resource, key, bytes, context);
-        },
+        seal: sealOriginal,
         info: (msg) => log.info(msg),
         warn: (msg, detail) => log.warn(msg, detail),
     };
+}
+
+/**
+ * Seal the bytes of an original as the base's content is sealed: an organisation's base under the organisation's key,
+ * a personal base (no organisation) under its owner's own key, in the organisation they act in (on zero-knowledge that
+ * is the key in their session, so a pass without them keeps no original). The bytes as they are when nothing
+ * encrypts.
+ */
+export async function sealOriginal(kb: KbRow, key: string, bytes: Buffer): Promise<Buffer> {
+    const crypto = nodeRequire('../../stores/lib/documentCrypto.js');
+    const personal = !kb.organization_id;
+    const orgId = personal
+        ? await (nodeRequire('../../stores/agent/messageCrypto.js') as { effectiveOrgId: (u: string) => Promise<string | null> }).effectiveOrgId(kb.tenant_id)
+        : kb.organization_id ?? null;
+    const resource = { type: 'notebook-file', id: key, userId: kb.tenant_id, organizationId: orgId };
+    const context = await crypto.writeContext(resource, !personal);
+    if (!context) return bytes;
+    return nodeRequire('../../stores/lib/notebookFileCrypto.js').sealBuffer(resource, key, bytes, context);
 }
 
 /**
