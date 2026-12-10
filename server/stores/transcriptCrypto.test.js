@@ -197,17 +197,28 @@ test('does not encrypt when this surface is switched off', async () => {
     assert.strictEqual(ctx.tier, 'managed');
 });
 
-test('falls back to plaintext — loudly — when the org wants encryption but has no key', async () => {
+test('refuses the write when the org wants encryption but has no key: nothing is stored in the clear', async () => {
     const ctx = await resolveTranscriptCrypto('acme', policyDeps({ dek: null }));
     assert.strictEqual(ctx.encrypt, false);
     assert.strictEqual(ctx.key, null);
+    const refused = { status: 503, code: 'ENCRYPTION_KEY_UNAVAILABLE' };
+    assert.throws(() => encryptRow('t-1', { full_text: 'secret' }, ctx), refused);
+    assert.throws(() => buildSnippet('t-1', 'secret', ctx), refused);
+    assert.throws(() => buildSummarySnippet('t-1', 'secret', ctx), refused);
+    // Nothing to write is nothing to refuse.
+    assert.deepStrictEqual(encryptRow('t-1', { full_text: null }, ctx), { full_text: null });
+    assert.strictEqual(buildSnippet('t-1', '', ctx), null);
 });
 
-test('a policy failure does not fail the request', async () => {
+test('a policy failure refuses the write rather than storing it in the clear; reads go on', async () => {
     const ctx = await resolveTranscriptCrypto('acme', {
         resolvePolicy: async () => { throw new Error('db down'); },
     });
-    assert.deepStrictEqual(ctx, PLAINTEXT_CONTEXT);
+    assert.strictEqual(ctx.key, null);
+    assert.strictEqual(ctx.encrypt, false);
+    assert.throws(() => encryptRow('t-1', { summary: 'secret' }, ctx), { status: 503, code: 'ENCRYPTION_KEY_UNAVAILABLE' });
+    const plain = decryptRow({ id: 't-1', summary: 'old plaintext' }, ctx);
+    assert.strictEqual(plain.summary, 'old plaintext');
 });
 
 test('the AAD names both the transcription and the column', () => {

@@ -74,6 +74,7 @@
 const { encryptField, decryptField, isEnvelope } = require('./lib/fieldEnvelope');
 const { SURFACES } = require('./encryptionPolicy');
 const log = require('../telemetry/log');
+const { keyUnavailable } = require('./agent/messageCryptoErrors');
 
 /** How much of the transcript the list preview carries. Mirrors the old LEFT(). */
 const SNIPPET_CHARS = 2000;
@@ -86,7 +87,11 @@ const JSON_COLUMNS = Object.freeze([
 ]);
 const ALL_COLUMNS = Object.freeze([...TEXT_COLUMNS, ...JSON_COLUMNS]);
 
-/** @typedef {{ key: Buffer|null, encrypt: boolean, tier: string }} TranscriptCryptoContext */
+/**
+ * `refuseWrites`: the org wants this surface encrypted and no key (or no policy) can be had. Reads go on as on a
+ * plaintext context; a write of content throws ENCRYPTION_KEY_UNAVAILABLE (503) instead of storing it in the clear.
+ * @typedef {{ key: Buffer|null, encrypt: boolean, tier: string, refuseWrites?: boolean }} TranscriptCryptoContext
+ */
 
 /** @type {Readonly<TranscriptCryptoContext>} */
 const PLAINTEXT_CONTEXT = Object.freeze({ key: null, encrypt: false, tier: 'none' });
@@ -104,9 +109,9 @@ function columnAad(transcriptionId, column) {
 /**
  * Resolve the crypto context for one organisation.
  *
- * Returns PLAINTEXT_CONTEXT whenever a key cannot be had. That is the right
- * fallback — emitting a value nobody can ever open would be worse — but it is
- * never silent when the org asked for encryption.
+ * When the org asked for encryption and the key (or the policy itself) cannot be had, the context reads like a
+ * plaintext one but refuses every write of content (`refuseWrites`): a transcription that cannot be sealed is not
+ * stored in the clear. Emitting a value nobody can ever open would be worse still, so there is no third option.
  *
  * @param {string|null} orgId
  * @param {{ resolvePolicy?: typeof import('./encryptionPolicy').resolvePolicy, shouldEncrypt?: typeof import('./encryptionPolicy').shouldEncrypt, getTranscriptDek?: typeof import('../auth/transcriptEscrow').getTranscriptDek }} [deps] injection seam for tests
@@ -133,15 +138,15 @@ async function resolveTranscriptCrypto(orgId, deps = {}) {
             // The org asked for it and we are about to write plaintext. This
             // must be loud, or an org sits on the tier writing cleartext with
             // nothing in the logs to show for it.
-            log.error(`[TranscriptCrypto] Org '${orgId}' has the transcripts surface ON but no key could be resolved — transcriptions are being written in PLAINTEXT.`);
-            return { key: null, encrypt: false, tier: policy.tier };
+            log.error(`[TranscriptCrypto] Org '${orgId}' has the transcripts surface ON but no key could be resolved; transcription writes are refused until it can.`);
+            return { key: null, encrypt: false, tier: policy.tier, refuseWrites: true };
         }
         return { key: dek, encrypt: true, tier: policy.tier };
     } catch (e) {
-        // A policy hiccup must not fail a transcription request. Plaintext is
-        // recoverable; a 500 in the middle of an upload is not.
+        // A policy hiccup must not fail a read; a write is refused, because whether this org encrypts is exactly
+        // what is unknown, and content in the clear cannot be taken back.
         log.error(`[TranscriptCrypto] Could not resolve the context for org '${orgId}': ${/** @type {Error} */ (e).message}`);
-        return PLAINTEXT_CONTEXT;
+        return { ...PLAINTEXT_CONTEXT, refuseWrites: true };
     }
 }
 
@@ -166,10 +171,11 @@ function keyFor(ctx, transcriptionId, deps = {}) {
  *
  * @param {string} transcriptionId
  * @param {Record<string, string>} values already-serialised column values
- * @param {{key: Buffer|null, encrypt: boolean}} ctx
+ * @param {TranscriptCryptoContext} ctx
  */
 function encryptRow(transcriptionId, values, ctx, deps = {}) {
     const out = { ...values };
+    if (ctx?.refuseWrites && ALL_COLUMNS.some((col) => out[col] !== null && out[col] !== undefined)) throw keyUnavailable();
     const key = keyFor(ctx, transcriptionId, deps);
     const on = !!(ctx && ctx.encrypt && key);
     for (const col of ALL_COLUMNS) {
@@ -198,6 +204,7 @@ function encryptRow(transcriptionId, values, ctx, deps = {}) {
 function buildSnippet(transcriptionId, fullText, ctx, deps = {}) {
     const text = typeof fullText === 'string' ? fullText : '';
     if (!text) return null;
+    if (ctx?.refuseWrites) throw keyUnavailable();
     const key = keyFor(ctx, transcriptionId, deps);
     return encryptField(text.slice(0, SNIPPET_CHARS), {
         key,
@@ -308,6 +315,7 @@ const SUMMARY_SNIPPET_CHARS = 400;
 function buildSummarySnippet(transcriptionId, summary, ctx, deps = {}) {
     const text = typeof summary === 'string' ? summary : '';
     if (!text) return null;
+    if (ctx?.refuseWrites) throw keyUnavailable();
     const key = keyFor(ctx, transcriptionId, deps);
     return encryptField(text.slice(0, SUMMARY_SNIPPET_CHARS), {
         key,
