@@ -1,138 +1,48 @@
-import { Loader2, Plus, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 
 import useTranslation from '@/hooks/useTranslation';
-import type { DeriveTryResult, SampleRow } from '@/api/studioDerive';
+import type { TranslateFn } from '@/hooks/useTranslation';
+import type { DeriveDryRun } from '@/api/studioDerive';
 
-import RuleCard from './RuleCard';
-import type { CreateField } from './RuleCard';
 import { INPUT, LABEL } from './RuleInputs';
-import { HAND_KINDS, kindLabel, modelChanges, newRule, ruleSummary, sourceFields } from './deriveModel';
-import type { DeriveKind, DeriveRule } from './deriveModel';
+import { deriveOf, modelChanges } from './deriveModel';
+import type { DeriveRule } from './deriveModel';
+import { detailsSetsOf, offersDetails } from './detailsTable';
+import { ruleLine } from './wizardModel';
 import type { ModelTable } from '../tablesManagerModel';
-
-const SMALL_BTN = 'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs border-[var(--border-default)] text-[var(--text-primary)] disabled:opacity-50';
-
-// ── Step 1: the source field and its sample values ─────────────────────────
-
-interface SourceStepProps {
-    table: ModelTable;
-    from: string;
-    onFrom: (key: string) => void;
-    samples: SampleRow[];
-    loading: boolean;
-    /** No stored or file rows to show: the person types a few examples. */
-    typed: string;
-    onTyped: ((text: string) => void) | null;
-}
-
-export function SourceStep({ table, from, onFrom, samples, loading, typed, onTyped }: SourceStepProps) {
-    const { t } = useTranslation();
-    return (
-        <div className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1">
-                <span className={LABEL}>{t('studio_derive.source_field', 'The column to split')}</span>
-                <select className={INPUT} value={from} onChange={(e) => onFrom(e.target.value)} aria-label={t('studio_derive.source_field', 'The column to split')}>
-                    <option value="">{t('studio_derive.choose_field', 'Choose a field…')}</option>
-                    {sourceFields(table).map((f) => <option key={f.key} value={f.key}>{f.name || f.key}</option>)}
-                </select>
-            </label>
-            {from && loading ? (
-                <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-tertiary)]"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />{t('studio_derive.loading_samples', 'Reading values…')}</p>
-            ) : null}
-            {from && samples.length ? (
-                <div className="flex flex-col gap-1">
-                    <span className={LABEL}>{t('studio_derive.samples', 'Values in this column ({n})', { n: samples.length })}</span>
-                    <ul className="max-h-72 overflow-y-auto rounded-md border text-xs border-[var(--border-default)]" data-testid="sample-values">
-                        {samples.map((row) => <li key={String(row[from])} className="truncate border-b px-2 py-1 last:border-b-0 border-[var(--border-default)] text-[var(--text-primary)]">{String(row[from])}</li>)}
-                    </ul>
-                </div>
-            ) : null}
-            {from && !loading && !samples.length && onTyped ? (
-                <label className="flex flex-col gap-1">
-                    <span className={LABEL}>{t('studio_derive.typed_samples', 'No stored values yet. Type a few examples, one per line')}</span>
-                    <textarea className={`${INPUT} font-mono text-xs`} rows={5} value={typed} onChange={(e) => onTyped(e.target.value)} />
-                </label>
-            ) : null}
-        </div>
-    );
-}
-
-// ── Step 2: the rules, by hand or proposed ─────────────────────────────────
-
-export interface PreviewState {
-    result: DeriveTryResult | null;
-    loading: boolean;
-    failed: boolean;
-    /** The preview needs the table to exist on the server. */
-    unavailable: boolean;
-}
-
-interface RulesStepProps {
-    table: ModelTable;
-    from: string;
-    rules: DeriveRule[];
-    onRules: (rules: DeriveRule[]) => void;
-    onCreateField: CreateField;
-    preview: PreviewState;
-    propose: { run: (goal: string) => void; busy: boolean; error: string | null } | null;
-}
-
-function AddRuleBar({ from, onAdd, propose }: { from: string; onAdd: (rule: DeriveRule) => void; propose: RulesStepProps['propose'] }) {
-    const { t } = useTranslation();
-    const [kind, setKind] = useState<DeriveKind>('regex');
-    const [goal, setGoal] = useState('');
-    return (
-        <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1">
-                    <span className={LABEL}>{t('studio_derive.kind', 'Kind')}</span>
-                    <select className={INPUT} value={kind} onChange={(e) => setKind(e.target.value as DeriveKind)} aria-label={t('studio_derive.kind', 'Kind')}>
-                        {HAND_KINDS.map((k) => <option key={k} value={k}>{kindLabel(k, t)}</option>)}
-                    </select>
-                </label>
-                <button type="button" className={SMALL_BTN} onClick={() => onAdd(newRule(kind, from))}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t('studio_derive.add_rule', 'Add a field')}
-                </button>
-            </div>
-            {propose ? (
-                <div className="flex flex-wrap items-end gap-2">
-                    <label className="flex min-w-0 flex-1 flex-col gap-1">
-                        <span className={LABEL}>{t('studio_derive.goal', 'What should come out of it? (optional)')}</span>
-                        <input className={INPUT} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={t('studio_derive.goal_placeholder', 'category, number of pieces, size')} />
-                    </label>
-                    <button type="button" className={SMALL_BTN} disabled={propose.busy} onClick={() => propose.run(goal)}>
-                        {propose.busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
-                        {t('studio_derive.propose', 'Propose')}
-                    </button>
-                </div>
-            ) : null}
-            {propose?.error ? <p role="alert" className="text-xs text-[var(--error)]">{propose.error}</p> : null}
-        </div>
-    );
-}
-
-export function RulesStep({ table, from, rules, onRules, onCreateField, preview, propose }: RulesStepProps) {
-    const { t } = useTranslation();
-    const set = (i: number, rule: DeriveRule) => onRules(rules.map((r, j) => (j === i ? rule : r)));
-    return (
-        <div className="flex flex-col gap-3">
-            <AddRuleBar from={from} onAdd={(rule) => onRules([...rules, rule])} propose={propose} />
-            {preview.unavailable ? <p className="text-[11px] text-[var(--text-tertiary)]">{t('studio_derive.preview_after_save', 'The preview shows once this table is saved.')}</p> : null}
-            {rules.length ? null : <p className="text-xs text-[var(--text-tertiary)]">{t('studio_derive.no_rules_yet', 'Add a field by hand, or let the model propose them.')}</p>}
-            {rules.map((rule, i) => (
-                <RuleCard key={rule.id} rule={rule} table={table} defaultOpen disabled={false}
-                    onChange={(next) => set(i, next)} onCreateField={onCreateField}
-                    onRemove={() => onRules(rules.filter((r) => r.id !== rule.id))}
-                    preview={preview.unavailable ? null : { result: preview.result, loading: preview.loading, failed: preview.failed }} />
-            ))}
-        </div>
-    );
-}
 
 // ── Step 3: where the values go ────────────────────────────────────────────
 
-export function DestinationStep({ table, keys, links, onLinks }: { table: ModelTable; keys: string[]; links: Record<string, string>; onLinks: (links: Record<string, string>) => void }) {
+export type DestinationKind = 'fields' | 'details';
+
+export interface DestinationStepProps {
+    table: ModelTable;
+    /** How many fields the wizard makes (a details table is offered from a number on). */
+    newFields: number;
+    destination: DestinationKind;
+    onDestination: (kind: DestinationKind) => void;
+    detailsName: string;
+    onDetailsName: (name: string) => void;
+    /** Fields whose values can become rows of a list table ("Make a list of the values"). */
+    keys: string[];
+    links: Record<string, string>;
+    onLinks: (links: Record<string, string>) => void;
+}
+
+function Choice({ checked, onPick, title, hint }: { checked: boolean; onPick: () => void; title: string; hint: string }) {
+    return (
+        <label className="flex items-start gap-2 rounded-md border px-2 py-2 border-[var(--border-default)]">
+            <input type="radio" name="split-destination" className="mt-0.5" checked={checked} onChange={onPick} />
+            <span className="flex flex-col gap-0.5 text-sm text-[var(--text-primary)]">
+                {title}
+                <span className="text-[11px] text-[var(--text-tertiary)]">{hint}</span>
+            </span>
+        </label>
+    );
+}
+
+function ListTables({ table, keys, links, onLinks }: Pick<DestinationStepProps, 'table' | 'keys' | 'links' | 'onLinks'>) {
     const { t } = useTranslation();
     const nameOf = (key: string) => (table.fields || []).find((f) => f.key === key)?.name || key;
     const toggle = (key: string, on: boolean) => {
@@ -140,12 +50,11 @@ export function DestinationStep({ table, keys, links, onLinks }: { table: ModelT
         if (on) next[key] = nameOf(key); else delete next[key];
         onLinks(next);
     };
+    if (!keys.length) return <p className="text-xs text-[var(--text-tertiary)]">{t('studio_derive.no_linkable', 'None of these fields holds text, so they all stay fields of this table.')}</p>;
     return (
-        <div className="flex flex-col gap-3">
-            <p className="text-xs text-[var(--text-secondary)]">
-                {t('studio_derive.destination_intro', 'The values go into fields of this table. A value that repeats a lot (a supplier, a category) can also get its own table: each distinct value becomes a row there, and this table links to it.')}
-            </p>
-            {keys.length ? keys.map((key) => (
+        <>
+            <p className="text-[11px] text-[var(--text-tertiary)]">{t('studio_derive.list_intro', 'Each different value becomes a row of a new table, and this table links to it.')}</p>
+            {keys.map((key) => (
                 <div key={key} className="flex flex-col gap-1.5 rounded-md border px-2 py-2 border-[var(--border-default)]">
                     <label className="inline-flex items-center gap-2 text-sm text-[var(--text-primary)]">
                         <input type="checkbox" checked={key in links} onChange={(e) => toggle(key, e.target.checked)} />
@@ -159,14 +68,46 @@ export function DestinationStep({ table, keys, links, onLinks }: { table: ModelT
                         </label>
                     ) : null}
                 </div>
-            )) : <p className="text-xs text-[var(--text-tertiary)]">{t('studio_derive.no_linkable', 'None of these fields holds text, so they all stay fields of this table.')}</p>}
+            ))}
+        </>
+    );
+}
+
+export function DestinationStep(props: DestinationStepProps) {
+    const { t } = useTranslation();
+    const { newFields, destination, onDestination, detailsName, onDetailsName } = props;
+    const [advanced, setAdvanced] = useState(Object.keys(props.links).length > 0);
+    const offered = offersDetails(newFields) || destination === 'details';
+    return (
+        <div className="flex flex-col gap-3">
+            {offered ? (
+                <fieldset className="flex flex-col gap-2">
+                    <legend className={`${LABEL} mb-1`}>{t('studio_derive.destination_ask', 'Where should the new fields go?')}</legend>
+                    <Choice checked={destination === 'fields'} onPick={() => onDestination('fields')} title={t('studio_derive.dest_fields', 'Fields on this table')}
+                        hint={t('studio_derive.dest_fields_hint', 'The values sit next to the column they come from.')} />
+                    <Choice checked={destination === 'details'} onPick={() => onDestination('details')} title={t('studio_derive.dest_details', 'A separate details table')}
+                        hint={t('studio_derive.dest_details_hint', 'One row per row of this table, holding the new fields. Keeps this table narrow when there are many fields.')} />
+                    {destination === 'details' ? (
+                        <label className="flex flex-col gap-1 pl-6">
+                            <span className={LABEL}>{t('studio_derive.details_name', 'Name of the details table')}</span>
+                            <input className={INPUT} value={detailsName} onChange={(e) => onDetailsName(e.target.value)} />
+                        </label>
+                    ) : null}
+                </fieldset>
+            ) : <p className="text-xs text-[var(--text-secondary)]">{t('studio_derive.dest_fields_only', 'The new fields go on this table, next to the column they come from.')}</p>}
+            <button type="button" className="self-start text-[11px] text-[var(--text-tertiary)] underline" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+                {t('studio_derive.make_list', 'Make a list of the values')}
+            </button>
+            {advanced ? <ListTables table={props.table} keys={props.keys} links={props.links} onLinks={props.onLinks} /> : null}
         </div>
     );
 }
 
 // ── Step 4: review ─────────────────────────────────────────────────────────
 
-function ReviewList({ title, items }: { title: string; items: string[] }) {
+function ReviewList({ title, items: all }: { title: string; items: string[] }) {
+    // A field with a fallback rule reads the same line twice: once is enough.
+    const items = [...new Set(all)];
     if (!items.length) return null;
     return (
         <div className="flex flex-col gap-1">
@@ -176,20 +117,54 @@ function ReviewList({ title, items }: { title: string; items: string[] }) {
     );
 }
 
-export function ReviewStep({ before, after, tableId, error }: { before: ModelTable[]; after: ModelTable[]; tableId: string; error?: string }) {
+export interface DryRunState {
+    data: DeriveDryRun | null;
+    loading: boolean;
+    error: string | null;
+    /** The table is not on the server yet: nothing to count. */
+    unavailable: boolean;
+}
+
+function dryRunText(dry: DryRunState, t: TranslateFn): string | null {
+    if (dry.unavailable) return null;
+    if (dry.loading) return t('studio_derive.counting', 'Counting the stored rows it fills…');
+    if (dry.error) return t('studio_derive.count_failed', 'The stored rows could not be counted: {error}', { error: dry.error });
+    if (!dry.data) return null;
+    const { wouldChange, total, rows } = dry.data;
+    if (!total) return t('studio_derive.no_rows_yet', 'The table holds no rows yet: rows get their values as they come in.');
+    const text = t('studio_derive.fills_rows', 'Fills values in {changed} of {total} stored rows.', { changed: wouldChange.toLocaleString(), total: total.toLocaleString() });
+    return rows < total ? `${text} ${t('studio_derive.counted_first', '(Counted on the first {n}.)', { n: rows.toLocaleString() })}` : text;
+}
+
+/** The rules the wizard adds, on the table and in a new details set. */
+function newRulesOf(before: ModelTable | undefined, after: ModelTable | undefined): DeriveRule[] {
+    const old = new Set([...deriveOf(before), ...detailsSetsOf(before).flatMap((s) => s.rules)].map((r) => r.id));
+    return [...deriveOf(after), ...detailsSetsOf(after).flatMap((s) => s.rules)].filter((r) => !old.has(r.id));
+}
+
+export function ReviewStep({ before, after, tableId, error, dryRun }: { before: ModelTable[]; after: ModelTable[]; tableId: string; error?: string; dryRun: DryRunState }) {
     const { t } = useTranslation();
     if (error) return <p role="alert" className="text-sm text-[var(--error)]">{error}</p>;
     const changes = modelChanges(before, after, tableId);
     const tableName = (tb: ModelTable) => tb.name || tb.key;
+    const fieldName = (e: { table: ModelTable; field: { name?: string; key?: string; type?: string } }) => `${tableName(e.table)}: ${e.field.name || e.field.key} (${t(`studio_apps_tables.designer.type_${e.field.type}`, String(e.field.type))})`;
+    const holder = after.find((tb) => tb.id === tableId);
+    const counted = dryRunText(dryRun, t);
+    const allFields: ModelTable = { id: tableId, key: '', fields: after.flatMap((tb) => tb.fields || []) };
     return (
         <div className="flex flex-col gap-3" data-testid="split-review">
             <ReviewList title={t('studio_derive.review_tables', 'New tables')} items={changes.newTables.map(tableName)} />
-            <ReviewList title={t('studio_derive.review_fields', 'New fields')} items={changes.newFields.map((e) => `${tableName(e.table)}.${e.field.key}`)} />
+            <ReviewList title={t('studio_derive.review_fields', 'New fields')} items={[...changes.newFields, ...changes.newTables.flatMap((tb) => (tb.fields || []).filter((f) => f.type !== 'relation').map((field) => ({ table: tb, field })))].map(fieldName)} />
             <ReviewList title={t('studio_derive.review_relations', 'New links')}
-                items={changes.newRelations.map((e) => t('studio_derive.review_relation', '{from} links to {to}', { from: `${tableName(e.table)}.${e.field.key}`, to: e.target ? tableName(e.target) : '?' }))} />
-            <ReviewList title={t('studio_derive.review_rules', 'New rules')} items={changes.newRules.map((r) => ruleSummary(r, t))} />
+                items={changes.newRelations.map((e) => t('studio_derive.review_relation', '{from} links to {to}', { from: `${tableName(e.table)}: ${e.field.name || e.field.key}`, to: e.target ? tableName(e.target) : '?' }))} />
+            <ReviewList title={t('studio_derive.review_how', 'How they are found')} items={newRulesOf(before.find((tb) => tb.id === tableId), holder).map((r) => ruleLine(r, allFields, t))} />
+            {counted ? (
+                <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-primary)]" role="status" data-testid="split-dry-run">
+                    {dryRun.loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}{counted}
+                </p>
+            ) : null}
             <p className="text-xs text-[var(--text-secondary)]">
-                {t('studio_derive.review_note', 'This changes the draft. Save changes to create the fields and tables; new rows get the values from then on, and you can then fill in the rows already stored.')}
+                {t('studio_derive.review_after_save', 'This changes the draft. When you save, the stored rows are filled in the background, and every row saved or imported after that gets its values straight away.')}
             </p>
         </div>
     );

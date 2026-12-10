@@ -80,7 +80,7 @@ The `ghcr.io/bee-flow/*` images are also mirrored on [Docker Hub](docker-hub.md)
 | **Postgres** | 1 GB RAM | 2 GB | 4 GB |
 | **Network** | 100 Mbps | 1 Gbps | 1 Gbps + |
 
-Postgres carries the durable state (users, sessions, agents, conversations, KB chunks, automation runs, audit log), so the server can run as several replicas; Redis is an optional cache and makes the per-user request budgets count across replicas. One exception: the data of App Studio apps and of webpage projects is single-writer by default. Read [Kubernetes → More than one server replica](kubernetes.md#server-replicas) before you scale out.
+Postgres carries the durable state (users, sessions, agents, conversations, KB chunks, automation runs, audit log), so the server can run as several replicas; Redis is an optional cache and makes the per-user request budgets count across replicas. App Studio keeps the records of each app in Postgres too (the default engine), so every replica serves every app. One exception: the database a page of the Webpages feature can have is a single-writer file, and so is App Studio data on an install that sets `STUDIO_APP_ENGINE=sqlite`. Read [Kubernetes → More than one server replica](kubernetes.md#server-replicas) before you scale out.
 
 ## Pick your deploy target
 

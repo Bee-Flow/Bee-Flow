@@ -20,29 +20,34 @@
  * stored value alone), every row is counted, and `failedRules` names the rule, so a backfill
  * stops instead of writing empty over stored values.
  *
- * PATTERNS are compiled once (shared/expr/regex.mjs compiledRegex) and kept by the rule, so large
+ * The declarative kinds are deriveKinds.mts. PATTERNS are compiled once (shared/expr/regex.mjs compiledRegex) and kept by the rule, so large
  * tables never hit the engine's 256-entry cache per row. They run in shared/expr (RE2 on the server).
+ *
+ * A LIST OF CHOICES (a multiselect target). A regex rule gives every match of the first pattern
+ * that matches, a keywords rule the value of every case that matches, a map rule with `splitBy`
+ * the label of every code; the list is cast to the field's options (deriveCast.mts).
  *
  * `available` (optional) names the fields the writer supplies (the columns a file has): a rule
  * that reads another stored field is SKIPPED for that run and its target left alone, instead of
  * being emptied for every row of a file that simply lacks the column.
+ *
+ * A FORMULA RULE fills several targets from one object (deriveKinds.mts formulaFn): a key it does
+ * not give leaves its target empty, a key that is not a target is not read, and an answer that is
+ * not an object (but not nothing either) counts as a failure for the row.
  *
  * I/O is the caller's: `io.code` (deriveCodeSession.mts, one sandbox call per batch) and `io.link`
  * (deriveLinks.mts); without them a code rule counts an error per row, a link rule leaves it empty.
  */
 
 import { compiledRegex } from '../../shared/expr/regex.mjs';
-import { matchAllGroups, matchGroup, matchTest } from '../../shared/expr/regexExtract.mjs';
-import { compile as compileExpr, evaluate } from '../../shared/expr/engine.mjs';
+import { matchTest } from '../../shared/expr/regexExtract.mjs';
 import { NO_FIT, casterFor, noFitReason, type Cast } from './deriveCast.mts';
+import { exprFn, formulaFn, syncFn, textOf, type RowFn } from './deriveKinds.mts';
 import {
     hasStoredColumn, isObject, rulesOf,
-    type CodeRule, type DeriveField, type DeriveRule, type DeriveTable, type DeriveWhen, type KeywordsRule, type LinkRule,
-    type MapRule, type Obj, type RegexRule, type Scalar, type SplitRule,
+    type CodeRule, type DeriveField, type DeriveRule, type DeriveTable, type DeriveWhen, type LinkRule, type Obj,
 } from './deriveShape.mts';
 
-type Compiled = ReturnType<typeof compiledRegex>;
-type RowFn = (row: Obj) => unknown;
 type Pred = (row: Obj) => boolean;
 
 export type DeriveIo = {
@@ -63,7 +68,15 @@ export type DeriveRun = {
     failedRules: string[];
     /** With `explain`: the failures per row, as sentences that never hold a value of the row. */
     rowErrors: string[][] | null;
+    /** The first failures of the batch (at most `keepFailures` of the run options): which row, rule and field, and why. */
+    failures: DeriveFailure[];
 };
+
+/** One failure of a rule on a row: the row's index in the batch, the rule, the field it left empty (null: all of the rule's), and why. */
+export type DeriveFailure = { row: number; rule: string; field: string | null; reason: string };
+
+/** The longest reason a failure keeps (a code rule's own error text is cut there). */
+const REASON_MAX = 160;
 
 export type CompiledDerive = {
     /** The fields the rules that run write. */
@@ -74,130 +87,16 @@ export type CompiledDerive = {
     skipped: string[];
     hasCode: boolean;
     hasLink: boolean;
-    run: (rows: Obj[], io?: DeriveIo, opts?: { explain?: boolean }) => Promise<DeriveRun>;
+    run: (rows: Obj[], io?: DeriveIo, opts?: { explain?: boolean; keepFailures?: number }) => Promise<DeriveRun>;
 };
 
 type Target = { key: string; cast: (v: unknown) => Cast; reason: string };
 type SyncStep = { kind: 'sync'; id: string; when: Pred | null; fn: RowFn; target: Target };
 type CodeStep = { kind: 'code'; id: string; when: Pred | null; rule: CodeRule; targets: Target[] };
 type LinkStep = { kind: 'link'; id: string; when: Pred | null; rule: LinkRule; target: Target };
-type Step = SyncStep | CodeStep | LinkStep;
-
-const numberOf = casterFor({ key: '_n', type: 'number' });
-
-/** A row's value as the text a pattern runs on; null for nothing. */
-function textOf(v: unknown): string | null {
-    if (v === null || v === undefined || v === '') return null;
-    if (typeof v === 'string') return v;
-    if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString();
-    return typeof v === 'object' ? null : String(v);
-}
-
-const orElse = (v: Scalar | undefined): Scalar | null => (v === undefined ? null : v);
-
-// ── The kinds ───────────────────────────────────────────────────────────────
-
-function finiteNumbers(values: string[], range: [number, number] | undefined): number[] {
-    const out: number[] = [];
-    for (const v of values) {
-        const n = numberOf(v);
-        if (typeof n === 'number' && (!range || (n >= range[0] && n <= range[1]))) out.push(n);
-    }
-    return out;
-}
-
-/** The picked value out of one pattern's matches, or undefined when they give none. */
-function pickOf(values: string[], pick: string, range: [number, number] | undefined): unknown {
-    if (pick === 'first' && !range) return values[0];
-    if (pick === 'join' && !range) return values.length ? values.join(', ') : undefined;
-    if (pick === 'count' && !range) return values.length || undefined;
-    const nums = finiteNumbers(values, range);
-    if (!nums.length) return undefined;
-    if (pick === 'max') return Math.max(...nums);
-    if (pick === 'min') return Math.min(...nums);
-    if (pick === 'sum') return nums.reduce((a, b) => a + b, 0);
-    if (pick === 'count') return nums.length;
-    return pick === 'join' ? nums.join(', ') : nums[0];
-}
-
-function regexFn(rule: RegexRule, field: DeriveField): RowFn {
-    const flags = rule.flags ?? 'i';
-    const res: Compiled[] = rule.patterns.map((p) => compiledRegex(p, flags));
-    const { from, group, range } = rule;
-    const pick = rule.pick || 'first';
-    const otherwise = orElse(rule.otherwise);
-    // A yes/no target says whether a pattern occurs.
-    if (field.type === 'bool') return (row) => { const s = textOf(row[from]); return s === null ? null : res.some((re) => matchTest(re, s)); };
-    if (pick === 'first' && !range) {
-        return (row) => {
-            const s = textOf(row[from]);
-            if (s === null) return null;
-            for (const re of res) { const v = matchGroup(re, s, group); if (v !== null && v !== '') return v; }
-            return otherwise;
-        };
-    }
-    return (row) => {
-        const s = textOf(row[from]);
-        if (s === null) return null;
-        for (const re of res) {
-            const v = pickOf(matchAllGroups(re, s, group), pick, range);
-            if (v !== undefined) return v;
-        }
-        return otherwise;
-    };
-}
-
-function keywordsFn(rule: KeywordsRule): RowFn {
-    const flags = rule.flags ?? 'i';
-    const cases = rule.cases.map((c) => ({ value: c.value, res: c.patterns.map((p) => compiledRegex(p, flags)) }));
-    const { from } = rule;
-    const otherwise = orElse(rule.otherwise);
-    return (row) => {
-        const s = textOf(row[from]);
-        if (s === null) return null;
-        for (const c of cases) if (c.res.some((re) => matchTest(re, s))) return c.value;
-        return otherwise;
-    };
-}
-
-function splitFn(rule: SplitRule): RowFn {
-    const { from, separator, position } = rule;
-    const trim = rule.trim !== false;
-    return (row) => {
-        const s = textOf(row[from]);
-        if (s === null) return null;
-        const parts = s.split(separator);
-        const piece = parts[position < 0 ? parts.length + position : position];
-        if (piece === undefined) return null;
-        return trim ? piece.trim() : piece;
-    };
-}
-
-function mapFn(rule: MapRule): RowFn {
-    const exact = new Map(Object.entries(rule.values));
-    const folded = new Map(Object.entries(rule.values).map(([k, v]) => [k.trim().toLowerCase(), v]));
-    const lookup = (code: string): Scalar | undefined => exact.get(code) ?? folded.get(code.toLowerCase());
-    const { from, splitBy } = rule;
-    const glue = rule.join ?? ', ';
-    const otherwise = rule.otherwise;
-    if (!splitBy) return (row) => { const s = textOf(row[from]); return s === null ? null : lookup(s.trim()) ?? orElse(otherwise); };
-    return (row) => {
-        const s = textOf(row[from]);
-        if (s === null) return null;
-        // A code the table does not know stays as written, unless `otherwise` names a stand-in.
-        const parts = s.split(splitBy).map((p) => p.trim()).filter(Boolean).map((p) => lookup(p) ?? otherwise ?? p);
-        return parts.length ? parts.join(glue) : null;
-    };
-}
-
-function exprFn(expr: string): { fn: RowFn; refs: string[] } {
-    const { ast, refs } = compileExpr(expr);
-    return {
-        refs,
-        // Fields are read by their key; `row.<key>` reaches one whose key is also a function or scope name.
-        fn: (row) => { const v = evaluate(ast, { row, ...row }); return v === undefined ? null : v; },
-    };
-}
+/** A formula rule: one function of the row that gives an object with a value per target. */
+type MultiStep = { kind: 'multi'; id: string; when: Pred | null; fn: RowFn; targets: Target[] };
+type Step = SyncStep | CodeStep | LinkStep | MultiStep;
 
 // ── when ────────────────────────────────────────────────────────────────────
 
@@ -228,16 +127,14 @@ function targetOf(key: string, fields: Map<string, DeriveField>): Target {
     return { key, cast: casterFor(field), reason: noFitReason(field) };
 }
 
-function syncFn(rule: RegexRule | KeywordsRule | SplitRule | MapRule, field: DeriveField): RowFn {
-    if (rule.kind === 'regex') return regexFn(rule, field);
-    if (rule.kind === 'keywords') return keywordsFn(rule);
-    return rule.kind === 'split' ? splitFn(rule) : mapFn(rule);
-}
-
 function buildStep(rule: DeriveRule, fields: Map<string, DeriveField>, readable: string[]): Built {
     const when = whenOf(rule.when);
     const reads = [rule.from, rule.when?.field].filter((k): k is string => typeof k === 'string');
     if (rule.kind === 'code') return { step: { kind: 'code', id: rule.id, when, rule, targets: rule.targets.map((t) => targetOf(t, fields)) }, reads: [...reads, ...readable] };
+    if (rule.kind === 'formula') {
+        const { fn, readsRow } = formulaFn(rule);
+        return { step: { kind: 'multi', id: rule.id, when, fn, targets: rule.targets.map((k) => targetOf(k, fields)) }, reads: readsRow ? [...reads, ...readable] : reads };
+    }
     const target = targetOf(rule.target, fields);
     if (rule.kind === 'link') return { step: { kind: 'link', id: rule.id, when, rule, target }, reads };
     if (rule.kind === 'expr') {
@@ -248,7 +145,7 @@ function buildStep(rule: DeriveRule, fields: Map<string, DeriveField>, readable:
     return { step: { kind: 'sync', id: rule.id, when, fn: syncFn(rule, field), target }, reads };
 }
 
-const stepTargets = (s: Step): string[] => (s.kind === 'code' ? s.targets.map((t) => t.key) : [s.target.key]);
+const stepTargets = (s: Step): string[] => (s.kind === 'code' || s.kind === 'multi' ? s.targets.map((t) => t.key) : [s.target.key]);
 
 /** The steps that run, in order: a rule reading a stored field the writer does not supply is left out. */
 function planSteps(built: Built[], available: Set<string> | null): { steps: Step[]; skipped: string[]; sources: string[] } {
@@ -270,11 +167,13 @@ function planSteps(built: Built[], available: Set<string> | null): { steps: Step
 
 // ── Run ─────────────────────────────────────────────────────────────────────
 
-type Report = { errors: number; rowErrors: string[][] | null; failedRules: string[]; input: Obj[] };
+type Report = { errors: number; rowErrors: string[][] | null; failedRules: string[]; input: Obj[]; failures: DeriveFailure[]; keepFailures: number };
 
-function fail(report: Report, i: number, id: string, reason: string): void {
+/** Rule `id` failed on row `i` (for `field`, or null: every field of the rule). */
+function fail(report: Report, i: number, id: string, reason: string, field: string | null = null): void {
     report.errors += 1;
     if (report.rowErrors) report.rowErrors[i].push(`${id}: ${reason}`);
+    if (report.failures.length < report.keepFailures) report.failures.push({ row: i, rule: id, field, reason: reason.slice(0, REASON_MAX) });
 }
 
 /** A rule that did not run for the batch: row `i`'s targets as the row came in (absent stays absent). */
@@ -288,7 +187,7 @@ function keepAsCame(rows: Obj[], i: number, keys: string[], report: Report): voi
 
 function put(row: Obj, i: number, target: Target, value: unknown, ctx: { id: string; report: Report }): void {
     const cast = target.cast(value);
-    if (cast === NO_FIT) { row[target.key] = null; fail(ctx.report, i, ctx.id, target.reason); return; }
+    if (cast === NO_FIT) { row[target.key] = null; fail(ctx.report, i, ctx.id, target.reason, target.key); return; }
     row[target.key] = cast;
 }
 
@@ -298,8 +197,33 @@ function runSync(step: SyncStep, rows: Obj[], report: Report): void {
         const row = rows[i];
         if (step.when && !step.when(row)) continue;
         let value: unknown;
-        try { value = step.fn(row); } catch { row[step.target.key] = null; fail(report, i, step.id, 'the rule could not be worked out for this row'); continue; }
+        try { value = step.fn(row); } catch { row[step.target.key] = null; fail(report, i, step.id, 'the rule could not be worked out for this row', step.target.key); continue; }
         put(row, i, step.target, value, ctx);
+    }
+}
+
+const NOT_AN_OBJECT = 'the formula did not give an object with a value per field';
+const NOT_WORKED_OUT = 'the rule could not be worked out for this row';
+
+/** Every target of a formula step empty for row `row`. */
+function clearAll(row: Obj, targets: Target[]): void {
+    for (const one of targets) row[one.key] = null;
+}
+
+function runMulti(step: MultiStep, rows: Obj[], report: Report): void {
+    const ctx = { id: step.id, report };
+    for (let i = 0; i < rows.length; i += 1) {
+        const row = rows[i];
+        if (step.when && !step.when(row)) continue;
+        let res: unknown;
+        try { res = step.fn(row); } catch { res = undefined; }
+        if (res === null) { clearAll(row, step.targets); continue; }
+        if (!isObject(res)) {
+            clearAll(row, step.targets);
+            fail(report, i, step.id, res === undefined ? NOT_WORKED_OUT : NOT_AN_OBJECT);
+            continue;
+        }
+        for (const one of step.targets) put(row, i, one, Object.hasOwn(res, one.key) ? res[one.key] : null, ctx);
     }
 }
 
@@ -368,9 +292,18 @@ async function runLink(step: LinkStep, rows: Obj[], io: DeriveIo, report: Report
         if (id !== undefined) { rows[i][key] = id; continue; }
         if (failed) keepAsCame(rows, i, [key], report);
         else rows[i][key] = null;
-        if (failed || step.rule.create !== false) fail(report, i, step.id, 'the linked row could not be found or made');
+        if (failed || step.rule.create !== false) fail(report, i, step.id, 'the linked row could not be found or made', key);
     }
     if (failed) report.failedRules.push(step.id);
+}
+/**
+ * The stored fields of `table` one rule reads: its source, its `when` field, the fields an
+ * expression names (every field when it reads the whole row), the whole row for a code rule.
+ */
+export function ruleReads(rule: DeriveRule, table: DeriveTable): string[] {
+    const fields = new Map((table.fields || []).map((f) => [f.key, f]));
+    const readable = (table.fields || []).filter((f) => hasStoredColumn(f) && f.type !== 'json' && f.type !== 'file').map((f) => f.key);
+    return [...new Set(buildStep(rule, fields, readable).reads)].filter((k) => fields.has(k));
 }
 
 /** Compile `rules` (default: the table's own) for one run. Throws on rules the validator refuses. */
@@ -381,15 +314,19 @@ export function compileDerive(table: DeriveTable, opts: { rules?: DeriveRule[]; 
     const built = rules.map((rule) => buildStep(rule, fields, readable));
     const { steps, skipped, sources } = planSteps(built, opts.available ? new Set(opts.available) : null);
     const targets = [...new Set(steps.flatMap(stepTargets))];
-    const run = async (input: Obj[], io: DeriveIo = {}, runOpts: { explain?: boolean } = {}): Promise<DeriveRun> => {
+    const run = async (input: Obj[], io: DeriveIo = {}, runOpts: { explain?: boolean; keepFailures?: number } = {}): Promise<DeriveRun> => {
         const rows = input.map((r) => { const o: Obj = { ...r }; for (const t of targets) o[t] = null; return o; });
-        const report: Report = { errors: 0, rowErrors: runOpts.explain ? rows.map(() => []) : null, failedRules: [], input };
+        const report: Report = {
+            errors: 0, rowErrors: runOpts.explain ? rows.map(() => []) : null, failedRules: [], input,
+            failures: [], keepFailures: Math.max(0, runOpts.keepFailures ?? 0),
+        };
         for (const step of steps) {
             if (step.kind === 'sync') runSync(step, rows, report);
+            else if (step.kind === 'multi') runMulti(step, rows, report);
             else if (step.kind === 'code') await runCode(step, rows, io, report);
             else await runLink(step, rows, io, report);
         }
-        return { rows, errors: report.errors, rowErrors: report.rowErrors, failedRules: report.failedRules };
+        return { rows, errors: report.errors, rowErrors: report.rowErrors, failedRules: report.failedRules, failures: report.failures };
     };
     return {
         targets, skipped, run,

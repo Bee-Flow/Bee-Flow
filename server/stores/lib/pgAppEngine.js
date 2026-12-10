@@ -24,7 +24,7 @@
  * in-process cache) INSIDE the transaction, and refuses with the same message
  * the sqlite engine uses. The ENGINE INTERLOCK is checked in the same read:
  * studio_apps.engine must be 'pg' or the call fails with
- * { code: 'engine_mismatch', status: 503 } — a stale replica still configured
+ * { code: 'engine_not_moved', status: 503 } — a stale replica still configured
  * for pg can never touch an app the fleet has migrated back to sqlite (and
  * vice versa, enforced by the sqlite side in B3).
  *
@@ -211,7 +211,7 @@ function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, s
  *
  * engineMigrating (App Studio only): is this server still moving apps to Postgres at start? While
  *   it is, an app that is not on this engine yet answers { code: 'engine_migrating', status: 503 }
- *   with a sentence for the person waiting, instead of engine_mismatch.
+ *   with a sentence for the person waiting, instead of engine_not_moved.
  */
 function createPgAppEngine({
     runQuery, getClient, logPrefix, entityLabel, schemaFor,

@@ -1,6 +1,7 @@
 /**
  * The words of a mailbox file import's log (MailboxImportLog.tsx): why a file was skipped, with
- * the numbers of the limit it hit, and what an imported file did to the table.
+ * the numbers of the limit it hit, and what an imported file did to the table (the rows its row
+ * filter left out included).
  */
 import type { MailFileImportEntry } from '@/api/queries/mailFileImportLog';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -69,6 +70,23 @@ export function countsText(entry: MailFileImportEntry, t: Translate): string {
     if (c.removed) parts.push(t('studio_mail_import.log_count_removed', '{n} no longer in the file, removed', { n: num(c.removed) }));
     if (c.folded) parts.push(t('studio_mail_import.log_count_folded', '{n} listed twice, the last one kept', { n: num(c.folded) }));
     if (c.emptyKeys) parts.push(t('studio_mail_import.log_count_empty', '{n} without a value to match on, skipped', { n: num(c.emptyKeys) }));
+    if (c.filtered) parts.push(t('studio_mail_import.log_count_filtered', '{n} rows left out by the filter', { n: num(c.filtered) }));
     if (c.deriveErrors) parts.push(t('studio_mail_import.log_count_derive', '{n} times a rule could not fill its field, left empty', { n: num(c.deriveErrors) }));
     return parts.join('; ');
+}
+
+/**
+ * The first failures of the table's rules, one line each: the row of the file, the field the rule
+ * left empty (or the rule, when it fills several) and why ("Row 12, speeds: the value is not a
+ * whole number").
+ */
+export function failureLines(entry: MailFileImportEntry, t: Translate): string[] {
+    return (entry.counts?.deriveFailures || []).map((f) => t('studio_mail_import.log_failure_line', 'Row {row}, {field}: {reason}', {
+        row: num(f.row), field: f.field || t('studio_mail_import.log_failure_rule', 'rule {rule}', { rule: f.rule }), reason: f.reason,
+    }));
+}
+
+/** The first rows the row filter failed on (and so left out), one line each: "Row 12, the filter failed: …". */
+export function filterFailureLines(entry: MailFileImportEntry, t: Translate): string[] {
+    return (entry.counts?.filterFailures || []).map((f) => t('studio_mail_import.log_filter_failure_line', 'Row {row}, the filter failed: {reason}', { row: num(f.row), reason: f.reason }));
 }

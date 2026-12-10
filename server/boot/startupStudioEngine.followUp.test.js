@@ -70,7 +70,7 @@ function harness({ appearsAt = 2, held = false, passes = 3 } = {}) {
             calls.moved.push(a.id);
             pending = pending.filter((p) => p.id !== a.id);
             return {
-                id: a.id, name: a.name, status: 'migrated', tables: {}, junctions: {}, degradedComputed: [],
+                id: a.id, name: a.name, status: 'migrated', tables: {}, junctions: {},
                 coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
             };
         },

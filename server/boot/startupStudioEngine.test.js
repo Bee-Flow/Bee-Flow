@@ -17,52 +17,16 @@ const assert = require('node:assert/strict');
 const { startStudioEngineMigration, moveAppsToPostgres, LOCK_NAME, BOOT_STEP } = require('./startupStudioEngine.mts');
 const state = require('../utils/studioEngineMigrationState.mts');
 const { startStudioAppJobs } = require('./startupJobs');
+const { lockPool, recordingLog } = require('../testUtils/bootPass.testkit');
 
 /** @typedef {import('../core/dataEngine/studioPgMigration.mts').AppRow} App */
-
-/**
- * A pool whose only connection answers the advisory lock as told: `held` is how many times the
- * lock is found taken before it is free.
- * @param {{ held?: number }} [o]
- */
-function lockPool({ held = 0 } = {}) {
-    const seen = { tries: 0, unlocks: 0, released: 0, /** @type {string[]} */ names: [] };
-    const pool = {
-        seen,
-        connect: async () => ({
-            /** @param {string} sql @param {string[]} [params] */
-            query: async (sql, params) => {
-                if (sql.includes('pg_try_advisory_lock')) {
-                    seen.tries++;
-                    seen.names.push(String(params && params[0]));
-                    return { rows: [{ locked: seen.tries > held }] };
-                }
-                if (sql.includes('pg_advisory_unlock')) seen.unlocks++;
-                return { rows: [] };
-            },
-            release: () => { seen.released++; },
-        }),
-    };
-    return pool;
-}
-
-function fakeLog() {
-    /** @type {Array<{ level: string, msg: string }>} */
-    const lines = [];
-    return {
-        lines,
-        info: (/** @type {string} */ msg) => { lines.push({ level: 'info', msg }); },
-        warn: (/** @type {string} */ msg) => { lines.push({ level: 'warn', msg }); },
-        error: (/** @type {string} */ msg) => { lines.push({ level: 'error', msg }); },
-    };
-}
 
 /** @param {string} id @returns {App} */
 const app = (id) => ({ id, user_id: 'owner-1', name: `App ${id}` });
 
 /** @param {string} id @returns {import('../core/dataEngine/studioPgMigration.mts').MigrationResult} */
 const moved = (id) => ({
-    id, name: `App ${id}`, status: 'migrated', tables: {}, junctions: {}, degradedComputed: [],
+    id, name: `App ${id}`, status: 'migrated', tables: {}, junctions: {},
     coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
 });
 
@@ -79,7 +43,7 @@ function harness({ apps = [], failing = [], held = 0, lockAttempts = 1, onMove }
         /** @type {Array<{ name: string, work: PromiseLike<unknown> }>} */ tracked: [],
     };
     const pool = lockPool({ held });
-    const log = fakeLog();
+    const log = recordingLog();
     /** @type {Required<import('./startupStudioEngine.mts').StudioEngineDeps>} */
     const deps = {
         dialect: 'pg',
@@ -213,7 +177,7 @@ test('while the pass runs the process says so; afterwards it does not', async ()
     assert.equal(state.isStudioEngineMigrating(), false);
 });
 
-/** Four job doubles that record their start. */
+/** Five job doubles that record their start. */
 function jobDoubles() {
     /** @type {string[]} */
     const started = [];
@@ -223,6 +187,7 @@ function jobDoubles() {
         actionRuns: { start: () => { started.push('actionRuns'); } },
         runWake: { start: (/** @type {{ wake: unknown }} */ o) => { started.push(`runWake:${typeof o.wake}`); } },
         triggers: { start: (/** @type {{ pass: unknown }} */ o) => { started.push(`triggers:${typeof o.pass}`); } },
+        deriveStale: { start: (/** @type {{ pass: unknown }} */ o) => { started.push(`deriveStale:${typeof o.pass}`); } },
     };
 }
 
@@ -245,7 +210,7 @@ test('the App Studio jobs start only after the move has ended, each once', async
     finishApp();
     await h.calls.tracked[0].work;
     await startedJobs;
-    assert.deepEqual(jobs.started, ['connectorSync', 'actionRuns', 'runWake:function', 'triggers:function']);
+    assert.deepEqual(jobs.started, ['connectorSync', 'actionRuns', 'runWake:function', 'triggers:function', 'deriveStale:function']);
 });
 
 test('the jobs also start after a move that left an app behind', async () => {
@@ -255,13 +220,13 @@ test('the jobs also start after a move that left an app behind', async () => {
     const startedJobs = startStudioAppJobs(jobs);
     await assert.rejects(Promise.resolve(h.calls.tracked[0].work));
     await startedJobs;
-    assert.equal(jobs.started.length, 4);
+    assert.equal(jobs.started.length, 5);
 });
 
 test('without a move (SQLite engine, or nothing begun) the jobs start in the next turn', async () => {
     const jobs = jobDoubles();
     await startStudioAppJobs(jobs);
-    assert.equal(jobs.started.length, 4);
+    assert.equal(jobs.started.length, 5);
 });
 
 test('a job that fails to start does not reject the start of boot', async () => {

@@ -178,6 +178,8 @@ function applyTableOptions(table, args, fields) {
     }
     if (args.derive === null) delete table.derive;
     else if (args.derive !== undefined) table.derive = args.derive;
+    if (args.deriveDetails === null) delete table.deriveDetails;
+    else if (args.deriveDetails !== undefined) table.deriveDetails = args.deriveDetails;
     return null;
 }
 

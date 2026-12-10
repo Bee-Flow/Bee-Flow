@@ -23,6 +23,7 @@ import { WORKDAY_FUNCTIONS, WORKDAY_FUNCTION_DOCS } from './workdays.mjs';
 import { joinTexts, padStartCp, splitCp, substringCp } from './codePoints.mjs';
 import { equalsValue, fileTypeOf, isEmptyValue, quantify, textContains, textEndsWith, textStartsWith } from './rules.mjs';
 import { LIST_FUNCTIONS, sumOf } from './lists.mjs';
+import { SCAN_FUNCTIONS, SCAN_FUNCTION_DOCS } from './scan.mjs';
 
 function pad(n, w = 2) { return String(Math.abs(n)).padStart(w, '0'); }
 
@@ -613,6 +614,7 @@ export const FUNCTIONS = {
     isBefore: (a, b) => { const ea = toEpoch(a); const eb = toEpoch(b); return ea == null || eb == null ? false : ea < eb; },
     isAfter: (a, b) => { const ea = toEpoch(a); const eb = toEpoch(b); return ea == null || eb == null ? false : ea > eb; },
     ...WORKDAY_FUNCTIONS, // workdaysBetween, addWorkdays (workdays.mjs)
+    ...SCAN_FUNCTIONS, // words, word, before, after, between, unit, numbers, pick, pickAll, hasDigit (scan.mjs)
 };
 
 // Rich metadata for the inspector's syntax-help panel. Kept next to the
@@ -701,6 +703,7 @@ export const EXPR_FUNCTIONS = [
     { name: 'isBefore', signature: 'isBefore(a, b)', description: 'True when ISO date a is before b.' },
     { name: 'isAfter', signature: 'isAfter(a, b)', description: 'True when ISO date a is after b.' },
     ...WORKDAY_FUNCTION_DOCS,
+    ...SCAN_FUNCTION_DOCS,
 ];
 
 export const EXPR_FUNCTION_NAMES = Object.keys(FUNCTIONS);

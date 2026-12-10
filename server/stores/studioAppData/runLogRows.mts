@@ -25,6 +25,8 @@ export type StepRecord = {
     actionId: string | null; stepIndex: number | null; path: string; iteration: number | null; kind: string;
     status: string; error: string | null; errorCode: string | null; attempts: number | null; handled: boolean;
     mocked: boolean; startedAt: number; durationMs: number; ai: AiUsage | null;
+    /** An AI step's tool-loop trace (appStudio/runLog/runTrace.mts StepTrace), bounded where it is made. */
+    trace?: Row | null;
 };
 
 export type StoredStep = Omit<StepRecord, 'startedAt'> & { seq: number; startedAt: string | null };
@@ -122,6 +124,7 @@ export function toStoredStep(row: Row): StoredStep {
             calls, promptTokens: Number(row.prompt_tokens ?? 0), completionTokens: Number(row.completion_tokens ?? 0),
             model: text(row.model), tier: text(row.model_tier), cost: num(row.cost), currency: text(row.cost_currency),
         } : null,
+        trace: asObj(row.trace),
     };
 }
 
@@ -131,4 +134,20 @@ export function displayName(row: Row): string | null {
     if (dn && dn.trim()) return dn.trim().slice(0, 120);
     const un = text(row.username);
     return un && !un.includes('@') ? un.slice(0, 120) : null;
+}
+
+/** The most a stored step trace may take; a larger one loses its last events (and says so). */
+export const TRACE_MAX_CHARS = 24_000;
+
+/** A step trace as the column stores it: JSON within TRACE_MAX_CHARS, or null. */
+export function traceJson(trace: Row | null | undefined): string | null {
+    if (!trace || typeof trace !== 'object') return null;
+    let t: Row = trace;
+    let s = JSON.stringify(t);
+    while (s.length > TRACE_MAX_CHARS && Array.isArray(t.events) && t.events.length) {
+        const events = t.events.slice(0, -1);
+        t = { ...t, events, omitted: (Number(t.omitted) || 0) + 1 };
+        s = JSON.stringify(t);
+    }
+    return s.length > TRACE_MAX_CHARS ? null : s;
 }

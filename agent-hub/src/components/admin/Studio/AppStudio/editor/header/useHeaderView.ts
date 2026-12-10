@@ -40,9 +40,10 @@ export function useHeaderView(
     mode: EditorMode,
     dispatch: Dispatch<AppEditorAction>,
     onViewChange: ((view: HeaderView) => void) | null | undefined,
+    initialView: PanelView | null = null,
 ): HeaderViewState {
     const [rolesDirty, setRolesDirty] = useState<RolesDirty>({ roles: false, rules: false });
-    const [panelView, setPanelView] = useState<PanelView | null>(null);
+    const [panelView, setPanelView] = useState<PanelView | null>(initialView);
     const [logicRunsOnly, setLogicRunsOnly] = useState(false);
     const view: HeaderView = panelView ?? mode;
     // Data view remembers which subtab to open (⌘K "Open Variables" lands on

@@ -56,7 +56,7 @@ const core = nodeRequire('./queryCompilerCore') as {
     assertAccessFilter(accessFilter: AccessFilter): void;
     fieldMap(tableMeta: TableMeta): FieldMap;
 };
-const { relationPath, relatedTarget, relationFilterSql, assertRelationFilterCount } = nodeRequire('./queryCompilerRelation.mts') as typeof import('./queryCompilerRelation.mts');
+const { relationPath, relatedTarget, relationFilterSql, reverseTarget, reverseFilterSql, assertRelationFilterCount } = nodeRequire('./queryCompilerRelation.mts') as typeof import('./queryCompilerRelation.mts');
 type RelatedTables = import('./queryCompilerRelation.mts').RelatedTables;
 const { manyFilterSql } = nodeRequire('./queryCompilerMany.mts') as typeof import('./queryCompilerMany.mts');
 const { FILTER_OPS, SYSTEM_COLUMNS } = nodeRequire('./dataModel/vocabulary') as { FILTER_OPS: readonly string[]; SYSTEM_COLUMNS: readonly string[] };
@@ -265,6 +265,17 @@ function compileClause(ctx: TreeCtx, entry: unknown, out: Out): void {
     if (!clause || !path) { compileFilter(ctx.tableMeta, ctx.fm, entry, out, ctx); return; }
     if (clause.otherField !== undefined && clause.otherField !== null) {
         throw new CompileError('a filter through a relation compares with a value, not with another column');
+    }
+    const reverse = reverseTarget(ctx.fm, path.relation, ctx.related, ctx.tableMeta);
+    if (reverse) {
+        ctx.relationFilters += 1;
+        assertRelationFilterCount(ctx.relationFilters);
+        const inner: Out = { sql: [], params: [] };
+        compileFilter(reverse.tableMeta, core.fieldMap(reverse.tableMeta), { ...clause, field: path.column }, inner, ctx);
+        const built = reverseFilterSql(reverse, { sql: inner.sql[0], params: inner.params });
+        out.sql.push(built.sql);
+        out.params.push(...built.params);
+        return;
     }
     const fkColumn = resolveColumn(ctx.tableMeta, path.relation, ctx.fm);
     const target = relatedTarget(ctx.fm, path.relation, ctx.related, 'a filter');

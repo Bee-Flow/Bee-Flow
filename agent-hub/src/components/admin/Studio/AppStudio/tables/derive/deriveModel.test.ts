@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    addFieldToTable, applyWizard, linkableKeys, withFreshIds, buildLinkedTable, deriveChanged, deriveOf, derivedFieldKeys, distinctRows, fillPercent,
-    mapFromText, modelChanges, moveRule, newRule, patternsFromText, ruleProblems, ruleSummary, rowsFromLines,
+    addFieldToTable, linkableKeys, withFreshIds, buildLinkedTable, deriveChanged, deriveOf, derivedFieldKeys, fillPercent,
+    mapFromText, modelChanges, moveRule, newRule, patternsFromText, ruleProblems, rowsFromLines,
     textFromMap, withDerive,
 } from './deriveModel';
+import { applyWizard } from './wizardApply';
 import type { DeriveRule } from './deriveModel';
 import type { ModelTable } from '../tablesManagerModel';
 
@@ -20,15 +21,6 @@ const PRICES: ModelTable = {
 };
 
 describe('rule cards', () => {
-    it('summarises a rule as target ← kind from source', () => {
-        const rule: DeriveRule = { id: 'dr_aaaaaa', kind: 'keywords', from: 'description', target: 'category', cases: [] };
-        expect(ruleSummary(rule)).toBe('category ← keywords from description');
-        expect(ruleSummary({ id: 'dr_bbbbbb', kind: 'regex', from: 'description', target: 'speeds' })).toBe('speeds ← pattern from description');
-        expect(ruleSummary({ id: 'dr_cccccc', kind: 'code', from: 'description', targets: ['category', 'speeds'] })).toBe('category, speeds ← code from description');
-        expect(ruleSummary({ id: 'dr_dddddd', kind: 'expr', target: 'speeds', expr: '1' })).toBe('speeds ← expression');
-        expect(ruleSummary({ id: 'dr_eeeeee', kind: 'map', from: 'description' })).toBe('… ← code list from description');
-    });
-
     it('lists the fields the rules write, once each', () => {
         const rules: DeriveRule[] = [
             { id: 'dr_1', kind: 'regex', from: 'description', target: 'speeds' },
@@ -91,9 +83,7 @@ describe('text forms', () => {
 });
 
 describe('samples', () => {
-    it('keeps rows whose source value differs, without empty ones', () => {
-        const rows = [{ d: 'A' }, { d: 'A' }, { d: '' }, { d: null }, { d: 'B' }, { d: 'C' }];
-        expect(distinctRows(rows, 'd', 2)).toEqual([{ d: 'A' }, { d: 'B' }]);
+    it('reads typed rows one value per line, and says a share as a percentage', () => {
         expect(rowsFromLines('x\n\n y ', 'd')).toEqual([{ d: 'x' }, { d: 'y' }]);
         expect(fillPercent(0.873)).toBe('87%');
         expect(fillPercent(undefined)).toBe('–');

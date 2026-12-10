@@ -20,6 +20,13 @@
  * after, in one batch with the statement. A table without such a trigger, a write without an
  * origin and a linked table run the one statement they always ran.
  *
+ * DERIVE RULES. After a filter-mode update on the app's own storage the rows it changed get their
+ * derived values (derive/deriveSync.mts rederiveRows, when the values touch a field a rule reads);
+ * on other storage the table is marked stale for the stale pass. Best effort: the update is done.
+ *
+ * DETAILS TABLES. A filter-mode delete takes the details rows of the rows it deletes along, in the
+ * same batch (detailsDeletes.mts); a table another delete rule points at is refused (422 delete_rules).
+ *
  * The one-row path (recordId) stays in records.js, unchanged.
  */
 
@@ -27,7 +34,7 @@ import { createRequire } from 'node:module';
 import { resolveWriteTarget, resolveStrictFilters, matchIds, countMatching, WriteFilterError } from './writeTarget.mts';
 import type { Filter, WriteTarget } from './writeTarget.mts';
 import { applyFieldRules } from '../../core/dataEngine/fieldRules.mts';
-import { assertNoDeleteRules } from './cascadeDelete.mts';
+import { assertSetDeletable, bookkeepDetails, detailsDeletes } from './detailsDeletes.mts';
 import { planCapture } from '../triggers/recordCapture.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -66,16 +73,32 @@ export const blockedNote = (field: string): string => `The filter value for "${f
 /** Who a filter-scoped write is by, for the record triggers of its table: the app, the write's origin and the writer. */
 export type BulkBy = { app: App; source?: unknown; viewer?: unknown };
 
-/** The one statement that changes the picked `ids`: recorded for record triggers (see the header), or the `exec` it always was. */
-async function execOnIds(target: WriteTarget, event: Op, ids: string[], c: { sql: string; params: unknown[] }, by?: BulkBy): Promise<number> {
-    const capture = by && target.kind === 'app' ? await planCapture(by.app, [{ statements: [c], rows: { table: target.table, event, ids } }], by) : null;
-    if (!capture) return target.exec(c.sql, c.params);
-    const [result] = await capture.run((statements) => target.batch(statements));
-    return Number(result && result.changes) || 0;
+type Statement = { sql: string; params: unknown[] };
+type Results = Array<{ changes?: number } | null | undefined>;
+
+/**
+ * The one statement that changes the picked `ids`: recorded for record triggers (see the header), or
+ * the `exec` it always was. `before`: statements of the same batch that run first (the details rows
+ * of a delete); the results of all of them come back, the statement's own last.
+ */
+async function execOnIds(target: WriteTarget, event: Op, ids: string[], c: Statement, { by, before = [] }: { by?: BulkBy; before?: Statement[] } = {}): Promise<Results> {
+    const segments = [...(before.length ? [{ statements: before }] : []), { statements: [c], rows: { table: target.table, event, ids } }];
+    const capture = by && target.kind === 'app' ? await planCapture(by.app, segments, by) : null;
+    if (capture) return capture.run((statements) => target.batch(statements));
+    if (!before.length) return [{ changes: await target.exec(c.sql, c.params) }];
+    return ((await target.batch([...before, c])) || []) as Results;
 }
 
-/** Delete the first `limit` rows matching `filters` on `target`. */
-export async function eraseMatching(target: WriteTarget, filters: Filter[], limit: number, by?: BulkBy): Promise<BulkOutcome> {
+const changesOf = (results: Results): number => Number(results[results.length - 1]?.changes) || 0;
+
+/** Who deletes, and the model whose details tables a delete on the app's own storage takes along (detailsDeletes.mts). */
+export type EraseDetails = { app: App; model: unknown; viewer: Obj };
+
+/**
+ * Delete the first `limit` rows matching `filters` on `target`. With `details`, the details rows of
+ * the rows it deletes go in the same batch (on the app's own storage).
+ */
+export async function eraseMatching(target: WriteTarget, filters: Filter[], limit: number, by?: BulkBy, details?: EraseDetails): Promise<BulkOutcome> {
     const { matched, ids } = await matchIds(target, filters, limit);
     if (!ids.length) return { matched, changed: 0, remaining: matched, ids: [] };
     let changed = 0;
@@ -84,7 +107,10 @@ export async function eraseMatching(target: WriteTarget, filters: Filter[], limi
         for (const id of ids) changed += (await w.deleteRow(records.mirrorCtx(target.bound), id)).changes || 0;
     } else {
         const c = bulk.compileDeleteIds(target.tableMeta, ids, filters, target.access, { dialect: target.dialect });
-        changed = await execOnIds(target, 'delete', ids, c, by);
+        const before = details && target.kind === 'app' ? detailsDeletes(details.model, target.table, c, { role: details.viewer.role ?? null, viewer: details.viewer }) : null;
+        const results = await execOnIds(target, 'delete', ids, c, { by, before: before ? before.statements : [] });
+        changed = changesOf(results);
+        if (before && details) await bookkeepDetails(details.app, before, results);
     }
     if (changed) await target.bump(0 - changed);
     return { matched, changed, remaining: Math.max(0, matched - ids.length), ids };
@@ -102,10 +128,32 @@ export async function updateMatching(app: App, target: WriteTarget, filters: Fil
         // Updates need byte headroom on the app's own storage, as a one-row update does.
         if (target.kind === 'app') await (nodeRequire('../studioAppQuota') as { assertDbByteQuota(a: App): Promise<void> }).assertDbByteQuota(app);
         const c = bulk.compileUpdateIds(target.tableMeta, ids, values, filters, target.access, { dialect: target.dialect });
-        changed = await execOnIds(target, 'update', ids, c, by);
+        changed = changesOf(await execOnIds(target, 'update', ids, c, { by }));
     }
     if (changed) await target.bump(0);
     return { matched, changed, remaining: Math.max(0, matched - ids.length), ids };
+}
+
+type DeriveCtx = { app: App; model: unknown; table: WriteTarget['table'] };
+type DeriveSync = {
+    hasWriteDerive(t: unknown): boolean;
+    rederiveRows(ctx: DeriveCtx, writes: Array<{ id: string; values: Obj }>): Promise<void>;
+    markTableStale(ctx: DeriveCtx): Promise<void>;
+};
+
+/** The changed rows' derived values (see the header); never fails the update. */
+async function deriveUpdated(app: App, model: unknown, target: WriteTarget, values: Obj, out: BulkOutcome): Promise<void> {
+    if (!out.changed) return;
+    // By feature name: the rules write rows through the record layer, so it never requires them.
+    const sync = (nodeRequire('../../core/featureModules') as { featureModule: (n: string) => DeriveSync }).featureModule('appStudio/derive/deriveSync');
+    if (!sync.hasWriteDerive(target.table)) return;
+    const ctx = { app, model, table: target.table };
+    try {
+        if (target.kind === 'app') await sync.rederiveRows(ctx, out.ids.map((id) => ({ id: String(id), values })));
+        else await sync.markTableStale(ctx);
+    } catch {
+        await sync.markTableStale(ctx);
+    }
 }
 
 type Prepared = { target: WriteTarget; filters: Filter[]; limit: number; scope: unknown } | { result: StepResult };
@@ -114,8 +162,9 @@ type Prepared = { target: WriteTarget; filters: Filter[]; limit: number; scope: 
 async function prepare(app: App, model: unknown, step: Obj, ctx: Obj, op: Op): Promise<Prepared> {
     const table = shared.findTable(model, step.tableId);
     if (!table) return { result: { ok: false, error: 'Table not found' } };
-    // A filter-mode delete does not walk relation onDelete rules (cascadeDelete.mts): refused on such a table.
-    if (op === 'delete') assertNoDeleteRules(model, table);
+    // A filter-mode delete does not walk relation onDelete rules (cascadeDelete.mts): refused on such a
+    // table, except for details links, whose rows it deletes along (detailsDeletes.mts).
+    if (op === 'delete') assertSetDeletable(model, table);
     const scope = shared.buildServerScope(ctx);
     let target: WriteTarget;
     try {
@@ -150,9 +199,9 @@ async function runBulk(app: App, model: unknown, step: Obj, ctx: Obj, op: Op): P
         const p = await prepare(app, model, step, ctx, op);
         if ('result' in p) return p.result;
         const by: BulkBy = { app, source: ctx.writeSource, viewer: shared.writeViewer(ctx) };
-        const out = op === 'update'
-            ? await updateMatching(app, p.target, p.filters, applyFieldRules(p.target.table, shared.resolveValues(step.values, ctx, p.scope), { op: 'update', role: shared.writeViewer(ctx).role ?? null }), p.limit, by)
-            : await eraseMatching(p.target, p.filters, p.limit, by);
+        const values = op === 'update' ? applyFieldRules(p.target.table, shared.resolveValues(step.values, ctx, p.scope), { op: 'update', role: shared.writeViewer(ctx).role ?? null }) : {};
+        const out = op === 'update' ? await updateMatching(app, p.target, p.filters, values, p.limit, by) : await eraseMatching(p.target, p.filters, p.limit, by, { app, model, viewer: shared.writeViewer(ctx) });
+        if (op === 'update') await deriveUpdated(app, model, p.target, values, out);
         // Counts only: no values, no ids (they are customer data in someone's table).
         log.info('[ActionExecutor] bulk record write', { appId: app.id, table: p.target.table.key, op, matched: out.matched, changed: out.changed, remaining: out.remaining });
         return bulkResult(op, out, p.limit);

@@ -3500,6 +3500,7 @@ declare namespace DbRow {
         started_at: Date;
         status: string;
         step_index: number | null;
+        trace: Json | null;
     }
     /** Row of `studio_app_action_runs`. */
     interface StudioAppActionRuns {
@@ -3668,6 +3669,14 @@ declare namespace DbRow {
         table_id: string | null;
         updated_at: Date;
     }
+    /** Row of `studio_app_derive_stale`. */
+    interface StudioAppDeriveStale {
+        app_id: string;
+        last_marked_at: Date;
+        marked_at: Date;
+        reason: string;
+        table_id: string;
+    }
     /** Row of `studio_app_email_log`. */
     interface StudioAppEmailLog {
         app_id: string;
@@ -3754,8 +3763,18 @@ declare namespace DbRow {
         id: string;
         kind: string;
         rows: number;
+        rules_hash: string | null;
         started_at: Date;
         status: string;
+        table_id: string;
+    }
+    /** Row of `studio_app_table_profiles`. */
+    interface StudioAppTableProfiles {
+        app_id: string;
+        computed_at: Date;
+        data_version: number;
+        model_sig: string;
+        profile: Json;
         table_id: string;
     }
     /** Row of `studio_app_templates`. */
@@ -3845,6 +3864,8 @@ declare namespace DbRow {
         engine: string;
         engine_migrated_at: Date | null;
         engine_migration_error: string | null;
+        engine_migration_model_version: number | null;
+        engine_migration_problems: Json | null;
         icon: string | null;
         id: string;
         is_published: boolean;

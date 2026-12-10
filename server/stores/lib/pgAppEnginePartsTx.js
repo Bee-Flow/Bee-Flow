@@ -1,9 +1,8 @@
 // @typecheck
 /**
- * Transaction-scoped sub-factories of the Postgres app-data engine
- * (pgAppEngine.js composes them). `makeTx` owns the ownership/interlock check and
- * the app-scoped transaction; `makeStatements` and `makeMigration` run on top of
- * it. Moved verbatim out of createPgAppEngine: same SQL, same scoping.
+ * Transaction-scoped sub-factories of the Postgres app-data engine (pgAppEngine.js composes
+ * them). `makeTx` owns the ownership/interlock check and the app-scoped transaction;
+ * `makeStatements` and `makeMigration` run on top of it.
  *
  * @typedef {import('./pgAppEngineHelpers').EngineError} EngineError
  */
@@ -12,20 +11,23 @@
 const log = require('../../telemetry/log');
 const {
     MAX_RESULT_ROWS, MAX_BATCH_STATEMENTS, OWNERSHIP_TTL_MS,
-    quoteIdent, validateSql, toDollarParams, normalizeParams, normalizeRows, mapPgError,
+    quoteIdent, validateSql, toDollarParams, normalizeParams, normalizeRows, mapPgError, computedTriggerSite,
 } = require('./pgAppEngineHelpers');
 const { bestEffort } = require('../../utils/bestEffort');
 const { runTransaction } = require('../../utils/txRollback');
 
 /**
- * A mapped engine error keeps the plan index of the migration statement that
- * failed (or the op index of the probe that failed) and its SQLSTATE (the
- * store maps both to a fixed reason).
- * @param {Error & { migrationStatementIndex?: number, migrationOpIndex?: number, sqlState?: string }} mapped
+ * A mapped engine error keeps the plan index of the failed migration statement (or probe op)
+ * and its SQLSTATE (the store maps both to a fixed reason). An error from a stored-computed row trigger also keeps
+ * the function and line that failed (`computedTrigger`), mapped or not: that names the field.
+ * @param {Error & { migrationStatementIndex?: number, migrationOpIndex?: number, sqlState?: string, computedTrigger?: { fn: string, line: number } }} mapped
  * @param {{ migrationStatementIndex?: unknown, migrationOpIndex?: unknown, code?: unknown }} original
  */
 function keepStatementIndex(mapped, original) {
-    if (!mapped || !original || mapped === original) return mapped;
+    if (!mapped || !original) return mapped;
+    const site = computedTriggerSite(original);
+    if (site) mapped.computedTrigger = site;
+    if (mapped === original) return mapped;
     const hasStatement = Number.isInteger(original.migrationStatementIndex);
     const hasOp = Number.isInteger(original.migrationOpIndex);
     if (hasStatement) mapped.migrationStatementIndex = /** @type {number} */ (original.migrationStatementIndex);
@@ -80,10 +82,14 @@ function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCa
                 moving.expose = true;
                 throw moving;
             }
-            /** @type {EngineError} */
-            const e = new Error('engine_mismatch');
-            e.code = 'engine_mismatch';
+            // The move ended and this app is not on Postgres: it failed (reasons on its row and in
+            // its data model screen). The sentence names nothing of the app, so routes pass it on.
+            /** @type {EngineError & { safe?: boolean, expose?: boolean }} */
+            const e = new Error('The data of this app could not be moved to the new database yet. The owner can open the data model to see why.');
+            e.code = 'engine_not_moved';
             e.status = 503;
+            e.safe = true;
+            e.expose = true;
             throw e;
         }
     }
@@ -267,13 +273,13 @@ function makeMigration({ logPrefix, schemaIdent, assertOwnership, withAppTx }) {
      * With { client } the statements run on the CALLER's transaction (no
      * BEGIN/COMMIT here — the B3 migrator owns the boundary; note SET LOCAL
      * search_path then lives until the caller's COMMIT). Without it, the
-     * engine opens its own transaction.
+     * engine opens its own transaction. { beforePlan } runs first, in it (storedComputedConvert.mts).
      * @param {string} ownerId
      * @param {string} appId
      * @param {string[]} orderedDDL
-     * @param {{ targetVersion?: number | null, client?: import('pg').PoolClient | null, probes?: Array<{ sql: string, at: number, opIndex: number, refuse?: boolean, tableKey?: string }> }} [opts]
+     * @param {{ targetVersion?: number | null, client?: import('pg').PoolClient | null, probes?: Array<{ sql: string, at: number, opIndex: number, refuse?: boolean, tableKey?: string }>, beforePlan?: ((client: { query: (sql: string, params?: unknown[]) => Promise<any> }) => Promise<unknown>) | null }} [opts]
      */
-    async function applyMigration(ownerId, appId, orderedDDL, { targetVersion = null, client = null, probes = [] } = {}) {
+    async function applyMigration(ownerId, appId, orderedDDL, { targetVersion = null, client = null, probes = [], beforePlan = null } = {}) {
         if (!Array.isArray(orderedDDL)) {
             throw new Error('applyMigration requires an array of DDL strings');
         }
@@ -289,6 +295,7 @@ function makeMigration({ logPrefix, schemaIdent, assertOwnership, withAppTx }) {
             // would fall through to pg_temp and CREATE TABLE would land in a
             // TEMPORARY schema — a silent data-loss trap.
             await c.query(`CREATE SCHEMA IF NOT EXISTS ${schemaIdent(appId)}`);
+            if (beforePlan) await beforePlan(c);
             /** @type {{ sql: string; reason: string; }[]} */
             const skipped = [];
             let applied = 0;

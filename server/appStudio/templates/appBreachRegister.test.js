@@ -152,10 +152,12 @@ test('every seeded deadline is exactly what the intake formula would have produc
 /**
  * The deadline is a stored column and not a computed field. A computed field
  * would have to be stored:true to be evaluated at all, and a stored computed is
- * emitted as raw author SQL into GENERATED ALWAYS AS (…) STORED — which
- * computedDialect only translates for two idioms, neither of them date
- * arithmetic. Asserting the shape keeps a future edit from "simplifying" the
- * intake into DDL that breaks on Postgres and can never be added to a live table.
+ * raw author SQL in the SQLite dialect: a GENERATED ALWAYS AS (…) STORED column
+ * there, an assignment in the table's row trigger on Postgres
+ * (storedComputedTrigger.mts). computedDialect translates a handful of idioms
+ * on the way to Postgres, none of them date arithmetic, so the field's check
+ * would refuse it there. Asserting the shape keeps a future edit from
+ * "simplifying" the intake into an expression only one engine computes.
  */
 test('the deadline columns are plain stored columns, not computed fields', () => {
     for (const key of ['notify_due_at', 'notify_due_date', 'authority_hours']) {

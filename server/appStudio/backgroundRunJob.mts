@@ -23,7 +23,7 @@ import type { BackgroundLimits } from './backgroundRunPolicy.mts';
 import { actionsSnapshot, pauseRefusal, pausedCapRefusal, pausedRecord, waitOf, waitingForOf, waitingLabel, wakePlan } from './backgroundRunDurable.mts';
 import { runServerWait } from './durableWait.mts';
 import type { Refusal } from './backgroundRunDurable.mts';
-import { trimToBytes, writtenVars } from './backgroundRunParts.mts';
+import { activityWriter, trimToBytes, writtenVars } from './backgroundRunParts.mts';
 import { runsUnattended } from './triggers/unattendedPolicy.mts';
 import { triggerCtx } from './triggers/runTriggerCtx.mts';
 import type { JobView, RunnerDeps, StartInput } from './backgroundRunParts.mts';
@@ -194,8 +194,8 @@ async function executeFor(job: Job, step: Step, f: StepEvent, w: WalkState): Pro
     }
     const refused = await chargeBudgets(job, step);
     if (refused) return refused;
-    // canPause: this host can put the run on hold, so the executor lets a step's wait through (actionExecutor/dispatch.js).
-    const ctx = { ...baseCtx(input, w, f.ownerActionId), ...deps.stepDocumentContext(step, input.def, input.role), canPause: true };
+    // canPause: this host can put the run on hold, so the executor lets a step's wait through (actionExecutor/dispatch.js); onAiActivity: what an AI step does, in the progress.
+    const ctx = { ...baseCtx(input, w, f.ownerActionId), ...deps.stepDocumentContext(step, input.def, input.role), canPause: true, onAiActivity: activityWriter(job, () => writeProgress(job, true)) };
     const t0 = deps.now();
     // The owner pays; the viewer who started the job is the actor of every
     // ledger row of this step, and the job's id is the run (usageAttribution.js).
@@ -255,7 +255,7 @@ function hostFor(job: Job): WalkHost {
         ctxFor: (w, f) => baseCtx(input, w, f.ownerActionId),
         resolveCallee: (id) => ownAction(actions, id),
         onStepStart: async (e) => {
-            job.progress = { ...job.progress, stepIndex: e.ordinal, kind: e.kind, executed: job.w.executed, loop: e.loop };
+            job.progress = { ...job.progress, stepIndex: e.ordinal, kind: e.kind, executed: job.w.executed, loop: e.loop, activity: null };
             await writeProgress(job, false);
         },
         onVar: (name, value) => {

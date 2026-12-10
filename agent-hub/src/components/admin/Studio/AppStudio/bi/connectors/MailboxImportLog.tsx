@@ -4,7 +4,7 @@ import { IMPORT_AGAIN_WATCH_MS, stillWatching, useImportAgain, useImportNow, use
 import type { ImportAgainWatch, ImportNowAnswer, MailFileImportEntry } from '@/api/queries/mailFileImportLog';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
-import { countsText, num, reasonOf } from './mailboxImportLogText';
+import { countsText, failureLines, filterFailureLines, num, reasonOf } from './mailboxImportLogText';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
@@ -82,7 +82,24 @@ function EntryStatus({ entry }: { entry: MailFileImportEntry }) {
     );
 }
 
+/** Which rows failed, behind a toggle, so the owner can fix the rule or the filter. */
+function Failures({ lines, total, summary }: { lines: string[]; total: number; summary: string }) {
+    const { t } = useTranslation();
+    if (!lines.length) return null;
+    const more = total - lines.length;
+    return (
+        <details className="text-[var(--text-secondary)]">
+            <summary className="cursor-pointer w-fit">{summary}</summary>
+            <ul className="mt-1 flex flex-col gap-0.5 pl-3">
+                {lines.map((line, i) => <li key={i}>{line}</li>)}
+                {more > 0 ? <li>{t('studio_mail_import.log_failures_more', 'and {n} more', { n: num(more) })}</li> : null}
+            </ul>
+        </details>
+    );
+}
+
 function EntryLine({ entry, appId, connectorId, hooks }: { entry: MailFileImportEntry; appId: string; connectorId: string; hooks: StartHooks }) {
+    const { t } = useTranslation();
     const ago = useRelativeTime();
     return (
         <li className="flex items-start gap-2 text-xs">
@@ -96,6 +113,9 @@ function EntryLine({ entry, appId, connectorId, hooks }: { entry: MailFileImport
                     <EntryStatus entry={entry} />
                     {entry.canImportAgain ? <ImportAgainButton appId={appId} connectorId={connectorId} entry={entry} hooks={hooks} /> : null}
                 </div>
+                <Failures lines={failureLines(entry, t)} total={Number(entry.counts?.deriveErrors) || 0} summary={t('studio_mail_import.log_failures_show', 'Show which rows')} />
+                <Failures lines={filterFailureLines(entry, t)} total={Number(entry.counts?.filterErrors) || 0}
+                    summary={t('studio_mail_import.log_filter_failures_show', 'Show the rows the filter failed on ({n})', { n: num(entry.counts?.filterErrors) })} />
             </div>
         </li>
     );
@@ -132,6 +152,24 @@ function useStartWatch(entries: MailFileImportEntry[], watch: ImportAgainWatch |
     };
 }
 
+/** What the list says above its files: a failed start, what "Import now" found, a list that did not load, a file on its way in, or how a first file gets in. */
+function LogNotes({ now, note, unloaded, waiting, empty }: { now: ImportNow; note: string | null; unloaded: boolean; waiting: boolean; empty: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            {now.isError ? <p role="alert" className="text-xs text-[var(--warning)]">{now.error?.message || t('studio_mail_import.import_now_failed', 'The import did not start.')}</p> : null}
+            {note ? <p role="status" className="text-xs text-[var(--text-secondary)]">{note}</p> : null}
+            {unloaded ? <p role="alert" className="text-xs text-[var(--warning)]">{t('studio_mail_import.log_failed', 'The list could not be loaded.')}</p> : null}
+            {waiting ? <p role="status" className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.import_started', 'The file is on its way in. The list shows how far it is.')}</p> : null}
+            {empty && !waiting && !note ? (
+                <p className="text-xs text-[var(--text-secondary)]">
+                    {t('studio_mail_import.log_empty_guide', 'No file has been imported yet. A matching file in new mail is imported by itself at the next refresh. A file that is already in the mailbox is not: use “Import the newest file now” for it.')}
+                </p>
+            ) : null}
+        </>
+    );
+}
+
 /**
  * "Imported files": what the import did with each file, newest first, so a list that never
  * arrived is not silent. "Import the newest file now" brings in a file that is already in the
@@ -145,23 +183,15 @@ export default function MailboxImportLog({ appId, connectorId }: { appId: string
     const hooks = useStartWatch(entries, watch, setWatch);
     const now = useImportNow(appId, connectorId, hooks.onStarted);
     const waiting = stillWatching(watch, entries) && !entries.some((e) => e.outcome === 'importing');
-    const note = nowNote(now.data, t);
-    const empty = !log.isError && !log.isLoading && !entries.length;
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-medium text-[var(--text-primary)]">{t('studio_mail_import.log_heading', 'Imported files')}</span>
                 <ImportNowButton now={now} onPress={hooks.onPress} />
             </div>
-            {now.isError ? <p role="alert" className="text-xs text-[var(--warning)]">{now.error?.message || t('studio_mail_import.import_now_failed', 'The import did not start.')}</p> : null}
-            {note ? <p role="status" className="text-xs text-[var(--text-secondary)]">{note}</p> : null}
-            {log.isError ? <p role="alert" className="text-xs text-[var(--warning)]">{t('studio_mail_import.log_failed', 'The list could not be loaded.')}</p> : null}
-            {waiting ? <p role="status" className="text-xs text-[var(--text-secondary)]">{t('studio_mail_import.import_started', 'The file is on its way in. The list shows how far it is.')}</p> : null}
-            {empty && !waiting && !note ? (
-                <p className="text-xs text-[var(--text-secondary)]">
-                    {t('studio_mail_import.log_empty_guide', 'No file has been imported yet. A matching file in new mail is imported by itself at the next refresh. A file that is already in the mailbox is not: use “Import the newest file now” for it.')}
-                </p>
-            ) : null}
+            {/* A read that fails while the list is shown (a poll during a long import) keeps the list; the next poll tries again. */}
+            <LogNotes now={now} note={nowNote(now.data, t)} unloaded={log.isError && !entries.length} waiting={waiting}
+                empty={!log.isError && !log.isLoading && !entries.length} />
             {entries.length ? <EntryList entries={entries} appId={appId} connectorId={connectorId} hooks={hooks} /> : null}
         </div>
     );

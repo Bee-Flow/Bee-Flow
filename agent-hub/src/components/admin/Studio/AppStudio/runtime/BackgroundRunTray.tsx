@@ -3,6 +3,7 @@ import { Ban, CheckCircle2, Hourglass, Loader2, X, XCircle } from 'lucide-react'
 import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import { cancelJob } from '@/api/actionHttp';
+import type { AiActivity } from '@/api/actionHttp';
 import type { ActionEntry, ActionState } from './actionRunner/core';
 import { approvalWaitLine } from './approvalWaitLine';
 
@@ -27,11 +28,20 @@ function waitingLine(entry: ActionEntry, waiting: NonNullable<ActionEntry['waiti
     return t('studio_apps_durable.tray.waiting_open', 'Waiting to be continued');
 }
 
-/** The line a running job shows: its progress text, the loop position, a budget wait, or the step count. */
+/** What a running AI step does: searching a table, or writing its answer. */
+function activityLine(activity: AiActivity, t: Translate): string {
+    if (activity.kind === 'answer') return t('studio_ai_activity.answering', 'Writing the answer…');
+    return activity.words
+        ? t('studio_ai_activity.searching', 'Searching {table}: {words}', { table: activity.table, words: activity.words })
+        : t('studio_ai_activity.searching_table', 'Searching {table}…', { table: activity.table });
+}
+
+/** The line a running job shows: its progress text, the AI step's activity, the loop position, a budget wait, or the step count. */
 function progressLine(entry: ActionEntry, t: Translate): string {
     const p = entry.progress;
     if (p?.waiting === 'budget') return t('studio_apps_runtime.background.waiting_budget', 'Waiting for the AI budget…');
     if (p?.message) return p.message;
+    if (p?.activity) return activityLine(p.activity, t);
     if (p?.loop) return t('studio_apps_runtime.background.item_of', 'Item {i} of {n}', { i: p.loop.index + 1, n: p.loop.count });
     if (p && p.executed > 0) return t('studio_apps_runtime.background.step_n', 'Step {n}', { n: p.executed });
     return t('studio_apps_runtime.background.starting', 'Starting…');

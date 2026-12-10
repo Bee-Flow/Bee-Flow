@@ -248,3 +248,13 @@ test('import now: a long import and an attempt already running answer 202 with t
     const stopped = await post(nowPath(), OWNER);
     assert.deepEqual([stopped.status, stopped.body.code], [403, 'mailbox_forbidden']);
 });
+
+test('the log a screen polls while a file imports is held to the job-status limiter, not to the sync limiter', () => {
+    const limiters = require('../appStudio/rateLimits');
+    const router = mailImportRouter({ deps: { getApp: async () => null, getModel: async () => null, preview: async () => ({}), importLog: async () => [] } });
+    const handlersOf = (method, tail) => router.stack.find((l) => l.route && l.route.methods[method] && l.route.path.endsWith(tail)).route.stack.map((s) => s.handle);
+    const log = handlersOf('get', '/import-log');
+    assert.ok(log.includes(limiters.jobStatusLimiter), 'the log reads with the job-status budget');
+    assert.ok(!log.includes(limiters.connectorSyncLimiter), 'a poll every few seconds would spend the sync budget within a minute');
+    assert.ok(handlersOf('post', '/import-preview').includes(limiters.connectorSyncLimiter), 'the preview keeps the sync budget');
+});

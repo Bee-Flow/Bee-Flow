@@ -12,8 +12,11 @@ import { hasStoredColumn, type DeriveField, type DeriveTable, type Obj } from '.
 const nodeRequire = createRequire(import.meta.url);
 
 type App = { id: string; userId: string; organizationId?: string | null };
+export type RowSnapshot = Record<string, string | null>;
 export type RowsDeps = {
     query?: (ownerId: string, appId: string, sql: string, params: unknown[]) => Promise<unknown>;
+    /** The compared columns as SQL text, without the conversions used by the rule engine. */
+    snapshots?: Map<string, RowSnapshot>;
 };
 
 const base = nodeRequire('../../core/dataEngine/queryCompilerBase') as { qi: (n: string) => string };
@@ -29,18 +32,42 @@ export function storedFields(table: DeriveTable, keys: Iterable<string>): Derive
     return [...new Set(keys)].map((k) => byKey.get(k)).filter((field): field is DeriveField => hasStoredColumn(field));
 }
 
+function projection(fields: DeriveField[], snapshots: RowsDeps['snapshots']): string {
+    const names = ['id', ...fields.map((field) => field.key).filter((key) => key !== 'id')];
+    const cols = names.map(base.qi);
+    if (snapshots) cols.push(...fields.map((field, i) => `CAST(${base.qi(field.key)} AS TEXT) AS "_derive_snapshot_${i}"`));
+    return cols.join(', ');
+}
+
+function readableRow(row: Obj, fields: DeriveField[], snapshots: RowsDeps['snapshots']): Obj {
+    const id = String(row.id);
+    if (snapshots) snapshots.set(id, Object.fromEntries(fields.map((f, i) => [f.key, row[`_derive_snapshot_${i}`] as string | null])));
+    return { id, ...Object.fromEntries(fields.map((field) => [field.key, storedValue(row[field.key], field.type)])) };
+}
+
 /** The next `limit` rows after the row `after` (null: from the start), as { id, ...fields }. */
 export async function readPage(app: App, table: DeriveTable, fields: DeriveField[], page: { after: string | null; limit: number }, deps: RowsDeps = {}): Promise<Obj[]> {
-    const names = fields.map((field) => field.key).filter((k) => k !== 'id');
-    const cols = ['id', ...names].map(base.qi).join(', ');
+    const cols = projection(fields, deps.snapshots);
     const where = page.after === null ? '' : ` WHERE ${base.qi('id')} > ?`;
     const sql = `SELECT ${cols} FROM ${base.qi(table.key)}${where} ORDER BY ${base.qi('id')} LIMIT ${Math.max(1, Math.floor(page.limit))}`;
     const rows = rowsOf(await queryOf(deps)(app.userId, app.id, sql, page.after === null ? [] : [page.after]));
-    return rows.map((r) => {
-        const out: Obj = { id: String(r.id) };
-        for (const field of fields) out[field.key] = storedValue(r[field.key], field.type);
-        return out;
-    });
+    return rows.map((row) => readableRow(row, fields, deps.snapshots));
+}
+
+/** Ids per read of rows by id. */
+const IDS_PER_READ = 500;
+
+/** The rows with these ids (those that exist), as { id, ...fields }, in no particular order. */
+export async function readRows(app: App, table: DeriveTable, fields: DeriveField[], ids: string[], deps: RowsDeps = {}): Promise<Obj[]> {
+    const cols = projection(fields, deps.snapshots);
+    const out: Obj[] = [];
+    const wanted = [...new Set(ids.map(String))];
+    for (let at = 0; at < wanted.length; at += IDS_PER_READ) {
+        const chunk = wanted.slice(at, at + IDS_PER_READ);
+        const sql = `SELECT ${cols} FROM ${base.qi(table.key)} WHERE ${base.qi('id')} IN (${chunk.map(() => '?').join(', ')})`;
+        out.push(...rowsOf(await queryOf(deps)(app.userId, app.id, sql, chunk)).map((row) => readableRow(row, fields, deps.snapshots)));
+    }
+    return out;
 }
 
 /** How many rows the table holds. */

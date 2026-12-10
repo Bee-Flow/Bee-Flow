@@ -9,7 +9,7 @@ import ConflictDialog from './header/ConflictDialog';
 import DeviceSwitch from './header/DeviceSwitch';
 import { PublishPill, SaveNoticesControl, ViewSegments } from './header/HeaderControls';
 import { PANEL_VIEWS, focusAiComposer, publishStateOf, resolvePathTarget } from './header/headerModel';
-import type { HeaderApp, HeaderView, RevealTarget } from './header/headerModel';
+import type { HeaderApp, HeaderView, PanelView, RevealTarget } from './header/headerModel';
 import { MoreMenu, ViewAsMenu } from './header/HeaderMenus';
 import { HeaderViewRows, LeaveRolesDialog, PreviewRoleBanner } from './header/HeaderRows';
 import { useCommandActions } from './header/useCommandActions';
@@ -85,6 +85,8 @@ const LogicPane = lazy(() => import('./LogicPane'));
 
 export interface EditorHeaderProps {
     app: HeaderApp;
+    /** The panel view the editor opens on ('data' for a link to the data model); the canvas when absent. */
+    initialView?: PanelView | null;
     onAppUpdated?: (app: HeaderApp) => void;
     onClose?: () => void;
     onCommit: (def: AppDefinition) => void;
@@ -131,7 +133,7 @@ function useManaged(app: HeaderApp, mode: string, dispatch: ReturnType<typeof us
 }
 
 export default function EditorHeader({
-    app, onAppUpdated, onClose, onCommit, canUndo, canRedo, onUndo, onRedo, saveStatus, saveError, saveNotices,
+    app, initialView = null, onAppUpdated, onClose, onCommit, canUndo, canRedo, onUndo, onRedo, saveStatus, saveError, saveNotices,
     onFlush, conflict, onConflictLoadLatest, onConflictOverwrite, onConflictDismiss, onServerDefinition,
     commandOpen = false, onCommandOpenChange, onViewChange = null, logicView = null,
 }: EditorHeaderProps) {
@@ -158,7 +160,7 @@ export default function EditorHeader({
     // rowActions gave 0 — the segment dropped the number (the signal "nothing
     // to see here") above a table with four rows.
     const logicCount = useMemo(() => countWiredLogic(definition), [definition]);
-    const { view, dataOpen, logicRunsOnly, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange);
+    const { view, dataOpen, logicRunsOnly, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange, initialView);
 
     // Advanced mode: the Logic segment exists only while it is on, so turning it off
     // while Logic is open goes back to the canvas. The run log alone (Run history) stays.

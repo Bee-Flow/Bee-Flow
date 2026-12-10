@@ -88,6 +88,15 @@ test('what the checks leave alone: character classes, escaped brackets, groups w
     assert.equal(hasRepeatedAlternation('[(a|aa)+]'), false);
 });
 
+test('an optional group may hold a repeat, and the ? of (?: is no quantifier; a repeated one still may not', () => {
+    for (const p of ['(\\d+(?:[.,]\\d+)?)\\s?A\\b', '\\b(\\d{2,4})\\s?V(?:AC|DC)?\\b', '(a+)?', '(?:x)*', '(?<n>x)+', '(?:a|b)c']) {
+        assert.equal(regexProblem(p, ''), null, p);
+    }
+    for (const p of ['(?:a+)+', '(?<n>a+)*', '(a?)+', '((a+)?)+', '(?:\\d+)*']) {
+        assert.equal(hasNestedQuantifier(p), true, p);
+    }
+});
+
 test('compiledRegex re-checks and caches', () => {
     assert.throws(() => compiledRegex('(a+)+', ''), /repeated group/);
     assert.strictEqual(compiledRegex('ab', 'i'), compiledRegex('ab', 'i'));

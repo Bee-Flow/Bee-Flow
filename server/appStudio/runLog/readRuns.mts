@@ -31,6 +31,8 @@ export type StepView = {
     seq: number; path: string; kind: string; actionId: string | null; stepIndex: number | null; iteration: number | null;
     status: string; durationMs: number; startedAt: string | null; error: string | null; errorCode: string | null;
     attempts: number | null; handled: boolean; mocked: boolean; ai: StoredStep['ai'];
+    /** An AI step's tool-loop trace: model rounds and lookup_table calls in order (runTrace.mts). */
+    trace: Record<string, unknown> | null;
 };
 
 function actorOf(row: RunListRow, ownerId: string, callerId: string): Actor {
@@ -60,7 +62,7 @@ export function toStepView(s: StoredStep): StepView {
     return {
         seq: s.seq, path: s.path, kind: s.kind, actionId: s.actionId, stepIndex: s.stepIndex, iteration: s.iteration,
         status: s.status, durationMs: s.durationMs, startedAt: s.startedAt, error: s.error, errorCode: s.errorCode,
-        attempts: s.attempts, handled: s.handled, mocked: s.mocked, ai: s.ai,
+        attempts: s.attempts, handled: s.handled, mocked: s.mocked, ai: s.ai, trace: s.trace ?? null,
     };
 }
 
@@ -91,6 +93,7 @@ export function toMcpStep(s: StoredStep): Record<string, unknown> {
         ...(v.handled ? { handled: true } : {}),
         ...(v.mocked ? { mocked: true } : {}),
         ...(v.ai ? { ai: v.ai } : {}),
+        ...(v.trace ? { trace: v.trace } : {}),
     };
 }
 

@@ -5649,9 +5649,11 @@ export interface ApiOperations {
             name?: string;
             type: string;
         }>;
+        fileNameField?: string;
         fileTypes?: Array<'xlsx' | 'xls' | 'csv' | 'tsv' | 'json'>;
         headerRow?: number;
         nameContains?: string;
+        rowFilter?: string;
         sheet?: string | number;
     }>;
     'GET /api/studio-apps/{id}/data/connectors/{connectorId}/import-log': Op<{ id: string | number; connectorId: string | number }, {
@@ -5680,15 +5682,30 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/propose': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         from: string;
         goal?: string;
+        mode?: 'ai' | 'static' | 'formula';
+        rows?: Array<Record<string, unknown>>;
         targets?: Array<string>;
         unmatched?: Array<string>;
     }>;
     'GET /api/studio-apps/{id}/data/tables/{tableId}/derive/run': Op<{ id: string | number; tableId: string | number }>;
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/run': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         dryRun?: boolean;
+        fields?: Array<{
+            key: string;
+            name?: string;
+            type: string;
+        }>;
+        rules?: Array<Record<string, unknown>>;
         sample?: number;
     }>;
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/try': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        destination?: {
+            kind: 'fields';
+        } | {
+            kind: 'details';
+            link: string;
+            table: string;
+        };
         fields?: Array<{
             key: string;
             name?: string;

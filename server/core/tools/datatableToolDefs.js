@@ -1,6 +1,7 @@
 // @typecheck
 const log = require('../../telemetry/log');
-const { describeColumns, renderTableLine, lookupToolParameters, usableColumns, CHAT_MAX_LOOKUPS, LOOKUP_MAX_LIMIT } = require('../dataEngine/tableLookup.mts');
+const { describeColumns, renderTableLine, lookupToolParameters, usableColumns, profileFor, CHAT_MAX_LOOKUPS, LOOKUP_MAX_LIMIT, LOOKUP_GUIDANCE } = require('../dataEngine/tableLookup.mts');
+const { scopeAppTarget } = require('./appGrantScope.mts');
 
 /** Organisation datatable rows always live in Postgres (stores/datatableDbStore.js). */
 const PG = Object.freeze({ dialect: 'pg' });
@@ -211,18 +212,18 @@ const ANSWERED_REFUSALS = Object.freeze(new Set([
  * @param {string} id
  * @param {DatatableGrant} grant
  * @param {Asker} asker
+ * An app table's related and details tables are kept only when `grants` (all of this
+ * assistant's grants) grant them too (./appGrantScope.mts).
  * @param {ReturnType<typeof _deps>} deps
+ * @param {Record<string, DatatableGrant>} [grants]
  * @returns {Promise<{ table: { id: string, name: string, description: string }, target: import('../dataEngine/tableLookup.mts').LookupTarget, orgId: string | null }>}
  */
-async function resolveGrantedTarget(id, grant, asker, deps) {
+async function resolveGrantedTarget(id, grant, asker, deps, grants = { [id]: grant }) {
     let out;
     if (isAppTableId(id)) {
         const [appId, tableId] = id.split('/');
         const r = await deps.appTableTargetForAsker(appId, tableId, asker);
-        const columns = grant && grant.columns === '*'
-            ? r.target.columns
-            : r.target.columns.filter((/** @type {string} */ k) => Array.isArray(grant && grant.columns) && grant.columns.includes(k));
-        out = { table: r.table, target: { ...r.target, columns }, orgId: r.orgId };
+        out = { table: r.table, target: scopeAppTarget(r.target, appId, grant || {}, grants, asker.userId), orgId: r.orgId };
     } else {
         const { table, tableMeta, grade, scopeKey, orgId } = await resolveForAsker(id, asker, deps);
         const accessFilter = deps.accessFilter.compileAccessFilter(tableMeta, grade, { id: asker.userId }, 'read', PG);
@@ -256,10 +257,10 @@ async function resolveGrantedTarget(id, grant, asker, deps) {
  * resolve is worse), but the caller is told so it can say SOMETHING was
  * unreadable, without naming it.
  */
-async function describeGrantedTable(datatableId, grant, asker, deps) {
+async function describeGrantedTable(datatableId, grant, asker, deps, grants = undefined) {
     let resolved;
     try {
-        resolved = await resolveGrantedTarget(datatableId, grant, asker, deps);
+        resolved = await resolveGrantedTarget(datatableId, grant, asker, deps, grants);
     } catch (e) {
         const answered = e && ANSWERED_REFUSALS.has(e.errorClass);
         if (!answered) {
@@ -275,13 +276,16 @@ async function describeGrantedTable(datatableId, grant, asker, deps) {
     // described: a field column rights hide is not named to the model either.
     const readable = usableColumns(target);
     if (readable.length === 0) return { refused: true };
+    // A cached profile only: describing the tools never reads a table.
+    // Read as this grant reads the table: an own-rows scope narrowed `target`'s access filter.
+    const cached = target.profile ? await target.profile('cached', target).catch(() => ({ profile: null })) : { profile: null };
     return {
         table: {
             id: datatableId,
             name: table.name,
             description: table.description,
             scope: grant.scope,
-            columns: describeColumns(target.tableMeta, readable),
+            columns: describeColumns(target.tableMeta, readable, { ...target, profile: profileFor(cached.profile, readable) }),
         },
     };
 }
@@ -317,7 +321,8 @@ function toolDefinitionFor(tables, { unavailable = 0 } = {}) {
                 + 'items at once use `lookups` (one call, each with its own search or filters). Ask only the '
                 + '`fields` you need. When `total` is more than returned, add a word or a filter rather than '
                 + 'paging. `distinct` lists the values a column holds. Only the columns listed above can be '
-                + 'used; created_at and updated_at can be used for ordering and date filters too.',
+                + 'used (and <relation>.<column> in a filter); created_at and updated_at can be used for ordering and date filters too. '
+                + LOOKUP_GUIDANCE,
             parameters: lookupToolParameters({
                 idParam: 'datatable_id', ids: tables.map(t => t.id),
                 maxLookups: CHAT_MAX_LOOKUPS, maxLimit: MAX_ROW_LIMIT, lookupMaxLimit: LOOKUP_MAX_LIMIT,
@@ -345,7 +350,7 @@ async function buildDatatableTools({ userId, agentConfig, deps: injected } = {})
         const tables = [];
         let unavailable = 0;
         for (const id of ids) {
-            const described = await describeGrantedTable(id, grants[id], asker, deps);
+            const described = await describeGrantedTable(id, grants[id], asker, deps, grants);
             if (described && described.table) tables.push(described.table);
             else if (described && described.unavailable) unavailable += 1;
         }

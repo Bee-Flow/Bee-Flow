@@ -86,7 +86,7 @@
 
 const { toCitation } = require('../kb/citation');
 const { DATATABLE_QUERY_TOOL, DEFAULT_ROW_LIMIT, MAX_ROW_LIMIT, MAX_QUERY_FILTERS, MAX_ORG_PROBES, HIDDEN_COLUMNS, _deps, grantsOf, resolveAsker, resolveForAsker, resolveGrantedTarget, declaredColumnsOf, grantedColumnsFor, describeGrantedTable, toolDefinitionFor, buildDatatableTools } = require('./datatableToolDefs');
-const { MAX_CELL_CHARS, ORDERABLE_SYSTEM_COLUMNS, rowLabel, clampRowLimit, renderRowText } = require('./datatableRows');
+const { MAX_CELL_CHARS, ORDERABLE_SYSTEM_COLUMNS, VALUE_PARTS, rowLabel, clampRowLimit, renderRowText, answerText } = require('./datatableRows');
 const { parseLookup, runLookup, lookupResult, chatLookupCaps } = require('../dataEngine/tableLookup.mts');
 
 /**
@@ -138,7 +138,7 @@ async function grantedTableFor(args, userId, agentId, deps) {
     const grant = grants[datatableId];
     const asker = await resolveAsker(userId, deps);
     try {
-        return { grant, datatableId, resolved: await resolveGrantedTarget(datatableId, grant, asker, deps) };
+        return { grant, datatableId, resolved: await resolveGrantedTarget(datatableId, grant, asker, deps, grants) };
     } catch (e) {
         // A refusal, an outage and a deleted table are three different
         // sentences, and every one of them beats "no rows found".
@@ -183,27 +183,20 @@ async function executeDatatableTool(toolName, toolArgs, context = {}) {
     const parsed = parseLookup(args, target, caps);
     if ('error' in parsed) return refuse(parsed.error);
     const run = await runLookup(target, parsed.plan);
-    const { output, rows } = lookupResult(parsed.plan, run, caps);
+    // A derived field the rules found nothing for reads "null (not found)", as in an AI step.
+    const derived = target.derived ? new Set(Object.keys(target.derived)) : undefined;
+    const { output, rows } = lookupResult(parsed.plan, run, caps, derived);
     // A failure with nothing found before it is a refusal, never `results: []`.
+    // It carries no stored value either: a note an earlier lookup of the batch made
+    // (the values that come closest) has not been scanned, so it stays behind.
     if (output.error && !(Array.isArray(output.results) && output.results.length > 0)) {
-        const { results: _r, returned: _n, ...refusal } = output;
-        return refusal;
+        return Object.fromEntries(Object.entries(output).filter(([k]) => k !== 'results' && k !== 'returned' && !VALUE_PARTS.includes(k)));
     }
     const rowsScope = grant.scope === 'own' ? 'only rows the person asking created' : 'every row the person asking may see';
     const shown = parsed.plan.fields;
-    const text = rows.length > 0
-        ? rows.map(row => renderRowText(row, shown, deps)).join('\n\n')
-        : valuesText(output);
+    // Every stored value the answer carries is scanned: the rows, and what an op or a note lists.
+    const text = answerText(output, rows, shown, deps);
     return shieldAndCite({ output, rows, text, shown, table, datatableId, orgId, userId, rowsScope }, deps);
-}
-
-/**
- * The common values of a `distinct` answer as text, for the privacy scan.
- * @param {Record<string, unknown>} output
- */
-function valuesText(output) {
-    const values = Array.isArray(output.values) ? output.values : [];
-    return values.map((/** @type {{ value?: unknown, count?: unknown }} */ v) => `${String(v.value)}: ${String(v.count)}`).join('\n');
 }
 
 /**
@@ -257,8 +250,9 @@ async function shieldAndCite({ output, rows, text, shown, table, datatableId, or
 
     if (shielded !== null) {
         // A redacted answer travels as ONE source and ONE row: a tokenised blob
-        // cannot honestly be split back into the columns it came from.
-        const { results: _r, values: _v, ...rest } = output;
+        // cannot honestly be split back into the columns it came from. Every part
+        // that went into the scan is in the blob, so none of it stays beside it.
+        const rest = Object.fromEntries(Object.entries(output).filter(([k]) => k !== 'results' && !VALUE_PARTS.includes(k)));
         return {
             _action: 'kb_sources',
             _sources: [toCitation({

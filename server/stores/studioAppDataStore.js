@@ -92,6 +92,7 @@ module.exports = {
     deleteSyncState: connectorSync.deleteSyncState,
     reconcileSyncStates: connectorSync.reconcileSyncStates,
     resetSyncStates: connectorSync.resetSyncStates,
+    forgetImportsOfGoneTables: connectorSync.forgetImportsOfGoneTables,
     SYNC_STALE_MS: connectorSync.SYNC_STALE_MS,
     // Outbound e-mail ledger
     logEmailSend: connectorSync.logEmailSend,

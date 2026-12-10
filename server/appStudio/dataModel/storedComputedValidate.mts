@@ -4,30 +4,24 @@
  * after the per-field checks; silent for a model without stored computed
  * fields.
  *
- * A stored computed field is a generated column, and a generated column reads
- * the columns of its own row:
+ * A stored computed field is computed by the database from the columns of its
+ * own row (a generated column on SQLite, a column the table's row trigger
+ * assigns on Postgres):
  *   - a name that is not a column of the table is refused here, with the fields
  *     that read it named, instead of by the database halfway through a save.
  *     That is also what refuses removing (or renaming) a field while a stored
  *     computed field still reads it;
- *   - stored computed fields that read each other in a circle are refused;
- *   - a chain whose Postgres form, with every stored computed field it reads
- *     written out (core/dataEngine/computedDialect.js), would pass
- *     MAX_EXPANDED_COMPUTED_EXPR is refused, naming the fields.
+ *   - stored computed fields that read each other in a circle are refused.
+ *
+ * A chain of stored computed fields has no length limit of its own: neither
+ * engine writes a field's rule out into the fields that read it.
  *
  * Only tables with their own rows: the columns of a linked Studio table are not
  * this model's.
  */
 
-import { createRequire } from 'node:module';
 import { findCycle, missingReads } from '../../core/dataEngine/dataModel/computedDeps.mts';
-import type { DepField, DepTable } from '../../core/dataEngine/dataModel/computedDeps.mts';
-
-const nodeRequire = createRequire(import.meta.url);
-const { overlongPgExpansions, MAX_EXPANDED_COMPUTED_EXPR } = nodeRequire('../../core/dataEngine/computedDialect.js') as {
-    overlongPgExpansions: (fields: DepField[]) => string[];
-    MAX_EXPANDED_COMPUTED_EXPR: number;
-};
+import type { DepTable } from '../../core/dataEngine/dataModel/computedDeps.mts';
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const quoted = (keys: string[]): string => keys.map((k) => `"${k}"`).join(', ');
@@ -46,14 +40,6 @@ function tableErrors(table: Record<string, unknown>, where: string): string[] {
     }
     const circle = findCycle(dep);
     if (circle) errors.push(`${where}: stored computed fields read each other in a circle: ${circle.join(' → ')}`);
-    else {
-        const overlong = overlongPgExpansions(dep.fields as DepField[]);
-        if (overlong.length) {
-            errors.push(`${where}: ${overlong.length > 1 ? 'the stored computed fields' : 'the stored computed field'} ${quoted(overlong)} `
-                + `of "${name}" read other stored computed fields whose rules, written out in full for Postgres, come to more than `
-                + `${MAX_EXPANDED_COMPUTED_EXPR} characters. Let ${overlong.length > 1 ? 'them' : 'it'} read fewer of them, or fewer times.`);
-        }
-    }
     return errors;
 }
 

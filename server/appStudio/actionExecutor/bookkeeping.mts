@@ -3,7 +3,8 @@
  * (moved out of records.js). The row is already committed, so failed bookkeeping must never turn
  * the step red after all; each helper logs and goes on.
  *
- *   bumpVersion    the data version of an app table (a miss is a cache-staleness nuisance)
+ *   bumpVersion    the data version of an app table (a miss is a cache-staleness nuisance), and
+ *                  a note to the AI table lookup's column profile (appStudio/tableProfiles.mts)
  *   bumpCount      the cached row count of an app table (recountRows on schema saves heals drift)
  *   bumpDatatable  row count + data version of a linked datatable (jobs/datatableRetention
  *                  recounts `row_count` authoritatively)
@@ -33,11 +34,22 @@ export async function bumpDatatable(bound: DatatableBound, delta: number): Promi
     }
 }
 
-export async function bumpVersion(app: AppRef, tableKey: string): Promise<void> {
+type VersionDeps = {
+    store?: Pick<ReturnType<typeof dataStore>, 'bumpDataVersion'>;
+    profiles?: { noteTableChanged(app: AppRef, tableKey: string): void };
+};
+
+export async function bumpVersion(app: AppRef, tableKey: string, deps: VersionDeps = {}): Promise<void> {
     try {
-        await dataStore().bumpDataVersion(app.id, tableKey, app.userId);
+        await (deps.store || dataStore()).bumpDataVersion(app.id, tableKey, app.userId);
     } catch (e) {
         log.warn(`[ActionExecutor] data-version bump failed for ${app.id}/${tableKey}: ${messageOf(e)}`);
+    }
+    // The rows changed: the AI table lookup's column profile is made again once the table is quiet.
+    try {
+        (deps.profiles || (nodeRequire('../tableProfiles.mts') as NonNullable<VersionDeps['profiles']>)).noteTableChanged(app, tableKey);
+    } catch (e) {
+        log.warn(`[ActionExecutor] profile note failed for ${app.id}/${tableKey}: ${messageOf(e)}`);
     }
 }
 

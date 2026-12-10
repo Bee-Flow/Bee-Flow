@@ -16,6 +16,12 @@ const { migrationPlan } = require('../core/dataEngine/dataModel/migrationPlan');
 const { toDollarParams } = require('../stores/lib/pgAppEngine');
 const engineFlag = require('../utils/engineFlag');
 const { applyPlanTolerantly } = require('../core/dataEngine/dataModel/tolerantDdl');
+const { MAX_BATCH_STATEMENTS } = require('../stores/lib/appEngineLimits.mts');
+
+/** Both real engines refuse a batch of more statements than one transaction takes: so do these. */
+function assertBatchSize(statements) {
+    if (statements.length > MAX_BATCH_STATEMENTS) throw new Error(`batch() supports at most ${MAX_BATCH_STATEMENTS} statements per call`);
+}
 
 const norm = (params) => (params || []).map((v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v));
 
@@ -32,12 +38,12 @@ function sqliteEngine(closers) {
         ddl: async (sql) => applyPlanTolerantly(db, [sql], { log: /** @type {{ warn: Function }} */ ({ warn: () => {}, info: () => {}, log: () => {} }) }),
         run: async (sql, params) => run(sql, params),
         all: async (sql, params) => all(sql, params),
-        batch: async (statements) => db.transaction(() => statements.map((s, i) => {
+        batch: async (statements) => { assertBatchSize(statements); return db.transaction(() => statements.map((s, i) => {
             if (db.prepare(s.sql).reader) return { rows: all(s.sql, s.params), changes: 0 }; // a read in a batch answers its rows, as the app store does
             const changes = run(s.sql, s.params);
             if (s.expectChanges && !changes) throw Object.assign(new Error('no rows'), { code: 'batch_no_rows', statementIndex: i });
             return { changes };
-        }))(),
+        }))(); },
     };
 }
 
@@ -52,7 +58,7 @@ async function pgEngine(closers) {
         ddl: async (sql) => pg.exec(sql),
         run: async (sql, params) => (await q(pg, sql, params)).affectedRows || 0,
         all: async (sql, params) => (await q(pg, sql, params)).rows,
-        batch: async (statements) => pg.transaction(async (tx) => {
+        batch: async (statements) => { assertBatchSize(statements); return pg.transaction(async (tx) => {
             const out = [];
             for (const [i, s] of statements.entries()) {
                 const res = await q(tx, s.sql, s.params);
@@ -61,7 +67,7 @@ async function pgEngine(closers) {
                 out.push({ changes, rows: res.rows });
             }
             return out;
-        }),
+        }); },
     };
 }
 
@@ -99,4 +105,39 @@ function useEngineAsAppStore(engine) {
     };
 }
 
-module.exports = { bootLinkedEngines, useEngineAsAppStore };
+/**
+ * Run `fn` on each engine in turn, with the engine serving the app store, after emptying `tables`
+ * (list a child table before the table it points at).
+ * @param {Record<string, { run: (sql: string, params: unknown[]) => Promise<unknown>, dialect: string }>} engines
+ * @param {string[]} tables
+ * @param {(engine: any) => Promise<void>} fn
+ */
+async function onEachEngine(engines, tables, fn) {
+    for (const engine of Object.values(engines)) {
+        for (const table of tables) await engine.run(`DELETE FROM "${table}"`, []);
+        const restore = useEngineAsAppStore(engine);
+        try { await fn(engine); } finally { restore(); }
+    }
+}
+
+/**
+ * The usual set-up of a test file: `model` checked and booted on both engines in a first test,
+ * closed after the file. Read the engines from the returned object once that test has run.
+ * @param {unknown} model
+ * @returns {{ engines: any }}
+ */
+function linkedEnginesFor(model) {
+    const test = require('node:test');
+    const assert = require('node:assert/strict');
+    const { validateDataModel } = require('../appStudio/dataModel');
+    const closers = [];
+    const out = { engines: null };
+    test.after(async () => { for (const end of closers.reverse()) await end(); });
+    test('(setup) the model on both engines', async () => {
+        assert.deepEqual(validateDataModel(model).errors, []);
+        out.engines = await bootLinkedEngines(model, closers);
+    });
+    return out;
+}
+
+module.exports = { bootLinkedEngines, useEngineAsAppStore, onEachEngine, linkedEnginesFor };

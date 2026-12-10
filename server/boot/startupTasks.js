@@ -26,6 +26,7 @@ const {
 } = require('./startupJobs');
 const { seedSystemAgentsAtBoot } = require('./startupSystemAgents');
 const { startStudioEngineMigration } = require('./startupStudioEngine.mts');
+const { startComputedTriggerConversion } = require('./startupComputedTriggers.mts');
 const { startPruneSchedulers } = require('./startupPrunes');
 
 /**
@@ -155,6 +156,8 @@ const STARTUP_PHASES = [
     startLicenseAndModuleRuntime,
     // Before the job phases: the App Studio jobs wait for the apps to be on the engine this server runs.
     startStudioEngineMigration,
+    // Waits for nothing and nothing waits for it: schemas with generated columns keep working as they are.
+    startComputedTriggerConversion,
     runOneShotTasks,
     startDunningAndTrialSchedulers,
     startPlanCapDriftAudit,

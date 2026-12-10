@@ -7,6 +7,7 @@ import type { OpenSplit } from '../../tables/derive/deriveModel';
 import MailboxImportLog from './MailboxImportLog';
 import MailboxImportKeyFields from './MailboxImportKeyFields';
 import MailboxImportPreview from './MailboxImportPreview';
+import MailboxRowFilterFields from './MailboxRowFilterFields';
 import FileSamplePanel, { useFileSample } from './FileSamplePanel';
 import { INPUT, LABEL } from './connectorModel';
 import type { Connector } from './connectorModel';
@@ -260,7 +261,7 @@ interface StepsProps extends MailboxFileImportFieldsProps {
     table: ModelTable | null;
 }
 
-/** The settings, in the order a person makes them: which files, the file itself, the table, a file that comes again. */
+/** The settings, in the order a person makes them: which files, the file itself, the table, which rows, a file that comes again. */
 function ImportSteps({ connector, setting, table, tables, patch, disabled, appId, saved, onSave, onCreateTable, onSplitColumn }: StepsProps) {
     const { t } = useTranslation();
     const sample = useFileSample(connector, table, appId);
@@ -292,8 +293,11 @@ function ImportSteps({ connector, setting, table, tables, patch, disabled, appId
                     <SheetFields setting={setting} update={update} disabled={disabled} />
                 </Disclosure>
             </Step>
+            <Step n={4} title={t('studio_mail_import.step_filter', 'Filter rows')}>
+                <MailboxRowFilterFields setting={setting} table={table} file={file} onFilter={(text) => update('rowFilter', text.trim() ? text : undefined)} disabled={disabled} />
+            </Step>
             {table ? (
-                <Step n={4} title={t('studio_mail_import.repeat_title', 'When a file comes again')}>
+                <Step n={5} title={t('studio_mail_import.repeat_title', 'When a file comes again')}>
                     <MailboxImportKeyFields setting={setting} table={table} onSetting={(next) => patch({ fileImport: next })} disabled={disabled} />
                 </Step>
             ) : null}

@@ -181,8 +181,19 @@ function CodeInput({ rule, set, disabled }: KindProps) {
     );
 }
 
+function FormulaInput({ rule, set, disabled }: KindProps) {
+    const { t } = useTranslation();
+    return (
+        <label className="flex flex-col gap-1">
+            <span className={LABEL}>{t('studio_derive.formula', 'Formula: value is the text of the column, the object holds a value per field')}</span>
+            <textarea className={MONO} rows={5} value={rule.formula ?? ''} disabled={disabled} spellCheck={false}
+                placeholder={'{ maker: word(value, 1), current_a: unit(value, "A") }'} onChange={(e) => set({ formula: e.target.value })} />
+        </label>
+    );
+}
+
 const BY_KIND: Partial<Record<DeriveRule['kind'], (p: KindProps) => ReactElement>> = {
-    regex: RegexInputs, keywords: KeywordsInputs, split: SplitInputs, map: MapInputs, expr: ExprInput, code: CodeInput,
+    regex: RegexInputs, keywords: KeywordsInputs, split: SplitInputs, map: MapInputs, expr: ExprInput, code: CodeInput, formula: FormulaInput,
 };
 
 /** The kind-specific inputs of a rule (a link rule has none: the wizard made it). */

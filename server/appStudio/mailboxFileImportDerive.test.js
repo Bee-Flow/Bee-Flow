@@ -29,6 +29,7 @@ const { validateDataModel } = require('./dataModel');
 const { writeRecordBatch } = require('./actionExecutor/records');
 const { bootLinkedEngines, useEngineAsAppStore } = require('../testUtils/linkedEngines.testkit');
 const { standInOutbox } = require('../testUtils/recordOutboxStandIn.testkit');
+const { memoryLog } = require('../testUtils/mailImportLog.testkit');
 
 const app = { id: 'app-drv', userId: 'owner-1', organizationId: 'org-1' };
 const SUPPLIERS = {
@@ -64,20 +65,6 @@ test('(setup) the model with its rules on both engines', async () => {
     engines = await bootLinkedEngines(MODEL, closers);
 });
 
-function memoryLog() {
-    const ledger = new Map();
-    return {
-        ledger,
-        start: async () => 'entry-1',
-        progress: async () => {},
-        addRows: async (_a, _c, tableId, ids) => { for (const id of ids) ledger.set(id, tableId); },
-        rowIds: async (_a, _c, tableId) => [...ledger].filter(([, t]) => t === tableId).map(([id]) => id),
-        dropRows: async (_a, _c, ids) => { for (const id of ids) ledger.delete(id); },
-        earlierAttemptRows: async () => [],
-        settleAttempts: async () => {},
-    };
-}
-
 const csv = (lines, header = 'Code;Description;Supplier') => Buffer.from([header, ...lines].join('\n'));
 const lines = (n, supplier = (i) => (i % 2 ? 'North' : 'South')) => Array.from({ length: n }, (_, i) => `${String(i).padStart(6, '0')};BIKE ${(i % 12) + 1}SPD;${supplier(i)}`);
 
@@ -109,6 +96,10 @@ test('every row of a file gets its derived fields, and a rule that fails on a ro
             [['A', 11, 'bike'], ['B', null, 'tyre'], ['C', null, 'bike'], ['D', null, null], ['E', null, 'other']], engine.dialect);
         assert.equal(done.counts.inserted, 5);
         assert.equal(done.counts.deriveErrors, 1, '"XL" is not a number: that row has no speeds and the file goes on');
+        const [failure] = done.counts.deriveFailures;
+        assert.deepEqual([failure.row, failure.rule, failure.field], [3, 'dr_speeds01', 'speeds'], 'the third row of the file, its rule and field');
+        assert.equal(typeof failure.reason, 'string');
+        assert.doesNotMatch(failure.reason, /XL/, 'the reason names no value of the row');
         assert.equal(outbox.recorded.length, 0, 'no record trigger fires');
     });
 });
@@ -213,6 +204,22 @@ test('the preview\'s rows are derived, and a linked row that does not exist yet 
         assert.deepEqual(shown.values.map((r) => [r.code, r.speeds, r.category, r.supplier_ref]), [['A', 4, 'bike', String(north)], ['B', null, 'tyre', null]], engine.dialect);
         assert.equal(derive.errors(), 0);
         assert.equal((await suppliers(engine)).length, 1);
+    });
+});
+
+test('a row filter comes before the rules: a left-out row is never derived, a failure keeps its row of the file, and the preview shows only kept rows', async () => {
+    const { openRowFilter } = require('./mailboxFileImportFilter.mts');
+    await onBoth(async (engine) => {
+        const file = csv(['A;TYRE T35;North', 'B;BIKE XLSPD;South', 'C;BELL;South', 'D;BIKE 9SPD;North']);
+        const done = await run(file, { rowFilter: 'row.Description != "BELL" && row.Code != "A"' }, deps(memoryLog()));
+        assert.deepEqual((await rowsOf(engine)).map((r) => r.code), ['B', 'D'], engine.dialect);
+        assert.deepEqual([done.counts.filtered, done.counts.deriveErrors, done.counts.deriveFailures[0].row], [2, 1, 2], 'the failure is on the second row of the file');
+        const derive = rowDeriver(target(), deps(null), { dryRun: true, show: true });
+        const header = ['Code', 'Description', 'Supplier'];
+        const shape = { plan: planColumns(header, PRICES, undefined), header, filter: openRowFilter({ rowFilter: 'row.Code != "A"' }) };
+        const shown = await tableRows([['A', 'BIKE 4SPD', 'West'], ['B', 'BIKE 5SPD', 'West']], PRICES, shape, derive);
+        derive.close();
+        assert.deepEqual(shown.values.map((r) => [r.code, r.speeds ?? null]), [['B', 5]], 'the left-out row is not shown');
     });
 });
 

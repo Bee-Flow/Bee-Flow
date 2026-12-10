@@ -15,7 +15,7 @@ const { initDB } = require('./schema');
 const { mapMetaRow } = require('./rowMappers');
 const { recountRows, bumpDataVersion } = require('./rowCounts');
 const { buildMigrationReport, applyPlanned, previewAgainst } = require('./migrationPreview.mts');
-const { isAdditiveStatement } = require('./additiveStatements.mts');
+const { isAdditiveStatement, changedRuleStatements } = require('./additiveStatements.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 // db.withTransaction's runner over io.getClient, so a test hands in its own database.
 const { runTransaction, rollback } = require('../../utils/txRollback');
@@ -244,7 +244,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
     // and repair it — simply does not exist.
     const nextVersion = currentVersion + 1;
     const planned = planMigration(currentModel, model, stage ? {} : { convertTypes, onUnconvertible });
-    const applied = await applyPlanned(io, { ownerId, appId, client, planned, nextVersion, refuseUnsupported: convertTypes && !stage });
+    const applied = await applyPlanned(io, { ownerId, appId, client, planned, nextVersion, refuseUnsupported: convertTypes && !stage, current: currentModel });
     // A refusal is thrown so the transaction rolls back what the migration already ran.
     if ('result' in applied) throw Object.assign(new Error('data model change refused'), { saveResult: applied.result });
     const payload = JSON.stringify(model ?? {});
@@ -299,6 +299,10 @@ async function previewDataModelChange(appId, ownerId, model, opts = {}) {
  * non-unique indexes. Anything else (a rename, a DROP, a unique index on an
  * existing table, a NOT NULL column) is listed in `refused`.
  *
+ * A stored computed field whose rule changes is refused too: on Postgres its
+ * statements read like those of a new one, so the plan's report decides
+ * (additiveStatements.mts changedRuleStatements).
+ *
  * Pure. `invalid` is the validator's errors when the merged model is not a
  * valid model (a new field reusing a retained field's key).
  *
@@ -308,8 +312,10 @@ function additiveModel(current, model) {
     const merged = retainRemoved(current, model);
     const { errors } = validateDataModel(merged);
     if (errors.length) return { model: merged, plan: [], refused: [], invalid: errors };
-    const { statements: plan, newTableForeignKeys } = planMigration(current, merged);
+    const planned = planMigration(current, merged);
+    const { statements: plan, newTableForeignKeys } = planned;
     const refused = plan.filter((stmt) => !newTableForeignKeys.has(stmt) && !isAdditiveStatement(stmt));
+    for (const stmt of changedRuleStatements(planned)) if (!refused.includes(stmt)) refused.push(stmt);
     return { model: merged, plan, refused, invalid: null };
 }
 
@@ -336,6 +342,7 @@ function retainRemoved(current, model) {
  *
  * @param {{ getClient: () => Promise<any>, ready?: () => Promise<unknown>,
  *           applyMigration: Function, isPg: () => boolean, recountRows: Function,
+ *           bumpDataVersion?: (appId: string, tableKey: string, ownerId: string) => Promise<unknown>,
  *           managedParts?: { assertManagedWrite: Function }|null }} io
  */
 function makeDataModelSaver(io) {

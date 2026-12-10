@@ -310,3 +310,41 @@ test('a keyed import holds the table cap exactly: new rows are counted before ea
     });
 });
 
+test('a row filter writes only the rows it keeps, over every batch, and counts the rows it left out and failed on', async () => {
+    // Even rows are TORVEL, odd ones VANTRO; five odd rows hold a price the filter's range() refuses.
+    const lines = Array.from({ length: 2500 }, (_, i) => `${String(i).padStart(8, '0')};${i % 2 ? 'VANTRO' : 'TORVEL'};${i % 500 === 7 ? 100_000 : i % 100}`);
+    const fi = { rowFilter: 'range(0, row.Price) != null && row.Supplier == "TORVEL" && row["Price"] >= 50' };
+    await onBoth(async (engine) => {
+        const preview = await dryRunCounts(readerFor(csv(lines), 'csv', target(fi).fi, CAPS), target(fi), deps(memoryLog()));
+        assert.deepEqual([preview.total, preview.inserted, preview.filtered, preview.filterErrors], [2500, 625, 1875, 5], engine.dialect);
+        const done = await run(csv(lines), fi, deps(memoryLog(), { tableRoom: async () => ({ rows: await count(engine), cap: 1000 }) }));
+        assert.equal(await count(engine), 625, `${engine.dialect}: only the kept rows, and the cap is checked on them`);
+        assert.equal(Number((await engine.all('SELECT COUNT(*) AS n FROM "price_list" WHERE supplier <> \'TORVEL\' OR price < 50', []))[0].n), 0);
+        assert.deepEqual([done.counts.total, done.counts.inserted, done.counts.filtered, done.counts.filterErrors], [2500, 625, 1875, 5]);
+        assert.deepEqual(done.counts.filterFailures.map((f) => f.row), [8, 508, 1008, 1508, 2008], 'the row of the file, over the batches');
+        assert.match(done.counts.filterFailures[0].reason, /range\(\)/);
+    });
+});
+
+test('an import without a filter keeps no filter counts', async () => {
+    await onBoth(async () => {
+        const done = await run(csv(priceLines(3)), {}, deps(memoryLog()));
+        assert.equal('filtered' in done.counts, false);
+    });
+});
+
+test('a filter error prevents reconciliation from deleting rows, in the preview and the import', async () => {
+    await onBoth(async (engine) => {
+        const log = memoryLog();
+        const fi = { matchOn: ['code'], removeMissing: true, rowFilter: 'range(0, fields.price) != null' };
+        await run(csv(['A;North;12']), fi, deps(log));
+        const replacement = csv(['A;North;100000', 'B;North;10']);
+        const preview = await dryRunCounts(readerFor(replacement, 'csv', target(fi).fi, CAPS), target(fi), deps(log));
+        const done = await run(replacement, fi, deps(log));
+        for (const counts of [preview, done.counts]) {
+            assert.deepEqual([counts.filterErrors, counts.removed, counts.inserted], [1, 0, 1], engine.dialect);
+        }
+        assert.deepEqual((await engine.all('SELECT code FROM price_list ORDER BY code', [])).map((row) => row.code), ['A', 'B']);
+    });
+});
+

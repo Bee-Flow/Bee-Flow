@@ -13,6 +13,12 @@
  *   STUDIO_MAIL_SAMPLE_MESSAGES      messages "Test it" shows (default 10)
  *   STUDIO_MAIL_IMPORT_SAMPLE_ROWS   rows of a file the type detection reads (default 500)
  *   STUDIO_MAIL_IMPORT_PREVIEW_ROWS  rows of a file the preview shows (default 20)
+ *   STUDIO_MAIL_IMPORT_FILTER_SCAN   with a row filter, rows of a file read to find the rows it keeps
+ *                                    (mailboxSampleFilter.mts; default 5000)
+ *
+ * With a row filter (`rowFilter`, mailboxFileImportFilter.mts) the file shows the rows the filter
+ * keeps, and the type detection, the key proposal and the fit look at those rows only: they are the
+ * rows the table gets. `filter` says how many of the rows read passed.
  */
 
 import { createRequire } from 'node:module';
@@ -25,6 +31,7 @@ import { attachmentGrainOf, formatOfFile, importCandidates, planColumns, type Ca
 import { fetchChecked, importCaps, type ImportDeps } from './mailboxFileImportRun.mts';
 import { readJson } from './mailboxFileImportRead.mts';
 import { fileImportKey } from '../stores/studioAppData/mailFileImports.mts';
+import { filterSampleRows, filterScanRows, filterText } from './mailboxSampleFilter.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const cells = nodeRequire('../core/dataEngine/sources/spreadsheetFile/cells') as {
@@ -94,9 +101,11 @@ export async function mailSample(app: App, connector: Obj, deps: SampleDeps = {}
 
 // ── The newest matching file ────────────────────────────────────────────────
 
-export type FileSampleSettings = Pick<FileImportConfig, 'fileTypes' | 'nameContains' | 'sheet' | 'headerRow' | 'columns'> & {
+export type FileSampleSettings = Pick<FileImportConfig, 'fileTypes' | 'nameContains' | 'sheet' | 'headerRow' | 'columns' | 'fileNameField'> & {
     /** The fields of the table the rows would go into, for the fit; absent when there is none yet. */
     fields?: ImportField[];
+    /** The row filter being edited: the sample shows the rows it keeps. */
+    rowFilter?: string;
 };
 
 /** A cell as the preview grid shows it. */
@@ -224,21 +233,32 @@ export async function fileSample(app: App, connector: Obj, settings: FileSampleS
     let read: ReadFile;
     try {
         const buffer = await fetchChecked(pick, identity, importCaps(deps.env).maxBytes, deps as ImportDeps);
-        read = await readSampleFile(buffer, pick, settings, caps.sampleRows, deps);
+        const maxRows = filterText(settings) ? Math.max(caps.sampleRows, filterScanRows(deps.env)) : caps.sampleRows;
+        read = await readSampleFile(buffer, pick, settings, maxRows, deps);
     } catch (e) {
         return { filesFound: found, file, ...imported, message: mail, problem: readProblem(e) };
     }
-    const columns = detectColumns(read.header, read.rows, { dateCols: read.dateCols, numFmts: read.numFmts, sampleRows: caps.sampleRows });
+    return { filesFound: found, file, ...imported, message: mail, ...sampleOfRead(read, pick.name, settings, caps) };
+}
+
+/** What the sample shows of a file that was read: with a row filter, of the rows it keeps. */
+function sampleOfRead(read: ReadFile, fileName: string, settings: FileSampleSettings, caps: ReturnType<typeof sampleCaps>) {
+    const fields = Array.isArray(settings.fields) && settings.fields.length ? settings.fields : undefined;
+    const extra = settings.fileNameField ? { [settings.fileNameField]: fileName } : {};
+    const { rows: kept, filter } = filterSampleRows(read, settings, fields, extra);
+    // The kinds are judged on the rows the table gets; on every row read when the filter keeps none.
+    const rows = (kept.length ? kept : read.rows).slice(0, caps.sampleRows);
+    const columns = detectColumns(read.header, rows, { dateCols: read.dateCols, numFmts: read.numFmts, sampleRows: caps.sampleRows });
     return {
-        filesFound: found, file, ...imported, message: mail,
         sheets: read.sheets, sheet: read.sheet, headerRow: read.headerRow, detectedHeaderRow: read.detectedHeaderRow,
         header: read.header.map(cellText),
-        rows: read.rows.slice(0, caps.previewRows).map((r) => read.header.map((_, i) => cellText(r[i]))),
+        rows: kept.slice(0, caps.previewRows).map((r) => read.header.map((_, i) => cellText(r[i]))),
         rowsRead: read.rows.length,
+        ...(filter ? { filter } : {}),
         columns,
-        proposal: proposeTable(tableNameFrom(pick.name, read.sheet), columns),
-        ...proposedKeyOf(read.rows, columns),
+        proposal: proposeTable(tableNameFrom(fileName, read.sheet), columns),
+        ...proposedKeyOf(rows, columns),
         kinds: fieldKinds(),
-        ...(Array.isArray(settings.fields) && settings.fields.length ? { fit: fitToTable(read.header, read.rows, settings.fields, settings.columns) } : {}),
+        ...(fields ? { fit: fitToTable(read.header, rows, fields, settings.columns) } : {}),
     };
 }

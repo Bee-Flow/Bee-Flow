@@ -21,9 +21,10 @@ const assert = require('node:assert/strict');
 const { bootLinkedEngines, useEngineAsAppStore } = require('../../testUtils/linkedEngines.testkit');
 const { usePglitePool } = require('../../testUtils/pglitePool');
 const { validateDataModel } = require('../dataModel');
-const { writeRecordBatch } = require('../actionExecutor/records');
+const { writeRecord, writeRecordBatch } = require('../actionExecutor/records');
 const { makeTableJobStore, TABLE_JOBS_DDL } = require('../../stores/studioAppData/tableJobs.mts');
-const { startBackfill, backfillStatus, dryRunBackfill, PAGE_ROWS } = require('./deriveBackfill.mts');
+const { startBackfill, backfillStatus, dryRunBackfill, failedText, writeDiffs, PAGE_ROWS } = require('./deriveBackfill.mts');
+const { MAX_BATCH_STATEMENTS } = require('../../stores/lib/appEngineLimits.mts');
 const { PENDING_LINK } = require('./deriveLinks.mts');
 const { tryRules } = require('./deriveTry.mts');
 const { distinctValues } = require('./deriveRows.mts');
@@ -51,7 +52,7 @@ const PRICES = {
 };
 const MODEL = { modelVersion: 1, tables: [SUPPLIERS, PRICES] };
 const ctx = { app, model: MODEL, table: PRICES };
-const OWNER = { viewer: { id: app.userId, role: 'owner' }, multiRow: true };
+const OWNER = { viewer: { id: app.userId, role: 'owner' }, multiRow: true, derive: false };
 
 const { pg, close } = usePglitePool();
 const closers = [close];
@@ -62,6 +63,9 @@ test.after(async () => { for (const end of closers.reverse()) await end(); });
 test('(setup) the model on both engines and the job table', async () => {
     assert.deepEqual(validateDataModel(MODEL).errors, []);
     engines = await bootLinkedEngines(MODEL, closers);
+    // The write path loads the user store, whose schema init runs on the same PGlite session as the
+    // job table: settled here, so its transaction never interleaves with a job's queries.
+    await require('../../stores/userStore').initDB();
     await pg.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY); INSERT INTO studio_apps (id) VALUES ('${app.id}')`);
     for (const sql of TABLE_JOBS_DDL) await pg.exec(sql);
     jobs = makeTableJobStore({ query: (sql, params) => pg.query(sql, params) });
@@ -109,8 +113,11 @@ test('every row gets its derived fields, a page at a time, and the job reports w
         const job = await backfillStatus(ctx, { jobs });
         assert.deepEqual([job.jobId, job.status, job.rows, job.done, job.changed, job.errors], [started.jobId, 'done', 2500, 2500, 2500, 0], engine.dialect);
         assert.ok(job.startedAt && job.endedAt);
-        assert.deepEqual(counted.calls, [PAGE_ROWS, PAGE_ROWS, 500], 'one batch per page');
-        assert.equal(bumps, 3, 'the data version goes up after every page that changed');
+        // Every page changes all its PAGE_ROWS rows, more than one batch of the engines takes (MAX_BATCH_STATEMENTS).
+        assert.ok(PAGE_ROWS > MAX_BATCH_STATEMENTS);
+        if (engine.dialect === 'pg') assert.deepEqual(counted.calls, [2, 2, 1], 'set-based: one batch per page, one statement per MAX_BATCH_STATEMENTS rows');
+        else assert.deepEqual(counted.calls, [500, 500, 500, 500, 500], 'one statement per row, in batches the engine takes');
+        assert.equal(bumps, 3, 'the data version goes up once after every page that changed');
 
         const rows = await stored(engine);
         const suppliers = new Map((await engine.all('SELECT id, name FROM "suppliers"', [])).map((s) => [String(s.id), s.name]));
@@ -128,8 +135,29 @@ test('every row gets its derived fields, a page at a time, and the job reports w
         await again.finished;
         const second = await backfillStatus(ctx, { jobs });
         assert.deepEqual([second.status, second.done, second.changed], ['done', 2500, 0], 'a second run writes nothing');
-        assert.deepEqual(counted.calls.length, 3, 'no batch at all');
+        assert.deepEqual(counted.calls.length, engine.dialect === 'pg' ? 3 : 5, 'no batch at all');
         assert.deepEqual(await stored(engine), rows, 'no row rewritten');
+    });
+});
+
+test('a write after the job reads a row keeps its newer derived value', async () => {
+    await onBoth(1, async (engine) => {
+        const [row] = await stored(engine);
+        const counted = countingBatch();
+        let edited = false;
+        const batch = async (ownerId, appId, statements) => {
+            if (!edited) {
+                edited = true;
+                await writeRecord(app, MODEL, PRICES, { description: 'BELL' }, { viewer: OWNER.viewer, recordId: row.id });
+            }
+            return counted.batch(ownerId, appId, statements);
+        };
+        const started = await startBackfill(ctx, { jobs, batch });
+        await started.finished;
+        const [after] = await engine.all('SELECT description, category FROM price_rows WHERE id = ?', [row.id]);
+        assert.deepEqual([after.description, after.category], ['BELL', 'other'], engine.dialect);
+        assert.equal((await backfillStatus(ctx, { jobs })).changed, 0);
+        assert.ok(await jobs.staleOf(app.id, PRICES.id), 'the next pass can reconcile the current row');
     });
 });
 
@@ -167,13 +195,16 @@ test('one job per table: a second start is refused while the first runs', async 
 test('a page that fails fails the job and keeps what was written; the next run does the rest', async () => {
     await onBoth(2500, async (engine) => {
         const counted = countingBatch();
-        const failing = (o, a, statements) => { if (counted.calls.length === 1) throw new Error('database away'); return counted.batch(o, a, statements); };
-        const started = await startBackfill(ctx, { jobs, batch: failing });
+        let bumps = 0;
+        // The first page is written (and its version bumped); the first batch of the second page fails.
+        const failing = (o, a, statements) => { if (bumps === 1) throw new Error('database away near "price_rows"'); return counted.batch(o, a, statements); };
+        const started = await startBackfill(ctx, { jobs, batch: failing, bumpVersion: async () => { bumps += 1; } });
         await started.finished;
         const job = await backfillStatus(ctx, { jobs });
         assert.deepEqual([job.status, job.done, job.changed], ['failed', 1000, 1000], engine.dialect);
-        assert.match(job.error, /stopped on an error/);
-        assert.doesNotMatch(job.error, /database away/, 'the owner reads a sentence, not the database\'s words');
+        assert.equal(job.error, failedText('write'), 'the owner reads which step stopped');
+        assert.equal(job.failedStep, 'write');
+        assert.doesNotMatch(job.error, /database away|price_rows/, 'the owner reads a sentence, not the database\'s words');
         assert.equal(Number((await engine.all('SELECT COUNT(*) AS n FROM "price_rows" WHERE category IS NOT NULL', []))[0].n), 1000);
 
         const again = await startBackfill(ctx, { jobs });
@@ -185,14 +216,48 @@ test('a page that fails fails the job and keeps what was written; the next run d
 
 test('a job that is no longer the running one stops after its page', async () => {
     await onBoth(2500, async (engine) => {
-        const counted = countingBatch();
+        let pages = 0;
         let beats = 0;
         const fading = { ...jobs, beat: async (id, p) => { beats += 1; if (beats === 2) await pg.query("UPDATE studio_app_table_jobs SET status = 'interrupted', ended_at = NOW() WHERE id = $1", [id]); return jobs.beat(id, p); } };
-        const started = await startBackfill(ctx, { jobs: fading, batch: counted.batch });
+        const started = await startBackfill(ctx, { jobs: fading, bumpVersion: async () => { pages += 1; } });
         await started.finished;
-        assert.equal(counted.calls.length, 2, `${engine.dialect}: the third page was never written`);
+        assert.equal(pages, 2, `${engine.dialect}: the third page was never written`);
         const job = await backfillStatus(ctx, { jobs });
         assert.deepEqual([job.status, job.done], ['interrupted', 1000], 'the last progress it wrote while running');
+    });
+});
+
+test('a job over ten thousand rows completes, every page in batches the engine takes', async () => {
+    await onBoth(10_000, async (engine) => {
+        let pages = 0;
+        const started = await startBackfill(ctx, { jobs, bumpVersion: async () => { pages += 1; } });
+        await started.finished;
+        const job = await backfillStatus(ctx, { jobs });
+        assert.deepEqual([job.status, job.rows, job.done, job.changed, job.errors], ['done', 10_000, 10_000, 10_000, 0], engine.dialect);
+        assert.equal(pages, 10_000 / PAGE_ROWS);
+        const filled = await engine.all('SELECT COUNT(*) AS n FROM "price_rows" WHERE category IS NOT NULL', []);
+        assert.equal(Number(filled[0].n), 10_000);
+    });
+});
+
+test('writing a page in several batches: a failure part-way says what was written, and the version still goes up', async () => {
+    await onBoth(MAX_BATCH_STATEMENTS + 100, async (engine) => {
+        const dbStore = require('../../stores/studioAppDbStore');
+        const rows = await engine.all('SELECT id FROM "price_rows" ORDER BY id', []);
+        const diffs = rows.map((r) => ({ id: String(r.id), before: { category: null }, after: { category: 'bike' } }));
+        let calls = 0;
+        let bumps = 0;
+        const deps = { dialect: () => engine.dialect, bumpVersion: async () => { bumps += 1; }, batch: (o, a, st) => { calls += 1; if (calls === 2) throw new Error('away'); return dbStore.batch(o, a, st); } };
+        if (engine.dialect === 'pg') {
+            // Set-based: the page is two statements in one batch, so it is all or nothing.
+            assert.equal(await writeDiffs(ctx, diffs, deps), diffs.length);
+            assert.deepEqual([calls, bumps], [1, 1]);
+            return;
+        }
+        await assert.rejects(writeDiffs(ctx, diffs, deps), (e) => e.written === MAX_BATCH_STATEMENTS);
+        assert.equal(bumps, 1, 'the batch that committed bumps the version');
+        const filled = await engine.all('SELECT COUNT(*) AS n FROM "price_rows" WHERE category = ?', ['bike']);
+        assert.equal(Number(filled[0].n), MAX_BATCH_STATEMENTS);
     });
 });
 

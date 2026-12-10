@@ -53,6 +53,7 @@ names a file column for, and the field it writes the file name into cannot be ta
 | `expr` | A formula over the row's field keys, in the formula language of apps (`regexExtract` and `regexAll` take a pattern there). | `expr` (at most 2,000 characters); no `from` |
 | `code` | A JavaScript function for what patterns cannot say. See [Code rules](#code-rules). | `code`, `targets`; no `target` |
 | `link` | Fills a relation: looks the value up in a text field of another table and stores that row. See [Link rules](#link-rules). | `table`, `matchField`, `create` |
+| `formula` | Splits the text of `from` into several fields with one formula. See [Split formulas](#split-formulas). | `formula` (at most 8,000 characters), `targets` (1 to 20); no `target` |
 
 `pick` on a `regex` rule looks at every match instead of the first: `max`, `min`, `sum`,
 `count` or `join` (the matches with a comma between them). `range: [min, max]` keeps only
@@ -104,8 +105,9 @@ A proposal asks the organisation's fast AI model for rules. It sends up to 200 d
 values of the one field you picked (each cut to 200 characters), what you asked for, the names
 of the fields to fill and up to 50 values the current rules gave nothing for. Nothing else of
 the table goes along, and nothing is stored. Every proposed rule passes the same check as a
-saved one, a rule that fails it is dropped, and the answer says how much of a larger sample
-(up to 2,000 values) the proposal fills. It proposes `regex`, `keywords`, `split` and `map`
+saved one, a rule that fails it is dropped, and the answer says how much of the column the
+proposal fills: it is measured on every different value of the field, up to 50,000 different
+values from up to 500,000 rows (`STUDIO_DERIVE_EVALUATE_VALUES`, `STUDIO_DERIVE_SCAN_ROWS`). It proposes `regex`, `keywords`, `split` and `map`
 rules, never code. The proposal is a starting point: read it, try it, then save it. It counts
 towards the AI usage of apps, and the usage log holds no values.
 
@@ -170,6 +172,51 @@ different value is looked up once per file or run, not once per row.
   of a linked table.
 - Rows a run over the stored rows created stay when that run stops halfway.
 
+## Split formulas
+
+A `formula` rule takes one text apart in one go. The formula is written in the formula language
+of apps; it reads `value`, the text of `from` (nothing when the field is empty), and `row.<key>`
+for another field of the row, and it gives an object with a value per target:
+
+```json
+{
+  "id": "dr_split01",
+  "kind": "formula",
+  "from": "description",
+  "targets": ["maker", "code", "poles", "current_a", "colour"],
+  "formula": "{ maker: word(value, 1), code: hasDigit(word(value, 2)) ? word(value, 2) : null, poles: unit(value, \"P\"), current_a: unit(value, \"A\"), colour: pick(value, { WHITE: \"white\", WIT: \"white\", BLACK: \"black\" }) }"
+}
+```
+
+For `TORVEL 310.04 SWITCH 2P 16A WHITE` that gives maker `TORVEL`, code `310.04`, poles 2,
+current 16 and colour `white`; for `VANTRO socket black` it gives the maker and the colour and
+leaves the rest empty. A key the formula does not give leaves its field empty, a key that is
+not in `targets` is not written, and each value is read for its field as under
+[What fits a field](#what-fits-a-field). An answer that is not an object counts as a miss.
+
+These functions find the pieces without a regular expression. Text matching ignores capitals.
+
+| Function | Gives |
+|----------|-------|
+| `words(text, "separators"?)` | The pieces between spaces, or between any of the characters given |
+| `word(text, n, "separators"?)` | Piece `n`: 1 is the first, -1 the last |
+| `before(text, sep)`, `after(text, sep)` | The text before or after the first `sep`, trimmed |
+| `between(text, a, b)` | The text between the first `a` and the next `b` |
+| `unit(text, "A")` or `unit(text, ["MTR", "M"])` | The number written right before a unit: `16A`, `2,5 mm2`, `230 V` (not in `16AX`) |
+| `numbers(text)` | Every number in the text, a comma or a dot before the decimals |
+| `pick(text, { WORD: "label", … })` | The label of the first word of the table that occurs as a word of its own; a list gives the word itself |
+| `pickAll(text, { WORD: "label", … })` | The label of every word that occurs, each once |
+| `hasDigit(text)` | Whether the text holds a digit (a code does, a plain word does not) |
+
+All of them give nothing when they find nothing, so a field stays empty rather than wrong.
+`regexExtract` and the other functions of the language can be used in the same formula.
+
+A formula that reads only `value` is worked out once per different text of the column, so a
+column with many repeats runs fast. In the **Split a column** wizard, pick **Formula**: the
+editor shows what the formula gives on the sample values as you type, its object's keys become
+the fields, and **Let the AI write it** asks the model for a formula (it sees the same values a
+proposal does), measures it on the column and asks once more when it fills nothing.
+
 ## Code rules
 
 For what patterns and formulas cannot say, a `code` rule holds one function:
@@ -212,15 +259,18 @@ own. `:id` is the app, `:tableId` the table.
 |---------|--------------|
 | `POST /api/studio-apps/:id/data/tables/:tableId/derive/run` with `{ "dryRun": true, "sample": 20 }` | The dry run: `{ dryRun, rows, wouldChange, sample: [{ id, before, after }], errors, total }` |
 | `POST …/derive/run` with `{}` | Starts the run: `202 { jobId, status: "running" }`, or `409` with code `derive_busy` |
-| `GET …/derive/run` | The newest run: `{ job: { jobId, status, rows, done, changed, errors, startedAt, endedAt } }`, or `{ job: null }`. `status` is `running`, `done`, `failed` or `interrupted`. |
+| `GET …/derive/run` | The newest run: `{ job: { jobId, status, rows, done, changed, errors, startedAt, endedAt, failedStep? } }`, or `{ job: null }`. `status` is `running`, `done`, `failed` or `interrupted`; a failed run names the step it stopped in (`read`, `rules`, `write`, `details` or `unavailable`). |
 | `POST …/derive/try` with `{ "rules": [...], "rows": [...] }` or `"sample": 20` | `{ rows: [{ input, output, errors }], fill: { "<target>": 0.93 } }`; rules that could not be saved answer `422` with code `invalid_rules` |
-| `POST …/derive/propose` with `{ "from": "description", "goal": "...", "targets": [...], "unmatched": [...] }` | `{ rules, fields, fill, sampled }`; `fields` are the fields the rules need that the table does not have yet |
+| `POST …/derive/propose` with `{ "from": "description", "goal": "...", "targets": [...], "unmatched": [...], "mode": "ai" }` | `{ rules, fields, fill, sampled }`; `fields` are the fields the rules need that the table does not have yet. `mode` is `ai` (rules from the model), `static` (fixed rules, no model) or `formula` (one split formula from the model) |
 
 ## Settings
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `STUDIO_DERIVE_DRY_RUN_ROWS` | 100,000 | Rows a dry run looks at; `0` looks at all |
+| `STUDIO_DERIVE_FAILURE_SAMPLE` | 20 | Failures of the rules (row, rule, field, reason) a mailbox file import keeps per file and shows in its log; `0` keeps none |
+| `STUDIO_DERIVE_EVALUATE_VALUES` | 50,000 | Different values of a column a proposal is profiled and measured on; `0` is no limit |
+| `STUDIO_DERIVE_SCAN_ROWS` | 500,000 | Rows a proposal reads to find those values; `0` is no limit |
 | `STUDIO_DERIVE_CODE_CPU_MS` | 5,000 | CPU milliseconds a code rule gets per batch of rows (the sandbox allows at most 10,000) |
 | `STUDIO_DERIVE_SLOT_WAIT_MS` | 600,000 | Milliseconds an import or a run waits for a free sandbox slot before its code rules count as missed (a try-out and a dry run wait 5 seconds) |
 | `STUDIO_APP_DERIVE_RUN_RPM` | 6 | Runs and dry runs per person and app per minute; `0` is no limit |

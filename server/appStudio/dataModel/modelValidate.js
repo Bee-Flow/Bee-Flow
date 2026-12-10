@@ -66,7 +66,8 @@ function tableSourceErrors(source, where) {
     return errors;
 }
 
-// The computed expression lands inside `GENERATED ALWAYS AS (…) STORED`, so it
+// The computed expression lands inside `GENERATED ALWAYS AS (…) STORED` (SQLite)
+// or in the table's trigger function (Postgres), so it
 // is read as the tokens an expression is made of (computedExprGuard.js): a
 // string that is bounded, balanced, and holds nothing but literals, column
 // names, expression keywords and listed functions.
@@ -112,15 +113,20 @@ function computedFieldFindings(field, table, fw, errors, warnings) {
  */
 function deriveErrors(model) {
     const tables = model.tables.filter(isPlainObject);
-    if (!tables.some((t) => t.derive !== undefined && t.derive !== null)) return [];
+    const has = (/** @type {unknown} */ v) => v !== undefined && v !== null;
+    if (!tables.some((t) => has(t.derive) || has(t.deriveDetails))) return [];
     const { deriveRuleErrors } = require('../derive/deriveValidate.mts');
+    const { detailsSetErrors } = require('../derive/deriveDetails.mts');
     /** @typedef {import('../derive/deriveShape.mts').DeriveTable} DeriveTable */
     const tablesById = new Map(tables.filter((t) => typeof t.id === 'string').map((t) => [String(t.id), /** @type {DeriveTable} */ (/** @type {unknown} */ (t))]));
     /** @type {string[]} */
     const out = [];
     model.tables.forEach((t, i) => {
         if (!isPlainObject(t) || !Array.isArray(t.fields)) return;
-        out.push(...deriveRuleErrors(/** @type {DeriveTable} */ (/** @type {unknown} */ (t)), `tables[${i}]`, { tablesById, connectors: model.connectors }));
+        const table = /** @type {DeriveTable} */ (/** @type {unknown} */ (t));
+        out.push(...deriveRuleErrors(table, `tables[${i}]`, { tablesById, connectors: model.connectors }));
+        // Rule sets that write a details table (`table.deriveDetails`).
+        out.push(...detailsSetErrors(table, `tables[${i}]`, model, { tablesById, connectors: model.connectors }));
     });
     return out;
 }

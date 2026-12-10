@@ -1,16 +1,14 @@
 /**
  * A retired stored computed field that reads another stored computed field
- * comes back with a column built from the CURRENT rule of what it reads.
+ * comes back computing from the CURRENT rule of what it reads.
  *
- * On Postgres the generated column of `b` (reads `a`) carries `a`'s rule
- * written out (computedDialect.expandForPg). While `b` is retired its column
- * only moves aside, so a release that changes `a` leaves that copy behind:
- * `b` is in neither model's fields, the planner never treats it as a reader,
- * and Postgres lets `a` be rebuilt because `b`'s column reads `a`'s base
- * columns. When `b` returns with the same text, its column must be rebuilt
- * anyway, or every row keeps the old rule without any error.
+ * While `b` (reads `a`) is retired its column only moves aside and nothing
+ * assigns it: `b` is in neither model's fields. A release that changes `a` in
+ * the meantime leaves the values of `b` behind. When `b` returns with the same
+ * text, its column moves back, the table's trigger function is made again with
+ * `b` in it, and every row is recomputed.
  *
- * Run: cd server && node --test core/dataEngine/dataModel/retainedColumns.unretireChain.test.js
+ * Run: cd server && node --require ./testUtils/registerFeatures.js --test core/dataEngine/dataModel/retainedColumns.unretireChain.test.js
  */
 
 'use strict';
@@ -39,14 +37,28 @@ async function runPlan(plan) {
     await pg.transaction(async (tx) => { for (const stmt of plan) await tx.exec(stmt); });
 }
 
-test('a returning field that reads a stored computed field is rebuilt, one that does not is only moved back', () => {
+test('returning stored computed fields get their columns back, are checked, and every row is recomputed', () => {
     const back = migrationPlan(
         model([table([X, A2], { retired_fields: [retireMetaFor(B), retireMetaFor(PLAIN)] })]),
         model([table([X, A2, B, PLAIN])]),
         OPTS,
     );
-    assert.ok(back.includes('ALTER TABLE "calc" DROP COLUMN IF EXISTS "b"'), back.join('\n'));
-    assert.ok(!back.includes('ALTER TABLE "calc" DROP COLUMN IF EXISTS "p"'), back.join('\n'));
+    assert.ok(!back.some((s) => /DROP COLUMN/.test(s)), back.join('\n'));
+    assert.equal(back[0], 'DROP TRIGGER IF EXISTS "_sc_tbl_calc" ON "calc"');
+    assert.ok(back.some((s) => s.includes("'_r_fld_b'") && s.includes('RENAME COLUMN')), 'the column of b moves back');
+    assert.ok(back.some((s) => s.includes("'_r_fld_p'") && s.includes('RENAME COLUMN')), 'and so does the column of p');
+    assert.ok(back.includes('UPDATE "calc" SET "b" = ("a" + 1) WHERE false'));
+    const fn = back.find((s) => s.startsWith('CREATE OR REPLACE FUNCTION "_sc_tbl_calc"()'));
+    assert.ok(fn.indexOf('NEW."a" :=') < fn.indexOf('NEW."b" :='), 'b is assigned after what it reads');
+    assert.equal(back.at(-1), 'UPDATE "calc" SET "id" = "id"');
+});
+
+test('retiring a stored computed field takes it out of the trigger function; nothing is recomputed', () => {
+    const retired = table([X, A1], { retired_fields: [retireMetaFor(B)] });
+    const plan = migrationPlan(model([table([X, A1, B])]), model([retired]), { ...OPTS, retiredFieldIds: new Set(['fld_b']) });
+    const fn = plan.find((s) => s.startsWith('CREATE OR REPLACE FUNCTION "_sc_tbl_calc"()'));
+    assert.ok(fn && !fn.includes('NEW."b"'), plan.join('\n'));
+    assert.ok(!plan.some((s) => /^UPDATE /.test(s) || /DROP COLUMN/.test(s)));
 });
 
 test('pglite: retire b, change a, return b: b computes from the new rule of a', async () => {
@@ -60,8 +72,10 @@ test('pglite: retire b, change a, return b: b computes from the new rule of a', 
     const changed = table([X, A2], { retired_fields: [retireMetaFor(B)] });
     await runPlan(migrationPlan(model([retired]), model([changed]), OPTS));
     assert.equal(Number((await pg.query(`SELECT a FROM calc`)).rows[0].a), 30);
+    // A write while b is retired: the trigger no longer names its column.
+    await pg.query(`INSERT INTO calc (id, x) VALUES ('r2', 1)`);
 
     await runPlan(migrationPlan(model([changed]), model([table([X, A2, B])]), OPTS));
-    const row = (await pg.query(`SELECT a, b FROM calc`)).rows[0];
-    assert.deepEqual({ a: Number(row.a), b: Number(row.b) }, { a: 30, b: 31 });
+    const rows = (await pg.query(`SELECT a, b FROM calc ORDER BY id`)).rows.map((r) => ({ a: Number(r.a), b: Number(r.b) }));
+    assert.deepEqual(rows, [{ a: 30, b: 31 }, { a: 3, b: 4 }], 'the row written while b was away has its value too');
 });

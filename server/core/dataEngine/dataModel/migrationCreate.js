@@ -3,6 +3,7 @@
 const { resolveDialect } = require('../engineFlag');
 const { ddlForTable, isCreatePhysical } = require('./ddl');
 const { addForeignKeyDdl } = require('./retainedColumns');
+const { createTableTrigger } = require('./migrationTriggerSteps.mts');
 
 /** @typedef {import('./migrationShape').ModelTable} ModelTable */
 
@@ -24,7 +25,7 @@ function forwardKeysOf(table, pending) {
  * This also handles two new tables that reference each other.
  * @param {{ oldTables: Map<string, ModelTable>, newTables: Map<string, ModelTable>, newKeyById: Map<string, string>,
  *   inScope: (id: string) => boolean, physical: Set<string>, materialised: Set<string>, dialect?: string,
- *   plan: string[], newTableForeignKeys: Set<string> }} p
+ *   newTableForeignKeys: Set<string> } & import('./migrationTriggerSteps.mts').TriggerPlanContext} p
  */
 function createTables(p) {
     const creating = [...p.newTables.values()].filter(({ id }) => p.inScope(id) && p.physical.has(id)
@@ -37,7 +38,8 @@ function createTables(p) {
     for (const table of creating) {
         pending.delete(table.id);
         tableKeyById.set(table.id, table.key);
-        p.plan.push(ddlForTable(table, { tableKeyById, dialect }));
+        p.plan.push(ddlForTable(table, { tableKeyById, dialect, storedComputedTrigger: false }));
+        createTableTrigger(p, table); // Postgres: the trigger of its stored computed fields, with a check per field
         const keys = forwardKeysOf(table, pending);
         if (keys.length) p.newTableForeignKeys.add(keys.join('; '));
     }

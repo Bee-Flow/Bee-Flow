@@ -137,21 +137,34 @@ when it starts; there is no command to run:
   `engine_migrating` and a sentence that says to try again.
 - The SQLite file of a moved app stays in object storage as a backup
   (`studio-apps/<owner>/<app>/data.db`) until the app is deleted.
-- An app that cannot be moved does not stop the others. It stays on SQLite, the server log names
-  it with the reason (the same text is in `studio_apps.engine_migration_error`), and the next
-  start tries it again. To try one app by hand and read the full report:
+- An app that cannot be moved does not stop the others. It stays on SQLite, untouched, the
+  server log names it with the reason per field (the same text is in
+  `studio_apps.engine_migration_error`), and the next start tries it again. Its records answer
+  `503` with the code `engine_not_moved`; its owner changes the named field in the data model and
+  saves, and that save moves the app. To try one app by hand:
 
   ```bash
-  kubectl exec deploy/beeflow-server -- node scripts/migrateStudioAppsToPg.js --app <app id> --report /tmp/move.json
+  kubectl exec deploy/beeflow-server -- node scripts/migrateStudioAppsToPg.js --app <app id>
   ```
 
+- The move is one-way: a pod on SQLite (an older version included) does not serve a moved app.
+
 Do the upgrade at a quiet moment. A pod of the old version keeps serving during the roll, and a
-change it makes in an app in the seconds that app is being moved is refused or lost. To rehearse
-first, run the move as a dry run on the running version; it changes nothing:
+change it makes in an app in the seconds that app is being moved is refused or lost. To check
+first, run the move as a dry run with the NEW server image (the script of an older image does not
+name every field): a one-off pod with the Deployment's environment, for example
 
 ```bash
-kubectl exec deploy/beeflow-server -- node scripts/migrateStudioAppsToPg.js --all --dry-run
+kubectl run studio-precheck --rm -i --restart=Never --image=ghcr.io/bee-flow/server:<new tag> \
+  --overrides='{"spec":{"containers":[{"name":"studio-precheck","image":"ghcr.io/bee-flow/server:<new tag>","envFrom":[{"configMapRef":{"name":"beeflow-config"}},{"secretRef":{"name":"beeflow-secrets"}}],"command":["node","scripts/migrateStudioAppsToPg.js","--all","--dry-run"]}]}}'
 ```
+
+It rolls every app back and names every app and field that would not move (exit code `1` then);
+the JSON report goes to `/tmp` in that pod, so keep the printed output. Fields that v2026.12.08.1
+turned into plain fields during its move are restored with
+`kubectl exec deploy/beeflow-server -- node scripts/restoreStudioComputedFields.js --all` (a dry
+run that does the full save and rolls it back, so it holds the same locks: run it at a quiet moment
+too; `--apply` restores). See [Upgrades](upgrades.md#app-studio-data-moves-to-postgres).
 
 :::warning[`STUDIO_APP_ENGINE=sqlite` supports one replica]
 

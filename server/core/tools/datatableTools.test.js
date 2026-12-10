@@ -89,7 +89,7 @@ function harness(over = {}) {
         datatableDbStore: {
             query: async (a, b, sql, params) => {
                 calls.query.push({ scopeA: a, scopeB: b, sql, params });
-                if (over.query) return over.query(sql, params);
+                if (over.query) return over.query(sql, params, a, b);
                 if (over.rows) return { rows: over.rows };
                 return dt.store.query(a, b, sql, params);
             },
@@ -658,4 +658,19 @@ test('a timeout answers query_timeout with a hint, never the database message', 
 test('any other database error stays generic', async () => {
     const { result } = await run({ datatable_id: 'tbl-1' }, { query: () => { throw new Error('relation "x" does not exist'); } });
     assert.ok(!result.error.includes('relation'));
+});
+
+test('a batch that times out after an empty lookup returns none of the stored values it found closest (they were never scanned)', async () => {
+    const { result } = await run({
+        datatable_id: 'tbl-1',
+        lookups: [{ filters: [{ field: 'naam', op: 'eq', value: 'Product M' }] }, { filters: [{ field: 'naam', op: 'eq', value: 'slow' }] }],
+    }, {
+        query: (sql, params, a, b) => {
+            if (params.includes('slow')) throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' });
+            return dt.store.query(a, b, sql, params);
+        },
+    });
+    assert.strictEqual(result.code, 'query_timeout');
+    assert.ok(!JSON.stringify(result).includes('Product XL'), JSON.stringify(result));
+    assert.ok(!('notes' in result));
 });

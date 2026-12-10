@@ -8,7 +8,8 @@
  * read the description, category reads those four, label reads category and
  * brand_norm, search reads label, speeds reads speeds_a, …). Six of the computed
  * fields are in the table from its CREATE; nine are added later, so on SQLite
- * they are VIRTUAL columns that read other generated columns.
+ * they are VIRTUAL columns that read other generated columns. On Postgres all
+ * fifteen are plain columns that the table's row trigger assigns.
  *
  *   (a) saving the model with only the seven base fields keeps every row;
  *   (b) changing the expression of a field others read gives every reader its new value;
@@ -221,7 +222,7 @@ test('SQLite: the fields added later are VIRTUAL columns, and the plan says so',
     assert.strictEqual(hidden.category, 3, 'created with the table: STORED');
     assert.strictEqual(hidden.label, 2, 'added later: VIRTUAL');
     assert.ok(planned.ops.filter((o) => o.kind === 'recompute').every((o) => o.storage === 'virtual'));
-    assert.strictEqual(planMigration(CREATED, FULL, { dialect: 'pg' }).ops.find((o) => o.kind === 'recompute').storage, 'stored');
+    assert.strictEqual(planMigration(CREATED, FULL, { dialect: 'pg' }).ops.find((o) => o.kind === 'recompute').storage, 'trigger', 'Postgres: a plain column the trigger assigns');
     lite.close();
 });
 

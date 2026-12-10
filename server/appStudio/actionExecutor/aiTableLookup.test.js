@@ -103,6 +103,23 @@ test('a batch of lookups counts every lookup', async () => {
     assert.deepStrictEqual(r.stats, { calls: 1, lookups: 3 });
 });
 
+test('the tool is read-only, its description names the tables without repeating the columns, and the host hears what it searches', async () => {
+    const seen = [];
+    const r = await buildTableLookupTools(APP, MODEL, { lookupTables: ['tbl_prices', 'notes'] }, ctx({ role: 'owner', onAiActivity: (a) => seen.push(a) }), deps);
+    assert.strictEqual(r.tools[0].readOnly, true);
+    const description = r.tools[0].def.function.description;
+    assert.match(description, /- id "tbl_prices" — Prices/);
+    assert.doesNotMatch(description, /word search/, 'the columns are in the prompt line only');
+    await Promise.all([
+        r.tools[0].execute({ table: 'tbl_prices', lookups: [{ search: 'B16A' }, { search: 'C20A' }] }),
+        r.tools[0].execute({ table: 'tbl_notes', search: 'HACO' }),
+    ]);
+    assert.deepStrictEqual(seen.slice(0, 2).map((a) => a.kind), ['search', 'search']);
+    assert.deepStrictEqual(seen.find((a) => a.words === 'B16A, C20A'), { kind: 'search', table: 'Prices', words: 'B16A, C20A' });
+    // "Writing the answer" once no lookup is in flight any more, not after the first of two.
+    assert.deepStrictEqual(seen.slice(2), [{ kind: 'answer' }]);
+});
+
 test('the call budget answers lookup_budget once it is used', async () => {
     process.env.TABLE_LOOKUP_MAX_CALLS_PER_STEP = '2';
     const r = await buildTableLookupTools(APP, MODEL, { lookupTables: ['tbl_prices'] }, ctx(), deps);

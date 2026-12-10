@@ -262,7 +262,7 @@ test('a new app is born on the engine this server actually runs', async () => {
     // The column DEFAULT is 'sqlite' (it was added for apps that predate the
     // Postgres engine). On a pg replica that default is a trap: the engine's
     // interlock refuses any app not marked 'pg', so every freshly created app
-    // answered engine_mismatch and nothing on it worked. Found by installing a
+    // answered engine_not_moved and nothing on it worked. Found by installing a
     // template on the local pg stack; pinned here so it stays fixed.
     const engineFlag = require('../appStudio/engineFlag');
     try {

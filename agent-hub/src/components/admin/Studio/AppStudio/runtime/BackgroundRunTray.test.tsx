@@ -26,6 +26,19 @@ describe('BackgroundRunTray', () => {
         expect(screen.getByText('Step 3')).toBeTruthy();
     });
 
+    it('shows what a running AI step does: the table and words it searches, then the answer', () => {
+        const state: ActionState = {
+            a: { status: 'running', result: undefined, error: null, jobId: 'j1', progress: progress({ activity: { kind: 'search', table: 'Products', words: 'TORVEL drill' } }) },
+            b: { status: 'running', result: undefined, error: null, jobId: 'j2', progress: progress({ activity: { kind: 'answer' } }) },
+            c: { status: 'running', result: undefined, error: null, jobId: 'j3', progress: progress({ message: 'Own text', activity: { kind: 'answer' } }) },
+        };
+        render(<BackgroundRunTray actionState={state} />);
+        expect(screen.getByText('Searching Products: TORVEL drill')).toBeTruthy();
+        expect(screen.getByText('Writing the answer…')).toBeTruthy();
+        // The action's own progress text wins.
+        expect(screen.getByText('Own text')).toBeTruthy();
+    });
+
     it('a finished or failed job stays until dismissed', async () => {
         const state: ActionState = {
             a: { status: 'success', result: 1, error: null, jobId: 'j1' },

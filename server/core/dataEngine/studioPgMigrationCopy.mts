@@ -24,6 +24,7 @@ import type { DataModel, ModelField, ModelTable, Queryable } from './studioPgMig
 const nodeRequire = createRequire(import.meta.url);
 
 const { isAlterPhysical } = nodeRequire('./dataModel/ddl') as { isAlterPhysical(field: unknown): boolean };
+const { computedTriggerSite } = nodeRequire('../../stores/lib/pgAppEngineHelpers') as { computedTriggerSite(err: unknown): { fn: string; line: number } | null };
 const { isManyRelation, junctionName, JUNCTION_SOURCE, JUNCTION_TARGET } = nodeRequire('./dataModel/linkedFields') as {
     isManyRelation(field: unknown): boolean;
     junctionName(tableId: string, fieldId: string): string;
@@ -73,12 +74,17 @@ function sqliteColumns(db: SqliteDb, table: string): Set<string> {
     return new Set(db.prepare(`PRAGMA table_xinfo(${qi(table)})`).all().map((c) => String(c.name)));
 }
 
+type RowError = { code?: string; column?: string; constraint?: string; where?: string };
+
 /** A row Postgres refused, named without its values. */
-function rowRefused(table: string, rowId: unknown, err: { code?: string; column?: string; constraint?: string }): Error {
+function rowRefused(table: string, rowId: unknown, err: RowError): Error {
     const parts = [err.code ? `SQLSTATE ${err.code}` : 'no SQLSTATE'];
     if (err.column) parts.push(`column "${err.column}"`);
     if (err.constraint) parts.push(`constraint "${err.constraint}"`);
-    return new Error(`row ${String(rowId)} of table "${table}" was refused by Postgres (${parts.join(', ')})`);
+    // The SQLSTATE, the column and the trigger line a stored computed field failed on travel
+    // along (never a value), so the failure can name the reason and the field.
+    return Object.assign(new Error(`row ${String(rowId)} of table "${table}" was refused by Postgres (${parts.join(', ')})`),
+        { code: err.code, column: err.column, rowId: String(rowId), computedTrigger: computedTriggerSite(err) });
 }
 
 type Insert = { table: string; columns: string[]; conflict?: string };
@@ -111,7 +117,7 @@ async function insertBatch(client: Queryable, target: Insert, rows: unknown[][])
         try {
             await client.query(insertSql(target, 1), row);
         } catch (e) {
-            throw rowRefused(target.table, row[0], e as { code?: string; column?: string; constraint?: string });
+            throw rowRefused(target.table, row[0], e as RowError);
         }
     }
 }
@@ -178,9 +184,9 @@ async function verifyTable(client: Queryable, table: string, sqliteRows: number,
 }
 
 /**
- * Copy the rows of one table. `table` is the table as Postgres now has it (a demoted computed
- * field is a plain field in it, so its stored value travels; a field that is still computed is
- * left to Postgres).
+ * Copy the rows of one table. `table` is the table as the model has it: a plain field's value
+ * travels from SQLite (also one the owner turned from a computed field into a plain one before
+ * the move, so the value SQLite computed stays), and a computed field is left to Postgres.
  */
 export async function copyTable(ctx: CopyCtx, table: ModelTable): Promise<TableCount> {
     const { db, client } = ctx;

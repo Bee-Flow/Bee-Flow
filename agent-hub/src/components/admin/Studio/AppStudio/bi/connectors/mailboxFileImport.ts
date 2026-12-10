@@ -5,6 +5,7 @@
  */
 import type { ModelField, ModelTable } from '../../tables/tablesManagerModel';
 import type { Connector } from './connectorModel';
+import type { SampleFilter } from './mailboxFileSample';
 
 export const IMPORT_FORMATS = ['xlsx', 'xls', 'csv', 'tsv', 'json'] as const;
 export type ImportFormat = typeof IMPORT_FORMATS[number];
@@ -22,6 +23,8 @@ export interface FileImportSetting {
     matchOn?: string[];
     /** Rows an earlier file of the import added that the new file lacks are removed. */
     removeMissing?: boolean;
+    /** A formula that decides per row of a file whether it is imported (rowFilter.ts); absent: every row. */
+    rowFilter?: string;
 }
 
 /** The field types a column of a file can fill (IMPORTABLE_FIELD_TYPES on the server). */
@@ -96,6 +99,8 @@ export interface LookedAtFile {
     header?: string[];
     rows?: string[][];
     fit?: Array<{ column: string; field: string | null }>;
+    /** With a row filter: the rows are the ones it keeps (FileSample.filter). */
+    filter?: SampleFilter;
 }
 
 /** One field's choice of column: what is set, what it takes by itself, what the file offers, and a value of it. */

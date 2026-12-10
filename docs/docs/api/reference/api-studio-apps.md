@@ -446,11 +446,13 @@ No request schema.
 | `sheet` | string or integer |  |  |
 | `headerRow` | integer |  | min 1; max 50 |
 | `columns` | object |  |  |
+| `fileNameField` | string |  | min length 1; max length 63 |
 | `fields` | array of object |  | max items 200 |
 | `fields[].key` | string | yes | min length 1; max length 63 |
 | `fields[].name` | string |  | min length 1; max length 200 |
 | `fields[].type` | string | yes | min length 1; max length 20 |
 | `fields[].format` | string |  | min length 1; max length 10 |
+| `rowFilter` | string |  | max length 8000 |
 
 ### `GET /api/studio-apps/:id/data/connectors/:connectorId/import-log`
 
@@ -611,6 +613,8 @@ No request schema.
 | `goal` | string |  | min length 1; max length 1000 |
 | `targets` | array of string |  | max items 12 |
 | `unmatched` | array of string |  | max items 50 |
+| `rows` | array of object |  | max items 2000 |
+| `mode` | one of `"ai"`, `"static"`, `"formula"` |  |  |
 
 ### `GET /api/studio-apps/:id/data/tables/:tableId/derive/run`
 
@@ -625,7 +629,7 @@ No request schema.
 
 ### `POST /api/studio-apps/:id/data/tables/:tableId/derive/run`
 
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `refuseRulesOutsideDryRun`
 
 **Path parameters**
 
@@ -640,6 +644,11 @@ No request schema.
 |-------|------|:--------:|-------|
 | `dryRun` | boolean |  |  |
 | `sample` | integer |  | min 0; max 100 |
+| `rules` | array of object |  | min items 1; max items 40 |
+| `fields` | array of object |  | max items 100 |
+| `fields[].key` | string | yes | min length 1; max length 63 |
+| `fields[].type` | string | yes | min length 1; max length 20 |
+| `fields[].name` | string |  | max length 200 |
 
 ### `POST /api/studio-apps/:id/data/tables/:tableId/derive/try`
 
@@ -663,6 +672,7 @@ No request schema.
 | `fields[].key` | string | yes | min length 1; max length 63 |
 | `fields[].type` | string | yes | min length 1; max length 20 |
 | `fields[].name` | string |  | max length 200 |
+| `destination` | object |  |  |
 
 ### `GET /api/studio-apps/:id/data/tables/:tableId/records`
 

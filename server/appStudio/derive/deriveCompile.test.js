@@ -261,3 +261,40 @@ test('stored values read like imported ones: yes/no, numbers and dates', () => {
     assert.equal(storedValue(null, 'text'), null);
     assert.equal(storedValue('x', 'text'), 'x');
 });
+
+test('a list of choices (multiselect): every match, every matching case, every mapped code; values outside the options do not fit', async () => {
+    const listTable = { ...TABLE, fields: [...FIELDS, { key: 'features', type: 'multiselect', options: ['disc', 'carbon', 'electric'] }, { key: 'tags', type: 'multiselect', options: [] }] };
+    const runList = async (rule, row) => (await compileDerive(listTable, { rules: [rule] }).run([row], {}, { explain: true }));
+    const keywords = { id: 'dr_feat0001', kind: 'keywords', target: 'features', from: 'description', cases: [
+        { value: 'disc', patterns: ['\\bDISC\\b'] }, { value: 'carbon', patterns: ['\\bCARBON\\b'] }, { value: 'electric', patterns: ['\\bEBIKE\\b'] },
+    ] };
+    assert.deepEqual((await runList(keywords, d('TORVEL EBIKE DISC'))).rows[0].features, ['disc', 'electric']);
+    assert.equal((await runList(keywords, d('BELL'))).rows[0].features, null, 'nothing matched: empty, not an empty list');
+
+    const regex = { id: 'dr_tags0001', kind: 'regex', target: 'tags', from: 'description', patterns: ['#(\\w+)'] };
+    assert.deepEqual((await runList(regex, d('VANTRO #road #gravel #road'))).rows[0].tags, ['road', 'gravel'], 'every match once; no options lists any value');
+
+    const map = { id: 'dr_feat0002', kind: 'map', target: 'features', from: 'accessories', splitBy: '+', values: { D: 'disc', C: 'carbon', X: 'chrome' } };
+    assert.deepEqual((await runList(map, { accessories: 'D+C' })).rows[0].features, ['disc', 'carbon']);
+    const outside = await runList(map, { accessories: 'D+X' });
+    assert.equal(outside.rows[0].features, null, 'a value that is no option does not fit the field');
+    assert.match(outside.rowErrors[0][0], /not one of the field's choices/);
+    assert.deepEqual(storedValue('["disc","carbon"]', 'multiselect'), ['disc', 'carbon'], 'a stored list reads back as a list');
+});
+
+test('the failures of a run are kept with their row in the run, rule, field and reason, up to the sample size', async () => {
+    const { openDerive } = require('./deriveSession.mts');
+    const rule = { id: 'dr_speeds01', kind: 'regex', target: 'speeds', from: 'description', patterns: ['\\b(\\w+)\\s?SPD\\b'] };
+    const session = openDerive({ app: { id: 'app-1', userId: 'owner-1' }, model: { tables: [TABLE] }, table: { ...TABLE, derive: [rule] } });
+    try {
+        // Two batches: the second one's rows are rows 3 and 4 of the run.
+        await session.apply([d('BIKE 11SPD'), d('BIKE XLSPD')]);
+        await session.apply([d('BIKE 7SPD'), d('BIKE XXSPD')]);
+        assert.equal(session.errors(), 2);
+        assert.deepEqual(session.failures().map((f) => [f.row, f.rule, f.field]), [[2, 'dr_speeds01', 'speeds'], [4, 'dr_speeds01', 'speeds']]);
+        assert.ok(session.failures().every((f) => typeof f.reason === 'string' && f.reason && !/XL|XX/.test(f.reason)), 'a reason names no value of the row');
+    } finally { session.close(); }
+    const many = Array.from({ length: 30 }, () => d('BIKE XLSPD'));
+    const out = await derive([rule]).run(many, {}, { keepFailures: 5 });
+    assert.deepEqual([out.errors, out.failures.length], [30, 5], 'a batch keeps no more than it is asked to');
+});

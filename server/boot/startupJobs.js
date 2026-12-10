@@ -241,7 +241,8 @@ function startRunnersAndFeeds() {
  * that met an app still on its way would count a failure against it, and the mailbox file import
  * turns repeated failures into a skipped file. Answers the promise of the start, for a test.
  * @param {{ settled?: () => Promise<unknown>, connectorSync?: Startable, actionRuns?: Startable,
- *   runWake?: { start: (o: { wake: () => unknown }) => unknown }, triggers?: { start: (o: { pass: () => unknown }) => unknown } }} [deps]
+ *   runWake?: { start: (o: { wake: () => unknown }) => unknown }, triggers?: { start: (o: { pass: () => unknown }) => unknown },
+ *   deriveStale?: { start: (o: { pass: () => unknown }) => unknown } }} [deps]
  */
 function startStudioAppJobs(deps = {}) {
     const settled = deps.settled || require('../utils/studioEngineMigrationState.mts').whenStudioEngineSettled;
@@ -259,6 +260,8 @@ function startStudioAppJobs(deps = {}) {
             // Server triggers of published apps: the ones that are due fire, earlier fires are settled.
             // The same pass delivers the changed records that wait for a record trigger (triggers/recordDrain.mts).
             (deps.triggers || require('../jobs/studioAppTriggers')).start({ pass: () => require('../appStudio/triggers/recordDrain.mts').triggerAndRecordPass() });
+            // Derive rules: tables a write could not derive (marked stale) get their rules run again.
+            (deps.deriveStale || require('../jobs/studioAppDeriveStale')).start({ pass: () => require('../appStudio/derive/deriveStalePass.mts').staleDerivePass() });
         } catch (err) {
             log.warn('[Server] Studio app jobs load failed:', /** @type {Error} */ (err).message);
         }

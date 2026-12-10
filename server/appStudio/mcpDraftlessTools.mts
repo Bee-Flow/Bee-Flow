@@ -1,0 +1,36 @@
+/**
+ * The Studio MCP tools that never build a draft, so mcpBuilder.callTool hands them over before
+ * loadDraft / applyToolCall / persistDraft. Each keeps its own access rule:
+ *
+ *   app_run_action                  runs an action as the owner (owner only, rate limit, report)
+ *   app_list_runs / app_get_run     the run log (read-only, the app's editors, actors as references)
+ *   app_list_table_jobs             the background jobs over the app's tables (read-only, as the run log)
+ *   app_save_test / app_run_tests   saved action tests (save: editors, run: owner)
+ */
+
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+
+type Obj = Record<string, unknown>;
+type ToolFn = (args: Obj, userId: string) => Promise<Obj>;
+
+const DRAFTLESS: Readonly<Record<string, readonly [string, string]>> = Object.freeze({
+    app_run_action: ['./mcpRunAction.mts', 'runAction'],
+    app_list_runs: ['./mcpRunLog.mts', 'listRuns'],
+    app_get_run: ['./mcpRunLog.mts', 'getRun'],
+    app_list_table_jobs: ['./mcpTableJobs.mts', 'listTableJobs'],
+    app_save_test: ['./actionTests/mcpActionTests.mts', 'saveTest'],
+    app_run_tests: ['./actionTests/mcpActionTests.mts', 'runTests'],
+});
+
+export function isDraftlessTool(name: string): boolean {
+    return Object.hasOwn(DRAFTLESS, name);
+}
+
+/** The tool's answer, with the appId (already taken out of the arguments) handed back to it. */
+export async function callDraftlessTool(name: string, args: Obj, appId: string, userId: string): Promise<Obj> {
+    const [file, fn] = DRAFTLESS[name];
+    const mod = nodeRequire(file) as Record<string, ToolFn>;
+    return mod[fn]({ ...args, appId }, userId);
+}

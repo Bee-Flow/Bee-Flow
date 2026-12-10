@@ -28,7 +28,7 @@ describe('DerivedFieldsSection backfill per table', () => {
     it('offers the run again on the next table after one was started', async () => {
         stubRecordingFetch((call) => {
             if (call.method === 'GET') return jsonResponse({ job: null });
-            if ((call.body as { dryRun?: boolean }).dryRun) return jsonResponse({ dryRun: true, rows: 10, total: 10, wouldChange: 1, sample: [], errors: 0 });
+            if (call.url.endsWith('/data/query')) return jsonResponse({ rows: [{ n: 10 }] });
             if (call.url.includes('tbl_one')) return jsonResponse({ error: 'A run for this table is going on.', code: 'derive_busy' }, 409);
             return jsonResponse({ jobId: 'j2', status: 'running' }, 202);
         });
@@ -46,7 +46,7 @@ describe('DerivedFieldsSection backfill per table', () => {
     it('a started run on one table does not hide the offer of the next', async () => {
         stubRecordingFetch((call) => {
             if (call.method === 'GET') return jsonResponse({ job: null });
-            if ((call.body as { dryRun?: boolean }).dryRun) return jsonResponse({ dryRun: true, rows: 10, total: 10, wouldChange: 1, sample: [], errors: 0 });
+            if (call.url.endsWith('/data/query')) return jsonResponse({ rows: [{ n: 10 }] });
             return jsonResponse({ jobId: 'j1', status: 'running' }, 202);
         });
         const user = userEvent.setup();

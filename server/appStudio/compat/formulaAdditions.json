@@ -122,6 +122,16 @@
     "workdaysBetween(a, b)": "ExprError: Unknown function: workdaysBetween",
     "addWorkdays(a, 1)": "ExprError: Unknown function: addWorkdays",
     "regexExtract(a, \"x\")": "ExprError: Unknown function: regexExtract",
-    "regexAll(a, \"x\", 0, \"i\")": "ExprError: Unknown function: regexAll"
+    "regexAll(a, \"x\", 0, \"i\")": "ExprError: Unknown function: regexAll",
+    "words(a)": "ExprError: Unknown function: words",
+    "word(a, 1)": "ExprError: Unknown function: word",
+    "before(a, \"x\")": "ExprError: Unknown function: before",
+    "after(a, \"x\")": "ExprError: Unknown function: after",
+    "between(a, \"(\", \")\")": "ExprError: Unknown function: between",
+    "unit(a, \"A\")": "ExprError: Unknown function: unit",
+    "numbers(a)": "ExprError: Unknown function: numbers",
+    "pick(a, b)": "ExprError: Unknown function: pick",
+    "pickAll(a, b)": "ExprError: Unknown function: pickAll",
+    "hasDigit(a)": "ExprError: Unknown function: hasDigit"
   }
 }

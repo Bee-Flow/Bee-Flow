@@ -2,15 +2,18 @@
  * App Studio data model: which columns a stored computed field reads, and the
  * order that follows from it.
  *
- * A stored computed field is a generated column, and a generated column that
- * reads another column pins it: neither database drops or converts a column
- * while a generated column still reads it. The migration planner therefore has
- * to know, for every change, which stored computed fields read the changed
- * column (directly or through other stored computed fields), drop those first
- * (the readers before what they read) and add them back afterwards (what is
- * read before its readers). The validator uses the same reading to refuse a
- * stored computed field that names a column its table does not have, and a
- * circle of fields that read each other.
+ * On SQLite a stored computed field is a generated column, and a generated
+ * column that reads another column pins it: the database does not drop or
+ * convert a column while a generated column still reads it. The migration
+ * planner therefore has to know, for every change, which stored computed fields
+ * read the changed column (directly or through other stored computed fields),
+ * drop those first (the readers before what they read) and add them back
+ * afterwards (what is read before its readers). On Postgres a stored computed
+ * field is a plain column that the table's row trigger assigns
+ * (storedComputedTrigger.mts): nothing is pinned, and the same reading gives
+ * the order of the assignments and the fields a change makes stale. The
+ * validator uses it to refuse a stored computed field that names a column its
+ * table does not have, and a circle of fields that read each other.
  *
  * The expression is read as the tokens of computedExprGuard.js, never with a
  * pattern over its text: a name inside a string literal is not a read, and a
@@ -98,7 +101,7 @@ export function columnRefs(expr: unknown): ColumnRef[] {
     return out;
 }
 
-/** A field kept as a generated column. */
+/** A computed field with a column: a generated column on SQLite, a column the table's row trigger assigns on Postgres. */
 export function isStoredComputedField(f: DepField | null | undefined): boolean {
     return !!f && f.type === 'computed' && !!f.computed && typeof f.computed === 'object' && f.computed.stored === true;
 }

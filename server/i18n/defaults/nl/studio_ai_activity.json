@@ -1,0 +1,8 @@
+{
+  "translations": {
+    "studio_ai_activity.searching": "Zoeken in {table}: {words}",
+    "studio_ai_activity.searching_table": "Zoeken in {table}…",
+    "studio_ai_activity.answering": "Het antwoord schrijven…"
+  },
+  "sameAsEnglish": []
+}

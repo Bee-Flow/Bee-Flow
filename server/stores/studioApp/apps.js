@@ -35,7 +35,7 @@ async function createStudioApp({ userId, organizationId, name, description, icon
     // 'sqlite' because it was added for apps that predate the Postgres engine —
     // but a NEW app on a pg replica must be born marked 'pg', or the engine's
     // interlock (pgAppEngine.assertOwnership) refuses to serve it and every
-    // fresh app answers engine_mismatch. The migrator only ever flips existing
+    // fresh app answers engine_not_moved. The migrator only ever flips existing
     // rows; nothing else would ever set this one.
     const engine = dep('engineFlag')().getDialect() === 'pg' ? 'pg' : 'sqlite';
     const row = await getOne(

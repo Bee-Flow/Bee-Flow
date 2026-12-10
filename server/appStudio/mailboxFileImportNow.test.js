@@ -30,7 +30,7 @@ const message = (id, receivedAt) => ({ provider_message_id: id, received_at: rec
 const file = (messageId, name, token) => ({ provider_message_id: messageId, filename: name, size: BYTES[token].length, file: { messageId, attachmentId: token } });
 
 /** A mailbox with an older and a newer list (listed oldest first), whose mail is stored already. */
-function seams({ stored = ['m-old', 'm-new'], imported = [], live = false, grains } = {}) {
+function seams({ stored = ['m-old', 'm-new'], imported = [], live = false, grains, tableRows = 1 } = {}) {
     const seen = { runs: [], fetched: [], writes: [], logged: [], finished: [] };
     const listed = grains || [
         { rows: [message('m-old', '2026-12-01T08:00:00Z'), message('m-new', '2026-12-05T08:00:00Z')] },
@@ -44,7 +44,10 @@ function seams({ stored = ['m-old', 'm-new'], imported = [], live = false, grain
         scanBuffer: async () => ({ clean: true }),
         writeRecordBatch: async (_a, _m, _t, rows) => { seen.writes.push(...rows); return rows.map((_, i) => `rec_${seen.writes.length}_${i}`); },
         compileKeyIndex: (_t, _c, keys) => ({ sql: 'SELECT', params: keys }),
-        query: async (_o, _a, _s, keys) => ({ rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
+        // The look at whether the table holds any row (`tableRows`), else the key lookup of the stored mail.
+        query: async (_o, _a, sql, keys) => (sql.startsWith('SELECT 1 AS one FROM')
+            ? { rows: tableRows ? [{ one: 1 }] : [] }
+            : { rows: keys.filter((k) => stored.includes(k)).map((k) => ({ id: `rec_${k}`, k })) }),
         importedKeys: async (_a, connectorId, ids) => {
             assert.equal(connectorId, CONNECTOR.id);
             return new Set(imported.filter((f) => ids.includes(f.messageId)).map((f) => fileImportKey(f.messageId, f.file, f.size)));
@@ -96,6 +99,15 @@ test('no matching file, a file already imported, and a file the next sync import
     assert.deepEqual(await importNow(app, MODEL, CONNECTOR, unsynced), { outcome: 'none', code: 'sync_imports', file: 'list-new.csv' });
 
     for (const d of [none, twice, unsynced]) assert.deepEqual([d.seen.fetched, d.seen.writes, d.seen.logged], [[], [], []]);
+});
+
+test('a file the log has as imported is imported again when the table holds no row at all (it was emptied)', async () => {
+    const newest = { messageId: 'm-new', file: 'list-new.csv', size: BYTES['tok-new'].length };
+    const emptied = seams({ imported: [newest], tableRows: 0 });
+    const start = await importNow(app, MODEL, CONNECTOR, emptied);
+    assert.equal(start.outcome, 'started', 'never "in the table already" for a table without rows');
+    assert.equal((await start.done).rows, 2);
+    assert.deepEqual(emptied.seen.writes.map((r) => r.article), ['NEW-1', 'NEW-2']);
 });
 
 test('an attempt at the same file that is running leaves it alone, and two clicks start one import', async () => {

@@ -8,9 +8,11 @@
  * limit.
  *
  * WHAT MAKES THE MOVE SAFE
- *   - One Postgres transaction per app. Tables, rows, the changed model and the switch of
- *     studio_apps.engine commit together or not at all; a failure leaves the app on SQLite,
- *     untouched, and is tried again at the next start.
+ *   - One Postgres transaction per app. Tables, rows and the switch of studio_apps.engine
+ *     commit together or not at all; a failure leaves the app on SQLite, untouched, with the
+ *     reason (per field, studioPgMoveProblems.mts) on its row.
+ *   - The model moves as it is. A stored computed field Postgres refuses fails the app's move;
+ *     it never becomes a plain field on the way.
  *   - The file is downloaded to a temp file of its own BEFORE the transaction, so a slow object
  *     store never holds a transaction open.
  *   - Under an advisory lock per app the row is read again FOR UPDATE: a second mover that waited
@@ -38,8 +40,10 @@ import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
 import { copyTable, copyJunctions } from './studioPgMigrationCopy.mts';
 import type { CopyReport, DanglingRelation, JunctionCount, SqliteDb, TableCount, ValueProblem } from './studioPgMigrationCopy.mts';
-import { createSchemaObjects, demoteInModel, foreignKeyStatements, physicalTables, qi } from './studioPgMigrationSchema.mts';
-import type { DataModel, DemotedField, Queryable } from './studioPgMigrationSchema.mts';
+import { createSchemaObjects, foreignKeyStatements, physicalTables, qi } from './studioPgMigrationSchema.mts';
+import type { DataModel, ModelTable, Queryable } from './studioPgMigrationSchema.mts';
+import { MoveRefusedError, problemOf } from './studioPgMoveProblems.mts';
+import { triggerFunction, triggerName } from './dataModel/storedComputedTrigger.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const telemetryLog = nodeRequire('../../telemetry/log') as { debug(...args: unknown[]): void };
@@ -49,7 +53,7 @@ export const MIGRATED_SHA = 'migrated:pg';
 
 /** The statement time limit inside a move (the pool's 30 s is for requests); 0 = none. */
 export const STATEMENT_TIMEOUT_ENV = 'STUDIO_APP_MIGRATION_STATEMENT_TIMEOUT_MS';
-const DEFAULT_STATEMENT_TIMEOUT_MS = 10 * 60_000;
+export const DEFAULT_STATEMENT_TIMEOUT_MS = 10 * 60_000;
 /** How long a flush that was landing gets before the file is read once more. */
 const REREAD_DELAY_MS = 1500;
 
@@ -63,7 +67,6 @@ export type MigrationResult = {
     reason?: string;
     tables: Record<string, TableCount>;
     junctions: Record<string, JunctionCount>;
-    degradedComputed: DemotedField[];
     coercionFallbacks: ValueProblem[];
     coercionCount: number;
     danglingRelations: DanglingRelation[];
@@ -87,6 +90,11 @@ export type MigrateOpts = {
     blob?: Blob | null;
     /** Move the file that is there even when it is not the one the row names (an operator's decision). */
     ignoreSha?: boolean;
+    /**
+     * Runs in the same transaction once the app has moved, before the caller commits (a save
+     * that moves the app stores its model here). Not run when the app was skipped.
+     */
+    afterMove?(client: Queryable, result: MigrationResult): Promise<void>;
 };
 
 type Work = { deps: MigrateDeps; client: Queryable; appId: string; ownerId: string; result: MigrationResult; files: string[] };
@@ -178,18 +186,59 @@ async function createEmptySchema(client: Queryable, schema: string): Promise<voi
     await client.query(`SET LOCAL search_path = ${qi(schema)}, pg_temp`);
 }
 
-/** Tables, rows, links and foreign keys, in the app's schema. Answers the model as the tables now are. */
-async function moveData(w: Work, loaded: Loaded, db: SqliteDb | null): Promise<DataModel> {
+/** The stored computed field of `table` whose assignment in the table's trigger failed, from the error's site. */
+function triggerFieldOf(err: unknown, table: ModelTable): { key: string; id: string } | undefined {
+    const site = (err && typeof err === 'object') ? (err as { computedTrigger?: { fn?: unknown; line?: unknown } | null }).computedTrigger : null;
+    if (!site || site.fn !== triggerName(String(table.id))) return undefined;
+    const at = triggerFunction(table as Parameters<typeof triggerFunction>[0])?.lines.find((l) => l.line === site.line);
+    return at ? { key: at.fieldKey, id: at.fieldId } : undefined;
+}
+
+/**
+ * A table whose rows Postgres refused: the move fails with the table named (and the field, when
+ * the database names the column), and the message as the copy wrote it.
+ */
+function copyRefused(err: unknown, table: ModelTable): unknown {
+    if (err instanceof MoveRefusedError) return err;
+    const column = (err && typeof err === 'object') ? (err as { column?: unknown }).column : undefined;
+    const byColumn = typeof column === 'string' ? (table.fields || []).find((f) => f.key === column) : undefined;
+    const computed = byColumn ? undefined : triggerFieldOf(err, table);
+    const field = byColumn || computed;
+    const problem = problemOf(err, { table: table.key, tableId: table.id, field: field ? field.key : null, fieldId: field ? field.id : null });
+    if (computed) problem.reason = expressionFailed(table.key, computed.key, err);
+    return new MoveRefusedError([problem], { message: err instanceof Error ? err.message : String(err), cause: err });
+}
+
+/** What a value error in an expression is, by SQLSTATE (never the database's text: it quotes the value). */
+const VALUE_ERRORS: Record<string, string> = {
+    '22P02': 'invalid input for a number', '22003': 'a number out of range', '22012': 'division by zero',
+    '22007': 'invalid input for a date', '22008': 'a date out of range', '22001': 'a text too long',
+};
+
+/** A stored computed field's expression failed while the trigger recomputed a row: name the expression, not the value. */
+function expressionFailed(table: string, field: string, err: unknown): string {
+    const e = (err && typeof err === 'object' ? err : {}) as { code?: unknown; rowId?: unknown };
+    const what = VALUE_ERRORS[String(e.code)] || `SQLSTATE ${String(e.code || 'unknown')}`;
+    const row = typeof e.rowId === 'string' ? ` for row ${e.rowId}` : ' for a row';
+    return `The expression of ${table}.${field} fails${row}: ${what}. Change the expression so it gives a value for that row.`;
+}
+
+/** Tables, rows, links and foreign keys, in the app's schema, exactly as the model says. */
+async function moveData(w: Work, loaded: Loaded, db: SqliteDb | null): Promise<void> {
     const { client, result } = w;
-    result.degradedComputed = await createSchemaObjects(client, loaded.model);
-    const effective = demoteInModel(loaded.model, new Set(result.degradedComputed.map((d) => d.fieldId)));
+    await createSchemaObjects(client, loaded.model);
     const report: CopyReport = { coercionFallbacks: result.coercionFallbacks, coercionCount: 0, danglingRelations: result.danglingRelations, notes: result.notes };
-    const ctx = { client, db, model: effective, report, log: w.deps.log || (() => {}) };
-    for (const table of physicalTables(effective)) result.tables[table.key] = await copyTable(ctx, table);
+    const ctx = { client, db, model: loaded.model, report, log: w.deps.log || (() => {}) };
+    for (const table of physicalTables(loaded.model)) {
+        try {
+            result.tables[table.key] = await copyTable(ctx, table);
+        } catch (e) {
+            throw copyRefused(e, table);
+        }
+    }
     result.junctions = await copyJunctions(ctx);
     result.coercionCount = report.coercionCount;
-    for (const sql of foreignKeyStatements(effective)) await client.query(sql);
-    return effective;
+    for (const sql of foreignKeyStatements(loaded.model)) await client.query(sql);
 }
 
 /** The schema stamp every engine keeps: which model version the tables are at. */
@@ -199,18 +248,6 @@ async function stampSchema(client: Queryable, version: number): Promise<void> {
         `INSERT INTO ${qi('_meta')} (key, value) VALUES ('schema_stamp', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
         [String(version)],
     );
-}
-
-/**
- * A field that became a plain column is a plain field in the stored model too, one version on,
- * so an editor that still holds the computed field cannot save it back over the conversion.
- */
-async function saveConvertedModel(w: Work, model: DataModel, version: number): Promise<void> {
-    await w.client.query(
-        'UPDATE studio_app_data_meta SET model = $1::jsonb, model_version = $2, updated_at = NOW() WHERE app_id = $3 AND owner_user_id = $4',
-        [JSON.stringify(model), version, w.appId, w.ownerId],
-    );
-    await w.client.query('UPDATE studio_apps SET data_model_version = $1 WHERE id = $2', [version, w.appId]);
 }
 
 /**
@@ -246,7 +283,8 @@ async function flipEngine(w: Work): Promise<void> {
     await w.client.query('SET LOCAL search_path = DEFAULT');
     await refreshDataMeta(w);
     await w.client.query(
-        `UPDATE studio_apps SET engine = 'pg', db_sha256 = $2, engine_migration_error = NULL, engine_migrated_at = NOW(), updated_at = NOW() WHERE id = $1`,
+        `UPDATE studio_apps SET engine = 'pg', db_sha256 = $2, engine_migration_error = NULL, engine_migration_problems = NULL,
+         engine_migration_model_version = NULL, engine_migrated_at = NOW(), updated_at = NOW() WHERE id = $1`,
         [w.appId, MIGRATED_SHA],
     );
 }
@@ -266,11 +304,8 @@ async function moveLocked(w: Work, row: AppRow, opts: MigrateOpts): Promise<void
     await createEmptySchema(w.client, schema);
     const db = blob ? w.deps.openSqlite(blob.path) : null;
     try {
-        const effective = await moveData(w, loaded, db);
-        const version = w.result.degradedComputed.length ? loaded.version + 1 : loaded.version;
-        await stampSchema(w.client, version);
-        await w.client.query('SET LOCAL search_path = DEFAULT');
-        if (version !== loaded.version) await saveConvertedModel(w, effective, version);
+        await moveData(w, loaded, db);
+        await stampSchema(w.client, loaded.version);
         await flipEngine(w);
     } finally {
         if (db) { try { db.close(); } catch (err) { telemetryLog.debug('studio pg migration: sqlite close', err); } }
@@ -285,7 +320,7 @@ async function moveLocked(w: Work, row: AppRow, opts: MigrateOpts): Promise<void
 export async function migrateOneInTx(deps: MigrateDeps, appRow: AppRow, opts: MigrateOpts = {}): Promise<MigrationResult> {
     const result: MigrationResult = {
         id: appRow.id, name: appRow.name || null, status: 'migrated',
-        tables: {}, junctions: {}, degradedComputed: [], coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
+        tables: {}, junctions: {}, coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
     };
     const w: Work = { deps, client: deps.client, appId: appRow.id, ownerId: appRow.user_id, result, files: opts.blob ? [opts.blob.path] : [] };
     try {
@@ -298,6 +333,7 @@ export async function migrateOneInTx(deps: MigrateDeps, appRow: AppRow, opts: Mi
         }
         w.ownerId = row.user_id;
         await moveLocked(w, row, opts);
+        if (opts.afterMove) await opts.afterMove(deps.client, result);
         if (opts.dryRun) result.status = 'dry-run-ok';
         return result;
     } finally {
@@ -319,7 +355,15 @@ export type MigrationIo = {
  * A dry run does everything and rolls back. Throws when the app could not be moved (the
  * transaction is rolled back and the app is as it was).
  */
-export async function migrateStudioApp(io: MigrationIo, appRow: AppRow, opts: Pick<MigrateOpts, 'dryRun' | 'ignoreSha'> = {}): Promise<MigrationResult> {
+export async function migrateStudioApp(io: MigrationIo, appRow: AppRow, opts: Pick<MigrateOpts, 'dryRun' | 'ignoreSha' | 'afterMove'> = {}): Promise<MigrationResult> {
+    // Not even a download for an app the row read already shows moved (its backup stays in
+    // object storage); migrateOneInTx checks again under the lock for a move made since.
+    if (appRow.engine === 'pg') {
+        return {
+            id: appRow.id, name: appRow.name || null, status: 'skipped', reason: 'already on the pg engine',
+            tables: {}, junctions: {}, coercionFallbacks: [], coercionCount: 0, danglingRelations: [], notes: [],
+        };
+    }
     const got = await io.streamBlob(appRow.user_id, appRow.id);
     const blob = typeof got === 'string' ? { path: got, sha256: await sha256OfFile(got) } : got;
     let client: (Queryable & { release(): void }) | null = null;
