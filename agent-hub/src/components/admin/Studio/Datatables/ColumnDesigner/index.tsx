@@ -10,6 +10,8 @@ import type { Field, DesignerTable, SaveError, ManagedSaveError, ColumnDesignerP
 import { managedProblemText, sourceColumnInfo, managedHint } from './ColumnDesigner.helpers';
 import { ColumnRow } from './ColumnRow';
 import { DestructiveConfirm } from './DestructiveConfirm';
+import { statusOfField } from '../../AppStudio/tables/sensitiveColumns';
+import type { SensitiveStatus } from '../../AppStudio/tables/sensitiveColumns';
 import { AddColumn, ColumnHead, ColumnNotices, ColumnSaveBar, ColumnsLoading } from './ColumnDesignerParts';
 
 /** The AI draft's columns, keeping the id of every column that already existed under that key. */
@@ -56,6 +58,9 @@ async function removeRetiredColumn({ t, confirm, table, f, load, onChanged, setE
     }
 }
 
+/** How often the conversion progress of a sensitive column is asked again. */
+const SENSITIVE_POLL_MS = 3000;
+
 /** The table's columns as last saved and as being edited, the schema version, one sample row, and the save state. */
 function useColumnSchema(tableId: string, t: TranslateFn) {
     const [fields, setFields] = useState<Field[] | null>(null);
@@ -66,6 +71,7 @@ function useColumnSchema(tableId: string, t: TranslateFn) {
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState<ReturnType<typeof destructiveChanges> | null>(null);
     const [note, setNote] = useState<string | null>(null);
+    const [sensitive, setSensitive] = useState<SensitiveStatus[]>([]);
 
     const load = useCallback(async () => {
         setError(null);
@@ -84,6 +90,7 @@ function useColumnSchema(tableId: string, t: TranslateFn) {
             setFields(schema.fields || []);
             setSaved(schema.fields || []);
             setVersion(schema.modelVersion ?? null);
+            setSensitive(Array.isArray(schema.sensitive) ? schema.sensitive : []);
             setSample(rowsOut.status === 'fulfilled' ? (rowsOut.value?.rows?.[0] || null) : null);
         } catch (e) {
             setError((e as Error).message || t('datatables.err_columns_load', 'Could not load the columns'));
@@ -93,9 +100,17 @@ function useColumnSchema(tableId: string, t: TranslateFn) {
 
     useEffect(() => { load(); }, [load]);
 
+    // The server converts a switched column in the background: ask again while rows are left.
+    const converting = sensitive.some((s) => s.remaining > 0);
+    useEffect(() => {
+        if (!converting) return undefined;
+        const timer = setTimeout(() => { void datatablesApi.getSchema(tableId).then((s) => setSensitive(Array.isArray(s.sensitive) ? s.sensitive : [])).catch(() => undefined); }, SENSITIVE_POLL_MS);
+        return () => clearTimeout(timer);
+    }, [converting, sensitive, tableId]);
+
     return {
         fields, setFields, saved, setSaved, version, setVersion, sample, error, setError,
-        busy, setBusy, confirming, setConfirming, note, setNote, load,
+        sensitive, busy, setBusy, confirming, setConfirming, note, setNote, load,
     };
 }
 
@@ -116,7 +131,7 @@ export default function ColumnDesigner({ table, canEdit: canEditProp, usage = []
     const { confirm, confirmDialog } = useConfirm();
     const {
         fields, setFields, saved, setSaved, version, setVersion, sample, error, setError,
-        busy, setBusy, confirming, setConfirming, note, setNote, load,
+        sensitive, busy, setBusy, confirming, setConfirming, note, setNote, load,
     } = useColumnSchema(table.id, t);
 
     const managedKind = table.managedKind || null;
@@ -249,6 +264,7 @@ export default function ColumnDesigner({ table, canEdit: canEditProp, usage = []
                                 first={i === 0}
                                 last={i === fields.length - 1}
                                 sample={sample}
+                                sensitiveStatus={statusOfField(sensitive, f.id)}
                                 readers={usage.filter(u => (u.columns || []).includes(f.key))}
                                 onOpenUsage={onOpenUsage}
                                 onChange={(patch: Partial<Field>) => set(i, patch)}

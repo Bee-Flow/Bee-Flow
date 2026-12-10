@@ -16,6 +16,8 @@ interface HeadCellProps {
     onSort: () => void;
     numeric?: boolean;
     muted?: boolean;
+    /** A sensitive column is stored encrypted: it cannot be sorted, and the heading says why. */
+    sensitive?: boolean;
 }
 
 /**
@@ -28,13 +30,13 @@ interface HeadCellProps {
  * `{{steps.x.output.contact_email}}`. Undefined when the two are the same, so
  * a tooltip never just repeats what is already on screen.
  */
-export function HeadCell({ t, label, title, kind, field, sort, onSort, numeric = false, muted = false }: HeadCellProps) {
+export function HeadCell({ t, label, title, kind, field, sort, onSort, numeric = false, muted = false, sensitive = false }: HeadCellProps) {
     return (
         <th className={`${numeric ? 'text-right' : 'text-left'} font-semibold px-3 py-2.5 whitespace-nowrap`}
             style={{ color: muted ? 'var(--text-tertiary)' : 'var(--text-secondary)' }}
-            title={title}>
-            <button type="button" onClick={onSort}
-                className="inline-flex items-center gap-1.5 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 [outline-color:var(--accent-primary)]!"
+            title={sensitive ? t('encryption.sensitive_no_sort', 'This column is stored encrypted, so it cannot be sorted. Exact filters still work.') : title}>
+            <button type="button" onClick={onSort} disabled={sensitive}
+                className="inline-flex items-center gap-1.5 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed [outline-color:var(--accent-primary)]!"
                 aria-label={t('datatables.sort_by', 'Sort by {name}', { name: label })}>
                 <ColumnKindIcon kind={kind} size={12} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
                 {label}

@@ -8,6 +8,7 @@ import { cellText } from '../../AppStudio/tables/rowValues';
 import type { UsageSummaryProps, ColumnRowProps } from '../ColumnDesigner.types';
 import { logger } from '@/utils/logger';
 import { managedHint } from './ColumnDesigner.helpers';
+import SensitiveSwitch, { ConversionNote } from '../../AppStudio/tables/SensitiveSwitch';
 
 // Ronde 2's 24|1fr|190|260|32: the grip alone, the name with its pill, the
 // kind, a wider example (chips need it), the remove.
@@ -36,7 +37,7 @@ function UsageSummary({ t, readers }: UsageSummaryProps) {
 }
 
 export function ColumnRow({
-    t, field, canEdit, managedKind, locked, first, last, sample, readers,
+    t, field, canEdit, managedKind, locked, first, last, sample, readers, sensitiveStatus = null,
     onChange, onMove, onRemove, ncColumn = null, onRemoveRetired = null, drag = null, onOpenUsage = null,
 }: ColumnRowProps) {
     const needsOptions = field.type === 'select' || field.type === 'multiselect';
@@ -180,6 +181,15 @@ export function ColumnRow({
                     {hint}
                 </div>
             )}
+
+            {editable && !field.derived && field.type !== 'relation' ? (
+                <div className="[padding:0_14px_10px_50px]">
+                    <SensitiveSwitch type={field.type} sensitive={field.sensitive === true} disabled={!!field.unique}
+                        status={sensitiveStatus} onChange={(on) => onChange({ sensitive: on })} />
+                </div>
+            ) : field.sensitive === true ? (
+                <div className="[padding:0_14px_10px_50px]"><ConversionNote status={sensitiveStatus} /></div>
+            ) : null}
 
             {needsOptions && (optionsOpen || (editable && options.length === 0)) && (
                 <div className="pb-2.5 -mt-1 [padding:0_14px_10px_50px]!">

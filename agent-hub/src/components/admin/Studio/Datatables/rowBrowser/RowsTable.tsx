@@ -163,7 +163,7 @@ export default function RowsTable({ pages, writes, table, mirror, canWrite, full
                         {columns.map(c => (
                             <HeadCell key={c.key} t={t} sort={sort} field={c.key} onSort={() => toggleSort(c.key)}
                                 label={columnLabel(c)} title={columnKeyTitle(c)}
-                                kind={columnTypeKind(c.type)} numeric={columnTypeKind(c.type) === 'number'} />
+                                kind={columnTypeKind(c.type)} numeric={columnTypeKind(c.type) === 'number'} sensitive={c.sensitive === true} />
                         ))}
                         <HeadCell t={t} sort={sort} field="created_at" onSort={() => toggleSort('created_at')}
                             label={t('datatables.col_added', 'Added')} kind="date" muted />

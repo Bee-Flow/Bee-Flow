@@ -9,6 +9,9 @@ import FieldDisplayEditor from './FieldDisplayEditor';
 import { withTypeShape } from './fieldDisplay';
 import FieldRulesEditor from './FieldRulesEditor';
 import FieldAccessEditor from './FieldAccessEditor';
+import SensitiveSwitch from './SensitiveSwitch';
+import { statusOfField } from './sensitiveColumns';
+import type { SensitiveStatus } from './sensitiveColumns';
 import { withAccessForType } from './fieldAccess';
 import { withoutRules } from './fieldRules';
 import LinkedFieldEditor from './LinkedFieldEditor';
@@ -116,6 +119,8 @@ interface FieldEditorProps {
     /** The app's role keys; the column rights of the field are edited when they are given. */
     roles?: string[] | null;
     disabled: boolean;
+    /** Where the conversion of the table's sensitive fields stands (the tables answer). */
+    sensitiveStatus?: SensitiveStatus[] | null;
 }
 
 /** The type options a field may take: all of them for a new field, the safe conversions for a saved one. */
@@ -126,7 +131,7 @@ function typeOptions(t: TranslateFn, field: ModelField, saved: boolean, savedTyp
     return all.filter((ft) => allowed.has(ft.value));
 }
 
-function FieldEditor({ field, update, tables, currentTableId, table, saved, savedType, roles, disabled }: FieldEditorProps) {
+function FieldEditor({ field, update, tables, currentTableId, table, saved, savedType, roles, disabled, sensitiveStatus = null }: FieldEditorProps) {
     const { t } = useTranslation();
     const set = (patch: Partial<ModelField>) => update({ ...field, ...patch });
     // While a key is still auto-derived (blank or matches the name's slug), keep
@@ -303,6 +308,8 @@ function FieldEditor({ field, update, tables, currentTableId, table, saved, save
             ) : null}
 
             <FieldDisplayEditor field={field} update={update} disabled={disabled} />
+            <SensitiveSwitch type={field.type} sensitive={field.sensitive === true} disabled={disabled || !!field.unique}
+                status={statusOfField(sensitiveStatus, field.id)} onChange={(on) => set({ sensitive: on })} />
             <FieldRulesEditor field={field} update={update} disabled={disabled} />
             {roles ? <FieldAccessEditor field={field} update={update} roles={roles} disabled={disabled} /> : null}
         </div>
@@ -317,9 +324,10 @@ interface TableDesignerProps {
     /** The app's role keys, for the column rights of a field. Left out for a linked table (its rights live on the Studio table). */
     roles?: string[] | null;
     disabled?: boolean;
+    sensitiveStatus?: SensitiveStatus[] | null;
 }
 
-export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false }: TableDesignerProps) {
+export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false, sensitiveStatus = null }: TableDesignerProps) {
     const { t } = useTranslation();
     if (!table) return null;
     const set = (patch: Partial<ModelTable>) => onChange({ ...table, ...patch });
@@ -357,6 +365,7 @@ export default function TableDesigner({ table, tables, savedTable = null, onChan
                         savedType={savedTypeById.get(field.id)}
                         roles={table.source ? null : roles}
                         disabled={disabled}
+                        sensitiveStatus={sensitiveStatus}
                     />
                 )}
             />

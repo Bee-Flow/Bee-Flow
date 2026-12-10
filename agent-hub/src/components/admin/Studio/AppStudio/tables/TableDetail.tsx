@@ -2,6 +2,7 @@ import { Database, FileInput, Link2, Loader2, Plus, Table2 } from 'lucide-react'
 import TableDesigner from './TableDesigner';
 import { modeLabel, sourceIsWritable, sourceLabel } from './tablesManagerModel';
 import type { ModelTable, TableSource } from './tablesManagerModel';
+import type { SensitiveStatus } from './sensitiveColumns';
 import useTranslation from '@/hooks/useTranslation';
 
 const GEN_BTN = 'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-tertiary)] border-[var(--border-default)] text-[var(--text-primary)]';
@@ -109,14 +110,16 @@ interface TableDetailProps extends GeneratorsProps {
     onChange: (table: ModelTable) => void;
     /** The app's role keys, for the column rights of a field. */
     roles: string[];
+    /** Where the conversion of this table's sensitive fields stands. */
+    sensitiveStatus?: SensitiveStatus[] | null;
 }
 
 /** The selected table: where its rows live, its fields, and the generators. */
-export default function TableDetail({ table, tables, savedTable, onChange, roles, ...gen }: TableDetailProps) {
+export default function TableDetail({ table, tables, savedTable, onChange, roles, sensitiveStatus = null, ...gen }: TableDetailProps) {
     return (
         <div className="flex flex-col gap-4">
             <SourceStrip source={gen.source} />
-            <TableDesigner table={table} tables={tables} savedTable={savedTable} onChange={onChange} roles={roles} disabled={gen.saving} />
+            <TableDesigner table={table} tables={tables} savedTable={savedTable} onChange={onChange} roles={roles} disabled={gen.saving} sensitiveStatus={sensitiveStatus} />
             <Generators {...gen} />
         </div>
     );

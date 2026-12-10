@@ -43,4 +43,10 @@ module.exports = {
     "encryption.unlock_button": "Unlock",
     "encryption.unlock_desc": "Enter your encryption PIN to access your encrypted data.",
     "encryption.unlock_title": "Unlock Your Data",
+    "encryption.sensitive_label": "Sensitive (store encrypted)",
+    "encryption.sensitive_hint": "The value is stored encrypted. Exact filters still work. Sorting, range filters and totals are not available. The server can read the values only if automations are allowed for this scope.",
+    "encryption.sensitive_progress_on": "Encrypting: {n} values left. This runs in the background.",
+    "encryption.sensitive_progress_off": "Decrypting: {n} values left. This runs in the background.",
+    "encryption.sensitive_no_sort": "This column is stored encrypted, so it cannot be sorted. Exact filters still work.",
+    "encryption.sensitive_no_range": "A sensitive column is stored encrypted: only exact tests work on it (equals, is one of, is empty). Range and text-search filters are not available.",
 };

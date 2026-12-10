@@ -125,6 +125,12 @@ export default function RowFilterBuilder({
                 );
             })}
 
+            {rows.some((r) => (fields.find((c) => c.key === r.field) as { sensitive?: unknown } | undefined)?.sensitive === true) && (
+                <p className="text-[11px] text-[var(--text-tertiary)]" data-testid="filter-sensitive-note">
+                    {t('encryption.sensitive_no_range', 'A sensitive column is stored encrypted: only exact tests work on it (equals, is one of, is empty). Range and text-search filters are not available.')}
+                </p>
+            )}
+
             <div className="flex items-center gap-2 pt-1">
                 <button
                     type="button"
@@ -171,7 +177,7 @@ const CONTROL_STYLE = {
  */
 function usableFields(t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string, columns: DtColumn[]) {
     const own = (columns || []).filter(c => c && c.key).map(c => ({
-        key: c.key, label: columnLabel(c), type: c.type, options: c.options,
+        key: c.key, label: columnLabel(c), type: c.type, options: c.options, sensitive: c.sensitive,
     }));
     return [
         ...own,
