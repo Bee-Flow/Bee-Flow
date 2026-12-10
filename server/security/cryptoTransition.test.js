@@ -239,7 +239,7 @@ test('a store that is down at boot leaves the window open and is tried again', a
 
 test('the boot phase starts the window, and it is one of the startup phases', () => {
     const { STARTUP_PHASES } = require('../boot/startupTasks');
-    const { startCryptoTransition } = require('../boot/startupJobs');
+    const { startCryptoTransition } = require('../boot/startupCryptoTransition');
     assert.ok(STARTUP_PHASES.includes(startCryptoTransition));
     /** @type {unknown[]} */
     const calls = [];

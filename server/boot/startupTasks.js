@@ -22,8 +22,9 @@ const { runOneShotTasks } = require('./startupOneShots');
 const { startDunningAndTrialSchedulers, startPlanCapDriftAudit, startSeatSync, startPaygDrain } = require('./startupBilling');
 const {
     startRetentionAndComplianceJobs, startConfigInvalidationListener, startModuleSchedulers,
-    startRunnersAndFeeds, startSupportAndSyncJobs, startCryptoTransition,
+    startRunnersAndFeeds, startSupportAndSyncJobs,
 } = require('./startupJobs');
+const { startCryptoTransition } = require('./startupCryptoTransition');
 const { startRedisTlsPolicy } = require('./startupRedisTls');
 const { seedSystemAgentsAtBoot } = require('./startupSystemAgents');
 const { startStudioEngineMigration } = require('./startupStudioEngine.mts');

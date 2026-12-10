@@ -4,7 +4,7 @@
  * value in an older envelope format, ...), so that every client and every stored value can move
  * over without anyone noticing.
  *
- *   start({ notices })         boot calls this (boot/startupJobs.js startCryptoTransition): it
+ *   start({ notices })         boot calls this (boot/startupCryptoTransition.js startCryptoTransition): it
  *                              records the start once, in the config store, and arms the notices
  *   startedAt()                when the window started on this installation, or null while unknown
  *   fallbackEndsAt()           when the older forms stop being accepted, or null when never

@@ -171,8 +171,7 @@ async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = nu
     try { await io.recountRows(appId, ownerId, Array.isArray(saved.model && saved.model.tables) ? saved.model.tables : []); } catch (err) { bestEffort('stores/studioAppData/dataModel:saveDataModelIn', err); /* advisory */ }
     const report = buildMigrationReport(planned, applied.probed);
     await bumpTouchedTables(io, appId, ownerId, planned);
-    // A field switched to or from sensitive: its rows are converted in the background, as the saver. Lazy: the job reaches the app engine.
-    require('../sensitiveColumnConversion.mts').startSensitiveConversions({ kind: 'app', appId, ownerId, switches: sensitiveSwitches(saved.previousModel, saved.model) });
+    require('../sensitiveColumnConversion.mts').startSensitiveConversions({ kind: 'app', appId, ownerId, switches: sensitiveSwitches(saved.previousModel, saved.model) }); // switched to or from sensitive: rows converted in the background, as the saver (lazy: the job reaches the app engine)
     return { ok: true, version: nextVersion, report };
 }
 
@@ -231,7 +230,6 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         }
         model = additive.model;
     }
-
     model = carryModelBlindIndexes(currentModel, model); // a field that was ever sensitive keeps its blind-index column
     // Apply the physical schema diff BEFORE persisting the new model.
     //

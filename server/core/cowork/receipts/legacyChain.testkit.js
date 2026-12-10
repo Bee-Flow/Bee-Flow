@@ -50,7 +50,7 @@ function legacyChain({ store, receipts, lookups, installation }) {
                 const hash = linkHash(prevHash, payloadHash);
                 const signature = sign(null, Buffer.from(hash, 'utf8'), createPrivateKey(ed.privateKeyPem)).toString('base64url');
                 const seq = (head?.seq ?? 0) + 1;
-                await tx.append(seq, { runId: run.id, payload: /** @type {any} */ (payload), payloadHash, prevHash, hash, signature, pqSignature: null, keyId: ed.keyId, alg: null });
+                await tx.append(seq, { runId: run.id, payload: /** @type {import('../../../stores/coworkReceipts.mts').NewReceipt['payload']} */ (/** @type {unknown} */ (payload)), payloadHash, prevHash, hash, signature, pqSignature: null, keyId: ed.keyId, alg: null });
                 head = { seq, hash, keyId: ed.keyId, alg: null };
             }
         });

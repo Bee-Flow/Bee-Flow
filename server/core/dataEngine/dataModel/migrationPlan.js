@@ -29,7 +29,7 @@ const { dropTouchedObjects, fulltextSteps, droppedTableFulltext } = require('./m
 const { dropTriggersFirst, prepareColumns, regenerateTriggers } = require('./migrationTriggerSteps.mts');
 const { isManyRelation, junctionName } = require('./linkedFields');
 const { tableDrops } = require('./migrationDrops.mts');
-const { hasBlindIndex, addSiblingDdl, blindIndexColumn } = require('../sensitiveFields.mts');
+const { toggleSensitive, blindIndexDrops } = require('./migrationSensitive');
 const {
     retireMetaFor, retiredColumnKey, readRetireState, retainConflicts,
     retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl,
@@ -152,21 +152,6 @@ function toggleUnique(p) {
 }
 
 /**
- * 5c. A field switched to sensitive gets its blind-index column (../sensitiveFields.mts). Switching it off keeps the
- * column: the conversion back to clear reads it until every row is done, and clears it as it goes.
- */
-function toggleSensitive(p) {
-    for (const [, nt, ot] of survivingAlterable(p)) {
-        const oldById = new Map(ot.fields.map(f => [f.id, f]));
-        for (const nf of nt.fields) {
-            const of = oldById.get(nf.id);
-            if (!of || !isAlterPhysical(nf) || hasBlindIndex(of) || !hasBlindIndex(nf)) continue;
-            p.plan.push(...addSiblingDdl(nt.key, nf, p.dialect));
-        }
-    }
-}
-
-/**
  * 6. Dropped columns on surviving tables (drop unique index first). Never
  * under retainRetired: step 1b retired every one of them.
  *
@@ -187,10 +172,7 @@ function dropColumns(p) {
             if (!isAlterPhysical(of) && !isStoredComputed(of)) continue;
             const statements = [dropColumnDdl(nt.key, of.key, p.dialect)];
             if (of.unique && isAlterPhysical(of)) statements.unshift(`DROP INDEX IF EXISTS ${qi(uniqueIndexName(nt.id, of.id))}`);
-            if (hasBlindIndex(of)) {
-                // The blind index of a sensitive field goes with it (SQLite refuses to drop a column an index is on).
-                statements.push(`DROP INDEX IF EXISTS ${qi(`ix${blindIndexColumn(of)}`)}`, dropColumnDdl(nt.key, blindIndexColumn(of), p.dialect));
-            }
+            statements.push(...blindIndexDrops(nt.key, of, p.dialect)); // a sensitive field's blind index
             const readers = rebuild ? rebuild.readersOf(of.id) : [];
             pushOp(p, statements, { ...opBase('drop', 'removed', { nt, ot, nf: of, of }), ...(readers.length ? { dependents: readers } : {}) });
         }

@@ -108,8 +108,8 @@ function applyCookieSession(app, deps = {}) {
 
 /**
  * The per-request contexts that code deeper down reads without a parameter (AsyncLocalStorage).
- * @param {{ use: Function }} app
- * @param {any} deps
+ * @param {Parameters<typeof applyCookieSession>[0]} app
+ * @param {{ documentCrypto?: Pick<typeof import('../stores/lib/documentCrypto'), 'withDocumentEncryptionSession'>, scopeSession?: Pick<typeof import('../security/scopeSession.mts'), 'withScopeSession'> }} deps
  */
 function useRequestContexts(app, deps) {
     // Which client is this? Every client sends X-Beeflow-Client and until now

@@ -11,7 +11,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { startCryptoTransition } = require('./startupJobs');
+const { startCryptoTransition } = require('./startupCryptoTransition');
 const { startRedisTlsPolicy } = require('./startupRedisTls');
 const { STARTUP_PHASES } = require('./startupTasks');
 

@@ -252,7 +252,7 @@ const ctx0Log = (opts) => opts.log || ((/** @type {unknown[]} */ ...a) => log.in
  * owner's data, so it runs without them only when they allowed automations on it (security/automationsGate.mts);
  * the base keeps its schedule.
  * @param {KbSource} source
- * @param {Record<string, any> | null} kb
+ * @param {Parameters<typeof kbAutomationsOff>[0] | null} kb
  * @param {{ log?: (...a: unknown[]) => void }} opts
  * @param {ReturnType<typeof passDeps>} deps
  * @returns {Promise<{ skipped: string, nextRefreshAt: unknown } | null>}

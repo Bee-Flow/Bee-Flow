@@ -166,3 +166,16 @@ export function addSiblingDdl(tableKey: string, field: SensitiveField, dialect: 
     const add = dialect === 'pg' ? 'ADD COLUMN IF NOT EXISTS' : 'ADD COLUMN';
     return [`ALTER TABLE ${qi(tableKey)} ${add} ${siblingColumnDef(field)}`, siblingIndexDdl(tableKey, field)];
 }
+
+/**
+ * The blind-index columns of a new table's sensitive fields. The migration plan adds their indexes after the CREATE,
+ * because that statement is also replayed on a table that exists (a no-op then).
+ */
+export function siblingColumnDefs(fields: readonly SensitiveField[] | undefined): string[] {
+    return (fields || []).filter(hasBlindIndex).map(siblingColumnDef);
+}
+
+/** What a column added now needs next to it: the blind index of a sensitive field, else nothing. */
+export function siblingDdlFor(tableKey: string, field: SensitiveField, dialect: string): string[] {
+    return hasBlindIndex(field) ? addSiblingDdl(tableKey, field, dialect) : [];
+}

@@ -233,9 +233,8 @@ const callsProcessExit = (file) => /\bprocess\.exit\(/.test(readFileSync(path.jo
 const inProcessArgs = (file) => (callsProcessExit(file) ? [] : ['--experimental-test-isolation=none']);
 
 // The reporter is not a passthrough option, because the tallies below are read
-// from each child's TAP output (`# tests N`; runFile asks for TAP, the default
-// is spec since Node 23) and every child gets the same arguments. ci.yml once
-// passed `--test-reporter=spec` plus an lcov file
+// from each child's TAP output (`# tests N`; runFile asks for TAP, spec is the
+// default since Node 23) and every child gets the same arguments. ci.yml once passed `--test-reporter=spec` plus an lcov file
 // destination: spec prints `ℹ tests N`, so every file came back NO SUMMARY
 // and the job went red on a green suite, and the one lcov file was rewritten
 // by each child in turn, leaving the coverage of whichever file finished last.
