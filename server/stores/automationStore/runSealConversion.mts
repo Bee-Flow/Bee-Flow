@@ -1,6 +1,6 @@
 /**
  * The run history written before ./runSeal.mts sealed it: step input and output in automation_run_steps and the
- * full copies in automation_run_full_outputs, still in clear. This seals them under the run's scope, the same as a
+ * full copies in automation_run_full_outputs, and the captured input of a test fixture (automation_test_fixtures), still in clear. This seals them under the run's scope, the same as a
  * new write (migrations/automation-run-seal-2026-12.js runs it from boot).
  *
  * What is left is read from the data itself (a value that is not an envelope), so the job needs no marks and a rerun
@@ -11,7 +11,7 @@
 
 import { createRequire } from 'node:module';
 import { isScopeRefusal } from '../../security/scopeSeal.mts';
-import { sealFullOutput, sealStepJson, type StepRef } from './runSeal.mts';
+import { sealFixtureJson, sealFullOutput, sealStepJson, type StepRef } from './runSeal.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -26,6 +26,7 @@ export interface ConversionOut { converted: number; waiting: number; failed: num
 const BATCH = 200;
 const CLEAR_STEP = `((input_json IS NOT NULL AND input_json::text NOT LIKE '"e2.%' AND input_json::text <> 'null')
                   OR (output_json IS NOT NULL AND output_json::text NOT LIKE '"e2.%' AND output_json::text <> 'null'))`;
+const CLEAR_FIXTURE = `input_json::text NOT LIKE '"e2.%'`;
 const CLEAR_FULL = `substring(output_gz from 1 for 4) <> '\\x42464532'::bytea`;
 
 const defaultDb = (): Db => nodeRequire('../../db.js') as Db;
@@ -65,6 +66,31 @@ async function convertSteps(db: Db, out: ConversionOut): Promise<void> {
     }
 }
 
+const hasFixtures = async (db: Db): Promise<boolean> => (await db.getOne(`SELECT to_regclass('automation_test_fixtures') IS NOT NULL AS present`))?.present === true;
+
+async function convertFixtures(db: Db, out: ConversionOut): Promise<void> {
+    if (!(await hasFixtures(db))) return;
+    let after = '';
+    for (;;) {
+        const rows = await db.getAll(
+            `SELECT id, run_id, step_id, input_json::text AS j FROM automation_test_fixtures
+              WHERE ${CLEAR_FIXTURE} AND id > $1 ORDER BY id LIMIT ${BATCH}`, [after]);
+        for (const r of rows) {
+            try {
+                const sealed = await sealFixtureJson(String(r.id), String(r.run_id), String(r.step_id), String(r.j), db.getOne);
+                const res = await db.run(
+                    `UPDATE automation_test_fixtures SET input_json = $2::json WHERE id = $1 AND input_json::text = $3`,
+                    [r.id, sealed, r.j]);
+                if (changed(res)) out.converted += 1;
+            } catch (err) {
+                tally(out, err);
+            }
+        }
+        if (rows.length < BATCH) return;
+        after = String((rows[rows.length - 1] as Row).id);
+    }
+}
+
 async function convertFullOutputs(db: Db, out: ConversionOut): Promise<void> {
     let after: [string, string, number] = ['', '', 0];
     for (;;) {
@@ -96,7 +122,8 @@ async function convertFullOutputs(db: Db, out: ConversionOut): Promise<void> {
 export async function remainingRunRows(db: Db = defaultDb()): Promise<number> {
     const steps = await db.getOne(`SELECT COUNT(*)::int AS n FROM automation_run_steps WHERE ${CLEAR_STEP}`);
     const full = await db.getOne(`SELECT COUNT(*)::int AS n FROM automation_run_full_outputs WHERE ${CLEAR_FULL}`);
-    return (Number(steps?.n) || 0) + (Number(full?.n) || 0);
+    const fixtures = (await hasFixtures(db)) ? await db.getOne(`SELECT COUNT(*)::int AS n FROM automation_test_fixtures WHERE ${CLEAR_FIXTURE}`) : null;
+    return (Number(steps?.n) || 0) + (Number(full?.n) || 0) + (Number(fixtures?.n) || 0);
 }
 
 /** Seal what is left of the run history in clear. */
@@ -104,6 +131,7 @@ export async function convertRunHistory(db: Db = defaultDb()): Promise<Conversio
     const out: ConversionOut = { converted: 0, waiting: 0, failed: 0, remaining: 0 };
     await convertSteps(db, out);
     await convertFullOutputs(db, out);
+    await convertFixtures(db, out);
     out.remaining = await remainingRunRows(db);
     return out;
 }

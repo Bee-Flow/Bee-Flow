@@ -90,6 +90,22 @@ export function openFullOutput(ref: StepRef, stored: Buffer | Uint8Array): Promi
     return openBytesForScope(Buffer.isBuffer(stored) ? stored : Buffer.from(stored), { purpose: PURPOSE, bindings: bindings(ref, 'full_output') });
 }
 
+export const FIXTURE_PURPOSE = 'automation.test_fixture';
+const fixtureBindings = (fixtureId: string, runId: string, stepId: string): string[] => [fixtureId, runId, stepId, 'fixture'];
+
+/** The column value of a test fixture's captured input (`JSON.stringify` of it): the envelope, as a JSON string. */
+export async function sealFixtureJson(fixtureId: string, runId: string, stepId: string, json: string, getOne?: GetOne): Promise<string> {
+    const sealed = await sealForScope(await scopeOfRun(runId, getOne), { purpose: FIXTURE_PURPOSE, bindings: fixtureBindings(fixtureId, runId, stepId), plaintext: json });
+    return JSON.stringify(sealed);
+}
+
+/** A parsed fixture column: a sealed one opened and parsed again, anything else as it is. */
+export async function openFixtureValue(fixtureId: string, runId: string, stepId: string, value: unknown): Promise<unknown> {
+    if (!isSealed(value)) return value;
+    const text = await openForScope(value as string, { purpose: FIXTURE_PURPOSE, bindings: fixtureBindings(fixtureId, runId, stepId) });
+    return JSON.parse(String(text));
+}
+
 type SealedUploader = { uploadSealedFile(key: string, buffer: Buffer, contentType: string, scope: ScopeTarget): Promise<unknown> };
 
 /** A file a run produced (automation_generated_files), stored sealed under the run's scope (stores/storage/sealedObjects.mts). */

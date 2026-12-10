@@ -77,7 +77,22 @@ function rowToTestCase(r) {
  * @param {{ query: (sql: string, params?: any[]) => Promise<{ rows: any[], rowCount?: number|null }> }} db
  * @param {() => Promise<void>} ready
  */
-function makeTestCases(db, ready) {
+/** Seal and open the captured input of a fixture under its run's scope (stores/automationStore/runSeal.mts). */
+const runFixtureSeal = {
+    /** @param {{ id: string, runId: string, stepId: string }} f @param {string} json */
+    seal: (f, json) => require('../automationStore/runSeal.mts').sealFixtureJson(f.id, f.runId, f.stepId, json),
+    /** @param {{ id: string, runId: string, stepId: string }} f @param {unknown} value */
+    open: (f, value) => require('../automationStore/runSeal.mts').openFixtureValue(f.id, f.runId, f.stepId, value),
+};
+/** The identity seal, for tests that build the store over a minimal schema. */
+const plainFixtureSeal = { seal: async (/** @type {unknown} */ _f, /** @type {string} */ json) => json, open: async (/** @type {unknown} */ _f, /** @type {unknown} */ v) => v };
+
+/**
+ * @param {any} db
+ * @param {() => Promise<void>} ready
+ * @param {{ fixtureSeal?: typeof runFixtureSeal }} [opts]
+ */
+function makeTestCases(db, ready, { fixtureSeal = runFixtureSeal } = {}) {
     /**
      * @param {string} sql
      * @param {unknown[]} [params]
@@ -98,7 +113,7 @@ function makeTestCases(db, ready) {
         await q(
             `INSERT INTO automation_test_fixtures (id, automation_id, run_id, step_id, input_json)
              VALUES ($1, $2, $3, $4, $5::json)`,
-            [id, automationId, runId, stepId, JSON.stringify(input ?? {})],
+            [id, automationId, runId, stepId, await fixtureSeal.seal({ id, runId, stepId }, JSON.stringify(input ?? {}))],
         );
         return { id };
     }
@@ -190,7 +205,7 @@ function makeTestCases(db, ready) {
      */
     async function getTestCaseInput(automationId, caseId) {
         const { rows } = await q(
-            `SELECT c.input_kind, c.typed_input_json, f.id AS fx_id, f.run_id AS fx_run_id, f.input_json AS fx_input
+            `SELECT c.input_kind, c.typed_input_json, f.id AS fx_id, f.run_id AS fx_run_id, f.step_id AS fx_step_id, f.input_json AS fx_input
                FROM automation_test_cases c
                LEFT JOIN automation_test_fixtures f ON f.id = c.fixture_id
               WHERE c.automation_id = $1 AND c.id = $2`,
@@ -200,7 +215,8 @@ function makeTestCases(db, ready) {
         if (!r) return null;
         if (r.input_kind === 'typed') return { kind: 'typed', values: fromJson(r.typed_input_json, {}) };
         if (!r.fx_id) return { kind: 'run', available: false };
-        return { kind: 'run', available: true, values: fromJson(r.fx_input, {}), runId: r.fx_run_id, fixtureId: r.fx_id };
+        const stored = await fixtureSeal.open({ id: r.fx_id, runId: r.fx_run_id, stepId: r.fx_step_id }, r.fx_input);
+        return { kind: 'run', available: true, values: fromJson(stored, {}), runId: r.fx_run_id, fixtureId: r.fx_id };
     }
 
     /** @param {string} automationId @param {string} caseId @param {{ status: string }} result */
@@ -222,4 +238,4 @@ function makeTestCases(db, ready) {
     };
 }
 
-module.exports = { makeTestCases, rowToTestCase, newId, toIso, fromJson };
+module.exports = { makeTestCases, plainFixtureSeal, rowToTestCase, newId, toIso, fromJson };

@@ -46,7 +46,7 @@ test('a form upload is sealed on disk and streams back as it was', async () => {
     /** @type {{ status?: number, body?: any }} */ const out = {};
     const res = { status(/** @type {number} */ s) { out.status = s; return res; }, json(/** @type {any} */ b) { out.body = b; return res; } };
     const fields = [{ type: 'file', name: 'doc', maxSizeMb: 5 }];
-    await storeUpload(req, res, { token: (await store.createFormPage(automation.id)).id, automation }, fields);
+    await storeUpload(/** @type {any} */ (req), /** @type {any} */ (res), { token: (await store.createFormPage(automation.id)).id, automation }, fields);
     assert.ok(out.body?.fileId, JSON.stringify(out));
     const row = (await pg.query('SELECT storage_key FROM automation_form_uploads WHERE id = $1', [out.body.fileId])).rows[0];
     const read = async (/** @type {boolean} */ raw) => {
