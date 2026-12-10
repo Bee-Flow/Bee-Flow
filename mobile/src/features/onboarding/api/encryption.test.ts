@@ -10,7 +10,7 @@ import { api, ApiError } from '@/core/api/client';
 import * as opaque from '@/core/crypto/opaque';
 import { PURPOSES, unwrapDek, wrapKeyFromExport } from '@/core/crypto/opaqueKeys';
 
-import { unlockEncryptionPin } from './encryption';
+import { PinSetupRefusedError, registerEncryptionPin, unlockEncryptionPin } from './encryption';
 
 // An export key as the protocol hands it over (base64, 64 bytes).
 const exportKey = Buffer.from(Array.from({ length: 64 }, (_, i) => i)).toString('base64');
@@ -71,5 +71,53 @@ describe('unlocking the PIN', () => {
             '/auth/opaque/v2/pin/register/start': new ApiError('Too many requests', { status: 429 }),
         });
         await expect(unlockEncryptionPin('123456')).resolves.toEqual({ dek: null, needsSetup: false, mode: 'legacy' });
+    });
+});
+
+describe('setting up the PIN', () => {
+    const refusedFinish = (error: ApiError) => serve({
+        '/auth/opaque/v2/pin/register/start': { registrationResponse: 'response' },
+        '/auth/opaque/v2/pin/register/finish': error,
+        '/auth/sso-encryption-setup': { success: true, recoveryKey: 'never' },
+    });
+    const sentTo = (path: string) => post.mock.calls.some(([p]: [string]) => p === path);
+
+    it('a step-up the server asks for is said as such, and the PIN is not sent to the legacy route', async () => {
+        refusedFinish(new ApiError('Sign in again before changing this.', { status: 403, body: { error: 'Sign in again before changing this.', code: 'reauth_required' } }));
+        const err = await registerEncryptionPin('123456').catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(PinSetupRefusedError);
+        expect((err as Error).message).toMatch(/sign in again/i);
+        expect((err as PinSetupRefusedError).code).toBe('reauth_required');
+        expect(sentTo('/auth/sso-encryption-setup')).toBe(false);
+    });
+
+    it('too many attempts says to wait', async () => {
+        refusedFinish(new ApiError('Too many requests', { status: 429 }));
+        await expect(registerEncryptionPin('123456')).rejects.toThrow(/wait a minute/i);
+        expect(sentTo('/auth/sso-encryption-setup')).toBe(false);
+    });
+
+    it('any other refusal carries the server\'s own sentence', async () => {
+        refusedFinish(new ApiError('A first PIN brings its recovery wrap and salt.', { status: 400, body: { error: 'A first PIN brings its recovery wrap and salt.', code: 'recovery_wrap_required' } }));
+        await expect(registerEncryptionPin('123456')).rejects.toThrow('The server did not accept the PIN set-up. A first PIN brings its recovery wrap and salt.');
+    });
+
+    it('a server without OPAQUE v2 still sets the PIN up on the legacy route', async () => {
+        for (const status of [404, 410, 503]) {
+            post.mockReset();
+            serve({
+                '/auth/opaque/v2/pin/register/start': new ApiError('unavailable', { status }),
+                '/auth/sso-encryption-setup': { success: true, recoveryKey: 'ABCD-EFGH' },
+            });
+            await expect(registerEncryptionPin('123456')).resolves.toEqual({ recoveryKey: 'ABCD-EFGH', dek: null, mode: 'legacy' });
+        }
+    });
+
+    it('a refusal on the legacy route is said clearly too', async () => {
+        serve({
+            '/auth/opaque/v2/pin/register/start': new ApiError('unavailable', { status: 503 }),
+            '/auth/sso-encryption-setup': new ApiError('Sign in again before changing this.', { status: 403, body: { code: 'reauth_required' } }),
+        });
+        await expect(registerEncryptionPin('123456')).rejects.toBeInstanceOf(PinSetupRefusedError);
     });
 });

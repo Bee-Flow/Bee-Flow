@@ -24,7 +24,7 @@
  * to the legacy routes the same way.
  */
 
-import { api, ApiError } from '@/core/api/client';
+import { api, ApiError, CLIENT_UPDATE_CODE } from '@/core/api/client';
 import { fromBase64, toBase64 } from '@/core/crypto/keys';
 import * as opaque from '@/core/crypto/opaque';
 import {
@@ -59,6 +59,45 @@ export class EncryptionAlreadySetUpError extends Error {
     }
 }
 
+/**
+ * The server answered the PIN set-up and said no (a step-up it wants first, too many attempts, a
+ * body it would not take). Shown as it is: falling back to the legacy route after a refusal would
+ * send the PIN to the server only to be refused again, under a message about something else.
+ */
+export class PinSetupRefusedError extends Error {
+    readonly code: string | undefined;
+    constructor(message: string, code?: string) {
+        super(message);
+        this.name = 'PinSetupRefusedError';
+        this.code = code;
+    }
+}
+
+/** Answers that mean this server cannot do the PIN over OPAQUE v2 at all: the legacy route is the way then. */
+const OPAQUE_UNAVAILABLE = new Set([404, 405, 410, 501, 503]);
+
+/**
+ * A server refusal of a PIN set-up as the error to show, or null when `err` is not one (a network
+ * failure, an older server). An update request stays the ApiError the error screen knows.
+ */
+function setupRefusal(err: unknown, { opaqueRoute }: { opaqueRoute: boolean }): Error | null {
+    if (!(err instanceof ApiError) || !err.status) return null;
+    if (opaqueRoute && OPAQUE_UNAVAILABLE.has(err.status)) return null;
+    if (err.code === CLIENT_UPDATE_CODE) return err;
+    if (err.code === 'reauth_required') {
+        return new PinSetupRefusedError(
+            translate('mobile.onboarding.pin_setup_reauth', 'Sign out and sign in again, then set your PIN. The server asks for a fresh sign-in before it changes a PIN.'),
+            err.code,
+        );
+    }
+    if (err.status === 429) {
+        return new PinSetupRefusedError(translate('mobile.onboarding.pin_setup_busy', 'Too many attempts to set a PIN. Wait a minute and try again.'), err.code);
+    }
+    const said = (err.message || '').trim();
+    const sentence = said && said !== err.code && !/^HTTP \d{3}$/.test(said) ? ` ${said}` : '';
+    return new PinSetupRefusedError(`${translate('mobile.onboarding.pin_setup_refused', 'The server did not accept the PIN set-up.')}${sentence}`, err.code);
+}
+
 export interface PinSetupResult {
     /** Formatted recovery key, shown once. Null on the legacy path only if the server omitted it. */
     recoveryKey: string | null;
@@ -86,9 +125,11 @@ export async function registerEncryptionPin(
         return await opaquePinRegister(pin, confirmReplace);
     } catch (err) {
         if (err instanceof EncryptionAlreadySetUpError) throw err;
-        // Anything else means this account cannot do OPAQUE (no server setup,
-        // an older server, a legacy kdfMode). Fall through rather than
-        // stranding the user on a screen they cannot leave.
+        // A refusal is the answer (PinSetupRefusedError). Anything else means this
+        // server cannot do OPAQUE (no server setup, an older server): fall through
+        // rather than stranding the user on a screen they cannot leave.
+        const refused = setupRefusal(err, { opaqueRoute: true });
+        if (refused) throw refused;
         return legacyPinSetup(pin);
     }
 }
@@ -151,9 +192,13 @@ async function postPinFinish(body: Record<string, unknown>): Promise<void> {
 
 /** POST /auth/sso-encryption-setup — the PIN goes to the server on this path. */
 async function legacyPinSetup(pin: string): Promise<PinSetupResult> {
-    const res = readPinOutcome(
-        await api.post<unknown>('/auth/sso-encryption-setup', { pin }, { retry: false, sealed: 'auth.sso-encryption-setup' }),
-    );
+    let raw: unknown;
+    try {
+        raw = await api.post<unknown>('/auth/sso-encryption-setup', { pin }, { retry: false, sealed: 'auth.sso-encryption-setup' });
+    } catch (err) {
+        throw setupRefusal(err, { opaqueRoute: false }) ?? err;
+    }
+    const res = readPinOutcome(raw);
     if (!res?.success) throw new Error(res?.error || translate('mobile.onboarding.encryption_setup_failed', 'Encryption setup failed.'));
     return { recoveryKey: res.recoveryKey ?? null, dek: null, mode: 'legacy' };
 }
