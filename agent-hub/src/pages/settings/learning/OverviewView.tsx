@@ -30,6 +30,9 @@ import type { Course, LessonDoc } from '@/api/lessons.types';
  *
  * What is left is the hero (what you were doing, and three ways to act on it),
  * one large TILE per learning path, and the capstone as a single closing line.
+ * The Learning Center page (pages/learn) puts the hero at its top and this map,
+ * under its search, at its foot; between them sit the role, the first steps and
+ * the examples.
  *
  * Round 4 (BFSF-473) collapsed the per-path course lists behind those tiles.
  * Three columns times six-plus course rows opened the screen as a wall of
@@ -50,11 +53,6 @@ interface OverviewViewProps {
     isComplete: (course: Course | null) => boolean;
     lockedReasonFor: (course: Course) => string;
     path: string | null;
-    continueTarget: { course: Course; lesson: LessonDoc; index: number; total: number; } | null;
-    reviewDue: { mistakes: number; staleLessons: number; due: boolean; };
-    reviewBuilding: boolean;
-    onStartLesson: (lessonId: string, courseId: string, opts?: { layout?: string }) => void;
-    onStartReview: () => Promise<void>;
     onOpenCourse: (value: string) => void;
     /** The words in the search field; while there are some the list is what matches them. */
     query: string;
@@ -64,8 +62,7 @@ interface OverviewViewProps {
 
 export default function OverviewView({
     t, user, hasFeature, courses, lessonsOf, completedMap, isLocked, isComplete, lockedReasonFor,
-    path, continueTarget, reviewDue, reviewBuilding,
-    onStartLesson, onStartReview, onOpenCourse, query, onlyAvailable,
+    path, onOpenCourse, query, onlyAvailable,
 }: OverviewViewProps) {
     const { capstone, rest } = useMemo(() => splitCapstone(courses), [courses]);
     const columns = useMemo(() => buildCurriculumColumns(rest, path), [rest, path]);
@@ -89,9 +86,6 @@ export default function OverviewView({
 
     return (
         <div className="@container flex flex-col gap-6 [font-size:13px] [color:var(--text-primary)]">
-            <ContinueHero t={t} target={continueTarget} reviewDue={reviewDue} reviewBuilding={reviewBuilding}
-                onStartLesson={onStartLesson} onStartReview={onStartReview} />
-
             {/* One column per path only where each still fits its title and course
                 names (the pane beside the rail is often ~600px): stacked below
                 that, two side by side from 36rem, all of them from 56rem. */}
@@ -194,7 +188,7 @@ interface ContinueHeroProps {
     reviewBuilding: boolean;
 }
 
-function ContinueHero({ t, target, reviewDue, reviewBuilding, onStartLesson, onStartReview }: ContinueHeroProps) {
+export function ContinueHero({ t, target, reviewDue, reviewBuilding, onStartLesson, onStartReview }: ContinueHeroProps) {
     const reviewCount = (reviewDue?.mistakes || 0) + (reviewDue?.staleLessons || 0);
     return (
         <Card className="flex items-center gap-4 [padding:16px_18px]!" data-testid="learning-hero">

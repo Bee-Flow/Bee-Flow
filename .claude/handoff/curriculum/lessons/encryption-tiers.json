@@ -5,8 +5,7 @@
   "title": "Off, Managed, Zero-knowledge",
   "desc": "What each tier protects against, who can still read what, and the readiness requirement behind the scenes.",
   "gate": {
-    "permission": "org_admin",
-    "feature": "encryption"
+    "permission": "org_admin"
   },
   "learningGoal": "After this lesson you can choose an encryption tier and state honestly what it does and does not protect against.",
   "steps": [
@@ -15,7 +14,7 @@
       "id": "why",
       "icon": "🧭",
       "title": "The question Van Dijk Groep has to answer",
-      "bodyMd": "Van Dijk Groep is a Dutch SME of sixty staff. Supplier quotations, HR notes and meeting recordings all pass through Bee Flow.\n\nA customer's security questionnaire lands on Marieke's desk with one line on it: **is our data encrypted, and who can read it?**\n\nThe first half is easy. The second half is where organisations talk themselves into trouble, by repeating a reassuring phrase they cannot defend.\n\nBoth halves are decided on one screen — **Admin dashboard → Security & access → Encryption** — where three cards are offered: **Off**, **Managed** and **Zero-knowledge**. An organisation starts on **Off**, unless the server operator configured a higher default for newly created organisations.\n\nBy the end of this lesson you can pick one of those cards and say out loud what it does *not* protect against."
+      "bodyMd": "Van Dijk Groep is a Dutch SME of sixty staff. Supplier quotations, HR notes and meeting recordings all pass through Bee Flow.\n\nA customer's security questionnaire lands on Marieke's desk with one line on it: **is our data encrypted, and who can read it?**\n\nThe first half is easy. The second half is where organisations talk themselves into trouble, by repeating a reassuring phrase they cannot defend.\n\nBoth halves are decided on one screen — **Admin → Security → Encryption**. A status line at the top says where you are, and three tiers exist: **Off**, **Managed** (marked **Recommended**) and **Zero-knowledge**, which sits behind the button **More options: Zero-knowledge (no password recovery)**. A new organisation starts on **Managed** when the server can do it, and on **Off** when it cannot.\n\nBy the end of this lesson you can pick one of those cards and say out loud what it does *not* protect against."
     },
     {
       "type": "tour",
@@ -26,7 +25,7 @@
       "timeoutMs": 7000,
       "icon": "🧭",
       "title": "Where the choice lives",
-      "body": "Open the Admin dashboard from here, then Encryption under Security & access in its menu. That section only appears for organisation admins, and it is a desktop screen — it is hidden on phones."
+      "body": "Open Admin from here, then Security in its menu and its Encryption tab. That tab only appears for organisation admins, and it is a desktop screen — it is hidden on phones."
     },
     {
       "type": "slide",
@@ -80,7 +79,7 @@
       "id": "zk",
       "icon": "🔑",
       "title": "Zero-knowledge keeps no spare",
-      "bodyMd": "The card reads: *\"Encrypted with each user's own secret. Nobody — not your administrators, not Bee Flow support — can recover a user's data if they lose their password and recovery key.\"*\n\nOn **Zero-knowledge** there is no escrowed wrapping of the message-body key. The DEK is unwrapped at sign-in from the user's own secret and lives only in that session, so the server cannot derive it.\n\nWhat that costs:\n\n- Saving the tier **signs out everyone in the organisation, including you** — all sixty accounts. Everyone must sign in again so their key can be created.\n- People who sign in with SSO have no password to derive from, so they set a separate **Encryption PIN** (minimum 6 characters) and are shown a **recovery key** once.\n- An admin password reset no longer rescues anyone. Only their recovery key does."
+      "bodyMd": "You reach this card through **More options: Zero-knowledge (no password recovery)**. It reads: *\"Encrypted with each user's own secret. Nobody — not your administrators, not Bee Flow support — can recover a user's data if they lose their password and recovery key.\"*\n\nOn **Zero-knowledge** there is no escrowed wrapping of the message-body key. The DEK is unwrapped at sign-in from the user's own secret and lives only in that session, so the server cannot derive it.\n\nWhat that costs:\n\n- Saving the tier **signs out everyone in the organisation, including you** — all sixty accounts. Everyone must sign in again so their key can be created.\n- People who sign in with SSO have no password to derive from, so they set a separate **Encryption PIN** (minimum 6 characters) and are shown a **recovery key** once.\n- An admin password reset no longer rescues anyone. Only their recovery key does."
     },
     {
       "type": "sim",
@@ -161,14 +160,14 @@
     {
       "type": "quiz",
       "id": "q-refusals",
-      "question": "Van Dijk Groep upgrades to a plan that includes encryption. The Managed card is still grey: \"This server has no encryption master key configured… set MASTER_ENCRYPTION_KEY and restart.\" What now?",
+      "question": "The Managed card is grey, with the reason: \"This server has no encryption master key configured… set MASTER_ENCRYPTION_KEY and restart.\" Van Dijk Groep wonders whether upgrading the plan would help. What now?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Wait — the upgrade has not reached the organisation yet.",
+          "label": "Upgrade the plan — Managed only comes with the higher plan.",
           "correct": false,
-          "feedback": "An upgrade lifts a different block, and that one says so: \"Encryption is not included in your current plan. Contact your administrator or upgrade to enable it.\" — with an Enterprise badge and an upgrade link. This card is naming the server's configuration, not the plan."
+          "feedback": "Managed is on every plan. A plan decides only Zero-knowledge, whose card then carries an Enterprise badge: \"Zero-knowledge encryption is not included in your current plan. Contact your administrator or upgrade to enable it.\" This card names the server's configuration, not the plan."
         },
         {
           "id": "b",
@@ -188,7 +187,7 @@
           "feedback": "The save is refused with a \"tier unavailable\" error on purpose. Storing it would leave the organisation believing it was encrypted while every write quietly fell back to plaintext."
         }
       ],
-      "explanation": "Two refusals that look alike and have nothing in common. Entitlement is a billing answer — an upgrade lifts it. Readiness is a configuration answer — no upgrade will help. Locked cards stay on screen with their reason underneath so you can tell them apart, and Off is always selectable, so a lapsed plan never strands an organisation.",
+      "explanation": "Two refusals that look alike and have nothing in common. Entitlement is a billing answer, and it concerns Zero-knowledge only — an upgrade lifts it. Readiness is a configuration answer — no upgrade will help. Locked cards stay on screen with their reason underneath so you can tell them apart, and Off is always selectable, so a lapsed plan never strands an organisation.",
       "icon": "❓"
     },
     {
@@ -203,7 +202,7 @@
       "id": "backfill",
       "icon": "🗄️",
       "title": "History needs a backfill — and one surface can never have one",
-      "bodyMd": "Turning encryption on protects tomorrow. Yesterday stays plain text until an operator runs the **backfill** that re-writes existing rows as envelopes. Run it as a dry run first.\n\nOne surface can never be backfilled. On **Zero-knowledge** a message body is keyed to a secret only the signed-in user holds, and a backfill runs with no user session, so it skips that surface and says so.\n\nOne more rule worth quoting in a questionnaire: if no key can be resolved when a row is written, the write is plain text and the server logs it — never an unopenable envelope. Bee Flow would rather tell you it failed to encrypt than hand you data nobody can read again."
+      "bodyMd": "Turning encryption on protects tomorrow. Yesterday stays plain text until you run the **backfill**, which re-writes existing rows as envelopes. Once the saved tier is Managed or Zero-knowledge, the card **Encrypt existing data** appears under the tiers: **Preview** is a dry run that changes nothing, and **Encrypt existing data** asks you to confirm — keep a database backup first, it can take a while.\n\nOne surface can never be backfilled. On **Zero-knowledge** a message body is keyed to a secret only the signed-in user holds, and the backfill runs with no user session, so it skips that surface and says so.\n\nOne more rule worth quoting in a questionnaire: if no key can be resolved when a row is written, the write is plain text and the server logs it — never an unopenable envelope. Bee Flow would rather tell you it failed to encrypt than hand you data nobody can read again."
     },
     {
       "type": "exercise",
@@ -243,14 +242,14 @@
     "title": "Encryption tiers",
     "summary": "The three organisation encryption tiers, what each protects against, and who still holds a key.",
     "facts": [
-      "The tier is chosen at Admin dashboard → Security & access → Encryption, on three cards labelled Off, Managed and Zero-knowledge.",
-      "Off is the default tier for an organisation, and the screen states that the choice affects new messages while existing messages stay readable either way.",
+      "The tier is chosen at Admin → Security → Encryption: Off and Managed (marked Recommended) are shown, Zero-knowledge sits behind \"More options: Zero-knowledge (no password recovery)\", and a status line says which tier is on.",
+      "A new organisation starts on Managed when the server can do it (a master key is set), otherwise on Off; the screen states that the choice affects new messages while existing messages stay readable either way.",
       "Managed escrows a second wrapping of each user's key under the organisation, so an admin can reset a password without data loss — and the server operator can still read content.",
       "Zero-knowledge derives the message-body key from the user's own secret; saving it signs out everyone in the organisation, including the admin who saved it.",
       "On Zero-knowledge three surfaces still use the organisation escrow: the Privacy Shield token map, the conversation summary and the generated conversation title.",
       "Meeting transcriptions and conversations shared into a project are keyed to the organisation on every tier, so the server operator can read them.",
-      "A greyed-out card names its reason: an entitlement block is lifted by a plan upgrade, a readiness block by setting MASTER_ENCRYPTION_KEY on the server and restarting.",
-      "Off is always selectable even when the plan entitlement has lapsed, so a downgrade never strands an organisation on a tier it can no longer manage."
+      "A greyed-out card names its reason: an entitlement block applies to Zero-knowledge only and is lifted by a plan upgrade; a readiness block is lifted by setting MASTER_ENCRYPTION_KEY on the server and restarting.",
+      "Off is always selectable, and Managed is on every plan, so a downgrade never strands an organisation on a tier it can no longer manage."
     ]
   },
   "actionChecks": []

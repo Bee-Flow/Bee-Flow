@@ -43,6 +43,7 @@ const { resolveOrgId, _riskStore, _auditStore, _obligationStore, latestOf, orNot
 const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
+const { lessonDone } = require('../../learning/completion');
 const log = require('../../telemetry/log');
 const { fallback } = require('../../utils/bestEffort');
 const { isMissingTable } = require('../../utils/isMissingTable');
@@ -513,9 +514,7 @@ router.get('/iso/training', requireAuth, requirePermission('admin_compliance'), 
         let learningDone = null;
         try {
             const lp = await configStore.getConfig(`learning_progress_user_${m.id}`);
-            if (lp && typeof lp === 'object') {
-                learningDone = Object.values(lp).filter(v => v === true || v?.completed).length;
-            }
+            if (lp && typeof lp === 'object') learningDone = Object.keys(lp).filter((id) => lessonDone(lp, id)).length;
         } catch (err) { fallback('routes/compliance/isoProcess:anon#13', err); /* stays null */ }
         const attest = attestByUser[m.id] || null;
         personnel.push({
@@ -531,6 +530,7 @@ router.get('/iso/training', requireAuth, requirePermission('admin_compliance'), 
     }
     res.json({ personnel, obligations });
 });
+router.use('/', require('./trainingRecord.mts').createTrainingRecordRouter()); // GET /iso/training/record
 
 router.post('/iso/training/:userId/attest', requireAuth, requirePermission('admin_compliance'), validate({ body: TrainingAttestBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const orgId = await resolveOrgId(req);

@@ -19,7 +19,7 @@
       "id": "pill",
       "icon": "🔖",
       "title": "The row that says where the answer comes from",
-      "bodyMd": "In a direct chat — the one you start with **New Chat** — open the **+** menu and find **Knowledge**. That row answers the question you cannot check yourself: what will this answer be built on.\n\n- Nothing attached: it reads **Knowledge**, and hovering says *\"What this chat is grounded on\"*.\n- Exactly one base: the row shows **the base's own name**, and so does a pill under the box, so you never have to open it to learn the one thing it exists to tell you.\n- More than one: **Knowledge** with a count, and hovering spells them out — *\"Grounded on Personeelshandboek, Verlofbeleid\"*, and the pill under the box reads *\"2 knowledge bases\"*.\n\nClick the row and the panel **Knowledge bases** opens — *\"Pick one or more to ground this chat.\"* Search, tick what you need, wait for **Saving…** to become a tick, then **Done**.\n\nAsk your question and the line under it reads **Preparing context…**: that is the attached bases being searched, before the model writes a word."
+      "bodyMd": "In a direct chat — the one you start with **New Chat** — open the **+** menu (\"Add, create and tools\") and find **Knowledge**. That row answers the question you cannot check yourself: what will this answer be built on.\n\n- Nothing attached: it reads **Knowledge**, and hovering says *\"What this chat is grounded on\"*.\n- Exactly one base: the row shows **the base's own name**, and so does a pill under the box, so you never have to open it to learn the one thing it exists to tell you.\n- More than one: **Knowledge** with a count, and hovering spells them out — *\"Grounded on Personeelshandboek, Verlofbeleid\"*, and the pill under the box reads *\"2 knowledge bases\"*.\n\nClick the row and the panel **Knowledge bases** opens — *\"Pick one or more to ground this chat.\"* Search, tick what you need, wait for **Saving…** to become a tick, then **Done**.\n\nAsk your question and the line under it reads **Preparing context…**: that is the attached bases being searched, before the model writes a word."
     },
     {
       "type": "tour",
@@ -103,8 +103,8 @@
           {
             "id": "p4",
             "left": "\"Summarise the delivery terms on this supplier page\" — the address already copied",
-            "right": "Paste the address and ask it to open that page",
-            "note": "With a URL in hand you do not want a search for other pages about it. Say \"open this page\" and the assistant opens that page itself — you watch it happen in the live browser strip above the answer."
+            "right": "Paste the address and ask it to read that page",
+            "note": "With an address in hand you do not want a search for other pages about it. Say \"open this page\" and the assistant reads that page itself; the step line says Reading a web page."
           }
         ]
       }
@@ -125,7 +125,7 @@
       "id": "chips",
       "icon": "🔍",
       "title": "Reading a citation back to its page",
-      "bodyMd": "A grounded chat does show its work, but not always down to the passage. Under the answer, **How I got this answer** opens a knowledge step — yet the passages behind it only appear when the search that ran reported them, and the project-knowledge path never does.\n\nWhen a claim has to be checkable, ask the base directly.\n\nOpen **Studio → Knowledge** — the page you land on is headed *Knowledge bases* — open the base, then the **Test question** tab. Type the question and click **Ask**. The citation chips arrive first, naming the documents and adding **p. 12** where a document has pages. Expand **Passages found (3)** to read the passage behind each.\n\nA citation with no page number is normal: a spreadsheet row or a web page has no pages to count. And there is no percentage — each bar is drawn against the best hit in the same answer, because a retrieval score is not a confidence, and printing it as one would invite you to trust it."
+      "bodyMd": "A grounded chat does show its work, but not always down to the passage. Under the answer, web sources show as a sources row with **All sources**, and **How I got this answer** opens a knowledge step — yet the passages behind it only appear when the search that ran reported them, and the project-knowledge path never does.\n\nWhen a claim has to be checkable, ask the base directly.\n\nOpen **Studio → Knowledge** — the page you land on is headed *Knowledge bases* — open the base, then the **Test question** tab. Type the question and click **Ask**. The citation chips arrive first, naming the documents and adding **p. 12** where a document has pages. Expand **Passages found (3)** to read the passage behind each.\n\nA citation with no page number is normal: a spreadsheet row or a web page has no pages to count. And there is no percentage — each bar is drawn against the best hit in the same answer, because a retrieval score is not a confidence, and printing it as one would invite you to trust it."
     },
     {
       "type": "quiz",

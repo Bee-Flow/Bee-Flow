@@ -25,6 +25,11 @@ function courseComplete(course, progressMap, visibleByCourse) {
     return required.every((id) => lessonDone(progressMap, id));
 }
 
+// Every built-in course finished: the learner has graduated.
+function allCoursesComplete(progressMap) {
+    return COURSES.every((c) => courseComplete(c, progressMap));
+}
+
 // The completedAt of the last lesson finished in a course — a stable, reproducible
 // "earnedAt" for the badge with no extra write needed.
 function courseEarnedAt(course, progressMap, visibleByCourse) {
@@ -97,6 +102,7 @@ function certificateProgress(certId, progressMap, visibleByCourse) {
 module.exports = {
     lessonDone,
     courseComplete,
+    allCoursesComplete,
     courseEarnedAt,
     completedCourses,
     computeEarnedBadges,

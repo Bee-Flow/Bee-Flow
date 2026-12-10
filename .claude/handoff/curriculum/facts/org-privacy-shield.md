@@ -131,7 +131,7 @@ Page title `Guardrail configs` / subtitle “Reusable security configuration for
 - **“Protect web searches”** (only rendered when a search provider is configured) — “Stop search terms that contain personal data from being sent to an outside search engine.” Enterprise; otherwise “Protecting web searches is an Enterprise feature.”
 - **“No web search while a file is attached”** — “When someone attaches a document, do not let the AI search the web — so nothing from that document can end up in a search box.”
 - **“Check connected-app traffic for personal data”** — “Every connected-app call is always recorded: which server, which country, when, and whether it worked. Turn this on to also check the content for personal data, so the reports can show what kind of data left your organisation.”
-- **“Use only AI hosted in the EU”** (only when EU chat models are configured) — “Send chats only to the AI models hosted in the EU. Set those up under Admin dashboard → Whole server → AI configuration → Models.”
+- **“Use only AI hosted in the EU”** (only when EU chat models are configured) — “Send chats only to the AI models hosted in the EU. Set those up under Admin → Server → AI configuration → Models.”
 
 ### 2.7 Tab “What happened” (monitoring)
 
@@ -326,7 +326,7 @@ There is **no** `requireLicenseFeature(...)` on the `/api/org-privacy-shield` mo
 - **Automations / automations** — covered when `applyToAutomations` is on (default). Automation events appear in the activity table as `Automation — <title>` and carry `automation_id` / `run_id` / `step_id`. Dry runs are excluded from every dashboard.
 - **Knowledge bases** — “Also check knowledge bases when documents are added” redacts at ingest. Irreversible: the stored text is the checked text.
 - **Cowork** — has its own per-org opt-in flag on top of the shield (`coworkEnabled` in the status route).
-- **Admin dashboard → Whole server → AI configuration → Models** — where the EU-hosted models are defined; the “Use only AI hosted in the EU” card only appears once at least one EU tier has a model id. The web-search cards only appear once a search provider is configured.
+- **Admin → Server → AI configuration → Models** — where the EU-hosted models are defined; the “Use only AI hosted in the EU” card only appears once at least one EU tier has a model id. The web-search cards only appear once a search provider is configured.
 - **Compliance Hub** — saving the shield emits `DLP_CONFIG_CHANGED`, which re-runs the GDPR Art. 32 “Data Loss Prevention active” check and the ISO 27001 A.8.11/8.12 “Data masking & leak prevention” check immediately instead of waiting for the six-hourly sweep. Those checks' fix text points back here: “Open Security → Guardrails and enable both regex collections and PII detection.”
 - **Usage & Monitoring** — the same two consolidated endpoints back the “What happened” tab; the tab replaced ~17 sections and 19 requests with two calls.
 - **Encryption / Conversations / answer reuse** — sibling org-level policies in the same menu, each with the same “pinned orgId, never guess” discipline.
@@ -400,3 +400,7 @@ All are real routes read in `server/routes/`. All are session-cookie authenticat
 Also present but **deprecated** (they answer with a `Deprecation: true` header): `/api/usage/guardrails/summary`, `/timeline`, `/by-user`, `/by-category`, `/by-action`, and the corresponding `/api/usage/integrations/*` singles. Prefer the two `…/overview` endpoints.
 
 Write endpoints, for completeness (not for verification reads): `PUT /api/org-privacy-shield/:orgId` (org admin), `PUT /api/org-privacy-shield/user/me` (self), `POST /api/chat/dlp-decision` (self), `POST /api/admin/guard/install` and `/uninstall` (`admin_security`).
+
+## Update (#830 admin shell)
+
+- Page: Admin → Privacy Shield, tabs Overview, What we look for, Your own data, When we find something, Leaving your org, What happened. New: an Exceptions control per app card, and "Also protect Cowork prompt runs". Models live under Admin → Server → AI configuration.

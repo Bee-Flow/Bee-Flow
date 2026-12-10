@@ -64,3 +64,35 @@ export function useAchievementsQuery<T>(userId: string | undefined) {
         gcTime: 0,
     });
 }
+
+export type MyAssignmentStatus = 'not_started' | 'in_progress' | 'done' | 'overdue' | 'unavailable';
+
+/** One assignment that reaches the learner (server learning/assignments.mts MyAssignment). */
+export interface MyAssignment {
+    id: string;
+    targetType: 'course' | 'path';
+    targetId: string;
+    title: string;
+    dueDate: string | null;
+    assignedAt: string;
+    status: MyAssignmentStatus;
+    courses: Array<{ courseId: string; title: string; status: MyAssignmentStatus; completedAt: string | null; lessonsDone: number; lessonsTotal: number }>;
+}
+
+/**
+ * GET /ai/learning/assignments/mine: what an administrator assigned to this person, open ones first. A refusal (no
+ * organisation, the feature off) reads as an empty list, so the Learning Center simply shows nothing assigned.
+ */
+export function useMyAssignmentsQuery(userId: string | undefined) {
+    return useQuery<MyAssignment[], Error>({
+        queryKey: ['learning', 'assignments-mine', userId ?? null],
+        queryFn: async ({ signal }) => {
+            const res = await apiFetch('GET /ai/learning/assignments/mine', { init: { signal } });
+            if (!res.ok) return [];
+            const body = (await res.json()) as { assignments?: unknown } | null;
+            return Array.isArray(body?.assignments) ? (body.assignments as MyAssignment[]) : [];
+        },
+        enabled: !!userId,
+        staleTime: 0,
+    });
+}

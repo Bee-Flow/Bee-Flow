@@ -1,0 +1,198 @@
+{
+  "id": "mobile-app",
+  "icon": "📱",
+  "estMinutes": 6,
+  "title": "Bee Flow on your Android phone",
+  "desc": "Connect the app to your organisation's server, sign in safely, share files into a chat and know what to expect from notifications.",
+  "gate": {},
+  "learningGoal": "After this lesson a member can connect the Android app to the right server over an encrypted connection, sign in with two-factor, send a file from another app into a chat, and explain why a phone notification can arrive later than the message itself.",
+  "steps": [
+    {
+      "type": "slide",
+      "id": "why",
+      "icon": "📱",
+      "title": "Your workspace in your pocket",
+      "bodyMd": "Bee Flow has a native app for **Android** (version 7 or newer). It is a real app, not a web page squeezed onto a phone, and it talks only to **your organisation's own Bee Flow server**.\n\nWhere to install it from depends on your organisation, so ask your administrator for the right place and for the **server address** you will need in a minute.\n\nFemke is a project lead who spends half her week on building sites. She sets the app up on her phone."
+    },
+    {
+      "type": "slide",
+      "id": "connect",
+      "icon": "🔌",
+      "title": "First launch: which server?",
+      "bodyMd": "The first screen says **Connect to your Bee Flow**.\n\n- Type the address into **Server address**. *https:// is assumed if you leave it off*, so `beeflow.example.org` is enough.\n- Tap **Connect**.\n- If your organisation uses the hosted service instead of its own server, tap **Use Bee Flow Cloud**.\n\n*You can change this later in Settings*, so a typo is not a disaster.\n\nIf the server only answers over plain http, the app stops you with **That connection is not encrypted** and three choices: **Try it over https instead**, **Use a different address**, or **Connect anyway, unencrypted**."
+    },
+    {
+      "type": "quiz",
+      "id": "q-unencrypted",
+      "question": "Femke types the address her administrator sent and sees \"That connection is not encrypted\". She is on hotel Wi-Fi. What should she do first?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Tap Try it over https instead, and if that fails, check the address with her administrator",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Tap Connect anyway, unencrypted: the app encrypts everything itself",
+          "correct": false,
+          "feedback": "Over plain http her password and messages travel readable over that hotel network. That choice exists for test servers, not for this."
+        },
+        {
+          "id": "c",
+          "label": "Tap Use Bee Flow Cloud instead",
+          "correct": false,
+          "feedback": "That connects to the hosted service, not to her organisation's own server. Her account and data are not there."
+        },
+        {
+          "id": "d",
+          "label": "Close the app and try again later",
+          "correct": false,
+          "feedback": "The warning is about the address, not the moment. Trying https first usually fixes it straight away."
+        }
+      ],
+      "explanation": "The warning means the address uses plain http. Try https first; if the server really does not offer it, that is a question for the administrator, not something to click past on a public network."
+    },
+    {
+      "type": "slide",
+      "id": "signin",
+      "icon": "🔐",
+      "title": "Signing in, same account as on the web",
+      "bodyMd": "Sign in with the account you already use in the browser.\n\n- **Email or username** and **Password**, or a **Continue with …** button if your organisation uses single sign-on. That one *opens your browser to finish signing in* and then brings you back.\n- With two-factor on, enter *a six-digit code from your authenticator, or one recovery code*. Lost the phone with the authenticator? Tap **Lost your authenticator? Use a recovery code**. Each recovery code works once.\n- *Five wrong codes end this sign-in and send you back to your password.*\n\nIf your organisation encrypts data on the device, you may later see **Bee Flow is locked**: *your data is encrypted on this device. Unlock it to carry on.*"
+    },
+    {
+      "type": "quiz",
+      "id": "q-2fa",
+      "question": "Femke's authenticator app was on her old phone, which she has wiped. How does she get past the two-factor step on the new phone?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Tap \"Lost your authenticator? Use a recovery code\" and enter one of the codes she saved",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Keep guessing six-digit codes until one works",
+          "correct": false,
+          "feedback": "Five wrong codes end the sign-in and send her back to the password screen. Guessing gets her nowhere."
+        },
+        {
+          "id": "c",
+          "label": "Choose Use Bee Flow Cloud to skip two-factor",
+          "correct": false,
+          "feedback": "That only changes which server the app talks to. It does not skip anything, and her account is not there."
+        },
+        {
+          "id": "d",
+          "label": "Two-factor cannot be used in the app, so sign in on the web instead",
+          "correct": false,
+          "feedback": "The app asks for the same second step as the web: an authenticator code or a recovery code."
+        }
+      ],
+      "explanation": "A recovery code replaces the authenticator code for one sign-in. Each code works once, so she should set up her authenticator again afterwards."
+    },
+    {
+      "type": "slide",
+      "id": "around",
+      "icon": "🧭",
+      "title": "Getting around",
+      "bodyMd": "The bar at the bottom has **Chat** and **Studio**, plus **Meetings** when your organisation offers meeting notes.\n\nThe side menu holds **New chat** and **Search**, then the places your account can use: **Agents**, **Cowork**, **Documents**, **Projects**, and **Approvals** if you take part in approvals.\n\nThe bell shows how many notifications are unread. While the app is open it checks about once a minute, so it is nearly live."
+    },
+    {
+      "type": "slide",
+      "id": "share",
+      "icon": "📤",
+      "title": "Share straight into a chat",
+      "bodyMd": "On site, Femke photographs a crack in a wall and wants a first assessment. She does not have to open Bee Flow first.\n\nIn any app, tap **Share** and pick **Bee Flow**. Text, links, photos, audio, video and documents (PDF, Office, OpenDocument) all work, one or several at a time.\n\nThe items land in a **new chat**, ready for her question. If the app is still on the sign-in or unlock screen, the share waits until she is through, so nothing is lost. The file goes to her own Bee Flow server, nowhere else."
+    },
+    {
+      "type": "slide",
+      "id": "notify",
+      "icon": "🔔",
+      "title": "Why a notification can be late",
+      "bodyMd": "Most apps get notifications through a phone maker's push service. Bee Flow does not: no outside push service sees what your notifications are about.\n\nInstead, Android wakes the app now and then, the app asks **your own server** what is unread, and shows it on the phone. That also works on phones without Google's services.\n\nThe price is timing. Every **15 minutes is the minimum, not a promise**: usually 15 to 30 minutes, longer at night or when a battery saver holds the app back. That is fine for a finished automation or an approval waiting, but a chat reply is **not** a live push. Waiting for an answer? Keep the app open."
+    },
+    {
+      "type": "sim",
+      "id": "match",
+      "icon": "🧩",
+      "title": "What happens where?",
+      "instruction": "Match each situation to what the app does.",
+      "sim": {
+        "kind": "match",
+        "pairs": [
+          {
+            "id": "p1",
+            "left": "You leave https:// off the server address",
+            "right": "The app assumes https",
+            "note": "Typing the plain host name is enough."
+          },
+          {
+            "id": "p2",
+            "left": "You share three site photos from the gallery",
+            "right": "They open together in a new chat",
+            "note": "Several files at once is fine; they go to your own server."
+          },
+          {
+            "id": "p3",
+            "left": "An approval request arrives while your phone is in your pocket",
+            "right": "A notification follows, often 15 to 30 minutes later",
+            "note": "The app checks your own server when Android wakes it."
+          },
+          {
+            "id": "p4",
+            "left": "You enter a wrong two-factor code five times",
+            "right": "Back to the password screen",
+            "note": "The sign-in ends; start again with your password."
+          }
+        ]
+      }
+    },
+    {
+      "type": "exercise",
+      "id": "ex",
+      "icon": "🎯",
+      "exerciseId": "ex-mobile-app-colleague-note",
+      "title": "Your turn: help a colleague",
+      "instruction": "A colleague asks you how to get Bee Flow on their Android phone and complains that the reply to their question \"only showed up half an hour later\". Write them a short message (four to six sentences). A strong answer says where to get the server address, says not to connect over an unencrypted connection, mentions the two-factor step and the recovery code, and explains honestly why phone notifications can come 15 to 30 minutes late and what to do when they are waiting for an answer.",
+      "placeholder": "Hi Sam, ask our administrator for …",
+      "passScore": 70,
+      "maxAttempts": 4
+    },
+    {
+      "type": "slide",
+      "id": "now",
+      "icon": "✅",
+      "title": "What you can do now",
+      "bodyMd": "- **Connect to the right server.** Get the address from your administrator; https is assumed; never click past *not encrypted* on a public network.\n- **Sign in safely.** Same account as the web, two-factor included; a recovery code works once when the authenticator is gone.\n- **Share in, and expect honest notifications.** Share sheet → **Bee Flow** opens a new chat. Phone notifications come from your own server and can be 15 to 30 minutes late; keep the app open when you are waiting for an answer."
+    }
+  ],
+  "rubrics": {
+    "ex-mobile-app-colleague-note": {
+      "title": "A helpful note about the mobile app",
+      "task": "Write a four- to six-sentence message to a colleague explaining how to set up the Android app and why its notifications can be late.",
+      "criteria": [
+        "Says to get the server address from the administrator (or names the organisation's own server)",
+        "Warns against connecting over an unencrypted (http) connection, or says to use https",
+        "Mentions the two-factor step and that a recovery code helps when the authenticator is lost",
+        "Explains that notifications come from the app checking the organisation's own server and can take 15 to 30 minutes or longer",
+        "Suggests keeping the app open (or checking it) when waiting for an answer"
+      ],
+      "passScore": 70,
+      "guidance": "Pass a friendly, plain answer that covers at least four criteria and claims nothing false. Fail an answer that promises instant push notifications or recommends connecting anyway over an unencrypted connection."
+    }
+  },
+  "practiceTopic": {
+    "title": "The Bee Flow Android app",
+    "summary": "A native Android app (Android 7 or newer) that connects to your organisation's own Bee Flow server.",
+    "facts": [
+      "On first launch you enter the Server address; https:// is assumed if you leave it off, and you can change it later in Settings.",
+      "A plain http server triggers 'That connection is not encrypted' with Try it over https instead, Use a different address, or Connect anyway, unencrypted.",
+      "Sign-in uses the same account as the web; two-factor asks for a six-digit code or one recovery code, and five wrong codes end the sign-in.",
+      "Sharing from another app to Bee Flow opens the items in a new chat; text, links, images, audio, video and documents work, one or several at a time.",
+      "Phone notifications come from the app polling your own server, no outside push service; 15 minutes is a minimum and 15 to 30 minutes is typical.",
+      "The bottom bar has Chat and Studio, plus Meetings when the organisation offers meeting notes."
+    ]
+  }
+}

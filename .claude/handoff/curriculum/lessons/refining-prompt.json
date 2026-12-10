@@ -68,19 +68,7 @@
       "id": "standing",
       "icon": "🧭",
       "title": "One instruction, every conversation",
-      "bodyMd": "A chat prompt lives for one conversation. An agent's **instructions** are a standing order: the same text is read before every question, from every colleague, every day, until somebody edits it.\n\nIn the first lesson of this course Marloes at Van Dijk Groep — the sixty-person installation firm near Zwolle that fits kitchens and window frames — made an agent out of one sentence: *\"Answer questions from our supplier contracts and price list, and always name the contract you used.\"* She has renamed it **Inkoopassistent** since.\n\nThat sentence is now a block of text on the agent's **Role** tab, labelled **Instructions**. It is the difference between one agent that behaves the same for everybody and sixty colleagues quietly getting sixty slightly different answers."
-    },
-    {
-      "type": "tour",
-      "id": "where",
-      "target": "[data-tour=\"agent-system-prompt\"]",
-      "navigateTo": "studio/agents",
-      "placement": "top",
-      "optional": true,
-      "timeoutMs": 7000,
-      "icon": "📝",
-      "title": "Where the instructions live",
-      "body": "Open an agent you may edit. Its standing instructions sit in the Instructions block on the Role tab — click the text and type. On an agent that already exists there is nothing to press: about three quarters of a second after you stop typing, the header shows \"Saving…\" and then \"Saved\"."
+      "bodyMd": "A chat prompt lives for one conversation. An agent's **instructions** are a standing order: the same text is read before every question, from every colleague, every day, until somebody edits it.\n\nIn the first lesson of this course Marloes at Van Dijk Groep — the sixty-person installation firm near Zwolle that fits kitchens and window frames — made an agent out of one sentence: *\"Answer questions from our supplier contracts and price list, and always name the contract you used.\"* She has renamed it **Inkoopassistent** since.\n\nThat sentence is now a block of text on the agent's **Role** tab, labelled **Instructions**. It is the difference between one agent that behaves the same for everybody and sixty colleagues quietly getting sixty slightly different answers.\n\nTo see it, open an agent you may edit in **Studio → Agents**: the standing instructions sit in the **Instructions** block on the **Role** tab. Click the text and type. On an agent that already exists there is nothing to press: about three quarters of a second after you stop typing, the header shows \"Saving…\" and then \"Saved\"."
     },
     {
       "type": "slide",
@@ -228,7 +216,7 @@
       "id": "refine",
       "icon": "🪄",
       "title": "Let the AI edit it — then read what it changed",
-      "bodyMd": "The rail beside the editor takes plain requests: **\"Make the tone more friendly\"**, **\"Add a step to summarise the result at the end\"**, **\"Always answer in Dutch unless asked otherwise\"**.\n\nWhen it finishes, a **Done** card lists exactly what moved — \"Rewrote the instructions\", \"Turned on 1 app\", \"Added 1 knowledge base\" — or says **\"Nothing changed — the agent already worked that way.\"** Read that list before you move on, and use **Undo** while it is still the newest change.\n\nA refine never *empties* a list — a list it says nothing about is kept exactly as you curated it. It can still hand back a different one, which is why **\"Turned off 1 app\"** and **\"Removed 1 knowledge base\"** are lines the Done card can show. Ten seconds of reading is what keeps that from being a surprise."
+      "bodyMd": "The rail beside the editor takes plain requests: **\"Make the tone more friendly\"**, **\"Add a step to summarise the result at the end\"**, **\"Always answer in Dutch unless asked otherwise\"**.\n\nWhen it finishes, a **Done** card lists exactly what moved — \"Rewrote the instructions\", \"Turned on 1 app\", \"Added 1 knowledge base\" — or says **\"Nothing changed — the agent already worked that way.\"** Read that list before you move on, and use **Undo** while it is still the newest change.\n\nA refine never *empties* a list — a list it says nothing about is kept exactly as you curated it. It can still hand back a different one, which is why **\"Turned off 1 app\"** and **\"Removed 1 knowledge base\"** are lines the Done card can show. Ten seconds of reading is what keeps that from being a surprise.\n\nWhen the AI thinks the agent needs a reusable method, it does not create a skill behind your back. It shows a **Suggested skills** card instead: read each one, open **Show details** for its steps and rules, untick what you do not want, and press **Add selected skills**."
     },
     {
       "type": "action",
@@ -269,13 +257,13 @@
     "summary": "How an agent's standing instructions are written, what they can ask for, and which wishes need a setting instead.",
     "facts": [
       "An agent's standing instructions live in the Instructions block on the Role tab of the agent editor; there is no save button, the header shows Saving… and then Saved.",
-      "A line under 'what it never does' goes into the instructions and the model follows it — nothing there blocks an action. What an agent truly cannot do is what it was never given.",
-      "To really stop an action, take the app, table or automation away on the Can use tab or set it to Confirm first; anything that sends is locked to Confirm first.",
+      "A line under 'what it never does' is followed by the model but blocks nothing; to really stop an action, remove the app, table or automation on the Can use tab or set it to Confirm first (anything that sends is locked to Confirm first).",
       "The Role tab carries the switch 'Only answer from these documents': it makes the agent refuse questions the linked documents do not cover, so it only makes sense once a knowledge base is linked.",
       "A role can be held as fields (who, tone, what it does, what it never does) or as one free text; fields are rendered into the instruction text on save, and reading a hand-written text back into fields is a separate AI step.",
       "A fixed reply language renders as 'Always write your replies in Dutch, whatever language the question is in', which overrules the tone word 'Dutch, unless asked otherwise' — keep one of the two.",
       "Caps on a role held as fields: twenty lines each for what it does and never does, 300 characters per line, twelve tone words, 600 characters for who it is. One block of free text you type yourself has far more room.",
-      "After an AI refine the Done card lists what changed — 'Rewrote the instructions', 'Turned on 1 app', also 'Turned off 1 app' or 'Removed 1 knowledge base' — or 'Nothing changed'. A refine never empties a list it said nothing about; Undo works while it is the newest change."
+      "After an AI refine the Done card lists what changed — 'Rewrote the instructions', 'Turned on 1 app', also 'Turned off 1 app' or 'Removed 1 knowledge base' — or 'Nothing changed'. A refine never empties a list it said nothing about; Undo works while it is the newest change.",
+      "When a refine proposes new skills, the rail shows a “Suggested skills” card with a tick per skill, Show details and Edit; nothing is created until you press “Add selected skills”, and “Not now” adds none."
     ]
   },
   "actionChecks": [

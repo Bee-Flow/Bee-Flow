@@ -37,7 +37,7 @@
       "timeoutMs": 6000,
       "icon": "➕",
       "title": "Or start from a blank canvas",
-      "body": "This opens a new automation straight away. The canvas greets you with \"What does this automation start with?\" and seven trigger cards — Manual, Form, Schedule, Webhook, App event, Agent call, Studio App. Every automation has exactly one primary trigger, so this is the one choice you make first."
+      "body": "This opens a new automation straight away. The canvas greets you with \"What should happen? Tell me in your own words.\" and, under \"or start from how it begins\", seven trigger cards — Manual, Form, Schedule, Webhook, App event, Agent call, Studio App. Every automation has exactly one primary trigger, so this is the one choice you make first."
     },
     {
       "type": "slide",

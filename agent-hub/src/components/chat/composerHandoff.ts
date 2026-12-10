@@ -22,6 +22,14 @@ export function askBeeWithFiles(files: File[], text = '', options: { image?: boo
     window.dispatchEvent(new Event(HANDOFF_EVENT));
 }
 
+/**
+ * Open a new regular chat with this text typed in its composer, NOT sent: the person reads it, changes it and
+ * presses Enter themselves (a scenario's "Try it" in the Learning Center).
+ */
+export function openChatWithPrompt(prompt: string): void {
+    askBeeWithFiles([], prompt);
+}
+
 /** Attach these files to the chat's own composer, as if the person had picked them there. */
 export function handFilesToComposer(files: File[]): void {
     pending = { files, text: '' };

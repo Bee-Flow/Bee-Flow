@@ -150,9 +150,9 @@
           },
           {
             "id": "paused",
-            "left": "The chat’s own memory switch set to “Memory saving paused”",
-            "right": "Still recalls, but stores nothing new this session",
-            "note": "A pause on writing only. It deletes nothing, and it is remembered per browser, not per account."
+            "left": "The chat’s own Memory control set to “Read only”",
+            "right": "Still recalls, but saves nothing from this chat",
+            "note": "A stop on writing only (“Off for this chat” stops reading too). It deletes nothing, and the choice is remembered per browser, not per account."
           }
         ]
       }

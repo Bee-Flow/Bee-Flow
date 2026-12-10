@@ -138,7 +138,7 @@ const RESOLVERS: readonly Resolver[] = [
         const id = withId(page, 'aiTasks');
         return studioTarget(id ? `studio/automations/${id}` : 'studio/automations', replace);
     },
-    // The Learning Center ('learn[/<course>]'; 'settings/learning[/<course>]' is its old name) is a page of Settings at /app/learn.
+    // The Learning Center ('learn[/<course>]'; 'settings/learning[/<course>]' is its old name): its own page (pages/learn) at /app/learn, in the Settings shell.
     (page, replace) => {
         const rest = isPage(page, 'learn') ? page.slice('learn'.length) : isPage(page, 'settings/learning') ? page.slice('settings/learning'.length) : null;
         return rest === null ? null : target(`/app/learn${rest}`, { page: 'settings' }, replace);

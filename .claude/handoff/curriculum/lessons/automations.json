@@ -45,7 +45,7 @@
       "id": "anatomy",
       "icon": "🧩",
       "title": "One trigger, some steps, a run",
-      "bodyMd": "Open an empty canvas and it asks one question: **\"What does this automation start with?\"** — with the line **\"Every automation has exactly one trigger.\"**\n\nThat is the shape of every automation, and it never varies:\n\n- **one trigger** — the single event that starts it. Seven cards to pick from: Manual, Form, Schedule, Webhook, App event, Agent call and Studio App. Chapter 2 takes them apart.\n- **steps** that follow it — an app action, an AI step, a condition, an approval, a datatable write. Each step can read what an earlier step produced.\n\nFor Van Dijk Groep's Friday hour the trigger picks itself: **On a schedule**, weekly, Friday at 16:00. The steps are the hour itself: read the open quotations, write the five bullets, mail the sales lead."
+      "bodyMd": "Open an empty canvas and it offers two doors: **\"What should happen? Tell me in your own words.\"** for the assistant, and, under **\"or start from how it begins\"**, the trigger cards. Behind both sits one rule: every automation has exactly one way to start.\n\nThat is the shape of every automation, and it never varies:\n\n- **one trigger** — the single event that starts it. Seven cards to pick from: Manual, Form, Schedule, Webhook, App event, Agent call and Studio App. Chapter 2 takes them apart.\n- **steps** that follow it — an app action, an AI step, a condition, an approval, a datatable write. Each step can read what an earlier step produced.\n\nFor Van Dijk Groep's Friday hour the trigger picks itself: **On a schedule**, weekly, Friday at 16:00. The steps are the hour itself: read the open quotations, write the five bullets, mail the sales lead."
     },
     {
       "type": "sim",
@@ -159,12 +159,12 @@
       "id": "draft-active",
       "icon": "🚦",
       "title": "Nothing fires until someone activates it",
-      "bodyMd": "Your Friday automation stays a **draft** until you say otherwise, and a draft is inactive. Save it, wire it, dry-run it all afternoon — it will not fire.\n\nPressing **Activate** is the moment it becomes real. The server then runs its strict check and refuses the ones that would fail in the dark: an unknown tool, a required input left empty, a knowledge base you are not allowed to read, a schedule with no upcoming run time (*\"Cannot activate — schedule … has no upcoming run time. Check the day/month combination.\"*).\n\nThis matters most with **Build with AI**. The assistant wires the steps, dry-runs them and saves — and then stops. It cannot switch an automation on. Activation is a human decision, on purpose.\n\n**Pause** puts it straight back. Nothing about activating is one-way."
+      "bodyMd": "Your Friday automation stays a **draft** until you say otherwise, and a draft is inactive. Save it, wire it, dry-run it all afternoon — it will not fire.\n\nPressing **Activate** is the moment it becomes real. The server then runs its strict check and refuses the ones that would fail in the dark: an unknown tool, a required input left empty, a knowledge base you are not allowed to read, a schedule with no upcoming run time (*\"Cannot activate — schedule … has no upcoming run time. Check the day/month combination.\"*).\n\nThis matters most when the assistant builds it. The assistant wires the steps, dry-runs them and saves — and then stops. It cannot switch an automation on. Activation is a human decision, on purpose.\n\n**Pause** puts it straight back. Nothing about activating is one-way."
     },
     {
       "type": "quiz",
       "id": "q-activate",
-      "question": "It is Thursday evening. You described the Friday automation to Build with AI; it reports \"Built · 9 steps\" and says it saved the automation. What happens tomorrow at 16:00?",
+      "question": "It is Thursday evening. You described the Friday automation to the assistant; it reports \"Built · 9 steps\" and says it saved the automation. What happens tomorrow at 16:00?",
       "multi": false,
       "choices": [
         {
@@ -270,7 +270,7 @@
     "summary": "The anatomy of an automation, the draft-versus-active gate, what a run records, why an automation is owner-private while a building block is not, and the boundary between a chat, a Cowork item and an automation.",
     "facts": [
       "Automations live in Studio under the section Automations, whose subtitle reads \"Multi-step automations that run for you\".",
-      "An empty canvas asks \"What does this automation start with?\" and states that every automation has exactly one trigger; the seven cards are Manual, Form, Schedule, Webhook, App event, Agent call and Studio App.",
+      "An empty canvas leads with \"What should happen? Tell me in your own words.\" (the assistant) and offers the trigger cards under \"or start from how it begins\"; every automation has exactly one trigger, and the seven cards are Manual, Form, Schedule, Webhook, App event, Agent call and Studio App.",
       "The start screen has four tabs: All automations, Find repeating work, Templates and Runs. Building blocks (a step you build once and reuse in any automation) sit in the automations list itself, and the arrow next to + makes one.",
       "A new automation is a draft and inactive; Activate is a human decision, and the Build with AI assistant cannot switch an automation on.",
       "The Run button's visible half is Dry-run, described as \"no real actions, a safe preview\"; Run live sits behind the chevron and executes every step for real.",

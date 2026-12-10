@@ -26,7 +26,7 @@
       "timeoutMs": 7000,
       "icon": "🗂️",
       "title": "Where agents live",
-      "body": "This row opens the agent store, where everyone browses the agents shared with them. Building happens one door along, in **Studio → Agents** — a card per agent and a **New agent** button top right, drawn only for roles that may manage agents."
+      "body": "This row opens the Agents page: the agents shared with you, with a **Skills** tab beside them. Someone who may build agents also sees **New agent** top right. Your own agents are kept in **Studio → Agents**, a card per agent, where you edit and publish them."
     },
     {
       "type": "tour",

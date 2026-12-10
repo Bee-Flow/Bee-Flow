@@ -1,5 +1,12 @@
 # Fact sheet — Datatables (Studio → Datatables)
 
+> **Refresh 2026-12-10**
+> - **Where Studio is.** Studio is the right half of the Chat | Studio switch at the top of the menu (`[data-tour="nav-studio"]`); its sections are grouped Build (Automations, Datatables, Webpages, Documents, Apps, Forms), AI (Agents, Skills, Knowledge) and Bundle (Playbooks, Solutions, Runs & log). Approvals has no Studio row of its own: it is under **More** (kept in the menu on request) and in Cowork's ⋯ menu. **More** holds Tasks, Meetings, Applications, Forms, Webpages, Approvals and the Learning Center.
+> - **Tab names of one table (verbatim from `datatables.tab_*`):** **Columns**, **Rows**, **Data & retention** (the code fallback says "Retention", the English dictionary wins), **Sharing**, **Used by** (+ count), and **Nextcloud** on a mirror; a form's answers table also has **Dashboard**. Lessons must say "Data & retention".
+> - The ⋯ menu is titled **More about this table**: Rename table, Duplicate (columns only, no rows), Export (CSV), Technical name, Check & repair, Delete this table…, and on a mirror Unlink this table….
+> - App Studio's own tables are a different thing (since #847 they live on Postgres by default; Studio → Datatables is unchanged).
+
+
 Audience: **builder**. Everything below was read from the code on branch
 `claude/builder-redesign-fase-1-6sun0h` (2026-09-14). UI strings are quoted
 **verbatim** from the English defaults (`agent-hub/src/i18n/en-defaults.js`,

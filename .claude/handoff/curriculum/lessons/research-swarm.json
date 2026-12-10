@@ -4,7 +4,9 @@
   "estMinutes": 8,
   "title": "When one assistant is not enough",
   "desc": "The Research Swarm: three researchers, a writer, a shared Hive Mind — and when it is the wrong tool.",
-  "gate": { "feature": "swarm" },
+  "gate": {
+    "feature": "swarm"
+  },
   "learningGoal": "After this lesson you can judge whether a question deserves a Swarm, and read its timeline honestly.",
   "steps": [
     {
@@ -12,7 +14,7 @@
       "id": "kind-not-depth",
       "icon": "🐝",
       "title": "A different kind of work, not a deeper one",
-      "bodyMd": "Bart does purchasing at **Van Dijk Groep**. Twice a year one question lands on him that is not really a question: *should we move part of our steel orders to a second supplier?* Asking one assistant to think harder gets him a longer answer from one angle — not three angles.\n\nThe **Swarm** tier is a team, not a deeper thinker: **three researchers in parallel**, then **one writer** who turns their findings into a single answer. Its subtitle in the picker says exactly that — *\"Parallel agents, synthesised answer\"*.\n\nOne vocabulary note, because these words come back elsewhere. The depth slider runs **Auto → Fast → Think → Deep Thinking**. **Flow**, **Write** and **Swarm** are not stops on it; they are kinds of work, sitting beside it as their own pills. The same four depths wear different labels in org settings, where a group's **Allowed tiers** pills read **Fast, Thinking, Writer, Deep Thinking** — Think and Thinking are one tier, Write and Writer are one tier.\n\nSwarm is marked **beta**: it appears only once an admin has enabled it and mapped a model to it. If you cannot find it in your picker, that is why."
+      "bodyMd": "Bart does purchasing at **Van Dijk Groep**. Twice a year one question lands on him that is not really a question: *should we move part of our steel orders to a second supplier?* Asking one assistant to think harder gets him a longer answer from one angle — not three angles.\n\nThe **Swarm** tier is a team, not a deeper thinker: **three researchers in parallel**, then **one writer** who turns their findings into a single answer. Its subtitle in the picker says exactly that — *\"Several Bees research at once and combine their answers\"*.\n\nOne vocabulary note, because these words come back elsewhere. The depth slider runs **Auto → Fast → Think → Deep Thinking**. **Flow**, **Write** and **Swarm** are not stops on it; they are kinds of work, sitting beside it as their own pills. The same four depths wear different labels in org settings, where a group's **Allowed tiers** pills read **Fast, Thinking, Writer, Deep Thinking** — Think and Thinking are one tier, Write and Writer are one tier.\n\nSwarm is marked **beta**: it appears only once an admin has enabled it and mapped a model to it. If you cannot find it in your picker, that is why."
     },
     {
       "type": "tour",
@@ -42,11 +44,36 @@
       "sim": {
         "kind": "match",
         "pairs": [
-          { "id": "p1", "left": "\"What is the deadline for filing our annual accounts?\" — one fact, needed now.", "right": "Fast", "note": "A single factual lookup. The Swarm's own description rules itself out here: not for quick factual questions — use Fast or Flow." },
-          { "id": "p2", "left": "\"Our margin on this quote disagrees with the finance sheet — work out where.\" — one hard problem, no new sources needed.", "right": "Think", "note": "Depth, not breadth. Nothing new has to be gathered, so extra researchers add nothing." },
-          { "id": "p3", "left": "\"Should we move part of our steel orders to a second supplier next year: what is true, who inside the firm it affects, and where the case could be wrong.\"", "right": "Swarm", "note": "Open-ended and multi-angle — exactly the facts / context / risks split the Research Swarm runs." },
-          { "id": "p4", "left": "\"Halve the length of this paragraph in the supplier letter.\"", "right": "Write", "note": "A short edit needs no research at all, let alone three researchers." },
-          { "id": "p5", "left": "\"Which clauses in our own purchasing terms cover late delivery?\"", "right": "A chat grounded on the knowledge base", "note": "One source you already own. Attach the base under + → Knowledge — a swarm would send three workers after something one lookup answers." }
+          {
+            "id": "p1",
+            "left": "\"What is the deadline for filing our annual accounts?\" — one fact, needed now.",
+            "right": "Fast",
+            "note": "A single factual lookup. The Swarm's own description rules itself out here: not for quick factual questions — use Fast or Flow."
+          },
+          {
+            "id": "p2",
+            "left": "\"Our margin on this quote disagrees with the finance sheet — work out where.\" — one hard problem, no new sources needed.",
+            "right": "Think",
+            "note": "Depth, not breadth. Nothing new has to be gathered, so extra researchers add nothing."
+          },
+          {
+            "id": "p3",
+            "left": "\"Should we move part of our steel orders to a second supplier next year: what is true, who inside the firm it affects, and where the case could be wrong.\"",
+            "right": "Swarm",
+            "note": "Open-ended and multi-angle — exactly the facts / context / risks split the Research Swarm runs."
+          },
+          {
+            "id": "p4",
+            "left": "\"Halve the length of this paragraph in the supplier letter.\"",
+            "right": "Write",
+            "note": "A short edit needs no research at all, let alone three researchers."
+          },
+          {
+            "id": "p5",
+            "left": "\"Which clauses in our own purchasing terms cover late delivery?\"",
+            "right": "A chat grounded on the knowledge base",
+            "note": "One source you already own. Attach the base under + → Knowledge — a swarm would send three workers after something one lookup answers."
+          }
         ]
       }
     },
@@ -139,7 +166,7 @@
     "title": "The Research Swarm",
     "summary": "When a chat question deserves three parallel researchers and a writer, and how to read the Swarm timeline honestly.",
     "facts": [
-      "Swarm is a tier in the chat model picker, marked beta, with the subtitle 'Parallel agents, synthesised answer'; it sits as a pill beside Flow and Write rather than on the depth slider (Auto, Fast, Think, Deep Thinking).",
+      "Swarm is a tier in the chat model picker, marked beta, with the subtitle 'Several Bees research at once and combine their answers'; it sits as a pill beside Flow and Write rather than on the depth slider (Auto, Fast, Think, Deep Thinking).",
       "The same depths carry different labels in org settings: a group's Allowed tiers pills read Fast, Thinking, Writer and Deep Thinking — Think and Thinking are one tier, Write and Writer are one tier.",
       "The built-in swarm is called Research Swarm: three researchers run in parallel on facts and data, context and stakeholders, and risks and counterarguments, then one writer synthesises the answer.",
       "The phases are Researching then Writing: 'Phase {current} of {total} · workers running in parallel', ending 'Completed {done}/{total} phases'. Only researchers get rows ('Working…', 'Done · {seconds}s' or 'Failed', ' · {n} tool calls').",

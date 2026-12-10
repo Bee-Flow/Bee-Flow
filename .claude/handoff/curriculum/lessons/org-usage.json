@@ -25,7 +25,7 @@
       "optional": true,
       "timeoutMs": 7000,
       "icon": "📈",
-      "title": "Admin dashboard → Workspace → Usage & monitoring",
+      "title": "Admin → Usage & monitoring",
       "body": "This is the report: \"Track AI consumption across your organisation\". Top right sits RANGE — Today, 24h, 7d, 30d, 90d, All, Custom. It opens on 30d, so every number you see on arrival covers the last thirty days."
     },
     {
@@ -174,7 +174,7 @@
             "id": "ceiling",
             "left": "\"What is our cost cap, and is each person on their own slice of it?\"",
             "right": "Licence & usage",
-            "note": "Not this report — it only reads. On Bee Flow Cloud the plan, the cost cap and the pooled-versus-per-user budget toggle all live on Licence & usage, in the same Workspace group."
+            "note": "Not this report — it only reads. On Bee Flow Cloud the plan, the cost cap and the pooled-versus-per-user budget toggle all live on Licence & usage, a tab of the Organisation page."
           }
         ]
       }
@@ -191,7 +191,7 @@
       "id": "limits",
       "icon": "🚧",
       "title": "What this report will not do",
-      "bodyMd": "Three things admins expect here and do not get.\n\n**There is no export button.** No panel offers a download — not the lists, not the **Model Usage by User** table. So whatever the screen declines to print, such as the cached, cache-creation and reasoning counts, cannot be dug out here either. If a figure has to reach a board pack, you copy or screenshot what is on show, and you promise finance no monthly file.\n\n**It changes nothing.** The page only reads. Every control that moves money — the plan, the cost cap, the pooled-budget toggle — sits on **Licence & usage**, in the Workspace group of the admin dashboard on Bee Flow Cloud. A self-hosted install has no such row: its tier comes from a server-wide licence.\n\n**Two tabs may not be there at all.** **Feedback** and **Terminations** sit beside Overview, but they need the advanced usage monitoring capability, which comes with Enterprise. Without it only Overview renders, and a deep link to either tab quietly lands you back on Overview. Those two tabs, and the cap, belong to the next lesson. This one stays on Overview — the part every plan and every deployment gets."
+      "bodyMd": "Three things admins expect here and do not get.\n\n**There is no export button.** No panel offers a download — not the lists, not the **Model Usage by User** table. So whatever the screen declines to print, such as the cached, cache-creation and reasoning counts, cannot be dug out here either. If a figure has to reach a board pack, you copy or screenshot what is on show, and you promise finance no monthly file.\n\n**It changes nothing.** The page only reads. Every control that moves money — the plan, the cost cap, the pooled-budget toggle — sits on **Admin → Organisation → Licence & usage** on Bee Flow Cloud. A self-hosted install has no such tab: its tier comes from a server-wide licence.\n\n**Most tabs may not be there at all.** **Adoption**, **Spend**, **Feedback**, **Activity** and **Terminations** sit beside Overview, but they need the advanced usage monitoring capability, which comes with Enterprise. Without it only Overview renders, and a deep link to another tab quietly lands you back on Overview. Feedback, Terminations and the cap belong to the next lesson. This one stays on Overview — the part every plan and every deployment gets."
     },
     {
       "type": "quiz",
@@ -262,14 +262,14 @@
     "title": "Reading Usage & Monitoring",
     "summary": "What the organisation usage report counts, which panel answers which question, and what a cloud deployment deliberately hides from its own admins.",
     "facts": [
-      "The page is Admin dashboard → Workspace → Usage & monitoring, subtitled 'Track AI consumption across your organisation'; it is read-only and opens on a 30d range.",
+      "The page is Admin → Usage & monitoring, subtitled 'Track AI consumption across your organisation'; it is read-only and opens on a 30d range.",
       "RANGE presets are Today, 24h, 7d, 30d, 90d, All and Custom; the filter pills read All Users, All Agents, All Models and All Sources, with a Clear button once a filter is set. Range and pills are independent.",
       "On Bee Flow Cloud every caller except the platform operator gets token counts and call counts stripped from the response, and sees billed cost (estimated cost plus the plan's markup) rather than raw provider cost.",
       "The full-view hero reads 'Estimated cost' with tiles AI calls, Tokens, Active users and Cost / day avg; the customer-view hero reads 'AI usage this period' as a percentage, over three percentage-share lists: Top users by cost, By tier and By app area.",
       "Every usage row records input, output, cached, cache-creation and reasoning tokens, but the panels print only input, output and total: there is no cached, cache-creation or reasoning row on Overview, and reasoning tokens are already counted inside output.",
       "Clicking a row in Top Users, By Model or By app area sets the matching filter pill and every other panel re-queries against it; in the customer view those lists are read-only, and the All Models pill is not shown there.",
       "Rows written by a tool call are excluded from every aggregate and no panel has an export button, so tool counts never reconcile with the totals; self-hosted models are priced at zero before the pricing database is consulted, while an unknown model falls back to the most expensive known rates.",
-      "The Feedback and Terminations tabs need the advanced usage monitoring capability (Enterprise); without it only Overview renders, and failed fetches show ordinary empty states rather than an error."
+      "The Adoption, Spend, Feedback, Activity and Terminations tabs need the advanced usage monitoring capability (Enterprise); without it only Overview renders, and failed fetches show ordinary empty states rather than an error."
     ]
   },
   "actionChecks": []

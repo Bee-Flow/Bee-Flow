@@ -14,6 +14,8 @@ const path = require('node:path');
 
 const { NL_REWORDED, DATA_SHA256, dataHash, applyNl } = require('./update-nl-learn-cowork-2026-11');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
+/** Keys a later round retired, or whose English placeholders changed since: update-nl-learn-refresh-2026-12 owns their Dutch now. */
+const { supersedes } = require('./update-nl-learn-refresh-2026-12');
 
 const ME = 'update-nl-learn-cowork-2026-11';
 const LEARN_CONTENT = 'add-nl-learn-content-2026-10-translations';
@@ -65,7 +67,7 @@ test('`was` is Dutch an install received: the catalogues as they were before thi
 
 test('the learn-content catalogue now ships the new Dutch, so a fresh install starts there', () => {
     const { translations } = learnData();
-    for (const [key, { now }] of Object.entries(NL_REWORDED)) assert.strictEqual(translations[key], now, key);
+    for (const [key, { now }] of Object.entries(NL_REWORDED)) if (!supersedes(key)) assert.strictEqual(translations[key], now, key);
 });
 
 test('every Cowork lesson key the English has is seeded in Dutch', () => {
@@ -80,6 +82,7 @@ test('every Cowork lesson key the English has is seeded in Dutch', () => {
 test('the new Dutch differs from the old and from the English, and keeps the placeholders', () => {
     for (const [key, { was, now }] of Object.entries(NL_REWORDED)) {
         assert.ok(now.trim() && !was.includes(now), `${key}: not reworded`);
+        if (supersedes(key)) continue;
         assert.notStrictEqual(now, GUI_DEFAULTS[key], `${key}: English copied`);
         assert.deepStrictEqual(placeholders(now), placeholders(GUI_DEFAULTS[key]), key);
     }

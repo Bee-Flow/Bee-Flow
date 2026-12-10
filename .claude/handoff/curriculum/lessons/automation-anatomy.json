@@ -14,7 +14,7 @@
       "id": "open",
       "icon": "🧭",
       "title": "One trigger, then everything else",
-      "bodyMd": "Van Dijk Groep, a sixty-person installation firm, has three jobs nobody enjoys: supplier invoices arriving by mail, new colleagues to onboard, and a Monday pipeline briefing.\n\nEach of those becomes an automation, and every automation is built from the same two parts: **one trigger** and **the steps after it**.\n\nWhen you open a new automation the canvas says it plainly:\n\n> **What does this automation start with?**\n> Every automation has exactly one trigger. Pick one, or let the assistant write the automation.\n\nThat is not a style choice. An automation has exactly **one primary trigger** — the single answer to \"what starts this?\". Get that answer right and the steps almost write themselves. Get it wrong and you will fight the automation for a week."
+      "bodyMd": "Van Dijk Groep, a sixty-person installation firm, has three jobs nobody enjoys: supplier invoices arriving by mail, new colleagues to onboard, and a Monday pipeline briefing.\n\nEach of those becomes an automation, and every automation is built from the same two parts: **one trigger** and **the steps after it**.\n\nWhen you open a new automation the canvas offers two doors:\n\n> **What should happen? Tell me in your own words.** — the assistant builds it with you.\n> **or start from how it begins** — the trigger cards: pick the one that starts it.\n\nThat is not a style choice. An automation has exactly **one primary trigger** — the single answer to \"what starts this?\". Get that answer right and the steps almost write themselves. Get it wrong and you will fight the automation for a week."
     },
     {
       "type": "slide",

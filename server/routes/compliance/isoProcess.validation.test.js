@@ -31,6 +31,8 @@ const Module = require('module');
 const touched = [];
 const note = (what) => (...args) => { touched.push({ what, args }); return { id: 1, ...(args[1] || {}) }; };
 const pass = (req, res, next) => next();
+// The rows `getAll` answers; a test swaps it (the route destructures getAll at load).
+let dbGetAll = async () => [];
 
 const riskStore = {
     listRisks: async () => [], listTreatments: async () => [], getStats: async () => ({}),
@@ -67,7 +69,7 @@ const MOCKS = {
     '../../stores/ismsDocStore': { listDocs: async () => [] },
     '../../stores/incidentStore': { getDeadlineStats: async () => null },
     '../../stores/configStore': { getConfig: async () => null },
-    '../../db': { getAll: async () => [] },
+    '../../db': { getAll: async (...a) => dbGetAll(...a) },
     '../../auth/permissions': { requireAuth: pass, requirePermission: () => pass },
     './shared': {
         resolveOrgId: async () => 'orgA',
@@ -287,4 +289,19 @@ test('accepting a risk that does not exist here writes nothing to the evidence c
     // An existing risk still chains its acceptance.
     await dispatch({ method: 'PUT', url: '/iso/risks/7', body: { status: 'accepted' } });
     assert.strictEqual(touched.filter((t) => t.what === 'addEvidence').length, 1);
+});
+
+test('learning done counts the finished lessons of the progress blob (completedAt, or a legacy true)', async () => {
+    const configStore = MOCKS['../../stores/configStore'];
+    const realGet = configStore.getConfig;
+    dbGetAll = async (sql) => (String(sql).includes('FROM users') ? [{ id: 'u1', username: 'ann', displayName: 'Ann', email: 'ann@example.test' }] : []);
+    configStore.getConfig = async () => ({ a: { completedAt: '2026-01-01T00:00:00Z' }, b: true, c: { steps: { s1: { status: 'passed' } } } });
+    try {
+        const res = await dispatch({ method: 'GET', url: '/iso/training' });
+        assert.strictEqual(res.statusCode, 200);
+        assert.strictEqual(res.body.personnel[0].learning_done, 2);
+    } finally {
+        dbGetAll = async () => [];
+        configStore.getConfig = realGet;
+    }
 });

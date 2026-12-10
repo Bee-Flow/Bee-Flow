@@ -63,7 +63,7 @@
       "id": "meetings",
       "icon": "🎙️",
       "title": "A meeting tag widens who can read a summary",
-      "bodyMd": "Ilse adds a **Meeting notes** source on the tag `sales`. The form says the consequence before she clicks: *\"Everyone who can see this knowledge base will be able to read these summaries — including people who cannot open the meetings themselves. Transcripts never go in.\"*\n\nSo the meeting's own sharing stops mattering; the base's audience takes over. Under **What goes in**, **Summary** is always included and cannot be unticked, and **Decisions** arrives ticked as well; **Open questions** and **Actions** are yours to add.\n\nOne guardrail: the source reads meetings as the base's **owner**, so it can never pull in a meeting that owner could not open anyway. It widens the readers, never the reach."
+      "bodyMd": "Ilse adds a **Meetings** source on the tag `sales`. The form says the consequence before she clicks: *\"Everyone who can see this knowledge base will be able to read these summaries — including people who cannot open the meetings themselves. Transcripts never go in.\"*\n\nSo the meeting's own sharing stops mattering; the base's audience takes over. Under **What goes in**, **Summary** is always included and cannot be unticked, and **Decisions** arrives ticked as well; **Open questions** and **Actions** are yours to add.\n\nOne guardrail: the source reads meetings as the base's **owner**, so it can never pull in a meeting that owner could not open anyway. It widens the readers, never the reach."
     },
     {
       "type": "sim",
@@ -107,7 +107,7 @@
       "icon": "🎯",
       "exerciseId": "ex-knowledge-audience-note",
       "title": "Your turn: write the handover note",
-      "instruction": "Ilse's base Offertes & klantafspraken is currently shared with Entire organisation, and she is about to add a Meeting notes source on the tag sales. Write two or three sentences for the colleague who takes this over. Say which audience you would set and why, name the consequence the meeting source warns about, and say which check you would do before saving the source with **Decisions** left ticked.",
+      "instruction": "Ilse's base Offertes & klantafspraken is currently shared with Entire organisation, and she is about to add a Meetings source on the tag sales. Write two or three sentences for the colleague who takes this over. Say which audience you would set and why, name the consequence the meeting source warns about, and say which check you would do before saving the source with **Decisions** left ticked.",
       "placeholder": "e.g. Before adding the tag I would narrow the audience from Entire organisation to the group Sales, because …",
       "passScore": 70,
       "maxAttempts": 4
@@ -124,7 +124,7 @@
       "id": "used-by",
       "icon": "📇",
       "title": "Used by is the tab you read before you change anything",
-      "bodyMd": "The base's fourth tab, **Used by**, carries a count and lists what references it — agents, skills, automations, apps, webpages, projects and notebooks — under the columns **Where**, **Does**, **Last time** and **Open**. Empty reads: *\"No agent, skill or automation uses this knowledge base yet.\"*\n\nTwo readings to get right:\n\n- A row you are not allowed to see keeps its kind and loses its name — **Someone else's agent**. It still counts.\n- If a kind could not be checked, the **Delete this knowledge base** card in Settings says *\"This list may be incomplete — … could not be checked.\"* That is not the same sentence as \"nothing depends on this\", and it should stop your hand."
+      "bodyMd": "The base's fourth tab, **Used by**, carries a count and lists what references it — agents, skills, automations, apps, webpages, projects and notebooks — under the columns **Where**, **Does**, **Last time** and **Open**. Empty reads: *\"No agent, skill or automation uses this knowledge base yet.\"*\n\nTwo readings to get right:\n\n- A row you are not allowed to see keeps its kind and loses its name — **Someone else's agent**. It still counts.\n- If a kind could not be checked, the **Delete this knowledge base** card in Settings says *\"This list may be incomplete — … could not be checked.\"* That is not the same sentence as \"nothing depends on this\", and it should stop your hand.\n\nWith the Enterprise licence a manager can also switch on a **Search log** tab for a base. It is off by default and keeps the questions asked, the passages found and the answers given, so you can see what the base is missing. Everyone who asks sees a notice first."
     },
     {
       "type": "quiz",
@@ -181,7 +181,7 @@
   "rubrics": {
     "ex-knowledge-audience-note": {
       "title": "Audience decision for a meeting-fed base",
-      "task": "Write two or three sentences of handover: which audience to set on a base that is about to receive a Meeting notes source on the tag sales, why, the consequence the meeting source warns about, and one check to do before saving the source with Decisions left ticked.",
+      "task": "Write two or three sentences of handover: which audience to set on a base that is about to receive a Meetings source on the tag sales, why, the consequence the meeting source warns about, and one check to do before saving the source with Decisions left ticked.",
       "criteria": [
         "Names a concrete audience and narrows it — the group Sales rather than Entire organisation — with a reason tied to who should read sales meeting summaries.",
         "States the consequence correctly: everyone who can see the knowledge base can read those summaries, including people who cannot open the meetings themselves.",
@@ -197,13 +197,13 @@
     "summary": "How a knowledge base decides who may read it, where it is offered, and what the Used by tab reveals before you change anything.",
     "facts": [
       "The Settings tab has two separate blocks: \"Where it can be used\" (Agents, Chat, Automations) and \"Who may see and use it\" (Personal, Entire organisation, Groups).",
-      "The hint under Where it can be used says it decides which pickers offer the base and does not change who may read what is in it.",
-      "Turning off the last surface is refused with \"A knowledge base has to be usable somewhere. Pick another place first.\"",
+      "Where it can be used decides which pickers offer the base and does not change who may read it; turning off the last surface is refused with \"A knowledge base has to be usable somewhere. Pick another place first.\"",
       "Widening an audience asks \"Share more widely?\" with the buttons Share and Keep as is; narrowing does not ask.",
       "A base with no organisation shows \"Personal — only you can see this\" and Move to my organisation, which cannot be undone and gives administrators management rights.",
-      "The Meeting notes source warns that everyone who can see the knowledge base can read those summaries, including people who cannot open the meetings, and that transcripts never go in.",
+      "The Meetings source warns that everyone who can see the knowledge base can read those summaries, including people who cannot open the meetings, and that transcripts never go in.",
       "Deleting a source shows \"Its {count} documents leave this knowledge base. The original files stay where they are.\"",
-      "The Used by tab lists what references the base — agents, skills, automations, apps, webpages, projects and notebooks — under Where, Does, Last time and Open; rows you may not see keep their kind but lose their name (\"Someone else's {kind}\")."
+      "The Used by tab lists what references the base — agents, skills, automations, apps, webpages, projects and notebooks — under Where, Does, Last time and Open; rows you may not see keep their kind but lose their name (\"Someone else's {kind}\").",
+      "A base's Search log tab (Enterprise) is off by default; when a manager turns it on, the questions asked, the passages found and the answers given are kept for review, and everyone who asks sees a notice first."
     ]
   },
   "actionChecks": [

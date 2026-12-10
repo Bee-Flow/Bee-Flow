@@ -1,9 +1,9 @@
 {
   "id": "research-notebooks",
   "icon": "📓",
-  "estMinutes": 17,
+  "estMinutes": 12,
   "title": "From sources to a briefing",
-  "desc": "Build a notebook from files and URLs, ask across them, export the document — and decide who else may read it.",
+  "desc": "Build a notebook from files and URLs, ask across them, export the document, and decide who else may read it.",
   "gate": {
     "permission": "use_notebooks",
     "feature": "notebooks"
@@ -113,102 +113,10 @@
     },
     {
       "type": "slide",
-      "id": "templates",
-      "icon": "✍️",
-      "title": "Let the sources fill the blanks: AI fill and Word templates",
-      "bodyMd": "Two things write parts of a document *for* you.\n\n**AI fill** is inside the notebook, at the top of the toolbar's **AI** menu. Write your draft with placeholders — `{{leverancier}}`, `{{levertijd}}`, `{{betaaltermijn}}` — then run **AI fill**, and every `{{parameter}}` in the document is filled from the notebook's sources. It is blunt about the two ways it can come up empty: **\"No {{parameters}} found in the document to fill.\"** (you wrote no placeholders) and **\"AI Fill returned no content. Please try again.\"**\n\n**Word templates** are the other half, on the **Templates** tab of Documents. Upload the house-style offer letter or contract once with **New template → A Word file**, then per letter use **Make a document**, or **Fill in a template** in a chat. That is document assembly — the template brings the layout, your material brings the facts — not web research.\n\nSo Bart types the skeleton of his briefing with `{{afwijkingen}}` and `{{risico}}` in it, and lets the sources do the filling."
-    },
-    {
-      "type": "sim",
-      "id": "controls",
-      "icon": "🎛️",
-      "title": "Which control does which job",
-      "instruction": "Bart has five jobs left. Match each one to the thing that actually does it.",
-      "sim": {
-        "kind": "match",
-        "pairs": [
-          {
-            "id": "fill",
-            "left": "Fill the {{parameter}} placeholders in his draft from the notebook's sources",
-            "right": "AI fill, in the AI menu",
-            "note": "Inside the notebook. No placeholders in the document and it says \"No {{parameters}} found in the document to fill.\""
-          },
-          {
-            "id": "palette",
-            "left": "Reach a command without hunting along the header for its button",
-            "right": "All commands, in the ⋯ menu",
-            "note": "Placeholder \"Type a command…\"; \"No matching commands\" when nothing fits."
-          },
-          {
-            "id": "history",
-            "left": "Undo a rewrite from an hour ago that made the briefing worse",
-            "right": "History, in the ⋯ menu",
-            "note": "The newest 200 versions are kept, snapshotted automatically while you edit."
-          },
-          {
-            "id": "templates",
-            "left": "Reuse the house-style .docx offer letter for every new supplier",
-            "right": "Documents → Templates → Make a document",
-            "note": "Like AI fill's {{parameters}}, a Word template's fields live in the file itself, with the layout around them; Make a document fills them and gives back a .docx."
-          },
-          {
-            "id": "members",
-            "left": "Let a colleague read this notebook without being able to change it",
-            "right": "Share → Specific users and groups",
-            "note": "Recipients of a shared notebook can read it but not change it. To let someone write in it too, move it into a project where they are an editor."
-          }
-        ]
-      }
-    },
-    {
-      "type": "slide",
       "id": "private",
       "icon": "🔒",
       "title": "Who else can read this notebook?",
-      "bodyMd": "A new notebook is **Private**: only you can open it, and anyone else with the link gets **\"Notebook not found\"**, not a permission prompt.\n\nThere are two ways to widen that door, and they differ in what others may do:\n\n- **Share** — the chip at the top, *\"Who can open this notebook\"*, or **Share** in its menu on the Documents page. **Who has access** is **Private**, **Entire organisation** or **Specific users and groups**. *\"Recipients can read this notebook but not change it. Only you can change its sharing or folder, or archive it.\"*\n- **Move it into a project** — in the project's **Library**, **New → Move a notebook here** picks *\"from your own notebooks. It moves into this project, it is not copied: members can read it and editors can write in it.\"* Nobody can pull your notebook into their project. **Move out of project** takes it back out: it stays with you.\n\nSo Bart keeps the Staal BV quote to himself until he deliberately shares it or moves it into the **Inkoop Van Dijk Groep** project."
-    },
-    {
-      "type": "slide",
-      "id": "project-tabs",
-      "icon": "👥",
-      "title": "Share, Activity, Project settings — the three places that decide the rest",
-      "bodyMd": "Once the notebook is in a project, the project governs who reads it. A project has five tabs — Overview, Chats, Tasks, Meetings, and the **Library**, where the notebook now sits — and three things that decide who reads it:\n\n- **Share** — add a person or a group as **Editor** or **Viewer**. The owner does it, and so do editors unless the owner switched that off. For the notebook the rule is short: members can read it, editors can write in it.\n- **Activity**, under the project's ⋯ menu — the ledger: *\"Bart invited Nadia as editor\"*, *\"Bart changed the role of Joost to editor\"*, *\"Joost left the project\"*.\n- **Project settings**, under the same ⋯ — at the bottom, the owner's **Delete this project**, which says: *\"Documents, notebooks, meetings and private chats stay with the people who made them.\"* Your notebook comes back to you, not deleted."
-    },
-    {
-      "type": "sim",
-      "id": "who-reads",
-      "icon": "🚪",
-      "title": "Four requests, four different doors",
-      "instruction": "Bart's notebook is filed in the Inkoop Van Dijk Groep project. Match each request to the control that answers it.",
-      "sim": {
-        "kind": "match",
-        "pairs": [
-          {
-            "id": "viewer",
-            "left": "Nadia must be able to read the briefing while Bart is away, but change nothing",
-            "right": "Share → add as Viewer",
-            "note": "A Viewer \"reads everything, changes nothing.\" An Editor could also write in the notebook; a Viewer cannot."
-          },
-          {
-            "id": "audit",
-            "left": "Find out who gave Joost editor rights last month, and when",
-            "right": "Activity, in the project's ⋯ menu",
-            "note": "Every membership change is logged there — added, removed, and who changed Joost's role from viewer to editor."
-          },
-          {
-            "id": "winddown",
-            "left": "Wind the project up now that the supplier is chosen, but keep the notebook",
-            "right": "Project settings → Delete this project",
-            "note": "Owner-only. The team chats, tasks, reference files and project memory go; documents and notebooks like Bart's stay with the people who made them."
-          },
-          {
-            "id": "destroy",
-            "left": "Get rid of the material altogether — sources, chat and all",
-            "right": "Archive, then Delete for good",
-            "note": "A notebook goes to the Archive first, where it can still be restored. Delete for good there deletes its text, sources, chat and versions, and cannot be undone."
-          }
-        ]
-      }
+      "bodyMd": "A new notebook is **Private**: only you can open it, and anyone else with the link gets **\"Notebook not found\"**, not a permission prompt.\n\nThere are two ways to widen that door, and they differ in what others may do:\n\n- **Share** — the chip at the top, *\"Who can open this notebook\"*, or **Share** in its menu on the Documents page. **Who has access** is **Private**, **Entire organisation** or **Specific users and groups**. *\"Recipients can read this notebook but not change it. Only you can change its sharing or folder, or archive it.\"*\n- **Move it into a project** — in the project's **Library**, **New → Move a notebook here** picks *\"from your own notebooks. It moves into this project, it is not copied: members can read it and editors can write in it.\"* Nobody can pull your notebook into their project. **Move out of project** takes it back out: it stays with you.\n\nSo Bart keeps the Staal BV quote to himself until he deliberately shares it or moves it into the **Inkoop Van Dijk Groep** project. Once it is in a project, the project's **Share** (Editor or Viewer) and **Activity** decide and record who reads it."
     },
     {
       "type": "quiz",
@@ -311,7 +219,7 @@
       "id": "done",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Build a notebook from mixed material** — File, URL, Text and meeting Notes side by side, and read the row stages instead of guessing when they are usable.\n- **Ask across your sources and keep the evidence** — wait for \"All {n} sources ready\", ask one sharp question in Ask Bee, check the citation chips, then **Insert** the answer and name its source in the sentence you keep.\n- **Let the sources do the typing** — `{{parameters}}` plus **AI fill** in the notebook, or a Word template on the **Templates** tab when the layout must stay the same every time. And **All commands** when you cannot find the button.\n- **Decide who can read it** — a new notebook is Private (\"Notebook not found\" for anyone else). **Share** lets the organisation or chosen people read it; moving it into a **Project** lets members read it and editors write in it, **Activity** logs every change, and the owner's **Delete this project** hands your notebook back.\n- **Hand it over safely** — **Download Word** or **PDF**, restore from the newest 200 versions when a rewrite goes wrong, and remember that **Delete for good** takes its sources, its history and its chat with it.\n\nNext chapter: what to do when one assistant is not enough."
+      "bodyMd": "- **Build a notebook from mixed material** — File, URL, Text and meeting Notes side by side, and read the row stages instead of guessing when they are usable.\n- **Ask across your sources and keep the evidence** — wait for \"All {n} sources ready\", ask one sharp question in Ask Bee, check the citation chips, then **Insert** the answer and name its source in the sentence you keep.\n- **Decide who can read it** — a new notebook is Private (\"Notebook not found\" for anyone else). **Share** lets the organisation or chosen people read it; moving it into a **Project** lets members read it and editors write in it.\n- **Hand it over safely** — **Download Word** or **PDF**, restore from the newest 200 versions when a rewrite goes wrong, and remember that **Delete for good** takes its sources, its history and its chat with it.\n\nNext chapter: what to do when one assistant is not enough."
     }
   ],
   "rubrics": {
@@ -336,7 +244,6 @@
       "The source types are File (\"PDF, Word, Excel, CSV…\"), URL (\"Fetch a web page\"), Text (\"Paste any text\") and — when meeting notes are enabled for that account — Notes (\"From a meeting note\", as Full transcript or Summary only).",
       "A source moves through Queued…, Reading… (Fetching… for a URL) and Indexing… before it is ready; the footer shows \"{ready} / {total} ready\", then \"All {n} sources ready\". A failed row offers Show details and Retry; a source stuck for ten minutes fails with \"Ingestion timed out\".",
       "Each answer in Ask Bee has an Insert button (\"Insert into document\"); the citation chips stay in the chat panel and open the cited passage when clicked. Selecting text offers Rewrite, Shorten, Expand and Ask Bee.",
-      "AI fill, in the toolbar's AI menu, fills every {{parameter}} in the document from the notebook's sources, or says \"No {{parameters}} found in the document to fill.\" or \"AI Fill returned no content. Please try again.\"; Word templates live on the Templates tab of Documents.",
       "The Download menu offers Download Word and Download PDF, plus Send for signing and Save to Nextcloud once configured; History keeps the newest 200 auto-snapshots; a notebook is archived first, and Delete for good in the Archive deletes its text, sources, chat and versions.",
       "A new notebook is Private and a stranger's link answers \"Notebook not found\". Share sets Who has access to Private, Entire organisation or Specific users and groups; recipients can read but not change it.",
       "Moving a notebook into a project (Library → New → Move a notebook here, from your own notebooks only) lets members read it and editors write in it; deleting the project leaves the notebook with its owner."

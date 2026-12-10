@@ -1,9 +1,9 @@
 {
   "id": "meetings-capture",
   "icon": "🎙️",
-  "estMinutes": 14,
+  "estMinutes": 12,
   "title": "Capture it properly the first time",
-  "desc": "Record, upload or import — the two fields that decide whether the note is usable, and how to find and question it afterwards.",
+  "desc": "Record, upload or import: the two fields that decide whether the note is usable, and how to find and question it afterwards.",
   "gate": {
     "feature": "meeting_notes"
   },
@@ -13,8 +13,8 @@
       "type": "slide",
       "id": "four-doors",
       "icon": "🚪",
-      "title": "Four ways in — and the ten seconds before you press record",
-      "bodyMd": "Most meeting notes die on the first try: the transcript comes back as **Speaker 1 / Speaker 2**, in the wrong language, and nobody opens it again. Two fields, set before you press record, decide which of those you get. This chapter is about those ten seconds.\n\nSandra at **Van Dijk Groep** gets a meeting into Bee Flow through one of four doors:\n\n- **Record audio** — live from your microphone.\n- **Upload a file** — the tile says `.mp3`, `.wav`, `.m4a` or `.mp4`; the dropzone adds `.webm` and the hint *up to ~2 hours*. The hard cap is 500 MB.\n- **Nextcloud Talk** — a recorded Talk call.\n- **Google Meet** — a recorded Meet call.\n\nThe last two tiles appear only once that connection exists. Every door ends in the same place: a transcript split by speaker, plus a summary with the action items, decisions and open questions."
+      "title": "Five ways in, and the ten seconds before you press record",
+      "bodyMd": "Most meeting notes die on the first try: the transcript comes back as **Speaker 1 / Speaker 2**, in the wrong language, and nobody opens it again. Two fields, set before you press record, decide which of those you get. This chapter is about those ten seconds.\n\nSandra at **Van Dijk Groep** starts a **New meeting** and gets it into Bee Flow through one of these doors:\n\n- **Record audio**: live from your microphone.\n- **Upload a file**: `.mp3`, `.wav`, `.m4a`, `.webm` or `.mp4`, up to 500 MB.\n- **Nextcloud Talk**: a recorded Talk call.\n- **Google Meet**: a recorded Meet call.\n- **Microsoft Teams**: a Teams meeting you organised.\n\nThe last three tiles appear only once that connection exists. Every door ends in the same place: a transcript split by speaker, plus a summary with the action items, decisions and open questions."
     },
     {
       "type": "tour",
@@ -137,7 +137,7 @@
           },
           {
             "id": "wait",
-            "label": "A row appears in the library reading \"transcribing…\" and finishes on its own"
+            "label": "A row appears in the library reading \"Transcribing\" and finishes on its own"
           }
         ],
         "solution": [
@@ -154,7 +154,7 @@
       "type": "quiz",
       "id": "q-close",
       "icon": "❓",
-      "question": "Bart stops the recording, sees \"transcribing…\" in the library, and closes the browser tab to walk into his next meeting. What happens to the note?",
+      "question": "Bart stops the recording, sees \"Transcribing\" in the library, and closes the browser tab to walk into his next meeting. What happens to the note?",
       "multi": false,
       "choices": [
         {
@@ -170,7 +170,7 @@
         },
         {
           "id": "c",
-          "label": "It stays on \"transcribing…\" for ever, and the meeting has to be uploaded again.",
+          "label": "It stays on \"Transcribing\" for ever, and the meeting has to be uploaded again.",
           "correct": false,
           "feedback": "No — and a run that genuinely gets stuck is flipped to failed after three hours, so the row stops spinning instead of lying to you."
         },
@@ -188,7 +188,7 @@
       "id": "upcoming",
       "icon": "📅",
       "title": "Decide before the meeting, in Upcoming",
-      "bodyMd": "Sandra does not want to remember to press Record at all. Beside **Past** sits the **Upcoming** tab: the meetings in her calendar for the next 48 hours that have a Nextcloud Talk conversation or a Google Meet link, each with its own record toggle — so the decision is per meeting, not once for everything.\n\nChips say where each one stands: **\"Will record\"**, **\"Recording\"**, **\"Note created\"** (click it to open the note), or **\"Decides at start\"** — Bee Flow counts who is in the call when it begins, because the invite does not say.\n\nAuto-record, auto-transcribe and auto-import are all **off** until someone switches them on. Only Talk and Meet appear here; no other meeting platform is wired in."
+      "bodyMd": "Sandra does not want to remember to press Record at all. Beside **Past** sits the **Upcoming** tab: the meetings in her calendar for the next 48 hours that have a Nextcloud Talk conversation, a Google Meet link or a Microsoft Teams meeting. Each has its own switch, **Make notes of {title}**, so the decision is per meeting, not once for everything.\n\nChips say where each one stands: **Will record**, **Recording**, **Note created** (click it to open the note), or **Decides at start**: Bee Flow counts who is in the call when it begins, because the invite does not say. Others explain why it cannot: **Not a moderator**, **Organizer only**, or **Record in Meet** / **Record in Teams** when the recording itself has to be started in that call.\n\nMaking notes automatically is **off** until someone switches it on. Only Talk, Meet and Teams appear here; no other meeting platform is wired in."
     },
     {
       "type": "action",
@@ -196,7 +196,7 @@
       "icon": "🏗️",
       "checkId": "meeting-captured",
       "title": "Capture one real meeting",
-      "instruction": "Open Meetings and click New meeting. Choose Record audio, fill in who is present, check the language behind Advanced, then either record a short live item or upload an existing audio file. Wait for the row to stop reading \"transcribing…\" — then come back here and we will check it landed.",
+      "instruction": "Open Meetings and click New meeting. Choose Record audio, fill in who is present, check the language behind Advanced, then either record a short live item or upload an existing audio file. Wait for the row to stop reading \"Transcribing\" — then come back here and we will check it landed.",
       "launch": {
         "navigateTo": "meetings",
         "label": "Open Meetings"
@@ -256,7 +256,7 @@
       "id": "insights",
       "icon": "📊",
       "title": "The Insights tab, and why it can look empty",
-      "bodyMd": "A finished note has four tabs: **Summary**, **Transcript**, **Insights** and **Used by**. The Summary tab already carries three chips — **Balance**, **Interactivity** and **Silence** — a one-glance read on how the conversation ran.\n\n**Insights** goes deeper, with sub-tabs **Overview**, **People**, **Flow**, **Topics** and **Follow-up**.\n\nTwo honest messages you may meet there:\n\n- **\"Not enough data for insights on this meeting.\"** — a two-minute clip has nothing to measure.\n- **\"Per-person statistics are disabled by your organization.\"** — an administrator turned **\"Per-person meeting insights\"** off, and then members see meeting-level metrics only. It is on unless someone changes it, and works councils often ask for it off.\n\nIt is a reading tab: nothing here edits the note."
+      "bodyMd": "A finished note has four tabs: **Notes**, **Transcript**, **Insights** and **Recording**. Beside the note, a side column carries **Used by** and three chips, **Balance**, **Interactivity** and **Silence**: a one-glance read on how the conversation ran.\n\n**Insights** goes deeper, in cards: **Overview**, **People**, **Flow**, **Topics** and **Follow-up**.\n\nTwo honest messages you may meet there:\n\n- **\"Not enough data for insights on this meeting.\"**: a two-minute clip has nothing to measure.\n- **\"Per-person statistics are disabled by your organization.\"**: an administrator turned **\"Per-person meeting insights\"** off, and then members see meeting-level metrics only. It is on unless someone changes it, and works councils often ask for it off.\n\nIt is a reading tab: nothing here edits the note."
     },
     {
       "type": "quiz",
@@ -385,19 +385,19 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Start a capture through any of the four doors** — record, upload, Talk or Meet — and know they all end in the same note.\n- **Set the two fields that decide quality before you press the microphone**: who is in the meeting, and the language behind Advanced (Dutch unless you change it).\n- **Read the status honestly**: \"transcribing…\" keeps running after you close the tab, a red row carries its own reason, and a retry is offered whenever the audio survived.\n- **Get back into a finished note**: the filter on Past finds which meeting, \"Search transcript…\" finds the line, \"What is this line?\" files it, Insights reads the conversation, and \"Ask Bee\" or \"Report across meetings\" answers questions about one meeting or up to ten.\n- **Say the caveat out loud**: the transcript, summary, speakers and attendees are stored encrypted (titles, file names, action items and decisions stay readable text), but the key belongs to the organisation — so even on Zero-knowledge a transcript stays readable by whoever runs the server. If that is not acceptable for a meeting, do not record it.\n\nNext chapter: repairing a note that already exists — right names, right shape."
+      "bodyMd": "- **Start a capture through any of the five doors** — record, upload, Talk, Meet or Teams — and know they all end in the same note.\n- **Set the two fields that decide quality before you press the microphone**: who is in the meeting, and the language behind Advanced (Dutch unless you change it).\n- **Read the status honestly**: \"Transcribing\" keeps running after you close the tab, a red row carries its own reason, and a retry is offered whenever the audio survived.\n- **Get back into a finished note**: the filter on Past finds which meeting, \"Search transcript…\" finds the line, \"What is this line?\" files it, Insights reads the conversation, and \"Ask Bee\" or \"Report across meetings\" answers questions about one meeting or up to ten.\n- **Say the caveat out loud**: the transcript, summary, speakers and attendees are stored encrypted (titles, file names, action items and decisions stay readable text), but the key belongs to the organisation — so even on Zero-knowledge a transcript stays readable by whoever runs the server. If that is not acceptable for a meeting, do not record it.\n\nNext chapter: repairing a note that already exists — right names, right shape."
     }
   ],
   "practiceTopic": {
     "title": "Capturing a meeting",
-    "summary": "The four capture sources in Meetings, the settings that decide whether the note has correct names and language, and how a finished note is searched, read and questioned.",
+    "summary": "The five capture sources in Meetings, the settings that decide whether the note has correct names and language, and how a finished note is searched, read and questioned.",
     "facts": [
-      "The capture screen is called \"New transcription\" and offers four tiles: Record audio, Upload a file, Nextcloud Talk and Google Meet; the last two only appear when that connection exists.",
+      "The capture screen is called \"New meeting\" and offers the tiles Record audio, Upload a file, Nextcloud Talk, Google Meet and Microsoft Teams; the last three only appear when that connection exists.",
       "\"Who's in the meeting? (improves speaker names)\" is the strongest input to speaker naming; leave it empty and unnamed voices stay Speaker 1 / Speaker 2 (Spreker 1 / Spreker 2 in a Dutch note). \"Number of speakers\" accepts 1 to 50 and means Auto when blank.",
       "Language and Glossary sit behind the collapsed Advanced row, which shows the active language; the default is Dutch, fourteen languages are offered with Dutch first, and there is no engine picker for users — an administrator chooses one transcription engine for the whole workspace.",
-      "Transcription runs in the background: the note exists as soon as the audio is uploaded, the library row reads \"transcribing…\", closing the tab does not stop it, and a failed note shows its reason on the row and offers \"Retry transcription\" only while the recording is still available.",
+      "Transcription runs in the background: the note exists as soon as the audio is uploaded, the library row reads \"Transcribing\", closing the tab does not stop it, and a failed note shows its reason on the row and offers \"Retry transcription\" only while the recording is still available.",
       "\"Filter by title, tag or what was said…\" on Past finds which meeting; the Transcript tab's \"Search transcript…\" finds the line and says \"No matching segments.\" when nothing matches; each line's \"What is this line?\" menu offers Action, Decision, To a knowledge base, Row in a table and Copy quote.",
-      "A finished note has the tabs Summary, Transcript, Insights and Used by; Insights has the sub-tabs Overview, People, Flow, Topics and Follow-up, and reads \"Per-person statistics are disabled by your organization.\" when an administrator switched that off.",
+      "A finished note has the tabs Notes, Transcript, Insights and Recording; a side column holds Used by and the chips Balance, Interactivity and Silence; Insights has the cards Overview, People, Flow, Topics and Follow-up, and says \"Per-person statistics are disabled by your organization.\" when off.",
       "\"Ask Bee\" on a meeting questions that one transcript; \"Report across meetings\" (⋯ on Meetings) asks across up to 10 picked meetings and cites the notes it used.",
       "A meeting note's transcript, summary, segments, speakers and attendees are stored encrypted, while its title, file name, action items, decisions and questions stay readable text; the transcript key is held by the organisation, so even on Zero-knowledge the server operator can read one."
     ]
@@ -430,7 +430,7 @@
         {
           "id": "completed",
           "label": "It finished transcribing",
-          "hint": "Wait until the row stops reading \"transcribing…\"; if it turned red, use Retry transcription.",
+          "hint": "Wait until the row stops reading \"Transcribing\"; if it turned red, use Retry transcription.",
           "rule": "transcriptions.some(t => t.isOwner === true && t.status === 'completed')"
         }
       ]

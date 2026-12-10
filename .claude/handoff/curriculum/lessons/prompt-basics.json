@@ -149,7 +149,7 @@
       "id": "composer",
       "icon": "💬",
       "title": "Context you do not have to type",
-      "bodyMd": "In Bee Flow your prompt is more than the words in the box. The chat composer can attach context for you — which of these you see depends on what your organisation has switched on for your account:\n\n- **Knowledge** — \"What this chat is grounded on\". Pick a knowledge base and the composer reads \"Grounded on …\", so the answer comes from your own documents.\n- **Skills** — \"Reusable instruction packs for this chat\", for a prompt shape you keep retyping.\n- **Upload files** — the quote or report itself, instead of a paraphrase.\n- **The depth control** — \"The depth the next answer runs at\": **Fast** for quick answers, **Think** for complex problems.\n\nEvery one of these is context you did not have to type."
+      "bodyMd": "In Bee Flow your prompt is more than the words in the box. The chat composer can attach context for you — which of these you see depends on what your organisation has switched on for your account:\n\n- **Knowledge**, a row in the **+** menu — \"What this chat is grounded on\". Pick a knowledge base and its name shows under the box, so the answer comes from your own documents.\n- **Skills**, also under **+** — \"Reusable instruction packs for this chat\", for a prompt shape you keep retyping.\n- **Upload files**, under **+** — the quote or report itself, instead of a paraphrase.\n- **The depth gauge** beside Send — \"How Bee thinks\": **Fast** for quick answers, **Think** for complex problems.\n\nEvery one of these is context you did not have to type."
     },
     {
       "type": "slide",
@@ -186,7 +186,7 @@
       "timeoutMs": 7000,
       "icon": "⌨️",
       "title": "This is where you ask",
-      "body": "This is the chat composer, where every prompt you write actually lands. The controls around it are the attachment, knowledge and depth options from a moment ago — whichever of them your account has."
+      "body": "This is the chat composer, where every prompt you write actually lands. The controls around it are the **+** menu and the depth gauge from a moment ago — whichever of them your account has."
     },
     {
       "type": "action",
@@ -194,7 +194,7 @@
       "icon": "🏗️",
       "checkId": "direct-chat-sent",
       "title": "Send one three-ingredient prompt",
-      "instruction": "Click New Chat in the sidebar and send one real prompt about your own work, with all three ingredients in it: who you are and who it is for, one task verb, and the shape you want back. Read the answer, then come back here — we will check that a chat of yours was used.",
+      "instruction": "Click New chat in the sidebar and send one real prompt about your own work, with all three ingredients in it: who you are and who it is for, one task verb, and the shape you want back. Read the answer, then come back here — we will check that a chat of yours was used.",
       "launch": {
         "navigateTo": "agents",
         "label": "Open a new chat"
@@ -233,7 +233,7 @@
       "The lesson's free-text exercise is graded 0 to 100 by the AI coach, and 70 or more passes.",
       "The coach's verdict shows two lists, What worked and To improve, with at most four bullets each; Submit again sends a revised attempt.",
       "Get a hint returns a single sentence, and after four attempts a Skip this one button appears — a skip still completes the lesson.",
-      "In the chat composer, Knowledge is described as \"What this chat is grounded on\" and the depth control reads \"The depth the next answer runs at\", with Fast for \"Quick answers\" and Think for \"Complex problems\"."
+      "In the chat composer, Knowledge is a row in the + menu described as \"What this chat is grounded on\" and the depth gauge reads \"How Bee thinks\", with Fast for \"Quick answers\" and Think for \"Complex problems\"."
     ]
   },
   "actionChecks": [
@@ -241,7 +241,7 @@
       "checkId": "direct-chat-sent",
       "existing": false,
       "label": "Send a prompt in a chat",
-      "hint": "Click New Chat in the sidebar, type a prompt with context, a task and a format, send it, and let the answer finish.",
+      "hint": "Click New chat in the sidebar, type a prompt with context, a task and a format, send it, and let the answer finish.",
       "endpoints": [
         {
           "method": "GET",

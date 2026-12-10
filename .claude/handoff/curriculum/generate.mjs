@@ -3,8 +3,9 @@
 //
 //   node generate.mjs [--check]
 //
-// Reads  <DIR>/curriculum.json and <DIR>/lessons/*.json (the validator's shape)
-// Writes agent-hub/src/components/onboarding/generated/{lessons,courses,practiceLessonIds,actionChecks}.js
+// Reads  <DIR>/curriculum.json and <DIR>/lessons/*.json (the validator's shape),
+//        and <DIR>/scenarios.json when present (scenarioLib.mjs validates it)
+// Writes agent-hub/src/components/onboarding/generated/{lessons,courses,practiceLessonIds,actionChecks,scenarios}.js
 //        server/learning/catalog.generated.js
 //        the <learning-generated> block of server/i18n/defaults/en/learn.js
 //        (the `learn` namespace file of the English dictionary), after which it
@@ -28,6 +29,8 @@ const CLIENT_GEN = path.join(REPO, 'agent-hub/src/components/onboarding/generate
 const SERVER_GEN = path.join(REPO, 'server/learning/catalog.generated.js');
 const EN_SERVER = path.join(REPO, 'server/i18n/defaults/en/learn.js');
 const GEN_DEFAULTS = path.join(REPO, 'scripts/gen-i18n-defaults.mjs');
+const SCENARIOS_JSON = path.join(DIR, 'scenarios.json');
+const SCENARIOS_GEN = path.join(CLIENT_GEN, 'scenarios.js');
 const checkOnly = process.argv.includes('--check');
 
 const curriculum = JSON.parse(fs.readFileSync(path.join(DIR, 'curriculum.json'), 'utf8'));
@@ -216,6 +219,22 @@ const clientChecks = `${header('New verified-action checks declared by lessons. 
     }),
 }])), null, 4)};\n`;
 
+// ── Client: scenario library ───────────────────────────────────────────────
+// Optional: a curriculum copy without scenarios.json (a test fixture) skips it.
+// Validated against every lesson id a course lists, not against the lesson
+// files, so a lesson that is mid-edit cannot make a scenario fail.
+let scenarios = null;
+if (fs.existsSync(SCENARIOS_JSON)) {
+    const { buildScenarios } = await import('./scenarioLib.mjs');
+    let doc = null;
+    try { doc = JSON.parse(fs.readFileSync(SCENARIOS_JSON, 'utf8')); }
+    catch (e) { problems.push(`scenarios.json: ${e.message}`); }
+    if (doc) {
+        scenarios = buildScenarios(doc, new Set(seenLesson), put, header('The Learning Center scenario library ("Examples"). Copy is in the dictionary under learn.scenario.<id>.title / .desc / .prompt; the typed wrapper is ../scenarios.ts.'));
+        problems.push(...scenarios.problems.map((p) => `scenarios.json: ${p}`));
+    }
+}
+
 // ── Server catalog ─────────────────────────────────────────────────────────
 const serverCourses = courses.map((c) => ({ id: c.id, track: c.track, title: c.title, lessonIds: c.lessons.map((l) => l.id), prereqCourseIds: c.prereqCourseIds || [], badge: { id: c.badge.id, title: c.badge.title } }));
 const lessonIds = ['getting-started', 'effective-prompts', ...courses.flatMap((c) => c.lessons.map((l) => l.id)).filter((id) => !HANDWRITTEN.has(id))];
@@ -263,7 +282,17 @@ if (problems.length) { console.error('PROBLEMS:\n' + problems.join('\n')); proce
 const allCriteria = [...newChecks.values()].flatMap((ck) => ck.criteria || []);
 const verifiable = allCriteria.filter((cr) => cr.expect && ['rows', 'truthy', 'nonEmpty', 'equals'].includes(cr.expect.kind));
 const coverage = `${verifiable.length}/${allCriteria.length} criteria verifiable`;
-if (checkOnly) { console.log(`OK (check): ${courses.length} courses, ${lessonBlocks.length} lessons, ${Object.keys(rubrics).length} rubrics, ${Object.keys(practiceTopics).length} practice topics, ${newChecks.size} new checks (${coverage}), ${dict.size} keys`); process.exit(0); }
+const scenarioSummary = scenarios ? `, ${scenarios.count} scenarios` : '';
+if (checkOnly) {
+    // The scenario module is small and has no other writer: a stale copy on disk
+    // is a check failure, so a scenarios.json edit cannot ship without its output.
+    if (scenarios && (!fs.existsSync(SCENARIOS_GEN) || fs.readFileSync(SCENARIOS_GEN, 'utf8') !== scenarios.source)) {
+        console.error('PROBLEMS:\ngenerated/scenarios.js is stale: run generate.mjs');
+        process.exit(1);
+    }
+    console.log(`OK (check): ${courses.length} courses, ${lessonBlocks.length} lessons, ${Object.keys(rubrics).length} rubrics, ${Object.keys(practiceTopics).length} practice topics, ${newChecks.size} new checks (${coverage})${scenarioSummary}, ${dict.size} keys`);
+    process.exit(0);
+}
 
 fs.mkdirSync(CLIENT_GEN, { recursive: true });
 fs.writeFileSync(path.join(CLIENT_GEN, 'lessons.js'), clientLessons);
@@ -271,8 +300,9 @@ fs.writeFileSync(path.join(CLIENT_GEN, 'courses.js'), clientCourses);
 fs.writeFileSync(path.join(CLIENT_GEN, 'practiceLessonIds.js'), clientPractice);
     fs.writeFileSync(path.join(CLIENT_GEN, 'pathOrder.js'), clientPaths);
 fs.writeFileSync(path.join(CLIENT_GEN, 'actionChecks.js'), clientChecks);
+if (scenarios) fs.writeFileSync(SCENARIOS_GEN, scenarios.source);
 fs.writeFileSync(SERVER_GEN, serverGen);
 fs.writeFileSync(EN_SERVER, serverDict);
 // The frontend dictionary is generated from the server's; never written here.
 execFileSync(process.execPath, [GEN_DEFAULTS], { cwd: REPO, stdio: 'inherit' });
-console.log(`Wrote ${courses.length} courses, ${lessonBlocks.length} lessons, ${Object.keys(rubrics).length} rubrics, ${Object.keys(practiceTopics).length} practice topics, ${newChecks.size} new checks, ${dict.size} dictionary keys`);
+console.log(`Wrote ${courses.length} courses, ${lessonBlocks.length} lessons, ${Object.keys(rubrics).length} rubrics, ${Object.keys(practiceTopics).length} practice topics, ${newChecks.size} new checks${scenarioSummary}, ${dict.size} dictionary keys`);

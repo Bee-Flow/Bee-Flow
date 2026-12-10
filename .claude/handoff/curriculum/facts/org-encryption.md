@@ -278,7 +278,7 @@ a toggleable surface; `norm_key` is an HMAC blind index keyed from the user's DE
 2. Open **Settings** (gear / avatar menu).
 3. In the left nav, open the **Organisation** accordion.
 4. Click **Encryption**. The page loads `GET /auth/organizations/<orgId>/encryption`.
-5. Read the three cards. If **Managed** shows an **Enterprise** badge and a grey reason, stop — you need
+5. Read the three cards. (Legacy: Managed was once plan-locked. Since the Managed default it is on every plan and new organisations start on it; only Zero-knowledge shows an Enterprise badge.) If a card shows a grey reason, stop — you need
    a plan upgrade (§8).
 6. Click the **Managed** card (or arrow-key to it — it is a real radio group).
 7. Click **Save**.
@@ -289,7 +289,7 @@ a toggleable surface; `norm_key` is an HMAC blind index keyed from the user's DE
     without `--dry-run`.
 
 ### Workflow B — Turn on Zero-knowledge (the disruptive one)
-1. Settings → Organisation → **Encryption**.
+1. Admin → Security → **Encryption** tab.
 2. Click the **Zero-knowledge** card.
 3. A **red** box appears immediately, before you save: *"Saving this will sign out everyone in the
    organisation, including you. Each person must sign in again so their encryption key can be created.
@@ -330,7 +330,7 @@ a toggleable surface; `norm_key` is an HMAC blind index keyed from the user's DE
    path hard-locks.
 
 ### Workflow E — Admin resets a colleague's password (and what it costs)
-1. Settings → Organisation → **People**.
+1. Admin → **People**.
 2. Open the user, set a new password, save (`PUT /auth/users/:id` with `password` and **no** `oldPassword`).
 3. Server-side `adminResetUser(userId)` runs: it **wipes `wrappedDEK` and `kekSalt`**, sets
    `passwordResetRequired = 1`, and clears the failure counters. `recoveryWrappedDEK` is deliberately kept.
@@ -342,10 +342,10 @@ a toggleable surface; `norm_key` is an HMAC blind index keyed from the user's DE
    with the old password and re-wraps it with the new one — no data loss on any tier.
 
 ### Workflow F — Verify what is actually being enforced
-1. Settings → Organisation → **Encryption**, confirm the selected card.
+1. Admin → Security → **Encryption** tab, confirm the selected card.
 2. As the org admin, call `GET /auth/organizations/<orgId>/encryption` and compare `scope` with
    `effective`. `scope` is what was asked for; `effective` is `scope AND implemented`. They can differ.
-3. Settings → Organisation → **Compliance** → the access trail, filtered on action
+3. Admin → **Compliance** → the access trail, filtered on action
    `org.encryption.update`, shows who changed the tier and from what to what.
 4. Check the server log for `[MessageCrypto] Org '<id>' is on encryption tier '<tier>' but no key is
    available` — that line means the org sees "encryption: on" while plaintext is being written.
@@ -474,7 +474,7 @@ a toggleable surface; `norm_key` is an HMAC blind index keyed from the user's DE
 Van Dijk Groep's inkoop team pastes supplier quotations and draft framework contracts into Bee Flow to
 compare terms. Prices and rebate ladders are commercially sensitive but the team must be able to hand a
 thread to a colleague, and the nightly "open tenders" automation has to summarise them. Marieke (org admin)
-opens **Admin dashboard → Security & access → Encryption** and picks **Managed**. Result: the quotation text is
+opens **Admin → Security → Encryption** and picks **Managed**. Result: the quotation text is
 AES-256-GCM in the database, a stolen backup yields nothing, the 3am automation still works because it reads
 the escrowed key, and when a buyer forgets their password Marieke can reset it without losing the thread.
 Afterwards she runs the backfill on the messages surface so the two years of history already in the system
@@ -494,7 +494,7 @@ so they are **not** zero-knowledge — the team agrees not to record those meeti
 ### Scenario 3 — Sales
 Sales keeps deal threads and call transcripts in Bee Flow and shares them into a project so the whole team
 and the follow-up automations can act on them. Van Dijk Groep is on the Community plan, so when the sales
-manager opens **Admin dashboard → Security & access → Encryption** he sees the amber banner "Encryption is not included
+manager opens **Admin → Security → Encryption** he sees the amber banner "Encryption is not included
 in your current plan. You can still turn it off, but not on.", with **Managed** and **Zero-knowledge**
 greyed out, each carrying an **Enterprise** badge and an **Upgrade at beeflow.nl** link. After the upgrade
 he picks **Managed** — the right choice here anyway, because every sales thread is shared into a project and
@@ -575,3 +575,10 @@ There is **no owner field** — this resource is the organisation; the `:id` in 
 
 There is **no HTTP endpoint** for org-root-key rotation or for the backfill — both are CLI only
 (`scripts/rotate-master-key.js`, `server/scripts/backfill-encryption.js`).
+
+
+## Update (#830 admin shell, Managed default)
+
+- Page: Admin → Security (tabs Preferred sign-in method, Encryption). New organisations start on **Managed** (`BUILT_IN_DEFAULT_TIER`, server/stores/initialTier.js); Managed is available on every plan, only **Zero-knowledge** needs the `encryption` entitlement (Enterprise).
+- An in-app **Encrypt existing data** backfill exists for content written before the tier was switched on.
+- Where a row above still says Managed needs Enterprise, this section wins.

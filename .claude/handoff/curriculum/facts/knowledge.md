@@ -1,5 +1,15 @@
 # Fact sheet — Knowledge (Studio → Knowledge bases)
 
+## Refresh 2026-12 (read first; where it contradicts the text below, this wins)
+
+Checked against `admin/Studio/KnowledgeStudio`, `server/routes/knowledgeBases/sourcePolicy.js` and the English dictionary.
+
+- The rail row reads **Knowledge**; the screen it opens is headed **Knowledge bases**.
+- Source kinds now include **Cloud folder** (a folder in a connected cloud account, with an option to keep the originals) and **Meetings** (the label for meeting notes as a source), next to the file, Nextcloud, web and table sources. Refresh runs in five modes; the lesson on sources lists them.
+- A **Search log** tab shows what was asked of the base and what came back, with the legal safeguards the log carries (attestation before reading). Answers in chat show **What Bee took from it** for the passages used.
+- An agent can be granted an **App table** next to knowledge bases in Can use.
+- Retired from the lessons: the separate freshness step and the system-knowledge-base quiz (folded into the sources lesson).
+
 Audience: **builder** (someone who assembles knowledge bases and wires them into agents,
 chats and automations). Everything below was read out of the code on branch
 `claude/builder-redesign-fase-1-6sun0h`, 2026-09-14. UI strings are quoted from the

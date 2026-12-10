@@ -1,0 +1,540 @@
+{
+    "rationale": "Examples for the Learning Center: one realistic job per card for small and mid-size firms (accounting, tax, office work). Every scenario points at a screen that exists (appRoutes.ts) and, where one teaches it, at the lesson behind it. A chat scenario puts `prompt` into the composer; a route scenario opens the screen and offers `prompt` as the first thing to type or do there. Gates copy the lesson's gate, or the surface gate from agent-hub/src/components/onboarding/surfaceGates.ts when no lesson fits.",
+    "scenarios": [
+        {
+            "id": "mail-thread-to-actions",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "prompt-structure",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Turn a long mail thread into actions",
+            "desc": "A checklist of who does what by when, plus a two-line status, instead of rereading twenty mails.",
+            "prompt": "Below is a mail thread with a client about their annual accounts. List every open action as a checklist with who does it and by when, then summarise in two lines where things stand.\n\n---\n[paste the mail thread here]"
+        },
+        {
+            "id": "contract-key-terms",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "chat-attachments",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Find the key terms in a long PDF",
+            "desc": "Attach a contract and get the payment terms, notice period and renewal clause with their clause numbers.",
+            "prompt": "I have attached a supplier contract. What are the payment terms, the notice period and any automatic renewal? Quote the clause number for each, and say so if something is not in the contract."
+        },
+        {
+            "id": "overdue-invoices-table",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "chat-attachments",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Spot overdue invoices in a spreadsheet",
+            "desc": "Attach an export of open invoices and get a table of the clients that are more than 60 days overdue.",
+            "prompt": "I have attached a list of open invoices. Which clients are more than 60 days overdue? Show a table with the client, the number of invoices and the total amount, sorted by amount, highest first."
+        },
+        {
+            "id": "client-reminder-letter",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "prompt-context",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Draft a friendly reminder to a client",
+            "desc": "A short, polite letter asking a client for the documents you still need, ready to send.",
+            "prompt": "You work at a small accounting firm. Draft a friendly letter to a client reminding them that we still need their bank statements and their mileage log to finish their income tax return before 1 May. Keep it under 150 words, in plain language without jargon."
+        },
+        {
+            "id": "think-through-a-case",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "chat-answer-depth",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Think a tricky case through step by step",
+            "desc": "A checklist of the points to check and the documents to ask for, worked out with Think or Deep Thinking.",
+            "prompt": "Think this through step by step: a self-employed client sold the company car halfway through the year. Which points should we check for VAT and for income tax, and which documents do we need from the client?"
+        },
+        {
+            "id": "reply-without-personal-data",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "shield-habits",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Draft a reply without sharing personal data",
+            "desc": "Describe the case instead of the person and get a calm reply that needs no names at all.",
+            "prompt": "A client whose VAT return was filed late is upset about the penalty and asks us to sort it out. Draft a calm reply that explains what happened and that we will request a reduction, without admitting liability. Keep it under 200 words."
+        },
+        {
+            "id": "web-research-with-sources",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "research-web-and-browse",
+            "gate": {
+                "feature": "integrations"
+            },
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Look up current rules with sources",
+            "desc": "With web search on, a short answer where every point links to the page it came from.",
+            "prompt": "Search the web: what are the current rules for deducting a home office for self-employed people in the Netherlands? Answer in five bullet points with a source link for each, and say how recent each source is."
+        },
+        {
+            "id": "newsletter-illustration",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "chat-create-media",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Make an illustration for a newsletter",
+            "desc": "With the Image switch on, a simple picture for your client newsletter without a design tool.",
+            "prompt": "Make a simple, friendly illustration for our client newsletter about the end of the tax year: a calendar, a calculator and a cup of coffee on a desk, flat style, soft colours, no text in the image."
+        },
+        {
+            "id": "remember-how-i-work",
+            "role": "everyday",
+            "surface": "chat",
+            "lessonId": "using-memory",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Tell Bee once how you like to work",
+            "desc": "Bee remembers your preferences, so every later chat starts from them.",
+            "prompt": "Remember this about me: I work at a small accounting firm, I write to clients in Dutch and address them formally, and I prefer short answers with bullet points."
+        },
+        {
+            "id": "ask-the-office-handbook",
+            "role": "everyday",
+            "surface": "knowledge",
+            "lessonId": "research-grounded-chat",
+            "gate": {},
+            "try": {
+                "kind": "chat"
+            },
+            "title": "Ask the office handbook about a procedure",
+            "desc": "With a knowledge base attached, an answer from your own documents with citations, not from the internet.",
+            "prompt": "Using our office handbook, what is our procedure for taking on a new client, and which documents must we collect before we start? Cite the passages you used."
+        },
+        {
+            "id": "fill-a-word-template",
+            "role": "everyday",
+            "surface": "documents",
+            "lessonId": "templates-document-assembly",
+            "gate": {},
+            "try": {
+                "kind": "route",
+                "path": "/app/documents?tab=templates"
+            },
+            "title": "Fill a Word template instead of copying",
+            "desc": "Your house-style letter with its blanks filled in, so last week's client never ends up in this week's letter.",
+            "prompt": "Fill the engagement letter for a new client: monthly bookkeeping and the annual accounts, starting 1 February, with a fixed fee per quarter."
+        },
+        {
+            "id": "edit-a-document-with-bee",
+            "role": "everyday",
+            "surface": "documents",
+            "lessonId": "templates-document-assembly",
+            "gate": {},
+            "try": {
+                "kind": "route",
+                "path": "/app/documents"
+            },
+            "title": "Let Bee rework a document",
+            "desc": "Open a file, choose Edit, and the change becomes the next version while the old one stays.",
+            "prompt": "Shorten the introduction to three sentences, make the tone more formal and keep all the figures exactly as they are."
+        },
+        {
+            "id": "notebook-compare-sources",
+            "role": "everyday",
+            "surface": "documents",
+            "lessonId": "research-notebooks",
+            "gate": {
+                "permission": "use_notebooks",
+                "feature": "notebooks"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/documents"
+            },
+            "title": "Compare documents in a notebook",
+            "desc": "Put a few files and pages in one notebook and get the differences with citations.",
+            "prompt": "Compare these sources and list every point where they disagree on deadlines, amounts or conditions, with a citation for each."
+        },
+        {
+            "id": "ask-a-meeting",
+            "role": "everyday",
+            "surface": "meetings",
+            "lessonId": "meetings-capture",
+            "gate": {
+                "feature": "meeting_notes"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/meetings"
+            },
+            "title": "Record a meeting and question it later",
+            "desc": "Record or upload a meeting, get a summary with action items, and ask it what was agreed.",
+            "prompt": "What did we agree about the deadline for the year-end figures, and who follows it up?"
+        },
+        {
+            "id": "meeting-actions-to-table",
+            "role": "everyday",
+            "surface": "meetings",
+            "lessonId": "meetings-actions-and-sharing",
+            "gate": {
+                "feature": "meeting_notes"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/meetings"
+            },
+            "title": "Send meeting actions where work happens",
+            "desc": "Each action item goes into a table or starts an automation, so it does not stay a line in a note.",
+            "prompt": "Send each action item of this meeting to a row in our task table, with the owner and the due date in their own columns."
+        },
+        {
+            "id": "cowork-morning-digest",
+            "role": "everyday",
+            "surface": "agents",
+            "lessonId": "cowork-briefs",
+            "gate": {},
+            "try": {
+                "kind": "route",
+                "path": "/app/cowork"
+            },
+            "title": "Get a morning digest of client mail",
+            "desc": "A Cowork assignment that sums up new client mail every weekday and sends it to you.",
+            "prompt": "Every weekday at 08:00, summarise the new client mail in my mailbox per client, with what they ask and the date they need an answer by, and send it to me."
+        },
+        {
+            "id": "invoice-fields-automation",
+            "role": "builder",
+            "surface": "automations",
+            "lessonId": "automation-hands-on",
+            "gate": {
+                "feature": "automations"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/automations"
+            },
+            "title": "Extract invoice fields automatically",
+            "desc": "An automation that reads each incoming invoice and writes its details to a table, with nobody retyping.",
+            "prompt": "When a supplier invoice arrives by mail as a PDF, read the supplier name, invoice number, invoice date, amount excluding VAT, VAT amount and due date, and add them as a row to the table Incoming invoices."
+        },
+        {
+            "id": "weekly-deadline-reminders",
+            "role": "builder",
+            "surface": "automations",
+            "lessonId": "automation-practice",
+            "gate": {
+                "feature": "automations"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/automations"
+            },
+            "title": "Send weekly deadline reminders",
+            "desc": "A scheduled automation that tells each colleague which of their files are due soon.",
+            "prompt": "Every Monday at 08:00, read the table Year-end files, find the files whose deadline falls in the next 14 days, and send each responsible colleague one e-mail with their own list."
+        },
+        {
+            "id": "approve-before-sending",
+            "role": "builder",
+            "surface": "automations",
+            "lessonId": "approvals-design",
+            "gate": {
+                "feature": [
+                    "approvals",
+                    "automations"
+                ]
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/automations"
+            },
+            "title": "Ask for approval before a mail goes out",
+            "desc": "An approval step that holds a client e-mail until the responsible accountant says yes.",
+            "prompt": "Before the payment reminder to a client is sent, ask the responsible accountant to approve it, and send it only after approval. If nobody decides within two working days, remind them."
+        },
+        {
+            "id": "hide-personal-data-in-automation",
+            "role": "builder",
+            "surface": "automations",
+            "lessonId": "automation-shield-step",
+            "gate": {
+                "feature": "automations"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/automations"
+            },
+            "title": "Hide client details before the AI step",
+            "desc": "A Privacy Shield step that masks personal data on the way in and puts the real values back for your colleague.",
+            "prompt": "When a client e-mail arrives, hide the personal data before the AI step summarises it, then put the real names back in the summary that goes to the responsible colleague."
+        },
+        {
+            "id": "client-intake-form",
+            "role": "builder",
+            "surface": "automations",
+            "lessonId": "forms-create-and-draft",
+            "gate": {
+                "feature": "automations"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/forms"
+            },
+            "title": "Build a new-client intake form",
+            "desc": "A form your colleagues fill in during the first call, with every answer landing in a table.",
+            "prompt": "New client intake: company name, contact person, e-mail address, chamber of commerce number, the services they need (bookkeeping, payroll, annual accounts, tax returns) and the preferred start date."
+        },
+        {
+            "id": "open-questions-table",
+            "role": "builder",
+            "surface": "automations",
+            "lessonId": "datatables-create",
+            "gate": {
+                "feature": "automations",
+                "permission": "manage_datatables"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/datatables"
+            },
+            "title": "Keep open client questions in a table",
+            "desc": "A datatable your automations and apps can read and write, so the list outlives every run.",
+            "prompt": "Every question we have sent to a client and are still waiting on: the client, the question, the date we asked, who asked it and whether it has been answered."
+        },
+        {
+            "id": "front-desk-agent",
+            "role": "builder",
+            "surface": "agents",
+            "lessonId": "creating-agents",
+            "gate": {
+                "permission": "manage_agents"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/agent-wizard"
+            },
+            "title": "Create a front-desk assistant",
+            "desc": "An agent that answers the same client questions every time, in your words and within your limits.",
+            "prompt": "An assistant for our front desk that tells clients which documents they need to send for their income tax return, in plain Dutch, and refers every question about their own figures to their accountant."
+        },
+        {
+            "id": "house-style-skill",
+            "role": "builder",
+            "surface": "agents",
+            "lessonId": "creating-skills",
+            "gate": {
+                "permission": "manage_skills",
+                "feature": "skills"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/skills"
+            },
+            "title": "Write your house style down as a skill",
+            "desc": "A skill that makes every client letter follow the same method, in chats and in agents.",
+            "prompt": "Write client letters in our house style: open with the conclusion, use short sentences, address the client formally, end with one clear next step and the name of their contact person."
+        },
+        {
+            "id": "handbook-knowledge-base",
+            "role": "builder",
+            "surface": "knowledge",
+            "lessonId": "knowledge-bases",
+            "gate": {
+                "permission": [
+                    "manage_knowledge",
+                    "manage_agents"
+                ]
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/knowledge"
+            },
+            "title": "Make the office handbook answerable",
+            "desc": "A knowledge base of your procedures that chats and agents answer from, with citations.",
+            "prompt": "What is our procedure when a client sends their documents after the filing deadline?"
+        },
+        {
+            "id": "year-end-files-app",
+            "role": "builder",
+            "surface": "apps",
+            "lessonId": "apps-first-build",
+            "gate": {
+                "permission": "manage_apps",
+                "feature": "app_studio"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/apps"
+            },
+            "title": "Build an app to track year-end files",
+            "desc": "Describe the app and the AI builder makes the tables, screens and buttons for you.",
+            "prompt": "An app to track client year-end files: per client the year, the status (waiting for documents, in progress, ready for review, sent), the responsible colleague and the deadline, with an overview per colleague."
+        },
+        {
+            "id": "holiday-hours-webpage",
+            "role": "builder",
+            "surface": "apps",
+            "lessonId": "webpages-build-and-bind",
+            "gate": {
+                "feature": "webpages",
+                "permission": "use_webpages"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/studio/webpages"
+            },
+            "title": "Publish a simple information page",
+            "desc": "A webpage of your own from one brief, ready to share with your colleagues.",
+            "prompt": "A page with our office opening hours over the holidays, who to call in an emergency, and the documents clients should bring to their annual appointment."
+        },
+        {
+            "id": "switch-on-privacy-shield",
+            "role": "admin",
+            "surface": "admin",
+            "lessonId": "shield-org-turn-on",
+            "gate": {
+                "permission": "org_admin"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/admin/security/guardrails"
+            },
+            "title": "Switch on the Privacy Shield for everyone",
+            "desc": "Names, e-mail addresses and IBAN numbers are caught before a message reaches an AI model.",
+            "prompt": "Switch on the Privacy Shield for the whole organisation, check that names, e-mail addresses and IBAN numbers are detected, and choose placeholders over blocking."
+        },
+        {
+            "id": "invite-colleagues",
+            "role": "admin",
+            "surface": "admin",
+            "lessonId": "admin-joining-and-sso",
+            "gate": {
+                "permission": [
+                    "org_admin",
+                    "manage_users"
+                ]
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/admin/people/invitations"
+            },
+            "title": "Invite colleagues with the right role",
+            "desc": "People arrive active, with their role and the organisation's default groups.",
+            "prompt": "Invite three new colleagues by e-mail with the member role, and add them to the group for the accounting team."
+        },
+        {
+            "id": "check-ai-usage",
+            "role": "admin",
+            "surface": "admin",
+            "lessonId": "usage-caps-and-quality",
+            "gate": {
+                "permission": "org_admin"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/admin/monitoring"
+            },
+            "title": "See where the AI budget goes",
+            "desc": "Trace a cost spike to its source and decide on a pooled or per-user cap.",
+            "prompt": "Find out which people and agents used the most AI this month, and decide whether a per-user cap or a pooled cap fits us better."
+        },
+        {
+            "id": "choose-tier-models",
+            "role": "admin",
+            "surface": "admin",
+            "lessonId": "admin-ai-configuration",
+            "gate": {
+                "permission": "org_admin"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/admin/organisation/models"
+            },
+            "title": "Choose the models behind each tier",
+            "desc": "Decide once which model answers at Fast, Think and Deep Thinking for the whole organisation.",
+            "prompt": "Check which model answers at Fast, Think and Deep Thinking for our organisation, and change the Think tier to the model we want as our standard."
+        },
+        {
+            "id": "log-an-access-request",
+            "role": "admin",
+            "surface": "admin",
+            "lessonId": "compliance-dsr-and-incidents",
+            "gate": {
+                "permission": "admin_compliance",
+                "feature": "compliance_hub_gdpr"
+            },
+            "try": {
+                "kind": "route",
+                "path": "/app/admin/compliance"
+            },
+            "title": "Log a privacy request before the clock runs",
+            "desc": "A data-subject request on record with the date it really arrived and the deadline it sets.",
+            "prompt": "Log an access request from a former client who asks which personal data we hold about them, set the date it actually arrived, and check the deadline it gives us."
+        }
+    ],
+    "surfaceLessons": {
+        "chat": [
+            "chat-first-answer",
+            "prompt-basics",
+            "chat-attachments"
+        ],
+        "documents": [
+            "templates-document-assembly",
+            "research-notebooks",
+            "chat-attachments"
+        ],
+        "agents": [
+            "creating-agents",
+            "chat-agents-and-skills",
+            "cowork-basics"
+        ],
+        "automations": [
+            "automations",
+            "automation-hands-on",
+            "forms-create-and-draft"
+        ],
+        "apps": [
+            "apps-first-build",
+            "apps-data-and-screens",
+            "webpages-build-and-bind"
+        ],
+        "meetings": [
+            "meetings-capture",
+            "meetings-speakers-and-summary",
+            "meetings-actions-and-sharing"
+        ],
+        "knowledge": [
+            "research-grounded-chat",
+            "knowledge-bases",
+            "knowledge-test-retrieval"
+        ],
+        "admin": [
+            "admin-access-control",
+            "shield-org-turn-on",
+            "org-usage"
+        ]
+    }
+}

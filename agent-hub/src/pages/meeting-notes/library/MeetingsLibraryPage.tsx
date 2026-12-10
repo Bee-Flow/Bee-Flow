@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useState } from 'react';
 import { Palette, Plus, Sparkles } from 'lucide-react';
+import { useLearnHelp, withLearnItem } from '@/components/onboarding/learnHelp/useLearnHelp';
 import { Button } from '@/ui/Button';
 import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
@@ -16,7 +17,7 @@ import type { MeetingNote } from '../detail/meetingDetailTypes';
 /**
  * Meetings (redesign 5.6): one list page with two tabs, Past and Upcoming.
  * "New meeting" opens the record / upload / import dialog; the header's menu
- * holds "Report across meetings" and "Notes styles". Opening a meeting goes to
+ * holds "Report across meetings", "Notes styles" and "Learn". Opening a meeting goes to
  * its own page (MeetingDetail).
  */
 type View = 'past' | 'upcoming';
@@ -43,6 +44,7 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
     const [upcomingCount, setUpcomingCount] = useState<number | null>(null);
     const id = 'meetings';
     const upcomingLabel = t('meetings_page.upcoming', 'Upcoming');
+    const learn = useLearnHelp('meetings');
 
     const header = (
         <PageHeader
@@ -51,10 +53,10 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
             more={(
                 <Menu
                     label={t('meetings_page.more_list', 'More')}
-                    items={[
+                    items={withLearnItem([
                         ...(meetings.length > 1 ? [{ id: 'report', icon: Sparkles, label: t('meetings_page.report', 'Report across meetings'), onSelect: () => { setView('past'); setReportMode(true); } }] : []),
                         { id: 'styles', icon: Palette, label: t('meetings_page.styles_title', 'Notes styles'), onSelect: () => setStylesOpen(true) },
-                    ]}
+                    ], learn.item)}
                 />
             )}
         />
@@ -98,6 +100,7 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
                 </div>
             </LibraryPage>
             {stylesOpen && <NotesStylesDrawer open onClose={() => setStylesOpen(false)} />}
+            {learn.panel}
         </>
     );
 }

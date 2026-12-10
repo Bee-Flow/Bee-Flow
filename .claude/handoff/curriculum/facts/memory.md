@@ -1,5 +1,39 @@
 # Fact sheet — Personal memory (Bee Flow AI)
 
+> **Refreshed 2026-12-10 against the current code.** This block is authoritative for everything the
+> user sees; the server-side numbers further down (extraction limits, scoring, retention) were not
+> changed by the UI work.
+>
+> **Memory in a chat is a three-state control** (`components/chat/memory/MemoryModeControl.tsx`,
+> copy in `memoryModeCopy.ts`), reached from the first row of the "+" menu:
+> **On** ("uses what is remembered and saves new things"), **Read only** ("uses what is remembered,
+> saves nothing from this chat") and **Off for this chat** ("nothing is read or saved"). One click
+> moves to the next state. The choice is remembered per browser, not on the account. Locked states,
+> with their tooltip: paused by the user ("Resume it under Settings, Memory"), switched off by the
+> organisation ("An admin can turn it on"), and an incognito chat ("Memory is off in an incognito
+> chat").
+>
+> **In the thread.** After a reply that saved something, a chip reads "Remembered: ..." with **Undo**
+> and **Edit** (`RememberedChip.tsx`); when memory shaped an answer the chip reads "Used N
+> memories".
+>
+> **Settings -> Memory** (the third of the six Settings sections, `pages/settings/MemorySection.tsx`
+> and `bee/BeePrivacySection.tsx`): the **Use memory** switch, **Manage memories**, **Export all
+> memories**, **Delete all personal memories** and **Import**. Below it sit Bee in team chats, the
+> voice profile and the hidden details (placeholders) vault.
+>
+> **Manage memories panel** (`components/knowledge/memory/MemoryPanel.tsx`): **Add memory**,
+> **Select** (bulk), **Export JSON**, **Clear All**, filter and search; every entry can be edited
+> or deleted. Types: instruction, preference, fact, person, project, workflow, context.
+>
+> **Admin side.** The memory policy and the extraction model live under **Admin** (Memory in the
+> admin navigation, `admin_nav.memory`), no longer under "Admin dashboard -> Whole server". Admin
+> paths are written **Admin -> <page>**, for example **Admin -> Access**, **Admin -> People**.
+>
+> **Personal data and memory.** Stored memories keep their real values; the Privacy Shield swaps
+> personal data for placeholders only on the way to a model.
+
+
 Audience: everyday users. Status: **the feature exists and is fully built** (UI + API + background
 extraction + retrieval + retention + compliance hooks). Verified against the code on branch
 `claude/builder-redesign-fase-1-6sun0h`, 2026-09-14.
@@ -150,7 +184,7 @@ have told the assistant about yourself, your preferences and your contacts. The 
 this step's prompt are added before the model answers. Good for steps that write in your name or
 decide on your behalf."* (flag `useMemory`, default off).
 
-### 2.8 Admin → Admin dashboard → Whole server → AI configuration → Models → Memory Extraction Model
+### 2.8 Admin → AI configuration → Models → Memory Extraction Model (path renamed; see the refreshed block at the top)
 Card **Memory Extraction Model**: *"Model that reads each finished exchange for facts worth
 remembering — a small background call after every reply, thinking off. On a self-hosted single-slot
 server pick a tiny model here so extraction never queues in front of the next turn. Defaults to the

@@ -1,7 +1,7 @@
 {
   "id": "encryption-rollout-and-recovery",
   "icon": "🗝️",
-  "estMinutes": 13,
+  "estMinutes": 11,
   "title": "Switching it on without losing data",
   "desc": "The backfill, the org-wide sign-out, recovery keys, and the password reset that destroys history.",
   "gate": {
@@ -15,7 +15,7 @@
       "id": "new-writes",
       "icon": "🧭",
       "title": "Turning it on protects tomorrow, not yesterday",
-      "bodyMd": "You can switch encryption on this afternoon and still have two years of readable staff conversations in the database tonight. The screen is not lying to you — it just does less than most admins assume.\n\nMarieke is the organisation admin at **Van Dijk Groep**, a Dutch builder's merchant of sixty staff. She is the one who runs the workspace — Erik, the director, signs in like any other colleague. She opens **Admin dashboard → Security & access → Encryption** and reads the line at the top:\n\n> \"Choose how your organisation's conversation content is stored. This affects new messages; existing messages are left exactly as they are and stay readable either way.\"\n\nOnly new messages follow the setting. Reading works either way, because the app recognises each stored message for what it is. So:\n\n- switching **on** leaves the older messages as plain readable text;\n- switching **off** leaves the already-encrypted ones openable — no key is thrown away;\n- flipping the switch never rewrites a single old message.\n\nHistory is protected only once whoever runs your server runs the one-off **backfill** script: a dry run first to see the counts, then for real."
+      "bodyMd": "You can switch encryption on this afternoon and still have two years of readable staff conversations in the database tonight. The screen is not lying to you — it just does less than most admins assume.\n\nMarieke is the organisation admin at **Van Dijk Groep**, a Dutch builder's merchant of sixty staff. She is the one who runs the workspace — Erik, the director, signs in like any other colleague. She opens **Admin → Security → Encryption** and reads the line at the top:\n\n> \"Choose how your organisation's conversation content is stored. This affects new messages; existing messages are left exactly as they are and stay readable either way.\"\n\nOnly new messages follow the setting. Reading works either way, because the app recognises each stored message for what it is. So:\n\n- switching **on** leaves the older messages as plain readable text;\n- switching **off** leaves the already-encrypted ones openable — no key is thrown away;\n- flipping the switch never rewrites a single old message.\n\nHistory is protected only once you run the **backfill**: on the same screen, the card **Encrypt existing data** has **Preview** (a dry run that shows the counts and changes nothing) and **Encrypt existing data** (after a confirmation). Save the tier first, and keep a database backup."
     },
     {
       "type": "quiz",
@@ -33,7 +33,7 @@
           "id": "b",
           "label": "Encrypt the Privacy Shield token map",
           "correct": false,
-          "feedback": "It can. The token map is written by background scanning with nobody signed in, so it is keyed to the organisation even on Zero-knowledge — which means a script can encrypt it."
+          "feedback": "It can. The token map is written by background scanning with nobody signed in, so it is keyed to the organisation even on Zero-knowledge — which means the backfill can encrypt it."
         },
         {
           "id": "c",
@@ -48,14 +48,14 @@
           "feedback": "It can, and it should. The dry run is the first thing you run: it counts what would be encrypted and what is already done."
         }
       ],
-      "explanation": "On Zero-knowledge a message body is encrypted with a key derived from each person's own secret when they sign in. A script has no session and therefore no key, so it skips that surface and says so in its report. Message-body history on Zero-knowledge stays as it was written."
+      "explanation": "On Zero-knowledge a message body is encrypted with a key derived from each person's own secret when they sign in. The backfill has no session and therefore no key, so it skips that surface and says so in its report. Message-body history on Zero-knowledge stays as it was written."
     },
     {
       "type": "slide",
       "id": "signout",
       "icon": "🚪",
       "title": "Zero-knowledge signs out everybody, including you",
-      "bodyMd": "The moment Marieke selects the **Zero-knowledge** card, a red box appears — before she has saved anything:\n\n> \"Saving this will sign out everyone in the organisation, including you. Each person must sign in again so their encryption key can be created. Data can no longer be recovered by an administrator.\"\n\nOn **Save**, every session in the organisation is deleted and a toast confirms it. Marieke is signed out on her next request too.\n\nTwo practical consequences:\n\n- **Pick your moment.** She saves on a Friday at 17:00, not in the middle of a working day.\n- **Verify afterwards.** If the sign-out ever fails halfway, still-open sessions keep writing readable text while the screen says the organisation is encrypted.\n\nChoosing **Managed** changes nothing about sessions — nobody is signed out."
+      "bodyMd": "Zero-knowledge sits behind **More options: Zero-knowledge (no password recovery)**. The moment Marieke selects its card, a red box appears — before she has saved anything:\n\n> \"Saving this will sign out everyone in the organisation, including you. Each person must sign in again so their encryption key can be created. Data can no longer be recovered by an administrator.\"\n\nOn **Save**, every session in the organisation is deleted and a toast confirms it. Marieke is signed out on her next request too.\n\nTwo practical consequences:\n\n- **Pick your moment.** She saves on a Friday at 17:00, not in the middle of a working day.\n- **Verify afterwards.** If the sign-out ever fails halfway, still-open sessions keep writing readable text while the screen says the organisation is encrypted.\n\nChoosing **Managed** changes nothing about sessions — nobody is signed out."
     },
     {
       "type": "slide",
@@ -108,7 +108,7 @@
       "type": "quiz",
       "id": "q-reset",
       "icon": "🧯",
-      "question": "Jeroen, the sales lead at Van Dijk Groep, forgets his password. The organisation is on Zero-knowledge, and Marieke gives him a new one in the admin panel — Admin dashboard → Workspace → People, Edit user, the field \"New Password (blank to keep)\". What happens to his existing conversations?",
+      "question": "Jeroen, the sales lead at Van Dijk Groep, forgets his password. The organisation is on Zero-knowledge, and Marieke gives him a new one in the admin panel — Admin → People, Edit user, the field \"New Password (blank to keep)\". What happens to his existing conversations?",
       "multi": false,
       "choices": [
         {
@@ -145,81 +145,6 @@
       "bodyMd": "The rescue path is short, and it belongs to the SSO encryption-PIN flow. A month later Pieter forgets his PIN. On **Unlock Your Data** he clicks **Forgot your PIN? Use recovery key**, lands on **Recover Your Account**, pastes the key, types a **New PIN** twice and clicks **Recover & Set New PIN**.\n\nThe key unlocks the content key, the new PIN re-protects it, and then the important part: a **brand-new recovery key** is issued and shown once more. The old one stops working immediately.\n\nSo a recovery key is not filing you do once. Anne, who keeps the password-manager vault, has to replace that entry after every rescue.\n\nTwo things to remember. After 10 wrong recovery keys this path locks out too, so a colleague who is guessing should stop and find the real key. And **Recover Your Account** is the only screen in the app that ever asks for a recovery key — there is nowhere else to paste one."
     },
     {
-      "type": "sim",
-      "id": "sim-who-sees-what",
-      "icon": "👥",
-      "title": "Who meets which screen",
-      "instruction": "Marieke has saved the switch at Van Dijk Groep. Match each colleague to the screen the rollout puts in front of them.",
-      "sim": {
-        "kind": "match",
-        "pairs": [
-          {
-            "id": "admin",
-            "left": "Marieke, the organisation admin, choosing the tier",
-            "right": "The red warning that saving signs out everyone, including her",
-            "note": "It appears on the Encryption screen the moment she selects Zero-knowledge, before she has saved anything."
-          },
-          {
-            "id": "sso",
-            "left": "Pieter in procurement, who signs in with Microsoft",
-            "right": "Set Up Data Encryption, where he picks a PIN of at least 6 characters",
-            "note": "SSO leaves Bee Flow no password to work from, so he sets a separate encryption PIN."
-          },
-          {
-            "id": "pw",
-            "left": "Jeroen, the sales lead, who signs in with a password",
-            "right": "A one-off recovery-key box on the login screen",
-            "note": "His password already protects his key, so there is no PIN to set — only a key to save."
-          },
-          {
-            "id": "forgot",
-            "left": "Pieter again a month later, PIN forgotten",
-            "right": "Recover Your Account, reached from \"Forgot your PIN?\"",
-            "note": "It is the only screen in the app that asks for a recovery key, and it mints a fresh one."
-          },
-          {
-            "id": "vault",
-            "left": "Anne, the office manager, who keeps the company vault",
-            "right": "A password-manager entry she replaces after every rescue",
-            "note": "Each rescue invalidates the old key, so a stale vault entry is worse than none."
-          }
-        ]
-      }
-    },
-    {
-      "type": "quiz",
-      "id": "q-lockout",
-      "icon": "⏱️",
-      "question": "A colleague keeps typing the wrong PIN on Unlock Your Data. What does the account do as the failures pile up?",
-      "multi": false,
-      "choices": [
-        {
-          "id": "a",
-          "label": "From the third failure each attempt has to wait longer, up to an hour; at twenty failures the account is hard-locked and needs an admin reset or the recovery key",
-          "correct": true
-        },
-        {
-          "id": "b",
-          "label": "Nothing — the unlock screen simply keeps asking",
-          "correct": false,
-          "feedback": "A 6-character PIN would be guessable if that were true. Delays start at the third failure and grow, and there is a hard stop at twenty."
-        },
-        {
-          "id": "c",
-          "label": "The account locks after three wrong PINs",
-          "correct": false,
-          "feedback": "The third failure starts the waiting time, it does not lock the account. The hard lock is at twenty."
-        },
-        {
-          "id": "d",
-          "label": "After twenty failures the encrypted data is deleted",
-          "correct": false,
-          "feedback": "Nothing is ever deleted by failed attempts. The data stays exactly where it is — it just cannot be unlocked until the recovery key is used or an admin resets the account."
-        }
-      ],
-      "explanation": "The waiting time doubles with each failure from the third onwards and is capped at an hour, and a run of twenty failures stops the account entirely. That backoff is what makes a short PIN survivable — and it is also why a colleague who is convinced they are typing the right PIN should be pointed at the recovery key rather than left guessing."
-    },
-    {
       "type": "exercise",
       "id": "ex-announce",
       "icon": "✍️",
@@ -235,7 +160,7 @@
       "id": "verify",
       "icon": "🔎",
       "title": "Afterwards: check what is actually enforced",
-      "bodyMd": "Two words are worth keeping apart.\n\n- **Scope** is what was asked for: the places the organisation wants encrypted.\n- **Effective** is what is enforced: that list narrowed to what this build really encrypts.\n\nNeither is printed on the Encryption screen. Both come back from the same admin call the screen makes when it loads, `GET /auth/organizations/<org id>/encryption`. Today all seven places are wired, so the two lists match — but scope is the promise and effective is the fact, so effective is the one to read.\n\nSecond, every tier change is recorded as the action `org.encryption.update`. Marieke finds it in **Admin dashboard → Security & access → Compliance → Access log**, filtered on that event. The row names the organisation and who changed it; the old and new tier ride in the record, so **Export (JSON)** is what she hands an auditor."
+      "bodyMd": "Two words are worth keeping apart.\n\n- **Scope** is what was asked for: the places the organisation wants encrypted.\n- **Effective** is what is enforced: that list narrowed to what this build really encrypts.\n\nNeither is printed on the Encryption screen. Both come back from the same admin call the screen makes when it loads, `GET /auth/organizations/<org id>/encryption`. Today every place in scope is wired, so the two lists match — but scope is the promise and effective is the fact, so effective is the one to read.\n\nSecond, every tier change is recorded as the action `org.encryption.update`. Marieke finds it in **Admin → Compliance → Access log**, filtered on that event. The row names the organisation and who changed it; the old and new tier ride in the record, so **Export (JSON)** is what she hands an auditor."
     },
     {
       "type": "action",
@@ -243,7 +168,7 @@
       "icon": "🏗️",
       "checkId": "encryption-tier-on",
       "title": "Switch encryption on — we'll verify it",
-      "instruction": "Open Admin dashboard → Security & access → Encryption, select the Managed card and click Save. You should see the toast \"Encryption settings saved\", and nobody is signed out. If Managed is greyed out, the reason is printed under the card — either your plan or a key this server is missing. Do not pick Zero-knowledge as a rehearsal: that really does sign out your whole organisation. Managed is reversible — Off is always selectable, even later.",
+      "instruction": "Open Admin → Security → Encryption. A new organisation usually starts on Managed already: if the status line reads \"Encryption is on: Managed\", you are done. If it reads \"Encryption is off\", press Switch to Managed (or select the Managed card and click Save) and see the toast \"Encryption settings saved\"; nobody is signed out. If Managed is greyed out, the reason is printed under the card — a key this server is missing. Do not open Zero-knowledge as a rehearsal: saving it really does sign out your whole organisation. Managed is reversible — Off is always selectable, even later.",
       "launch": {
         "navigateTo": "admin/organisation/encryption",
         "label": "Open Encryption"
@@ -276,14 +201,13 @@
     "title": "Encryption rollout and recovery",
     "summary": "How switching the organisation's encryption tier behaves in practice, and how a lost PIN is rescued.",
     "facts": [
-      "The Encryption screen lives at Admin dashboard → Security & access → Encryption and says the setting affects new messages only; existing messages are left exactly as they are and stay readable either way.",
+      "The Encryption screen lives at Admin → Security → Encryption, shows a status line, and says the setting affects new messages only; existing messages are left exactly as they are and stay readable either way.",
       "Selecting Zero-knowledge shows a red warning before saving, and saving signs out everyone in the organisation, including the admin who saved it; choosing Managed signs nobody out.",
       "On Zero-knowledge, message bodies written before the switch can never be backfilled, because their key is derived from each person's own secret at sign-in.",
       "SSO users see a full-screen Set Up Data Encryption gate and choose an encryption PIN of at least 6 characters, which the screen says is separate from their SSO login.",
       "The recovery key is shown once, as 8 groups of 8 characters; a recovery-key rescue issues a new key and invalidates the old one, and Recover Your Account is the only screen in the app that asks for one.",
       "An admin setting a password without the old one wipes the password-protected copy of that user's content key: on Managed the escrowed copy survives and nothing is lost, on Zero-knowledge the old conversations stop opening.",
-      "Wrong PIN attempts trigger a growing delay from the third failure, capped at an hour, and a hard lockout at twenty failures; the recovery-key path hard-locks after ten.",
-      "Every tier change is recorded in Admin dashboard → Security & access → Compliance → Access log as the action org.encryption.update, with the acting user; the old and new tier ride in the record and come out in the Export (JSON)."
+      "Every tier change is recorded in Admin → Compliance → Access log as the action org.encryption.update, with the acting user; the old and new tier ride in the record and come out in the Export (JSON)."
     ]
   },
   "actionChecks": [
@@ -291,7 +215,7 @@
       "checkId": "encryption-tier-on",
       "existing": false,
       "label": "Switch encryption on for your organisation",
-      "hint": "In Admin dashboard → Security & access → Encryption, select Managed and click Save. The tier must no longer be Off.",
+      "hint": "In Admin → Security → Encryption, select Managed and click Save. The tier must no longer be Off.",
       "endpoints": [
         {
           "method": "GET",

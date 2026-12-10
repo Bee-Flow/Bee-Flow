@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/compliance`
 
-121 routes, 77 with a request schema. Back to the [endpoint reference](../reference.md).
+122 routes, 78 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `access-audit`
 
@@ -962,6 +962,19 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `note` | string or null |  |  |
+
+### `GET /api/compliance/iso/training/record`
+
+**Access:** Signed-in user · Permission `admin_compliance` · the handler also checks who the caller is
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `format` | one of `"csv"`, `"pdf"` | yes |  |
+| `from` | string (date) |  | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `to` | string (date) |  | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `locale` | string |  | max length 16 |
 
 ## `kb-query-log`
 

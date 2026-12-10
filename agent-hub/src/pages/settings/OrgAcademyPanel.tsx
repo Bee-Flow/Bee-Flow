@@ -9,6 +9,10 @@ import { API_BASE } from '../../utils/helpers';
 import type { SettingsUser } from './shell/settingsShellTypes';
 import AcademyContentEditor from './learning/admin/AcademyContentEditor';
 import RequiredTrainingPanel from './learning/admin/RequiredTrainingPanel';
+import AssignmentsPanel from '@/components/admin/learning/AssignmentsPanel';
+import AssignedProgress from '@/components/admin/learning/AssignedProgress';
+import TrainingRecordExport from '@/components/admin/learning/TrainingRecordExport';
+import type { AssignedCourse } from '@/components/admin/learning/learningTeamApi';
 import { useOrgAcademyOverviewQuery } from '../../api/queries/orgReports';
 import { CHIP_WARNING } from '@/components/shared/adminUi';
 import { Button } from '@/ui/Button';
@@ -33,6 +37,8 @@ interface AcademyMember {
     badges: string[];
     certificates: AcademyCertificate[];
     lastActivity: string | null;
+    /** Per assigned course: status, completion date, quiz score (learning/assignments.mts). */
+    assigned?: AssignedCourse[];
 }
 
 interface AcademyCertificate {
@@ -61,6 +67,8 @@ interface AcademyOverview {
     courses: AcademyCourse[];
     totals: AcademyTotals;
     members: AcademyMember[];
+    /** Every course an assignment can name (built-in and the organisation's own), for its title. */
+    assignableCourses?: Array<{ id: string; title: string; own: boolean }>;
 }
 
 interface StatCardProps {
@@ -79,6 +87,10 @@ interface StatCardProps {
  * When the org has the Academy Custom Courses beta (`learning_custom_content`)
  * a second Content tab exposes the course authoring surface
  * (AcademyContentEditor).
+ *
+ * Team learning (components/admin/learning/): the Assignments tab gives a
+ * course or path to everyone or a group; the Overview adds each person's
+ * status on what was assigned, and the training record export.
  */
 
 const TableSkeleton = () => (
@@ -271,6 +283,12 @@ function OrgAcademyOverview() {
                             </div>
                         )}
                     </div>
+
+                    {data && <AssignedProgress members={data.members || []} courses={data.assignableCourses || courses} />}
+
+                    <div className="mt-6">
+                        <TrainingRecordExport source="learning" />
+                    </div>
                 </>
             )}
         </div>
@@ -290,6 +308,7 @@ export default function OrgAcademyPanel(_props: OrgAcademyPanelProps) {
     // so it does not depend on the custom-content beta the Content tab needs.
     const items = [
         { id: 'overview', label: t('org.academy.tab_overview', 'Overview') },
+        { id: 'assignments', label: t('learn_admin.tab_assignments', 'Assignments') },
         { id: 'required', label: t('org.academy.tab_required', 'Required training') },
         ...(canAuthor ? [{ id: 'content', label: t('org.academy.tab_content', 'Content') }] : []),
     ];
@@ -308,6 +327,7 @@ export default function OrgAcademyPanel(_props: OrgAcademyPanelProps) {
             />
             <div role="tabpanel" id={tabPanelId(TABS_ID, tab)} aria-labelledby={tabId(TABS_ID, tab)}>
                 {tab === 'overview' && <OrgAcademyOverview />}
+                {tab === 'assignments' && <AssignmentsPanel />}
                 {tab === 'required' && <RequiredTrainingPanel />}
                 {tab === 'content' && canAuthor && <AcademyContentEditor />}
             </div>

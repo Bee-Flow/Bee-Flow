@@ -924,6 +924,13 @@
       "gate": "scope",
       "via": "orgAdminOfOwnOrg"
     },
+    "GET /ai/learning/assignments": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
+    "GET /ai/learning/assignments/mine": {
+      "gate": "auth"
+    },
     "GET /ai/learning/catalog": {
       "gate": "auth"
     },
@@ -939,6 +946,10 @@
     },
     "GET /ai/learning/training-gates": {
       "gate": "auth"
+    },
+    "GET /ai/learning/training-record": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
     },
     "GET /ai/learning/training-rules": {
       "gate": "scope",
@@ -1723,6 +1734,13 @@
       ]
     },
     "GET /api/compliance/iso/training": {
+      "gate": "permission",
+      "anyOf": [
+        "admin_compliance",
+        "all"
+      ]
+    },
+    "GET /api/compliance/iso/training/record": {
       "gate": "permission",
       "anyOf": [
         "admin_compliance",
@@ -4929,6 +4947,14 @@
       "via": "orgAdminOfOwnOrg"
     },
     "POST /ai/learning/admin/courses/:courseId/unpublish": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
+    "POST /ai/learning/assignments": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
+    "POST /ai/learning/assignments/remove": {
       "gate": "scope",
       "via": "orgAdminOfOwnOrg"
     },

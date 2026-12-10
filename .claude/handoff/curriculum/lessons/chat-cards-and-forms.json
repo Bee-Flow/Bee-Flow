@@ -1,0 +1,234 @@
+{
+  "id": "chat-cards-and-forms",
+  "icon": "🗂️",
+  "estMinutes": 6,
+  "title": "Cards, buttons and forms in an answer",
+  "desc": "Sometimes the answer is a card with figures or buttons, or a short form: what each one does and how to answer it.",
+  "gate": {},
+  "learningGoal": "After this lesson the learner can answer a question form or a card button in chat, knows that typing the answer works just as well, and can find the current version of a card the AI has updated.",
+  "steps": [
+    {
+      "type": "slide",
+      "id": "why",
+      "icon": "🧭",
+      "title": "Not every answer is a paragraph",
+      "bodyMd": "Ruben from Van Dijk Groep asks the assistant to plan a site visit in Apeldoorn. He expected text. What comes back is a small form: **Date**, **Number of fitters**, **Anything we should bring?** — with the date already filled in.\n\nA week later he asks for this month's open quotes and gets a **card**: three figures at the top and a table underneath.\n\nBoth are normal. The chat can draw two things inside an answer:\n\n- a **question form**, when the assistant cannot go on without something only you know;\n- a **card**, when the answer has structure you will scan or act on.\n\nThis lesson is about answering them, and about not being thrown by them."
+    },
+    {
+      "type": "tour",
+      "id": "where",
+      "target": "[data-tour=\"chat-composer\"]",
+      "navigateTo": "agents",
+      "placement": "top",
+      "optional": true,
+      "timeoutMs": 7000,
+      "icon": "⌨️",
+      "title": "The box still works",
+      "body": "Forms and cards appear in the conversation above this box. Whatever a form asks, you can always answer here in your own words instead."
+    },
+    {
+      "type": "slide",
+      "id": "form",
+      "icon": "📝",
+      "title": "Answering a question form",
+      "bodyMd": "A form holds at most eight questions, each with the right control: buttons for a choice, a date or time picker, a number with its unit, a text box.\n\n- **One question with only buttons** (a yes or no, or a short choice): one click **sends at once**. There is no Send button.\n- **Anything else**: fill it in and press **Send**.\n- Fields marked **(optional)** may stay empty. A choice can offer **\"Something else, namely…\"** for an answer of your own.\n- The assistant fills in what it can guess. Check those, do not just accept them.\n\nWhile a form is open the assistant is waiting: it stopped its turn to ask. Nothing happens until you answer."
+    },
+    {
+      "type": "quiz",
+      "id": "q-oneclick",
+      "question": "The assistant asks Ruben one question, \"Book the van for Thursday?\", with two buttons: Yes and No. He clicks Yes. What happens?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "His answer is sent straight away as his next message",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Yes is selected, and he still has to press Send under the form",
+          "correct": false,
+          "feedback": "A single question whose only answers are buttons has no Send button. The click itself is the answer."
+        },
+        {
+          "id": "c",
+          "label": "The van is booked at once, before the assistant says anything",
+          "correct": false,
+          "feedback": "The click sends an answer to the assistant, nothing more. What it then does is the next turn, which you see happen."
+        },
+        {
+          "id": "d",
+          "label": "Nothing until he also types a sentence in the box",
+          "correct": false,
+          "feedback": "Typing is an alternative to the form, not something it needs. The click is enough."
+        }
+      ],
+      "explanation": "One question with only buttons sends on the click. Forms with more fields, or a choice that allows your own answer, have a Send button instead."
+    },
+    {
+      "type": "slide",
+      "id": "after",
+      "icon": "📎",
+      "title": "After you answer",
+      "bodyMd": "Once you have answered, the form folds into one quiet line, so the conversation does not show the same form twice:\n\n- **\"Site visit: filled in\"** when you used the form;\n- **\"Site visit: answered in the chat instead\"** when you typed your answer in the box.\n\nYour answers appear in your own message below it, so you can always see what you told the assistant.\n\nIf something is missing when you press Send, the field says so in a short line: **\"Fill this in.\"**, **\"Pick an answer.\"**, **\"Fill in a number.\"**, **\"Pick a date.\"**, or a limit such as **\"At most 4.\"**"
+    },
+    {
+      "type": "sim",
+      "id": "pick",
+      "icon": "🧩",
+      "title": "What happens next?",
+      "instruction": "Four moments from Ruben's week. Match each one to what the chat does.",
+      "sim": {
+        "kind": "match",
+        "pairs": [
+          {
+            "id": "p1",
+            "left": "A form with three fields; he fills them in and presses Send",
+            "right": "The form folds to \"filled in\"",
+            "note": "The answered form becomes one line, and his answers stand in his own message."
+          },
+          {
+            "id": "p2",
+            "left": "He ignores the form and types \"Thursday, two fitters\" in the box",
+            "right": "The form folds to \"answered in the chat instead\"",
+            "note": "Typing is a full answer. The form steps aside."
+          },
+          {
+            "id": "p3",
+            "left": "He presses Send with the required date still empty",
+            "right": "A line under the field: \"Pick a date.\"",
+            "note": "Nothing is sent until the required fields are filled in."
+          },
+          {
+            "id": "p4",
+            "left": "He leaves a field marked (optional) empty",
+            "right": "It is sent as not answered",
+            "note": "Optional means optional. The assistant reads that it was left open."
+          }
+        ]
+      }
+    },
+    {
+      "type": "slide",
+      "id": "cards",
+      "icon": "🃏",
+      "title": "Cards, and the buttons on them",
+      "bodyMd": "A card is drawn by the chat itself, not a picture: a table, a chart, a few headline figures, a list of results, options side by side, a timeline. It may have **buttons** for an obvious next step, such as *Show only Apeldoorn*.\n\nPressing a button sends your next message to the assistant. In the conversation that message shows which button you pressed, so the history still reads as a dialogue.\n\nWhen you ask for a change — another month, a filter, a correction — the assistant usually **updates the card** instead of drawing a new one. The newest version sits under the latest answer and is the only one you can click. Under it, **\"Version 2 of 2\"** with arrows lets you page back; an older version says **\"Earlier version, read only\"**."
+    },
+    {
+      "type": "quiz",
+      "id": "q-version",
+      "question": "Ruben scrolls up to yesterday's answer. Where the quotes card used to be he now sees one line with its title and \"Updated in a later answer\". What does that mean?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "The card was changed further down; the link takes him to the current version",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "The card was deleted and the data is gone",
+          "correct": false,
+          "feedback": "That would read \"Removed in a later answer\". Here the card still exists; it lives further down now."
+        },
+        {
+          "id": "c",
+          "label": "Someone else edited his conversation",
+          "correct": false,
+          "feedback": "Only the assistant's later answer changed the card, at his own request. And he can still open the old version with \"Show this version\"."
+        },
+        {
+          "id": "d",
+          "label": "He has to ask the assistant to draw the card again",
+          "correct": false,
+          "feedback": "No need: the card exists in its newest version. The line jumps him straight to it."
+        }
+      ],
+      "explanation": "Earlier answers keep a one-line stub of a card that changed later. \"Updated in a later answer\" jumps to the live card; \"Show this version\" opens the card as that answer left it, read-only."
+    },
+    {
+      "type": "slide",
+      "id": "limits",
+      "icon": "🚦",
+      "title": "When you will not see them",
+      "bodyMd": "Forms and cards are for a conversation with a person in it.\n\n- A **scheduled task, an automation or a Cowork run** never shows a form: there is nobody there to answer. The assistant has to assume, and say what it assumed.\n- Explanations, advice and documents stay text. A card is for data you scan or act on.\n- If the assistant could find something out or reasonably assume it, it is told not to ask you.\n\nAnd you always keep the choice: if a form feels like too much, type your answer in the box. That works for every form."
+    },
+    {
+      "type": "exercise",
+      "id": "ex",
+      "icon": "🎯",
+      "exerciseId": "ex-chat-cards-type-it",
+      "title": "Your turn: answer a form in words",
+      "instruction": "The assistant shows Ruben a form with three fields: Date (pre-filled with next Tuesday), Number of fitters (1 to 4) and Anything we should bring? (optional). Ruben would rather type. Write the one message he types in the box instead. A strong answer gives a value for every required field, says clearly whether the pre-filled date is right or gives another one, keeps within the 1 to 4 range, and is short enough to read at a glance.",
+      "placeholder": "e.g. Tuesday is fine. Two fitters. Bring the …",
+      "passScore": 70,
+      "maxAttempts": 4
+    },
+    {
+      "type": "quiz",
+      "id": "q-cowork",
+      "question": "Ruben sets up a Cowork task that runs every Monday at 7:00 and plans the week's visits. Will it stop and show him a form when it needs the number of fitters?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "No: a run without a person is never offered the form, so put what it needs in the task itself",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Yes, the run pauses until he fills in the form on Monday morning",
+          "correct": false,
+          "feedback": "Question forms are only offered in a conversation with a person. A scheduled run has nobody to answer, so the form is not available to it."
+        },
+        {
+          "id": "c",
+          "label": "Yes, the form arrives by e-mail",
+          "correct": false,
+          "feedback": "Forms are drawn in the chat and nowhere else. A scheduled run simply cannot ask one."
+        },
+        {
+          "id": "d",
+          "label": "Only if he switches the depth to Max",
+          "correct": false,
+          "feedback": "The depth changes how hard the assistant thinks, not whether a run has a person to answer it."
+        }
+      ],
+      "explanation": "Forms and cards are never offered to a schedule, an automation or a Cowork run. Give such a task the facts up front, such as \"always plan two fitters\"."
+    },
+    {
+      "type": "slide",
+      "id": "now",
+      "icon": "✅",
+      "title": "What you can do now",
+      "bodyMd": "- **Answer a form.** One question with buttons sends on a click; everything else has Send. Check what the assistant filled in for you.\n- **Or just type.** Every form can be answered in your own words; it then folds to \"answered in the chat instead\".\n- **Work with cards.** A button on a card sends your next message. When a card is updated, the newest version is the live one, and earlier answers point you to it."
+    }
+  ],
+  "rubrics": {
+    "ex-chat-cards-type-it": {
+      "title": "A typed answer that replaces the form",
+      "task": "Write the one chat message Ruben types instead of filling in a form with Date (pre-filled next Tuesday), Number of fitters (1 to 4) and an optional Anything we should bring?",
+      "criteria": [
+        "Gives a clear date: confirms the pre-filled Tuesday or names another day",
+        "Gives a number of fitters between 1 and 4",
+        "Either answers the optional question or clearly leaves it out; does not invent a fourth question",
+        "Is one short, readable message, not a long explanation"
+      ],
+      "passScore": 70,
+      "guidance": "Pass a short message that answers both required fields unambiguously. Do not pass an answer that leaves the date or the number open, gives a number outside 1 to 4, or only says 'see the form'. Dutch or English are both fine."
+    }
+  },
+  "practiceTopic": {
+    "title": "Cards and question forms in chat",
+    "summary": "The assistant can draw a card or ask with a short form; you answer with a click, Send, or by typing.",
+    "facts": [
+      "A question form holds at most eight fields; one question whose only answers are buttons sends on the click, every other form has a Send button.",
+      "Every form says 'Or just type your answer in the chat'; a typed answer folds the form to '{name}: answered in the chat instead'.",
+      "An answered form folds to '{name}: filled in' and the answers stand in your own message.",
+      "Pressing a button on a card sends your next message to the assistant, and that message shows which button you pressed.",
+      "When the assistant updates a card, only the newest version is clickable; older versions read 'Earlier version, read only' and earlier answers show 'Updated in a later answer'.",
+      "Forms and cards are never offered to a schedule, an automation or a Cowork run, because nobody is there to answer."
+    ]
+  }
+}

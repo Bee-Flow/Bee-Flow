@@ -35,7 +35,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.chat-attachment.attached.label",
                 "labelFallback": "One of your chats holds a message with an attachment",
                 "hintKey": "learn.check.chat-attachment.attached.hint",
-                "hintFallback": "The chip must have appeared before you pressed Enter — a file over 20 MB is dropped and never reaches the conversation.",
+                "hintFallback": "The chip must have appeared before you pressed Enter — a file over 14.5 MB is refused and never reaches the conversation.",
                 "endpoint": "/ai/direct/conversations"
             }
         ]
@@ -94,7 +94,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.chat-media-made.generated.label",
                 "labelFallback": "A chat of your own exists to create in",
                 "hintKey": "learn.check.chat-media-made.generated.hint",
-                "hintFallback": "Start one with New Chat. The image, track or clip lands inside that thread, where this check cannot look — seeing it appear in the chat is your proof.",
+                "hintFallback": "Start one with New chat. The image, track or clip lands inside that thread, where this check cannot look — seeing it appear in the chat is your proof.",
                 "endpoint": "/ai/direct/conversations",
                 "expect": {
                     "kind": "rows"
@@ -298,7 +298,7 @@ export const GENERATED_ACTION_CHECKS = {
             {
                 "id": "web-turn",
                 "labelKey": "learn.check.web-cited.web-turn.label",
-                "labelFallback": "A chat turn where web search or Browse Web ran",
+                "labelFallback": "A chat turn where web search or a page read ran",
                 "hintKey": "learn.check.web-cited.web-turn.hint",
                 "hintFallback": "Check that Search the internet is on in the + menu, then ask something that needs current information — or paste an address and ask for it to be opened.",
                 "endpoint": "/ai/direct/conversations"
@@ -384,7 +384,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.meeting-captured.completed.label",
                 "labelFallback": "It finished transcribing",
                 "hintKey": "learn.check.meeting-captured.completed.hint",
-                "hintFallback": "Wait until the row stops reading \"transcribing…\"; if it turned red, use Retry transcription.",
+                "hintFallback": "Wait until the row stops reading \"Transcribing\"; if it turned red, use Retry transcription.",
                 "endpoint": "/api/transcriptions"
             }
         ]
@@ -396,7 +396,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.template-exists.created.label",
                 "labelFallback": "A summary template of your own is saved",
                 "hintKey": "learn.check.template-exists.created.hint",
-                "hintFallback": "On a finished note's Summary tab, open the \"Regenerate\" menu, choose \"New template…\", fill in Name and Prompt and click \"Save template\".",
+                "hintFallback": "On a finished note's Notes tab, open the \"Regenerate\" menu, choose \"New template…\", fill in Name and Prompt and click \"Save template\".",
                 "endpoint": "/api/summary-templates",
                 "expect": {
                     "kind": "rows",
@@ -412,7 +412,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.meeting-tagged.tagged.label",
                 "labelFallback": "A meeting note you own carries at least one tag",
                 "hintKey": "learn.check.meeting-tagged.tagged.hint",
-                "hintFallback": "Open the meeting in Meetings and use \"Add tag\" under the summary.",
+                "hintFallback": "Open the meeting in Meetings and use \"Add tag\" under the notes.",
                 "endpoint": "/api/transcriptions"
             },
             {
@@ -850,7 +850,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.datatable-retention.window.label",
                 "labelFallback": "A table you own has a retention window",
                 "hintKey": "learn.check.datatable-retention.window.hint",
-                "hintFallback": "Retention tab → Rows are deleted after → 7, 30, 90 days or Other…",
+                "hintFallback": "Data & retention tab → Rows are deleted after → 7, 30, 90 days or Other…",
                 "endpoint": "/api/datatables"
             }
         ]
@@ -1248,7 +1248,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.org-group-grant.not-inherited.label",
                 "labelFallback": "The grant is the group's own, not inherited",
                 "hintKey": "learn.check.org-group-grant.not-inherited.hint",
-                "hintFallback": "A card labelled \"Granted to all members\" is inherited and does not count — grant something the whole organisation does not already have.",
+                "hintFallback": "A row that reads \"Everyone already has this.\" is inherited and does not count — grant something the whole organisation does not already have.",
                 "endpoint": "/auth/me/group-access"
             }
         ]

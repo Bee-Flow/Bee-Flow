@@ -16,6 +16,9 @@
  * contract. Multi-replica safety via a Postgres advisory lock, the
  * opsMetricsPush pattern: every pod ticks, one wins.
  *
+ * The same tick also reminds people of training an admin assigned to them
+ * (learning/assignmentReminders.mts, runAssignmentRemindersSafely below).
+ *
  * run() never throws (scheduler-safe). start() from server/index.js,
  * staggered first run, unref'd interval.
  */
@@ -74,9 +77,7 @@ function _lastActivityAt(progress) {
  */
 function _isEligible(progress, now) {
     if (!progress || typeof progress !== 'object' || !Object.keys(progress).length) return false;
-    const { courseComplete } = require('../learning/completion');
-    const { COURSES } = require('../learning/courseCatalog');
-    if (COURSES.every((c) => courseComplete(c, progress))) return false; // graduated
+    if (require('../learning/completion').allCoursesComplete(progress)) return false; // graduated
     const last = _lastActivityAt(progress);
     if (!last) return false;
     const idle = now - last;
@@ -178,6 +179,25 @@ async function run({ now = Date.now() } = {}) {
     return result;
 }
 
+// Reminders about training an admin assigned (learning/assignmentReminders.mts):
+// same tick, same lock, same module check, their own per-day cap and interval
+// (LEARNING_ASSIGNMENT_REMINDERS_PER_TICK, LEARNING_ASSIGNMENT_REMIND_EVERY_DAYS).
+// Never throws: a failure here must not count as a failed review-nudge tick.
+/** @param {{ now?: number, deps?: import('../learning/assignmentReminders.mts').ReminderDeps }} [opts] */
+async function runAssignmentRemindersSafely({ now = Date.now(), deps } = {}) {
+    try {
+        const reminders = require('../learning/assignmentReminders.mts');
+        const result = await reminders.runAssignmentReminders({ now, deps: deps || reminders.realReminderDeps() });
+        if (result.reminded > 0 || result.errors > 0) {
+            log.info(`[learningNudge] assignment reminders=${result.reminded} skipped=${result.skipped} errors=${result.errors}`);
+        }
+        return result;
+    } catch (err) {
+        log.warn(`[learningNudge] assignment reminders failed (will retry tomorrow): ${/** @type {Error} */ (err).message}`);
+        return null;
+    }
+}
+
 // Advisory-locked entrypoint — safe to call from every pod; only one wins.
 async function _tick() {
     let acquired = false;
@@ -197,6 +217,7 @@ async function _tick() {
             if (!await require('../modules').isModuleActive('learning')) return;
         } catch (err) { bestEffort('jobs/learningNudge:_tick', err); /* fail open — a state read blip must not stop the job */ }
         await run();
+        await runAssignmentRemindersSafely();
     } catch (e) {
         ok = false;
         log.warn('[learningNudge] tick failed (will retry tomorrow):', e && e.message);
@@ -218,7 +239,7 @@ function start() {
     setTimeout(() => { _tick().catch((e) => bestEffort('jobs/learningNudge:start', e)); }, 12 * 60 * 1000).unref?.();
     _interval = setInterval(() => { _tick().catch((e) => bestEffort('jobs/learningNudge:start#2', e)); }, TICK_INTERVAL_MS);
     if (typeof _interval.unref === 'function') _interval.unref();
-    log.info('[learningNudge] Scheduled (daily; lapsed 7-60d learners; 1 nudge/user/14d)');
+    log.info('[learningNudge] Scheduled (daily; lapsed 7-60d learners; 1 nudge/user/14d; assigned-training reminders)');
 }
 
 function stop() {
@@ -228,4 +249,4 @@ function stop() {
     }
 }
 
-module.exports = { start, stop, run, _isEligible, _lastActivityAt, MARKER_PREFIX, MAX_NUDGES_PER_TICK };
+module.exports = { start, stop, run, runAssignmentRemindersSafely, _isEligible, _lastActivityAt, MARKER_PREFIX, MAX_NUDGES_PER_TICK };

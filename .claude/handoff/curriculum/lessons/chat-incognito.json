@@ -1,0 +1,214 @@
+{
+  "id": "chat-incognito",
+  "icon": "👻",
+  "estMinutes": 5,
+  "title": "Incognito chat: what is and is not kept",
+  "desc": "An incognito chat leaves no conversation, title or memory behind. Learn what that covers, what still applies, and when to use it.",
+  "gate": {},
+  "learningGoal": "After this lesson the learner can start an incognito chat and decide when it is the right choice, knowing what it does not store and what still applies.",
+  "steps": [
+    {
+      "type": "slide",
+      "id": "why",
+      "icon": "🧭",
+      "title": "Thinking out loud, without a trace",
+      "bodyMd": "Sanne does HR at Van Dijk Groep. She wants to think through how to raise a sensitive point in a performance review. She wants a sparring partner, but she does not want the conversation in her chat list next week, and she does not want the assistant to *remember* it.\n\nThat is what an **incognito chat** is for: a chat that leaves no conversation behind, uses no memory, and ends when you leave it.\n\nIt is not a magic invisibility cloak, though. This lesson is about exactly where the line runs."
+    },
+    {
+      "type": "tour",
+      "id": "start",
+      "target": "[data-tour=\"nav-new-chat\"]",
+      "placement": "right",
+      "optional": true,
+      "timeoutMs": 7000,
+      "icon": "✏️",
+      "title": "Start from a new chat",
+      "body": "Incognito is chosen when a chat begins. Open a new chat here; the Incognito chat button sits at the top right of the empty chat."
+    },
+    {
+      "type": "slide",
+      "id": "how",
+      "icon": "🔘",
+      "title": "Switching it on",
+      "bodyMd": "At the top right of a new, empty chat is a button **Incognito chat**. Its tooltip says what it does: *\"Start an incognito chat: nothing is saved and no memory is used\"*. It works in a direct chat and in a chat with an agent.\n\nOnce it is on, the chat gets a dashed frame and a banner: *\"Not saved, no memory, and it ends when you leave this chat.\"*\n\nThe choice is made **before the first message**. As soon as you send, the button disappears: a conversation is either stored or it is not, and it cannot change halfway. The next new chat starts normal again; incognito is never switched on for you."
+    },
+    {
+      "type": "slide",
+      "id": "gone",
+      "icon": "🫥",
+      "title": "What is not kept",
+      "bodyMd": "In an incognito chat Bee Flow stores nothing of the conversation itself:\n\n- **no conversation** in your chat list, **no title**, no project it belongs to;\n- **no memory**: nothing is read from your memory and nothing is saved to it;\n- **no files**: attachments are off, because a file would have to be stored to be read. A file the assistant makes for you (a document, a picture) comes straight to your browser as a download and is not saved in Documents.\n\nThe conversation lives only in the open browser tab. Leave the chat, or reload the page, and it is gone. There is no way to get it back."
+    },
+    {
+      "type": "slide",
+      "id": "stays",
+      "icon": "📋",
+      "title": "What still applies",
+      "bodyMd": "The banner says it in its last line: *\"Your organisation's compliance logs (such as the knowledge base query log) and usage counts still apply.\"*\n\n- **Usage counts**: the tokens and model of each answer are still counted, because budgets need them.\n- **Compliance logs**: if you ask a knowledge base something, the organisation's knowledge base query log still records it.\n- **The Privacy Shield** still checks what you send.\n- **Real actions are real.** Ask it to send an e-mail through your connected mail, and the e-mail is sent. Incognito means nothing is *kept in the chat*, not that nothing *happens*.\n\nSo incognito protects you from your own chat history and memory. It is not a way around your organisation's rules."
+    },
+    {
+      "type": "sim",
+      "id": "sort",
+      "icon": "🧩",
+      "title": "Incognito or not?",
+      "instruction": "Five things Sanne might try in an incognito chat. Match each to what happens.",
+      "sim": {
+        "kind": "match",
+        "pairs": [
+          {
+            "id": "p1",
+            "left": "Attach the draft review as a PDF",
+            "right": "Not possible: attachments are off",
+            "note": "A file would have to be stored to be read, so attaching is switched off in incognito."
+          },
+          {
+            "id": "p2",
+            "left": "\"Remember that I prefer short answers\"",
+            "right": "Nothing is saved to memory",
+            "note": "Memory is off in an incognito chat: nothing is read or saved."
+          },
+          {
+            "id": "p3",
+            "left": "Ask the HR knowledge base about the sick-leave policy",
+            "right": "Answered, and still in the query log",
+            "note": "The organisation's knowledge base query log still applies in incognito."
+          },
+          {
+            "id": "p4",
+            "left": "\"Send this summary to my manager by e-mail\"",
+            "right": "The e-mail really goes out",
+            "note": "Tools that act in a system you connected still have their real effect."
+          },
+          {
+            "id": "p5",
+            "left": "\"Save this as a document in Documents\"",
+            "right": "Needs a normal chat",
+            "note": "Tools that store something inside Bee Flow are not offered in incognito; the assistant will say so."
+          }
+        ]
+      }
+    },
+    {
+      "type": "quiz",
+      "id": "q-reload",
+      "question": "Halfway through her incognito chat, Sanne's browser tab reloads. What does she find?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "A normal, empty new chat: the incognito conversation is gone",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "The conversation, restored from the server",
+          "correct": false,
+          "feedback": "The server never stored it. The conversation only lived in the open tab, and a reload empties the tab."
+        },
+        {
+          "id": "c",
+          "label": "The conversation in her chat list, now saved as a normal chat",
+          "correct": false,
+          "feedback": "An incognito chat never turns into a stored one. That is the point of choosing it before the first message."
+        },
+        {
+          "id": "d",
+          "label": "The incognito chat continues, still empty but still incognito",
+          "correct": false,
+          "feedback": "Incognito is never sticky: a reload comes back as a normal empty chat. She would have to switch it on again."
+        }
+      ],
+      "explanation": "An incognito chat lives in the open browser tab only. Leaving it or reloading ends it for good, and the next chat starts normal."
+    },
+    {
+      "type": "quiz",
+      "id": "q-logs",
+      "question": "A colleague says: \"Use incognito when you ask the knowledge base about salaries, then nobody can ever see you asked.\" Is that right?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "No: the organisation's knowledge base query log and usage counts still apply",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Yes: incognito switches off every log",
+          "correct": false,
+          "feedback": "The banner says the opposite in its last line: compliance logs such as the knowledge base query log still apply."
+        },
+        {
+          "id": "c",
+          "label": "Yes, as long as the Privacy Shield is on",
+          "correct": false,
+          "feedback": "The Shield protects personal data in what you send. It does not take your question out of your organisation's logs."
+        },
+        {
+          "id": "d",
+          "label": "Only if she also deletes the chat afterwards",
+          "correct": false,
+          "feedback": "There is no chat to delete: incognito stores none. The query log is the organisation's own record and is not affected by your chat list."
+        }
+      ],
+      "explanation": "Incognito keeps the conversation out of your chat list and memory. Your organisation's compliance logs and usage counts are not part of that promise."
+    },
+    {
+      "type": "slide",
+      "id": "when",
+      "icon": "🧭",
+      "title": "When to use it, and when not",
+      "bodyMd": "**Good moments for incognito**\n\n- Thinking out loud about something personal or sensitive you do not want in your history.\n- A one-off question you do not want to steer your memory.\n- Trying a wording you will throw away.\n\n**Better in a normal chat**\n\n- Anything you want to come back to, share, or build a document on.\n- Work with files: incognito takes no attachments.\n- Questions that need the Swarm depth, which incognito does not offer.\n\nOne small extra: if you report a problem with an answer in an incognito chat, the conversation is never attached; only your rating goes."
+    },
+    {
+      "type": "quiz",
+      "id": "q-switch",
+      "question": "Sanne has already sent two messages in a normal chat and now wishes it were incognito. What can she do?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "Start a new chat, switch on Incognito chat before the first message, and delete the old chat if she wants it gone",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "Click Incognito chat now; the two messages are removed from the server",
+          "correct": false,
+          "feedback": "The button disappears once the first message is sent. A chat that has started is stored or not; it cannot switch halfway."
+        },
+        {
+          "id": "c",
+          "label": "Turn off memory in the + menu, which makes the chat incognito",
+          "correct": false,
+          "feedback": "Memory off only stops memory. The conversation itself is still saved in her chat list."
+        },
+        {
+          "id": "d",
+          "label": "Nothing: incognito is set by her administrator",
+          "correct": false,
+          "feedback": "Incognito is a choice anyone makes at the start of a new chat. No administrator setting is involved."
+        }
+      ],
+      "explanation": "Incognito is chosen before the first message of a new chat. For a chat that has already started, the honest route is a fresh incognito chat."
+    },
+    {
+      "type": "slide",
+      "id": "now",
+      "icon": "✅",
+      "title": "What you can do now",
+      "bodyMd": "- **Start one.** New chat, **Incognito chat** at the top right, before the first message.\n- **Know what it skips.** No conversation, title, memory or files are kept; leave or reload and it is gone.\n- **Know what it does not skip.** Usage counts, your organisation's compliance logs, the Privacy Shield and the real effect of actions you ask for all still apply."
+    }
+  ],
+  "practiceTopic": {
+    "title": "Incognito chat",
+    "summary": "A chat that stores no conversation, title or memory and ends when you leave it, while usage counts and compliance logs still apply.",
+    "facts": [
+      "Incognito is switched on with the Incognito chat button at the top right of a new, empty chat; it disappears once the first message is sent.",
+      "The incognito banner reads 'Not saved, no memory, and it ends when you leave this chat.'",
+      "An incognito chat takes no attachments, because a file would have to be stored to be read.",
+      "Leaving or reloading an incognito chat ends it for good; the next new chat starts in normal mode.",
+      "Usage counts and the organisation's compliance logs, such as the knowledge base query log, still apply in an incognito chat.",
+      "Actions in connected systems, such as sending an e-mail through your connected mail, still really happen in an incognito chat."
+    ]
+  }
+}

@@ -213,7 +213,7 @@ the form **"Repository Configuration"** with fields **Repository Owner** (`your-
    the grant alone does not connect anything.
 
 ### W2 — Give an integration to one team only
-1. Settings → Organisation → **Integrations** → **Integration access**.
+1. Admin → **Integrations** → **Integration status** (the access policy).
 2. In the left rail under **Groups**, pick the group (type in **Search groups…** if there are more
    than six). If the list is empty, create the group first under **People**.
 3. The right pane header now shows the group name and *"grants stack on top of All members"*.
@@ -222,7 +222,7 @@ the form **"Repository Configuration"** with fields **Repository Owner** (`your-
    and the group toggle is inert.
 
 ### W3 — Connect an org tool that needs credentials (n8n)
-1. Settings → Organisation → **Integrations** → **Integration settings** tab.
+1. Admin → **Integrations** → **Integration status** (settings).
 2. In the **n8n** block, tab **Connection**.
 3. Fill **n8n Instance URL** (`https://n8n.yourdomain.com`) and **API Key**.
 4. Click **Test Connection**; fix anything the diagnostics list flags.
@@ -249,7 +249,7 @@ the form **"Repository Configuration"** with fields **Repository Owner** (`your-
    **Show sync details**.
 
 ### W6 — Decide which Nextcloud tools agents may use
-1. Settings → Organisation → **Integrations** → **Integration settings**.
+1. Admin → **Integrations** → **Integration status** (settings).
 2. In **Nextcloud integrations → Org-wide**, tick only the NC apps agents may touch, click **Save**.
 3. Scroll to **Per-group exceptions**, expand a synced NC group, tick **"Disable <tool>"** for that
    group. (Saves immediately, optimistic; it reverts on failure.)
@@ -489,3 +489,7 @@ All are real routes read from `server/`; every one needs the session cookie (`au
 - `server/routes/ai/config/integrations.js` — n8n + MCP server management
 - `server/core/mcpManager.js`, `server/stores/mcpStore.js`
 - `server/config/orgRoles.json`, `server/license/tiers.js`
+
+## Update (#830 admin shell)
+
+- Admin → Integrations holds Integration status, Folders from OneDrive and Nextcloud, and Automations. MCP is its own page (Admin → MCP). The Bing search provider was retired (#829). Paths written as "Settings → Organisation → X" above mean these pages.

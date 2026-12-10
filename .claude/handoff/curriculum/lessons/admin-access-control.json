@@ -79,7 +79,7 @@
       "id": "two-axes",
       "icon": "🧭",
       "title": "Two different roles, one dropdown",
-      "bodyMd": "A role takes ten seconds to set and then quietly decides what a colleague can reach for years. Nobody complains about having too much access, so nobody tells you.\n\nVan Dijk Groep, a sixty-person Dutch SME, has just moved in. Marieke, who runs the workspace there, opens **Admin dashboard → Workspace → People** and sees every member on the **Users** tab. **Edit user** on a row carries the field **Organisation Role**. It sets one thing: the **organisation role** — what the person may do *inside* Van Dijk Groep.\n\nA second role lives elsewhere: the **platform role**, held by whoever operates the Bee Flow installation. This dropdown never offers it — the server refuses with *\"Cannot assign super admin role\"*, and refuses a move to another organisation the same way.\n\nEverything here shapes your own tenant. Nothing here reaches outside it."
+      "bodyMd": "A role takes ten seconds to set and then quietly decides what a colleague can reach for years. Nobody complains about having too much access, so nobody tells you.\n\nVan Dijk Groep, a sixty-person Dutch SME, has just moved in. Marieke, who runs the workspace there, opens **Admin → People** and sees every member on the **Users** tab. **Edit user** on a row carries the field **Organisation Role**. It sets one thing: the **organisation role** — what the person may do *inside* Van Dijk Groep.\n\nA second role lives elsewhere: the **platform role**, held by whoever operates the Bee Flow installation. This dropdown never offers it — the server refuses with *\"Cannot assign super admin role\"*, and refuses a move to another organisation the same way.\n\nEverything here shapes your own tenant. Nothing here reaches outside it."
     },
     {
       "type": "slide",
@@ -208,7 +208,7 @@
       "id": "dpo-view",
       "icon": "⚖️",
       "title": "Oversight without the keys",
-      "bodyMd": "Anne, Van Dijk Groep's office manager, took on the DPO job and now has to review the compliance evidence. The tempting shortcut is to make her an Organisation Admin \"for now\". Do not — that also hands her every account in the organisation.\n\n**Data Protection Officer** and **ISMS Internal Auditor** exist for exactly this. Both open the Compliance Center; neither carries user management, so People is not even in their admin dashboard. The auditor role is the ISO 27001 flavour: it is meant for someone who reviews evidence and records findings without operating the system they are auditing.\n\nSeparating oversight from operations is not bureaucracy here — it is what makes the audit trail worth something."
+      "bodyMd": "Anne, Van Dijk Groep's office manager, took on the DPO job and now has to review the compliance evidence. The tempting shortcut is to make her an Organisation Admin \"for now\". Do not — that also hands her every account in the organisation.\n\n**Data Protection Officer** and **ISMS Internal Auditor** exist for exactly this. Both open the Compliance Center; neither carries user management, so People is not even in their Admin menu. The auditor role is the ISO 27001 flavour: it is meant for someone who reviews evidence and records findings without operating the system they are auditing.\n\nSeparating oversight from operations is not bureaucracy here — it is what makes the audit trail worth something."
     },
     {
       "type": "exercise",
@@ -268,7 +268,7 @@
       "id": "reset-risk",
       "icon": "🔑",
       "title": "The two one-way doors",
-      "bodyMd": "Almost everything on People flips back: change a role, move somebody between groups, restrict tiers, grant an integration. **Reset two-factor authentication?** flips back too — Sanne loses her phone, you clear her enrolment, and she sets up her authenticator again at her next sign-in. Her data is untouched.\n\nThree things do not flip back.\n\n**Reject** on a pending member deletes the account. **Delete this user?** does the same to an active one — *\"The account is removed and cannot be restored.\"*\n\n**Resetting a password for someone** is the quiet one. It lives in **Edit user** as *New Password (blank to keep)*, and it looks as harmless as the 2FA reset. It is not. Bee Flow is zero-knowledge: a person's data key is wrapped with their own password, and a reset you perform without their old password throws that wrapping away. Their existing encrypted content then needs their **recovery key**.\n\nThe kind path is to let them change their own password — that re-wraps the key — or to check they still hold the recovery key first."
+      "bodyMd": "Almost everything on People flips back: change a role, move somebody between groups, restrict tiers, grant an integration. **Reset two-factor authentication?** flips back too — Sanne loses her phone, you clear her enrolment, and she sets up her authenticator again at her next sign-in. Her data is untouched.\n\nTwo things never flip back, and a third depends on your encryption tier.\n\n**Reject** on a pending member deletes the account. **Delete this user?** does the same to an active one — *\"The account is removed and cannot be restored.\"*\n\n**Resetting a password for someone** is the quiet one. It lives in **Edit user** as *New Password (blank to keep)*, and it looks as harmless as the 2FA reset. On **Managed**, where new organisations start, the organisation holds a second copy of the person's data key, so nothing is lost. On **Zero-knowledge** a person's data key is wrapped with their own password, and a reset you perform without their old password throws that wrapping away: their existing content then needs their **recovery key**.\n\nThe kind path is to let them change their own password, or to check they still hold the recovery key first."
     },
     {
       "type": "quiz",
@@ -278,7 +278,7 @@
       "choices": [
         {
           "id": "a",
-          "label": "All three on Admin dashboard → Workspace → People, Users tab: the role and the password in the Edit user modal, and the 2FA reset on the same row.",
+          "label": "All three on Admin → People, Users tab: the role and the password in the Edit user modal, and the 2FA reset on the same row.",
           "correct": true
         },
         {
@@ -306,7 +306,7 @@
     {
       "type": "quiz",
       "id": "q-reset",
-      "question": "Sanne in sales has locked herself out. Marieke resets Sanne's password for her. What happens to the conversations Sanne encrypted before today?",
+      "question": "The organisation is on Zero-knowledge. Sanne in sales has locked herself out, and Marieke resets Sanne's password for her. What happens to the conversations Sanne encrypted before today?",
       "multi": false,
       "choices": [
         {
@@ -333,7 +333,7 @@
           "feedback": "No administrator holds a key to someone else's content. That is the whole point of the encryption model, and it is also why this reset deserves a warning first."
         }
       ],
-      "explanation": "Ask first, reset second. If Sanne can still sign in, let her change her own password; if not, make sure she has her recovery key before you reset, and tell her she will need it.",
+      "explanation": "Ask first, reset second. On Zero-knowledge, if Sanne can still sign in, let her change her own password; if not, make sure she has her recovery key before you reset, and tell her she will need it. On Managed the same reset would have cost her nothing.",
       "icon": "🔐"
     },
     {
@@ -353,7 +353,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Pick a role by the work, not by seniority.** Member for most people, Agent Editor for builders, Agent Admin when they own tables, DPO or ISMS Internal Auditor for oversight, Organisation Admin only for whoever runs the organisation.\n- **Read access as a sum.** Role plus groups plus group roles, always adding. If someone can do too much, narrow the role — a smaller group will not help.\n- **Know your tabs.** On People, the Users tab adds, edits, unlocks and deletes accounts and sets their role; Organisation roles explains what each role carries. Promote before you step down, hand over before you delete, and treat Reject, \"Delete this user?\" and an admin password reset as one-way doors."
+      "bodyMd": "- **Pick a role by the work, not by seniority.** Member for most people, Agent Editor for builders, Agent Admin when they own tables, DPO or ISMS Internal Auditor for oversight, Organisation Admin only for whoever runs the organisation.\n- **Read access as a sum.** Role plus groups plus group roles, always adding. If someone can do too much, narrow the role — a smaller group will not help.\n- **Know your tabs.** On People, the Users tab adds, edits, unlocks and deletes accounts and sets their role; Organisation roles explains what each role carries. Promote before you step down, hand over before you delete, and treat Reject, \"Delete this user?\" and, on Zero-knowledge, an admin password reset as one-way doors."
     }
   ],
   "rubrics": {
@@ -389,7 +389,7 @@
       "checkId": "org-role-set",
       "existing": false,
       "label": "Set a colleague's organisation role",
-      "hint": "In Admin dashboard → Workspace → People, on the Users tab, open Edit user on a member's row and choose an Organisation Role narrower than Organisation Admin.",
+      "hint": "In Admin → People, on the Users tab, open Edit user on a member's row and choose an Organisation Role narrower than Organisation Admin.",
       "endpoints": [
         {
           "method": "GET",

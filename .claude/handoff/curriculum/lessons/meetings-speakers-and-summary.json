@@ -108,7 +108,7 @@
       "id": "transcript-tools",
       "icon": "🔎",
       "title": "The transcript is a workbench, not an archive",
-      "bodyMd": "Beside the Summary sits the **Transcript** tab, and it is meant to be worked on.\n\n- **\"Search transcript…\"** takes you to the line where the tiers were actually named; nothing matching reads *\"No matching segments.\"*\n- Turns are coloured per speaker, and a timestamp seeks the player — so \"where did he say that?\" is one click, not a scrub.\n- Every line carries a menu, **\"What is this line?\"**: **\"Action\"**, **\"Decision\"**, **\"To a knowledge base\"**, **\"Row in a table\"**, **\"Copy quote\"**. A line you already filed reads **\"Already an action\"** or **\"Already a decision\"**, so the same sentence cannot quietly become two.\n\nBeside the turns, **\"Pulled from this transcript\"** keeps the score: counters for **Action items / Decisions / Open questions**, a **\"Filed as knowledge\"** list (empty: *\"No line from this transcript has been filed yet.\"*) and **\"Speakers\"**.\n\nThat last panel is where a naming problem resurfaces: *\"One speaker was not recognised — was {name} in this meeting?\"*, with a **\"Check the speakers\"** button leading straight back into the editor you used two cards ago."
+      "bodyMd": "Beside the **Notes** tab sits the **Transcript** tab, and it is meant to be worked on.\n\n- **\"Search transcript…\"** takes you to the line where the tiers were actually named; nothing matching reads *\"No matching segments.\"*\n- Turns are coloured per speaker, and a timestamp seeks the player — so \"where did he say that?\" is one click, not a scrub.\n- Every line carries a menu, **\"What is this line?\"**: **\"Action\"**, **\"Decision\"**, **\"To a knowledge base\"**, **\"Row in a table\"**, **\"Copy quote\"**. A line you already filed reads **\"Already an action\"** or **\"Already a decision\"**, so the same sentence cannot quietly become two.\n\nBeside the turns, **\"Pulled from this transcript\"** keeps the score: counters for **Action items / Decisions / Open questions**, a **\"Filed as knowledge\"** list (empty: *\"No line from this transcript has been filed yet.\"*) and **\"Speakers\"**.\n\nThat last panel is where a naming problem resurfaces: *\"One speaker was not recognised — was {name} in this meeting?\"*, with a **\"Check the speakers\"** button leading straight back into the editor you used two cards ago."
     },
     {
       "type": "sim",
@@ -157,7 +157,7 @@
       "id": "insights",
       "icon": "📊",
       "title": "Insights: the meeting behind the words",
-      "bodyMd": "At the top of the **Summary** tab sit three chips — **\"Balance\"**, **\"Interactivity\"** and **\"Silence\"** — a one-glance read on how the conversation ran. The fuller view is its own tab: **Insights**, with sub-tabs **\"Overview\" / \"People\" / \"Flow\" / \"Topics\" / \"Follow-up\"**.\n\nTwo things to know before you quote a number from it:\n\n- **It rests on the speaker rows you just repaired.** One person the diarizer split into two rows reads as two half-present attendees until you merge them. Names first, insights after — the same order as the summary.\n- **A thin recording says so.** Too little material and the tab reads *\"Not enough data for insights on this meeting.\"* That is an honest empty state, not a failure.\n\nAnd the per-person part is a policy decision, not a personal one: an organisation admin has **\"Per-person meeting insights\"** under **Admin dashboard → AI & agents → Meeting notes**, on by default. Switched off, the tab reads *\"Per-person statistics are disabled by your organization.\"* and everyone in the organisation sees meeting-level metrics only."
+      "bodyMd": "Beside the note, a side column carries three chips, **\"Balance\"**, **\"Interactivity\"** and **\"Silence\"**: a one-glance read on how the conversation ran. The fuller view is the **Insights** tab, with cards **\"Overview\"**, **\"People\"**, **\"Flow\"**, **\"Topics\"** and **\"Follow-up\"**.\n\nTwo things to know before you quote a number from it:\n\n- **It rests on the speaker rows you just repaired.** One person the diarizer split into two rows reads as two half-present attendees until you merge them. Names first, insights after: the same order as the summary.\n- **A thin recording says so.** Too little material and the tab reads *\"Not enough data for insights on this meeting.\"* That is an honest empty state, not a failure.\n\nAnd the per-person part is a policy decision, not a personal one: an organisation admin has **\"Per-person meeting insights\"** under **Admin → Meetings**, on by default. Switched off, the tab reads *\"Per-person statistics are disabled by your organization.\"* and everyone in the organisation sees meeting-level metrics only."
     },
     {
       "type": "quiz",
@@ -167,7 +167,7 @@
       "choices": [
         {
           "id": "a",
-          "label": "An organisation admin switched \"Per-person meeting insights\" off under Admin dashboard → AI & agents → Meeting notes — it is on by default — so the note shows meeting-level metrics only.",
+          "label": "An organisation admin switched \"Per-person meeting insights\" off under Admin → Meetings — it is on by default — so the note shows meeting-level metrics only.",
           "correct": true
         },
         {
@@ -196,14 +196,14 @@
       "id": "builtins",
       "icon": "🧱",
       "title": "Five shapes, one click away",
-      "bodyMd": "On the **Summary** tab, **\"Regenerate\"** carries a small caret: click it for a menu instead of an immediate rerun. It lists the five built-in styles and ends in **\"New template…\"**; saved templates add **\"My templates\"** and **\"Organization\"** sections.\n\n- **General meeting** — summary, key topics, decisions, action items, insights\n- **Stand-up** — what was done, in progress, blockers, next steps\n- **Sales call** — customer needs, discussion points, objections, next steps, deal assessment\n- **Interview** — strengths, concerns, key responses, fit assessment, follow-up\n- **Retrospective** — what went well, what could be improved, ideas, action items\n\nEach one skips the sections it has nothing for. A line under **Summary** then names the shape used — **\"Template: Sales call\"**, or with the version for one of your own: **\"Template: Leveranciersreview (v2)\"**."
+      "bodyMd": "On the **Notes** tab, **\"Regenerate\"** carries a small caret: click it for a menu instead of an immediate rerun. It lists the five built-in styles and ends in **\"New template…\"**; saved templates add **\"My templates\"** and **\"Organization\"** sections.\n\n- **General meeting** — summary, key topics, decisions, action items, insights\n- **Stand-up** — what was done, in progress, blockers, next steps\n- **Sales call** — customer needs, discussion points, objections, next steps, deal assessment\n- **Interview** — strengths, concerns, key responses, fit assessment, follow-up\n- **Retrospective** — what went well, what could be improved, ideas, action items\n\nEach one skips the sections it has nothing for. A line under **Summary** then names the shape used — **\"Template: Sales call\"**, or with the version for one of your own: **\"Template: Leveranciersreview (v2)\"**."
     },
     {
       "type": "slide",
       "id": "own-template",
       "icon": "🧾",
       "title": "When none of the five fits",
-      "bodyMd": "Choose **\"New template…\"** and you write the instructions yourself, in **\"New summary template\"**:\n\n- **Name** — for example `Leveranciersreview`\n- **\"Start from a built-in (optional)\"** — begin from Blank, or from one of the five\n- **Prompt** — the summary you want, described in words: which sections, in which order, what to focus on, which language\n- **\"Visible to\"** — anyone can save **\"Just me\"**; **\"Whole organization\"** and **\"Specific group\"** appear only if you are an organisation admin\n- **\"Use as the default for new meetings\"** — optional\n\nChoose that scope deliberately. Reopen the template later and the buttons are greyed out, with **\"Scope can't be changed after creation.\"** underneath: a *Just me* template cannot be promoted to the whole organisation — you would create it again at the wider scope. After **\"Save template\"** it sits under **\"My templates\"**."
+      "bodyMd": "Choose **\"New template…\"** and you write the instructions yourself, in **\"New summary template\"**:\n\n- **Name** — for example `Leveranciersreview`\n- **\"Start from a built-in (optional)\"** — begin from Blank, or from one of the five\n- **Prompt** — the summary you want, described in words: which sections, in which order, what to focus on, which language\n- **\"Visible to\"** — anyone can save **\"Just me\"**; **\"Whole organization\"** and **\"Specific group\"** appear only if you are an organisation admin\n- **\"Use as the default for new meetings\"** — optional\n\nThe same saved styles are also reachable from **⋯ \"More actions\" → \"Notes style\"**, which opens a **Notes styles** drawer where you save your own and choose the default for new meetings.\n\nChoose that scope deliberately. Reopen the template later and the buttons are greyed out, with **\"Scope can't be changed after creation.\"** underneath: a *Just me* template cannot be promoted to the whole organisation — you would create it again at the wider scope. After **\"Save template\"** it sits under **\"My templates\"**."
     },
     {
       "type": "sim",
@@ -297,7 +297,7 @@
       "icon": "🏗️",
       "checkId": "template-exists",
       "title": "Do it on a note of your own",
-      "instruction": "Open one of your own finished notes and use **⋯ \"More actions\" → \"Edit speakers\"** to correct at least one name, then **\"Save changes\"**. On the **Summary** tab, open the **\"Regenerate\"** menu, choose **\"New template…\"**, give it a name and a prompt, and save it. Regenerate the note with your own template — we check that a template you created exists.",
+      "instruction": "Open one of your own finished notes and use **⋯ \"More actions\" → \"Edit speakers\"** to correct at least one name, then **\"Save changes\"**. On the **Notes** tab, open the **\"Regenerate\"** menu, choose **\"New template…\"**, give it a name and a prompt, and save it. Regenerate the note with your own template — we check that a template you created exists.",
       "launch": {
         "navigateTo": "meetings",
         "label": "Open Meetings"
@@ -315,7 +315,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Repair the people first.** ⋯ \"More actions\" → \"Edit speakers\": rename, merge a speaker the diarizer split in two, or let \"Auto-detect names\" map an attendee list onto the transcript. Your typed corrections stick.\n- **Work the Transcript tab.** Search it, seek the player from a timestamp, and use \"What is this line?\" to turn one sentence into an action, a decision, a knowledge item or a table row. \"Pulled from this transcript\" shows what you already took out, and \"Check the speakers\" catches a voice nobody recognised.\n- **Read Insights with the speakers fixed.** Balance, Interactivity and Silence on the Summary tab; Overview, People, Flow, Topics and Follow-up on the Insights tab — unless your organisation switched per-person statistics off, or the recording was too thin to say anything.\n- **Then repair the shape.** Accept \"Regenerate the summary with the new names?\" — that quick button always writes in the General meeting style — or open the Regenerate menu and pick: five built-ins, your own templates, your organisation's. Write your own when none fits, with a \"Visible to\" scope you choose once and cannot change later. Regenerating is safe: your ticks, your edits and anything you already sent onward are kept.\n\nNext chapter: getting those action items out of the note and into someone's actual work."
+      "bodyMd": "- **Repair the people first.** ⋯ \"More actions\" → \"Edit speakers\": rename, merge a speaker the diarizer split in two, or let \"Auto-detect names\" map an attendee list onto the transcript. Your typed corrections stick.\n- **Work the Transcript tab.** Search it, seek the player from a timestamp, and use \"What is this line?\" to turn one sentence into an action, a decision, a knowledge item or a table row. \"Pulled from this transcript\" shows what you already took out, and \"Check the speakers\" catches a voice nobody recognised.\n- **Read Insights with the speakers fixed.** Balance, Interactivity and Silence beside the note; Overview, People, Flow, Topics and Follow-up on the Insights tab — unless your organisation switched per-person statistics off, or the recording was too thin to say anything.\n- **Then repair the shape.** Accept \"Regenerate the summary with the new names?\" — that quick button always writes in the General meeting style — or open the Regenerate menu and pick: five built-ins, your own templates, your organisation's. Write your own when none fits, with a \"Visible to\" scope you choose once and cannot change later. Regenerating is safe: your ticks, your edits and anything you already sent onward are kept.\n\nNext chapter: getting those action items out of the note and into someone's actual work."
     }
   ],
   "rubrics": {
@@ -341,8 +341,8 @@
       "The five built-in summary templates are General meeting, Stand-up, Sales call, Interview and Retrospective, and a regenerated note carries a \"Template: {name}\" line under Summary — with the version for a saved template, e.g. \"Template: Leveranciersreview (v2)\".",
       "A custom template has a Name, a Prompt and a \"Visible to\" scope — \"Just me\", \"Whole organization\" or \"Specific group\"; only an organisation admin can pick the last two, and the scope is fixed once created (\"Scope can't be changed after creation.\").",
       "Regenerating replaces only the action items the assistant produced and nobody touched; items you wrote, edited, ticked or gave a destination are kept, and one the new pass cannot find keeps a \"kept\" badge.",
-      "The Summary tab carries three insight chips — \"Balance\", \"Interactivity\" and \"Silence\" — and the Insights tab has the sub-tabs \"Overview\", \"People\", \"Flow\", \"Topics\" and \"Follow-up\"; with too little material it reads \"Not enough data for insights on this meeting.\"",
-      "\"Per-person meeting insights\" is an org-admin setting under Admin dashboard → AI & agents → Meeting notes, on by default; switched off the Insights tab reads \"Per-person statistics are disabled by your organization.\" and members see meeting-level metrics only.",
+      "A side column beside the note carries three insight chips — \"Balance\", \"Interactivity\" and \"Silence\" — and the Insights tab has the cards \"Overview\", \"People\", \"Flow\", \"Topics\" and \"Follow-up\"; with too little material it reads \"Not enough data for insights on this meeting.\"",
+      "\"Per-person meeting insights\" is an org-admin setting under Admin → Meetings, on by default; switched off the Insights tab reads \"Per-person statistics are disabled by your organization.\" and members see meeting-level metrics only.",
       "On the Transcript tab, \"Search transcript…\" filters the turns and the per-line menu \"What is this line?\" offers Action, Decision, To a knowledge base, Row in a table and Copy quote; beside it \"Pulled from this transcript\" warns \"One speaker was not recognised…\" with \"Check the speakers\"."
     ]
   },
@@ -351,7 +351,7 @@
       "checkId": "template-exists",
       "existing": false,
       "label": "Create a summary template",
-      "hint": "On a finished note's Summary tab, click \"Regenerate\" to open its menu and choose \"New template…\", then fill in Name and Prompt and click \"Save template\".",
+      "hint": "On a finished note's Notes tab, click \"Regenerate\" to open its menu and choose \"New template…\", then fill in Name and Prompt and click \"Save template\".",
       "endpoints": [
         {
           "method": "GET",
@@ -363,7 +363,7 @@
         {
           "id": "created",
           "label": "A summary template of your own is saved",
-          "hint": "On a finished note's Summary tab, open the \"Regenerate\" menu, choose \"New template…\", fill in Name and Prompt and click \"Save template\".",
+          "hint": "On a finished note's Notes tab, open the \"Regenerate\" menu, choose \"New template…\", fill in Name and Prompt and click \"Save template\".",
           "rule": "the custom array (never the builtins) holds at least one template whose userId/createdBy is the learner",
           "endpoint": "/api/summary-templates",
           "expect": {

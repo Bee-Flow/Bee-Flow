@@ -252,7 +252,7 @@ An `org_admin` reaches it because `orgRoles.json` grants them `admin_security`.
 8. After they sign up, the row moves into the member list; adjust the role with the pencil if needed.
 
 ### W2 — Approve someone who signed in with Google/Microsoft
-1. Settings → Organisation → **People** → **Users**.
+1. Admin → **People** → **Users**.
 2. (Optional) set the status filter to **Pending**, or click **Show pending** in the banner.
 3. Find the row with the amber **Pending** chip.
 4. Click **Approve** — the account becomes `active` with role `user`. Or click **Reject**, confirm
@@ -283,7 +283,7 @@ An `org_admin` reaches it because `orgRoles.json` grants them `admin_security`.
 5. Click **Yes, step down**. (Doing step 3 *before* step 1 in a one-admin org is refused — see §6.)
 
 ### W5 — Give a team an integration (access, not membership)
-1. Settings → Organisation → **Integrations**.
+1. Admin → **Integrations**.
 2. Tab **Access** → the panel **Integration access**
    (*"Give an integration to your whole organisation or to a specific group. These are the
    integrations your subscription includes."*).
@@ -295,7 +295,7 @@ An `org_admin` reaches it because `orgRoles.json` grants them `admin_security`.
    belong to* — grants stack, they never subtract.
 
 ### W6 — Connect Azure AD and sync groups (self-hosted)
-1. Settings → Organisation → **Azure Configuration** → **Microsoft SSO**.
+1. Admin → Server → **Microsoft 365** (SSO and sync; see the Azure labels in learn.js).
 2. Paste **Application (Client) ID**, **Client Secret**, **Directory (Tenant) ID** from
    *Azure Portal → App registrations*; save.
 3. Grant `GroupMember.Read.All`, `User.Read.All`, `Application.Read.All` with admin consent in Azure.
@@ -548,3 +548,9 @@ Mutating counterparts (for completeness, not for verification checks):
 `PUT /auth/groups/:id/access`, `PUT /auth/me/org-access`, `POST /auth/invitations`,
 `DELETE /auth/invitations/:id`, `PUT /auth/organizations/:id` (auto-approve lives here),
 `POST /auth/users/me/leave-org`, `POST /api/org-azure-config/:orgId/sync-groups`.
+
+## Update (#830 admin shell)
+
+- Menu: Admin → People (tabs Users, Invitations, Groups, Organisation roles) and Admin → Access (platform admins also get "What the organisation may use"). Labels such as "Settings → Organisation → People" in older text mean these pages.
+- Access page: locked rows are padlocked with a reason; a row reads "Everyone already has this." or "Only this group".
+- Microsoft 365 sign-in and sync labels changed (see azure.js and learn.js); the Bing search provider is retired (#829).

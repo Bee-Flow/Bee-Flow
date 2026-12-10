@@ -8,7 +8,7 @@ custom_edit_url: null
 
 # Endpoint reference
 
-Every route the server mounts, 2112 in all, read from the running app rather than written by hand. 1329 of them declare a request schema (body, query or path parameters), shown below as fields; the other 783 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
+Every route the server mounts, 2118 in all, read from the running app rather than written by hand. 1335 of them declare a request schema (body, query or path parameters), shown below as fields; the other 783 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
 
 ## How to read it
 
@@ -23,12 +23,12 @@ Every route the server mounts, 2112 in all, read from the running app rather tha
 | Area | Routes | With a request schema |
 |------|-------:|----------------------:|
 | [`/agents`](./reference/agents.md) | 76 | 57 |
-| [`/ai`](./reference/ai.md) | 138 | 77 |
+| [`/ai`](./reference/ai.md) | 143 | 82 |
 | [`/api/admin`](./reference/api-admin.md) | 36 | 24 |
 | [`/api/automation`](./reference/api-automation.md) | 167 | 99 |
 | [`/api/branding`](./reference/api-branding.md) | 10 | 2 |
 | [`/api/cms`](./reference/api-cms.md) | 81 | 42 |
-| [`/api/compliance`](./reference/api-compliance.md) | 121 | 77 |
+| [`/api/compliance`](./reference/api-compliance.md) | 122 | 78 |
 | [`/api/cowork`](./reference/api-cowork.md) | 97 | 67 |
 | [`/api/datatables`](./reference/api-datatables.md) | 47 | 37 |
 | [`/api/drive-connections`](./reference/api-drive-connections.md) | 10 | 10 |
@@ -58,4 +58,4 @@ Every route the server mounts, 2112 in all, read from the running app rather tha
 | [`/api/webpages-preview`](./reference/api-webpages-preview.md) | 18 | 3 |
 | [`/auth`](./reference/auth.md) | 176 | 92 |
 | [Other endpoints](./reference/other.md) | 242 | 132 |
-| **Total** | **2112** | **1329** |
+| **Total** | **2118** | **1335** |

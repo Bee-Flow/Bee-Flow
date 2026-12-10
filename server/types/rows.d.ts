@@ -2248,6 +2248,25 @@ declare namespace DbRow {
         updated_at: Date | null;
         usage_contexts: Json | null;
     }
+    /** Row of `learning_assignment_reminders`. */
+    interface LearningAssignmentReminders {
+        assignment_id: string;
+        last_sent_at: Date;
+        user_id: string;
+    }
+    /** Row of `learning_assignments`. */
+    interface LearningAssignments {
+        audience_type: string;
+        created_at: Date;
+        created_by: string | null;
+        due_date: Date | null;
+        group_id: string | null;
+        id: string;
+        organization_id: string;
+        remind: boolean;
+        target_id: string;
+        target_type: string;
+    }
     /** Row of `license_keys`. */
     interface LicenseKeys {
         activated_by: string | null;

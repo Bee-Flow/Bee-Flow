@@ -535,3 +535,7 @@ least one row whose `user_id` matches the expected person (or simply that the ar
 non-empty and `GET /api/usage/summary` reports non-zero cost). Both are ungated, org-scoped,
 and work on every plan and deployment — unlike anything under `/api/terminations`,
 `/api/feedback` or `/api/usage/azure-services`, which 403 on community plans.
+
+## Update (#830 admin shell)
+
+- Admin → Usage & monitoring (tabs include Reported problems); Admin → Organisation → Licence & usage for plan and billing. Paths written as "Settings → Organisation" above mean these pages.

@@ -108,14 +108,14 @@
       "id": "tool-block",
       "icon": "🧰",
       "title": "Holding data back from tools",
-      "bodyMd": "A chat is not the only way out. Tools are the things the AI can use for you — search the web, open a file, send an e-mail — and the shield lets you name the kinds of personal data a tool may never carry.\n\nThat is not on this screen but in the table on **What we look for**, as two columns beside *Hide from AI*:\n\n- **Hold back · outside tools** — tools that send data outside your organisation, such as a connected app or a search engine. Enterprise.\n- **Hold back · own server** — tools that stay on your own server, on every plan.\n\nThe checks screen points there itself: *Tool calls skip ① and ②. They follow the tool columns in the matrix.* If a held-back kind turns up in the arguments, the call is refused before it is made, and the AI is told to continue without that information or to ask the person how to proceed. Anything that does come back has that data stripped out, and the refusal is recorded."
+      "bodyMd": "A chat is not the only way out. Tools are the things the AI can use for you — search the web, open a file, send an e-mail — and the shield lets you name the kinds of personal data a tool may never carry.\n\nThat is not on this screen but in the table on **What we look for**, as two columns beside *Hide from AI*:\n\n- **Hold back · outside tools** — tools that send data outside your organisation, such as a connected app or a search engine. Enterprise.\n- **Hold back · own server** — tools that stay on your own server, on every plan.\n\nIf a held-back kind turns up in the arguments, the call is refused before it is made, and the AI is told to continue without that information or to ask the person how to proceed. Anything that does come back has that data stripped out, and the refusal is recorded.\n\n**Exceptions per app**, below the table, lets one app receive kinds this column holds back from every other tool; the AI still sees placeholders. Secrets, passport and driving licence numbers stay held back for every app."
     },
     {
       "type": "slide",
       "id": "search-and-eu",
       "icon": "🌍",
       "title": "Search boxes and where the model lives",
-      "bodyMd": "Three more switches sit on the **Before it leaves your organisation** card, each aimed at a specific leak:\n\n- **Protect web searches** — stop search terms that contain personal data from reaching an outside search engine. Enterprise.\n- **No web search while a file is attached** — so nothing from an attached document ends up in a search box.\n- **Use only AI hosted in the EU** — chats only go to AI models hosted in the EU, set up under Admin dashboard → Whole server → AI configuration → Models. It covers models only; connected apps such as Gmail follow the tool columns.\n\nThe two search switches only appear once a search provider is configured, and the EU switch only once EU-hosted models exist.\n\nFor Van Dijk Groep, a supplier's company name in a search box is fine. A named contact person is not."
+      "bodyMd": "Three more switches sit on the **Before it leaves your organisation** card, each aimed at a specific leak:\n\n- **Protect web searches** — stop search terms that contain personal data from reaching an outside search engine. Enterprise.\n- **No web search while a file is attached** — so nothing from an attached document ends up in a search box.\n- **Use only AI hosted in the EU** — chats only go to AI models hosted in the EU, set up under Admin → Server → AI configuration → Models. It covers models only; connected apps such as Gmail follow the tool columns.\n\nThe two search switches only appear once a search provider is configured, and the EU switch only once EU-hosted models exist.\n\nFor Van Dijk Groep, a supplier's company name in a search box is fine. A named contact person is not."
     },
     {
       "type": "sim",
@@ -154,7 +154,7 @@
             "id": "eu",
             "left": "Our data protection officer signs off only if answers are generated on European infrastructure.",
             "right": "Use only AI hosted in the EU",
-            "note": "Chats are routed to the EU models configured under Admin dashboard → Whole server → AI configuration → Models; the card only appears once those exist."
+            "note": "Chats are routed to the EU models configured under Admin → Server → AI configuration → Models; the card only appears once those exist."
           }
         ]
       }
@@ -230,7 +230,7 @@
       "checkId": "shield-dlp",
       "existing": false,
       "label": "Turn on the check before an outside AI",
-      "hint": "In Admin dashboard → Security & access → Privacy Shield → Leaving your org, switch on \"One last check before an outside AI\", pick a mode, and press Save changes.",
+      "hint": "In Admin → Privacy Shield → Leaving your org, switch on \"One last check before an outside AI\", pick a mode, and press Save changes.",
       "endpoints": [
         {
           "method": "GET",

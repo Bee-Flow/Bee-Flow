@@ -16,6 +16,8 @@ const path = require('node:path');
 
 const { NL_REWORDED, DATA_SHA256, dataHash, applyNl } = require('./update-nl-learn-admin-places-2026-12');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
+/** Keys a later round retired, or whose English placeholders changed since: update-nl-learn-refresh-2026-12 owns their Dutch now. */
+const { supersedes } = require('./update-nl-learn-refresh-2026-12');
 
 const ME = 'update-nl-learn-admin-places-2026-12';
 /** The catalogues whose Dutch an install may hold for these keys, in boot order. */
@@ -24,7 +26,7 @@ const SHIPPERS = ['add-nl-learn-content-2026-10-translations', 'update-nl-admin-
 /** The old menu: the dashboard's name, its groups and the Whole server block in a path, the old Access tabs. */
 const OLD_PLACE_EN = /Admin dashboard|admin dashboard|Whole server|Workspace →|Security & access →|AI & agents →|Connections → [A-Z]|Settings → Organisation|Users & Groups|Access → (?:Grants|Ceiling)|\bCeiling\b/;
 const OLD_PLACE_NL = /Beheerdashboard|beheerdashboard|Hele server|Werkruimte →|Beveiliging en toegang →|AI en agents →|Instellingen → Organisatie|Gebruikers & groepen|Toegang → (?:Toekenningen|Plafond)|\bPlafond\b|menurij/;
-/** The account menu's entry still reads "Admin dashboard" (sidebar.admin_dashboard): these lessons quote it. */
+/** The two lessons about the account menu. That menu has no admin entry any more: they send an admin to the Admin side of the switch. */
 const QUOTES_ACCOUNT_MENU = new Set(['learn.settings-preferences.account-row.body', 'learn.settings-preferences.where-settings.body']);
 
 const learnData = () => JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'learn-content-2026-10-nl.json'), 'utf8'));
@@ -38,6 +40,7 @@ test('the pinned hash matches the data file, so a data change re-runs the migrat
 test('every reworded key is a lesson text that exists in English', () => {
     assert.ok(Object.keys(NL_REWORDED).length > 100);
     for (const key of Object.keys(NL_REWORDED)) {
+        if (supersedes(key)) continue;
         assert.ok(key in GUI_DEFAULTS, key);
         assert.ok(key.startsWith('learn.'), key);
     }
@@ -79,8 +82,11 @@ test('no lesson names an old admin place: the English, and the Dutch this migrat
     for (const [key, { now }] of Object.entries(NL_REWORDED)) assert.doesNotMatch(now, OLD_PLACE_NL, key);
 });
 
-test('the account-menu lessons still quote the entry as the menu shows it', () => {
-    for (const key of QUOTES_ACCOUNT_MENU) assert.ok(GUI_DEFAULTS[key].includes(`**${GUI_DEFAULTS['sidebar.admin_dashboard']}**`), key);
+test('the account-menu lessons send an admin to the Admin side of the switch, not to a menu entry', () => {
+    for (const key of QUOTES_ACCOUNT_MENU) {
+        assert.ok(GUI_DEFAULTS[key].includes('**Admin**'), key);
+        assert.doesNotMatch(GUI_DEFAULTS[key], OLD_PLACE_EN, key);
+    }
 });
 
 test('old shipped Dutch and a missing key get the new text; own wording stays; a second run changes nothing', () => {

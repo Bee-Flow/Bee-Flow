@@ -1,0 +1,241 @@
+{
+  "id": "chat-web-search-sources",
+  "icon": "🔎",
+  "estMinutes": 6,
+  "title": "Check where a web answer came from",
+  "desc": "Citation chips, the source row under the answer and the full source list: how to trace a claim back to the page it came from.",
+  "gate": { "feature": "integrations" },
+  "learningGoal": "After this lesson the learner can trace a claim in a web-sourced answer to its page through the citation chip, the source row and the full source list, and can tell a sourced answer from an unsourced one.",
+  "steps": [
+    {
+      "type": "slide",
+      "id": "why",
+      "icon": "🧭",
+      "title": "A number you are about to repeat",
+      "bodyMd": "Bart from Van Dijk Groep asks the assistant how much the price of aluminium profiles rose this quarter. The answer gives a percentage. Tomorrow he will say it to a customer.\n\nBefore he does, he wants one thing: **the page that number came from**, and its date.\n\nWhen the assistant has searched the web, Bee Flow shows its sources in three places:\n\n1. a **chip** right after the claim;\n2. a **row of sources** under the answer;\n3. the **full list**, with filters, beside the chat.\n\nThis lesson walks through all three."
+    },
+    {
+      "type": "tour",
+      "id": "switch",
+      "target": "[data-tour=\"chat-composer\"]",
+      "navigateTo": "agents",
+      "placement": "top",
+      "optional": true,
+      "timeoutMs": 7000,
+      "icon": "🌐",
+      "title": "Search starts here",
+      "body": "In the + menu of this box sits Search the internet. With it on, the assistant decides per question whether it needs the web. Off, it cannot search at all."
+    },
+    {
+      "type": "slide",
+      "id": "when",
+      "icon": "⏱️",
+      "title": "When does it actually search?",
+      "bodyMd": "**Search the internet** being on does not mean every question goes to a search engine. The assistant searches when the answer needs something current or checkable: news, prices, rules, weather, recent technical documentation, or a claim to verify.\n\nThe note under the switch is honest about the cost: *\"Search terms go to the internet.\"* The assistant is told to search with a short query of a few words, the way you would type into a search engine, not with your whole message.\n\nTwo things change the route:\n\n- Paste an address and ask about it, and it **reads that page** instead of searching.\n- After a couple of rounds of searching in one answer, it is told to answer from what it has, rather than keep you waiting."
+    },
+    {
+      "type": "quiz",
+      "id": "q-when",
+      "question": "Search the internet is on. Which of these questions will most likely make the assistant search the web?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "\"What did the aluminium price do this quarter?\"",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "\"Rewrite this paragraph so it sounds friendlier.\"",
+          "correct": false,
+          "feedback": "Rewriting your own text needs nothing from the internet, so there is no reason to search."
+        },
+        {
+          "id": "c",
+          "label": "\"Explain the difference between a quote and an invoice.\"",
+          "correct": false,
+          "feedback": "That is general knowledge that does not change from week to week. The assistant can answer it without searching."
+        },
+        {
+          "id": "d",
+          "label": "\"Summarise the PDF I just attached.\"",
+          "correct": false,
+          "feedback": "The answer is in your file. And depending on your organisation's policy, search may even be blocked while a file is attached."
+        }
+      ],
+      "explanation": "With the switch on, the assistant searches when the answer depends on something current or checkable, such as a price this quarter. Rewrites, explanations and your own files do not need the web."
+    },
+    {
+      "type": "slide",
+      "id": "chips",
+      "icon": "🏷️",
+      "title": "Chips: the source sits next to the claim",
+      "bodyMd": "The assistant is told to put the source **right after the claim it supports**, with the site's name as the link. Bee Flow draws such a link as a small **chip** with the site name.\n\n- **Hover** over the chip, or reach it with the keyboard, and a preview appears: the page's picture, title, site, date and a snippet.\n- **Click** it and the page opens in a new tab.\n\nSo you do not need to guess which of eight pages a number came from: the chip after the number is the answer. And there is no long list of links at the end of the text any more. The sources are shown under the answer instead."
+    },
+    {
+      "type": "slide",
+      "id": "row",
+      "icon": "🧱",
+      "title": "The source row under the answer",
+      "bodyMd": "Under the text of a searched answer sits a row of small tiles: site, title and the picture the search kept of the page. Each tile opens its page in a new tab.\n\nWhile the answer is still being written, the row already shows what the search found. Once it is finished:\n\n- if the answer links to sources itself, the row keeps **only those**, each marked **Cited**;\n- if it cites nothing, the row keeps everything in the order the search returned it.\n\nAt the end of the row, always in sight, is one more tile: **All sources** (or **All photos** when the search only found pictures). That opens the full list."
+    },
+    {
+      "type": "sim",
+      "id": "where",
+      "icon": "🧩",
+      "title": "Where do you look?",
+      "instruction": "Four things Bart wants to check. Match each one to the place that answers it.",
+      "sim": {
+        "kind": "match",
+        "pairs": [
+          {
+            "id": "p1",
+            "left": "Which page the 7% in the second sentence came from",
+            "right": "The chip right after the 7%",
+            "note": "The assistant puts the source directly after the claim. Hover for a preview, click to open."
+          },
+          {
+            "id": "p2",
+            "left": "Which pages the finished answer actually relied on",
+            "right": "The tiles marked Cited under the answer",
+            "note": "When the answer cites, the row keeps only the cited sources."
+          },
+          {
+            "id": "p3",
+            "left": "Everything the search found, including what was not used",
+            "right": "All sources",
+            "note": "The full list keeps every source, cited ones first."
+          },
+          {
+            "id": "p4",
+            "left": "Only results from the last week",
+            "right": "Period: Past week in the full list",
+            "note": "The filters live in the full list beside the chat."
+          }
+        ]
+      }
+    },
+    {
+      "type": "slide",
+      "id": "panel",
+      "icon": "🗃️",
+      "title": "The full list, with filters",
+      "bodyMd": "**All sources** opens on the right of the chat, with two tabs: **Sources** and **Photos**, each with a count.\n\nCited sources come first, marked **Cited**. Above the list you may find a **Quick answer** (the search engine's own short answer, with its source), and a list of the **Searches** when the assistant ran more than one.\n\nDepending on what came back, you get controls: **Filter sources** (a text box), a site menu (**All sites**), **Period** (Any time, Past week, Past month, Past year), **Sort** (Relevance, Newest first, Oldest first, Site A–Z), and toggles **With photo** and **PDF**. The heading then reads, for example, **\"3 of 14 sources\"**, with **Clear filters** beside it."
+    },
+    {
+      "type": "quiz",
+      "id": "q-filter",
+      "question": "Bart sets Period to Past week and the list shows \"3 of 14 sources\". What did that do?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "It narrowed the 14 sources already found; no new search was run",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "It ran a fresh web search limited to the past week",
+          "correct": false,
+          "feedback": "Filtering and sorting only work on what is on screen. No request goes out and no model is asked."
+        },
+        {
+          "id": "c",
+          "label": "It changed the answer, which now uses only those three sources",
+          "correct": false,
+          "feedback": "The answer was written already. The filter changes your view of the sources, not the text above it."
+        },
+        {
+          "id": "d",
+          "label": "It deleted the other 11 sources from the conversation",
+          "correct": false,
+          "feedback": "Nothing is deleted. Clear filters brings all 14 back."
+        }
+      ],
+      "explanation": "The filters work on the sources the answer already has, on your screen only. To get newer material you ask a new question, for example \"search again, only this week\"."
+    },
+    {
+      "type": "slide",
+      "id": "private",
+      "icon": "🔒",
+      "title": "Looking does not tell the websites",
+      "bodyMd": "Opening the source row or the full list does not make your browser call those websites.\n\n- The pictures you see are copies Bee Flow stored for you when the search ran.\n- A site's icon is a stored copy, or a mark drawn from its name.\n\nSo nothing is fetched from a third party while you scan the sources. Only when you **click** a source does the page itself open, in a new tab, and even then without telling the site which page you came from.\n\nThe search query itself did go to the internet, which is what the note under the switch warns about. Keep names of people out of what you ask to be looked up."
+    },
+    {
+      "type": "exercise",
+      "id": "ex",
+      "icon": "🎯",
+      "exerciseId": "ex-chat-web-check-a-claim",
+      "title": "Your turn: check before you repeat it",
+      "instruction": "Bart's answer says the price of aluminium profiles rose 7% this quarter. In three or four sentences, describe exactly what he does in Bee Flow before he repeats that number to a customer. A strong answer uses the chip after the 7% (or the Cited tile) to open the page, checks the date on that page, looks in All sources for a second source that agrees, and says what he does if the number has no chip at all.",
+      "placeholder": "e.g. I hover over the chip after the 7% to see …",
+      "passScore": 70,
+      "maxAttempts": 4
+    },
+    {
+      "type": "quiz",
+      "id": "q-uncited",
+      "question": "An answer gives a precise figure, but there is no chip anywhere in the text and no source row under it. How should Bart treat that figure?",
+      "multi": false,
+      "choices": [
+        {
+          "id": "a",
+          "label": "As unsourced: the assistant answered from what it already knew, so he should ask it to search or check it himself",
+          "correct": true
+        },
+        {
+          "id": "b",
+          "label": "As verified: Bee Flow hides the sources when it is confident",
+          "correct": false,
+          "feedback": "The source row is drawn from the searches the answer ran. No row means no search ran for this answer."
+        },
+        {
+          "id": "c",
+          "label": "As sourced: the sources are in the Files and sources list at the top of the chat",
+          "correct": false,
+          "feedback": "That list holds the files of the chat (and its project). Web sources belong to the answer they were found for and are shown under it."
+        },
+        {
+          "id": "d",
+          "label": "As current, because Search the internet was switched on",
+          "correct": false,
+          "feedback": "The switch allows searching; the assistant still decides per question. Without a source row it did not search for this one."
+        }
+      ],
+      "explanation": "Web sources are shown under the answer that searched. No chips and no source row means the figure came from the model's own knowledge, which for prices, news and rules is exactly what you cannot use unchecked."
+    },
+    {
+      "type": "slide",
+      "id": "now",
+      "icon": "✅",
+      "title": "What you can do now",
+      "bodyMd": "- **Trace a claim.** The chip after a claim names its site; hover to preview, click to open the page.\n- **See what the answer relied on.** The row under the answer keeps the cited sources, marked Cited; **All sources** opens everything, with filters that never start a new search.\n- **Spot an unsourced answer.** No chips and no source row: the assistant did not search for this answer. Ask it to, or check it yourself before you repeat it."
+    }
+  ],
+  "rubrics": {
+    "ex-chat-web-check-a-claim": {
+      "title": "Checking a web-sourced figure",
+      "task": "Describe in three or four sentences how Bart checks the claim 'aluminium profiles rose 7% this quarter' in Bee Flow before repeating it to a customer.",
+      "criteria": [
+        "Uses the chip after the figure, or the Cited tile under the answer, to find and open the page the number came from",
+        "Checks the date or period on that page, not only that the page exists",
+        "Looks for a second source in All sources (or the Cited tiles) that confirms or contradicts the figure",
+        "Says what to do when the figure has no chip: treat it as unsourced and ask for a search or check it elsewhere"
+      ],
+      "passScore": 70,
+      "guidance": "Pass an answer that names the chip or Cited tile and at least one real check (date, second source). Do not pass 'I trust it because web search was on', an answer that only re-asks the same question, or one that never opens a source."
+    }
+  },
+  "practiceTopic": {
+    "title": "Web sources under a chat answer",
+    "summary": "How Bee Flow shows the pages a web-searched answer came from: chips, the source row and the full list.",
+    "facts": [
+      "With Search the internet on, the assistant decides per question whether to search; with it off it cannot search at all.",
+      "A link right after a claim that opens one of the answer's sources is drawn as a chip with the site's name; hover or keyboard focus shows a preview with picture, title, site, date and snippet.",
+      "Under a searched answer sits a row of source tiles; once the answer is finished and cites sources, the row keeps only those, marked Cited.",
+      "The All sources tile opens the full list beside the chat with Sources and Photos tabs, cited sources first.",
+      "The full list can be narrowed with Filter sources, a site menu, Period (Any time, Past week, Past month, Past year), Sort and the With photo and PDF toggles; filtering never starts a new search.",
+      "Pictures and site icons in the source views are copies Bee Flow stored, so looking at the sources fetches nothing from a third party."
+    ]
+  }
+}

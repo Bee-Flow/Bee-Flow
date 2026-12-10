@@ -639,6 +639,19 @@ internet access keeps its last copy and shows the error on the status page.
 | `SANCTIONS_MAX_DOWNLOAD_MB` | `200` | Largest list file accepted. A larger download is refused and the stored list is kept. `0` = no limit. |
 | `SANCTIONS_PARSE_MEMORY_MB` | `1024` | Memory limit of the worker thread that parses one list. A parse that needs more stops, and the stored list is kept. `0` = no limit. |
 
+## Learning Center assignments
+
+An organisation admin can assign a course or a learning path to everyone or to one group. The daily
+Learning Center job reminds the people who have not finished it yet (a notification, and an email to
+the person when the instance has a service mailbox), until 30 days after the due date or 60 days after
+the assignment without one.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `LEARNING_ASSIGNMENTS_MAX_PER_ORG` | `500` | Most assignments one organisation can have at the same time. `0` = no limit. |
+| `LEARNING_ASSIGNMENT_REMINDERS_PER_TICK` | `200` | Most reminders the daily job sends in one run, across all organisations; the rest follow the next day. `0` = no limit. |
+| `LEARNING_ASSIGNMENT_REMIND_EVERY_DAYS` | `7` | Days between two reminders to one person about one assignment. `0` or an invalid value means the default. |
+
 ## Everything else
 
 OAuth client credentials, SMTP, licensing, retention windows, rate limits,

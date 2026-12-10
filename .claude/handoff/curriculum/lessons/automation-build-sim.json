@@ -21,7 +21,7 @@
       "id": "three-qs",
       "icon": "🧭",
       "title": "Every automation answers three questions",
-      "bodyMd": "The real canvas opens by asking one of them out loud: **\"What does this automation start with?\"** — and underneath, *\"Every automation has exactly one trigger.\"*\n\n1. **What starts it?** Exactly one trigger, where the flow begins. A clock, a form, an event in a connected app, an incoming call.\n2. **What happens, in order?** Steps chained after the trigger, each able to read what the steps before it produced. That chain, drawn on the canvas, is what we keep calling the *graph*.\n3. **Where does the result go?** A notification, a table row, a document, a knowledge base — an ending you can point at.\n\nA graph that cannot answer all three is not finished, however pretty it looks."
+      "bodyMd": "The real canvas offers to answer them for you — **\"What should happen? Tell me in your own words.\"** — and, under **\"or start from how it begins\"**, asks the first one itself with the trigger cards.\n\n1. **What starts it?** Exactly one trigger, where the flow begins. A clock, a form, an event in a connected app, an incoming call.\n2. **What happens, in order?** Steps chained after the trigger, each able to read what the steps before it produced. That chain, drawn on the canvas, is what we keep calling the *graph*.\n3. **Where does the result go?** A notification, a table row, a document, a knowledge base — an ending you can point at.\n\nA graph that cannot answer all three is not finished, however pretty it looks."
     },
     {
       "type": "sim",
@@ -486,7 +486,7 @@
     "title": "Assembling an automation on the canvas",
     "summary": "Choosing a trigger from a brief, ordering steps, binding one step's output into the next, and knowing the limits of a dry-run.",
     "facts": [
-      "The canvas empty state asks \"What does this automation start with?\" and states that every automation has exactly one trigger; the trigger cards are Manual, Form, Schedule, Webhook, App event, Agent call and Studio App.",
+      "The canvas empty state leads with \"What should happen? Tell me in your own words.\" and offers the trigger cards under \"or start from how it begins\"; every automation has exactly one trigger, and the cards are Manual, Form, Schedule, Webhook, App event, Agent call and Studio App.",
       "Bindings are written as {{steps.<id>.output.<field>}} for a step's result and {{trigger.output.<field>}} for what started the run; incoming webhook headers land under trigger.headers, never inside trigger.output.",
       "Text fields interpolate {{ }}; a Formula (steps.s1.output.total > 100) computes the value, its switch showing only with All options on. Helpers: \"Insert data from a previous step\", \"Fields of {step}\" and \"Syntax help\"; the step list offers only steps above this one.",
       "The AI step is described as \"Reason and call tools with AI\" and its model tier sits under Advanced, defaulting to auto; Extract data has no model picker and its field names are its output shape.",

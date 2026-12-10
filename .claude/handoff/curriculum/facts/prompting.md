@@ -1,5 +1,38 @@
 # Fact sheet — PROMPTING (audience: everyday users)
 
+> **Refreshed 2026-12-10 against the current code.** This block is authoritative where the sheet
+> below names an older label.
+>
+> **Where the prompt is typed.** The chat composer. Placeholders: "Ask Bee anything..." (new direct
+> chat), "Ask a follow-up..." (later turns), "Message {agent}..." (agent chat). Everything that adds
+> context lives behind the single **+** menu ("Add, create and tools"): the memory control,
+> **Search the internet**, **Browse websites**, the image switch, **Add from Bee Flow**, **Create**,
+> **Knowledge**, **Skills**, **Apps** and **Upload files** (last row). There are no separate
+> toolbar buttons for these any more.
+>
+> **Depth is called "How Bee thinks".** The gauge stops are **Auto**, **Fast**, **Think**, **Deep
+> Thinking**; **Flow**, **Swarm** and **Write** are pills under the slider. In an agent chat a tier
+> pill ("The depth this agent runs at") replaces the gauge.
+>
+> **Attachments.** 14.5 MB per file, 14 MB per message; a refused file gets a notice. Attached files
+> show in the source bar **Sources (n)**.
+>
+> **Memory.** Three states per chat (On, Read only, Off for this chat); the memory chips read
+> "Remembered: ..." and "Used N memories".
+>
+> **Privacy Shield on a prompt.** The lock line under your own message and the "How I got this
+> answer" privacy chip ("N hidden from the AI", "N put back") replace any older "N items redacted"
+> pill; see `chat-basics.md` for the exact wording. The review dialog is titled "Check this before it
+> goes to the AI" with buttons Block, Send anyway and Redact and send.
+>
+> **New conversations.** The sidebar button is **New chat** (lower-case c).
+>
+> **Navigation.** Settings has six sections (Account, Appearance, Memory, Notifications,
+> Connections, Help); the Learning Center is a page of its own with an Overview, Review and
+> Achievements rail (More -> Learning Center). Admin paths read **Admin -> Access**, **Admin ->
+> People** and so on.
+
+
 Area status: **EXISTS, and it is substantial.** Prompting is taught as a full course
 ("Prompt Engineering", 5 lessons, 23 steps) inside the Learning Center, with 5 AI-graded
 exercises backed by server-side rubrics, AI-generated practice questions, a review engine

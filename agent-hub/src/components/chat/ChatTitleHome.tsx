@@ -15,6 +15,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { MoveDialog, RenameDialog } from '@/components/shell/sidebar/ChatDialogs';
 import type { ChatRow } from '@/components/shell/sidebar/chatFilters';
 import { Menu } from '@/ui/Menu';
+import { useLearnHelp, withLearnItem } from '@/components/onboarding/learnHelp/useLearnHelp';
 import { displayChatTitle } from '@/utils/chatTitle';
 
 /** What the hub knows about the open chat: the conversation as loaded, or its row in the chat list. */
@@ -75,6 +76,9 @@ export default function ChatTitleHome({ chat, me, actions }: { chat: ChatHomeSou
     const project = useProjectQuery(projectId);
     const title = displayChatTitle(chat.title, t);
     const { isOwner, row, canMove, items } = useTitleMenu(chat, title, { me, actions, setOpen, setShareOverlay });
+    // The chat's ⋯ menu also holds "Learn" (lessons and examples about chatting) where the plan has the Learning Center.
+    const learn = useLearnHelp('chat');
+    const menuItems = withLearnItem(isOwner ? items : [], learn.item);
     return (
         <div className="flex min-w-0 items-center gap-2" data-testid="chat-title-home">
             <h1 className="m-0 min-w-0 truncate text-[length:var(--ui-text-md)] font-semibold text-[var(--ui-text)]" title={title}>{title}</h1>
@@ -85,7 +89,8 @@ export default function ChatTitleHome({ chat, me, actions }: { chat: ChatHomeSou
                 onMove={canMove ? () => setOpen('move') : undefined}
                 hideChipWhenPrivate overlay={shareOverlay} onOverlayChange={setShareOverlay}
             />
-            {isOwner && items.length > 0 && <Menu label={t('shell.chats.more', 'More for {title}', { title })} items={items} />}
+            {menuItems.length > 0 && <Menu label={t('shell.chats.more', 'More for {title}', { title })} items={menuItems} />}
+            {learn.panel}
             {open === 'rename' && actions?.onRename && <RenameDialog chat={row} onClose={() => setOpen(null)} onRename={(next) => actions.onRename?.(row, next)} />}
             {open === 'move' && actions?.onMove && <MoveDialog chat={row} projects={actions.projects} onClose={() => setOpen(null)} onMove={(p) => actions.onMove?.(row, p)} />}
         </div>

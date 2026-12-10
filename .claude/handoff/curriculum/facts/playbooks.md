@@ -1,5 +1,14 @@
 # Fact sheet — Studio → Playbooks (audience: builder)
 
+## Refresh 2026-12 (read first; where it contradicts the text below, this wins)
+
+Checked against `studioSections.ts`, `PlaybooksStudio.tsx`, the playbooks routes and the English dictionary.
+
+- **Who sees it**: the Playbooks row needs the licence features **Automations** and **App Studio** and a role that holds **use_automations** and **manage_apps**. A failed permission hides the row; a missing licence feature shows it locked. Every write (create, compose, start, continue, skip, retry, delete) needs `manage_apps` on the server. **New playbook** is drawn only with `manage_apps`; otherwise the empty card tells the learner to ask an administrator.
+- **Presenter mode (Shift+P)** is gone from the lessons; do not teach it.
+- The Describe-it flow strings are unchanged: card blurb "Say what should be read, stored and built — the AI writes the phases.", field "What should this playbook build?", buttons "Let the AI write the phases" / "Write it again", spinner "Writing the playbook…".
+- The handoff card heading for a builder question is "The builder asked a question".
+
 Status: **exists and is complete in code** (frontend + backend + tests + live harness). It is
 recent, uncommitted-on-branch work (13–14 Sept 2026). Nothing here is a stub.
 

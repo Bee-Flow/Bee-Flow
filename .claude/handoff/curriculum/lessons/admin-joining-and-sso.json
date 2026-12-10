@@ -1,7 +1,7 @@
 {
   "id": "admin-joining-and-sso",
   "icon": "🚪",
-  "estMinutes": 13,
+  "estMinutes": 11,
   "title": "How people get in",
   "desc": "Invitations, allowed domains, pending SSO newcomers, auto-approve, Entra ID group sync, seat caps and the preferred sign-in method.",
   "gate": {
@@ -17,14 +17,14 @@
       "id": "three-doors",
       "icon": "🚪",
       "title": "There are three doors into your organisation",
-      "bodyMd": "Van Dijk Groep is a Dutch installation firm with sixty staff, and all sixty have to be let in before Monday. They will arrive through one of three doors, and each one behaves differently.\n\n- **An invitation you send.** From **Admin dashboard → Workspace → People**, tab **Invitations**, the **Invite User** button. The person arrives **active**, with the role you picked and the organisation's default groups.\n- **An SSO newcomer.** Someone signs in with their Google or Microsoft account. Unless you switched on auto-approve, they land in your organisation as **pending**: no role, no groups, no AI.\n- **Microsoft Entra ID group sync.** **Admin dashboard → Connections → Microsoft 365 → Sync now** pulls in the groups and users assigned to your enterprise app.\n\nWhich door you point people to starts with one setting, the one you will look at next."
+      "bodyMd": "Van Dijk Groep is a Dutch installation firm with sixty staff, and all sixty have to be let in before Monday. They will arrive through one of three doors, and each one behaves differently.\n\n- **An invitation you send.** From **Admin → People**, tab **Invitations**, the **Invite User** button. The person arrives **active**, with the role you picked and the organisation's default groups.\n- **An SSO newcomer.** Someone signs in with their Google or Microsoft account. Unless you switched on auto-approve, they land in your organisation as **pending**: no role, no groups, no AI.\n- **Microsoft Entra ID group sync.** **Admin → Microsoft 365 → Sync now** pulls in the groups and users assigned to your enterprise app.\n\nWhich door you point people to starts with one setting, the one you will look at next."
     },
     {
       "type": "slide",
       "id": "one-choice",
       "icon": "🔒",
       "title": "Preferred sign-in method: a preference, not a lock",
-      "bodyMd": "**Admin dashboard → Security & access → Preferred sign-in method** offers the sign-in methods this server has: a username and password, Google or Microsoft. A method the server does not offer says why — turned off, not set up yet, or not in the licence.\n\nThe page says plainly what the choice is:\n\n> How you would like members of this organisation to sign in. It is a preference: the other sign-in methods of this server keep working, and you can change it at any time.\n\nNothing reads it when someone signs in, so saving it locks nobody in and shuts nobody out: a colleague who still signs in with a password keeps working. Pick the method you want people to use, tell them, and change it later if the company moves to another identity provider."
+      "bodyMd": "**Admin → Security → Preferred sign-in method** offers the sign-in methods this server has: a username and password, Google or Microsoft. A method the server does not offer says why — turned off, not set up yet, or not in the licence.\n\nThe page says plainly what the choice is:\n\n> How you would like members of this organisation to sign in. It is a preference: the other sign-in methods of this server keep working, and you can change it at any time.\n\nNothing reads it when someone signs in, so saving it locks nobody in and shuts nobody out: a colleague who still signs in with a password keeps working. Pick the method you want people to use, tell them, and change it later if the company moves to another identity provider."
     },
     {
       "type": "quiz",
@@ -162,56 +162,7 @@
       "id": "azure-sync",
       "icon": "🔄",
       "title": "Microsoft Entra ID group sync: the door that opens itself",
-      "bodyMd": "Organisations on Microsoft can let the directory do the admitting. The Microsoft sign-in app — **Application (Client) ID**, **Client Secret**, **Directory (Tenant) ID** — is set up once for the whole server, under **Admin dashboard → Whole server → Sign-in & SSO**. The organisation's own part is **Admin dashboard → Connections → Microsoft 365**: the card **Microsoft Entra ID group sync** with a **Sync now** button, which answers *\"Sync completed: N group(s), M new user(s)\"*.\n\nFirst, the permissions the screen lists under **Required Azure Permissions** — `GroupMember.Read.All`, `User.Read.All`, `Application.Read.All`, granted as Application permissions **with admin consent**. Without that consent Sync now fails before it reads a single group.\n\nThen three switches under **Sync Settings**:\n\n- **Auto-activate synced users** — on, they are immediately active; off, they still require admin approval.\n- **Destructive sync** — removes groups and memberships in Bee Flow once they disappear in Entra ID.\n- **Automatic periodic sync** — with **Sync every** 1, 3, 6, 12, 24 or 48 hours, or Weekly.\n\nSynced groups appear on the Groups tab marked **Managed**, with no delete button."
-    },
-    {
-      "type": "sim",
-      "id": "sim-sync",
-      "icon": "🧩",
-      "title": "Which switch solves which Monday",
-      "instruction": "Van Dijk Groep runs self-hosted on Microsoft. Match each thing the admin wants (or fears) to the single setting that decides it.",
-      "sim": {
-        "kind": "match",
-        "pairs": [
-          {
-            "id": "periodic",
-            "left": "HR adds a new fitter to the Monteurs group in Entra ID on Tuesday, and nobody wants to remember to click anything in Bee Flow",
-            "right": "Automatic periodic sync, Sync every 6 hours",
-            "note": "Sync Now is the manual version of the same job; periodic sync just repeats it on the interval you pick, from 1 hour up to Weekly."
-          },
-          {
-            "id": "destructive",
-            "left": "A fitter leaves the firm, HR takes him out of every Entra ID group, and his Bee Flow group memberships must disappear with him",
-            "right": "Destructive sync",
-            "note": "Only this switch lets a sync take things away. With it off, a sync only ever adds, so a leaver keeps whatever his groups granted him."
-          },
-          {
-            "id": "activate",
-            "left": "Synced newcomers should be able to work the moment they first sign in, with no admin standing between them and the workspace",
-            "right": "Auto-activate synced users",
-            "note": "On, new users from Entra ID groups are immediately active; off, they require admin approval, which is the pending queue again."
-          },
-          {
-            "id": "graph",
-            "left": "Sync Now fails immediately, before a single group has been read, on a freshly registered enterprise app",
-            "right": "GroupMember.Read.All, User.Read.All, Application.Read.All",
-            "note": "These three Application permissions are listed on the screen and must be granted with admin consent in Azure; nothing syncs until they are."
-          },
-          {
-            "id": "domains",
-            "left": "The bookkeeper at an external accountancy firm must never end up inside Van Dijk Groep by signing in with her own work address",
-            "right": "Allowed Domains",
-            "note": "Allowed Domains decides which addresses are linked to the organisation at all — a different question from whether a linked person arrives active or pending."
-          }
-        ]
-      }
-    },
-    {
-      "type": "slide",
-      "id": "landing",
-      "icon": "🧳",
-      "title": "What a newcomer is actually holding on day one",
-      "bodyMd": "One person, five ways in, five different starting positions:\n\n- **Invited** — active immediately, the role you chose in the invitation, plus the organisation's default groups.\n- **SSO newcomer, auto-approve on** — active, role `User`, plus the default groups.\n- **SSO newcomer, auto-approve off** — **pending**, with **no** role and **no** groups. They can sign in and see nothing useful.\n- **Entra ID-synced** — active or pending depending on **Auto-activate synced users**, carrying the Entra ID groups the directory says they are in.\n- **Founder** — whoever creates a new organisation is its first **Organisation Admin**, active from the start.\n\nNotice the quiet lever in the first two lines: the **default groups**. Whatever they carry — a role, allowed model tiers, integration grants — is what those two newcomers silently start with. **Approve** does not repair the other two: it leaves the groups empty, so you assign them yourself. Audit the default groups once, and half of your onboarding is already decided."
+      "bodyMd": "Organisations on Microsoft can let the directory do the admitting. The Microsoft sign-in app — **Application (Client) ID**, **Client Secret**, **Directory (Tenant) ID** — is set up once for the whole server, under **Admin → Server → Sign-in & SSO**. The organisation's own part is **Admin → Microsoft 365**: the card **Microsoft Entra ID group sync** with a **Sync now** button, which answers *\"Sync completed: N group(s), M new user(s)\"*.\n\nFirst, the permissions listed under **Required Azure Permissions** — `GroupMember.Read.All`, `User.Read.All`, `Application.Read.All`, as Application permissions **with admin consent**. Without it Sync now fails before reading a group.\n\nThen three switches under **Sync settings**:\n\n- **Auto-activate synced users** — on, they are immediately active; off, they still require admin approval.\n- **Remove people from Bee Flow groups when they leave the group in Microsoft 365** — someone no longer in a group assigned to the Bee Flow app leaves the matching Bee Flow group and loses what it gave them; the group itself stays. If one sync would remove many memberships at once, nothing is removed until you confirm.\n- **Automatic periodic sync** — with **Sync every** 1, 3, 6, 12, 24 or 48 hours, or Weekly.\n\nSynced groups appear on the Groups tab marked **Managed**, with no delete button."
     },
     {
       "type": "sim",
@@ -224,7 +175,7 @@
         "items": [
           {
             "id": "open",
-            "label": "Open Admin dashboard → Workspace → People and set the status filter to Pending"
+            "label": "Open Admin → People and set the status filter to Pending"
           },
           {
             "id": "approve",
@@ -281,7 +232,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Choose the door on purpose.** The preferred sign-in method tells people how to sign in and can be changed at any time; **Allowed Domains** beside it decides which addresses may attach themselves to your organisation at all.\n- **Run the queue, not the fire drill.** Twenty invitations per inviter per hour, seven days to redeem, pending invitations holding seats, **Copy invite link** when mail fails — plan a batch instead of improvising one.\n- **Know which buttons bite.** Approve makes a member with role `User` and is easy to correct; Reject deletes the account; auto-approve and **Auto-activate synced users** only govern who arrives next, while **Destructive sync** is the one switch that takes access away — and no sync runs at all until the three Azure permissions carry admin consent.\n\nNext chapter: giving that organisation its tools — which integrations your plan allows, and how a grant reaches a single team."
+      "bodyMd": "- **Choose the door on purpose.** The preferred sign-in method tells people how to sign in and can be changed at any time; **Allowed Domains** beside it decides which addresses may attach themselves to your organisation at all.\n- **Run the queue, not the fire drill.** Twenty invitations per inviter per hour, seven days to redeem, pending invitations holding seats, **Copy invite link** when mail fails — plan a batch instead of improvising one.\n- **Know which buttons bite.** Approve makes a member with role `User` and is easy to correct; Reject deletes the account; auto-approve and **Auto-activate synced users** only govern who arrives next, while **\"Remove people from Bee Flow groups…\"** is the one switch that takes access away — and no sync runs at all until the three Azure permissions carry admin consent.\n\nNext chapter: giving that organisation its tools — which integrations your plan allows, and how a grant reaches a single team."
     }
   ],
   "rubrics": {
@@ -309,7 +260,7 @@
       "Pending members are found by setting the filter bar's status select from Any status to Pending; Approve makes the account active with the organisation role User, while Reject asks 'Reject and remove this user? They can sign up again later.' and then deletes the account.",
       "The switch 'Let people from your domains in straight away', on the Preferred sign-in method page: with it off a new SSO user arrives with status pending, no organisation role and no groups; with it on, active with role User and the organisation's default groups.",
       "Allowed Domains sits on the Preferred sign-in method page on self-hosted installs: email domains allowed to join the organisation via SSO, whose users are automatically linked to it. It is a tag box (Enter adds, the chip's cross removes).",
-      "Entra ID group sync (Connections → Microsoft 365) has Sync now plus three Sync Settings — Auto-activate synced users, Destructive sync, and Automatic periodic sync from every hour to weekly — and requires GroupMember.Read.All, User.Read.All and Application.Read.All with admin consent."
+      "Entra ID group sync (Admin → Microsoft 365) has Sync now plus three Sync settings: Auto-activate synced users, removing people from groups they left in Microsoft 365, and automatic periodic sync; it needs three Application permissions with admin consent."
     ]
   },
   "actionChecks": [
@@ -317,7 +268,7 @@
       "checkId": "invite-sent",
       "existing": false,
       "label": "Send an invitation",
-      "hint": "Admin dashboard → Workspace → People → Invitations tab → Invite User → fill in EMAIL ADDRESS → Send. Sending and listing invitations are both Organisation Admin work.",
+      "hint": "Admin → People → Invitations tab → Invite User → fill in EMAIL ADDRESS → Send. Sending and listing invitations are both Organisation Admin work.",
       "endpoints": [
         {
           "method": "GET",

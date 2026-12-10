@@ -1,5 +1,11 @@
 # Fact sheet — Approvals & Runs (Studio), audience: builder
 
+> **Refresh 2026-12-10**
+> - **Where Studio is.** Studio is the right half of the Chat | Studio switch at the top of the menu (`[data-tour="nav-studio"]`); its sections are grouped Build (Automations, Datatables, Webpages, Documents, Apps, Forms), AI (Agents, Skills, Knowledge) and Bundle (Playbooks, Solutions, Runs & log). Approvals has no Studio row of its own: it is under **More** (kept in the menu on request) and in Cowork's ⋯ menu. **More** holds Tasks, Meetings, Applications, Forms, Webpages, Approvals and the Learning Center.
+> - A request reaches you under **Waiting for you** (Cowork), in the bell, and on the **Approvals** page: Cowork's ⋯ menu lists **Approvals** (with a count of other approvals) for anyone who is part of one, and **More → Approvals** ("What you decided and what waits for you.") can be kept in the menu. The sidebar itself has no Approvals row.
+> - **Studio → Runs & log** is the Studio section `runs` (label key `runs.title`, fallback "Runs & log"); the Automations start screen's **Runs** tab shows the same history.
+
+
 Status: **the area exists and is fully built** (not a stub). Two separate Studio sections,
 two separate APIs, two separate permission models. Verified against the code on
 branch `claude/builder-redesign-fase-1-6sun0h`, 2026-09-14.

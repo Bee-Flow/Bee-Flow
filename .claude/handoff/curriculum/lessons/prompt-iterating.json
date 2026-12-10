@@ -19,7 +19,7 @@
       "id": "memory",
       "icon": "🧵",
       "title": "The thread is the memory",
-      "bodyMd": "A conversation carries its own history. Your second message arrives with the first question and the first answer attached, which is why *\"same thing, but half as long\"* works at all.\n\nTwo things worth knowing:\n\n- **New Chat** in the sidebar opens an empty thread. None of the earlier conversation comes along — that is the point of it, and the risk of it.\n- A thread that grows towards the model's **context window** — the amount of conversation it can hold at once — gets folded to fit, and a thin rule then appears in the chat reading **\"Earlier messages were summarised\"**. A long chain of nudges is not free; a handful of precise ones is."
+      "bodyMd": "A conversation carries its own history. Your second message arrives with the first question and the first answer attached, which is why *\"same thing, but half as long\"* works at all.\n\nTwo things worth knowing:\n\n- **New chat** in the sidebar opens an empty thread. None of the earlier conversation comes along — that is the point of it, and the risk of it.\n- A thread that grows towards the model's **context window** — the amount of conversation it can hold at once — gets folded to fit, and a thin rule then appears in the chat reading **\"Earlier messages were summarised\"**. A long chain of nudges is not free; a handful of precise ones is."
     },
     {
       "type": "quiz",
@@ -35,7 +35,7 @@
         },
         {
           "id": "b",
-          "label": "Open New Chat and write a better prompt from scratch.",
+          "label": "Open New chat and write a better prompt from scratch.",
           "correct": false,
           "feedback": "A new chat is an empty thread — your brief, the draft and everything you learned about what was wrong stay behind. You would be paying for the same 90% twice."
         },
@@ -166,7 +166,7 @@
       "id": "escape",
       "icon": "🔄",
       "title": "Under the answer: run it again",
-      "bodyMd": "A follow-up adds to the thread. The row of buttons under an answer lets you replace part of it instead.\n\n**Retry response** re-runs the same question of yours and replaces that answer — along with anything that came after it. The small arrow beside it opens **Retry with different model**, which re-runs the same question at another depth. The depths are the four on the composer's gauge: **Auto**, **Fast**, **Think**, **Deep Thinking**. Reach for it when the brief was fine and the thinking was thin.\n\nThose four are the whole ladder. **Write**, **Flow** and **Swarm** are pills beside the gauge — *kinds* of work, not deeper settings — so \"Write\" is never one rung above Think.\n\nIf you are not sure the thinking *was* thin, open **\"How I got this answer\"** first: it shows which depth Auto picked (*\"Auto → Fast\"*). Retrying at Fast when Auto already ran Fast changes nothing."
+      "bodyMd": "A follow-up adds to the thread. The row of buttons under an answer lets you replace part of it instead.\n\n**Retry response** re-runs the same question of yours and replaces that answer — along with anything that came after it. The small arrow beside it opens **Retry with different model**, which re-runs the same question at another depth. The depths are the four on the composer's gauge: **Auto**, **Fast**, **Think**, **Deep Thinking**. Reach for it when the brief was fine and the thinking was thin.\n\nThose four are the whole ladder. **Write**, **Flow** and **Swarm** are pills under the gauge slider — *kinds* of work, not deeper settings — so \"Write\" is never one rung above Think.\n\nIf you are not sure the thinking *was* thin, open **\"How I got this answer\"** first: it shows which depth Auto picked (*\"Auto → Fast\"*). Retrying at Fast when Auto already ran Fast changes nothing."
     },
     {
       "type": "quiz",
@@ -264,7 +264,7 @@
           },
           {
             "id": "restart",
-            "label": "New Chat, pasting the best version so far as the starting point"
+            "label": "New chat, pasting the best version so far as the starting point"
           }
         ],
         "solution": [
@@ -273,7 +273,7 @@
           "edit",
           "restart"
         ],
-        "feedback": "Each rung discards more than the one above it: a follow-up discards nothing, a retry replaces that answer and anything below it, Save & Regenerate throws away your own wording and every turn that followed it, and New Chat leaves the whole thread behind. Start at the top and stop as soon as the answer is right."
+        "feedback": "Each rung discards more than the one above it: a follow-up discards nothing, a retry replaces that answer and anything below it, Save & Regenerate throws away your own wording and every turn that followed it, and New chat leaves the whole thread behind. Start at the top and stop as soon as the answer is right."
       }
     },
     {
@@ -286,7 +286,7 @@
       "timeoutMs": 7000,
       "icon": "🚪",
       "title": "The button that forgets everything",
-      "body": "New Chat opens an empty thread. Nothing you built up in the last conversation comes with it — which is exactly what you want when the premise changed, and exactly what you do not want when the draft was nearly there."
+      "body": "New chat opens an empty thread. Nothing you built up in the last conversation comes with it — which is exactly what you want when the premise changed, and exactly what you do not want when the draft was nearly there."
     },
     {
       "type": "action",
@@ -331,7 +331,7 @@
       "The same tiers appear under their stored keys elsewhere in the product: an organisation group card lists Allowed tiers as Fast, Thinking, Writer and Deep Thinking, which are the chat gauge's Fast and Think, the Write pill, and Deep Thinking.",
       "Your own message carries a pencil labelled \"Edit message\"; the inline editor offers \"Cancel\" and \"Save & Regenerate\".",
       "Save & Regenerate replaces your message and drops every turn that came after it; Retry response keeps your message and re-runs the answer, also dropping anything below it.",
-      "A follow-up in the same thread arrives with the whole conversation as context, while New Chat in the sidebar opens an empty thread with none of it.",
+      "A follow-up in the same thread arrives with the whole conversation as context, while New chat in the sidebar opens an empty thread with none of it.",
       "When a long conversation is folded to fit the model's context window, the thread shows a rule reading \"Earlier messages were summarised\"; \"How I got this answer\" under an answer shows how many tools ran and for how long, which depth Auto picked, and how many sources were used."
     ]
   },

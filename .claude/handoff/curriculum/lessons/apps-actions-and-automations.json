@@ -15,7 +15,7 @@
       "id": "start",
       "icon": "🔘",
       "title": "A button is a promise you have not kept yet",
-      "bodyMd": "Van Dijk Groep has an app called **Inkoopaanvragen**. Its *Nieuwe aanvraag* screen looks finished: a **form** component, a heading, and a button that says *Aanvraag indienen*. Click it and nothing happens.\n\nOne word, two objects — worth settling now. A **form component** is one of the building blocks you drop on an app screen, and a screen of a published app can be opened by someone without an account at an address of the form `/p/` plus a long token. A **Form** in Studio → Forms is a different object altogether (an automation with questions, at its own `/f/` link) and that one is for signed-in colleagues only. This lesson is about app screens throughout.\n\nSelect the button on the canvas and open the inspector's **Behaviour** tab. Under **When clicked** four cards are offered — **Run automation**, **Go to screen**, **Add a row**, **Show a message** — and a disclosure called **All options** holds the full list of twelve kinds, **Several steps (a flow)** among them.\n\nSo an action is either *one kind* with its own settings, or a **sequence**: a list of steps that run in order when the control is used."
+      "bodyMd": "Van Dijk Groep has an app called **Inkoopaanvragen**. Its *Nieuwe aanvraag* screen looks finished: a **form** component, a heading, and a button that says *Aanvraag indienen*. Click it and nothing happens.\n\nOne word, two objects — worth settling now. A **form component** is a building block on an app screen; a screen of a published app can be opened without an account at an address `/p/` plus a long token. A **Form** in Studio → Forms is a different object (an automation with questions, at its own `/f/` link) for signed-in colleagues only. This lesson is about app screens throughout.\n\nSelect the button on the canvas, turn on **Advanced mode** (header ⋯ menu, *Show the step-by-step logic editors*) and open the inspector's **Behaviour** tab. Without it the tab only says in a sentence what the button does and offers **Change with AI**; with it, **Actions → When clicked** offers four cards — **Run automation**, **Go to screen**, **Add a row**, **Show a message** — and a disclosure called **All options** holds the full list of twelve kinds, **Several steps (a flow)** among them.\n\nSo an action is either *one kind* with its own settings, or a **sequence**: a list of steps that run in order when the control is used."
     },
     {
       "type": "quiz",
@@ -26,7 +26,7 @@
       "choices": [
         {
           "id": "a",
-          "label": "Build the intake as a screen of an app, publish the app, then mint the screen's public /p/ address. A published app screen is the surface that opens for someone without an account.",
+          "label": "Build the intake as a screen of an app, publish the app, then turn on a public page for that screen (Publish app → **Public page** tab) and create its link. A published app screen is the surface that opens for someone without an account.",
           "correct": true
         },
         {
@@ -43,7 +43,7 @@
         },
         {
           "id": "d",
-          "label": "Any app screen is reachable the moment you mint a /p/ link for it, published or not.",
+          "label": "Any app screen is reachable the moment you create a /p/ link for it, published or not.",
           "correct": false,
           "feedback": "Two preconditions first: the app must be published (visitors always run the frozen published copy), and the reserved role public — denied by default on every table — must be granted on the table the screen writes to, or the submission writes nothing."
         }
@@ -210,7 +210,7 @@
       "icon": "🏗️",
       "checkId": "app-has-action",
       "title": "Build it — we will verify it",
-      "instruction": "Open one of your apps in Studio, select a button and set When clicked to Run automation. Either choose an automation of your own or press Make an automation for this app, map at least one input under Change what gets sent, then press Test with what is on screen and read the run.",
+      "instruction": "Open one of your apps in Studio, turn on Advanced mode, select a button and set When clicked to Run automation. Either choose an automation of your own or press Make an automation for this app, map at least one input under Change what gets sent, then press Test with what is on screen and read the run.",
       "launch": {
         "navigateTo": "studio/apps",
         "label": "Open Apps"

@@ -13,6 +13,7 @@ import StatusPill from '../shared/StatusPill';
 import useDrawerMode from '../shared/useDrawerMode';
 import type { ObligationDraft, Person, Obligation, TrainingState, TrainingPageArgs } from './TrainingPage.types';
 import { OBLIGATION_KINDS, TrainingPageSection2 } from './TrainingPageSection2';
+import TrainingRecordExport from '@/components/admin/learning/TrainingRecordExport';
 export { OBLIGATION_KINDS } from './TrainingPageSection2';
 
 /**
@@ -25,6 +26,8 @@ export { OBLIGATION_KINDS } from './TrainingPageSection2';
  *
  * The legacy `DueBadge` is gone: every due date is a shared `DeadlineClock`
  * (`variant="inline"`), so a deadline reads the same here as on the overview.
+ * The AI-literacy training record (Learning Center completions, CSV/PDF) is
+ * exported from the bottom of the page (components/admin/learning).
  * A training attestation is valid for twelve months — that window IS the
  * personnel clock (trainingAttestation). It stays grey until 30 days are
  * left, and a row carries the attest button only when it needs one
@@ -211,6 +214,9 @@ export default function TrainingPage({ data = {}, isMobile = false, setHeaderAct
             <TrainingPageSection t={t} personnelFailed={personnelFailed} personColumns={personColumns} personRows={personRows} personnelLoading={personnelLoading} isMobile={isMobile} openAttest={openAttest} state={state} creating={creating} attestFor={attestFor} resolvedLocale={resolvedLocale} />
 
             <TrainingPageSection2 t={t} oblFailed={oblFailed} oblColumns={oblColumns} oblRows={oblRows} oblLoading={oblLoading} isMobile={isMobile} orgUsers={orgUsers} doneOn={doneOn} state={state} />
+
+            {/* AI literacy (AI Act art. 4): the Learning Center's training record, the same file the Academy admin view exports. */}
+            <TrainingRecordExport source="compliance" />
         </RegisterLayout>
     );
 }

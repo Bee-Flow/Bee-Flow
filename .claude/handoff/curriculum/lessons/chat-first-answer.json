@@ -7,19 +7,58 @@
   "gate": {},
   "learningGoal": "Send a real work question and get usable output out of Bee Flow without retyping it by hand.",
   "stepOutline": [
-    { "kind": "slide", "purpose": "An answer is a draft you steer, not a verdict" },
-    { "kind": "tour", "purpose": "Spotlight chat-composer: placeholder, send key, Shift+Enter" },
-    { "kind": "slide", "purpose": "Suggestion pills fill the box — they never send on their own" },
-    { "kind": "slide", "purpose": "Reading the phase lines while it streams, and Stop generating" },
-    { "kind": "quiz", "purpose": "What Enter does on desktop versus on a true touch device" },
-    { "kind": "slide", "purpose": "Answer actions: Copy, Copy as Markdown, Export as PDF" },
-    { "kind": "slide", "purpose": "'How I got this answer': tools used, Auto → tier, sources" },
-    { "kind": "sim", "purpose": "Match four afternoon moments to the button that settles each" },
-    { "kind": "slide", "purpose": "Retry, Retry with different model, Edit message, the thumbs" },
-    { "kind": "quiz", "purpose": "The answer is 90% right — retry, new chat, or follow up here" },
-    { "kind": "exercise", "purpose": "Write the real question you came to Bee Flow with today" },
-    { "kind": "action", "purpose": "Send it and copy the answer somewhere real (check: chat-first — GET /ai/direct/conversations returns a conversation of your own)" },
-    { "kind": "slide", "purpose": "Recap, and the handover to choosing an answer depth" }
+    {
+      "kind": "slide",
+      "purpose": "An answer is a draft you steer, not a verdict"
+    },
+    {
+      "kind": "tour",
+      "purpose": "Spotlight chat-composer: placeholder, send key, Shift+Enter"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Suggestion pills fill the box — they never send on their own"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Reading the phase lines while it streams, and Stop generating"
+    },
+    {
+      "kind": "quiz",
+      "purpose": "What Enter does on desktop versus on a true touch device"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Answer actions: Copy, Copy as Markdown, Export as PDF"
+    },
+    {
+      "kind": "slide",
+      "purpose": "'How I got this answer': tools used, Auto → tier, sources"
+    },
+    {
+      "kind": "sim",
+      "purpose": "Match four afternoon moments to the button that settles each"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Retry, Retry with different model, Edit message, the thumbs"
+    },
+    {
+      "kind": "quiz",
+      "purpose": "The answer is 90% right — retry, new chat, or follow up here"
+    },
+    {
+      "kind": "exercise",
+      "purpose": "Write the real question you came to Bee Flow with today"
+    },
+    {
+      "kind": "action",
+      "purpose": "Send it and copy the answer somewhere real (check: chat-first — GET /ai/direct/conversations returns a conversation of your own)"
+    },
+    {
+      "kind": "slide",
+      "purpose": "Recap, and the handover to choosing an answer depth"
+    }
   ],
   "steps": [
     {
@@ -100,7 +139,7 @@
       "id": "trace",
       "icon": "🔍",
       "title": "\"How I got this answer\"",
-      "bodyMd": "Under an answer sits a foldable line, **How I got this answer**, with small chips beside it:\n\n- **\"2 tools · 5.8s\"** — how many tools ran, and how long they took.\n- **\"Auto → Think\"** — you left the depth on **Auto**, and Bee Flow picked the Think depth for this message.\n- **\"4 sources\"** — how many passages from your knowledge bases went into it.\n\nOpen it and you see the steps themselves. With **Auto** the depth is settled while the answer is being written, so that chip can only appear once the answer is back. This panel is your evidence when a colleague asks where a number came from."
+      "bodyMd": "Under an answer sits a foldable box, **How I got this answer**, with small chips on its line:\n\n- **\"3 actions\"** — how many things Bee did to get there: searched, read a file, made a file.\n- **\"2 documents\"** — how many documents of your knowledge bases it drew on.\n- **\"Auto → Think\"** — you left the depth on **Auto**, and Bee Flow picked the Think depth for this message.\n- the name of the AI model that wrote the answer, and — when the Privacy Shield hid something — a chip such as **\"2 hidden from the AI\"**.\n\nOpen the box and you see **What I did**, step by step, then what the Shield kept from the AI and the knowledge passages used. With **Auto** the depth is settled while the answer is being written, so that chip can only appear once the answer is back. This box is your evidence when a colleague asks where a number came from."
     },
     {
       "type": "sim",
@@ -133,7 +172,7 @@
             "id": "trace",
             "left": "She wonders whether the answer actually looked anything up, or only used what it already knew.",
             "right": "How I got this answer",
-            "note": "The foldable panel under the answer counts the tools it used and the sources it read, and lists the steps."
+            "note": "The foldable box under the answer counts the actions Bee took and the documents it read, and lists the steps under **What I did**."
           }
         ]
       }
@@ -158,7 +197,7 @@
         },
         {
           "id": "b",
-          "label": "Open a New Chat and paste the whole question again, this time with the right delivery week in it.",
+          "label": "Open a new chat and paste the whole question again, this time with the right delivery week in it.",
           "correct": false,
           "feedback": "A new chat starts empty: it has none of the wording you already liked, and you retype everything. Follow-ups in the same thread keep what worked."
         },
@@ -195,7 +234,7 @@
       "icon": "🚀",
       "checkId": "chat-first",
       "title": "Send it — we'll check the answer arrived",
-      "instruction": "Open New Chat, paste the question you just wrote, and press Enter. Watch the lines above the answer while it builds. When it is done, use Copy as Markdown or Export as PDF to put the result where the work really lives, then come back here.",
+      "instruction": "Open New chat, paste the question you just wrote, and press Enter. Watch the lines above the answer while it builds. When it is done, use Copy as Markdown or Export as PDF to put the result where the work really lives, then come back here.",
       "launch": {
         "navigateTo": "agents",
         "label": "Open a new chat"
@@ -206,7 +245,7 @@
       "id": "recap",
       "icon": "🏁",
       "title": "What you can do now",
-      "bodyMd": "- **Ask and steer.** Enter sends, Shift+Enter breaks the line, the red button stops a runaway answer — and a follow-up in the same chat beats starting over.\n- **Read the screen.** The lines above an answer say what is happening; **How I got this answer** says what it used afterwards.\n- **Get it out.** **Copy** or **Copy as Markdown** for a document, **Export as PDF** for someone outside, **Edit message** when the question itself was wrong.\n\nYour conversation is now in the sidebar under **Chats**, in **Today**, with a title Bee Flow wrote for it. Next chapter: choosing how deep an answer should think."
+      "bodyMd": "- **Ask and steer.** Enter sends, Shift+Enter breaks the line, the red button stops a runaway answer — and a follow-up in the same chat beats starting over.\n- **Read the screen.** The lines above an answer say what is happening; **How I got this answer** says what it used afterwards.\n- **Get it out.** **Copy** or **Copy as Markdown** for a document, **Export as PDF** for someone outside, **Edit message** when the question itself was wrong.\n\nYour conversation is now in the sidebar, in the chat list under **Today**, with a title Bee Flow wrote for it. Next chapter: choosing how deep an answer should think."
     }
   ],
   "rubrics": {
@@ -242,7 +281,7 @@
       "checkId": "chat-first",
       "existing": false,
       "label": "Send a first chat and get an answer",
-      "hint": "Sidebar → New Chat, type your question, press Enter and wait for the reply to finish.",
+      "hint": "Sidebar → New chat, type your question, press Enter and wait for the reply to finish.",
       "endpoints": [
         {
           "method": "GET",

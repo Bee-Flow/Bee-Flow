@@ -12,7 +12,7 @@
       "id": "where-settings",
       "icon": "🧭",
       "title": "A minute a morning, and none of it is a fault",
-      "bodyMd": "Sanne is in her second week at **Van Dijk Groep**, a sixty-person installation firm near Zwolle. She is quick in Bee Flow now, and it still costs her a minute every morning: it reopens last night's agent while her day starts with a fresh question, and on the van's tablet the screen is too pale to read in daylight.\n\nNone of that is broken and none of it needs an administrator. Both are hers to set, which makes this lesson a few decisions rather than a tour: **what should open first**, **what the screen should look like**, and **where every other personal change lives**.\n\n**Settings** opens from her own name at the bottom of the sidebar and always lands on **Account**. Yours may look slightly different — Connections only lists what your organisation granted you, and someone who administers the organisation also finds **Admin dashboard** in that same menu."
+      "bodyMd": "Sanne is in her second week at **Van Dijk Groep**, a sixty-person installation firm near Zwolle. She is quick in Bee Flow now, and it still costs her a minute every morning: it reopens last night's agent while her day starts with a fresh question, and on the van's tablet the screen is too pale to read in daylight.\n\nNone of that is broken and none of it needs an administrator. Both are hers to set, which makes this lesson a few decisions rather than a tour: **what should open first**, **what the screen should look like**, and **where every other personal change lives**.\n\n**Settings** opens from her own name at the bottom of the sidebar and always lands on **Account**. Yours may look slightly different — Connections only lists what your organisation granted you, and someone who administers the organisation also finds **Admin** next to Chat in the switch at the top of the sidebar."
     },
     {
       "type": "tour",
@@ -23,7 +23,7 @@
       "optional": true,
       "timeoutMs": 7000,
       "title": "Your name is the way in",
-      "body": "The row at the bottom of the sidebar shows your avatar, your name and a chevron. Click it for **Settings**, a quick choice between **Light**, **Dark** and **System** (unless your organisation fixed the look), and **Sign out** — plus **Admin dashboard** for anyone who administers the organisation. This is the way into Settings from anywhere in the app."
+      "body": "The row at the bottom of the sidebar shows your avatar, your name and a chevron. Click it for **Settings**, a quick choice between **Light**, **Dark** and **System** (unless your organisation fixed the look), and **Sign out**. Admins reach **Admin** from the switch at the top of the sidebar. This is the way into Settings from anywhere."
     },
     {
       "type": "sim",

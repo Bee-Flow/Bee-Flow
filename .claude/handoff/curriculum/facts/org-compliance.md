@@ -296,7 +296,7 @@ Delete my data (Art. 17) / Export my data (Art. 20) / Restrict processing (Art. 
 ## 5. End-to-end workflows (click by click)
 
 ### A. First-time setup and first score
-1. Settings → **Compliance** (the entry is only there with `admin_compliance` + enterprise/plan flag).
+1. Admin → **Compliance** (the entry is only there with `admin_compliance` + enterprise/plan flag).
 2. The **Compliance setup** modal opens by itself (org not onboarded). Header pill reads `Setup · step 1 of 4`.
 3. Step **Data Protection Officer**: pick a colleague with **Pick from your organisation** or type **Name**, **E-mail**,
    **Phone**. *Next* stays disabled until name + a valid e-mail are present.
@@ -592,3 +592,7 @@ due_at, extended_until, fulfilled_at}` (60/h/IP), `POST /api/dsr/requests/:id/ve
 - Policy published → `GET /api/compliance/iso/docs` → a doc with `status:'published'`, `current_version >= 1`,
   `owner_user_id` = learner.
 - A check was actually run → `GET /api/compliance/overview` → `last_run_at` moved, or `/checks/:id/history` gained a row.
+
+## Update (#830 admin shell)
+
+- Compliance is its own page in the Admin menu (Security & access group); Meetings (formerly Meeting notes) sits beside it. Paths written as "Settings → Compliance" above mean this page.

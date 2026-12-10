@@ -14,7 +14,7 @@
       "id": "orient",
       "icon": "🧭",
       "title": "The shield can be on and still find nothing",
-      "bodyMd": "Van Dijk Groep is a sixty-person installation firm near Zwolle, and its shield is switched on — that was the previous chapter. On its own, that proves nothing. A shield asked the wrong questions reports itself as protecting you while every customer name sails straight past it.\n\nThe first two steps on the path set the questions. Open `Settings` → `Organisation` → `Privacy Shield`:\n\n- **1 What we look for** — which kinds of personal data the detector is asked about, and how sure it has to be before a finding counts\n- **2 Your own data** — the kinds of data only your organisation has, and the names that are deliberately left visible\n\nEvery step saves together, with one button in the bar at the bottom: **Save changes**. The bar names the steps that hold unsaved changes; until you press it, nothing you do here is in force."
+      "bodyMd": "Van Dijk Groep is a sixty-person installation firm near Zwolle, and its shield is switched on — that was the previous chapter. On its own, that proves nothing. A shield asked the wrong questions reports itself as protecting you while every customer name sails straight past it.\n\nThe first two steps on the path set the questions. Open **Admin → Privacy Shield**:\n\n- **1 What we look for** — which kinds of personal data the detector is asked about, and how sure it has to be before a finding counts\n- **2 Your own data** — the kinds of data only your organisation has, and the names that are deliberately left visible\n\nEvery step saves together, with one button in the bar at the bottom: **Save changes**. The bar names the steps that hold unsaved changes; until you press it, nothing you do here is in force."
     },
     {
       "type": "slide",
@@ -189,7 +189,7 @@
       "checkId": "shield-terms",
       "existing": false,
       "label": "Tick your kinds of data and add an exception",
-      "hint": "Admin dashboard → Security & access → Privacy Shield: tick kinds under Hide from AI on What we look for, add a Never hidden exception on Your own data, then Save changes.",
+      "hint": "Admin → Privacy Shield: tick kinds under Hide from AI on What we look for, add a Never hidden exception on Your own data, then Save changes.",
       "endpoints": [
         {
           "method": "GET",

@@ -31,7 +31,7 @@ Key source files
 
 ## 1. What the feature is for
 
-Three admin-facing things live next to each other under **Settings → Organisation**:
+Three admin-facing things live next to each other under **Admin → Organisation** (Organisation info, Licence & usage) and the Academy page:
 
 1. **Academy** — one screen where the org admin sees *who in the team has learned what*
    (courses completed, badges, certificates, last activity) and, with a beta capability,
@@ -557,3 +557,7 @@ Write endpoints (for completeness, not for verification):
   `scope === 'org'` (and `isDefault === true` when the lesson asked for a default).
 - *"Organisation info is filled in"* → `GET /auth/organizations/:id`, expect non-empty `name`,
   `kvk`/`vat` or `address`.
+
+## Update (#830 admin shell)
+
+- Organisation info and Licence & usage are tabs of Admin → Organisation. Older "Settings → Organisation" wording means this page.

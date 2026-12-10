@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/ai`
 
-138 routes, 77 with a request schema. Back to the [endpoint reference](../reference.md).
+143 routes, 82 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `agent-search`
 
@@ -913,6 +913,59 @@ No request schema.
 | `estMinutes` | number | yes | min 1; max 120 |
 | `steps` | array of object | yes | min items 1; max items 30 |
 
+### `GET /ai/learning/assignments`
+
+**Access:** Signed-in user · Admin of their own organisation · Capability `learning_center` · middleware `notebookChatGate`, `webpageChatGate`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+
+### `POST /ai/learning/assignments`
+
+**Access:** Signed-in user · Admin of their own organisation · Capability `learning_center` · middleware `notebookChatGate`, `webpageChatGate`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `targetType` | one of `"course"`, `"path"` | yes |  |
+| `targetId` | string | yes | min length 1; max length 80 |
+| `audienceType` | one of `"everyone"`, `"group"` | yes |  |
+| `groupId` | string or null |  |  |
+| `dueDate` | string (date) or null |  |  |
+| `remind` | boolean |  |  |
+
+### `GET /ai/learning/assignments/mine`
+
+**Access:** Signed-in user · Capability `learning_center` · middleware `notebookChatGate`, `webpageChatGate`
+
+**Query:** object (no other keys)
+
+### `POST /ai/learning/assignments/remove`
+
+**Access:** Signed-in user · Admin of their own organisation · Capability `learning_center` · middleware `notebookChatGate`, `webpageChatGate`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 80 |
+
 ### `GET /ai/learning/catalog`
 
 **Access:** Signed-in user · Capability `learning_center` · middleware `notebookChatGate`, `webpageChatGate`
@@ -1004,6 +1057,20 @@ No request schema.
 **Access:** Signed-in user · Capability `learning_center` · middleware `notebookChatGate`, `webpageChatGate`
 
 No request schema.
+
+### `GET /ai/learning/training-record`
+
+**Access:** Signed-in user · Admin of their own organisation · Capability `learning_center` · middleware `notebookChatGate`, `webpageChatGate`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 80 |
+| `format` | one of `"csv"`, `"pdf"` | yes |  |
+| `from` | string (date) |  | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `to` | string (date) |  | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `locale` | string |  | max length 16 |
 
 ### `GET /ai/learning/training-rules`
 

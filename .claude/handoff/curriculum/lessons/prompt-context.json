@@ -86,7 +86,12 @@
             "label": "Once a line has proved itself on several chats, park it where it is carried for her: memory, a knowledge base or a skill."
           }
         ],
-        "solution": ["name", "one", "resend", "park"],
+        "solution": [
+          "name",
+          "one",
+          "resend",
+          "park"
+        ],
         "feedback": "Diagnose, add one line, resend in the same thread, and only then make it permanent. Changing one thing at a time is what tells you which line was actually carrying the answer — rewrite everything at once and you learn nothing. Parking comes last because a line has to earn its keep before it is worth storing."
       }
     },
@@ -166,7 +171,7 @@
       "id": "carried",
       "icon": "📎",
       "title": "Context Bee Flow already carries",
-      "bodyMd": "Some context should never be typed twice. Bee Flow carries it into every turn for you.\n\n- **Memory** — standing facts about you and your work, saved as you chat. Settings shows everything that is stored.\n- **Knowledge** — the pill whose tooltip reads *What this chat is grounded on*. Pick a knowledge base and every turn searches it, and the answer carries its sources.\n- **Skills** — *Reusable instruction packs for this chat*: a prompt shape you keep pasting, saved once and switched on per chat.\n- **The conversation itself** — everything said earlier in the thread still counts.\n\nNot every account shows every pill; which controls you get depends on what your organisation has enabled.\n\nType the context that is true today. Let memory, knowledge and skills carry the context that is true every time."
+      "bodyMd": "Some context should never be typed twice. Bee Flow carries it into every turn for you.\n\n- **Memory** — standing facts about you and your work, saved as you chat. Settings shows everything that is stored.\n- **Knowledge** — a row in the **+** menu, hinted *What this chat is grounded on*. Pick a knowledge base and every turn searches it, and the answer carries its sources.\n- **Skills** — *Reusable instruction packs for this chat*: a prompt shape you keep pasting, saved once and switched on per chat.\n- **The conversation itself** — everything said earlier in the thread still counts.\n\nNot every account shows every row; which controls you get depends on what your organisation has enabled.\n\nType the context that is true today. Let memory, knowledge and skills carry the context that is true every time."
     },
     {
       "type": "tour",

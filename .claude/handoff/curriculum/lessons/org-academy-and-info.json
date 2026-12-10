@@ -14,7 +14,7 @@
       "id": "intro",
       "icon": "🧭",
       "title": "Proof, not a feeling",
-      "bodyMd": "Marieke is the organisation admin at **Van Dijk Groep**, a sixty-person Dutch installation firm. Every quarter someone asks her the same question: *did the training land?*\n\nThe answer lives in one screen. Admin dashboard → **Workspace** → **Learning Center**, subtitle **\"Course progress, badges and certificates across your team.\"**\n\nTwo things to know before she opens it:\n\n- It is a **desktop screen**.\n- It reports on **members**: everyone whose organisation is Van Dijk Groep, plus everyone in one of its groups. System accounts and people who have not accepted their invite yet are left out."
+      "bodyMd": "Marieke is the organisation admin at **Van Dijk Groep**, a sixty-person Dutch installation firm. Every quarter someone asks her the same question: *did the training land?*\n\nThe answer lives in one screen. Admin → **Learning Center**, subtitle **\"Course progress, badges and certificates across your team.\"**\n\nTwo things to know before she opens it:\n\n- It is a **desktop screen**.\n- It reports on **members**: everyone whose organisation is Van Dijk Groep, plus everyone in one of its groups. System accounts and people who have not accepted their invite yet are left out."
     },
     {
       "type": "slide",
@@ -153,7 +153,7 @@
       "id": "orginfo",
       "icon": "🏢",
       "title": "Three fields, three different moments",
-      "bodyMd": "A month in, two things go wrong on one day. The bookkeeper bounces the plan invoice — no Chamber of Commerce number, no VAT number — and the new colleague Marieke invited to take the course signs in to an English workspace nobody asked for.\n\nBoth live in **Admin dashboard → Workspace → Organisation info**, where the three blocks fail in three different ways.\n\n**Branding** — **Logo** (*\"Displayed in the UI header and exports. PNG or SVG, max 500×200px.\"*), **Company Name**, **Tagline**, **Description**, **Email**, **Phone**, **Website**. Left empty, the header and every export go out nameless.\n\n**Legal & Invoicing** — **Street** (*\"Used on invoices and to calculate tax at checkout.\"*), **Address line 2**, **Postal code**, **City**, **Country**, **Chamber of Commerce (KVK)**, **VAT Number**. The address is not decoration; it is read when the tax at checkout is worked out.\n\n**New User Language** — *\"Set the default interface language for new users in your organisation.\"* Read once, at account creation. So it is worth setting **before** the invites go out.\n\nAnd nothing is stored until you click **Save changes** on the **Unsaved changes** bar."
+      "bodyMd": "A month in, two things go wrong on one day. The bookkeeper bounces the plan invoice — no Chamber of Commerce number, no VAT number — and the new colleague Marieke invited to take the course signs in to an English workspace nobody asked for.\n\nBoth live in **Admin → Organisation → Organisation info**, where the three blocks fail in three different ways.\n\n**Branding** — **Logo** (*\"Displayed in the UI header and exports. PNG or SVG, max 500×200px.\"*), **Company Name**, **Tagline**, **Description**, **Email**, **Phone**, **Website**. Left empty, the header and every export go out nameless.\n\n**Legal & Invoicing** — **Street** (*\"Used on invoices and to calculate tax at checkout.\"*), **Address line 2**, **Postal code**, **City**, **Country**, **Chamber of Commerce (KVK)**, **VAT Number**. The address is not decoration; it is read when the tax at checkout is worked out.\n\n**New User Language** — *\"Set the default interface language for new users in your organisation.\"* Read once, at account creation. So it is worth setting **before** the invites go out.\n\nAnd nothing is stored until you click **Save changes** on the **Unsaved changes** bar."
     },
     {
       "type": "quiz",
@@ -240,7 +240,7 @@
       "checkId": "org-info",
       "existing": false,
       "label": "Fill in the invoicing details on the organisation profile",
-      "hint": "Admin dashboard → Workspace → Organisation info → Legal & Invoicing: fill in Street and VAT Number, then Save changes.",
+      "hint": "Admin → Organisation → Organisation info → Legal & Invoicing: fill in Street and VAT Number, then Save changes.",
       "endpoints": [
         {
           "method": "GET",

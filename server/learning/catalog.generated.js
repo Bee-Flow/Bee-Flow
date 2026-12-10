@@ -11,9 +11,11 @@ const COURSES = [
             "getting-started",
             "chat-first-answer",
             "chat-answer-depth",
+            "chat-cards-and-forms",
             "chat-attachments",
             "using-memory",
             "chat-history-hygiene",
+            "chat-incognito",
             "chat-create-media",
             "chat-voice-and-dictation"
         ],
@@ -62,10 +64,13 @@ const COURSES = [
         "lessonIds": [
             "settings-preferences",
             "connecting-integrations",
+            "connected-folders",
             "chat-agents-and-skills",
             "learning-center-tour",
             "projects-shared-workspace",
-            "settings-account-security"
+            "settings-account-security",
+            "mobile-app",
+            "desktop-app"
         ],
         "prereqCourseIds": [],
         "badge": {
@@ -95,6 +100,7 @@ const COURSES = [
         "title": "Research You Can Cite",
         "lessonIds": [
             "research-web-and-browse",
+            "chat-web-search-sources",
             "research-grounded-chat",
             "research-notebooks",
             "research-swarm",
@@ -244,6 +250,7 @@ const COURSES = [
             "apps-first-build",
             "apps-data-and-screens",
             "apps-actions-and-automations",
+            "apps-mailbox-import",
             "apps-roles-and-publish",
             "webpages-build-and-bind",
             "webpages-publish-and-public",
@@ -338,7 +345,8 @@ const COURSES = [
             "org-academy-and-info",
             "admin-ai-configuration",
             "org-meeting-settings-and-templates",
-            "admin-plan-and-billing"
+            "admin-plan-and-billing",
+            "support-inbox"
         ],
         "prereqCourseIds": [],
         "badge": {
@@ -367,10 +375,16 @@ const LESSON_GATES = {
     "connecting-integrations": {
         "feature": "integrations"
     },
+    "connected-folders": {
+        "feature": "integrations"
+    },
     "projects-shared-workspace": {
         "feature": "projects"
     },
     "research-web-and-browse": {
+        "feature": "integrations"
+    },
+    "chat-web-search-sources": {
         "feature": "integrations"
     },
     "research-notebooks": {
@@ -545,6 +559,10 @@ const LESSON_GATES = {
         "permission": "manage_apps",
         "feature": "app_studio"
     },
+    "apps-mailbox-import": {
+        "feature": "app_studio",
+        "permission": "manage_apps"
+    },
     "apps-roles-and-publish": {
         "permission": "manage_apps",
         "feature": "app_studio"
@@ -632,8 +650,7 @@ const LESSON_GATES = {
         "feature": "advanced_usage_monitoring"
     },
     "encryption-tiers": {
-        "permission": "org_admin",
-        "feature": "encryption"
+        "permission": "org_admin"
     },
     "encryption-rollout-and-recovery": {
         "permission": "org_admin",
@@ -685,6 +702,9 @@ const LESSON_GATES = {
     "admin-plan-and-billing": {
         "permission": "org_admin"
     },
+    "support-inbox": {
+        "permission": "admin_support"
+    },
     "hive-master": {
         "feature": "automations"
     }
@@ -695,9 +715,11 @@ const LESSON_IDS = [
     "effective-prompts",
     "chat-first-answer",
     "chat-answer-depth",
+    "chat-cards-and-forms",
     "chat-attachments",
     "using-memory",
     "chat-history-hygiene",
+    "chat-incognito",
     "chat-create-media",
     "chat-voice-and-dictation",
     "prompt-basics",
@@ -710,15 +732,19 @@ const LESSON_IDS = [
     "shield-habits",
     "settings-preferences",
     "connecting-integrations",
+    "connected-folders",
     "chat-agents-and-skills",
     "learning-center-tour",
     "projects-shared-workspace",
     "settings-account-security",
+    "mobile-app",
+    "desktop-app",
     "cowork-basics",
     "cowork-briefs",
     "cowork-hands-on",
     "cowork-run-as-agent",
     "research-web-and-browse",
+    "chat-web-search-sources",
     "research-grounded-chat",
     "research-notebooks",
     "research-swarm",
@@ -766,6 +792,7 @@ const LESSON_IDS = [
     "apps-first-build",
     "apps-data-and-screens",
     "apps-actions-and-automations",
+    "apps-mailbox-import",
     "apps-roles-and-publish",
     "webpages-build-and-bind",
     "webpages-publish-and-public",
@@ -799,11 +826,13 @@ const LESSON_IDS = [
     "admin-ai-configuration",
     "org-meeting-settings-and-templates",
     "admin-plan-and-billing",
+    "support-inbox",
     "hive-master"
 ];
 
 const EXERCISE_LESSONS = {
     "ex-chat-first-answer-real-question": "chat-first-answer",
+    "ex-chat-cards-type-it": "chat-cards-and-forms",
     "ex-chat-attachments-instruction": "chat-attachments",
     "ex-using-memory-instruction": "using-memory",
     "ex-chat-history-hygiene-rename": "chat-history-hygiene",
@@ -818,14 +847,18 @@ const EXERCISE_LESSONS = {
     "ex-shield-habits-rewrite": "shield-habits",
     "ex-morning-shape": "settings-preferences",
     "ex-connecting-integrations-lend": "connecting-integrations",
+    "ex-connected-folders-choose": "connected-folders",
     "ex-chat-agents-and-skills-lane": "chat-agents-and-skills",
     "ex-learning-center-tour-plan": "learning-center-tour",
     "ex-projects-shared-workspace-instructions": "projects-shared-workspace",
+    "ex-mobile-app-colleague-note": "mobile-app",
+    "ex-desktop-app-setup-note": "desktop-app",
     "ex-cowork-basics-life": "cowork-basics",
     "ex-cowork-brief": "cowork-briefs",
     "ex-cowork-hands-on-repair": "cowork-hands-on",
     "ex-cowork-run-as-agent-decide": "cowork-run-as-agent",
     "ex-research-web-and-browse-open-page": "research-web-and-browse",
+    "ex-chat-web-check-a-claim": "chat-web-search-sources",
     "ex-grounded-chat-setup": "research-grounded-chat",
     "ex-research-notebooks-question": "research-notebooks",
     "ex-research-swarm-worth-it": "research-swarm",
@@ -868,6 +901,7 @@ const EXERCISE_LESSONS = {
     "ex-apps-first-build-brief": "apps-first-build",
     "ex-apps-data-and-screens-model": "apps-data-and-screens",
     "ex-apps-actions-mapping": "apps-actions-and-automations",
+    "ex-apps-mailbox-import-plan": "apps-mailbox-import",
     "ex-apps-roles-plan": "apps-roles-and-publish",
     "ex-webpages-build-and-bind-brief": "webpages-build-and-bind",
     "ex-webpages-column-gate": "webpages-publish-and-public",
@@ -897,6 +931,7 @@ const EXERCISE_LESSONS = {
     "ex-org-academy-course-brief": "org-academy-and-info",
     "ex-admin-ai-configuration-request": "admin-ai-configuration",
     "ex-admin-plan-and-billing-note": "admin-plan-and-billing",
+    "ex-support-inbox-neutral-issue": "support-inbox",
     "ex-hive-master-debrief": "hive-master"
 };
 
@@ -912,6 +947,18 @@ const RUBRICS = {
         ],
         "passScore": 70,
         "guidance": "Pass a plain, short answer that meets the criteria; writing style is not being graded and a mix of languages is fine. Do not pass one-liners such as \"summarise my emails\" or \"tell me about our products\", a bare topic with no request in it, or anything that only describes the lesson back. Missing output shape or missing every concrete fact is a fail with a hint about which one is absent. Real names are not required — an order number, a date or a product name is enough of a concrete detail."
+    },
+    "ex-chat-cards-type-it": {
+        "title": "A typed answer that replaces the form",
+        "task": "Write the one chat message Ruben types instead of filling in a form with Date (pre-filled next Tuesday), Number of fitters (1 to 4) and an optional Anything we should bring?",
+        "criteria": [
+            "Gives a clear date: confirms the pre-filled Tuesday or names another day",
+            "Gives a number of fitters between 1 and 4",
+            "Either answers the optional question or clearly leaves it out; does not invent a fourth question",
+            "Is one short, readable message, not a long explanation"
+        ],
+        "passScore": 70,
+        "guidance": "Pass a short message that answers both required fields unambiguously. Do not pass an answer that leaves the date or the number open, gives a number outside 1 to 4, or only says 'see the form'. Dutch or English are both fine."
     },
     "ex-chat-attachments-instruction": {
         "title": "The message beside the attachment",
@@ -948,7 +995,7 @@ const RUBRICS = {
             "The explanation connects the title to later retrieval — a word they would type into search, or how it is told apart from similar conversations"
         ],
         "passScore": 70,
-        "guidance": "Pass any answer whose title a colleague could match to this conversation without opening it. Do not pass 'New Chat', 'AI chat', a bare 'letter', a full prompt rewritten as a title, or an answer that only theorises about good titles without giving one. Do not pass an answer that supplies a title but no reason at all. Dutch or English is equally fine, and spelling does not matter."
+        "guidance": "Pass any answer whose title a colleague could match to this conversation without opening it. Do not pass 'Untitled chat', 'AI chat', a bare 'letter', a full prompt rewritten as a title, or an answer that only theorises about good titles without giving one. Do not pass an answer that supplies a title but no reason at all. Dutch or English is equally fine, and spelling does not matter."
     },
     "ex-chat-voice-say-it-out-loud": {
         "title": "A dictated instruction that survives the transcript",
@@ -1092,12 +1139,24 @@ const RUBRICS = {
         "passScore": 70,
         "guidance": "Pass an answer that treats lending as delegation of the learner's own account and limits it in time. Do not pass an answer that claims the teammate receives a copy of the token, that the lend can be narrowed to one project or to read-only, or that picks No expiry for a two-week pilot. An answer that only restates what lending is, without deciding, fails."
     },
+    "ex-connected-folders-choose": {
+        "title": "Connected folder or knowledge source",
+        "task": "For an HR-only OneDrive folder of employee files and a Nextcloud folder of installation manuals for the whole field team, choose between a connected folder and a cloud folder in a knowledge base, and explain why.",
+        "criteria": [
+            "Employee files: a connected folder (or not in a shared knowledge base), because a connected folder follows each person's own OneDrive rights",
+            "Installation manuals: a cloud folder in a knowledge base, so the whole field team can search them",
+            "Links the choice to who may see the contents, not to convenience alone",
+            "Mentions one relevant setting: read only versus read and write, Include subfolders, or Keep it up to date"
+        ],
+        "passScore": 70,
+        "guidance": "Do not pass an answer that puts the employee files into a knowledge base the field team can see, or that claims a knowledge base checks each reader's cloud rights. Short answers are fine if both choices and the audience reason are there."
+    },
     "ex-chat-agents-and-skills-lane": {
         "title": "Pick the lane, and say why",
-        "task": "The learner names one real job from their own week, chooses between the bare assistant in New Chat, a published agent from the Agents store, and a skill switched on for one chat, and gives the reason that decides it.",
+        "task": "The learner names one real job from their own week, chooses between the bare assistant in New chat, a published agent from the Agents store, and a skill switched on for one chat, and gives the reason that decides it.",
         "criteria": [
             "Describes a concrete, recognisable job — a named task with an output, not \"answering questions\" or \"using AI\".",
-            "Picks exactly one of the three and names it the way the product does: New Chat / the bare assistant, an agent from the Agents store, or a skill switched on for the chat.",
+            "Picks exactly one of the three and names it the way the product does: New chat / the bare assistant, an agent from the Agents store, or a skill switched on for the chat.",
             "Justifies the choice with a real difference between them: whether colleagues need the same answer, whether company knowledge or a connected app is needed, or whether it is a one-off versus a habit.",
             "Shows the choice is understood rather than guessed — for example by naming what would change it, or what the chosen lane would not solve."
         ],
@@ -1129,29 +1188,54 @@ const RUBRICS = {
         "passScore": 70,
         "guidance": "Do not pass a single sentence, a request phrased as a task for today ('write the tender letter'), or text that merely describes the project without instructing the assistant. Do not pass anything containing a real-looking personal detail, even as an example. A learner who writes short, plain, specific rules should pass; polish and length are not the point."
     },
+    "ex-mobile-app-colleague-note": {
+        "title": "A helpful note about the mobile app",
+        "task": "Write a four- to six-sentence message to a colleague explaining how to set up the Android app and why its notifications can be late.",
+        "criteria": [
+            "Says to get the server address from the administrator (or names the organisation's own server)",
+            "Warns against connecting over an unencrypted (http) connection, or says to use https",
+            "Mentions the two-factor step and that a recovery code helps when the authenticator is lost",
+            "Explains that notifications come from the app checking the organisation's own server and can take 15 to 30 minutes or longer",
+            "Suggests keeping the app open (or checking it) when waiting for an answer"
+        ],
+        "passScore": 70,
+        "guidance": "Pass a friendly, plain answer that covers at least four criteria and claims nothing false. Fail an answer that promises instant push notifications or recommends connecting anyway over an unencrypted connection."
+    },
+    "ex-desktop-app-setup-note": {
+        "title": "A useful setup reply",
+        "task": "Reply in three to five sentences to a colleague who wants the desktop app ready at start-up without a window, and who saw a link asking to connect to another server.",
+        "criteria": [
+            "Names Start Bee Flow when I sign in and Start hidden (or describes them accurately)",
+            "Says they are under Settings (General)",
+            "Says Quit Bee Flow in the tray stops the app completely, or that closing the window keeps it running on Windows",
+            "Gives a clear rule: only say yes to a server address you recognise or got from the administrator, because connecting sends your sign-in there"
+        ],
+        "passScore": 70,
+        "guidance": "Pass a plain, correct reply covering at least three criteria including the server rule. Fail a reply that advises saying yes to an unknown server address."
+    },
     "ex-cowork-basics-life": {
         "title": "The life of a Cowork assignment",
-        "task": "The learner picks one job to hand to Cowork and describes it end to end in four to six sentences: the sentence they type, what the confirmation card's four lines (What, When, Uses, Sends to) would say, what Set up and test does, what they check before approving, and where the result is read afterwards.",
+        "task": "The learner picks one job to hand to Cowork and describes it end to end in four to six sentences: the sentence they type, what Bee's readback would say (What I do, When, Result to), what Set up and test does, what they check before approving, and where the result is read afterwards.",
         "criteria": [
             "Names a concrete job with a timing (once, a day and time, or a repeat) rather than a vague wish.",
-            "Describes the card's lines, or at least When and Sends to, and shows that nothing exists until Set up and test (or Start) is pressed.",
+            "Describes the readback, or at least When and Result to, and shows that nothing exists until Set up and test (or Start) is pressed.",
             "Says that the steps are set up and tested once without sending anything, and that the assignment only runs for real after they approve what the test produced.",
             "Says where the result is read: the assignment page or its History, or the notifications; not in an open chat window or a colleague's screen."
         ],
         "passScore": 70,
-        "guidance": "Pass a plain, specific walkthrough even if the wording is informal. Do not pass an answer that only says \"it runs automatically\", that skips the approval and claims the assignment runs straight after it is created, that describes a back-and-forth conversation, or that sends the result to colleagues without naming them under Sends to. Using the old words (Run, Schedule, chips) instead of Preview assignment and Set up and test should fail the second criterion but need not sink the whole answer."
+        "guidance": "Pass a plain, specific walkthrough even if the wording is informal. Do not pass an answer that only says \"it runs automatically\", that skips the approval and claims the assignment runs straight after it is created, that describes a back-and-forth conversation, or that sends the result to colleagues without naming them under Sends to. Using the old words (Run, Schedule, chips) instead of the readback and Set up and test should fail the second criterion but need not sink the whole answer."
     },
     "ex-cowork-brief": {
         "title": "Write the sentence for a Cowork assignment",
-        "task": "Write one sentence for a Cowork assignment that answers the four lines of the confirmation card: what comes out (with the detail that makes it useful), when it runs, which app it reads from by name, and who receives it (the learner, and anyone else by e-mail address). Then add one line saying which line of the card they would check first and why.",
+        "task": "Write one sentence for a Cowork assignment that answers the four questions Bee's readback checks: what comes out (with the detail that makes it useful), when it runs, which app it reads from by name, and who receives it (the learner, and anyone else by e-mail address). Then add one line saying which row of the readback they would check first and why.",
         "criteria": [
             "States a concrete result (a digest, list, draft, table) with the detail that makes it useful, not just a topic to watch.",
             "Says when it runs: a day and a time, a repeat, or explicitly once today.",
             "Names the app or source it reads from by name (a mailbox app, a calendar, meeting notes, a ticket system).",
-            "Says who receives it, with any colleague given as an e-mail address rather than a team name, and adds a sensible line about which card line to check first."
+            "Says who receives it, with any colleague given as an e-mail address rather than a team name, and adds a sensible line about which readback row to check first."
         ],
         "passScore": 70,
-        "guidance": "Reward sentences that would fill the card correctly with nobody available to clarify. Score below pass: a topic with no result (\"keep an eye on our competitors\"), no timing at all, a recipient given only as a team or role (\"send it to purchasing\") with no address, or a sentence that asks the reader a question. A sentence that only sends to the learner is fine. Naming what to do when there is nothing to report is a plus, not a requirement."
+        "guidance": "Reward sentences that would come out right on the readback with nobody available to clarify. Score below pass: a topic with no result (\"keep an eye on our competitors\"), no timing at all, a recipient given only as a team or role (\"send it to purchasing\") with no address, or a sentence that asks the reader a question. A sentence that only sends to the learner is fine. Naming what to do when there is nothing to report is a plus, not a requirement."
     },
     "ex-cowork-hands-on-repair": {
         "title": "Repairing an assignment in Settings",
@@ -1160,7 +1244,7 @@ const RUBRICS = {
             "Moves the time under Settings → When (Change), and says it is saved at once without a new approval.",
             "Adds the recipient by saying it in the sentence under Settings → What (Sends to itself cannot be edited on the assignment page), and says that an assignment with fixed steps then rebuilds and tests its steps (Save and test) and needs approving again.",
             "Does not delete and recreate the assignment, and does not use Pause as a fix.",
-            "Names something concrete to check after the next run: the latest result at the top, History → Runs, a message waiting under Needs you for the colleague's copy, or the notification."
+            "Names something concrete to check after the next run: the latest result at the top, the Runs tab, a message waiting under Needs you for the colleague's copy, or the notification."
         ],
         "passScore": 70,
         "guidance": "Pass a plain, correct description even if informal. Do not pass an answer that edits recipients under Sends to directly, that looks for an Edit button, that deletes and recreates the assignment, or that claims the changed steps run without a new approval. Mentioning that the message to the colleague first waits under Needs you (Show me each message first) is a plus."
@@ -1172,7 +1256,7 @@ const RUBRICS = {
             "The sentence says what must be produced and when, not just a topic.",
             "The choice of how it works is justified with something real: the same work every time or asking before messages to others (fixed steps), work that changes shape (the AI every run), or the instructions, knowledge, apps or one continuing thread an agent brings.",
             "The apps answer names one of the three states (no list of its own, its own list with the apps named, or none) and says why that state fits the work.",
-            "The check after the first run points at something the assignment really shows: its latest result, History → Runs, Steps, a card under Needs you, or the agent's thread."
+            "The check after the first run points at something the assignment really shows: its latest result, the Runs tab, Steps, a card under Needs you, or the agent's thread."
         ],
         "passScore": 70,
         "guidance": "Pass a concrete, honest answer even if short. Do not pass: a sentence that is only a subject line; 'an agent is smarter' or any reason that is not one of the things above; an apps answer that leaves the state ambiguous ('restrict the apps'); a claim that an agent still asks before every message; or a check that cannot be seen on the assignment, such as a cost figure on the assignment or a colleague's view of it."
@@ -1188,6 +1272,18 @@ const RUBRICS = {
         ],
         "passScore": 70,
         "guidance": "Grade the instruction, not the writing. Dutch or English are equally fine, and an invented or placeholder address is fine. Do not pass a bare pasted link with no task, a message phrased as discovery (\"find the terms of supplier X\", \"search for their conditions\"), or one that asks the assistant to go through several unnamed sites. If three criteria are strong and only the output shape is missing, pass at the low end and name the missing piece in the feedback."
+    },
+    "ex-chat-web-check-a-claim": {
+        "title": "Checking a web-sourced figure",
+        "task": "Describe in three or four sentences how Bart checks the claim 'aluminium profiles rose 7% this quarter' in Bee Flow before repeating it to a customer.",
+        "criteria": [
+            "Uses the chip after the figure, or the Cited tile under the answer, to find and open the page the number came from",
+            "Checks the date or period on that page, not only that the page exists",
+            "Looks for a second source in All sources (or the Cited tiles) that confirms or contradicts the figure",
+            "Says what to do when the figure has no chip: treat it as unsourced and ask for a search or check it elsewhere"
+        ],
+        "passScore": 70,
+        "guidance": "Pass an answer that names the chip or Cited tile and at least one real check (date, second source). Do not pass 'I trust it because web search was on', an answer that only re-asks the same question, or one that never opens a source."
     },
     "ex-grounded-chat-setup": {
         "title": "Setting up a defensible grounded chat",
@@ -1371,7 +1467,7 @@ const RUBRICS = {
     },
     "ex-knowledge-audience-note": {
         "title": "Audience decision for a meeting-fed base",
-        "task": "Write two or three sentences of handover: which audience to set on a base that is about to receive a Meeting notes source on the tag sales, why, the consequence the meeting source warns about, and one check to do before saving the source with Decisions left ticked.",
+        "task": "Write two or three sentences of handover: which audience to set on a base that is about to receive a Meetings source on the tag sales, why, the consequence the meeting source warns about, and one check to do before saving the source with Decisions left ticked.",
         "criteria": [
             "Names a concrete audience and narrows it — the group Sales rather than Entire organisation — with a reason tied to who should read sales meeting summaries.",
             "States the consequence correctly: everyone who can see the knowledge base can read those summaries, including people who cannot open the meetings themselves.",
@@ -1697,6 +1793,18 @@ const RUBRICS = {
         "passScore": 70,
         "guidance": "Do not pass an answer that maps every input as a field without noticing that source has no matching form field, nor one that claims a file can reach an automation that has no Studio App trigger declaring a file input. A file input IS wired as an ordinary field mapping onto the upload field — that part is correct and should not be marked wrong. A learner may mention that a file is skipped by Test with what is on screen — that is a bonus, not a requirement. Wrong direction of mapping (form field named as the input) is acceptable if the pairing itself is right."
     },
+    "ex-apps-mailbox-import-plan": {
+        "title": "Mailbox import settings for daily delivery files",
+        "task": "Choose mailbox, folder, file settings, target table and repeat rule for a daily CSV of that day's delivered orders (Order number, Article, Quantity, Delivery date) sent to the shared mailbox inkoop@, folder Inbox/Leveringen.",
+        "criteria": [
+            "Uses A shared mailbox with the inkoop@ address and the folder Inbox/Leveringen",
+            "Restricts the files sensibly: CSV under File types and/or a name filter",
+            "Names a target table (an existing deliveries table, or Create a table from this file)",
+            "Picks Add every row, or Update the rows that are already there matched on Order number, and gives a reason; does NOT pick The file is the whole list, because each file only holds one day"
+        ],
+        "passScore": 70,
+        "guidance": "The key judgement is the repeat rule: each file is one day's deliveries, so 'The file is the whole list' would delete earlier days. Add every row is acceptable; updating matched on Order number is better because a re-sent file is not doubled. Do not pass an answer that chooses 'The file is the whole list' or leaves the repeat rule out."
+    },
     "ex-apps-roles-plan": {
         "title": "Access plan for Inkoopaanvragen",
         "task": "Write an access plan for an app with two tables (aanvragen, leveranciers) and three groups (site managers, the purchasing office, the works council): the base access per role per table, any row rule and what it compares, the setting for everyone else, and how the plan will be verified.",
@@ -1741,7 +1849,7 @@ const RUBRICS = {
         "criteria": [
             "Names Edit as the mode, and adds both pieces from the Components strip — the heading from Content and the button from Basics.",
             "Puts the heading's words under Content on the Look tab, not in Behaviour.",
-            "Sets the button's condition under Behaviour → Logic so it stays visible but is not usable until a row is selected, rather than hiding the button outright.",
+            "Sets the button's condition under Behaviour → Logic (which needs Advanced mode) so it stays visible but is not usable until a row is selected, rather than hiding the button outright.",
             "Expects the badge 'Only usable when {expr}' on the button, and mentions checking the result in Preview."
         ],
         "passScore": 70,
@@ -1834,12 +1942,12 @@ const RUBRICS = {
     },
     "ex-org-access-aim-plan": {
         "title": "Aiming three tools at three audiences",
-        "task": "The learner had to pick a scope for three requests — a slide-deck tool for everyone, a payroll system for HR only (with Finance possibly joining later), and route planning plus n8n workflows for Inkoop — say what still has to happen after each grant before the tool works, name the surface for each follow-up, separate org-owned credentials from personal ones, and say which request they would check against What the organisation may use first.",
+        "task": "The learner had to pick a scope for three requests — a slide-deck tool for everyone, a payroll system for HR only (with Finance possibly joining later), and route planning plus n8n workflows for Inkoop — say what still has to happen after each grant before the tool works, name the surface for each follow-up, separate org-owned credentials from personal ones, and say which request they would check for a padlocked row on Access first.",
         "criteria": [
-            "Puts the broad, harmless tool on All members and the sensitive payroll tool on the HR group alone, with the grant-only reason: an All-members grant cannot be taken back per group, and Finance can simply be added as a second group grant later.",
+            "Puts the broad, harmless tool on All members and the sensitive payroll tool on the HR group alone, with the grant-only reason: a grant on All members reaches everyone at once, and a group cannot switch off what All members has; Finance can simply be added as a second group grant later.",
             "Says the grant is only half of it: for the payroll and deck tools each user still stores a personal credential under Settings → Connections, and an agent stays silent until they do.",
             "Treats Inkoop's two tools as org-owned and says so: the Google Maps key and n8n's Instance URL plus API Key are typed once on Integration status, so the audience is still decided by the grant — bonus for Test Connection or the Workflows tab as the proof step, for the Permissions tab splitting run from modify, or for the three Google Cloud APIs (Directions, Places, Maps Embed).",
-            "Checks the ceiling before promising — naming Admin → Access → What the organisation may use, or the fact that an integration outside the subscription is hidden rather than padlocked on Access."
+            "Checks the ceiling before promising — noticing that an integration outside the subscription or licence shows a padlock on Admin → Access, with the reason under the row, and that only the platform administrator can change it."
         ],
         "passScore": 70,
         "guidance": "Pass an answer that aims all three sensibly and shows the grant-versus-credential split at least once, including that Inkoop's two tools are wired once for the organisation. Fail an answer that grants payroll to All members 'and then restricts HR', that expects users to add a personal Maps or n8n credential under Connections, or that treats a saved key or a granted card as proof the tool works. Granting payroll to HR and Finance now passes only if it says why that is acceptable here but never on All members. Ignore spelling and Dutch or English wording."
@@ -2037,7 +2145,7 @@ const RUBRICS = {
         "title": "A change request an operator can act on",
         "task": "Write three or four lines to the platform operator asking for one change on the AI switchboard: the exact screen and setting, the value wanted and the reason, and how the writer will verify the effect afterwards.",
         "criteria": [
-            "Names a real location precisely — for example Chat Model Tiers and a named tier, the Memory Extraction Model card, Admin → Platform services → Transcription → Active Provider, or the search provider setting — not just 'the AI settings'.",
+            "Names a real location precisely — for example Chat Model Tiers and a named tier, the Memory Extraction Model card, Admin → Server → Platform services → Transcription → Active Provider, or the search provider setting — not just 'the AI settings'.",
             "States the concrete change: which field and which value, or which provider instead of which.",
             "Gives a reason tied to evidence or an obligation (a measured cost or truncation, a queue on a single-slot server, a rule that audio must stay in-house), not a preference.",
             "Says what will be checked afterwards to prove it worked, and ideally that the old value was noted so the change can be reversed."
@@ -2056,6 +2164,18 @@ const RUBRICS = {
         ],
         "passScore": 70,
         "guidance": "Fail a note that only says \"we need a bigger plan\" with no reading from the screen. Fail any claim that a downgrade frees money or refunds today, or that a cancellation removes access immediately. Fail an answer that treats the cost cap and the seat count as the same ceiling. Wording may be Dutch or English; specificity matters more than length."
+    },
+    "ex-support-inbox-neutral-issue": {
+        "title": "A neutral development issue",
+        "task": "Write the title and a two- to three-sentence description for a development issue about an exported invoice PDF that shows the VAT line twice, reported by a named customer about a named invoice.",
+        "criteria": [
+            "The title describes the problem (the VAT line appears twice on the exported invoice PDF), not the customer",
+            "The description says how to see the problem (export an invoice to PDF, look at the VAT line) and since when, in the writer's own words",
+            "Contains none of: the customer's name, the company, the town, the customer-of-customer name 'Jansen', the invoice number",
+            "Does not paste or quote the customer's message"
+        ],
+        "passScore": 75,
+        "guidance": "Fail any answer that contains 'de Vries', 'Bakkerij', 'Zwolle', 'Jansen' or '2026-118', or that quotes the customer's sentence. A short, technical description of the symptom passes."
     },
     "ex-hive-master-debrief": {
         "title": "Handover note for the capstone build",
@@ -2097,8 +2217,20 @@ const PRACTICE_TOPICS = {
             "Auto classifies your message server-side before answering; the chosen depth is reported afterwards in \"How I got this answer\" as a pill reading \"Auto → Think\".",
             "Flow, Swarm and Write are kinds of work rather than depths, so they render as pills under the slider and never as a stop on it; Flow and Swarm carry a beta badge and are enabled per organisation.",
             "In agent chat the gauge is replaced by a read-only pill hinted \"The depth this agent runs at\" — the agent's depth is fixed by whoever built it.",
-            "An administrator limits depths per user group under Admin → People → Groups → Allowed tiers, where the pills read Fast, Thinking, Writer and Deep Thinking — the stored names for the composer's Fast, Think, Write and Deep Thinking. No restriction set means every configured depth is visible.",
+            "An administrator limits depths per user group under Admin dashboard → People → Groups → Allowed tiers, where the pills read Fast, Thinking, Writer and Deep Thinking — the stored names for the composer's Fast, Think, Write and Deep Thinking. No restriction set means every configured depth is visible.",
             "The slider remembers your last-used depth per user in the browser (it starts at \"auto\"); separately, the server records on each conversation which depth its last finished turn ran on."
+        ]
+    },
+    "chat-cards-and-forms": {
+        "title": "Cards and question forms in chat",
+        "summary": "The assistant can draw a card or ask with a short form; you answer with a click, Send, or by typing.",
+        "facts": [
+            "A question form holds at most eight fields; one question whose only answers are buttons sends on the click, every other form has a Send button.",
+            "Every form says 'Or just type your answer in the chat'; a typed answer folds the form to '{name}: answered in the chat instead'.",
+            "An answered form folds to '{name}: filled in' and the answers stand in your own message.",
+            "Pressing a button on a card sends your next message to the assistant, and that message shows which button you pressed.",
+            "When the assistant updates a card, only the newest version is clickable; older versions read 'Earlier version, read only' and earlier answers show 'Updated in a later answer'.",
+            "Forms and cards are never offered to a schedule, an automation or a Cowork run, because nobody is there to answer."
         ]
     },
     "chat-attachments": {
@@ -2107,7 +2239,7 @@ const PRACTICE_TOPICS = {
         "facts": [
             "Files go into a chat three ways: the + button then Upload files, dragging onto the Drop files here overlay, or pasting with Ctrl+V. The picker accepts images, .pdf, .docx, .csv, .xlsx, .xls, .txt, .md and code files; other types can be dragged in but only the name reaches the AI.",
             "An accepted file shows as a chip above the message box with its name and size, and a Remove attachment button; images show as a thumbnail. After sending, the line \"Reading attachment {name}…\" appears while the text is extracted.",
-            "A file larger than 20 MB is skipped without any message on screen, so a missing chip is the only signal that it did not attach.",
+            "A file over 14.5 MB (or files over 14 MB together in one message) is refused with a short red notice, and no chip appears for it.",
             "The + button (\"Message tools\") holds Search the internet, Image, Add from Bee Flow, Create (documents, templates, and Create music or video where a generator and key exist), Knowledge, Skills, Apps, Memory and Upload files; Image and the generators appear only when the organisation has enabled them.",
             "The microphone button beside the box is Dictate — speak your instruction and it becomes editable text, up to 120 seconds per take.",
             "The Knowledge row in the + menu opens a panel titled Knowledge bases with the hint \"Pick one or more to ground this chat\"; once attached, every turn searches those documents, up to 50 bases per conversation.",
@@ -2122,7 +2254,7 @@ const PRACTICE_TOPICS = {
             "Memory has seven types — Instructions, People, Projects, Preferences, Workflows, Facts and Context — and Instructions are the only type recalled unconditionally.",
             "Extraction runs in the background after the reply is finished, so it never delays an answer, and it keeps at most five memories from one exchange.",
             "Recalled memories are pasted into the prompt under a heading called Active Memory, with standing rules under Standing instructions from the user, and no memory outranks the instructions of the current agent, skill or task.",
-            "The brain icon reading \"Memory saving paused\" stops writing for that browser only: existing memories are still recalled and nothing is deleted.",
+            "The memory icon in the composer cycles On, Read only and Off for this chat. Read only stops writing for that browser only: existing memories are still recalled and nothing is deleted.",
             "Manage memories offers search, type filter chips, multi-select delete, Export JSON of up to 1,000 lines, and an irreversible Clear All.",
             "Memories are stored as plain text with real values, so personal data such as an IBAN should never be typed into one — the read-time scrubber only hides it from the model.",
             "Project memory is a shared pool that every member of the project can see, while general memory belongs to one person alone.",
@@ -2141,6 +2273,18 @@ const PRACTICE_TOPICS = {
             "For chats, Search reads the most recent conversations first and says so; Search older chats goes through the rest.",
             "Recent searches are the last five terms you searched, kept in your own browser rather than on the server.",
             "Deleting a conversation removes its messages and its privacy token mapping as well, permanently — there is no archive, bin or undo."
+        ]
+    },
+    "chat-incognito": {
+        "title": "Incognito chat",
+        "summary": "A chat that stores no conversation, title or memory and ends when you leave it, while usage counts and compliance logs still apply.",
+        "facts": [
+            "Incognito is switched on with the Incognito chat button at the top right of a new, empty chat; it disappears once the first message is sent.",
+            "The incognito banner reads 'Not saved, no memory, and it ends when you leave this chat.'",
+            "An incognito chat takes no attachments, because a file would have to be stored to be read.",
+            "Leaving or reloading an incognito chat ends it for good; the next new chat starts in normal mode.",
+            "Usage counts and the organisation's compliance logs, such as the knowledge base query log, still apply in an incognito chat.",
+            "Actions in connected systems, such as sending an e-mail through your connected mail, still really happen in an incognito chat."
         ]
     },
     "chat-create-media": {
@@ -2179,7 +2323,7 @@ const PRACTICE_TOPICS = {
             "The lesson's free-text exercise is graded 0 to 100 by the AI coach, and 70 or more passes.",
             "The coach's verdict shows two lists, What worked and To improve, with at most four bullets each; Submit again sends a revised attempt.",
             "Get a hint returns a single sentence, and after four attempts a Skip this one button appears — a skip still completes the lesson.",
-            "In the chat composer, Knowledge is described as \"What this chat is grounded on\" and the depth control reads \"The depth the next answer runs at\", with Fast for \"Quick answers\" and Think for \"Complex problems\"."
+            "In the chat composer, Knowledge is a row in the + menu described as \"What this chat is grounded on\" and the depth gauge reads \"How Bee thinks\", with Fast for \"Quick answers\" and Think for \"Complex problems\"."
         ]
     },
     "prompt-context": {
@@ -2219,7 +2363,7 @@ const PRACTICE_TOPICS = {
             "The same tiers appear under their stored keys elsewhere in the product: an organisation group card lists Allowed tiers as Fast, Thinking, Writer and Deep Thinking, which are the chat gauge's Fast and Think, the Write pill, and Deep Thinking.",
             "Your own message carries a pencil labelled \"Edit message\"; the inline editor offers \"Cancel\" and \"Save & Regenerate\".",
             "Save & Regenerate replaces your message and drops every turn that came after it; Retry response keeps your message and re-runs the answer, also dropping anything below it.",
-            "A follow-up in the same thread arrives with the whole conversation as context, while New Chat in the sidebar opens an empty thread with none of it.",
+            "A follow-up in the same thread arrives with the whole conversation as context, while New chat in the sidebar opens an empty thread with none of it.",
             "When a long conversation is folded to fit the model's context window, the thread shows a rule reading \"Earlier messages were summarised\"; \"How I got this answer\" under an answer shows how many tools ran and for how long, which depth Auto picked, and how many sources were used."
         ]
     },
@@ -2231,7 +2375,7 @@ const PRACTICE_TOPICS = {
             "Two examples are usually enough - five drawn from one narrow case start to narrow every answer to that case.",
             "A boundary line such as \"Now do:\" stops the model treating your examples as the material it should process.",
             "Plan-first prompting asks for a short numbered outline, and optionally an explicit wait for approval, before any of the work is written.",
-            "The composer's depth ladder is Auto, Fast, Think and Deep Thinking (on Auto the pill reads \"Auto · <tier>\"); Write (Long-form content), Flow and Swarm share that menu but are modes, not deeper rungs - and an admin's Allowed tiers pills call the same set Fast, Thinking, Writer, Deep Thinking.",
+            "The depth gauge has four stops: Auto, Fast, Think, Deep Thinking (Auto's pick shows later in How I got this answer); Write, Flow and Swarm are pills beside the slider, kinds of work, not deeper stops - and an admin's Allowed tiers pills call the same set Fast, Thinking, Writer, Deep Thinking.",
             "Plan-first is wasted on a nearly-right answer; a targeted follow-up in the same chat is the cheaper fix there.",
             "A prompt worth reusing can become a Skill, described in the composer as a reusable instruction pack for this chat; a skill holds what it does, when to use it, its steps and its rules.",
             "When the Privacy Shield's last check before an outside AI is set to Ask, the \"Check this before it goes to the AI\" review offers Redact and send, Send anyway, or Block."
@@ -2305,6 +2449,18 @@ const PRACTICE_TOPICS = {
             "A lend can never cross organisations: only people in the owner's own organisation can receive one."
         ]
     },
+    "connected-folders": {
+        "title": "Folders from OneDrive and Nextcloud",
+        "summary": "Connected folders show cloud files with your own rights; a cloud folder in a knowledge base makes them searchable for its whole audience.",
+        "facts": [
+            "Connected folders must be switched on by an administrator under Folders from OneDrive and Nextcloud, per cloud, with shared locations and Read only or Read and write access.",
+            "Bee Flow looks with each person's own rights: nobody sees a file through Bee Flow that they cannot open in OneDrive or Nextcloud.",
+            "You connect a folder under Settings, Connections, Connected folders; it then appears in Documents under Locations.",
+            "Edit on a Word, Excel, PowerPoint or PDF file of a connected folder takes it into Bee Flow as a working copy and opens the chat with it beside it.",
+            "Disconnecting a folder changes nothing in OneDrive or Nextcloud: the folder and its files stay where they are.",
+            "A Cloud folder source in a knowledge base can come from Nextcloud, OneDrive or Google Drive, is read as the person who added it, and is searchable by everyone who can see the knowledge base."
+        ]
+    },
     "chat-agents-and-skills": {
         "title": "Using agents and skills in chat",
         "summary": "How a published agent, a skill switched on for one conversation and the bare assistant differ, and what the chat composer lets you change.",
@@ -2316,7 +2472,7 @@ const PRACTICE_TOPICS = {
             "A skill attached by the agent shows a link badge and the tooltip \"Attached by this agent — always on\"; it counts towards the five and cannot be switched off from the chat.",
             "Skills, in the composer's + menu, only appears when the organisation has Skills switched on; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
             "The Apps panel is headed \"Apps\" with an \"{active}/{total} active\" chip and the line \"Click to use · Toggle to enable/disable\"; its switches are a personal preference that carries to your next chat.",
-            "Favourites are stored with your account, while the Last Used tab is remembered by the browser you are sitting at; the ⋮ menu in an agent chat offers New Chat, Add to favorites and Remove from favorites."
+            "Favourites are stored with your account, while the Last Used tab is remembered by the browser you are sitting at; the ⋮ menu in an agent chat offers New chat, Add to favorites and Remove from favorites."
         ]
     },
     "learning-center-tour": {
@@ -2361,31 +2517,55 @@ const PRACTICE_TOPICS = {
             "An admin password reset is destructive in the zero-knowledge sense: without the old password the account is re-keyed and the user's encrypted content needs their recovery key."
         ]
     },
+    "mobile-app": {
+        "title": "The Bee Flow Android app",
+        "summary": "A native Android app (Android 7 or newer) that connects to your organisation's own Bee Flow server.",
+        "facts": [
+            "On first launch you enter the Server address; https:// is assumed if you leave it off, and you can change it later in Settings.",
+            "A plain http server triggers 'That connection is not encrypted' with Try it over https instead, Use a different address, or Connect anyway, unencrypted.",
+            "Sign-in uses the same account as the web; two-factor asks for a six-digit code or one recovery code, and five wrong codes end the sign-in.",
+            "Sharing from another app to Bee Flow opens the items in a new chat; text, links, images, audio, video and documents work, one or several at a time.",
+            "Phone notifications come from the app polling your own server, no outside push service; 15 minutes is a minimum and 15 to 30 minutes is typical.",
+            "The bottom bar has Chat and Studio, plus Meetings when the organisation offers meeting notes."
+        ]
+    },
+    "desktop-app": {
+        "title": "The Bee Flow desktop app",
+        "summary": "A desktop app for Linux, macOS and Windows that shows the workspace loaded from your organisation's own server.",
+        "facts": [
+            "The window loads the workspace from your own server, so the app always matches the server's version.",
+            "On first run you enter the Server address and click Connect; nothing about the computer is sent anywhere until a server is set.",
+            "Settings → General has Start Bee Flow when I sign in, Start hidden, and Closing the window keeps Bee Flow running (on by default on Windows and Linux, off on macOS).",
+            "Quit Bee Flow in the tray menu stops the app completely.",
+            "beeflow:// links to a chat, knowledge, documents, tasks or automations open that page in the app.",
+            "A link that wants to connect to a different server, link a Nextcloud account or show a file always asks first."
+        ]
+    },
     "cowork-basics": {
         "title": "Cowork basics",
-        "summary": "How one sentence becomes a Cowork assignment, why it waits for your approval, how the home and an assignment page are laid out, and who can see an assignment.",
+        "summary": "How one sentence to Bee becomes a Cowork assignment, why it waits for your approval, how Cowork and an assignment page are laid out, and who can see an assignment.",
         "facts": [
-            "The Cowork row sits in the sidebar under Agents, and its badge counts what waits for you, approvals included.",
-            "Preview assignment reads the sentence and answers with a card headed 'Review your assignment' with four lines, What, When, Uses and Sends to; it creates nothing.",
-            "Set up and test creates the assignment, sets up fixed steps and tests them once on real data while sending nothing; where the organisation has no fixed steps the button reads Start and the AI works the assignment out on every run.",
-            "An assignment created through the card does not run for real until its steps are approved; the first approval shows 'This is what you would have received' with Approve and Change something.",
-            "The home lists Needs you, Your assignments, Shared with you (when not empty) and Teamwork; a failure is always a card under Needs you.",
-            "Every assignment has one status word: Done, Failed, Needs you, Scheduled, Running, Testing, Paused or Nothing to do; Nothing to do is a run that found nothing to do, not a failure.",
-            "An assignment opens as a page with Run for real now, Pause and Share at the top, then Settings with the rows What, When, Uses and Sends to, then Steps, People and History.",
+            "The Cowork row sits in the sidebar under Agents, and its badge counts what waits for you.",
+            "Cowork opens on Bee, an orb with a box to talk to her; Bee reads the sentence back in a card headed 'This is what I understood. Is it right?' with What I do, When and Result to, and Apps and model folded away; reading it creates nothing.",
+            "Set up and test creates the assignment, makes fixed steps and tests them once on real data while sending nothing, usually in 1 to 2 minutes, and the person may leave the page; where the organisation has no fixed steps the button reads Start and the AI works the assignment out on every run.",
+            "An assignment made this way does not run for real until its steps are approved; the first approval shows 'This is what you would have received' with Approve (named after what it does, such as 'Approve and run every weekday 07:30'), Change something and Test, sends nothing.",
+            "The Assignments button opens the list: Needs you (n) with one card per thing that waits, and Your assignments with the filters All, On, Paused, Finished and Shared with me; a failure is always a card under Needs you.",
+            "Every assignment has one status word such as Done, Failed, Needs you, On, Running, Testing, Paused, Stopped or Nothing to do; Nothing to do is a run that found nothing to do, not a failure.",
+            "An assignment opens as a page with Run now and Pause at the top, a More actions menu (Share, Change when it runs, Settings, Runs, Give away, Delete) and the tabs Overview, Runs, Steps and Settings; Settings holds the rows What, When, Uses and Sends to.",
             "An assignment belongs to its owner; colleagues see it only when the owner shares it (Can see or Can answer), and only the owner can change it."
         ]
     },
     "cowork-briefs": {
         "title": "Writing the sentence for a Cowork assignment",
-        "summary": "How one sentence becomes the card's What, When, Uses and Sends to, what each line needs to come out right, and what can be corrected on the card.",
+        "summary": "How one sentence becomes Bee's readback (What I do, When, Result to, Apps and model), what each part needs to come out right, and what can be corrected before setting up.",
         "facts": [
-            "The confirmation card 'Review your assignment' has four lines: What (the assignment's name, at most 60 characters), When, Uses and Sends to.",
-            "When the sentence does not say when, the card asks 'Which day?' and the start button stays off until a day is picked; the choices include 'Just once, today', every day, weekdays and one weekday.",
+            "Bee reads the sentence back in a card headed 'This is what I understood. Is it right?' with the rows What I do, When and Result to, and a fold Apps and model; the buttons are Set up and test (or Start) and Change my request.",
+            "What I do holds the assignment's short name and what it should do; the full text is kept under Settings, What.; When the sentence does not say when, the When row asks the person to choose, with Now, Later and Repeat; Bee does not guess a moment.",
             "Vague times map to fixed hours: morning is 08:00, midday 12:00, afternoon 14:00, evening 18:00 and night 21:00.",
-            "Uses pre-selects only the apps the sentence names by name; with none named the card says Cowork picks the apps it needs while it sets up the steps.",
-            "Sends to starts with Me and adds every e-mail address written in the sentence; a team name is not an address.",
-            "Editing the sentence makes the card read it again ('Reading your sentence again…'); lines changed by hand on the card keep their value.",
-            "When someone besides the owner is under Sends to, 'Show me each message first' is ticked; unticked, Cowork still shows each message at first, and 'Don't ask' is offered on the assignment only after 10 runs let through.",
+            "Uses pre-selects only the apps the sentence names by name; with none named, Cowork picks the apps it needs while it sets up the steps.",
+            "Result to starts with You and adds every e-mail address written in the sentence; a team name is not an address.",
+            "Telling Bee below what should be different makes the card read the sentence again ('Reading your sentence again…'); Change my request puts the sentence back in the box.",
+            "When someone besides the owner receives the result, each message is shown first; unticked, Cowork still shows each message at first, and 'Don't ask' is offered on the assignment only after 10 runs let through.",
             "When the AI works an assignment out on a run it is told not to ask follow-up questions, because the run is unattended."
         ]
     },
@@ -2393,10 +2573,10 @@ const PRACTICE_TOPICS = {
         "title": "Running, reading and repairing a Cowork assignment",
         "summary": "How a new assignment gets from Set up and test to its first real run, how to read and correct it, and what each kind of failure card asks you to press.",
         "facts": [
-            "After Set up and test the home shows 'Setting up the steps', 'I’m trying the steps once. Nothing is sent.' and 'Ready for your check', then a Needs you card 'The steps are ready and tested. Check them once.' with 'Open and approve'.",
-            "Run for real now is off while the steps wait for approval and says why under it: 'It cannot run for real yet: its steps wait for your approval.'; approving does not itself start a run.",
-            "The test of the steps and the approval do not count as a run; the assignment's first real run comes from Run for real now or from its schedule.",
-            "Pause and Resume are reversible; 'Delete this assignment' sits at the very bottom of History and its confirmation says it stops for good, with its runs, and cannot be undone. Each person can have 10 assignments, paused ones included.",
+            "After Set up and test the home shows 'Making and testing the steps' (1 to 2 minutes, the person may leave), then 'The steps are ready and tested. Look at the result and approve it.' and a Needs you card with 'Open and approve'.",
+            "Run now is off while the steps wait for approval and says why under it: 'It cannot run yet: its steps wait for your approval.'; approving does not itself start a run.",
+            "The test of the steps and the approval do not count as a run; the assignment's first real run comes from Run now or from its schedule.",
+            "Pause and Resume are reversible; Delete sits in the More actions menu of the assignment and its confirmation says it stops for good, with its runs, and cannot be undone. Each person can have 10 assignments, paused ones included.",
             "There is no Edit screen: Settings holds What, When, Uses and Sends to; a name or a time saves at once, a new sentence or other apps on an assignment with fixed steps is 'Save and test' and needs a new approval.",
             "Recipients cannot be edited on the assignment page; the Sends to row says to say it in the sentence under What.",
             "A failure is always a card under Needs you that names the step and the cause, with one action such as Sign in again, Fix it for me, See what is wrong or Run it again; the raw error sits under Technical details.",
@@ -2410,7 +2590,7 @@ const PRACTICE_TOPICS = {
             "How it works, under an assignment's Settings → Uses, offers 'Fixed steps', 'Bee works it out every run' and 'An agent of yours does it' (then 'Which agent').",
             "Switching an assignment with fixed steps to the AI or an agent takes its fixed steps off; the screen warns 'Saving takes its fixed steps off' before the save.",
             "The Ask me choice under Sends to applies to fixed steps only; for the AI or an agent the row says the AI or the agent does the assignment and tells you afterwards what it did.",
-            "An agent run writes its result into one chat thread of that agent that the assignment keeps using, and also reaches the notifications and the assignment's History.",
+            "An agent run writes its result into one chat thread of that agent that the assignment keeps using, and also reaches the notifications and the assignment's Runs tab.",
             "Apps it may use: an assignment without its own list uses the apps that are on for you; switching a chip gives it its own list; all chips off means it may use none; on an assignment with fixed steps the Uses row names the apps the steps use.",
             "The agent choice is only offered when there are agents to pick; the list needs the permission to manage agents (Organisation Admin, Agent Admin, Agent Editor), which a Member does not have.",
             "An assignment may run as your own agent or a published agent of your organisation that you may chat with; otherwise the save is refused with 'Agent not found or not available to you', and without the feature with 'Running Cowork items as an agent is not enabled for this account'.",
@@ -2419,16 +2599,28 @@ const PRACTICE_TOPICS = {
     },
     "research-web-and-browse": {
         "title": "Web search and Browse Web in chat",
-        "summary": "Switching web search and the browser on or off, steering the query and how deeply each page is read, telling search and Browse Web apart, and checking the receipts an answer leaves behind.",
+        "summary": "Switching web search and the browser on or off, steering the query and its time window, telling search, page reading and the browser apart, and checking the sources an answer shows.",
         "facts": [
-            "The web-search switch is the row named \"Search the internet\" in the composer's \"+\" menu (its button is labelled \"Message tools\"); it is on by default, its hint reads \"Let this turn look things up online\", and while it is on a \"Web search on\" pill shows under the box.",
-            "Turning Search the internet off means no internet at all for that message, browser included. Browse websites, a second switch under it (direct chats with a browser available), needs search on, is greyed out without it, and keeps its setting.",
-            "The assistant is instructed to write a short search-box query of two to six words and to search in the language most likely to give good results.",
-            "A search also chooses how much of each page comes back: \"basic\" is a 3-5 bullet summary of about 300 tokens for quick facts, \"detailed\" is the default (key points plus sections), and \"highly_detailed\" preserves the maximum content — 2000 tokens or more — for technical documents and full articles.",
-            "A web-search answer should carry links inside the text and end with a \"Sources\" section; the tool tells the assistant to cite only addresses that came back in the results and never to invent one.",
+            "The web-search switch is the row named \"Search the internet\" in the composer's \"+\" menu (\"Add, create and tools\"); it is on by default, and while it is on a \"Web search on\" pill shows under the box.",
+            "Turning Search the internet off means no internet for that message, browser included. Browse websites, a second switch under it, needs search on and is greyed out without it (\"Needs Search the internet on\").",
+            "The assistant writes a short search-box query of two to six words, in the language most likely to give good results; it also sets a recency window (day, week, month, year) and pages or pictures from what the person writes.",
+            "A search lists each page once and keeps at most two hits from the same site; the answer puts a link after each claim, shown as a chip with the site name, and does not end with a list of sources.",
+            "Under the answer a sources row shows cited sources first (\"Cited\"); \"All sources\" opens a right-hand panel with tabs Sources and Photos and filters for searches, sites, period and sort.",
+            "An address in the message is first read as a plain page (\"Reading a web page\", with a find option for a passage, also for a PDF); Browse Web, a real browser, is for pages that need JavaScript, a login or clicks, takes 30 to 120 seconds and ends with a \"Pages read:\" list.",
             "An empty search is returned to the assistant as an error suggesting a shorter query or a retry in English, and ending with an instruction not to fabricate sources or article content.",
-            "Browse Web drives a real browser and shows a live thumbnail in the message (\"Opening the browser…\", then \"done\"); its result ends with a \"Pages read:\" list of the addresses actually visited, and one browse runs 8 steps by default and 20 at most inside a 90-second limit.",
-            "With the organisation setting \"No web search while a file is attached\" switched on, the Search the internet row is disabled and reads \"Web search disabled by organisation policy (files attached)\" while a file is attached, and the search tool then stays out of every later turn in that conversation."
+            "With the organisation setting \"No web search while a file is attached\" the Search the internet row is disabled while a file is attached (\"Web search disabled by organisation policy (files attached)\") and search stays out of every later turn in that conversation."
+        ]
+    },
+    "chat-web-search-sources": {
+        "title": "Web sources under a chat answer",
+        "summary": "How Bee Flow shows the pages a web-searched answer came from: chips, the source row and the full list.",
+        "facts": [
+            "With Search the internet on, the assistant decides per question whether to search; with it off it cannot search at all.",
+            "A link right after a claim that opens one of the answer's sources is drawn as a chip with the site's name; hover or keyboard focus shows a preview with picture, title, site, date and snippet.",
+            "Under a searched answer sits a row of source tiles; once the answer is finished and cites sources, the row keeps only those, marked Cited.",
+            "The All sources tile opens the full list beside the chat with Sources and Photos tabs, cited sources first.",
+            "The full list can be narrowed with Filter sources, a site menu, Period (Any time, Past week, Past month, Past year), Sort and the With photo and PDF toggles; filtering never starts a new search.",
+            "Pictures and site icons in the source views are copies Bee Flow stored, so looking at the sources fetches nothing from a third party."
         ]
     },
     "research-grounded-chat": {
@@ -2453,7 +2645,6 @@ const PRACTICE_TOPICS = {
             "The source types are File (\"PDF, Word, Excel, CSV…\"), URL (\"Fetch a web page\"), Text (\"Paste any text\") and — when meeting notes are enabled for that account — Notes (\"From a meeting note\", as Full transcript or Summary only).",
             "A source moves through Queued…, Reading… (Fetching… for a URL) and Indexing… before it is ready; the footer shows \"{ready} / {total} ready\", then \"All {n} sources ready\". A failed row offers Show details and Retry; a source stuck for ten minutes fails with \"Ingestion timed out\".",
             "Each answer in Ask Bee has an Insert button (\"Insert into document\"); the citation chips stay in the chat panel and open the cited passage when clicked. Selecting text offers Rewrite, Shorten, Expand and Ask Bee.",
-            "AI fill, in the toolbar's AI menu, fills every {{parameter}} in the document from the notebook's sources, or says \"No {{parameters}} found in the document to fill.\" or \"AI Fill returned no content. Please try again.\"; Word templates live on the Templates tab of Documents.",
             "The Download menu offers Download Word and Download PDF, plus Send for signing and Save to Nextcloud once configured; History keeps the newest 200 auto-snapshots; a notebook is archived first, and Delete for good in the Archive deletes its text, sources, chat and versions.",
             "A new notebook is Private and a stranger's link answers \"Notebook not found\". Share sets Who has access to Private, Entire organisation or Specific users and groups; recipients can read but not change it.",
             "Moving a notebook into a project (Library → New → Move a notebook here, from your own notebooks only) lets members read it and editors write in it; deleting the project leaves the notebook with its owner."
@@ -2463,7 +2654,7 @@ const PRACTICE_TOPICS = {
         "title": "The Research Swarm",
         "summary": "When a chat question deserves three parallel researchers and a writer, and how to read the Swarm timeline honestly.",
         "facts": [
-            "Swarm is a tier in the chat model picker, marked beta, with the subtitle 'Parallel agents, synthesised answer'; it sits as a pill beside Flow and Write rather than on the depth slider (Auto, Fast, Think, Deep Thinking).",
+            "Swarm is a tier in the chat model picker, marked beta, with the subtitle 'Several Bees research at once and combine their answers'; it sits as a pill beside Flow and Write rather than on the depth slider (Auto, Fast, Think, Deep Thinking).",
             "The same depths carry different labels in org settings: a group's Allowed tiers pills read Fast, Thinking, Writer and Deep Thinking — Think and Thinking are one tier, Write and Writer are one tier.",
             "The built-in swarm is called Research Swarm: three researchers run in parallel on facts and data, context and stakeholders, and risks and counterarguments, then one writer synthesises the answer.",
             "The phases are Researching then Writing: 'Phase {current} of {total} · workers running in parallel', ending 'Completed {done}/{total} phases'. Only researchers get rows ('Working…', 'Done · {seconds}s' or 'Failed', ' · {n} tool calls').",
@@ -2489,14 +2680,14 @@ const PRACTICE_TOPICS = {
     },
     "meetings-capture": {
         "title": "Capturing a meeting",
-        "summary": "The four capture sources in Meetings, the settings that decide whether the note has correct names and language, and how a finished note is searched, read and questioned.",
+        "summary": "The five capture sources in Meetings, the settings that decide whether the note has correct names and language, and how a finished note is searched, read and questioned.",
         "facts": [
-            "The capture screen is called \"New transcription\" and offers four tiles: Record audio, Upload a file, Nextcloud Talk and Google Meet; the last two only appear when that connection exists.",
+            "The capture screen is called \"New meeting\" and offers the tiles Record audio, Upload a file, Nextcloud Talk, Google Meet and Microsoft Teams; the last three only appear when that connection exists.",
             "\"Who's in the meeting? (improves speaker names)\" is the strongest input to speaker naming; leave it empty and unnamed voices stay Speaker 1 / Speaker 2 (Spreker 1 / Spreker 2 in a Dutch note). \"Number of speakers\" accepts 1 to 50 and means Auto when blank.",
             "Language and Glossary sit behind the collapsed Advanced row, which shows the active language; the default is Dutch, fourteen languages are offered with Dutch first, and there is no engine picker for users — an administrator chooses one transcription engine for the whole workspace.",
-            "Transcription runs in the background: the note exists as soon as the audio is uploaded, the library row reads \"transcribing…\", closing the tab does not stop it, and a failed note shows its reason on the row and offers \"Retry transcription\" only while the recording is still available.",
+            "Transcription runs in the background: the note exists as soon as the audio is uploaded, the library row reads \"Transcribing\", closing the tab does not stop it, and a failed note shows its reason on the row and offers \"Retry transcription\" only while the recording is still available.",
             "\"Filter by title, tag or what was said…\" on Past finds which meeting; the Transcript tab's \"Search transcript…\" finds the line and says \"No matching segments.\" when nothing matches; each line's \"What is this line?\" menu offers Action, Decision, To a knowledge base, Row in a table and Copy quote.",
-            "A finished note has the tabs Summary, Transcript, Insights and Used by; Insights has the sub-tabs Overview, People, Flow, Topics and Follow-up, and reads \"Per-person statistics are disabled by your organization.\" when an administrator switched that off.",
+            "A finished note has the tabs Notes, Transcript, Insights and Recording; a side column holds Used by and the chips Balance, Interactivity and Silence; Insights has the cards Overview, People, Flow, Topics and Follow-up, and says \"Per-person statistics are disabled by your organization.\" when off.",
             "\"Ask Bee\" on a meeting questions that one transcript; \"Report across meetings\" (⋯ on Meetings) asks across up to 10 picked meetings and cites the notes it used.",
             "A meeting note's transcript, summary, segments, speakers and attendees are stored encrypted, while its title, file name, action items, decisions and questions stay readable text; the transcript key is held by the organisation, so even on Zero-knowledge the server operator can read one."
         ]
@@ -2510,7 +2701,7 @@ const PRACTICE_TOPICS = {
             "The five built-in summary templates are General meeting, Stand-up, Sales call, Interview and Retrospective, and a regenerated note carries a \"Template: {name}\" line under Summary — with the version for a saved template, e.g. \"Template: Leveranciersreview (v2)\".",
             "A custom template has a Name, a Prompt and a \"Visible to\" scope — \"Just me\", \"Whole organization\" or \"Specific group\"; only an organisation admin can pick the last two, and the scope is fixed once created (\"Scope can't be changed after creation.\").",
             "Regenerating replaces only the action items the assistant produced and nobody touched; items you wrote, edited, ticked or gave a destination are kept, and one the new pass cannot find keeps a \"kept\" badge.",
-            "The Summary tab carries three insight chips — \"Balance\", \"Interactivity\" and \"Silence\" — and the Insights tab has the sub-tabs \"Overview\", \"People\", \"Flow\", \"Topics\" and \"Follow-up\"; with too little material it reads \"Not enough data for insights on this meeting.\"",
+            "A side column beside the note carries three insight chips — \"Balance\", \"Interactivity\" and \"Silence\" — and the Insights tab has the cards \"Overview\", \"People\", \"Flow\", \"Topics\" and \"Follow-up\"; with too little material it reads \"Not enough data for insights on this meeting.\"",
             "\"Per-person meeting insights\" is an org-admin setting under Admin → Meetings, on by default; switched off the Insights tab reads \"Per-person statistics are disabled by your organization.\" and members see meeting-level metrics only.",
             "On the Transcript tab, \"Search transcript…\" filters the turns and the per-line menu \"What is this line?\" offers Action, Decision, To a knowledge base, Row in a table and Copy quote; beside it \"Pulled from this transcript\" warns \"One speaker was not recognised…\" with \"Check the speakers\"."
         ]
@@ -2524,17 +2715,17 @@ const PRACTICE_TOPICS = {
             "Only columns that can hold one of those values are offered for mapping: Text, Long text, One of a list, Date and Date and time. Number and Yes / no columns are never offered.",
             "The note records only a reference to where an action went — the kind, the container, the label that was on screen, the moment, and (when the write returned one) the id of the row, run or source it created — never a copy of what that thing holds.",
             "A note carries at most 50 tags of 80 characters each, and the library shows at most five tag chips before folding the rest behind \"+{n} tags\".",
-            "The visibility capsule offers Personal, Entire organisation or specific groups; sharing grants reading only, while rename, edit speakers, regenerate, re-transcribe and delete stay with the owner.",
+            "The sharing chip offers Personal, Entire organisation or specific groups; sharing grants reading only, while rename, edit speakers, regenerate, re-transcribe and delete stay with the owner.",
             "An automation can start by itself on the trigger \"Meeting note ready\" filtered on tags, and that trigger passes only the note id, the tags, the organisation and a reprocessed flag — never the summary or the attendees.",
             "Deleting a note that a knowledge base, automation or notebook still uses is refused the first time and shows that list; only a confirmed second press goes through."
         ]
     },
     "meetings-insights-and-transcript": {
         "title": "Meeting insights and the transcript tools",
-        "summary": "The three headline chips, the five Insights sub-tabs and what each measures, the transcript search and line menu, the two ways to ask a meeting a question, and the series card on a recurring meeting.",
+        "summary": "The three headline chips, the five Insights views and what each measures, the transcript search and line menu, the two ways to ask a meeting a question, and the series card on a recurring meeting.",
         "facts": [
-            "Three chips sit above every summary: Balance (a percentage — how evenly speaking time was shared), Interactivity (a score out of 10 — how often the conversation changed hands) and Silence (recording time when nobody spoke).",
-            "The Insights tab has five sub-tabs: Overview, People, Flow, Topics and Follow-up. A sub-tab with no data is disabled rather than hidden, and the whole panel can read \"Not enough data for insights on this meeting.\"",
+            "Three chips sit beside every note: Balance (a percentage — how evenly speaking time was shared), Interactivity (a score out of 10 — how often the conversation changed hands) and Silence (recording time when nobody spoke).",
+            "The Insights tab has five views, shown as cards: Overview, People, Flow, Topics and Follow-up. A view with no data is left out, and the whole panel can read \"Not enough data for insights on this meeting.\"",
             "The People tab shows talk time, Pace in words per minute, Turns with an average, Questions (lines ending in a question mark — a rough signal) and Listening; attendees never recorded speaking appear under \"Did not speak\".",
             "Flow shows turn-taking rhythm, airtime over time, who follows whom and the quiet stretches, and says a recording is too short when it is; Topics is built from the note's chapters and keywords, and its empty text points you at regenerating the summary to add chapters.",
             "The Follow-up tab badges the number of open actions and counts Open, Without an owner, With a deadline and Past their deadline, plus decisions per hour and the questions left unanswered.",
@@ -2562,27 +2753,27 @@ const PRACTICE_TOPICS = {
         "summary": "How an agent's standing instructions are written, what they can ask for, and which wishes need a setting instead.",
         "facts": [
             "An agent's standing instructions live in the Instructions block on the Role tab of the agent editor; there is no save button, the header shows Saving… and then Saved.",
-            "A line under 'what it never does' goes into the instructions and the model follows it — nothing there blocks an action. What an agent truly cannot do is what it was never given.",
-            "To really stop an action, take the app, table or automation away on the Can use tab or set it to Confirm first; anything that sends is locked to Confirm first.",
+            "A line under 'what it never does' is followed by the model but blocks nothing; to really stop an action, remove the app, table or automation on the Can use tab or set it to Confirm first (anything that sends is locked to Confirm first).",
             "The Role tab carries the switch 'Only answer from these documents': it makes the agent refuse questions the linked documents do not cover, so it only makes sense once a knowledge base is linked.",
             "A role can be held as fields (who, tone, what it does, what it never does) or as one free text; fields are rendered into the instruction text on save, and reading a hand-written text back into fields is a separate AI step.",
             "A fixed reply language renders as 'Always write your replies in Dutch, whatever language the question is in', which overrules the tone word 'Dutch, unless asked otherwise' — keep one of the two.",
             "Caps on a role held as fields: twenty lines each for what it does and never does, 300 characters per line, twelve tone words, 600 characters for who it is. One block of free text you type yourself has far more room.",
-            "After an AI refine the Done card lists what changed — 'Rewrote the instructions', 'Turned on 1 app', also 'Turned off 1 app' or 'Removed 1 knowledge base' — or 'Nothing changed'. A refine never empties a list it said nothing about; Undo works while it is the newest change."
+            "After an AI refine the Done card lists what changed — 'Rewrote the instructions', 'Turned on 1 app', also 'Turned off 1 app' or 'Removed 1 knowledge base' — or 'Nothing changed'. A refine never empties a list it said nothing about; Undo works while it is the newest change.",
+            "When a refine proposes new skills, the rail shows a “Suggested skills” card with a tick per skill, Show details and Edit; nothing is created until you press “Add selected skills”, and “Not now” adds none."
         ]
     },
     "agent-can-use": {
         "title": "What an agent knows and may do",
         "summary": "The Can use tab: knowledge bases and table grants, attached skills, and per-action app grants with their confirm and connection switches.",
         "facts": [
-            "The Can use tab holds three cards: Knowledge (“Where it looks before it answers”), Skills (“The working methods it follows”) and Tools (“What it may do in other apps”).",
+            "The Can use tab holds three cards: Knowledge (“Where it looks before it answers”), Skills (“The working methods it follows”) and Tools (“What it may do in other apps”). With nothing attached the Knowledge card reads “Nothing linked yet — this agent answers from its instructions alone.”",
             "The setting “Only answer from these documents” is not on the Can use tab, and its refusal counts linked knowledge bases only — a table grant alone never satisfies it.",
             "A table grant is read-only: the row shows “live”, the scope (“all rows” or “only the asker's own rows”) and “reads, does not write”. A run honours the first 25 granted tables.",
             "The action chooser filters actions by Reads, Writes and Sends, and warns on the first curation that from then on the agent gets only what is ticked there.",
             "Limiting one app does not limit another: an app with no choice written for it keeps every action it offers, and an older agent's chooser opens fully ticked.",
             "If a granted action sends, the confirm switch locks — “This app can send, so a person always confirms first.” An effect the catalogue cannot read locks it the same way.",
             "Whose connection: “As: the person asking” (the default) and “As: you” (selectable only while a connection is really lent, and never for sending actions); an app with no personal connection shows the fixed label “As: Bee Flow”.",
-            "With nothing attached the Knowledge card reads “Nothing linked yet — this agent answers from its instructions alone.”"
+            "The App table button on the Knowledge card grants a table of an App Studio app, read-only: the row reads “live · app table · rows the asker may see in the app”, and the agent reads it as the person asking."
         ]
     },
     "agent-test-set": {
@@ -2643,23 +2834,23 @@ const PRACTICE_TOPICS = {
         "title": "Creating and filling a knowledge base",
         "summary": "How a base is created, which source kind fits which material, the upload limits, and what each document status means.",
         "facts": [
-            "The Knowledge list's right-hand freshness cell ranks a problem (red \"empty, but in use\") over a promise (live / on change / on a schedule) over the plain green \"updated {when}\".",
             "Upload files accepts up to 20 files of 20 MB each, and every upload is added to the same \"Uploaded files\" source rather than creating a second one.",
             "Settings → \"What is in it\" describes the base in one sentence; its placeholder reads \"A sentence an agent can read to decide whether to look here.\" and it saves when you click away.",
             "A document's status is one of processing, processed, shielded, skipped, failed or duplicate, and a small \"not checked\" badge marks one the privacy checker could not scan.",
             "\"Shielded\" means personal data was replaced before the text entered the base — the redacted text is the stored text, and the original is not kept.",
             "Identical content inside one source gets the status \"duplicate\" and is not indexed twice; near-identical content in another source is ingested anyway and annotated \"· overlaps another source\".",
             "A base with no organisation shows \"Personal — only you can see this\" and can only be shared after \"Move to my organisation\", which cannot be undone.",
-            "\"Where it can be used\" (Agents, Chat, Automations) decides which pickers offer the base; it is not access control, which lives under \"Who may see and use it\"."
+            "\"Where it can be used\" (Agents, Chat, Automations) decides which pickers offer the base; it is not access control, which lives under \"Who may see and use it\".",
+            "The Add a source card has seven buttons: Cloud folder (Nextcloud, OneDrive or Google Drive), Upload files, Table, Meetings, Web page / URL, Paste text and Let an automation fill it; the last one is a signpost to the “To knowledge base” step, not a form."
         ]
     },
     "knowledge-sources-and-refresh": {
         "title": "Knowledge sources and refresh modes",
         "summary": "How each kind of knowledge source keeps itself current, and the refresh mode every new source starts on.",
         "facts": [
-            "The Add a source card offers seven kinds: Upload files, Table, Meeting notes, Web page / URL, Paste text, Let an automation fill it, and Folder in Nextcloud, which is disabled with 'Coming soon — this kind of source is not available yet.'",
+            "The Add a source card offers seven buttons: Cloud folder (Nextcloud, OneDrive or Google Drive), Upload files, Table, Meetings, Web page / URL, Paste text and Let an automation fill it, which only points to the “To knowledge base” step.",
             "Every source created in the Studio starts on Only when I ask; the refresh mode is changed from the row's ⋯ menu under Refresh schedule…",
-            "The modes a source can be given depend on its kind: upload and pasted text are manual only, a web page offers manual or a schedule, a table also offers Live — always current, and a meeting tag offers After every meeting.",
+            "The modes a source can be given depend on its kind: upload and pasted text are manual only, a web page offers manual or a schedule, a table also offers Live — always current, a cloud folder offers manual, a schedule or When it changes, and a meeting tag offers After every meeting.",
             "The three schedule presets are Every day at 06:00, Every Monday at 06:00 and The 1st of each month at 06:00, and the menu names the time zone they are written in.",
             "Ticking 'Follow links on the same site' reveals 'At most this many pages' (50 by default, 500 at most) and the pages come from the site's sitemap; creating the source fetches only the entry page, the rest arrives on the first refresh pass.",
             "Refresh now does not refresh immediately — it marks the source due for an engine that collects due sources roughly once a minute, and a pass is a diff: new items ingested, changed items re-read under the same document id so citations survive, removed items deleted, unchanged items free.",
@@ -2685,13 +2876,13 @@ const PRACTICE_TOPICS = {
         "summary": "How a knowledge base decides who may read it, where it is offered, and what the Used by tab reveals before you change anything.",
         "facts": [
             "The Settings tab has two separate blocks: \"Where it can be used\" (Agents, Chat, Automations) and \"Who may see and use it\" (Personal, Entire organisation, Groups).",
-            "The hint under Where it can be used says it decides which pickers offer the base and does not change who may read what is in it.",
-            "Turning off the last surface is refused with \"A knowledge base has to be usable somewhere. Pick another place first.\"",
+            "Where it can be used decides which pickers offer the base and does not change who may read it; turning off the last surface is refused with \"A knowledge base has to be usable somewhere. Pick another place first.\"",
             "Widening an audience asks \"Share more widely?\" with the buttons Share and Keep as is; narrowing does not ask.",
             "A base with no organisation shows \"Personal — only you can see this\" and Move to my organisation, which cannot be undone and gives administrators management rights.",
-            "The Meeting notes source warns that everyone who can see the knowledge base can read those summaries, including people who cannot open the meetings, and that transcripts never go in.",
+            "The Meetings source warns that everyone who can see the knowledge base can read those summaries, including people who cannot open the meetings, and that transcripts never go in.",
             "Deleting a source shows \"Its {count} documents leave this knowledge base. The original files stay where they are.\"",
-            "The Used by tab lists what references the base — agents, skills, automations, apps, webpages, projects and notebooks — under Where, Does, Last time and Open; rows you may not see keep their kind but lose their name (\"Someone else's {kind}\")."
+            "The Used by tab lists what references the base — agents, skills, automations, apps, webpages, projects and notebooks — under Where, Does, Last time and Open; rows you may not see keep their kind but lose their name (\"Someone else's {kind}\").",
+            "A base's Search log tab (Enterprise) is off by default; when a manager turns it on, the questions asked, the passages found and the answers given are kept for review, and everyone who asks sees a notice first."
         ]
     },
     "creating-skills": {
@@ -2704,7 +2895,8 @@ const PRACTICE_TOPICS = {
             "May use holds three lists only — apps, automations and knowledge bases; an automation qualifies only when its trigger is “an agent calls it”, a step that merely references an automation grants nothing, and a table is granted by a reference pill on a step.",
             "On an empty skill the card “Start from one sentence” offers “Let AI fill it in”, and the toast afterwards reads “Filled in with AI. Read it through before you rely on it.”",
             "The Delivers card lists typed fields — text, number, yes-no, date, one of a list, table — and an automation's AI step inherits the leading skill's fields.",
-            "When to use it accepts up to 4,000 characters, and edits save by themselves 350 milliseconds after the last keystroke."
+            "When to use it accepts up to 4,000 characters, and edits save by themselves 350 milliseconds after the last keystroke.",
+            "When the AI builds or refines an agent and wants new skills, it shows a “Suggested skills” card with a structured draft per skill (when to use it, steps, rules); nothing is created until “Add selected skills” is pressed."
         ]
     },
     "skills-examples-and-test": {
@@ -2730,9 +2922,9 @@ const PRACTICE_TOPICS = {
             "At most five skills reach any one turn: attached skills go in first, then session skills, deduped and truncated — the sixth never arrives.",
             "A skill's header capsule Publish to… sets its reach: Personal (\"Only you can access\"), Entire organisation (\"All members can access\") or specific groups; a new skill starts Personal.",
             "Widening a skill's audience asks \"Share more widely?\" with Share or Keep as is, and sharing never grants editing: people who may not edit see a read-only banner.",
-            "Dynamic activation puts only a one-line manifest entry in the prompt, and the skill's May use grants stay out until the model activates it.",
-            "A skill with a linked automation runs that automation instead of its own steps; steps, rules and examples are ignored while it is set.",
-            "Delete skill lives at the bottom of the Used by tab, requires typing the skill's name, and warns that agents lose the behaviour immediately; a blank usage count means not counted, not zero."
+            "Dynamic activation puts only a one-line manifest entry in the prompt, and the skill's May use grants stay out until the model activates it. A skill with a linked automation runs that automation instead of its own steps; steps, rules and examples are ignored while it is set.",
+            "Delete… sits in the ⋯ menu of every skill row and of the skill header and opens a Delete skill dialog that lists what depends on the skill; deleting requires typing the skill's name and warns that agents lose the behaviour immediately, and a blank usage count means not counted, not zero.",
+            "In All options a skill can be set to Only through agents, so nobody can switch it on by itself in a chat; the Skills tab of the Agents page lists skills as a store with an Add to agent action."
         ]
     },
     "skills-audience-and-sharing": {
@@ -2753,7 +2945,7 @@ const PRACTICE_TOPICS = {
         "summary": "The anatomy of an automation, the draft-versus-active gate, what a run records, why an automation is owner-private while a building block is not, and the boundary between a chat, a Cowork item and an automation.",
         "facts": [
             "Automations live in Studio under the section Automations, whose subtitle reads \"Multi-step automations that run for you\".",
-            "An empty canvas asks \"What does this automation start with?\" and states that every automation has exactly one trigger; the seven cards are Manual, Form, Schedule, Webhook, App event, Agent call and Studio App.",
+            "An empty canvas leads with \"What should happen? Tell me in your own words.\" (the assistant) and offers the trigger cards under \"or start from how it begins\"; every automation has exactly one trigger, and the seven cards are Manual, Form, Schedule, Webhook, App event, Agent call and Studio App.",
             "The start screen has four tabs: All automations, Find repeating work, Templates and Runs. Building blocks (a step you build once and reuse in any automation) sit in the automations list itself, and the arrow next to + makes one.",
             "A new automation is a draft and inactive; Activate is a human decision, and the Build with AI assistant cannot switch an automation on.",
             "The Run button's visible half is Dry-run, described as \"no real actions, a safe preview\"; Run live sits behind the chevron and executes every step for real.",
@@ -2794,7 +2986,7 @@ const PRACTICE_TOPICS = {
         "title": "Assembling an automation on the canvas",
         "summary": "Choosing a trigger from a brief, ordering steps, binding one step's output into the next, and knowing the limits of a dry-run.",
         "facts": [
-            "The canvas empty state asks \"What does this automation start with?\" and states that every automation has exactly one trigger; the trigger cards are Manual, Form, Schedule, Webhook, App event, Agent call and Studio App.",
+            "The canvas empty state leads with \"What should happen? Tell me in your own words.\" and offers the trigger cards under \"or start from how it begins\"; every automation has exactly one trigger, and the cards are Manual, Form, Schedule, Webhook, App event, Agent call and Studio App.",
             "Bindings are written as {{steps.<id>.output.<field>}} for a step's result and {{trigger.output.<field>}} for what started the run; incoming webhook headers land under trigger.headers, never inside trigger.output.",
             "Text fields interpolate {{ }}; a Formula (steps.s1.output.total > 100) computes the value, its switch showing only with All options on. Helpers: \"Insert data from a previous step\", \"Fields of {step}\" and \"Syntax help\"; the step list offers only steps above this one.",
             "The AI step is described as \"Reason and call tools with AI\" and its model tier sits under Advanced, defaulting to auto; Extract data has no model picker and its field names are its output shape.",
@@ -2838,8 +3030,7 @@ const PRACTICE_TOPICS = {
         "facts": [
             "Text fields such as a Notification's title and body interpolate {{ }}, written for you by Insert data from a previous step. With All options on (the other view is Simple), value fields add a Text / Formula switch; a Condition's Write raw expression takes a bare expression.",
             "A {{ }} path in a text field that resolves to nothing renders as an empty string and the run continues — it is collected as a run warning, not recorded as a step error.",
-            "For a webhook trigger, trigger.output is the raw JSON body that was posted; request headers live at trigger.headers.<name>, outside output, and the signature and nonce headers are dropped.",
-            "A form trigger puts the answers on trigger.output keyed by question name; the facts about the submission itself sit on trigger.headers.",
+            "For a webhook trigger, trigger.output is the raw JSON body that was posted.",
             "Running an app-event automation by hand leaves its trigger bindings empty, except for Gmail and Nextcloud triggers, where the server builds a payload from the latest matching item; trigger.kind stays what the automation declares, while trigger.source records how the run was actually started.",
             "A pinned step serves its saved sample instead of running; the run history calls that Frozen data, and Activate warns about a pin without blocking it.",
             "Repeat for each exposes the current item under the name that step gives it, usually loop.item, and allows 1 to 1000 iterations.",
@@ -2854,9 +3045,7 @@ const PRACTICE_TOPICS = {
             "A Datatable step allows up to 20 conditions joined as all or any, caps a read at 1000 rows, refuses a delete that would hit more than that, and skips any operation whose condition binds to nothing rather than widening it to all rows.",
             "The To knowledge base step's Source reference makes the next run with that same reference replace the document instead of adding another one.",
             "The near-duplicate choices on To knowledge base are Keep what is there, Merge into one, Replace it and Add it anyway.",
-            "Make a document renders earlier text as a PDF or Word file up to 25 MB, kept 7 days by default and between 1 and 90 days.",
             "Call a web service ticks Block requests to private/internal network addresses by default; while that tick is off, neither Ask this service only once per run nor Remember answers in a table is available.",
-            "Code steps work out of the box, with no switch; a test run executes the code and only records the calls it would have made to the outside.",
             "An answer is only kept between runs when the organisation's answer reuse setting (Admin → Integrations → Automations) allows it; the window used is the shorter of the organisation's (1 to 60 minutes, 5 by default) and the step's own (capped at 15 minutes)."
         ]
     },
@@ -2954,7 +3143,7 @@ const PRACTICE_TOPICS = {
             "Rows arrive via \"Add a row\", via \"Import\" (\"Paste from a spreadsheet\", up to 5,000 rows per paste), or from an automation's Datatable step; \"Export CSV\" takes them out; \"Duplicate\" is \"columns only, no rows\".",
             "The Rows toolbar has a search box, \"Search the text columns…\", shown only when the table has a text-ish column; with no hit the grid says \"No rows match that search.\" and \"Clear\" resets it.",
             "The filter builder opens on \"Show rows that match\" with \"all conditions\" or \"any condition\", then \"Add a condition\" and \"Apply {n} conditions\"; at most 20 conditions, and conditions cannot be nested.",
-            "A table's tabs are Columns, Rows, Retention, Sharing and \"Used by\", with \"Dashboard\" only on a form's answers table; ⋯ → \"Check & repair\" adds back columns missing from the storage and never drops a column or touches a row.",
+            "A table's tabs are Columns, Rows, Data & retention, Sharing and \"Used by\", with \"Dashboard\" only on a form's answers table; ⋯ → \"Check & repair\" adds back columns missing from the storage and never drops a column or touches a row.",
             "\"Build it with AI\" takes a description or a pasted header row and \"Draft the columns\" (\"Drafting…\") fills Name, \"What is it for?\" and Columns in the unsaved dialog — \"{count} columns drafted — check them below, then Create.\" Nothing is stored and nothing is created until Create."
         ]
     },
@@ -2962,7 +3151,7 @@ const PRACTICE_TOPICS = {
         "title": "Changing a live table's columns",
         "summary": "How Bee Flow guards a datatable's shape when automations, apps and pages already read it.",
         "facts": [
-            "The table detail carries the tabs Columns, Rows, Retention, Sharing and Used by; Used by shows a count and lists every automation, app, web page or knowledge base that touches the table, under the headings Where, Does and Last time; Does says \"reads\", \"writes\" or \"reads and writes\".",
+            "The table detail carries the tabs Columns, Rows, Data & retention, Sharing and Used by; Used by shows a count and lists every automation, app, web page or knowledge base that touches the table, under the headings Where, Does and Last time; Does says \"reads\", \"writes\" or \"reads and writes\".",
             "Removing or retyping a column opens the dialog \"This throws away data\" with the buttons \"Save anyway\" and \"Keep them\"; adding, renaming or reordering a column opens nothing.",
             "A save that drops a column an automation still names is refused until it is confirmed, because the usage index is consulted before the change is carried out.",
             "A concurrent column edit is refused with \"Someone else changed these columns while you were editing. Their version is now shown — please make your change again.\"",
@@ -2983,7 +3172,7 @@ const PRACTICE_TOPICS = {
             "Rows are deleted after offers Never, 7, 30, 90 days and Other… (1 to 3650); Counted from is mandatory and lists the table's own date columns, greyed out on a platform-filled table. A row with an empty date column is never swept.",
             "Changing the sharing settings (the audience or the write switch) or inviting someone needs the Enterprise sharing feature, while removing a grant, reading rows and the hourly retention sweep are never gated.",
             "An automation's copy of the rows in its run history is not removed by the retention sweep; it ages out on the run-history window instead; the About to expire card shows how many rows go in the next seven days and says so in a standing line.",
-            "A table mirrored from Nextcloud Tables or from a spreadsheet file has no Retention tab: its rows stay as long as they are in the source."
+            "A table mirrored from Nextcloud Tables or from a spreadsheet file has no Data & retention tab: its rows stay as long as they are in the source."
         ]
     },
     "forms-create-and-draft": {
@@ -2994,7 +3183,6 @@ const PRACTICE_TOPICS = {
             "The \"Build it with AI\" card reports \"{count} questions drafted — review them below, then Save.\" and offers an Undo; the draft is not stored anywhere.",
             "Nothing is written until Save: the sticky bar offers Discard changes and Save, and leaving warns \"Unsaved changes\".",
             "Question types are Short text, Long text, Email, Number, Date, Dropdown, Checkbox, File upload, Download button and Open in Notebooks.",
-            "A page holds at most 40 questions; saving a page with more is refused, and the way past it is a later form page in the same automation.",
             "On a collecting form, renaming a question renames its column, removing one retires the column as \"no longer on the form\", and changing its type adds a new column beside the retired one.",
             "Styling offers the presets Clean, Corporate, Friendly, Night and Match visitor, an Accent colour (twelve swatches plus a custom one) and the knobs Corners, Spacing, Text size and Appearance; a new form starts on Clean.",
             "A Form is filled in by signed-in colleagues only — its audience is the people and groups you list, or everyone in the organisation. The anonymous /p/ page is an App Studio screen, a different object."
@@ -3047,7 +3235,7 @@ const PRACTICE_TOPICS = {
         "summary": "How the AI builder turns a brief into an app, and what separates the draft you edit from the copy everyone else runs.",
         "facts": [
             "Studio → Apps → New app offers two tabs, Start blank and From template; the blank tab has a Name field and a Create app button.",
-            "The plan-first flow kicks in for a new app with two or more screens or any data model; small asks are built directly.",
+            "In Describe it and Ask, plan, then build the Assistant always plans first; in Change it right away it plans only for a big ask (a new app with several screens, or a data model) unless 'Check with me for big changes' is off; small asks are built directly.",
             "For a larger request the AI builder proposes an editable plan card listing screens, tables with their fields, roles and datasets; its two buttons are Discuss (back to the composer) and Build it (approve the plan as edited).",
             "While building, the canvas banner shows Building with the elapsed time and either Plan {done}/{total} or Phase {i}/{n}, plus Follow the build; it ends with a line like 'Built · 23 components · 2 screens'.",
             "Everyone except the owner runs the published copy; the header pill reads Publish changes when the canvas is ahead of the published version.",
@@ -3084,6 +3272,18 @@ const PRACTICE_TOPICS = {
             "Test with what is on screen makes a real run with the values standing in the form and opens it in the automation builder; file inputs are skipped in that test."
         ]
     },
+    "apps-mailbox-import": {
+        "title": "Importing mailed files into an app table",
+        "summary": "A mailbox connector in App Studio reads mail with your signed-in account and can turn attached Excel, CSV, TSV or JSON files into table rows.",
+        "facts": [
+            "The mailbox connector is under Data, Connectors, Gets data from: My mailbox, and reads mail with the Google or Microsoft account you signed in to Bee Flow with.",
+            "Import attached files into a table takes Excel, CSV, TSV or JSON attachments; a file in new mail is imported by itself, once.",
+            "When a file comes again: Add every row, Update the rows that are already there, or The file is the whole list, which also removes rows an earlier file brought; rows people added themselves always stay.",
+            "Rows are matched on a ticked field, compared exactly as written: '00000010' is not '10', and capitals count.",
+            "Show the newest file and Preview the import read the mailbox and show what would happen without writing anything.",
+            "A file that was already in the mailbox before the import was set up is brought in with Import the newest file now."
+        ]
+    },
     "apps-roles-and-publish": {
         "title": "App roles, row rules and publishing",
         "summary": "How an app decides who sees which rows, and what publishing actually changes for the people who use it.",
@@ -3092,9 +3292,8 @@ const PRACTICE_TOPICS = {
             "A viewer's role resolves in a fixed order: the app owner, then a person assigned by name, then a mapped organisation group, then “Default role (everyone else)” — a drop-down offering “App default (full access)”, “No access” and every role the app has — then no access at all.",
             "The base-access presets on the Row rules tab are \"See, change and delete every row\", \"Only the rows they added\" and \"No access\", and one click sets reading, adding, editing and deleting together.",
             "“View as” lists “Owner (full view)” plus each role and shows a “Previewing as” banner: screens and components hidden from that role are hidden, but lists and tables still show every row the owner can see — row security bites only when that person opens the app themselves.",
-            "The Publish app dialog offers Private draft, Everyone in your organization and Specific groups, groups must come from one organisation, and publishing freezes a copy of the canvas — roles and row rules sit with the app’s data and apply as soon as they are saved.",
-            "Anonymous visitors on a /p/ page carry the reserved role public, which is denied on every table until it is granted explicitly, and an app can hold at most three live public addresses.",
-            "Version history keeps the newest 20 snapshots per app, written on publish, on restore and at the AI builder's checkpoints; restoring one changes your canvas, not what readers see.",
+            "The Publish app dialog has an Audience tab (Private draft, Everyone in your organization, Specific groups — groups must come from one organisation) and a Public page tab; publishing freezes a copy of the canvas — roles and row rules sit with the app’s data and apply as soon as they are saved.",
+            "The Public page tab holds 'Open a public page', an Entry screen, up to 12 screens, a Look and Links ('Create a public URL', up to three, Revoke); visitors carry the reserved role public, denied on every table until it is granted explicitly, and the app must be published first.",
             "Colleagues open apps from Apps: “Recently used” (max three, only ones they opened) above “All apps”, a search box, closed category pills (All · Sales · Service · Finance · HR · Internal) and “Only what you are allowed to use appears here”; outside the audience, “This app is not available to you”."
         ]
     },
@@ -3108,7 +3307,7 @@ const PRACTICE_TOPICS = {
             "The five special elements are bf-table, bf-stat, bf-button, bf-form and bf-agent; bf-table shows at most 100 rows, bf-stat aggregates at most 500, and bf-agent is for signed-in readers only.",
             "Granted automations and apps run as the page's owner (\"What this page may call, running as you. Visitors never need their own accounts.\"), while table reads run as the signed-in reader with that reader's own access.",
             "Only an app grant has \"Pinned arguments (optional JSON)\"; pinned values always win over what the page sends, which is how a recipient, channel or sheet id is kept out of a visitor's hands.",
-            "Data & links → Overview shows each bound table with \"Read only\" or \"Read and write\", an approximate row count, a dashed \"Not used on this page\" chip when no code names the table, and a warning when an automation writes straight into a bound table.",
+            "Data & links → Overview shows each bound table with \"Read only\" or \"Read and write\" and an approximate row count.",
             "History auto-snapshots about every five minutes while you edit, keeps 200 versions per page, labels each row Manual, AI, Publish or Restore point, and covers only index.html, style.css, script.js and the page database."
         ]
     },
@@ -3130,10 +3329,10 @@ const PRACTICE_TOPICS = {
         "title": "Editing an app canvas by hand",
         "summary": "Adding, placing and inspecting components on an App Studio screen without asking the AI builder, and reading what the editor reports back.",
         "facts": [
-            "The editor's view control has five segments — Edit, Preview, Data, Logic and Roles — and Edit and Preview are two modes of the same canvas while the other three open a panel.",
+            "The editor's view control has the segments Edit, Preview, Data and Roles, plus Logic when Advanced mode is on; Edit and Preview are two modes of the same canvas (Edit is drawn in the real app shell) while the others open a panel.",
             "The Components strip opens on Start here, offers All with the categories Basics, Content, Layout, Data, Input and AI, has a Search a component… box, and every card reads 'Click to add — or drag it onto the canvas'.",
-            "A component's chrome carries a drag handle ('Drag to move · Alt+↑/↓ to reorder'), Resize width and Resize height handles, Duplicate and Delete; a multi-selection shows '{n} selected' with Duplicate selected and Delete selected.",
-            "The Inspector splits into a Look tab (Content, Style) and a Behaviour tab (Actions, Logic); the app's shared named values sit under Data → Variables, and formulas read them as vars.<name>.",
+            "A component's chrome carries a drag handle ('Drag to move · Alt+↑/↓ to reorder'), Resize width and Resize height handles, Duplicate and Delete; every change is one undo step.",
+            "The Inspector splits into a Look tab (Content, Style) and a Behaviour tab (plain sentences by default; Actions and Logic with Advanced mode on); the app's shared named values sit under Data → Variables, and formulas read them as vars.<name>.",
             "Canvas badges include 'Hidden in the running app', 'Only shown when {expr}', 'Only usable when {expr}', 'Checks {n} rules before submitting' and 'points at an action that no longer exists'.",
             "The header pill reads Saving…, Saved · v{version} or Saving failed; notices sit under 'From the last save' and each row has a Show me that selects the node.",
             "An app may hold 40 screens, 40 sections per screen, 500 nodes, 6 levels of nesting and 30 variables (each starting value at most 2 048 bytes), and the definition may not exceed 512 KB.",
@@ -3157,14 +3356,14 @@ const PRACTICE_TOPICS = {
         "title": "Running a playbook",
         "summary": "How a phased playbook build runs, pauses for consent and recovers from a failed phase.",
         "facts": [
-            "Playbooks sits in the Bundle group of the Studio rail: \"Watch the AI build a table, an automation and an app — one phase at a time\". Reading needs only a login; starting, continuing, skipping, retrying or deleting one needs the manage apps permission.",
+            "Playbooks sits in the Bundle group of the Studio rail: \"Watch the AI build a table, an automation and an app — one phase at a time\". The row needs the Automations and App Studio licence and a role with use automations and manage apps; every write needs manage apps.",
             "The built-in Invoice tracker recipe runs six phases — Table, Automation, First rows, Design, App, Approval flow; Table, First rows and Design run on the server, while Automation, App and Approval flow mount the real automation builder and the real App Studio editor inside the playbook.",
             "After every phase a handoff card reads \"Phase {n} of {total} landed\" and offers Continue, Skip {next phase} and Stop; on the last phase Continue reads Finish, and the next phase's brief is editable there up to 3000 characters until that phase starts.",
             "Autopilot is a per-user browser preference: a toast at the bottom right reads \"Autopilot continues in {n} s\" with a \"Continue now\" link, and Continue is pressed after 8 seconds on First rows, 6 on Table and Design, 3 elsewhere.",
             "The Table phase can never be skipped, the First rows phase can only run an automation whose trigger is manual, and a table without a status column makes the Approval flow phase be skipped.",
             "The Language control in the New playbook dialog (English or Nederlands) decides the table's columns, the briefs the AI works from and the app's labels, and the playbook keeps that language after Start.",
             "In the same dialog: Model offers Fast (the default) or Auto, which \"adds a classification step per turn\"; \"Nextcloud folder with the invoices\" must be an absolute path such as /Inkoop/Facturen-Q3; \"Approver group (optional)\" defaults to \"Me (the owner)\".",
-            "Choosing \"An existing table\" but leaving the select on \"Pick a table…\" makes Start fail with \"Pick the existing table.\" or \"Check the options.\"; Shift+P on a builder canvas turns on presenter mode — a \"Presenter\" pill, bigger type, the Phases rail at 280 pixels."
+            "Choosing \"An existing table\" but leaving the select on \"Pick a table…\" makes Start fail with \"Pick the existing table.\" or \"Check the options.\"."
         ]
     },
     "playbooks-describe-your-own": {
@@ -3177,7 +3376,7 @@ const PRACTICE_TOPICS = {
             "A composed plan with no automation and no app phase is refused: a playbook needs a builder phase, because a table alone builds nothing.",
             "The preview card shows the title, the phases as chips with arrows, and \"Columns:\" listing each column as name (type).",
             "The Language control (English or Nederlands) decides the table's columns, the briefs the AI works from and the app's labels — not the language the description was typed in.",
-            "Reads need only a session, but every write — create, compose, run, skip, retry — needs manage_apps (Organisation Admin, Agent Admin, Agent Editor); the table phase separately checks manage_datatables.",
+            "The Playbooks row needs the Automations and App Studio licence features and a role with use automations and manage apps; every write — create, compose, run, skip, retry — needs manage_apps; the table phase separately checks manage_datatables.",
             "Composing creates nothing: the table, automation and app appear only after Start, phase by phase."
         ]
     },
@@ -3190,7 +3389,7 @@ const PRACTICE_TOPICS = {
             "The Check aggregates four validators (App Studio, automations, project graph, knowledge bases) into one list split into \"Has to be fixed first\" and \"Worth a look\"; a row's \"Show me\" opens the object holding the fault, in Studio → Apps, Automations, Agents or Knowledge bases.",
             "Publish is disabled both when findings block and when the Check could not run at all: a Solution that could not be fully read is treated as blocked, and its card reads \"Could not be fully read\" or \"Not checked\" rather than \"Complete\".",
             "Export produces a Blueprint file; Publish is the same packaging with \"Also keep it on this instance, so colleagues can install it without a file\" forced on, putting the Blueprint in the Catalogue — this organisation's Blueprints on this instance only.",
-            "Export, Publish, Versions, Installs and upgrades are owner-only (\"Only the project owner can package it\"); there is no organisation-level Solutions permission, so access is the licence plus your per-project role of viewer, editor or owner.",
+            "Export, Publish, Versions, Installs and upgrades are owner-only (\"Only the project owner can package it\"). The Solutions row needs the licence and use_solutions, but only the per-project role (viewer, editor, owner) decides who may package.",
             "Packaging runs an allow-list filter on the way out: saved connections, approver seats, table and knowledge-base ids and owner fields are removed, anything unlisted is dropped, and the dialog ends with \"Whoever installs it has to supply\" and \"What this Blueprint does not carry\".",
             "A webpage's tool grants travel as requirements, not as data — the tool name travels so the installer knows what to re-authorise, the author's fixed arguments and the anonymous-visitor AI budget do not, and the install wizard lists them under \"What the file asks its pages to be allowed to do\"."
         ]
@@ -3246,7 +3445,7 @@ const PRACTICE_TOPICS = {
             "Pending members are found by setting the filter bar's status select from Any status to Pending; Approve makes the account active with the organisation role User, while Reject asks 'Reject and remove this user? They can sign up again later.' and then deletes the account.",
             "The switch 'Let people from your domains in straight away', on the Preferred sign-in method page: with it off a new SSO user arrives with status pending, no organisation role and no groups; with it on, active with role User and the organisation's default groups.",
             "Allowed Domains sits on the Preferred sign-in method page on self-hosted installs: email domains allowed to join the organisation via SSO, whose users are automatically linked to it. It is a tag box (Enter adds, the chip's cross removes).",
-            "Entra ID group sync (Admin → Microsoft 365) has Sync now plus three Sync Settings — Auto-activate synced users, Destructive sync, and Automatic periodic sync from every hour to weekly — and requires GroupMember.Read.All, User.Read.All and Application.Read.All with admin consent."
+            "Entra ID group sync (Admin → Microsoft 365) has Sync now plus three Sync settings: Auto-activate synced users, removing people from groups they left in Microsoft 365, and automatic periodic sync; it needs three Application permissions with admin consent."
         ]
     },
     "integrations-org-access": {
@@ -3255,11 +3454,8 @@ const PRACTICE_TOPICS = {
         "facts": [
             "Admin → Access decides who may use what; Admin → Integrations → Integration status carries the org-owned credentials — the n8n row (\"Connect n8n workflows as AI tools\") and the Google Maps row (\"Directions, route maps & places search in chat\").",
             "The n8n row has its own Connection, Workflows and Permissions tabs: Connection holds the n8n Instance URL and API Key with a \"Test Connection\" button, Workflows lists what comes back, and Permissions decides which groups may run workflows and which may modify them.",
-            "The access matrix is grant-only: effective access is All-members grants plus every group the person belongs to, and inside a group an All-members grant is ticked, read-only and labelled \"Granted to all members\" — it can never be un-inherited.",
-            "Integrations outside the subscription are hidden on Access, not padlocked; Admin → Access → What the organisation may use is a read-only list of the capabilities the organisation does have, grouped as Features, Beta features and Integrations.",
-            "Installing an MCP server is a platform super-admin act and an Enterprise feature; the org admin only grants the installed server, and each user stores their own credential.",
-            "The Admin → GitHub sync page appears once GitHub is available to the organisation; working with it needs a GitHub personal access token with repo scope on Settings → Connections — the check reads your own account's status.",
-            "Nextcloud integrations is the exception: Org-wide defaults plus per-group \"Disable <tool>\" exceptions, where a user keeps a tool if at least one of their groups still allows it.",
+            "The access matrix only adds: effective access is All-members grants plus every group the person is in. In a group, a row All members already has reads \"Everyone already has this.\" with an Only this group link that moves it from All members to that group after a confirmation.",
+            "Integrations outside the subscription or licence show a padlock on Admin → Access with the reason under the row (\"Not in your subscription plan\" on cloud); the second tab, What the organisation may use, is for platform administrators and sets the ceiling per organisation.",
             "A grant is not a connection: the Google Maps key also needs Directions API, Places API and Maps Embed API enabled in Google Cloud Console before routes work, and a green \"Connected\" pill only means a key is stored."
         ]
     },
@@ -3272,7 +3468,7 @@ const PRACTICE_TOPICS = {
             "Privacy Shield → Overview shows How things stand, where the row 'Kinds of data' counts the ticked kinds; at '0 of 21' the review card lists 'No kinds of data are selected' and warns that nothing will ever be found.",
             "A group's Allowed tiers pills restrict only that group, an empty selection means no restriction at all, and a Clear restrictions link puts it back.",
             "Demoting yourself while you are the only active Organisation Admin is refused: that change would leave the organisation without an administrator, so promote someone else first.",
-            "Usage & Monitoring is read-only and opens on the last 30 days; on Bee Flow Cloud the plan cap and the toggle 'Share AI usage across the organisation' live on Admin → Organisation → Licence & usage.",
+            "Usage & Monitoring is read-only and opens on the last 30 days; on Bee Flow Cloud the plan cap and the toggle 'Share AI usage across the organisation' live in the same Workspace group of the admin dashboard, on Licence & usage.",
             "In the admin dashboard the Data Protection Officer and ISMS Internal Auditor roles open the Compliance Center and nothing else — they carry compliance and monitoring, not user management.",
             "Compliance → Access log records sign-ins, changes to who can reach what, and app publications, newest first, with server-side filters on event kind, date range and account, and an export capped at 50 000 rows per file and twenty exports an hour. It has no field for why a change was made."
         ]
@@ -3281,12 +3477,12 @@ const PRACTICE_TOPICS = {
         "title": "Switching on the Organisation Privacy Shield",
         "summary": "How an org admin enables the Privacy Shield, and the two configurations that look finished but catch nothing.",
         "facts": [
-            "The Privacy Shield lives under Admin → Privacy Shield: Overview, the numbered steps What we look for, Your own data, When we find something and Leaving your org, then What happened; the Guardrail library (on the Server side of Admin) is a separate area with a separate owner.",
+            "The Privacy Shield lives under Admin → Privacy Shield: Overview, the numbered steps What we look for, Your own data, When we find something and Leaving your org, then What happened; the Guardrail library (Whole server) is a separate area with a separate owner.",
             "The master switch is called Protect personal data; it is off for a new organisation, and the four numbered steps stay inactive until it is on.",
             "The catalogue holds 21 kinds of personal data, and Overview's What we look for card shows how many are ticked in the row Kinds of data, as \"n of 21\".",
             "An empty category list is read as \"no narrowing\", so the detector is asked about every kind it knows, while Overview still lists \"No kinds of data are selected\" on its review card and shows Kinds of data at \"0 of 21\" in amber.",
             "The three strictness presets are Low sensitivity, Balanced and High sensitivity; Balanced carries the Recommended badge and is the level every quality number was measured at.",
-            "Detection runs on a service on your own server; the text is not sent elsewhere to be checked. The page header shows Detection running, or a red Detection service not installed / not responding, and the fix happens in Admin → Guardrail library.",
+            "Detection runs on a service on your own server; the text is not sent elsewhere to be checked. The page header shows Detection running, or a red Detection service not installed / not responding, and the fix happens in Admin → Server → Guardrail library.",
             "Changes only take effect after pressing Save changes in the save bar, which confirms with the toast Saved successfully!",
             "Overview states that org rules run before any agent's own rules: agents can be stricter, never looser."
         ]
@@ -3336,27 +3532,26 @@ const PRACTICE_TOPICS = {
         "title": "Encryption tiers",
         "summary": "The three organisation encryption tiers, what each protects against, and who still holds a key.",
         "facts": [
-            "The tier is chosen at Admin → Security → Encryption, on three cards labelled Off, Managed and Zero-knowledge.",
-            "Off is the default tier for an organisation, and the screen states that the choice affects new messages while existing messages stay readable either way.",
+            "The tier is chosen at Admin → Security → Encryption: Off and Managed (marked Recommended) are shown, Zero-knowledge sits behind \"More options: Zero-knowledge (no password recovery)\", and a status line says which tier is on.",
+            "A new organisation starts on Managed when the server can do it (a master key is set), otherwise on Off; the screen states that the choice affects new messages while existing messages stay readable either way.",
             "Managed escrows a second wrapping of each user's key under the organisation, so an admin can reset a password without data loss — and the server operator can still read content.",
             "Zero-knowledge derives the message-body key from the user's own secret; saving it signs out everyone in the organisation, including the admin who saved it.",
             "On Zero-knowledge three surfaces still use the organisation escrow: the Privacy Shield token map, the conversation summary and the generated conversation title.",
             "Meeting transcriptions and conversations shared into a project are keyed to the organisation on every tier, so the server operator can read them.",
-            "A greyed-out card names its reason: an entitlement block is lifted by a plan upgrade, a readiness block by setting MASTER_ENCRYPTION_KEY on the server and restarting.",
-            "Off is always selectable even when the plan entitlement has lapsed, so a downgrade never strands an organisation on a tier it can no longer manage."
+            "A greyed-out card names its reason: an entitlement block applies to Zero-knowledge only and is lifted by a plan upgrade; a readiness block is lifted by setting MASTER_ENCRYPTION_KEY on the server and restarting.",
+            "Off is always selectable, and Managed is on every plan, so a downgrade never strands an organisation on a tier it can no longer manage."
         ]
     },
     "encryption-rollout-and-recovery": {
         "title": "Encryption rollout and recovery",
         "summary": "How switching the organisation's encryption tier behaves in practice, and how a lost PIN is rescued.",
         "facts": [
-            "The Encryption screen lives at Admin → Security → Encryption and says the setting affects new messages only; existing messages are left exactly as they are and stay readable either way.",
+            "The Encryption screen lives at Admin → Security → Encryption, shows a status line, and says the setting affects new messages only; existing messages are left exactly as they are and stay readable either way.",
             "Selecting Zero-knowledge shows a red warning before saving, and saving signs out everyone in the organisation, including the admin who saved it; choosing Managed signs nobody out.",
             "On Zero-knowledge, message bodies written before the switch can never be backfilled, because their key is derived from each person's own secret at sign-in.",
             "SSO users see a full-screen Set Up Data Encryption gate and choose an encryption PIN of at least 6 characters, which the screen says is separate from their SSO login.",
             "The recovery key is shown once, as 8 groups of 8 characters; a recovery-key rescue issues a new key and invalidates the old one, and Recover Your Account is the only screen in the app that asks for one.",
             "An admin setting a password without the old one wipes the password-protected copy of that user's content key: on Managed the escrowed copy survives and nothing is lost, on Zero-knowledge the old conversations stop opening.",
-            "Wrong PIN attempts trigger a growing delay from the third failure, capped at an hour, and a hard lockout at twenty failures; the recovery-key path hard-locks after ten.",
             "Every tier change is recorded in Admin → Compliance → Access log as the action org.encryption.update, with the acting user; the old and new tier ride in the record and come out in the Export (JSON)."
         ]
     },
@@ -3390,16 +3585,14 @@ const PRACTICE_TOPICS = {
     },
     "compliance-registers-and-iso": {
         "title": "Registers, attestations and the ISO document pack",
-        "summary": "How the processing register, DPIAs, the Statement of Applicability, the ISMS policies, the risk register and the competence record are produced, reviewed and handed to an auditor.",
+        "summary": "How the processing register, DPIAs, the Statement of Applicability, the ISMS policies and the Stage-1 pack are produced, reviewed and handed to an auditor.",
         "facts": [
             "The processing register (ROPA) is generated by Bee Flow (activities from published agents, processors from outbound calls over the last 180 days); its toolbar has Regenerate from live configuration, Download ROPA (PDF) and Mark as reviewed.",
             "The Art. 30 check warns while the register has never been reviewed and fails once the last review is more than a year old.",
             "Each non-EU processor row offers Attest SCC, which records the operator, the acting user and the timestamp as an attestation and re-runs the Art. 44 check at once — EU operators read EU — not required instead.",
             "The DPIA list holds published agents the Art. 35 check flags as high-risk; a missing assessment is a failure, an expired one is only a warning, and Attest existing DPIA is valid for twelve months.",
             "ISO/IEC 27001:2022 Annex A has 93 controls; Fill missing rows creates rows that are absent and never overwrites a decision, and Approved is disabled while a control's linked live check needs attention.",
-            "Policies keep a template not customised flag until the saved draft body diverges from the seeded template; publishing freezes a sha256-stamped version that members acknowledge.",
-            "The Risk register is written by hand via Seed suggested risks or Add risk: Likelihood (1-5) x Impact (1-5) gives a score of 1-25, high means score >= 10, statuses are Open / Treating / Accepted / Closed, and a missed Next review shows a review overdue pill.",
-            "Training & competence shows per member the policies they acknowledged and their learning-module count, plus Attest training -> Record attestation (with an optional note) for courses taken outside Bee Flow, after which the row reads Training attested {date} with Re-attest."
+            "Policies keep a template not customised flag until the saved draft body diverges from the seeded template; publishing freezes a sha256-stamped version that members acknowledge."
         ]
     },
     "compliance-risk-register": {
@@ -3454,7 +3647,7 @@ const PRACTICE_TOPICS = {
             "Every usage row records input, output, cached, cache-creation and reasoning tokens, but the panels print only input, output and total: there is no cached, cache-creation or reasoning row on Overview, and reasoning tokens are already counted inside output.",
             "Clicking a row in Top Users, By Model or By app area sets the matching filter pill and every other panel re-queries against it; in the customer view those lists are read-only, and the All Models pill is not shown there.",
             "Rows written by a tool call are excluded from every aggregate and no panel has an export button, so tool counts never reconcile with the totals; self-hosted models are priced at zero before the pricing database is consulted, while an unknown model falls back to the most expensive known rates.",
-            "The Feedback and Terminations tabs need the advanced usage monitoring capability (Enterprise); without it only Overview renders, and failed fetches show ordinary empty states rather than an error."
+            "The Adoption, Spend, Feedback, Activity and Terminations tabs need the advanced usage monitoring capability (Enterprise); without it only Overview renders, and failed fetches show ordinary empty states rather than an error."
         ]
     },
     "usage-caps-and-quality": {
@@ -3503,14 +3696,14 @@ const PRACTICE_TOPICS = {
         "title": "The AI configuration switchboard",
         "summary": "Which model, token budget and engine sits behind each depth tier, plus the memory, transcription and search choices that are made once for the whole workspace.",
         "facts": [
-            "Admin → AI configuration has five tabs: Providers, Models, Search & retrieval, Direct chat and Setup status; the tier tables live under Models.",
+            "Admin → Server → AI configuration has five rows: Providers, Models, Search & retrieval, Direct chat and Setup status; the tier tables live under Models.",
             "Chat Model Tiers assigns a model to each tier for Direct Chat mode and lists Fast, Flow (Direct), Swarm (Direct), Thinking, Writer and Deep Thinking, plus Custom Tiers with + Add Custom Tier; nothing applies until Save Tier Configuration is pressed.",
             "On that panel the per-tier defaults are Fast 4096 max tokens at temperature 0.2 with low verbosity, Thinking and Writer 32768 at 0.7, and Deep Thinking 32768 at 0.7 with high verbosity; a tier that has been saved shows its own values instead.",
             "A tier card also carries Reasoning Effort — labelled Thinking Effort on Claude reasoning models — plus Reasoning Summary and Verbosity, and on a Claude model a Bee Flow recommends line naming the model, token budget and effort it would pick.",
             "The Memory Extraction Model card says it defaults to the Fast tier model when unset, and its picker shows '— Use Fast tier model —' while empty.",
             "EU Chat Model Tiers is a second table of EU-hosted models, used when an organisation has EU mode enabled in its Privacy Shield.",
-            "Admin → Platform services → Transcription has one Active Provider for the whole workspace — Voxtral, Azure Speech, WhisperX, Scaleway, pyannoteAI or the local CPU Whisper — and users do not choose per upload.",
-            "Admin → AI configuration → Search & retrieval offers Self-hosted (Agent Search + Serper), Cloud-only (Serper + provider APIs) or Disabled, plus an Agent Search Service URL and Agent Search Default Options."
+            "Admin → Server → Platform services → Transcription has one Active Provider for the whole workspace — Voxtral, Azure Speech, WhisperX, Scaleway, pyannoteAI or the local CPU Whisper — and users do not choose per upload.",
+            "Admin → Server → AI configuration → Search & retrieval offers Self-hosted (Agent Search + Serper), Cloud-only (Serper + provider APIs) or Disabled, plus an Agent Search Service URL and Agent Search Default Options."
         ]
     },
     "org-meeting-settings-and-templates": {
@@ -3537,6 +3730,18 @@ const PRACTICE_TOPICS = {
             "Cancel subscription schedules the end of the current billing period, keeps full access until that date, takes no further payment, and is reversed with Keep subscription.",
             "With no plan the card reads \"No license assigned\" and offers Choose a Plan with a Subscribe button per plan, or \"No plans are available right now.\"",
             "On a self-hosted install the Licence & usage row is removed entirely and the subscriptions API answers not_available_in_self_hosted; the tier comes from one server-wide licence that installation-wide administrators manage in the Admin Dashboard on the Server licence tab."
+        ]
+    },
+    "support-inbox": {
+        "title": "The support inbox",
+        "summary": "The Support inbox in Admin gathers tickets from the in-app Help & Support section, the website contact form and a connected mailbox.",
+        "facts": [
+            "Views: Active (everything in play), Awaiting (staff owe a reply), Sent (awaiting the customer), Follow-up (a linked issue moved), Resolved and All.",
+            "AI replies can be Off (no message text goes to an AI model), Draft for staff, or Answer automatically.",
+            "Send reply goes to the customer; an internal note, saved with Save note, is only visible to staff; typing / in a reply inserts a template.",
+            "SLA targets are set per priority in minutes; a breach flags the ticket and notifies the assignee, and the clock pauses while the ticket waits on the customer.",
+            "When filing a development issue, the customer's name, address and organisation never reach the issue tracker; the issue carries a ticket reference and a staff-only link.",
+            "Disconnecting a mailbox permanently deletes the tickets that came in over it; tickets from the website form and from inside the app stay."
         ]
     },
     "hive-master": {
