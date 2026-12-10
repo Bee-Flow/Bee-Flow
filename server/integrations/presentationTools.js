@@ -135,7 +135,7 @@ function withoutRepeatedCover(slides, title) {
 /**
  * @param {{ slides?: object[], markdown?: string, title?: string, subtitle?: string, coverNotes?: string, houseStyle?: boolean, theme?: object|null, fileName?: string, saveToLibrary?: boolean, oneDrivePath?: string }} args   tool arguments
  * @param {{ userId?: string, orgId?: string|null, session?: Express.Session, provider?: string, incognito?: boolean,
- *   send?: (event: string, data: Record<string, unknown>) => void }} ctx
+ *   send?: (event: string, data: Record<string, unknown>) => void, storeBlank?: import('./blankOfficeDelivery.mts').BlankDelivery }} ctx
  */
 async function executePresentationTool(args = {}, ctx = {}) {
     const userId = ctx.userId;
@@ -151,7 +151,7 @@ async function executePresentationTool(args = {}, ctx = {}) {
     if (cover) args = { ...args, slides: cover.slides, subtitle: args.subtitle || cover.subtitle || undefined, coverNotes: args.coverNotes || cover.coverNotes || undefined };
 
     const storageStore = require('../stores/storageStore');
-    if (ctx.incognito !== true && typeof storageStore.isAvailable === 'function' && !storageStore.isAvailable()) {
+    if (!ctx.storeBlank && ctx.incognito !== true && typeof storageStore.isAvailable === 'function' && !storageStore.isAvailable()) {
         return { error: 'File storage is not available on this server, so the deck cannot be kept. Ask an administrator to configure storage, or save the deck into Nextcloud with nextcloud_create_presentation.' };
     }
 
@@ -183,6 +183,7 @@ async function executePresentationTool(args = {}, ctx = {}) {
     }
 
     const filename = safePresentationFileName(args.fileName || title);
+    if (ctx.storeBlank) return ctx.storeBlank({ ...out, filename, summary: deckBuildSummary(out) });
     // Incognito: no object in storage and no copy in Documents; the deck goes to the browser on its card.
     if (ctx.incognito === true) return deliverIncognitoDeck(args, ctx, out, { title, filename });
     const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;

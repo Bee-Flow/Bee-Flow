@@ -146,7 +146,7 @@ function fileStepOrOffice(
     running: boolean,
 ): { title: string; detail: string } | null {
     if (isFileStep(tool.name)) return fileStepRow(tool.name, args, t, detailOf);
-    if (isOfficeStep(tool.name)) return { title: officeStepTitle({ name: tool.name, args: tool.args, result: tool.result ?? null }, { t, running }), detail: '' };
+    if (isOfficeStep(tool.name)) return { title: officeStepTitle({ name: tool.name, args: tool.args, result: tool.result ?? { sourceName: tool.filename } }, { t, running }), detail: '' };
     return pdfDownloadStep(tool.name, tool.args, t ?? null, running);
 }
 

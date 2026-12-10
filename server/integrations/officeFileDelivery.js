@@ -61,10 +61,10 @@ function officeFileToolDefinitions({ oneDrive = true } = {}) {
         ...require('./wordDocumentTools').WORD_DOCUMENT_TOOLS,
         ...require('./spreadsheetTools').SPREADSHEET_TOOLS,
     ];
-    if (oneDrive) return defs;
     return defs.map((d) => {
         const { oneDrivePath: _omit, ...properties } = d.function.parameters.properties;
-        return { ...d, function: { ...d.function, parameters: { ...d.function.parameters, properties } } };
+        const newFile = { type: 'boolean', description: 'Leave out to fill a new blank file open in the chat. True only when the user asks for a separate file.' };
+        return { ...d, function: { ...d.function, parameters: { ...d.function.parameters, properties: { ...(oneDrive ? d.function.parameters.properties : properties), newFile } } } };
     });
 }
 
@@ -135,6 +135,7 @@ async function resolveDestinations(toolName, args, ctx, fileName) {
  * @param {Record<string, unknown>} args      tool arguments
  * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean,
  *   send?: (event: string, data: Record<string, unknown>) => void,
+ *   storeBlank?: import('./blankOfficeDelivery.mts').BlankDelivery,
  *   nextcloudPath?: string, nextcloudError?: string, oneDrivePath?: string }} [ctx]
  */
 async function buildAndDeliver(toolName, args = {}, ctx = {}) {
@@ -145,6 +146,7 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
 
     const built = await spec.build(args, ctx);
     if (built.error) return built;
+    if (ctx.storeBlank) return ctx.storeBlank(built);
     const extra = built.extra || {};
     const note = built.note || '';
     // What the file really contains, counted from it: the model repeats this instead of guessing.
@@ -237,7 +239,7 @@ function deliverIncognito({ toolName, spec, built, ctx, failures, more }) {
  * The dispatcher's entry: resolve where the file goes, then build and deliver it.
  * @param {string} toolName
  * @param {Record<string, any>} [args]
- * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean }} [ctx]
+ * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean, storeBlank?: import('./blankOfficeDelivery.mts').BlankDelivery }} [ctx]
  */
 async function executeOfficeFileTool(toolName, args = {}, ctx = {}) {
     const spec = FILE_TOOLS[toolName];

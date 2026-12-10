@@ -81,6 +81,37 @@ test('a second edit in the same turn stays version 2 (made from version 1); the 
     assert.ok(paragraphId(v1, 'Closing paragraph'), 'version 1 is still the upload');
 });
 
+test('a same-turn edit naming the original version cannot replace the first edit', async () => {
+    const { kit, turn } = chatWith(await F.richDocx());
+    const first = await kit.edit(turn, { operations: [{ op: 'replace_text', find: 'Closing paragraph', replace: 'New ending' }] });
+    const stale = await kit.edit(turn, { file: { ...FILE, version: 1 }, operations: [{ op: 'replace_text', find: 'Closing paragraph', replace: 'Old branch' }] });
+    assert.match(String(stale.error), /newer version/);
+    assert.deepEqual(turn.cards, [first.file]);
+    assert.match(partText(kit.bytesOf(first.file), 'word/document.xml'), /New ending/);
+});
+
+test('replace text and bold the exact replacement in one version', async () => {
+    const { kit, turn } = chatWith(await F.richDocx());
+    const out = await kit.edit(turn, { operations: [
+        { op: 'replace_text', find: 'Closing paragraph', replace: 'New ending' },
+        { op: 'format_runs', find: 'New ending', bold: true },
+    ] });
+    assert.equal(out.version, 2);
+    assert.deepEqual(out.notChanged, []);
+    assert.match(partText(kit.bytesOf(out.file), 'word/document.xml'), /<w:b\b[^>]*\/>[^]*?<w:t[^>]*>New ending<\/w:t>/);
+});
+
+test('a saved batch with a missing formatting target is marked incomplete', async () => {
+    const { kit, turn } = chatWith(await F.richDocx());
+    const result = await kit.edit(turn, { operations: [
+        { op: 'replace_text', find: 'Closing paragraph', replace: 'New ending' },
+        { op: 'format_runs', find: 'Missing sentence', bold: true },
+    ] });
+    assert.equal(result.version, 2);
+    assert.equal(result.editIncomplete, true);
+    assert.equal(require('../core/tools/toolOutcome.mts').storedOutcome(result).failed, true);
+});
+
 test('two edits at the same time on one file run one after the other', async () => {
     const { kit, turn } = chatWith(await F.richDocx());
     const [a, b] = /** @type {any[]} */ (await Promise.all([
@@ -175,7 +206,7 @@ test('a Word edit and a property change in one call make ONE version', async () 
     const original = await F.richDocx();
     const { kit, turn } = chatWith(original);
     const out = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [
-        { op: 'replace_text', find: 'Introduction', replace: 'Opening' },
+        { op: 'replace_text', find: 'Closing paragraph', replace: 'Closing words' },
         { op: 'set_properties', title: 'Annual report' },
     ] }));
     assert.equal(out.error, undefined, out.error);
@@ -197,7 +228,9 @@ test('saveAs keeps the format\'s extension and refuses a name the chat already h
     const copy = /** @type {any} */ (await kit.edit(turn, { file: FILE, saveAs: 'report final', operations: [{ op: 'replace_text', find: 'Introduction', replace: 'Start' }] }));
     assert.equal(copy.file.name, 'report final.docx');
     assert.deepEqual(copy.file.officeOf.derivedFrom, { name: 'report.docx', version: 1 });
-    const clash = /** @type {any} */ (await kit.edit(turn, { file: FILE, saveAs: 'report final.docx', operations: [{ op: 'replace_text', find: 'Introduction', replace: 'Start' }] }));
+    const occupied = kit.upload('Occupied.docx', await F.richDocx());
+    turn.officeFiles.uploads = () => [occupied];
+    const clash = /** @type {any} */ (await kit.edit(turn, { file: FILE, saveAs: 'Occupied.docx', operations: [{ op: 'replace_text', find: 'Closing paragraph', replace: 'Start' }] }));
     assert.match(clash.error, /already has a file called/);
 });
 

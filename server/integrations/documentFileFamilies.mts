@@ -12,6 +12,7 @@
 import { createRequire } from 'node:module';
 import type { BuilderCtx } from './builtFileGuard.mts';
 import { steered } from '../core/tools/toolOutcome.mts';
+import { blankDelivery } from './blankOfficeDelivery.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -62,7 +63,8 @@ async function createPresentation(toolArgs: ToolArgs, context: FileToolContext):
     const args = withoutLibraryCopy(toolArgs, context);
     const ncPath = typeof args?.nextcloudPath === 'string' ? args.nextcloudPath.trim() : '';
     if (!ncPath) {
-        return await withVersion(await executePresentationTool(args, { userId, session, orgId: documentOrgId(context), ...incognitoOf(context) }), context);
+        const storeBlank = blankDelivery('pptx', args, context as BuilderCtx);
+        return await withVersion(await executePresentationTool(args, { userId, session, orgId: documentOrgId(context), storeBlank, ...incognitoOf(context) }), context);
     }
     const { nextcloudPath: _nextcloudPath, fileName, ...rest } = args;
     const path = /\.(pptx|odp)$/i.test(ncPath) ? ncPath : `${ncPath.replace(/\/+$/, '')}/${String(fileName || rest.title || 'presentation').replace(/\.pptx$/i, '')}.pptx`;
@@ -83,7 +85,8 @@ export async function executeOfficeFile(toolName: string, toolArgs: ToolArgs, co
     const refused = await builtFiles().builderGuard(toolName, toolArgs, context as BuilderCtx);
     if (refused) return steered(refused, 'own_file');
     const { executeOfficeFileTool } = nodeRequire('./officeFileDelivery') as { executeOfficeFileTool: (name: string, args: ToolArgs, ctx: object) => Promise<unknown> };
-    const made = await withVersion(await executeOfficeFileTool(toolName, toolArgs, { userId, session, orgId: documentOrgId(context), ...incognitoOf(context) }), context);
+    const storeBlank = blankDelivery(toolName === 'create_word_document' ? 'docx' : 'xlsx', toolArgs, context as BuilderCtx);
+    const made = await withVersion(await executeOfficeFileTool(toolName, toolArgs, { userId, session, orgId: documentOrgId(context), storeBlank, ...incognitoOf(context) }), context);
     return builtFiles().registerBuiltFile(made, toolName, context as BuilderCtx);
 }
 

@@ -48,11 +48,12 @@ export function editAnswer(outcome: EditDone): { model: Record<string, unknown>;
         ...outcome.issues.map((w) => ({ ref: w.ref, kind: w.kind, detail: w.detail })),
         ...outcome.warnings.map((detail) => ({ kind: 'note', detail })),
     ];
-    const applied = outcome.applied.map((a) => ({ i: a.i, op: a.op, ...refsOf(a.refs ?? []), summary: a.summary }));
+    const incomplete = new Set(outcome.notChanged.map((item) => item.i));
+    const applied = outcome.applied.filter((a) => !incomplete.has(a.i)).map((a) => ({ i: a.i, op: a.op, ...refsOf(a.refs ?? []), summary: a.summary }));
     return {
-        model: { applied, ...(outcome.after.length ? { after: outcome.after } : {}), warnings, notChanged: outcome.notChanged },
+        model: { applied, ...(incomplete.size ? { editIncomplete: true } : {}), ...(outcome.after.length ? { after: outcome.after } : {}), warnings, notChanged: outcome.notChanged },
         changed: outcome.changed,
-        lastChange: lastChangeLine(outcome.applied, outcome.notChanged.length),
+        lastChange: lastChangeLine(applied, outcome.notChanged.length),
     };
 }
 
@@ -73,7 +74,7 @@ export function problemsLine(warnings: unknown, version: number): string | null 
 }
 
 /** Word operations that add or remove paragraphs: every place-numbered id after them moves. */
-const SHIFTING_OPS: ReadonlySet<string> = new Set(['insert_paragraph_after', 'delete_paragraph', 'add_table_row', 'insert_picture']);
+const SHIFTING_OPS: ReadonlySet<string> = new Set(['insert_paragraph_after', 'delete_paragraph', 'insert_table', 'add_table_row', 'insert_picture']);
 
 /** `text` with every "<id>@<old>" given the new hash, or (when ids moved) without the stale suffix. */
 function retargetText(text: string, stale: string, fresh: string | null): string {

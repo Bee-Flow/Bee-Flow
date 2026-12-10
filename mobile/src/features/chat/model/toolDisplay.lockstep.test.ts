@@ -140,7 +140,7 @@ describe('the tool rows match the web', () => {
         const statuses = calls.map((c) => c.status);
         const files = calls.map((c) => stepFileOf(c.args));
         expect([...recoveredSteps(names, statuses, files)]).toEqual([...steps.recoveredSteps(names, statuses, files)]);
-        expect([...recoveredSteps(names, statuses, files)]).toEqual([0, 2]);
+        expect([...recoveredSteps(names, statuses, files)]).toEqual([2]);
         expect(calls.map((c) => stepFileOf(c.args))).toEqual(calls.map((c) => web.stepFileName({ name: c.name, args: c.args })?.toLowerCase() ?? null));
     });
 

@@ -25,6 +25,14 @@ function createToolContextFactory(turn) {
     officeFiles.selection = () => turn.fileSelectionRow ?? null;
     officeFiles.pagesViewable = () => (turn.directChatTools || []).some((t) => t?.function?.name === 'view_file_pages');
     officeFiles.message = () => (typeof turn.message === 'string' ? turn.message : '');
+    officeFiles.retryHeadKey = (documentId, sourceKey) => {
+        const current = turn.libraryCurrent?.get(documentId);
+        return current?.storageKey === sourceKey ? current.retryHeadKey : undefined;
+    };
+    officeFiles.isBlankKey = (documentId, sourceKey) => {
+        const current = turn.libraryCurrent?.get(documentId);
+        return current?.blank === true && current.storageKey === sourceKey;
+    };
     // PDFs made per document this turn (document_download pdf, DOCUMENT_REVIEW_MAX_RENDERS).
     const documentRenders = new Map();
     // The surfaces of the conversation (core/conversation/a2uiTool.mts): folded from the history rows on first use.

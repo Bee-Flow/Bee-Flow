@@ -12,6 +12,7 @@ const { persistedMemoryUsed } = require('../../../core/memory/memoryUsed');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { restoreStepFacts } = require('../../../core/tools/stepFacts.mts');
+const { PAGES_COVERED } = require('../../../core/documents/pagePictures/trustRow.mts');
 
 const TOKEN_CATEGORY = /^\[([a-z0-9_]+)_\d+\]$/;
 
@@ -90,10 +91,7 @@ function buildUserRow({ moderationViolation, tokenizedMessage, persistedAttachme
     // The A2UI action a button sent: the chat draws it compactly (core/conversation/a2uiTool.mts).
     if (a2uiAction && !moderationViolation) userSave.a2uiAction = a2uiAction;
     if (_userPrivacyMeta) Object.assign(userSave, _userPrivacyMeta);
-    // Persist the tokenMap with the user row so the read-on-display path can
-    // restore [email_N] → real values for the UI without re-running PII
-    // detection. Cross-turn restoration also works through
-    // dlpRunner.mergeTokenMap for chained references.
+    // Keep the map so the UI can restore placeholders without another scan.
     if (piiTokenMap && Object.keys(piiTokenMap).length > 0) {
         userSave.tokenMap = piiTokenMap;
     }
@@ -169,7 +167,7 @@ function resolveTokenisationInfo({ _assistantTokenisationInfo, _turnAttachmentSu
     let info = _assistantTokenisationInfo;
     if (Array.isArray(_turnAttachmentSummaries) && _turnAttachmentSummaries.length > 0) {
         if (!info) {
-            const aggCount = _turnAttachmentSummaries.reduce((a, s) => a + (s.count || 0), 0);
+            const aggCount = _turnAttachmentSummaries.reduce((a, s) => a + (s.reason === PAGES_COVERED ? 0 : s.count || 0), 0);
             /** @type {Set<string>} */
             const aggCats = new Set();
             for (const s of _turnAttachmentSummaries) {

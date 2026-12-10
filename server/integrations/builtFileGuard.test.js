@@ -110,9 +110,9 @@ test('a built file carries officeOf with its own key; a name that matches nothin
     assert.equal(/** @type {any} */ (other).file.officeOf, undefined, 'another person\'s key is never a file of this chat');
 });
 
-test('the Office builders offer no newFile flag; create_document keeps its own', () => {
+test('the Office builders offer a separate file choice when filling a blank starter', () => {
     const { officeFileToolDefinitions } = require('./officeFileDelivery');
-    for (const d of officeFileToolDefinitions()) assert.equal('newFile' in d.function.parameters.properties, false, d.function.name);
+    for (const d of officeFileToolDefinitions()) assert.match(d.function.parameters.properties.newFile.description, /blank file/, d.function.name);
 });
 
 // ── A new workbook from uploaded workbooks: a dashboard or a combination is built, a rebuild is refused ──

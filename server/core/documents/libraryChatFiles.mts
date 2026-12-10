@@ -19,7 +19,7 @@ import { collectChatFiles, latestFiles, versionFileOf, type ChatFile } from './c
 import { librarySeams, parseLibraryFileKey } from './libraryFileSource.mts';
 import type { FileVersionView } from '../../stores/document/libraryFileReads.mts';
 
-export interface LibraryCurrent { version: number; storageKey: string; format: string }
+export interface LibraryCurrent { version: number; storageKey: string; format: string; retryHeadKey?: string; blank?: boolean }
 
 /** The stored rows an edit or retry leaves out of its conversation (core/conversation/historyMerge.js rowsLeftOut). */
 export interface LeftOutRows { conversationId: string | null | undefined; rows: unknown }
@@ -64,7 +64,12 @@ export async function currentLibraryVersions(messages: unknown, userId: string |
     for (const documentId of documents) {
         const view = await librarySeams.files().getFile(documentId, userId).catch(() => null);
         const newest = view ? currentOf(view.versions, passOver.get(documentId), userId, leftOut?.conversationId) : undefined;
-        if (newest) current.set(documentId, { version: newest.version, storageKey: newest.storageKey, format: newest.format });
+        const head = view?.versions.at(-1);
+        if (newest) current.set(documentId, {
+            version: newest.version, storageKey: newest.storageKey, format: newest.format,
+            ...(head && head !== newest ? { retryHeadKey: head.storageKey } : {}),
+            ...(head === newest && newest.version === 1 && newest.by === 'blank' && newest.createdBy === userId ? { blank: true } : {}),
+        });
     }
     return current;
 }
