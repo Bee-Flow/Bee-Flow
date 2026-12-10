@@ -29,7 +29,7 @@ const model = (fields, extra = {}) => ({
 /** additiveModel with the planner fixed on one dialect (the store plans for the engine the process runs). */
 function additiveOn(dialect, current, next) {
     bindCycleDeps({
-        dataModel: { ...dataModel, migrationPlan: (a, b, opts = {}) => dataModel.migrationPlan(a, b, { ...opts, dialect }) },
+        dataModel: { ...dataModel, planMigration: (a, b, opts = {}) => dataModel.planMigration(a, b, { ...opts, dialect }) },
         studioAppDbStore: null, studioAppStore: null,
     });
     return additiveModel(current, next);
@@ -53,6 +53,17 @@ for (const dialect of ['sqlite', 'pg']) {
     });
 }
 
+test('pg: a foreign key between two new tables is additive', () => {
+    const parent = { ...model([TITLE]).tables[0], id: 'tbl_parents', key: 'parents' };
+    const child = model([{ ...NOTE, type: 'relation', relation: { table: parent.id } }]);
+    const next = { ...child, tables: [...child.tables, parent] };
+
+    const out = additiveOn('pg', { ...next, tables: [] }, next);
+    assert.strictEqual(out.invalid, null);
+    assert.deepStrictEqual(out.refused, []);
+    assert.match(out.plan.at(-1), /FOREIGN KEY \("note"\) REFERENCES "parents"\(id\)/);
+});
+
 test('a statement that only looks like a word-search build is refused', () => {
     const current = model([TITLE]);
     const stray = [
@@ -61,6 +72,9 @@ test('a statement that only looks like a word-search build is refused', () => {
         'CREATE TRIGGER IF NOT EXISTS "mine" AFTER INSERT ON "items" BEGIN DELETE FROM "items"; END',
         'CREATE VIRTUAL TABLE IF NOT EXISTS "items2" USING fts5(body)',
     ];
-    bindCycleDeps({ dataModel: { ...dataModel, migrationPlan: () => stray }, studioAppDbStore: null, studioAppStore: null });
+    bindCycleDeps({
+        dataModel: { ...dataModel, planMigration: () => ({ statements: stray, newTableForeignKeys: new Set() }) },
+        studioAppDbStore: null, studioAppStore: null,
+    });
     assert.deepStrictEqual(additiveModel(current, current).refused, stray);
 });
