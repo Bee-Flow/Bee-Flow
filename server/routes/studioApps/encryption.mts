@@ -26,8 +26,9 @@ const EscrowBody = bodyOf({ allowAutomations: z.boolean({ error: 'allowAutomatio
 
 interface OwnedApp { id: string; userId: string; organizationId?: string | null }
 
-export const studioAppEncryptionRouter: Router = express.Router();
-const router = studioAppEncryptionRouter;
+// Declared as `const router = express.Router()` so the route sweep (testUtils/routeSurfaceSweep.js) reads its routes.
+const router = express.Router();
+export const studioAppEncryptionRouter: Router = router;
 
 /** The app the gate loaded, refused unless the caller is its owner (a co-editor manages content, not keys). */
 function ownedApp(req: unknown, locals: Record<string, unknown>): OwnedApp {

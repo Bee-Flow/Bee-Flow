@@ -107,16 +107,8 @@ const REGISTRY = [
         }),
     },
     {
-        name: 'OPAQUE login',
-        writerFile: 'opaqueRoutes.js',
-        build: () => ({
-            isAuthenticated: true,
-            user: { id: USER, displayName: 'Tom', role: 'user' },
-        }),
-    },
-    {
-        // The OPAQUE tail (direct, or after the second factor through
-        // login/pendingMfa.js): same user shape, plus the OPAQUE marks.
+        // The OPAQUE sign-in (auth/opaqueRoutes.js hands its tail this one,
+        // directly or after the second factor through login/pendingMfa.js).
         name: 'OPAQUE login (tail, incl. after the second factor)',
         writerFile: 'login/finalizeOpaqueLogin.js',
         build: () => ({
