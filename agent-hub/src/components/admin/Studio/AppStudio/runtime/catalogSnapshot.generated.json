@@ -3182,6 +3182,12 @@
         "form": [
             "onSubmit"
         ],
+        "input_text": [
+            "onChange"
+        ],
+        "input_number": [
+            "onChange"
+        ],
         "input_select": [
             "onChange"
         ],

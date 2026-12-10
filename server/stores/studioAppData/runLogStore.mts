@@ -162,7 +162,7 @@ export function makeRunLogStore(db: RunDb, { ready = async () => {} }: { ready?:
     }
 
     /** The browser's end report. Same actor only; a run the idle rule closed takes the reported status. */
-    async function endClickRun(appId: string, clientRunKey: string, actor: { viewerUserId: string | null; visitorKey?: string | null }, o: { status: string; error?: string | null; handled?: boolean }): Promise<boolean> {
+    async function endClickRun(appId: string, clientRunKey: string, actor: { viewerUserId: string | null; visitorKey?: string | null; actionId?: string }, o: { status: string; error?: string | null; handled?: boolean }): Promise<boolean> {
         await ready();
         return changed(await db.query(
             `UPDATE studio_app_action_runs
@@ -172,8 +172,8 @@ export function makeRunLogStore(db: RunDb, { ready = async () => {} }: { ready?:
                     handled_errors = CASE WHEN $7 AND handled_errors = 0 THEN 1 ELSE handled_errors END
               WHERE app_id = $1 AND client_run_key = $2 AND origin IN ('click', 'public')
                 AND viewer_user_id IS NOT DISTINCT FROM $3 AND visitor_key IS NOT DISTINCT FROM $4
-                AND (status = 'running' OR ended_by = 'idle')`,
-            [appId, clientRunKey, actor.viewerUserId, actor.visitorKey ?? null, o.status, o.error ?? null, o.handled === true],
+                AND ($8::text IS NULL OR action_id = $8) AND (status = 'running' OR ended_by = 'idle')`,
+            [appId, clientRunKey, actor.viewerUserId, actor.visitorKey ?? null, o.status, o.error ?? null, o.handled === true, actor.actionId ?? null],
         )) > 0;
     }
 

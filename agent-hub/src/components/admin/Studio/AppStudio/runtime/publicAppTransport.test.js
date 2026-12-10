@@ -114,6 +114,8 @@ describe('the allow-list itself', () => {
         expect(isPublicSuffix('/data/attachments/materialize')).toBe(false);
         expect(isPublicSuffix(`/data/attachments/${ATT}/preview`)).toBe(false);
         expect(isPublicSuffix('/actions/a/step')).toBe(true);
+        expect(isPublicSuffix('/actions/a/runs/end')).toBe(true);
+        expect(isPublicSuffix('/actions/a/runs/end/extra')).toBe(false);
         expect(isPublicSuffix('/actions/a/run')).toBe(false);
     });
 

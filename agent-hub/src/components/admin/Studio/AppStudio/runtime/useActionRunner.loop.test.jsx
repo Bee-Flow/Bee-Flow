@@ -266,3 +266,31 @@ describe('useActionRunner — refresh is a barrier, not a hint', () => {
         expect(result.current.actionState.seq.status).toBe('success');
     });
 });
+
+it('reads the committed row, list and total after updating a record', async () => {
+    const row = { id: 'quote', price: 42, net: 84 };
+    const source = { kind: 'record', tableId: 'tbl_a', path: 'price' };
+    const records = { kind: 'records', tableId: 'tbl_a' };
+    const aggregate = { kind: 'aggregate', tableId: 'tbl_a', aggregates: [{ fn: 'sum', field: 'net', as: 'total' }], pick: { column: 'total' } };
+    const dataState = {
+        ...dataStateFor(source, { ...row, price: 1 }),
+        ...dataStateFor(aggregate, [{ total: 0 }]),
+    };
+    authFetch.mockReset();
+    authFetch.mockImplementation(async (url) => {
+        if (url.endsWith('/step')) return resp(200, { ok: true, result: row });
+        if (url.endsWith('/records')) return resp(200, { records: [row] });
+        if (url.endsWith('/data/query')) return resp(200, { rows: [{ total: 84 }] });
+        return resp(200, { recorded: true });
+    });
+    const steps = [
+        { kind: 'update_record', tableId: 'tbl_a', recordId: { kind: 'static', value: 'quote' }, values: { price: { kind: 'static', value: 42 } } },
+        { kind: 'set_variable', name: 'price', value: source },
+        { kind: 'set_variable', name: 'rows', value: records },
+        { kind: 'set_variable', name: 'total', value: aggregate },
+    ];
+    const { result } = renderHook(() => useActionRunner('app1', def({ edit: { kind: 'sequence', steps } }), { dataState }));
+    await act(async () => { await result.current.runAction('edit'); });
+    expect(result.current.actionState.edit.status).toBe('success');
+    expect(result.current.vars).toMatchObject({ price: 42, rows: [row], total: 84 });
+});

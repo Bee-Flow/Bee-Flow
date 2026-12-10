@@ -166,10 +166,8 @@ async function _initDB() {
 
     await initActionRuns();
 
-    // Additive migrations — CREATE TABLE IF NOT EXISTS won't add columns to a
-    // pre-existing table. Via runDdl (stores/lib/_ddl.js): a failing statement
-    // is reported loudly in the failures list and the rest keeps running — the
-    // old catch (_) also read a timeout as "column already exists".
+    // Existing tables need additive migrations. runDdl reports failures and continues
+    // with the remaining statements.
     await runDdl('studioAppDataStore', [
         `ALTER TABLE studio_app_data_meta ADD COLUMN IF NOT EXISTS data_versions JSONB NOT NULL DEFAULT '{}'::jsonb`,
         `ALTER TABLE studio_app_data_meta ADD COLUMN IF NOT EXISTS row_counts JSONB NOT NULL DEFAULT '{}'::jsonb`,
@@ -178,6 +176,7 @@ async function _initDB() {
         `ALTER TABLE studio_app_datasets ADD COLUMN IF NOT EXISTS cache_ttl_seconds INTEGER NOT NULL DEFAULT 60`,
         `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS scanned BOOLEAN NOT NULL DEFAULT FALSE`,
         `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS quarantined BOOLEAN NOT NULL DEFAULT FALSE`,
+        `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS uploaded_by_visitor TEXT`,
         // Drives the exponential back-off in connectorSync. Without a streak
         // counter, a failing connector reschedules at its normal cadence
         // forever — which for a 2-minute mailbox means hammering a provider

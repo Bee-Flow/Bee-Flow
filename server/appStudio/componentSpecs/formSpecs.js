@@ -78,7 +78,8 @@ const FORM_SPECS = {
     input_text: {
         parts: ['root', 'label', 'control', 'error'],
         label: 'Text input', category: 'Input', isInput: true,
-        description: 'A single-line text field.',
+        description: 'A single-line text field. onChange fires when the field loses focus after an edit.',
+        events: ['onChange'], eventsSince: { onChange: 3 },
         props: {
             name: { type: 'string', required: true, maxLen: 60, default: 'field' },
             label: { type: 'string', required: true, maxLen: 120, default: 'Text' },
@@ -116,7 +117,8 @@ const FORM_SPECS = {
     input_number: {
         parts: ['root', 'label', 'control', 'error'],
         label: 'Number input', category: 'Input', isInput: true,
-        description: 'A numeric field with optional min/max.',
+        description: 'A numeric field with optional min/max. onChange fires when the field loses focus after an edit.',
+        events: ['onChange'], eventsSince: { onChange: 3 },
         props: {
             name: { type: 'string', required: true, maxLen: 60, default: 'amount' },
             label: { type: 'string', required: true, maxLen: 120, default: 'Amount' },

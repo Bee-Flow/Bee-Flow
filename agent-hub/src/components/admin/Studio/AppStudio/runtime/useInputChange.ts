@@ -7,9 +7,7 @@ import { useRuntime } from './RuntimeContext';
  * `onChange` — run an action the moment a DISCRETE input changes.
  *
  * This is what turns a row of dropdowns into a triage bar: pick a status and it
- * saves, no Save button. Offered only on select / checkbox / date / multiselect;
- * a text field would fire on every keystroke, which is why the spec does not
- * declare the event there.
+ * saves, no Save button. Text and number inputs commit through useBlurChange.
  *
  * The action receives the WHOLE form's values with this field's new value
  * already applied — `setValue` is async state, so reading the context back on
@@ -34,9 +32,7 @@ export default function useInputChange(node: Pick<AppNode, 'onChange'> | null | 
 }
 
 /**
- * `onChange` for a TEXT editor (input_richtext, input_html; schema 3): once, when the field
- * loses focus with a value other than the one it had when it got focus. Firing per keystroke
- * would run the action on every letter, which is why plain text fields have no onChange.
+ * For continuous inputs and editors, fire once when focus leaves a changed field.
  *
  * `focus(value)` goes on the editor's focus, `blur(value)` on its blur with the committed
  * value. Run mode only, like useInputChange.

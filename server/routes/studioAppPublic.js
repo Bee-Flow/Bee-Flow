@@ -16,6 +16,7 @@
  *
  *   GET    /:token                                  render config + visitor identity
  *   POST   /:token/actions/:actionId/step           one server step of a public action
+ *   POST   /:token/actions/:actionId/runs/end       finish the visitor’s own browser run
  *   GET    /:token/data/tables/:tableId/records     list, RLS-scoped to the visitor
  *   POST   /:token/data/query                       aggregate/dataset, RLS-scoped
  *   POST   /:token/data/batch                       many reads, one request (per-read statuses)
@@ -75,6 +76,7 @@ const UploadFields = bodyOf({
 const studioAppStore = require('../stores/studioAppStore');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 const storageStore = require('../stores/storageStore');
+const { endPublicRun } = require('../appStudio/runLog/clickRuns.mts');
 const { logPublicStepUsage } = require('../usecases/studioAppPublicParts');
 const rlsGateway = require('../appStudio/rlsGateway');
 const actionExecutor = require('../appStudio/actionExecutor');
@@ -86,7 +88,7 @@ const publicAccess = require('../appStudio/publicAccess');
 const { uploadGuard, scanBuffer } = require('../middleware/uploadGuard');
 const { DATA_LIMITS } = require('../appStudio/dataModel');
 const { perUserRateLimit } = require('../utils/perUserRateLimit');
-const { issueVisitorToken, verifyVisitorToken } = require('../auth/publicShareToken');
+const { requireVisitor, visitorTokenForPage } = require('./studio/publicAppVisitor');
 const { resolveRequestedStep, STEP_MISMATCH, sanitizeBag, sanitizeErrorScope, stepNotes, stepFailureExtras } = require('../appStudio/actionSequence');
 const { bestEffort } = require('../utils/bestEffort');
 const { optionalListQuery } = require('./studio/appDataContext');
@@ -194,25 +196,7 @@ async function loadPublicApp(req, res) {
     return { token, page, app, definition, surface };
 }
 
-/** @typedef {import('express').Request<{ token: string }, any, any, any> & { visitor?: NonNullable<ReturnType<typeof verifyVisitorToken>> }} VisitorReq  a request requireVisitor let through */
-
-/**
- * The visitor bearer → { viewerId }. Every endpoint except GET /:token needs
- * one: it is the identity RLS scopes rows by, so a call without it has no
- * business writing or reading anything.
- * @param {VisitorReq} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
-function requireVisitor(req, res, next) {
-    const auth = req.headers['authorization'];
-    const m = (typeof auth === 'string' ? auth : '').match(/^Bearer\s+(.+)$/i);
-    if (!m) return res.status(401).json({ error: 'Missing visitor token' });
-    const claims = verifyVisitorToken(m[1].trim(), String(req.params.token || ''));
-    if (!claims) return res.status(401).json({ error: 'Your session expired — reload the page to continue.' });
-    req.visitor = claims;
-    next();
-}
+/** @typedef {import('./studio/publicAppVisitor').VisitorReq} VisitorReq */
 
 /**
  * The full anonymous data context: the same shape resolveDataContext builds on
@@ -261,8 +245,7 @@ async function publicDataContext(found, req, res, { tableId } = {}) {
  */
 function handleErr(res, err, _where) {
     const status = err && typeof err.status === 'number' ? err.status : null;
-    // dataReadRunner marks its own refusals `safe` — the same 'Table not found'
-    // / 'Forbidden' text these handlers used to return inline.
+    // dataReadRunner marks the refusal messages a visitor may see as `safe`.
     if (err && err.safe === true && status) {
         throw new HttpError(status, err.code || 'data_request_refused', err.message);
     }
@@ -287,11 +270,7 @@ router.get('/:token', ipLimiter, tokenLimiter, async (/** @type {import('express
     const found = await loadPublicApp(req, res);
     if (!found) return undefined;
 
-    // A fresh identity per page load. The browser persists it for the
-    // duration of the visit (sessionStorage) so a reload mid-form keeps the
-    // rows the visitor already wrote visible to them.
-    const viewerId = publicAccess.ANON_VIEWER_PREFIX + crypto.randomBytes(12).toString('hex');
-    const visitorToken = issueVisitorToken({ pageToken: found.token, appId: found.app.id, viewerId });
+    const visitorToken = visitorTokenForPage(req, found.app.id);
 
     studioAppStore.touchPublicPage(found.token);
 
@@ -391,6 +370,19 @@ router.post('/:token/actions/:actionId/step', ipLimiter, tokenLimiter, jsonBody,
         result: result?.result ?? null,
         ...stepFailureExtras(/** @type {{ retryable?: unknown, ref?: unknown }} */ (result)),
     });
+});
+
+router.post('/:token/actions/:actionId/runs/end', ipLimiter, tokenLimiter, jsonBody, bodySizeGuard, requireVisitor, validate({ body: R.RunEndBody }), async (/** @type {VisitorReq & { params: { actionId: string } }} */ req, res) => {
+    privateHeaders(res);
+    const found = await loadPublicApp(req, res);
+    if (!found) return;
+    const visitor = req.visitor;
+    if (!visitor || visitor.appId !== found.app.id) return res.status(401).json({ error: 'Invalid visitor token' });
+    const actionId = req.params.actionId;
+    if (!found.surface.actionIds.has(actionId)) return res.status(404).json({ error: 'Action not found' });
+    const { runKey, status, handled } = req.body;
+    const recorded = await endPublicRun(found.app, actionId, visitor.viewerId, runKey, { status, handled });
+    return res.json({ ok: true, recorded });
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -545,13 +537,13 @@ router.post('/:token/data/attachments', ipLimiter, uploadLimiter, guard, require
     const body = (req.body && typeof req.body === 'object') ? req.body : {};
     const attachment = await studioAppDataStore.addAttachment(found.app.id, found.app.userId, {
         recordId: null, // the record does not exist yet — the form is still open
+        uploadedByVisitor: ctx.viewerId,
+        scanned: true,
         fieldKey: typeof body.fieldKey === 'string' && body.fieldKey ? body.fieldKey.slice(0, 100) : null,
         mimeType: file.mimetype,
         sha256: sha,
         size: file.size,
     });
-    await studioAppDataStore.setAttachmentScan(attachment.id, found.app.id, found.app.userId, { scanned: true, quarantined: false })
-        .catch((e) => bestEffort('routes/studioAppPublic:anon#5', e));
 
     return res.json({
         success: true,
@@ -569,17 +561,13 @@ router.get('/:token/data/attachments/:fileId', ipLimiter, tokenLimiter, requireV
     const ctx = await publicDataContext(found, req, res);
     if (!ctx) return undefined;
 
-    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, found.app.id, found.app.userId);
+    const attachment = await studioAppDataStore.getAttachment(req.params.fileId, found.app.id, found.app.userId, ctx.viewerId);
     if (!attachment || attachment.quarantined) return res.status(404).json({ error: 'Attachment not found' });
 
-    // The SAME record-shaped rule the signed-in download uses: readable
-    // exactly when a record it hangs off is readable under this role. An
-    // upload that is not yet on a record is therefore not yet readable —
-    // which is correct, and is why the uploader is never handed a
-    // capability by virtue of having uploaded.
-    const allowed = await attachmentAccess.viewerMayReadAttachment(found.app, attachment, {
-        ...anonymousViewerAttributes(), id: ctx.viewerId, role: ctx.role, model: ctx.model, organizationId: null,
-    });
+    const allowed = (attachment.isVisitorUpload && attachment.scanned)
+        || await attachmentAccess.viewerMayReadAttachment(found.app, attachment, {
+            ...anonymousViewerAttributes(), id: ctx.viewerId, role: ctx.role, model: ctx.model, organizationId: null,
+        });
     if (!allowed) return res.status(404).json({ error: 'Attachment not found' });
 
     const key = attachmentKey(found.app.userId, found.app.id, attachment.sha256);

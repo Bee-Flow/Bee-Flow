@@ -137,7 +137,7 @@ export async function endClickRun(meta: Omit<ClickMeta, 'draft' | 'definitionVer
     const deps = active(given);
     if (!key || !deps || off(deps)) return false;
     try {
-        return await storeOf(deps).endClickRun(meta.app.id, key, { viewerUserId: meta.actorUserId, visitorKey: meta.visitorKey }, {
+        return await storeOf(deps).endClickRun(meta.app.id, key, { viewerUserId: meta.actorUserId, visitorKey: meta.visitorKey, actionId: meta.actionId }, {
             status: outcome.status ?? 'success', error: runLogError(outcome.error), handled: outcome.handled === true,
         });
     } catch (e) {
@@ -251,4 +251,10 @@ export function loggedPublicStep<T>(s: { app: AppRef; actionId: string; viewerId
         actorUserId: null, visitorKey: visitorKey(s.viewerId), runKey: s.body?.runKey, client: 'public',
     };
     return loggedClickStep({ ...meta, ...stepPart(s.def, s.step, s.body, s.ownerActionId) }, exec);
+}
+
+
+/** Public reports identify the visitor from the verified bearer, exactly as /step does. */
+export function endPublicRun(app: AppRef, actionId: string, viewerId: string, runKey: unknown, outcome: RunEndOutcome): Promise<boolean> {
+    return endClickRun({ app, actionId, origin: 'public', actorUserId: null, visitorKey: visitorKey(viewerId), runKey }, outcome);
 }

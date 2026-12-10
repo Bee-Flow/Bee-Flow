@@ -80,3 +80,16 @@ test('app_remove_trigger takes one out; the last one removes the key and the app
     assert.equal('triggers' in wrap.def, false);
     assert.equal(wrap.def.schemaVersion, 2);
 });
+
+
+test('app_list_triggers lists and reads stored record triggers without a mutation', async () => {
+    const wrap = draft();
+    wrap.def.triggers = [{ id: 'changes', kind: 'record', actionId: 'act_job1', tableId: 'tbl_123456', on: ['update'], enabled: false }];
+    const before = structuredClone(wrap.def);
+    const list = await call(wrap, 'app_list_triggers', {});
+    assert.deepEqual(list.triggers, wrap.def.triggers);
+    const found = await call(wrap, 'app_list_triggers', { id: 'changes' });
+    assert.deepEqual(found.trigger, wrap.def.triggers[0]);
+    assert.match((await call(wrap, 'app_list_triggers', { id: 'gone' })).error, /Unknown trigger/);
+    assert.deepEqual(wrap.def, before);
+});

@@ -66,13 +66,13 @@ const CORE_PRUNE = {
         },
     },
     app_bind_action: {
-        description: `Wire a component event to an action: a button's onClick, a form's onSubmit, a data_grid's onRowClick/onRowSelect, a kanban's onCardMove, a select/checkbox/date's onChange. The action must exist (app_set_action first); actionId null unwires. Batch: \`bindings\` — up to ${MAX_BATCH_PATCHES_PER_CALL} {nodeId, event, actionId} entries in one call; a bad entry is reported at its index in \`failed\`, the others land.`,
+        description: `Wire a component event to an action: a button's onClick, a form's onSubmit, a data_grid's onRowClick/onRowSelect, a kanban's onCardMove, an input's onChange (text and number inputs commit on blur). Pass actionIds for multiple actions in order. Each action must exist (app_set_action first); actionId null unwires. Batch: \`bindings\` — up to ${MAX_BATCH_PATCHES_PER_CALL} {nodeId, event, actionId} entries in one call; a bad entry is reported at its index in \`failed\`, the others land.`,
     },
     app_link_datatable: {
         description: 'Link an EXISTING Studio table (a Nextcloud Tables mirror, any organisation table) into this app by name, key or id. Its rows stay where they are and the app reads them LIVE; the result carries the tbl_ id and the exact field keys to bind ("Excl. btw" is excl_btw). Prefer this over app_upsert_table when the ask names a table that already exists. Never seed a linked table. Calling it again for the same table refreshes its field copy.',
     },
     app_upsert_table: {
-        description: 'Create or evolve ONE table in the app\'s OWN database (a table that already exists in Studio is linked with app_link_datatable instead). Omit `tableId` to create; pass an existing tbl_… id to evolve. `fields` is the COMPLETE field list — fields you leave out are dropped. Returns the real tbl_ id and field keys to bind and seed with. A field\'s type converts in place only text↔select, number↔text, integer↔text and integer↔number; a required field added to a populated table needs a `default`.',
+        description: 'Create or evolve ONE table in the app\'s OWN database (a table that already exists in Studio is linked with app_link_datatable instead). Omit `tableId` to create; pass an existing tbl_… id to evolve. Use fieldsMode:\'merge\' to keep all unmentioned fields. Otherwise fields is the complete list and omitted columns are dropped. Returns the real tbl_ id and field keys to bind and seed with. A field\'s type converts in place only text↔select, number↔text, integer↔text and integer↔number; a required field added to a populated table needs a `default`.',
         drop: ['dryRun', 'onUnconvertible'],
         at: {
             'fields.items': { drop: ['fieldId', 'computed'] },

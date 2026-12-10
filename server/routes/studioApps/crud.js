@@ -13,6 +13,7 @@ const log = require('../../telemetry/log');
 const { validate } = require('../../core/http/validate');
 const studioAppStore = require('../../stores/studioAppStore');
 const { emptyDefinition, LIMITS } = require('../../appStudio/componentSpecs');
+const { withDefaultAppFormat } = require('../../appStudio/defaultAppFormat');
 const { canonicalizeAppDefinition } = require('../../appStudio/canonicalize');
 const { isSchemaNewer, schemaNewerBody } = require('../../appStudio/schemaSince.mts');
 const { gateDefinition, gateFindings } = require('../../appStudio/definitionGate.mts');
@@ -132,7 +133,7 @@ router.post('/', requireAuth, requireManageApps, validate({ body: CreateAppBody 
         definition = fromTemplate.def;
         findings = gateFindings(gateDefinition(definition));
     } else {
-        definition = emptyDefinition(cleanName || 'Untitled app');
+        definition = await withDefaultAppFormat(emptyDefinition(cleanName || 'Untitled app'));
     }
 
     const organizationId = await resolveOwnerOrgId(userId);

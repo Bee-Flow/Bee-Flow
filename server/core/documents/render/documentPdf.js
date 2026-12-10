@@ -109,17 +109,19 @@ async function applyPdfMarkingMetadata(buffer, marking, { title = '' } = {}) {
 /**
  * @param {string} html
  */
-async function renderPdfViaBrowser(html, { timeoutMs = 60_000, layout = 'document', marking = null } = {}) {
+async function renderPdfViaBrowser(html, { timeoutMs = 60_000, layout = 'document', marking = null, waitForFonts = false } = {}) {
     const browserProvider = featureModule('services/browserProvider');
     return browserProvider.withContext({}, async (context) => {
         // The HTML is self-contained: the render gets no network at all.
         await blockContextNetwork(context);
         const page = await context.newPage();
+        if (waitForFonts) await page.emulateMedia({ media: 'print' });
         page.setDefaultTimeout(timeoutMs);
         // 'load', not 'networkidle': every remote src has already been blanked
         // by the sanitiser, so there is no network to go idle — waiting for it
         // only buys a guaranteed timeout.
         await page.setContent(html, { waitUntil: 'load', timeout: timeoutMs });
+        if (waitForFonts) await page.waitForFunction(() => globalThis.document.fonts.status === 'loaded', undefined, { timeout: timeoutMs });
         if (layout === 'deck') {
             // A normalised deck: 16:9 pages like the .pptx, zero margin; the
             // footer, logo and number sit inside each slide.

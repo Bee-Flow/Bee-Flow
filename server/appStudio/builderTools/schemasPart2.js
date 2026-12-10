@@ -38,7 +38,7 @@ const TOOL_SCHEMAS_PART_2 = [
         type: 'function',
         function: {
             name: 'app_upsert_table',
-            description: 'Create or evolve ONE data table in the app\'s database (the app\'s OWN storage — for a table that already exists in Studio use app_link_datatable instead). Omit `tableId` to create; pass an existing tbl_… id to evolve it. `fields` is the table\'s COMPLETE field list: existing fields are matched by fieldId (or by key) and keep their stable ids; fields you leave out are DROPPED with their column data. Returns the real tbl_/fld_ ids to use in bindings and app_seed_records, plus a migration summary with row counts. A field\'s type converts in place only for text↔select, number↔text, integer↔text and integer↔number (otherwise add a new field); values that cannot convert refuse the save unless onUnconvertible:"clear" — check first with dryRun:true. A stored computed field with a new expression is recomputed for every row. A required field added to a populated table needs a `default` to backfill.',
+            description: 'Create or evolve ONE data table in the app\'s database (the app\'s OWN storage — for a table that already exists in Studio use app_link_datatable instead). Omit `tableId` to create; pass an existing tbl_… id to evolve it. Use fieldsMode:"merge" to add or edit fields while keeping all unmentioned fields and their data. In the default replace mode, fields is the COMPLETE field list; omitted fields and their data are dropped. Fields are matched by fieldId or key. Returns the real tbl_/fld_ ids to use in bindings and app_seed_records, plus a migration summary with row counts. A field\'s type converts in place only for text↔select, number↔text, integer↔text and integer↔number (otherwise add a new field); values that cannot convert refuse the save unless onUnconvertible:"clear" — check first with dryRun:true. A stored computed field with a new expression is recomputed for every row. A required field added to a populated table needs a `default` to backfill.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -48,9 +48,13 @@ const TOOL_SCHEMAS_PART_2 = [
                     icon: { type: 'string', description: 'Lucide icon name for the table.' },
                     dryRun: { type: 'boolean', description: 'true: save nothing, answer what the change would do to the rows (recomputed rows, conversions with the count and examples of values that cannot convert).' },
                     onUnconvertible: { type: 'string', enum: ['refuse', 'clear'], description: 'A type conversion meets values that cannot convert: "refuse" (default) keeps everything as it was, "clear" empties those values.' },
+                    fieldsMode: {
+                        type: 'string', enum: ['merge', 'replace'],
+                        description: 'Use merge to preserve unmentioned fields. Replace requires the complete list and drops omitted columns.',
+                    },
                     fields: {
                         type: 'array',
-                        description: 'The COMPLETE field list, in order.',
+                        description: 'The fields to add or update in merge mode, or the complete list in replace mode.',
                         items: {
                             type: 'object',
                             properties: {

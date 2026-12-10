@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2103 operations. */
+/** 2104 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5148,6 +5148,12 @@ export interface ApiOperations {
     }>;
     'POST /api/projects/{id}/visit': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/public-app/{token}': Op<{ token: string | number }>;
+    'POST /api/public-app/{token}/actions/{actionId}/runs/end': Op<{ token: string | number; actionId: string | number }, UndeclaredQuery, {
+        error?: string;
+        handled?: boolean;
+        runKey?: string;
+        status?: 'success' | 'error' | 'cancelled';
+    }>;
     'POST /api/public-app/{token}/actions/{actionId}/step': Op<{ token: string | number; actionId: string | number }, UndeclaredQuery, {
         actionResults?: Record<string, unknown> | null;
         callPath?: Array<number>;

@@ -2217,7 +2217,7 @@
   "trace": [
    {
     "ch": "getOne",
-    "sql": "INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+    "sql": "INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
     "params": [
      "uuid-1",
      "app-1",
@@ -2226,7 +2226,9 @@
      null,
      "application/octet-stream",
      "",
-     4
+     4,
+     false,
+     null
     ]
    }
   ]

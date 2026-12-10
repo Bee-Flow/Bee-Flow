@@ -13,6 +13,7 @@
 const { THEME_SPEC, DESIGN_SPEC } = require('../../componentSpecs');
 const { ALL_APP_DESIGN_PRESETS: APP_DESIGN_PRESETS, getAppDesignPreset } = require('../../appDesignPresets');
 const ops = require('../../definitionOps');
+const { cleanAppFormat } = require('../../../shared/format/formatClean.mjs');
 const { adoptCanonical } = require('../shared');
 const { applyCssEdits, oversizeCssRefusal } = require('../customCssEdits.mts');
 
@@ -22,16 +23,36 @@ function applySetMeta(draftWrap, args) {
     for (const k of ['name', 'description', 'icon']) {
         if (typeof args?.[k] === 'string') patch[k] = args[k];
     }
-    if (!Object.keys(patch).length) {
-        return { error: 'Pass at least one of: name, description, icon (strings).' };
+    if (!Object.keys(patch).length && args?.format === undefined) {
+        return { error: 'Pass at least one of: name, description, icon or format.' };
     }
-    const next = ops.updateMeta(draftWrap.def, patch);
+    let next = ops.updateMeta(draftWrap.def, patch);
+    if (args.format !== undefined) {
+        const updated = patchFormat(next, args.format);
+        if ('error' in updated) return updated;
+        next = updated.definition;
+    }
     // Echo the STORED meta, not the pre-canonicalize patch: a name over
     // MAX_NAME_LEN is truncated and a blank one becomes "Untitled app", and an
     // echo of the input would tell the model neither happened.
     const result = adoptCanonical(draftWrap, next, {});
     result.meta = { ...draftWrap.def.meta };
+    if (args.format !== undefined) result.format = draftWrap.def.format ?? null;
     return result;
+}
+
+function patchFormat(definition, raw) {
+    const next = { ...definition };
+    if (raw === null) {
+        delete next.format;
+        return { definition: next };
+    }
+    /** @type {string[]} */
+    const problems = [];
+    const patch = cleanAppFormat(raw, (_code, path, message) => problems.push(`${path}: ${message}`));
+    if (problems.length) return { error: problems.join(' ') };
+    if (patch) next.format = { ...definition.format, ...patch };
+    return { definition: next };
 }
 
 const PRESET_IDS = () => APP_DESIGN_PRESETS.map((p) => p.id).join(', ');

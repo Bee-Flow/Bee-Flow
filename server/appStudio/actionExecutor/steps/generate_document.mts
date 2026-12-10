@@ -20,6 +20,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { pdfResourceLoader } from './documentPdfResources.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -32,6 +33,7 @@ type Rendered = { buffer: Buffer; contentType: string; degraded: boolean; markin
 type RenderInput = {
     content: string; contentFormat: string; title: string; format: string;
     marking: object | null; docxStyle: unknown;
+    pdfResources?: ReturnType<typeof pdfResourceLoader>;
 };
 type StoreInput = { app: App; step: Obj; ctx: Obj; buffer: Buffer; contentType: string; fileName: string; extra: Obj };
 type Log = { warn: (msg: string) => void };
@@ -147,7 +149,8 @@ export async function runGenerateDocument(app: App, step: Obj, ctx: Obj, deps: G
     if (!base) return { ok: false, error: 'The generate_document step needs text in `content`; the binding gave none.', code: 'document_empty' };
     const marking = await markingFor(app, step, ctx, deps);
     const docxStyle = await docxStyleFor(app, step, base.format, deps);
-    const rendered = await renderOrRefuse({ ...base, marking, docxStyle }, deps);
+    const pdfResources = base.format === 'pdf' ? pdfResourceLoader(app, step) : undefined;
+    const rendered = await renderOrRefuse({ ...base, marking, docxStyle, ...(pdfResources ? { pdfResources } : {}) }, deps);
     if ('ok' in rendered) return rendered;
 
     const outcome = { requested: !!marking, visible: !!rendered.marking?.visible, metadata: !!rendered.marking?.metadata };

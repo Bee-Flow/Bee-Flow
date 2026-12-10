@@ -22,6 +22,7 @@ export interface DataGridProps {
     searchable?: boolean;
     rowActions?: GridAction[];
     bulkActions?: GridAction[];
+    showViewOptions?: boolean;
     toolbarActions?: GridAction[];
     addRowLabel?: string;
     addRowActionId?: string;

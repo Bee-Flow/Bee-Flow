@@ -237,6 +237,77 @@ test('supportInbox: the inbox list of an admin of org A who is a plain group mem
     assert.deepEqual(res.body.inboxes.filter((i) => i.organization_id === ORG_B).map((i) => i.id), []);
 });
 
+// A public app exchanges its page credential for a visitor identity. The
+// organisation session alone cannot control a run, and two visitors stay isolated.
+const PUBLIC_RUN_END = 'POST /api/public-app/:token/actions/:actionId/runs/end';
+
+test('a public browser run can be closed only by its own visitor', async (t) => {
+    const apps = require('./stores/studioAppStore');
+    const { runLogStore } = require('./stores/studioAppData/runLogStore.mts');
+    const { newRunId, visitorKey } = require('./stores/studioAppData/runPolicy.mts');
+    const { verifyVisitorToken } = require('./auth/publicShareToken');
+    const { configureClickRuns } = require('./appStudio/runLog/clickRuns.mts');
+    const definition = {
+        schemaVersion: 3, publicAccess: { entryScreenId: 'intake', screenIds: ['intake'] },
+        screens: [{ id: 'intake', sections: [{ children: [{ id: 'button', type: 'button', onClick: 'submit' }] }] }],
+        actions: { submit: { kind: 'sequence', steps: [] } },
+    };
+    const app = await apps.createStudioApp({ userId: USER_B.id, organizationId: ORG_B, name: 'Public intake', definition });
+    await apps.setStudioAppPublished(app.id, true, USER_B.id);
+    const { token } = await apps.createPublicPage(app.id, USER_B.id);
+    const api = h.serve('/api/public-app', require('./routes/studioAppPublic'), { user: USER_A });
+    t.after(() => api.close());
+    configureClickRuns({ enabled: true });
+    t.after(() => configureClickRuns(null));
+
+    const page = `/api/public-app/${token}`;
+    const first = (await api.call('GET', page)).body.visitorToken;
+    const second = (await api.call('GET', page)).body.visitorToken;
+    const bearer = (value) => ({ authorization: `Bearer ${value}` });
+    const refreshed = (await api.call('GET', page, { headers: bearer(first) })).body.visitorToken;
+    const visitor = verifyVisitorToken(first, token).viewerId;
+    assert.equal(verifyVisitorToken(refreshed, token).viewerId, visitor);
+    assert.notEqual(verifyVisitorToken(second, token).viewerId, visitor);
+
+    const runKey = 'rk_public_matrix_run_report';
+    const store = runLogStore();
+    const id = await store.claimClickRun({
+        id: newRunId(), appId: app.id, ownerUserId: USER_B.id, actionId: 'submit', origin: 'public',
+        viewerUserId: null, visitorKey: visitorKey(visitor), clientRunKey: runKey, draft: false, definitionVersion: 1,
+    });
+    const end = (headers) => api.call('POST', `${page}/actions/submit/runs/end`, { headers, body: { runKey, status: 'success' } });
+    assert.equal((await end({})).status, 401);
+    assert.deepEqual((await end(bearer(second))).body, { ok: true, recorded: false });
+    assert.deepEqual((await end(bearer(refreshed))).body, { ok: true, recorded: true });
+    const run = await store.getLoggedRun(app.id, id, { idleMs: 60_000, staleMs: 900_000 });
+    assert.equal(run.status, 'success');
+    assert.equal(run.endedBy, 'client');
+
+    await t.test('a scanned upload can be previewed by its uploader before there is a record', async (uploadTest) => {
+        const { Readable } = require('node:stream');
+        const { PNG } = require('pngjs');
+        const storage = require('./stores/storageStore');
+        const data = require('./stores/studioAppDataStore');
+        const table = { id: 'tbl_intake', access: { default: 'role', roles: { public: { create: true, read: 'none' } } } };
+        uploadTest.mock.method(data, 'getDataModel', async () => ({ model: { tables: [table] } }));
+        uploadTest.mock.method(storage, 'isAvailable', () => true);
+        const blobs = new Map();
+        uploadTest.mock.method(storage, 'uploadFile', async (key, bytes) => { blobs.set(key, bytes); });
+        uploadTest.mock.method(storage, 'streamFile', async (key) => ({ stream: Readable.from(blobs.get(key)) }));
+
+        const body = new FormData();
+        body.append('file', new Blob([PNG.sync.write(new PNG({ width: 1, height: 1 }))], { type: 'image/png' }), 'photo.png');
+        const posted = await api.call('POST', `${page}/data/attachments`, { body, headers: bearer(first) });
+        assert.equal(posted.status, 200, posted.text);
+        assert.equal(posted.body.attachment.recordId, null);
+        const path = `${page}/data/attachments/${posted.body.attachment.id}`;
+        const owner = await api.call('GET', path, { headers: bearer(refreshed) });
+        assert.equal(owner.status, 200, owner.text);
+        assert.equal(owner.headers.get('content-type'), 'image/png');
+        assert.equal((await api.call('GET', path, { headers: bearer(second) })).status, 404);
+    });
+});
+
 // ── The inventory half ──────────────────────────────────────────────────────
 
 const contract = require('./auth/routes.contract.json');
@@ -244,7 +315,7 @@ const exemptions = require('./tenantIsolation.exemptions.json');
 
 const PARAM = /:[A-Za-z_]+/;
 const paramRoutes = Object.keys(contract.routes).filter((id) => PARAM.test(id.split(' ')[1]));
-const covered = new Set(FIXTURES.flatMap((f) => f.routes));
+const covered = new Set([PUBLIC_RUN_END, ...FIXTURES.flatMap((f) => f.routes)]);
 
 test('every route with a path parameter is covered by a fixture or exempted with a reason', () => {
     const missing = paramRoutes.filter((id) => !covered.has(id) && !exemptions.routes[id]);

@@ -6,6 +6,7 @@
  */
 
 export default {
+    "studio_apps_schedule.act_list_triggers": "Read triggers",
     "studio_apps_schedule.act_remove_trigger": "Removed a trigger",
     "studio_apps_schedule.act_set_trigger": "Set a trigger",
     "studio_apps_schedule.panel.action": "Action to run",

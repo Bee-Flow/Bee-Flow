@@ -157,3 +157,18 @@ test('the input model is never touched, and a create past the table limit is ref
     assert.equal(mergeTableOp(full, { key: 'one_more', fields: [{ key: 'a', type: 'text' }] }).error, 'The app already has 50 tables (the maximum).');
     assert.equal(mergeTableOp(full, { tableId: 'tbl_t0', fields: [{ key: 'b', type: 'text' }] }).error, undefined);
 });
+
+
+test('merge mode adds a field and keeps unmentioned computed columns and their stable ids', () => {
+    const computed = fld('fld_twice001', 'twice', 'computed', { computed: { expr: 'total * 2', type: 'number', stored: true } });
+    const base = { ...ORDERS, fields: [...ORDERS.fields, computed] };
+    const out = mergeTableOp(model(base), {
+        tableId: base.id,
+        fieldsMode: 'merge',
+        fields: [{ key: 'installer_notes', type: 'text' }],
+    });
+    assert.equal(out.error, undefined);
+    assert.deepEqual(out.table.fields.slice(0, base.fields.length), base.fields);
+    assert.equal(out.table.fields.at(-1).key, 'installer_notes');
+    assert.equal(out.hints.some((hint) => hint.startsWith('Dropped')), false);
+});

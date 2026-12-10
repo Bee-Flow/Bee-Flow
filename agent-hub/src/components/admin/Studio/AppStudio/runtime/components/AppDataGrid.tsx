@@ -80,7 +80,7 @@ function DataGridBody({ node, source: resolved, search }: NodeProps<DataGridProp
     const props = node.props || {};
     const {
         columns: colDefs = [], pageSize: pageSizeProp = 25, selectable = 'none', searchable = false,
-        rowActions = [], bulkActions = [], toolbarActions = [], addRowLabel = '', addRowActionId = '',
+        rowActions = [], bulkActions = [], toolbarActions = [], showViewOptions = true, addRowLabel = '', addRowActionId = '',
         density: densityProp = 'comfortable', emptyText = t('studio_apps_runtime.ui.nothing_to_show', 'Nothing to show yet.'),
         zebra = false, look: lookProp = 'default', clamp: clampProp = 'off', rowTone = [],
         groupBy = null, groupOrder = [], activeWhen = null,
@@ -261,9 +261,9 @@ function DataGridBody({ node, source: resolved, search }: NodeProps<DataGridProp
             peek={peek}
             selectionBar={selectable !== 'none' && selectedCount > 0
                 ? { selectedCount, isRun, bulkActions, table, runAction, setRowSelection } : null}
-            chromeRow={searchable || activeFilterCount > 0 || isRun ? {
+            chromeRow={searchable || activeFilterCount > 0 || (isRun && (showViewOptions || toolbarActions.length > 0)) ? {
                 searchable, isRun, globalFilter, setGlobalFilter, activeColumnFilters, activeFilterCount, clearFilters,
-                table, toolbarActions, runAction, view, setViewKey, resetView, hasViewOverrides,
+                table, toolbarActions, runAction, showViewOptions, view, setViewKey, resetView, hasViewOverrides,
             } : null}
             footer={pageCount > 1
                 ? { rangeFrom, rangeTo, filteredCount, pageSize, setPageSize, setPageIndex, pageSizeChoices, table } : null}

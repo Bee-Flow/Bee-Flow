@@ -13,6 +13,8 @@
 const queryCompiler = require('./queryCompiler');
 const rlsGateway = require('./rlsGateway');
 const { initialVariableValues } = require('../shared/appDefinition/variableScopes.mjs');
+const { tryEvaluate } = require('../shared/expr/engine.mjs');
+const { forEachFilterClause, NO_VALUE_FILTER_OPS } = require('../shared/expr/filterGroups.mjs');
 const { DRY_RUN_PLAN, planFilters, planParams } = require('../shared/appDefinition/bindingPlan.mjs');
 const { isDatatableBacked } = require('./datatableSource');
 const { recordListDescriptor, aggregateDescriptor } = require('../core/dataEngine/readDescriptor.mts');
@@ -81,6 +83,18 @@ function resolveDryRunFilters(binding, scope) {
     return { filters: planned.filter };
 }
 
+/** A selection-dependent filter whose value the dry run has no way to supply. */
+function awaitsFilterValue(binding, scope) {
+    let waiting = false;
+    forEachFilterClause(binding.filter, (clause) => {
+        const item = /** @type {{ op?: string, value?: { kind?: string, expr?: string } }} */ (clause);
+        if (waiting || item?.value?.kind !== 'formula' || NO_VALUE_FILTER_OPS.has(item.op)) return;
+        const { value } = tryEvaluate(item.value.expr, scope);
+        waiting = value == null || value === '';
+    });
+    return waiting;
+}
+
 const GENERIC_READ_FAILURE = 'The data read failed on the server (details are in the server log).';
 
 /**
@@ -119,7 +133,7 @@ function linkedReadCtx(app, ownerScope, dataModel, roleArg, viewer) {
  */
 async function runRecordBinding(binding, table, { roleArg, viewer, scope, app, ownerScope, deps, dataModel }) {
     const resolved = resolveDryRunFilters(binding, scope);
-    if (resolved.skipped) return { ok: true, skipped: 'dynamic' };
+    if (resolved.skipped || awaitsFilterValue(binding, scope)) return { ok: true, skipped: 'dynamic' };
     const searched = 'search' in resolved ? { search: resolved.search } : {};
     const descriptor = recordListDescriptor(binding, { filters: resolved.filters, ...searched, limit: DRY_RUN_LIMIT });
     try {
@@ -164,7 +178,7 @@ async function runRecordBinding(binding, table, { roleArg, viewer, scope, app, o
  */
 async function runAggregateBinding(binding, table, { roleArg, viewer, scope, app, ownerScope, deps, dataModel }) {
     const resolved = resolveDryRunFilters(binding, scope);
-    if (resolved.skipped) return { ok: true, skipped: 'dynamic' };
+    if (resolved.skipped || awaitsFilterValue(binding, scope)) return { ok: true, skipped: 'dynamic' };
     const descriptor = aggregateDescriptor(binding, {
         filters: resolved.filters,
         limit: DRY_RUN_LIMIT + 1, // one more than shown, so exactly-3 is not "sampled"

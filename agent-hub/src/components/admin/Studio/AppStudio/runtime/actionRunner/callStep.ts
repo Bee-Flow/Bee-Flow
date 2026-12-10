@@ -14,7 +14,7 @@
  * Refused before any request: a missing action, more than MAX_CALL_DEPTH calls,
  * or a call back into an action already on the chain.
  */
-import { resolveBinding } from '../resolveBinding';
+import { readActionBinding } from './actionBinding';
 import type { BindingInput } from '../resolveBinding.types';
 import { buildStepIndexMap, mergeAppEffects, normalizeSequence } from './core';
 import type { RunStep } from './core';
@@ -48,12 +48,11 @@ function refusal(env: CallEnv, id: string, callee: RunStep | null): string | nul
     return null;
 }
 
-function resolveParams(env: CallEnv, raw: unknown, st: SeqState): Record<string, unknown> {
+async function resolveParams(env: CallEnv, raw: unknown, st: SeqState): Promise<Record<string, unknown>> {
     const out: Record<string, unknown> = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-    const bag = env.liveBag(st) as Parameters<typeof resolveBinding>[1];
     for (const [name, binding] of Object.entries(raw)) {
-        out[name] = resolveBinding(binding as BindingInput, bag).value;
+        out[name] = await readActionBinding(env, binding as BindingInput, st);
     }
     return out;
 }
@@ -69,7 +68,7 @@ export async function runCallStep<E extends CallEnv>(env: E, step: RunStep, st: 
     const ordinal = env.indexMap.get(step);
     const child: SeqState = {
         ...st,
-        params: resolveParams(env, step.params, st),
+        params: await resolveParams(env, step.params, st),
         item: undefined,
         index: undefined,
         value: undefined,

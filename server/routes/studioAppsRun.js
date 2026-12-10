@@ -311,8 +311,7 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
 // The browser's end report of a run it tied together with a runKey (the run log,
 // appStudio/runLog/clickRuns.mts): its verdict (an onError handler may have dealt with a
 // failing step; a declined confirm cancels). Same app gate as /step; only the caller's own
-// run of that key changes. No key: nothing to end (recorded: false). Public pages have no
-// twin: their runs close by the idle rule.
+// run of that key changes. No key: nothing to end (recorded: false).
 router.post('/:id/actions/:actionId/runs/end', requireAuth, stepLimiter, jsonBody, bodySizeGuard, validate({ query: R.DraftQuery, body: R.RunEndBody }), /** @param {import('express').Request<{ id: string, actionId: string }>} req */ async (req, res) => {
     const userId = sessionUser(req).id;
     const app = await loadVisibleApp(req, res);

@@ -1695,6 +1695,11 @@
                 "onRowSelect"
             ],
             "props": {
+                "showViewOptions": {
+                    "type": "boolean",
+                    "since": 3,
+                    "description": "False hides the View menu. Defaults to true."
+                },
                 "source": {
                     "type": "binding",
                     "default": {
@@ -2712,7 +2717,13 @@
             "label": "Text input",
             "category": "Input",
             "isInput": true,
-            "description": "A single-line text field.",
+            "description": "A single-line text field. onChange fires when the field loses focus after an edit.",
+            "events": [
+                "onChange"
+            ],
+            "eventsSince": {
+                "onChange": 3
+            },
             "props": {
                 "name": {
                     "type": "string",
@@ -5006,7 +5017,12 @@
                             "html"
                         ],
                         "default": "markdown",
-                        "description": "How `content` is read: markdown, or html (scripts, frames and remote images are removed)."
+                        "description": "How `content` is read: markdown or html. In PDF HTML, use asset:<id> in an image src or a WOFF2 @font-face url(). Name the asset in the saved content binding."
+                    },
+                    "allowedImageUrls": {
+                        "type": "stringList",
+                        "maxItems": 12,
+                        "description": "Exact HTTPS image URLs this PDF HTML may fetch. Up to 12 images and fonts total, 5 MiB per file. Use direct PNG, JPEG, GIF or WebP URLs."
                     },
                     "title": {
                         "type": "binding",
