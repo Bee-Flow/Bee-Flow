@@ -124,6 +124,10 @@ async function applyCustomTypes(resolved, shield, orgId, opts = {}) {
     resolved.piiDetectionCategories = shield.explicitPiiCategories ? categories : withBuiltinDefault(categories);
     const policy = resolved.toolPiiPolicy;
     if (policy && typeof policy === 'object') {
+        const { normaliseAppPolicies } = require('../toolAppPolicies.mts');
+        for (const cls of ['external', 'internal']) {
+            if (policy[cls]?.appPolicies) policy[cls].appPolicies = normaliseAppPolicies(policy[cls].appPolicies, ids);
+        }
         const ext = keepKnown(policy.external?.blockCategories || [], ids);
         const int = keepKnown(policy.internal?.blockCategories || [], ids);
         if (ext !== (policy.external?.blockCategories || []) || int !== (policy.internal?.blockCategories || [])) {

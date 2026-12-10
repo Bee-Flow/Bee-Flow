@@ -39,6 +39,9 @@ const MOCKS = {
         setConfig: async (key, value) => { touched.push({ what: 'setConfig', args: [key, value] }); rows[key] = value; return true; },
     },
     '../stores/userStore': {},
+    '../stores/orgCustomIntegrationStore': { listActiveForOrg: async () => [{ slug: 'abc123', name: 'Invoices', kind: 'rest' }] },
+    '../stores/mcpStore': { getEnabledServers: async () => [{ id: 'helpdesk', name: 'Helpdesk' }] },
+    '../core/entitlements/entitlements': { resolveEntitlements: async () => ({ orgAvailable: { integration: ['mcp:helpdesk'] } }) },
     '../auth': { resolveUserOrgIds: async () => new Set(['org1']) },
     '../auth/permissions': {
         requireAuth: pass,
@@ -302,15 +305,33 @@ test('an unknown app, an unknown category or an id that is not one of the org\'s
     await refused({ method: 'PUT', url: '/org1', body: withExemptions({ outlook: ['cdt_0123456789'] }) }, 'body.toolPiiPolicy.external.appExemptions.outlook');
 });
 
-test('the apps an exception can be made for: admins only, without the apps the org does not have', async () => {
+test('destination list includes web search, registered apps and available connected integrations', async () => {
     const res = await dispatch({ method: 'GET', url: '/org1/app-exemption-apps' });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.deepStrictEqual(res.body.apps, [
-        { id: 'nextcloud-mail', label: 'Label nextcloud-mail', classes: ['internal'] },
-        { id: 'outlook', label: 'Label outlook', classes: ['external'] },
+        { id: 'agent-search', label: 'Web Search', logoId: 'agent-search', classes: ['external'] },
+        { id: 'mcp:helpdesk', label: 'Helpdesk', logoId: 'mcp', classes: ['external'] },
+        { id: 'custom:abc123', label: 'Invoices', logoId: null, classes: ['external'] },
+        { id: 'nextcloud-mail', label: 'Label nextcloud-mail', logoId: 'nextcloud-mail', classes: ['internal'] },
+        { id: 'outlook', label: 'Label outlook', logoId: 'outlook', classes: ['external'] },
     ]);
     const denied = await dispatch({ method: 'GET', url: '/org1/app-exemption-apps', orgAdmin: false });
     assert.strictEqual(denied.statusCode, 403);
+});
+
+test('app policies round-trip, survive older clients and can be reset to defaults', async () => {
+    const appPolicies = {
+        outlook: { scanEnabled: true, blockCategories: ['Email', 'PhoneNumber'] },
+        'agent-search': { scanEnabled: false, blockCategories: ['Person'] },
+    };
+    const save = (apps) => dispatch({ method: 'PUT', url: '/org1', body: pageBody({
+        toolPiiPolicy: { external: { appPolicies: apps, blockCategories: ['Person'] }, internal: { blockCategories: [] } },
+    }) });
+    assert.strictEqual((await save(appPolicies)).statusCode, 200);
+    assert.strictEqual((await save(undefined)).statusCode, 200);
+    assert.deepStrictEqual((await dispatch({ method: 'GET', url: '/org1' })).body.toolPiiPolicy.external.appPolicies, appPolicies);
+    assert.strictEqual((await save({})).statusCode, 200);
+    assert.strictEqual(rows[ORG_KEY].toolPiiPolicy.external.appPolicies, undefined);
 });
 
 // ═══ The personal shield ════════════════════════════════════════════

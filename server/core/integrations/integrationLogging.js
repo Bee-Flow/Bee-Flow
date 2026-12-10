@@ -189,13 +189,33 @@ function _stringifyPayload(toolArgs, result) {
 }
 
 /**
+ * @param {{ enabled?: boolean, monitorIntegrations?: boolean, toolPiiPolicy?: { external?: { appPolicies?: unknown }, internal?: { appPolicies?: unknown } } } | null | undefined} shield
+ * @param {unknown} organizationId
+ * @param {Pick<Parameters<typeof logToolEgress>[0], 'skipPiiScan' | 'toolName' | 'toolArgs'>} call
+ */
+async function shouldMonitorTool(shield, organizationId, { skipPiiScan, toolName, toolArgs }) {
+    if (shield?.monitorIntegrations !== true || skipPiiScan) return false;
+    const policy = shield.toolPiiPolicy;
+    if (!shield.enabled || typeof organizationId !== 'string' || !(policy?.external?.appPolicies || policy?.internal?.appPolicies)) return true;
+    try {
+        const { resolveOrgShield } = require('../privacy/orgShield');
+        const resolved = await resolveOrgShield(organizationId);
+        const { skipDestinationScan } = require('../privacy/toolPiiGate');
+        const args = toolArgs && typeof toolArgs === 'object' ? /** @type {Record<string, unknown>} */ (toolArgs) : {};
+        return !skipDestinationScan(resolved, toolName, args);
+    } catch (error) {
+        return fallback('integrationLogging:destinationPolicy', error, false);
+    }
+}
+
+/**
  * Log one outbound tool call. Returns immediately; all I/O is detached.
  *
  * @param {{ toolName: string, toolArgs?: unknown, result?: unknown, error?: Error|string, blocked?: boolean,
  *   probe?: unknown, source: string, model?: string | null, durationMs?: number,
  *   ids: Record<string, unknown>, isDryRun?: boolean, servedFromCache?: boolean,
  *   shield?: { monitorIntegrations?: boolean, piiDetectionConfidenceThreshold?: number }, session?: Express.Session | null,
- *   fullScan?: (text: string, threshold?: number) => Promise<{ hasPii?: boolean, entities?: unknown[] } | null>,
+ *   skipPiiScan?: boolean, fullScan?: (text: string, threshold?: number) => Promise<{ hasPii?: boolean, entities?: unknown[] } | null>,
  *   preResolvedMeta?: Record<string, unknown> | null }} o
  *   `result`: Tool result (scanned when monitoring is on); `error`: Marks the row status 'error';
  *   `blocked`: Marks the row status 'blocked' (guardrail refusal); `probe`: outboundProbe snapshot:
@@ -247,7 +267,7 @@ function logToolEgress(o) {
             if (!meta) return; // internal tool — nothing left the platform
 
             // Content scanning — gated by the org toggle; the row is not.
-            const monitor = shield?.monitorIntegrations === true;
+            const monitor = await shouldMonitorTool(shield, organizationId, o);
             let scanLevel = 'none';
             /** @type {string[]} */
             const categories = [];

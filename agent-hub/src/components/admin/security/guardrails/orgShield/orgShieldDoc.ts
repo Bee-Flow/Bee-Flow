@@ -15,12 +15,17 @@ type Doc = Record<string, unknown>;
  * (server: core/privacy/toolPiiExemptions.mts). appId → category ids.
  */
 export type AppExemptions = Record<string, string[]>;
+export interface AppPiiPolicy {
+    scanEnabled: boolean;
+    blockCategories: string[];
+}
 
 /** One tool class: what it holds back, and the per-app exceptions to that. */
 export interface ToolClassPolicy {
     blockCategories: string[];
     /** Absent on a class the page did not load from a document (a test, the own-data bench). */
     appExemptions?: AppExemptions;
+    appPolicies?: Record<string, AppPiiPolicy>;
 }
 
 export interface ToolPiiPolicy {
@@ -36,6 +41,17 @@ function normaliseAppExemptions(v: unknown): AppExemptions {
         if (Array.isArray(cats)) out[appId] = cats.filter((c): c is string => typeof c === 'string');
     }
     return out;
+}
+
+function normaliseToolClass(cls: ToolClassPolicy | undefined, keep: (id: unknown) => id is string): ToolClassPolicy {
+    const appPolicies = Object.fromEntries(Object.entries(cls?.appPolicies ?? {})
+        .filter(([, rule]) => typeof rule?.scanEnabled === 'boolean' && Array.isArray(rule.blockCategories))
+        .map(([id, rule]) => [id, { ...rule, blockCategories: rule.blockCategories.filter(keep) }]));
+    return {
+        blockCategories: asList(cls?.blockCategories).filter(keep),
+        appExemptions: normaliseAppExemptions(cls?.appExemptions),
+        appPolicies,
+    };
 }
 
 export interface ShieldFields {
@@ -118,8 +134,8 @@ export function normaliseDoc(data: Doc, builtInIds: ReadonlySet<string>): Shield
         // the server means "keep the stored ones", for clients that do not
         // know them).
         toolPiiPolicy: {
-            external: { blockCategories: asList(tpp.external?.blockCategories).filter(keep), appExemptions: normaliseAppExemptions(tpp.external?.appExemptions) },
-            internal: { blockCategories: asList(tpp.internal?.blockCategories).filter(keep), appExemptions: normaliseAppExemptions(tpp.internal?.appExemptions) },
+            external: normaliseToolClass(tpp.external, keep),
+            internal: normaliseToolClass(tpp.internal, keep),
         },
         piiCategories: asList(data.piiDetectionCategories).filter(keep),
         piiConfidenceThreshold: typeof data.piiDetectionConfidenceThreshold === 'number' ? data.piiDetectionConfidenceThreshold : 0.7,

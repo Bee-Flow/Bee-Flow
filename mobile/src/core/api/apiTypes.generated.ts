@@ -4327,10 +4327,18 @@ export interface ApiOperations {
         toolPiiPolicy?: {
             external?: {
                 appExemptions?: Record<string, Array<string>>;
+                appPolicies?: Record<string, {
+                    blockCategories: Array<string>;
+                    scanEnabled: boolean;
+                }>;
                 blockCategories?: Array<string>;
             };
             internal?: {
                 appExemptions?: Record<string, Array<string>>;
+                appPolicies?: Record<string, {
+                    blockCategories: Array<string>;
+                    scanEnabled: boolean;
+                }>;
                 blockCategories?: Array<string>;
             };
         };

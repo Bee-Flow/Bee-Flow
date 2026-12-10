@@ -1,0 +1,22 @@
+{
+  "translations": {
+    "shield_apps.title": "Apps en webzoeken",
+    "shield_apps.description": "Kies per bestemming welke gegevens Privacy Shield scant en blokkeert.",
+    "shield_apps.search": "Zoek een app",
+    "shield_apps.web_search": "Webzoeken",
+    "shield_apps.mode_label": "Privacy Shield-regel",
+    "shield_apps.mode_default": "Organisatieregels volgen",
+    "shield_apps.mode_scan": "Scannen en geselecteerde gegevens blokkeren",
+    "shield_apps.mode_off": "Scannen uit",
+    "shield_apps.mode_mixed": "Regels verschillen per bestemming",
+    "shield_apps.block_label": "Blokkeer deze soorten gegevens",
+    "shield_apps.off_note": "Privacy Shield slaat de controle op persoonsgegevens voor deze bestemming over. Persoonsgegevens kunnen daarheen worden gestuurd.",
+    "shield_apps.locked": "Eigen regels voor externe tools zijn beschikbaar met Enterprise.",
+    "shield_apps.unavailable": "Deze bestemming is momenteel niet beschikbaar. Je kunt de opgeslagen regel terugzetten.",
+    "shield_apps.load_error": "De lijst met apps kon niet worden geladen.",
+    "shield_apps.loading": "Apps laden…",
+    "shield_apps.empty": "Geen apps gevonden.",
+    "shield_apps.web_rule_link": "Webzoekregel bewerken"
+  },
+  "sameAsEnglish": []
+}

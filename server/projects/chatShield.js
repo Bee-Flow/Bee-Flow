@@ -225,6 +225,8 @@ function makeChatShield(deps = {}) {
      */
     function searchGuard({ shield, orgId, userId, auditBase = {} }) {
         const base = { organization_id: orgId || null, user_id: userId, ...auditBase };
+        const { appPolicyForTool } = require('../core/privacy/toolAppPolicies.mts');
+        if (appPolicyForTool(shield?.toolPiiPolicy, 'external', 'agent_search')) return async () => null;
         const categories = Array.isArray(shield?.webSearchGuardPiiCategories) ? shield.webSearchGuardPiiCategories : [];
         return async (query) => {
             if (!shield?.enabled || categories.length === 0) return null;

@@ -51,6 +51,35 @@ const OWN_SERVER_EMAIL = shield({ internal: { blockCategories: ['Email'] } });
 
 test.beforeEach(() => { gate._deps.detectPii = fakeDetector(); });
 
+test('per-destination list blocks new categories, and disabling web search scanning skips both directions', async (t) => {
+    const { _deps } = require('./toolAppPolicies.mts');
+    const original = _deps.registryAppId;
+    _deps.registryAppId = name => name === 'fireflies_list_transcripts' ? 'fireflies' : null;
+    t.after(() => { _deps.registryAppId = original; });
+    const policy = shield({
+        external: {
+            blockCategories: ['PhoneNumber'],
+            appPolicies: {
+                fireflies: { scanEnabled: true, blockCategories: ['Email'] },
+                'agent-search': { scanEnabled: false, blockCategories: ['Email'] },
+            },
+        },
+    });
+    const verdict = (toolName, value) => gate.checkToolArgs({ toolName, args: { query: value }, shield: policy });
+    assert.strictEqual((await verdict('fireflies_list_transcripts', EMAIL)).verdict, 'block');
+    assert.strictEqual((await verdict('fireflies_list_transcripts', PHONE)).verdict, 'allow');
+    assert.strictEqual((await verdict('read_url', EMAIL)).verdict, 'allow');
+    assert.strictEqual((await verdict('browse_web', PHONE)).verdict, 'allow');
+    assert.strictEqual(await gate.stripToolResultForModel(EMAIL, { toolName: 'agent_search', shield: policy }), EMAIL);
+    assert.strictEqual(gate._deps.detectPii.calls.length, 2);
+});
+
+test('an explicit block rule fails closed when the guard is unavailable', async () => {
+    gate._deps.detectPii = async () => null;
+    const policy = shield({ external: { appPolicies: { 'agent-search': { scanEnabled: true, blockCategories: ['Email'] } } } });
+    assert.strictEqual((await gate.checkToolArgs({ toolName: 'agent_search', args: { query: EMAIL }, shield: policy })).verdict, 'unavailable');
+});
+
 test('reading an earlier chat upload skips detection with model scanning off', async () => {
     const policy = { ...OWN_SERVER_EMAIL, scanChatModel: false };
     const toolName = 'read_file';

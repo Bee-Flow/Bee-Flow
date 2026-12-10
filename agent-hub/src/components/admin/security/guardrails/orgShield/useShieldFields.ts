@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import type { AppExemptions, ShieldFields, ToolClassPolicy, ToolPiiPolicy } from './orgShieldDoc';
+import type { AppExemptions, AppPiiPolicy, ShieldFields, ToolClassPolicy, ToolPiiPolicy } from './orgShieldDoc';
 import type { CustomDataType, TestsDoc } from './ownData/ownDataModel';
 
 type Setter<K extends keyof ShieldFields> = Dispatch<SetStateAction<ShieldFields[K]>>;
@@ -37,6 +37,7 @@ export interface ShieldFieldBindings extends Omit<ShieldFields, 'piiFailureMode'
     setScanKnowledgeBases: Setter<'scanKnowledgeBases'>;
     /** One app's exception in one tool class: the held-back kinds it may receive, or null to remove it. */
     setAppExemption: (cls: keyof ToolPiiPolicy, appId: string, ids: string[] | null) => void;
+    setAppPolicy: (cls: keyof ToolPiiPolicy, appId: string, rule: AppPiiPolicy | null) => void;
 }
 
 export interface ShieldFieldsState {
@@ -123,6 +124,14 @@ export default function useShieldFields(): ShieldFieldsState {
         };
     }), []);
 
+    const setAppPolicy = useCallback<ShieldFieldBindings['setAppPolicy']>((cls, appId, rule) => setToolPiiPolicy(prev => {
+        const current = prev[cls];
+        const appPolicies = { ...current.appPolicies };
+        if (rule) appPolicies[appId] = rule;
+        else delete appPolicies[appId];
+        return { ...prev, [cls]: { ...current, appPolicies } };
+    }), []);
+
     const setToolPiiCats = useCallback((cls: keyof ToolPiiPolicy, ids: string[]) => setToolPiiPolicy(prev => ({
         ...prev,
         [cls]: withBlockList(prev[cls] || { blockCategories: [] }, ids),
@@ -159,7 +168,7 @@ export default function useShieldFields(): ShieldFieldsState {
         customDataTests, setCustomDataTests,
         piiAllowTerms, setPiiAllowTerms,
         piiAllowPublicOrgs, setPiiAllowPublicOrgs,
-        toolPiiPolicy, setAppExemption,
+        toolPiiPolicy, setAppExemption, setAppPolicy,
         piiCategories, setPiiCategories,
         piiConfidenceThreshold, setPiiConfidenceThreshold,
         piiAction, setPiiAction,

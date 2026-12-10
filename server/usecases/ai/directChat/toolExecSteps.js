@@ -151,6 +151,7 @@ function searchGuardRefusal(toolCall, toolName, toolArgs, ctx, streamed) {
     if (!_guardText) return null;
     const blocked = regexSearchRefusal(toolCall, toolName, _guardText, ctx, streamed);
     if (blocked) return blocked;
+    if (require('../../../core/privacy/toolAppPolicies.mts').appPolicyForTool(ctx.orgShield?.toolPiiPolicy, 'external', toolName)) return null;
     if (!(ctx.webSearchGuardPiiCategories && ctx.webSearchGuardPiiCategories.length > 0)) return null;
     return piiSearchRefusal(toolCall, toolName, _guardText, ctx, streamed);
 }

@@ -1,0 +1,20 @@
+// @typecheck strict
+module.exports = {
+    'shield_apps.title': 'Apps and web search',
+    'shield_apps.description': 'Choose what Privacy Shield scans and blocks for each destination.',
+    'shield_apps.search': 'Find an app',
+    'shield_apps.web_search': 'Web search',
+    'shield_apps.mode_label': 'Privacy Shield rule',
+    'shield_apps.mode_default': 'Use organisation rules',
+    'shield_apps.mode_scan': 'Scan and block selected data',
+    'shield_apps.mode_off': 'Scanning off',
+    'shield_apps.mode_mixed': 'Rules vary by destination',
+    'shield_apps.block_label': 'Block these types of data',
+    'shield_apps.off_note': 'Privacy Shield skips personal-data checks for this destination. Personal data can be sent there.',
+    'shield_apps.locked': 'Custom rules for outside tools are available on Enterprise.',
+    'shield_apps.unavailable': 'This destination is currently unavailable. You can reset its saved rule.',
+    'shield_apps.load_error': 'The app list could not be loaded.',
+    'shield_apps.loading': 'Loading apps…',
+    'shield_apps.empty': 'No apps match your search.',
+    'shield_apps.web_rule_link': 'Edit the web search rule',
+};

@@ -266,7 +266,7 @@ async function _tierClamps({ organizationId, userId }) {
  * In-place clamp of a stored config blob to the tier's allowed values.
  * Returns the list of fields that had to be clamped so the caller can
  * surface a `clamped_fields` marker in the response.
- * @param {{ webSearchGuardEnabled?: boolean, webSearchGuardPiiCategories?: string[], toolPiiPolicy?: { external?: { blockCategories?: string[] }, internal?: { blockCategories?: string[] } } }} config
+ * @param {{ webSearchGuardEnabled?: boolean, webSearchGuardPiiCategories?: string[], toolPiiPolicy?: { external?: { blockCategories?: string[], appPolicies?: object }, internal?: { blockCategories?: string[] } } }} config
  * @param {{ hasWebSearchGuard: boolean }} clamps
  */
 function _applyTierClamps(config, { hasWebSearchGuard }) {
@@ -287,7 +287,7 @@ function _applyTierClamps(config, { hasWebSearchGuard }) {
         // External-tool PII blocking shares the Web-Search-Guard licence gate
         // (it's the generalization). Internal-tool blocking is left untouched
         // on every tier (the data never leaves the box).
-        if ((config.toolPiiPolicy?.external?.blockCategories?.length ?? 0) > 0) { // undefined > 0 is false too
+        if (config.toolPiiPolicy?.external?.blockCategories?.length || config.toolPiiPolicy?.external?.appPolicies) {
             config.toolPiiPolicy = {
                 ...config.toolPiiPolicy,
                 external: { blockCategories: [] },

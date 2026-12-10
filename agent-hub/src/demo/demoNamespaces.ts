@@ -24,7 +24,7 @@ export const DEMO_NAMESPACES: Record<string, string[]> = {
     ],
     'privacy-shield': [
         'admin', 'common', 'dlp', 'egress_map', 'error', 'forms', 'license', 'org', 'pii',
-        'privacy', 'shield_activity', 'shield_checks', 'shield_data', 'shield_look',
+        'privacy', 'shield_activity', 'shield_apps', 'shield_checks', 'shield_data', 'shield_exemptions', 'shield_look',
         'shield_overview', 'shield_shell', 'time', 'usage',
     ],
     agents: [

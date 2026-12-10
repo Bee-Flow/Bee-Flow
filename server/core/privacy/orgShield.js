@@ -84,7 +84,6 @@ async function applyTierClampsToShield(shield, { organizationId, userId } = {}) 
 /**
  * Resolve org privacy shield rules for a given organization ID.
  * Returns null if no shield is configured or enabled.
- * 
  * @param {string} orgId - Organization ID
  * @returns {Promise<{ enabled: boolean, rulesWithNames: Array, scope: any, action: string, [key: string]: any } | null>}
  *   plus every other field of the stored shield config (dlpEnabled, euModeEnabled, ...)
@@ -234,6 +233,7 @@ async function resolveOrgShield(orgId) {
     // and the process registry synced so a scan can turn an id back into a
     // matcher. Adds customDataTypes + customTypesDigest; never mutates `shield`.
     await applyCustomTypes(resolved, shield, orgId, { lic: _deps.license() });
+    await require('./toolAppPolicies.mts').resolveMcpPolicyOwners(resolved.toolPiiPolicy.external);
     return resolved;
 }
 
@@ -334,8 +334,7 @@ function synthesizeToolPiiPolicy(shield) {
  * Pure + side-effect-free (lazy-requires the map to avoid a circular import).
  */
 function classifyToolClass(toolName, toolArgs = {}) {
-    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- an anchored alternation of literals, no repeat: linear
-    if (/^(agent_search|web_search|search|brave_search|browse_web|read_url|web_screenshot)$/i.test(toolName || '')) return 'external';
+    if (require('./toolAppPolicies.mts').isWebSearchTool(toolName)) return 'external';
     // Custom integrations (cint_<slug>_<tool>, the AI Integration Builder) can
     // only reach a public HTTPS host: the runner and the custom MCP client both
     // go through customIntegrations/ssrfGuard, which refuses private targets.

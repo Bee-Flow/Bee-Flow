@@ -47,9 +47,11 @@ No request schema.
 | `toolPiiPolicy.external` | object |  | no other keys |
 | `toolPiiPolicy.external.blockCategories` | array of string |  |  |
 | `toolPiiPolicy.external.appExemptions` | object |  |  |
+| `toolPiiPolicy.external.appPolicies` | object |  |  |
 | `toolPiiPolicy.internal` | object |  | no other keys |
 | `toolPiiPolicy.internal.blockCategories` | array of string |  |  |
 | `toolPiiPolicy.internal.appExemptions` | object |  |  |
+| `toolPiiPolicy.internal.appPolicies` | object |  |  |
 | `monitorIntegrations` | boolean |  |  |
 | `applyToAutomations` | boolean |  |  |
 | `privacy_scan_knowledge_bases` | boolean |  |  |

@@ -23,6 +23,7 @@ const { noteToolOutcome } = require('../../cowork/runActivity.mts');
 const { storedOutcome, stepFactsOf } = require('../../tools/toolOutcome.mts');
 const { withSlowPrivacyPhase } = require('../phaseEvents');
 const { skipsChatFileScan } = require('../../privacy/toolPiiGate');
+const { appPolicyForTool } = require('../../privacy/toolAppPolicies.mts');
 
 /**
  * One result's concurrent PII pre-scan.
@@ -137,18 +138,19 @@ async function preScanToolResults(rc, deps, toolResults) {
         for (;;) {
             const i = _nextIdx++;
             if (i >= toolResults.length) return;
-            if (skipsChatFileScan(dlpShield, toolResults[i].toolName)) continue;
-            const content = buildLLMToolContent(/** @type {Parameters<typeof buildLLMToolContent>[0]} */ (toolResults[i].finalToolResult));
+            const result = toolResults[i];
+            if (skipsChatFileScan(dlpShield, result.toolName) || skipAppScan(dlpShield, result, _toolClassOf)) continue;
+            const content = buildLLMToolContent(/** @type {Parameters<typeof buildLLMToolContent>[0]} */ (result.finalToolResult));
             if (typeof content !== 'string' || content.length === 0) continue;
             const scanStr = content.slice(0, MAX_TOOL_CONTENT_BYTES);
             /** @type {PreScan} */
             const entry = { content, scanStr, threshold: _preThreshold, categories: null, pii: null, failed: false };
             try {
                 // Hide the AI selection and strip the categories blocked for this tool.
-                const _kbOff = kbTokenisingOff(dlpShield, toolResults[i]);
-                const _resBlock = Array.isArray(toolResults[i].blockCats) ? toolResults[i].blockCats : [];
+                const _kbOff = kbTokenisingOff(dlpShield, result);
+                const _resBlock = Array.isArray(result.blockCats) ? result.blockCats : [];
                 if (_kbOff && _resBlock.length === 0) continue; // nothing to strip, nothing to tokenise
-                const _resCats = _kbOff ? _resBlock : scanCategoriesFor(dlpShield, _toolClassOf(toolResults[i].toolName), _resBlock);
+                const _resCats = _kbOff ? _resBlock : scanCategoriesFor(dlpShield, _toolClassOf(result.toolName), _resBlock);
                 if (_resCats?.length === 0) continue;
                 entry.categories = _resCats;
                 entry.pii = await _detectPii(scanStr, _resCats, _preThreshold);
@@ -165,6 +167,15 @@ async function preScanToolResults(rc, deps, toolResults) {
                    () => _scanWorker()),
     );
     return _preScans;
+}
+
+/**
+ * @param {import('../toolRoundExecutor').ToolRoundContext['dlpShield']} shield
+ * @param {import('../toolRoundExecutor').ToolCallOutcome} result
+ * @param {import('../toolRoundExecutor').ToolRoundDeps['toolClassOf']} toolClassOf
+ */
+function skipAppScan(shield, result, toolClassOf) {
+    return appPolicyForTool(shield?.toolPiiPolicy, result.toolClass || toolClassOf(result.toolName), result.toolName)?.scanEnabled === false;
 }
 
 /**
@@ -214,6 +225,7 @@ function logSuccessEgress(rc, deps, result, _preScan) {
         logToolEgress({
             toolName,
             toolArgs,
+            skipPiiScan: skipAppScan(dlpShield, result, _toolClassOf),
             result: finalToolResult,
             probe: outboundProbe || null,
             source: testChatMod.usageSourceFor(messageMetadata, 'agent_stream'),
