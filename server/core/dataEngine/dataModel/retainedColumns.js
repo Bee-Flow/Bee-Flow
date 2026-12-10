@@ -220,9 +220,20 @@ function retainConflicts(oldModel, newModel, opts = {}) {
  */
 const sqlText = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
-/** Name of the FOREIGN KEY an unretire adds back, from stable ids. */
-function retainedFkName(tableId, fieldId) {
-    return `fk_${tableId}_${fieldId}`;
+/**
+ * Add a Postgres foreign key after both tables exist. The stable name makes
+ * the statement safe to replay and survives table or column renames.
+ * @param {{ id: string, key: string }} table
+ * @param {{ id: string, key: string }} field
+ * @param {string} targetKey
+ */
+function addForeignKeyDdl(table, field, targetKey) {
+    const raw = `fk_${table.id}_${field.id}`;
+    const name = Buffer.byteLength(raw) <= MAX_IDENT ? raw : `fk_${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 40)}`;
+    return `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = ${sqlText(name)} `
+        + `AND conrelid = to_regclass(${sqlText(qi(table.key))})) THEN `
+        + `ALTER TABLE ${qi(table.key)} ADD CONSTRAINT ${qi(name)} `
+        + `FOREIGN KEY (${qi(field.key)}) REFERENCES ${qi(targetKey)}(id); END IF; END $$`;
 }
 
 /**
@@ -350,21 +361,13 @@ function unretireDdl(table, field, meta, newKeyById, dialect) {
         );
     }
     const targetKey = meta.fk && want.fk ? newKeyById.get(want.fk.table) : null;
-    if (targetKey) {
-        const name = retainedFkName(table.id, field.id);
-        out.push(
-            `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = ${sqlText(name)} `
-            + `AND conrelid = to_regclass(${sqlText(qi(table.key))})) THEN `
-            + `ALTER TABLE ${qi(table.key)} ADD CONSTRAINT ${qi(name)} `
-            + `FOREIGN KEY (${qi(field.key)}) REFERENCES ${qi(targetKey)}(id); END IF; END $$`
-        );
-    }
+    if (targetKey) out.push(addForeignKeyDdl(table, field, targetKey));
     return out;
 }
 
 module.exports = {
     retireMetaFor, retiredColumnKey, readRetireState, retainConflicts,
-    retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl,
+    retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl, addForeignKeyDdl,
 };
 
 /** @typedef {import('./migrationShape').ModelField} ModelField */

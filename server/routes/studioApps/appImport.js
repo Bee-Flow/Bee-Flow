@@ -36,10 +36,8 @@ const router = express.Router();
  * once, working. See appStudio/appPortability.js for why they are separate
  * formats with separate ceilings.
  *
- * There is no route that writes one of these files. An archive is built by a
- * script, by somebody with a shell on the server; the product can open one and
- * can never produce one, so no menu item turns a live app's customer data into
- * a file somebody can carry out of the building.
+ * The Studio export writes the same archive format with the app design only.
+ * Archives built on the server can also supply records and their attachments.
  *
  * ALL OR NOTHING, ON THE PART THAT MATTERS. `POST /` treats a failed data
  * install as best-effort, because an app with screens and no tables is still
@@ -104,11 +102,13 @@ router.post('/import', requireAuth, requireManageApps, appImportLimiter, async (
 
         // The archive's uploaded files (pictures, logo, fonts): stored like an upload, and the
         // definition rewritten to their ids in this app.
-        const carried = await applyCopiedAssets({ app: created, definition, assets: template.assets });
+        const carried = await applyCopiedAssets({ app: created, definition: install.definition ?? definition, assets: template.assets });
 
         const model = template.dataModel || null;
         const app = await studioAppStore.getStudioApp(created.id);
-        const filled = await installAppContent({ app, model, content });
+        const filled = report.rows || report.files
+            ? await installAppContent({ app, model, content })
+            : { ok: true, rows: 0, files: 0, skipped: [], error: null };
         if (!filled.ok) {
             // The rows stopped part-way (a quota, a ceiling). The app and what
             // did land stay — deleting it would throw away the half that works

@@ -24,6 +24,7 @@ const MAX_TEMPLATE_ATTEMPTS = 2;
 
 interface NewAppModalProps {
     open: boolean;
+    initialTab: 'blank' | 'import';
     onClose: () => void;
     onCreated: (app: StudioApp, openOptions?: OpenOptions) => void;
 }
@@ -100,9 +101,9 @@ function useTemplateGallery({
     return { templateAttemptsRef, deleteTemplate, retryTemplates };
 }
 
-function NewAppModal({ open, onClose, onCreated }: NewAppModalProps) {
+function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps) {
     const { t } = useTranslation();
-    const [tab, setTab] = useState<'blank' | 'template' | 'import'>('blank');
+    const [tab, setTab] = useState<'blank' | 'template' | 'import'>(initialTab);
     const [name, setName] = useState('');
     const [creating, setCreating] = useState(false);
     const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
@@ -116,14 +117,14 @@ function NewAppModal({ open, onClose, onCreated }: NewAppModalProps) {
     // Reset per open so a re-opened modal starts fresh.
     useEffect(() => {
         if (!open) return;
-        setTab('blank');
+        setTab(initialTab);
         setName('');
         setCreating(false);
         setCreatingTemplateId(null);
         setRemixingTemplateId(null);
         setDeletingTemplateId(null);
         setExportingTemplateId(null);
-    }, [open]);
+    }, [open, initialTab]);
 
     const { templateAttemptsRef, deleteTemplate, retryTemplates } = useTemplateGallery({
         open, templates, setTemplates, templatesLoading, setTemplatesLoading, setTemplatesError, setDeletingTemplateId, t,
@@ -221,8 +222,7 @@ function NewAppModal({ open, onClose, onCreated }: NewAppModalProps) {
         <Modal
             open={open}
             onClose={() => { if (!busy) onClose(); }}
-            title={t('studio_apps_bi.list.new_app', 'New app')}
-            description={t('studio_apps_bi.list.new_app_desc', 'Start from scratch or pick a template — the AI can build the rest with you.')}
+            title={tab === 'import' ? t('studio_app_transfer.import', 'Import app') : t('studio_apps_bi.list.new_app', 'New app')}
             size="lg"
         >
             <Tabs
@@ -241,7 +241,7 @@ function NewAppModal({ open, onClose, onCreated }: NewAppModalProps) {
             <div className="mb-4">
                 <label className="block text-xs font-medium mb-1 text-[var(--text-secondary)]">
                     {tab === 'blank' ? t('studio_apps_bi.list.name', 'Name')
-                        : tab === 'import' ? t('studio_apps_bi.list.name_import', 'Name (optional — renames the imported template)')
+                        : tab === 'import' ? t('studio_app_transfer.import_name', 'Name (optional)')
                             : t('studio_apps_bi.list.name_template', 'Name (optional — templates bring their own)')}
                 </label>
                 <input

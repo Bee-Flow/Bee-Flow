@@ -116,7 +116,7 @@ function readSource(envelope) {
 
 /**
  * A filename a browser will accept, derived from the template's own title.
- * @param {ResolvedTemplate} template
+ * @param {Pick<ResolvedTemplate, 'title'>} template
  */
 function exportFilename(template) {
     const title = (template && typeof template.title === 'string') ? template.title : 'app-template';

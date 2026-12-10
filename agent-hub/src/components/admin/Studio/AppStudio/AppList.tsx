@@ -4,6 +4,7 @@ import {
     LayoutGrid,
     Loader2,
     Plus,
+    Upload,
 } from 'lucide-react';
 import React, { Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { CardBody, SkeletonGrid } from './list/AppCard';
@@ -25,13 +26,13 @@ const NewAppModal = lazy(() => import('./list/NewAppModal'));
 type NewAppSlotProps = ComponentProps<typeof NewAppModal>;
 
 /** The New app modal, mounted from its first opening on, so it keeps its templates between openings. */
-function NewAppSlot({ open, onClose, onCreated }: NewAppSlotProps) {
+function NewAppSlot(props: NewAppSlotProps) {
     const [mounted, setMounted] = useState(false);
-    useAdjustOnChange([open], () => { if (open) setMounted(true); });
+    useAdjustOnChange([props.open], () => { if (props.open) setMounted(true); });
     if (!mounted) return null;
     return (
         <Suspense fallback={null}>
-            <NewAppModal open={open} onClose={onClose} onCreated={onCreated} />
+            <NewAppModal {...props} />
         </Suspense>
     );
 }
@@ -40,8 +41,8 @@ function NewAppSlot({ open, onClose, onCreated }: NewAppSlotProps) {
  * App Studio — the Apps gallery (Studio section landing view).
  *
  * Merges listAccessible() + listMine() (deduped by id, owned first). Owner
- * cards open the editor via onOpen(app) and carry a kebab (Open / Rename /
- * Delete); shared (non-owner) cards are plain anchors to the end-user run
+ * cards open the editor via onOpen(app) and carry actions for that app.
+ * Shared cards are plain anchors to the end-user run
  * view at /app/apps/<id>. "New app" opens a three-tab modal: start blank, pick
  * from the server template gallery, or bring a template file somebody handed
  * you (server: appStudio/templatePortability.js). A gallery card can be written
@@ -69,7 +70,8 @@ export default function AppList({ onOpen }: AppListProps) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const [showCreate, setShowCreate] = useState(false);
+    const [newAppTab, setNewAppTab] = useState<'blank' | 'import' | null>(null);
+    const showCreate = () => setNewAppTab('blank');
     const [renameTarget, setRenameTarget] = useState<StudioApp | null>(null);
     const [renameValue, setRenameValue] = useState('');
     const [renameBusy, setRenameBusy] = useState(false);
@@ -155,7 +157,7 @@ export default function AppList({ onOpen }: AppListProps) {
     // opener so a remix can focus the AI builder with a prefilled prompt. Plain
     // opens keep the single-arg onOpen(app) signature.
     const handleCreated = (app: StudioApp, openOptions: OpenOptions | undefined) => {
-        setShowCreate(false);
+        setNewAppTab(null);
         if (openOptions) onOpen?.(app, openOptions);
         else onOpen?.(app);
     };
@@ -174,7 +176,15 @@ export default function AppList({ onOpen }: AppListProps) {
                 </div>
                 <button
                     type="button"
-                    onClick={() => setShowCreate(true)}
+                    onClick={() => setNewAppTab('import')}
+                    className="px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 border border-[var(--border-default)] text-[var(--text-primary)]"
+                >
+                    <Upload className="w-3.5 h-3.5" />
+                    {t('studio_app_transfer.import', 'Import app')}
+                </button>
+                <button
+                    type="button"
+                    onClick={showCreate}
                     className="px-3 py-2 rounded-lg text-sm font-medium text-white flex items-center gap-1.5 [background:var(--accent-primary)]"
                 >
                     <Plus className="w-3.5 h-3.5" />
@@ -192,9 +202,9 @@ export default function AppList({ onOpen }: AppListProps) {
                 </div>
             )}
 
-            <AppListSection loading={loading} isEmpty={isEmpty} t={t} setShowCreate={setShowCreate} apps={apps} ownedIds={ownedIds} onOpen={onOpen} setUpgradeTarget={setUpgradeTarget} startRename={startRename} setDeleteTarget={setDeleteTarget} />
+            <AppListSection loading={loading} isEmpty={isEmpty} t={t} showCreate={showCreate} apps={apps} ownedIds={ownedIds} onOpen={onOpen} setUpgradeTarget={setUpgradeTarget} startRename={startRename} setDeleteTarget={setDeleteTarget} />
 
-            <NewAppSlot open={showCreate} onClose={() => setShowCreate(false)} onCreated={handleCreated} />
+            <NewAppSlot open={newAppTab !== null} initialTab={newAppTab ?? 'blank'} onClose={() => setNewAppTab(null)} onCreated={handleCreated} />
 
             <Modal
                 open={!!renameTarget}
@@ -258,7 +268,7 @@ export default function AppList({ onOpen }: AppListProps) {
     );
 }
 
-function AppListSection({ loading, isEmpty, t, setShowCreate, apps, ownedIds, onOpen, setUpgradeTarget, startRename, setDeleteTarget }: { loading: boolean; isEmpty: boolean; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; setShowCreate: React.Dispatch<React.SetStateAction<boolean>>; apps: StudioApp[]; ownedIds: Set<string>; onOpen: (app: { id?: string; } | null | undefined, openOptions?: { remix?: boolean; prompt?: string; }) => void; setUpgradeTarget: React.Dispatch<React.SetStateAction<StudioApp | null>>; startRename: (app: StudioApp) => void; setDeleteTarget: React.Dispatch<React.SetStateAction<StudioApp | null>>; }) {
+function AppListSection({ loading, isEmpty, t, showCreate, apps, ownedIds, onOpen, setUpgradeTarget, startRename, setDeleteTarget }: { loading: boolean; isEmpty: boolean; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; showCreate: () => void; apps: StudioApp[]; ownedIds: Set<string>; onOpen: AppListProps['onOpen']; setUpgradeTarget: React.Dispatch<React.SetStateAction<StudioApp | null>>; startRename: (app: StudioApp) => void; setDeleteTarget: React.Dispatch<React.SetStateAction<StudioApp | null>>; }) {
     return <div className="flex-1 overflow-y-auto custom-scrollbar p-4">
         {loading ? (
             <SkeletonGrid />
@@ -269,7 +279,7 @@ function AppListSection({ loading, isEmpty, t, setShowCreate, apps, ownedIds, on
                 description={t('studio_apps_bi.list.empty_desc', 'Turn an automation into a small internal tool — a form, a dashboard, a tracker — without writing code. Describe what you need and the AI can build it for you.')}
                 action={{
                     label: t('studio_apps_bi.list.new_app', 'New app'),
-                    onClick: () => setShowCreate(true),
+                    onClick: showCreate,
                     icon: <Plus className="w-4 h-4" />,
                 }} />
         ) : (

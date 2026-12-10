@@ -8,7 +8,7 @@
 import { createJsonResource } from '@/api/client';
 import type { JsonResourceError } from '@/api/client';
 import { errorBodyRecord, errorMessage, errorStatus } from '@/utils/caughtError';
-import { apiUrl } from '@/api/typedRequest';
+import { apiJson, apiUrl } from '@/api/typedRequest';
 import { managedRefusalOf } from '@/utils/managedPart';
 import { fromError } from '@/components/shared/managedPart';
 import type { AppDefinition } from './inspector/appDefinition';
@@ -20,6 +20,12 @@ interface NewAppBody {
     icon?: string;
     accentColor?: string;
     templateId?: string;
+}
+
+interface AppExport {
+    envelope: unknown;
+    filename: string;
+    warnings: string[];
 }
 
 // Some callers still hold an id that may be undefined (it then reads "undefined",
@@ -92,9 +98,7 @@ export const studioAppsApi = {
      * `warnings` names each one that did not — an archive installs
      * best-effort, so a silent success would hide a refused drawing.
      *
-     * There is no `exportApp`. The product can open an archive and can never
-     * write one; they are built by a script on the server. See
-     * server/appStudio/appPortability.js.
+     * Studio exports a design-only archive through the same format.
      */
     importApp: (envelope: unknown, { name }: { name?: string } = {}) =>
         request(apiUrl('POST /api/studio-apps/import'), {
@@ -103,6 +107,7 @@ export const studioAppsApi = {
         }),
 
     // Apps
+    exportApp: (id: string) => apiJson<'GET /api/studio-apps/{id}/export', AppExport>('GET /api/studio-apps/{id}/export', { params: { id } }),
     listAccessible: () => request(apiUrl('GET /api/studio-apps')),
     listMine: () => request(apiUrl('GET /api/studio-apps/mine')),
     /** body: { name?, description?, icon?, accentColor?, templateId? } */

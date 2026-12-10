@@ -15,7 +15,6 @@ const {
     isAlterPhysical,
     isStoredComputed,
     uniqueIndexName,
-    ddlForTable,
     dropColumnDdl,
     addColumnDdl,
 } = require('./ddl');
@@ -25,6 +24,7 @@ const {
     survivingAlterable, pushOp, opBase, rebuildStoredComputed, convertingIdsOf, storedComputedRebuilds, pushStoredComputedAdd,
 } = require('./migrationRebuild');
 const { junctionSteps, dropJunctions, indexSteps } = require('./migrationLinked');
+const { createTables } = require('./migrationCreate');
 const { dropTouchedObjects, fulltextSteps, droppedTableFulltext } = require('./migrationIndexes.mts');
 const { isManyRelation, junctionName } = require('./linkedFields');
 const { tableDrops } = require('./migrationDrops.mts');
@@ -89,16 +89,6 @@ function renameColumns(p) {
             if (of && of.key !== nf.key && isAlterPhysical(of) && isAlterPhysical(nf)) {
                 p.plan.push(`ALTER TABLE ${qi(nt.key)} RENAME COLUMN ${qi(of.key)} TO ${qi(nf.key)}`);
             }
-        }
-    }
-}
-
-/** 3. New tables — and a table that went from linked to own storage, because it never had one. */
-function createTables(p) {
-    for (const [id, nt] of p.newTables) {
-        if (!p.inScope(id) || !p.physical.has(id)) continue;
-        if (!p.oldTables.has(id) || p.materialised.has(id)) {
-            p.plan.push(ddlForTable(nt, /** @type {Parameters<typeof ddlForTable>[1]} */ ({ tableKeyById: p.newKeyById, dialect: p.dialect })));
         }
     }
 }
@@ -214,7 +204,7 @@ function dropTables(p) {
  *                               the surviving ones again
  *   1. table renames            ALTER TABLE … RENAME TO
  *   2. column renames           ALTER TABLE … RENAME COLUMN
- *   3. new tables               CREATE TABLE (+ unique indexes)
+ *   3. new tables               CREATE TABLE (+ unique indexes), then forward foreign keys on PostgreSQL
  *   4. new columns              ALTER TABLE … ADD COLUMN (+ unique index)
  *   4a. junction tables         CREATE TABLE for a new many relation (migrationLinked.js)
  *   4b. stored-computed rebuilds DROP (readers first), type conversions, ADD (what is read first);
@@ -274,7 +264,8 @@ function dropTables(p) {
  * (default) adds a refusing probe per conversion, 'clear' sets the values that
  * cannot convert to NULL.
  *
- * Returns `{ statements, ops, probes }`:
+ * Returns `{ statements, ops, probes, newTableForeignKeys }`:
+ *   newTableForeignKeys   statements that only add constraints to tables created by this plan
  *   ops     the report entries: { kind: 'recompute'|'convert'|'unsupported'|'drop'|'index',
  *           reason, tableId, tableKey, oldTableKey, fieldId, fieldKey,
  *           oldFieldKey, from?, to?, action?, first, last } (statement range;
@@ -332,6 +323,7 @@ function planMigration(oldModel, newModel, opts = {}) {
         convertTypes: opts.convertTypes === true,
         onUnconvertible: /** @type {'refuse' | 'clear'} */ (opts.onUnconvertible === 'clear' ? 'clear' : 'refuse'),
         convertingIds: new Map(), ops: [], probes: [],
+        newTableForeignKeys: /** @type {Set<string>} */ (new Set()),
         // What step 4b drops and adds per surviving table (migrationComputed.mts), and the
         // indexes and full-text objects step 0b dropped ahead of it (migrationIndexes.mts).
         rebuilds: /** @type {Map<string, import('./migrationComputed.mts').TableRebuild>} */ (new Map()),
@@ -361,7 +353,7 @@ function planMigration(oldModel, newModel, opts = {}) {
     dropColumns(p);            // 6
     dropJunctions(p);          // 6b
     dropTables(p);             // 7
-    return { statements: p.plan, ops: p.ops, probes: p.probes };
+    return { statements: p.plan, ops: p.ops, probes: p.probes, newTableForeignKeys: p.newTableForeignKeys };
 }
 
 /**

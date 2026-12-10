@@ -58,7 +58,7 @@ function useImportFile({ open, name, onCreated, onTemplateImported }: UseImportF
         } catch {
             setFile(null);
             setEnvelope(null);
-            setError(t('studio_apps_bi.list.import_not_json', 'That file is not a template file — it is not readable JSON.'));
+            setError(t('studio_app_transfer.invalid_json', 'This file could not be read as JSON.'));
         }
     }, [t]);
 
