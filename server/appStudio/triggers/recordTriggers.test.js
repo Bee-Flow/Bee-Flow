@@ -19,7 +19,7 @@ const assert = require('node:assert/strict');
 
 const { triggerHarness } = require('../../testUtils/triggerHarness.testkit');
 const { studioRunTableDdl } = require('../../testUtils/studioRunTables');
-const { makeRecordEventStore } = require('../../stores/studioAppData/recordEvents.mts');
+const { makeRecordEventStore, CLEAR_SIDES } = require('../../stores/studioAppData/recordEvents.mts');
 const { writeThrough, _setOutboxDeps, changedFields } = require('./recordOutbox.mts');
 const { planCapture } = require('./recordCapture.mts');
 const { recordEventPass, resumeScope } = require('./recordDrain.mts');
@@ -35,7 +35,8 @@ const { triggerLimits } = require('./triggerLimits.mts');
 
 const h = triggerHarness({ before, after, beforeEach });
 const { s, t, publish, unpublish, row, pass, settle, runs } = h;
-const events = makeRecordEventStore(h.db);
+// Sealing the record values is covered on PGlite (stores/studioAppData/recordEvents.pg.test.js).
+const events = makeRecordEventStore(h.db, { sides: CLEAR_SIDES });
 const quiet = { info() {}, warn() {}, error() {} };
 
 const access = (roles = {}) => ({ default: 'app', roles, rowFilters: {} });

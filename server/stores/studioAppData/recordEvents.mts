@@ -20,6 +20,9 @@
  *                        retention (never one whose run is still going or on hold) and rows
  *                        whose trigger is gone
  *
+ * row_before / row_after hold the record values sealed under the app's scope `a` (bound to app, table, record and
+ * side); every reader here opens them, and a row written before the seal reads as it is.
+ *
  * A row that stays `claimed` (the process died between the claim and the start) is never handed
  * out again: a delivery starts at most one run. It is deleted with the finished rows.
  * Times are the caller's clock in epoch ms, as in ./triggers.mts.
@@ -27,6 +30,7 @@
 
 import { createRequire } from 'node:module';
 
+import { isSealed, openForScope, sealForScope } from '../../security/scopeSeal.mts';
 import type { Queryable, RunDb } from './actionRuns.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -55,6 +59,36 @@ const asObj = (v: unknown): Row | null => {
 };
 const TS = (param: string): string => `to_timestamp(${param}::double precision / 1000)`;
 
+// The record values a delivery carries are the app's data: sealed under the app's scope `a`, bound to the record.
+const PURPOSE = 'studio.record_event';
+type Side = 'before' | 'after';
+const sideBindings = (appId: string, tableId: string, rowId: string, side: Side): string[] => [appId, tableId, rowId, side];
+
+/** The column value (a JSON string holding the envelope) for one side of a delivery; null stays null. */
+async function sealSide(d: NewDelivery, side: Side): Promise<string | null> {
+    const row = d[side];
+    if (!row) return null;
+    const sealed = await sealForScope({ type: 'a', id: d.appId }, { purpose: PURPOSE, bindings: sideBindings(d.appId, d.tableId, d.rowId, side), plaintext: JSON.stringify(row) });
+    return JSON.stringify(sealed);
+}
+
+/** A stored side opened (a row from before the seal is returned as it is). */
+async function openSide(row: Row, side: Side): Promise<unknown> {
+    let v = row[side === 'before' ? 'row_before' : 'row_after'];
+    if (typeof v === 'string' && v.startsWith('"e2.')) v = JSON.parse(v);
+    if (!isSealed(v)) return v;
+    const text = await openForScope(v as string, { purpose: PURPOSE, bindings: sideBindings(String(row.app_id), String(row.table_id), String(row.row_id), side) });
+    return JSON.parse(String(text));
+}
+
+/** How the record values are stored: sealed (the default), or as they are for a test without scope keys. */
+export type SideCodec = { seal: (d: NewDelivery, side: Side) => Promise<string | null>; open: (row: Row, side: Side) => Promise<unknown> };
+export const SEALED_SIDES: SideCodec = { seal: sealSide, open: openSide };
+export const CLEAR_SIDES: SideCodec = {
+    seal: async (d, side) => (d[side] ? JSON.stringify(d[side]) : null),
+    open: async (row, side) => row[side === 'before' ? 'row_before' : 'row_after'],
+};
+
 function toDelivery(row: Row): RecordDelivery {
     return {
         seq: Number(row.seq), appId: String(row.app_id), triggerId: String(row.trigger_id), tableId: String(row.table_id),
@@ -65,7 +99,9 @@ function toDelivery(row: Row): RecordDelivery {
     };
 }
 
-export function makeRecordEventStore(db: RunDb, { ready = async () => {} }: { ready?: () => Promise<unknown> } = {}) {
+export function makeRecordEventStore(db: RunDb, { ready = async () => {}, sides = SEALED_SIDES }: { ready?: () => Promise<unknown>; sides?: SideCodec } = {}) {
+    const toOpenDelivery = async (row: Row): Promise<RecordDelivery> =>
+        toDelivery({ ...row, row_before: await sides.open(row, 'before'), row_after: await sides.open(row, 'after') });
     async function armedRecordTriggers(): Promise<ArmedRecordTrigger[]> {
         await ready();
         const { rows } = await db.query(`SELECT app_id, trigger_id, config FROM studio_app_triggers WHERE kind = 'record' AND state = 'armed'`);
@@ -87,7 +123,7 @@ export function makeRecordEventStore(db: RunDb, { ready = async () => {} }: { re
                     (app_id, trigger_id, table_id, event, row_id, row_before, row_after, writer_kind, writer_key, depth, cause_trigger_id, created_at)
                  SELECT $1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, ${TS('$12')}
                   WHERE $13::int = 0 OR (SELECT COUNT(*) FROM studio_app_record_events WHERE app_id = $1 AND state = 'pending') < $13::int`,
-                [d.appId, d.triggerId, d.tableId, d.event, d.rowId, d.before ? JSON.stringify(d.before) : null, d.after ? JSON.stringify(d.after) : null,
+                [d.appId, d.triggerId, d.tableId, d.event, d.rowId, await sides.seal(d, 'before'), await sides.seal(d, 'after'),
                     d.writerKind, d.writerKey, d.depth, d.causeTriggerId, nowMs, Math.max(0, Math.floor(maxPending))],
             );
             if (changed(res) > 0) written += 1; else dropped.push(d.triggerId);
@@ -106,7 +142,7 @@ export function makeRecordEventStore(db: RunDb, { ready = async () => {} }: { re
                  ORDER BY e.app_id, e.trigger_id, e.seq
              ) first ORDER BY seq ${limit > 0 ? `LIMIT ${Math.floor(limit)}` : ''}`,
         );
-        return rows.map(toDelivery);
+        return Promise.all(rows.map(toOpenDelivery));
     }
 
     async function claim(seq: number, nowMs: number): Promise<RecordDelivery | null> {
@@ -115,7 +151,7 @@ export function makeRecordEventStore(db: RunDb, { ready = async () => {} }: { re
             `UPDATE studio_app_record_events SET state = 'claimed', claimed_at = ${TS('$2')} WHERE seq = $1 AND state = 'pending' RETURNING *`,
             [seq, nowMs],
         );
-        return rows[0] ? toDelivery(rows[0]) : null;
+        return rows[0] ? toOpenDelivery(rows[0]) : null;
     }
 
     async function release(seq: number): Promise<void> {
@@ -167,7 +203,7 @@ export function makeRecordEventStore(db: RunDb, { ready = async () => {} }: { re
     async function forRun(runId: string): Promise<RecordDelivery | null> {
         await ready();
         const { rows } = await db.query(`SELECT * FROM studio_app_record_events WHERE run_id = $1 ORDER BY seq LIMIT 1`, [runId]);
-        return rows[0] ? toDelivery(rows[0]) : null;
+        return rows[0] ? toOpenDelivery(rows[0]) : null;
     }
 
     /**

@@ -108,7 +108,10 @@ async function getCache(datasetId, viewerScopeKey, paramsHash, dataVersion) {
     if (!r) return null;
     // Expiry filtered in JS so the query stays within the simple equality shape.
     if (r.expires_at && new Date(r.expires_at).getTime() <= Date.now()) return null;
-    return mapCacheRow(r);
+    // Sealed under the app's scope (./datasetCacheSeal.mts); a row that does not open is a miss.
+    const result = await require('./datasetCacheSeal.mts').openCacheResult(datasetId, r.result);
+    if (result === undefined) return null;
+    return { ...mapCacheRow(r), result };
 }
 
 /**
@@ -144,6 +147,7 @@ async function putCache(datasetId, { viewerScopeKey, paramsHash, dataVersion, re
     const id = crypto.randomUUID();
     const ttl = Number.isFinite(ttlSeconds) ? ttlSeconds : 60;
     const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
+    const stored = await require('./datasetCacheSeal.mts').sealCacheResult(datasetId, result ?? {});
     return withTransaction(async (client) => {
         // Replace any existing entry for this (dataset, viewer, params) tuple.
         await client.query(
@@ -159,7 +163,7 @@ async function putCache(datasetId, { viewerScopeKey, paramsHash, dataVersion, re
                 (id, dataset_id, viewer_scope_key, params_hash, data_version, result, row_count, expires_at)
              VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)`,
             [id, datasetId, viewerScopeKey, paramsHash, parseInt(dataVersion) || 0,
-             JSON.stringify(result ?? {}), parseInt(rowCount) || 0, expiresAt]
+             stored, parseInt(rowCount) || 0, expiresAt]
         );
         return { ok: true, id, expiresAt };
     });
