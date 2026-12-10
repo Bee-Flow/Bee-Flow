@@ -26,6 +26,12 @@ describe('splitTiers', () => {
         expect(others).toEqual(['writer']);
     });
 
+    it('puts Investigate on the track as its last stop, after Deep Thinking', () => {
+        const { stops, others } = splitTiers({ ...SERVER_TIERS, swarm: { modelId: 'm5' }, standard: { modelId: 'm6' } });
+        expect(stops).toEqual(['auto', 'fast', 'thinking', 'pro', 'swarm']);
+        expect(others).toEqual(['standard', 'writer']);
+    });
+
     it('keeps a custom tier off the depth scale', () => {
         const { stops, others } = splitTiers({ ...SERVER_TIERS, 'custom:legal': { label: 'Legal' } });
         expect(stops).not.toContain('custom:legal');

@@ -273,7 +273,7 @@ describe('TierSlider', () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('keeps Flow and Swarm OFF the ladder and offers them as separate choices', async () => {
+    it('puts Investigate on the ladder after Deep Thinking and keeps Flow off it', async () => {
         const user = userEvent.setup();
         const { onChange } = setup(stub<Parameters<typeof setup>[0]>({
             ...DEPTH_TIERS,
@@ -284,10 +284,10 @@ describe('TierSlider', () => {
 
         const stopIds = screen.getAllByTestId(/^tier-slider-stop-/).map(el => el.getAttribute('data-testid'));
         expect(stopIds).not.toContain('tier-slider-stop-standard');
-        expect(stopIds).not.toContain('tier-slider-stop-swarm');
-
-        expect(screen.getByTestId('tier-slider-other-swarm')).toHaveTextContent('Investigate');
-        expect(screen.getByTestId('tier-slider-other-swarm')).not.toHaveTextContent('Swarm');
+        expect(stopIds[stopIds.length - 1]).toBe('tier-slider-stop-swarm');
+        expect(screen.queryByTestId('tier-slider-other-swarm')).not.toBeInTheDocument();
+        expect(screen.getByTestId('tier-slider-stop-swarm')).toHaveAttribute('aria-label', 'Investigate');
+        expect(screen.getByTestId('tier-slider-labels')).toHaveTextContent(/Deep Thinking.*Investigate/);
 
         const flow = screen.getByTestId('tier-slider-other-standard');
         expect(flow).toHaveTextContent('Flow');

@@ -82,12 +82,15 @@ export function tierDescription(key: TierKey, info?: TierInfo): string {
 
 /**
  * The tiers that sit on a single "how hard should it think" axis, shallowest
- * first — the stops of the web's slider (tierMeta.js DEPTH_TIER_KEYS). Flow,
- * Investigate, Write and custom tiers are KINDS of work, not depths: putting Write
- * between Think and Deep Thinking on a slider would assert a ranking that
- * does not exist. They render as pills under the track instead.
+ * first (tierMeta.ts DEPTH_TIER_KEYS on the web). Flow, Write and custom tiers
+ * are KINDS of work, not depths: putting Write between Think and Deep Thinking
+ * on a slider would assert a ranking that does not exist. They render as pills
+ * under the track instead.
  */
 export const DEPTH_TIER_KEYS = ['auto', 'fast', 'thinking', 'pro', 'deep_thinking'];
+
+/** The slider's stops: the depths with Investigate last, after Deep Thinking (the web's SLIDER_TIER_KEYS). */
+export const SLIDER_TIER_KEYS = [...DEPTH_TIER_KEYS, 'swarm'];
 
 /**
  * Split the server's tier map into slider stops and off-scale pills, in the
@@ -98,8 +101,8 @@ export const DEPTH_TIER_KEYS = ['auto', 'fast', 'thinking', 'pro', 'deep_thinkin
 export function splitTiers(map: TierMap): { stops: TierKey[]; others: TierKey[] } {
     const keys = orderTiers(map);
     return {
-        stops: keys.filter((k) => DEPTH_TIER_KEYS.includes(k)),
-        others: keys.filter((k) => !DEPTH_TIER_KEYS.includes(k)),
+        stops: SLIDER_TIER_KEYS.filter((k) => keys.includes(k)),
+        others: keys.filter((k) => !SLIDER_TIER_KEYS.includes(k)),
     };
 }
 

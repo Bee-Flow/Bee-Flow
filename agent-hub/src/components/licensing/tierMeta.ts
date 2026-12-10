@@ -55,6 +55,11 @@ export function tierCatalogId(key: string | null | undefined) {
 // list; the dropdown keeps showing everything.
 export const DEPTH_TIER_KEYS = ['auto', 'fast', 'thinking', 'pro', 'deep_thinking'];
 
+// The composer slider's stops: the depth ladder with Investigate as its last
+// stop, after Deep Thinking (it plans and looks things up before it answers).
+// Only the slider uses this; the other DEPTH_TIER_KEYS readers stay on depths.
+export const SLIDER_TIER_KEYS = [...DEPTH_TIER_KEYS, 'swarm'];
+
 export function customTierMeta(key: string, cfg?: ModelTierConfig) {
     return {
         Icon: Sparkles,

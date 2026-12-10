@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MetaFor, TierSliderProps } from '../TierSlider.types';
-import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, tierDesc, inLanguage, DEPTH_TIER_KEYS, TierMeta } from '../tierMeta';
+import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, tierDesc, inLanguage, SLIDER_TIER_KEYS, TierMeta } from '../tierMeta';
 import scopedStorage from '@/utils/scopedStorage';
 import MemoryModeControl from '../../chat/memory/MemoryModeControl';
 import AppEmoji from '../../icons/AppEmoji';
@@ -20,8 +20,11 @@ import { TierGauge } from './TierGauge';
  * this one control replaces the old tier menu AND the separate thinking-effort
  * dropdown that sat beside it.
  *
- * WHAT IS NOT ON THE SLIDER. Flow, Swarm, Write and custom tiers are kinds of
- * work rather than depths (see DEPTH_TIER_KEYS in tierMeta.js). They render as
+ * Investigate is the slider's last stop, after Deep Thinking (SLIDER_TIER_KEYS
+ * in tierMeta.ts).
+ *
+ * WHAT IS NOT ON THE SLIDER. Flow, Write and custom tiers are kinds of
+ * work rather than depths (see DEPTH_TIER_KEYS in tierMeta.ts). They render as
  * pills underneath, and only when the server actually has them configured — on
  * most installs that row is empty and the panel is just the slider.
  *
@@ -176,13 +179,13 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, memor
             : (key?.startsWith('custom:') ? customTierMeta(key, tiers[key]) : null) || inLanguage(t, 'fast', TIER_META.fast)
     ), [tiers, t]);
 
-    // configuredTierKeys already applies the canonical order and drops tiers
-    // with no model configured, so the split below preserves both.
+    // configuredTierKeys drops tiers with no model configured; the stops take
+    // the slider's own order, the others keep the canonical one.
     const { stops, others } = useMemo(() => {
         const keys = configuredTierKeys(tiers);
         return {
-            stops: keys.filter(k => DEPTH_TIER_KEYS.includes(k)),
-            others: keys.filter(k => !DEPTH_TIER_KEYS.includes(k)),
+            stops: SLIDER_TIER_KEYS.filter(k => keys.includes(k)),
+            others: keys.filter(k => !SLIDER_TIER_KEYS.includes(k)),
         };
     }, [tiers]);
 
