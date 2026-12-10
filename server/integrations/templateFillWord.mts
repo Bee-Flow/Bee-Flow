@@ -40,7 +40,7 @@ export interface WordSource {
 }
 
 type TemplateStore = { getTemplates: (userId: string, o?: { limit?: number }) => Promise<WordTemplate[]>; getTemplate: (id: string, userId: string) => Promise<WordTemplate | null> };
-type Storage = { isAvailable: () => boolean; buildKey: (u: string, c: string, f: string) => string; uploadFile: (k: string, b: Buffer, t: string) => Promise<unknown>; buildProxyUrl: (k: string) => string };
+type Storage = { isAvailable: () => boolean; buildKey: (u: string, c: string, f: string) => string; uploadSealedFile: (k: string, b: Buffer, t: string, s: { type: 'ud'; id: string }) => Promise<unknown>; buildProxyUrl: (k: string) => string };
 
 export const realWordSource: WordSource = {
     allowed: async (userId) => {
@@ -57,7 +57,7 @@ export const realWordSource: WordSource = {
         const { safeFileName } = nodeRequire('../core/http/contentDisposition') as { safeFileName: (n: string) => string };
         const stamp = `${Date.now()}_${nodeRequire('crypto').randomBytes(3).toString('hex')}`;
         const key = storage.buildKey(userId, 'documents', `${stamp}_${safeFileName(fileName)}`);
-        await storage.uploadFile(key, buffer, contentType);
+        await storage.uploadSealedFile(key, buffer, contentType, { type: 'ud', id: userId });
         return { url: storage.buildProxyUrl(key) };
     },
 };

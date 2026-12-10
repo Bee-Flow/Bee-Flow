@@ -26,7 +26,7 @@ import { exceeds } from './ooxml/limits.mts';
 export interface OfficeStorage {
     isAvailable(): boolean;
     streamFile(key: string): Promise<{ stream: Readable; contentLength?: number }>;
-    uploadFile(key: string, buffer: Buffer, contentType: string): Promise<unknown>;
+    uploadSealedFile(key: string, buffer: Buffer, contentType: string, scope: { type: 'ud'; id: string }): Promise<unknown>;
     buildKey(userId: string, category: string, filename: string): string;
     buildProxyUrl(key: string): string;
 }
@@ -106,7 +106,7 @@ export async function storeVersion(
 ): Promise<{ key: string; url: string }> {
     if (!storage.isAvailable()) throw new OfficeFileUnavailable('File storage is not available right now, so the changed copy cannot be kept.');
     const key = storage.buildKey(userId, 'documents', `${Date.now()}_${randomBytes(3).toString('hex')}_${keySafe(name)}`);
-    await storage.uploadFile(key, bytes, CONTENT_TYPES[format] || 'application/octet-stream');
+    await storage.uploadSealedFile(key, bytes, CONTENT_TYPES[format] || 'application/octet-stream', { type: 'ud', id: userId });
     return { key, url: storage.buildProxyUrl(key) };
 }
 

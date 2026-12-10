@@ -157,7 +157,7 @@ async function _saveAudioToStorage(buffer, ext, prefix, mimeType, userId) {
 
     if (storageStore.isAvailable()) {
         const key = storageStore.buildKey(userId || 'anonymous', 'audio', filename);
-        await storageStore.uploadFile(key, buffer, mimeType);
+        await require('../../stores/storage/ownerUpload.mts').uploadForOwner(storageStore, userId, key, buffer, mimeType);
         const url = storageStore.buildProxyUrl(key);
         log.info(`[ElevenLabs Tool] Saved to RustFS: ${key}`);
         return url;

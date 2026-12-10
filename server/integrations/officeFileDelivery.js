@@ -194,7 +194,7 @@ async function buildAndDeliver(toolName, args = {}, ctx = {}) {
 
     const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const key = storageStore.buildKey(userId, 'documents', `${stamp}_${built.filename}`);
-    await storageStore.uploadFile(key, built.buffer, built.contentType);
+    await storageStore.uploadSealedFile(key, built.buffer, built.contentType, { type: 'ud', id: userId });
     const downloadUrl = storageStore.buildProxyUrl(key);
     const ncFailure = failures.find((f) => f.startsWith('Nextcloud'));
 

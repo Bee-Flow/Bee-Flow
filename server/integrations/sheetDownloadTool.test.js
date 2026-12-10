@@ -26,6 +26,7 @@ const storage = {
     isAvailable: () => true,
     buildKey: (userId, folder, name) => `users/${userId}/${folder}/${name}`,
     async uploadFile(key, buffer, type) { uploads.push({ key, buffer, type }); },
+    async uploadSealedFile(key, buffer, type) { uploads.push({ key, buffer, type }); },
     buildProxyUrl: (key) => `/api/storage/file/${key}`,
 };
 const deps = { cells, storage, evaluate: evaluateSheet };

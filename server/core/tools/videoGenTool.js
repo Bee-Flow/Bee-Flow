@@ -125,7 +125,7 @@ async function executeVideoGenTool(args, send, /** @type {import('express').Requ
         } else if (storageStore.isAvailable()) {
             const userId = req?.session?.user?.id || 'anonymous';
             const key = storageStore.buildKey(userId, 'videos', filename);
-            await storageStore.uploadFile(key, Buffer.from(result.videoBase64, 'base64'), result.mimeType || 'video/mp4');
+            await require('../../stores/storage/ownerUpload.mts').uploadForOwner(storageStore, userId, key, Buffer.from(result.videoBase64, 'base64'), result.mimeType || 'video/mp4');
             videoUrl = storageStore.buildProxyUrl(key);
             log.info('[VideoGen Tool] Saved to storage');
             await recordForConversation(caller?.conversationId, key);

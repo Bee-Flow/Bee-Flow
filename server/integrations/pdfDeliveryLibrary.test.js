@@ -65,7 +65,7 @@ function deliveryDeps(w) {
         documentText: () => 'Geldig tot: 31 december 2026. Kabel 5x6 € 6,80',
         fingerprint: async () => 'fp-edited',
         fileName: (raw) => `${String(raw)}.pdf`,
-        storage: { isAvailable: () => true, buildKey: (u, f, n) => `users/${u}/${f}/${n}`, uploadFile: async (k) => { w.uploads.push(k); }, buildProxyUrl: (k) => `/api/storage/file/${k}` },
+        storage: { isAvailable: () => true, buildKey: (u, f, n) => `users/${u}/${f}/${n}`, uploadFile: async (k) => { w.uploads.push(k); }, uploadSealedFile: async (k) => { w.uploads.push(k); }, buildProxyUrl: (k) => `/api/storage/file/${k}` },
         limits: () => ({ maxRenders: 3, maxFactChars: 100_000, maxVersions: 20 }),
         stamp: () => 's',
         writeVersion: async (input) => {

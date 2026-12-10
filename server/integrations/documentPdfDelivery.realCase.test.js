@@ -63,7 +63,7 @@ function world() {
         fileName: (raw) => `${String(raw)}.pdf`,
         storage: {
             isAvailable: () => true, buildKey: (u, f, n) => `users/${u}/${f}/${n}`,
-            uploadFile: async (k) => { uploads.push(k); }, buildProxyUrl: (k) => `/api/storage/file/${k}`,
+            uploadFile: async (k) => { uploads.push(k); }, uploadSealedFile: async (k) => { uploads.push(k); }, buildProxyUrl: (k) => `/api/storage/file/${k}`,
         },
         limits: () => ({ maxRenders: 3, maxFactChars: 100_000 }),
         stamp: () => `s${uploads.length}`,

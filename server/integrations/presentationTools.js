@@ -187,7 +187,7 @@ async function executePresentationTool(args = {}, ctx = {}) {
     if (ctx.incognito === true) return deliverIncognitoDeck(args, ctx, out, { title, filename });
     const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const key = storageStore.buildKey(userId, 'presentations', `${stamp}_${filename}`);
-    await storageStore.uploadFile(key, out.buffer, out.contentType);
+    await storageStore.uploadSealedFile(key, out.buffer, out.contentType, { type: 'ud', id: userId });
     const downloadUrl = storageStore.buildProxyUrl(key);
 
     // The same deck in the library, as a presentation document: openable in

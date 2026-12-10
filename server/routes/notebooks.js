@@ -396,7 +396,7 @@ router.post('/:id/images', requireAuth, asEditorUnlessWorkspace, imageUpload.sin
     if (storageStore.isAvailable()) {
         // Store in RustFS and return a proxy URL (token-free, routed through Express)
         const key = storageStore.buildKey(userId, 'notebook-images', safeFilename);
-        await storageStore.uploadFile(key, buffer, mimetype);
+        await storageStore.uploadSealedFile(key, buffer, mimetype, { type: 'ud', id: userId });
         const url = storageStore.buildProxyUrl(key);
         return res.json({ url });
     }
