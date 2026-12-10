@@ -316,6 +316,7 @@ comment. A new script needs nothing here but a header whose first sentence says 
 | `rq-codemod.mjs` | rq-codemod: move agent-hub data fetching onto react-query, for the canonical shapes only. |
 | `run-local-nc.sh` | Run Bee Flow against a local Nextcloud — no App Store, no public registry. |
 | `runtime-watch.mjs` | runtime-watch — is a runtime we ship behind on a security release, or past its end of life? |
+| `scan-private-data.mjs` | Check staged changes or outgoing Git commits for private data and accidental attachments. |
 | `scan-secrets.sh` | Bee Flow — monorepo secret scanner. |
 | `scc-ratchet.mjs` | SCC ratchet — the largest import cycle may only shrink. |
 | `server-mv.mjs` | server-mv: move CommonJS files inside server/ and fix every reference, leaving no shim. |
