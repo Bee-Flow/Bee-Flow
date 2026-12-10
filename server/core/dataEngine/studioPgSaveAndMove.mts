@@ -93,6 +93,7 @@ function losesValues(old: ModelField, now: ModelField): boolean {
     if (isComputed(now)) return false;
     if (isComputed(old)) return hasOwnColumn(old) && !fitsResultType(old, now);
     if (isManyRelation(old) !== isManyRelation(now)) return true;
+    if (old.type === 'number' && now.type === 'number') return old.subtype !== 'integer' && now.subtype === 'integer';
     return hasOwnColumn(old) && hasOwnColumn(now) && typeOf(old) !== typeOf(now);
 }
 

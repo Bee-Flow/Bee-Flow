@@ -98,6 +98,7 @@ const FileSampleBody = bodyOf({
     sheet: z.union([text('sheet is a worksheet name or its position from 1.', 100), z.number().int().min(1).max(100)], { error: 'sheet is a worksheet name or its position from 1.' }).optional(),
     headerRow: z.number({ error: 'headerRow is a whole number from 1 to 50.' }).int('headerRow is a whole number from 1 to 50.').min(1, 'headerRow is a whole number from 1 to 50.').max(50, 'headerRow is a whole number from 1 to 50.').optional(),
     columns: z.record(text('columns maps field keys to column names.', 63), text('columns maps field keys to column names.', 200), { error: 'columns maps field keys to column names in the file.' }).optional(),
+    fileNameField: text('fileNameField is the key of the field that gets the attachment name.', 63).optional(),
     fields: z.array(closedObject({
         key: text(FIELD_TEXT, 63), name: text(FIELD_TEXT, 200).optional(), type: text(FIELD_TEXT, 20), format: text(FIELD_TEXT, 10).optional(),
     }, 'A field'), { error: FIELD_TEXT }).max(200, 'fields holds at most 200 fields.').optional(),

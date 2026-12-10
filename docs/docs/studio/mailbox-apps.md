@@ -151,8 +151,9 @@ until they have them (at most `STUDIO_MAIL_IMPORT_FILTER_SCAN` rows) and say how
 read passed ("48 of the first 1,200 rows pass the row filter"). The type detection of **Create a
 table from this file** looks at those rows too. After a change to the filter, show the newest file
 again to see its effect. **Imported files** counts the rows left out per file ("1,875 rows left out by the filter"). A filter that fails on a row (a
-function that refuses the value) leaves that row out too; the log counts those and shows the
-first few with their row number and the reason. The file itself is never refused for it. **Import
+function that refuses the value) leaves that row out too. The log counts those and shows the
+first few with their row number and the reason. The other rows are imported, and **The file is the
+whole list** skips all deletions for that file. **Import
 again** and **Import the newest file now** use the filter as it is saved now. With the AI builder,
 `app_set_mailbox_import` takes it as `rowFilter`.
 

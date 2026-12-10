@@ -101,7 +101,7 @@ export async function mailSample(app: App, connector: Obj, deps: SampleDeps = {}
 
 // ── The newest matching file ────────────────────────────────────────────────
 
-export type FileSampleSettings = Pick<FileImportConfig, 'fileTypes' | 'nameContains' | 'sheet' | 'headerRow' | 'columns'> & {
+export type FileSampleSettings = Pick<FileImportConfig, 'fileTypes' | 'nameContains' | 'sheet' | 'headerRow' | 'columns' | 'fileNameField'> & {
     /** The fields of the table the rows would go into, for the fit; absent when there is none yet. */
     fields?: ImportField[];
     /** The row filter being edited: the sample shows the rows it keeps. */
@@ -244,7 +244,8 @@ export async function fileSample(app: App, connector: Obj, settings: FileSampleS
 /** What the sample shows of a file that was read: with a row filter, of the rows it keeps. */
 function sampleOfRead(read: ReadFile, fileName: string, settings: FileSampleSettings, caps: ReturnType<typeof sampleCaps>) {
     const fields = Array.isArray(settings.fields) && settings.fields.length ? settings.fields : undefined;
-    const { rows: kept, filter } = filterSampleRows(read, settings, fields);
+    const extra = settings.fileNameField ? { [settings.fileNameField]: fileName } : {};
+    const { rows: kept, filter } = filterSampleRows(read, settings, fields, extra);
     // The kinds are judged on the rows the table gets; on every row read when the filter keeps none.
     const rows = (kept.length ? kept : read.rows).slice(0, caps.sampleRows);
     const columns = detectColumns(read.header, rows, { dateCols: read.dateCols, numFmts: read.numFmts, sampleRows: caps.sampleRows });

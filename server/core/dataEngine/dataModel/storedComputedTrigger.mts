@@ -57,7 +57,7 @@ const { SYSTEM_COLUMNS } = nodeRequire('./vocabulary.js') as { SYSTEM_COLUMNS: r
 const { HttpError } = nodeRequire('../../http/errors.js') as {
     HttpError: new (status: number, code: string, message: string) => Error;
 };
-const { tokenize } = nodeRequire('./computedExprGuard.js') as { tokenize: (expr: string) => Lexed };
+const { tokenize, isCondition } = nodeRequire('./computedExprGuard.js') as typeof import('./computedExprGuard.js');
 
 const PREFIX = '_sc_';
 /** Postgres cuts an identifier at 63 bytes. */
@@ -216,23 +216,6 @@ function withColumns(field: DepField, columns: Columns, prefix: string): string 
     const sql = prefix ? quoteColumns(translated, columns, prefix) : plain;
     // SQLite answers a condition with 0 or 1, Postgres with a boolean that no number or text column takes.
     return isCondition(plain) ? `((${sql}))::int` : sql;
-}
-
-const CONDITION_OPS = new Set(['=', '==', '<>', '!=', '<', '<=', '>', '>=']);
-const CONDITION_WORDS = new Set(['AND', 'OR', 'NOT', 'IS', 'IN', 'LIKE', 'ILIKE', 'GLOB', 'BETWEEN', 'EXISTS']);
-
-/** Is the expression as a whole a condition: a comparison or logic outside every parenthesis and CASE … END? */
-function isCondition(sql: string): boolean {
-    const lexed = tokenize(sql);
-    if ('error' in lexed) return false;
-    let depth = 0;
-    for (const t of lexed.tokens) {
-        const word = upper(t);
-        if (isTokOp(t, '(') || word === 'CASE') depth += 1;
-        else if (isTokOp(t, ')') || word === 'END') depth -= 1;
-        else if (depth === 0 && ((t.kind === 'op' && CONDITION_OPS.has(t.text)) || CONDITION_WORDS.has(word))) return true;
-    }
-    return false;
 }
 
 /** The value a field gets: its expression cast to the type of its column. */

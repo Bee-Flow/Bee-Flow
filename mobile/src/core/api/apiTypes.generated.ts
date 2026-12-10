@@ -5649,6 +5649,7 @@ export interface ApiOperations {
             name?: string;
             type: string;
         }>;
+        fileNameField?: string;
         fileTypes?: Array<'xlsx' | 'xls' | 'csv' | 'tsv' | 'json'>;
         headerRow?: number;
         nameContains?: string;

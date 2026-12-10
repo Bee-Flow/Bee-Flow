@@ -218,6 +218,20 @@ test('a new field or table that takes the key of a removed one is refused: the c
     ]);
 });
 
+test('a decimal field cannot become a whole-number field during a move', async (t) => {
+    if (!sqliteUsable) { t.skip('better-sqlite3 native binding unavailable'); return; }
+    const appId = 'app-savemove-whole';
+    await addFailedApp(appId);
+    const decimal = { ...BASE[1], subtype: undefined };
+    const before = { tables: [{ ...STORED.tables[0], fields: [BASE[0], decimal] }] };
+    const model = { tables: [{ ...before.tables[0], fields: BASE }] };
+    await query('UPDATE studio_app_data_meta SET model = $2::jsonb WHERE app_id = $1', [appId, JSON.stringify(before)]);
+    const out = await saveAndMove(io(appId), { appId, ownerId: OWNER, model, expectedVersion: 5 });
+    assert.deepEqual(out, { ok: false, unmovable: [{ kind: 'field_type', table: 'bikes', field: 'frame_size', from: 'number', to: 'whole number' }] });
+    assert.deepEqual(unmovableChanges(model, before), [], 'whole numbers can move into a decimal field');
+    assert.equal((await query('SELECT engine FROM studio_apps WHERE id = $1', [appId])).rows[0].engine, 'sqlite');
+});
+
 test('a relation that turns from single to many, or back, is refused: its links live in a column on one side and in a junction on the other', () => {
     const single = { id: 'fld_brand2', key: 'brand_ref', type: 'relation', relation: { tableId: 'tbl_brands', many: false } };
     const many = { ...single, relation: { ...single.relation, many: true } };

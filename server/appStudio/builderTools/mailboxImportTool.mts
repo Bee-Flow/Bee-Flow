@@ -228,7 +228,7 @@ async function recentImports(app: App, connector: Obj, deps: MailImportDeps): Pr
 
 /** The import settings a file sample reads by: which files, which sheet, which row holds the names. */
 function sampleSettings(args: Obj, fields?: unknown): Obj {
-    const { tableId: _t, fileNameField: _f, matchOn: _m, removeMissing: _r, ...settings } = importFromArgs(args) as Obj;
+    const { tableId: _t, matchOn: _m, removeMissing: _r, ...settings } = importFromArgs(args) as Obj;
     return { ...settings, ...(Array.isArray(fields) && fields.length ? { fields } : {}) };
 }
 

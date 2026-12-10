@@ -31,7 +31,7 @@ type Field = { key: string; type?: string; name?: string };
 export type GuardedTable = { key: string; fields?: Field[] };
 export type Statement = { sql: string; params: unknown[] };
 /** One row to update: its id and the values it should hold. */
-export type GuardedRow = { id: string; values: Obj };
+export type GuardedRow = { id: string; values: Obj; expected?: Record<string, string | null> };
 export type GuardedDeps = {
     dialect: string;
     /** One batch of statements, run in one transaction by the app's engine. */
@@ -55,15 +55,18 @@ export function writableColumns(table: GuardedTable, values: Obj, fields: Map<st
 }
 
 /** The guarded UPDATE of one row (null when it carries no field an update writes). */
-export function compileGuardedUpdate(table: GuardedTable, id: string, values: Obj, dialect: string): Statement | null {
+export function compileGuardedUpdate(table: GuardedTable, id: string, values: Obj, dialect: string, expected?: GuardedRow['expected']): Statement | null {
     const fields = base.fieldMap(table);
     const cols = writableColumns(table, values, fields);
     if (!cols.length) return null;
     const vals = cols.map((k) => base.coerceValue(values[k], fields.get(k) as Field, dialect));
     const distinct = cols.map((k) => (dialect === 'pg' ? `${base.qi(k)} IS DISTINCT FROM ?` : `${base.qi(k)} IS NOT ?`)).join(' OR ');
+    const checks = Object.entries(expected ?? {});
+    const equal = dialect === 'pg' ? 'IS NOT DISTINCT FROM' : 'IS';
+    const guard = checks.map(([key]) => ` AND CAST(${base.qi(key)} AS TEXT) ${equal} ?`).join('');
     return {
-        sql: `UPDATE ${base.qi(table.key)} SET ${base.qi('updated_at')} = ?, ${cols.map((k) => `${base.qi(k)} = ?`).join(', ')} WHERE ${base.qi('id')} = ? AND (${distinct})`,
-        params: [new Date().toISOString(), ...vals, id, ...vals],
+        sql: `UPDATE ${base.qi(table.key)} SET ${base.qi('updated_at')} = ?, ${cols.map((k) => `${base.qi(k)} = ?`).join(', ')} WHERE ${base.qi('id')} = ? AND (${distinct})${guard}`,
+        params: [new Date().toISOString(), ...vals, id, ...vals, ...checks.map(([, value]) => value)],
     };
 }
 
@@ -81,10 +84,14 @@ export function compileSetUpdate(table: GuardedTable, rows: GuardedRow[], cols: 
     const t = base.qi(table.key);
     const set = cols.map((k) => `${base.qi(k)} = bf_v.${base.qi(k)}`).join(', ');
     const distinct = cols.map((k) => `bf_t.${base.qi(k)} IS DISTINCT FROM bf_v.${base.qi(k)}`).join(' OR ');
+    const expected = Object.keys(rows[0]?.expected ?? {});
+    const snapshot = expected.length ? ' CROSS JOIN (SELECT ?::jsonb AS rows) AS bf_s' : '';
+    const guard = expected.map((key) => ` AND CAST(bf_t.${base.qi(key)} AS TEXT) IS NOT DISTINCT FROM (bf_s.rows -> bf_t.id ->> ?::text)`).join('');
+    const params = expected.length ? [JSON.stringify(Object.fromEntries(rows.map((r) => [r.id, r.expected]))), ...expected] : [];
     return {
         sql: `UPDATE ${t} AS bf_t SET ${base.qi('updated_at')} = ?, ${set} FROM jsonb_populate_recordset(NULL::${t}, ?::jsonb) AS bf_v`
-            + ` WHERE bf_t.${base.qi('id')} = bf_v.${base.qi('id')} AND (${distinct})`,
-        params: [new Date().toISOString(), JSON.stringify(data)],
+            + `${snapshot} WHERE bf_t.${base.qi('id')} = bf_v.${base.qi('id')} AND (${distinct})${guard}`,
+        params: [new Date().toISOString(), JSON.stringify(data), ...params],
     };
 }
 
@@ -97,7 +104,7 @@ function setChunks(table: GuardedTable, rows: GuardedRow[]): Array<{ cols: strin
     for (const row of rows) {
         const cols = writableColumns(table, row.values, fields);
         if (!cols.length) continue;
-        const sig = JSON.stringify(cols);
+        const sig = JSON.stringify([cols, Object.keys(row.expected ?? {})]);
         const group = groups.get(sig) ?? { cols, chunks: [] };
         groups.set(sig, group);
         let open = group.chunks[group.chunks.length - 1];
@@ -120,7 +127,7 @@ export function planGuardedUpdates(table: GuardedTable, sets: GuardedRow[][], di
             return;
         }
         for (const row of rows) {
-            const statement = compileGuardedUpdate(table, row.id, row.values, dialect);
+            const statement = compileGuardedUpdate(table, row.id, row.values, dialect, row.expected);
             if (statement) out.push({ statement, set });
         }
     });

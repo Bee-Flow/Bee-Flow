@@ -48,6 +48,7 @@ export function filterSampleRows(
     read: { header: unknown[]; rows: unknown[][] },
     setting: { rowFilter?: unknown; columns?: Record<string, string> },
     fields?: ImportField[],
+    extra: Obj = {},
 ): { rows: unknown[][]; filter?: SampleFilter } {
     const text = filterText(setting);
     if (!text) return { rows: read.rows };
@@ -55,9 +56,8 @@ export function filterSampleRows(
     if (problem) return { rows: read.rows, filter: { text, problem } };
     const filter = openRowFilter({ rowFilter: text }) as RowFilter;
     const byField = (): Obj[] => {
-        if (!fields?.length) return read.rows.map(() => ({}));
-        const table = { id: 'target', key: 'target', fields };
-        return mapRows(read.rows, table, planColumns(read.header, table, setting.columns)).values;
+        const table = { id: 'target', key: 'target', fields: fields ?? [] };
+        return mapRows(read.rows, table, planColumns(read.header, table, setting.columns), extra).values;
     };
     const verdict = filter.judge(read.rows as Cells, read.header as Header, byField);
     return {

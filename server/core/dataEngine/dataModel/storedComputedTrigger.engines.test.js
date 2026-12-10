@@ -203,6 +203,13 @@ test('a plan that changes nothing about a table plans nothing for it', () => {
     assert.deepStrictEqual(planMigration(MODEL, renamedTable, PG).statements, []);
 });
 
+test('grouping a comparison preserves its numeric and text results', async () => {
+    const dataModel = model([...BASE, stored('positive', '((qty > 3))', 'integer'), stored('positive_text', '(qty > 3)')]);
+    const db = await open(dataModel);
+    const rows = await db.all('SELECT positive, positive_text FROM catalogue ORDER BY sku');
+    assert.deepStrictEqual(rows.map((row) => [Number(row.positive), row.positive_text]), [[0, '0'], [1, '1'], [0, '0']]);
+});
+
 test('a new stored computed field on a table with rows: a plain column, filled by the backfill', async () => {
     const db = await open(model(BASE));
     const planned = await db.migrate(MODEL);

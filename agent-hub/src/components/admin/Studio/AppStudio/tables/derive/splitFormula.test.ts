@@ -56,6 +56,12 @@ describe('split formula, pure', () => {
         expect(formulaTypes('{ a: (')).toEqual({});
     });
 
+    it('infers a number through nullish and conditional branches when the sample is empty', () => {
+        expect(formulaTypes('{ amps: null ?? unit(value, "A") }')).toEqual({ amps: 'number' });
+        expect(formulaTypes('hasDigit(value) ? { amps: unit(value, "A") } : null')).toEqual({ amps: 'number' });
+        expect(formulaTypes('hasDigit(value) ? { amps: unit(value, "A") } : { amps: word(value, 1) }')).toEqual({});
+    });
+
     it('makes one formula rule and a field for every key the table lacks; nothing while it cannot be used', () => {
         const d = formulaDesign({ tables: [PARTS], tableId: 'tbl_parts', from: 'description', formula: SPLIT, ruleId: 'dr_form0001', specs: { white: { name: 'Is white' } }, types: { current_a: 'number', white: 'bool' } });
         expect(d.rules).toEqual([{ id: 'dr_form0001', kind: 'formula', from: 'description', formula: SPLIT, targets: ['maker', 'current_a', 'white'] }]);

@@ -151,4 +151,42 @@ function computedExprShapeError(expr) {
     return null;
 }
 
-module.exports = { computedExprShapeError, tokenize, KEYWORDS, FUNCTIONS };
+/** @param {Token | undefined} t @param {string} text */
+const isOp = (t, text) => t?.kind === 'op' && t.text === text;
+
+/** Strip parentheses that enclose the entire expression. @param {Token[]} tokens */
+function ungroup(tokens) {
+    let start = 0;
+    let end = tokens.length;
+    while (isOp(tokens[start], '(') && isOp(tokens[end - 1], ')')) {
+        let depth = 1;
+        let i = start + 1;
+        for (; i < end && depth > 0; i += 1) {
+            if (isOp(tokens[i], '(')) depth += 1;
+            if (isOp(tokens[i], ')')) depth -= 1;
+        }
+        if (i !== end) break;
+        start += 1;
+        end -= 1;
+    }
+    return tokens.slice(start, end);
+}
+
+const CONDITION_OPS = new Set(['=', '==', '<>', '!=', '<', '<=', '>', '>=']);
+const CONDITION_WORDS = new Set(['AND', 'OR', 'NOT', 'IS', 'IN', 'LIKE', 'ILIKE', 'GLOB', 'BETWEEN', 'EXISTS']);
+
+/** Does the expression return a comparison or logic result? @param {string} sql */
+function isCondition(sql) {
+    const lexed = tokenize(sql);
+    if ('error' in lexed) return false;
+    let depth = 0;
+    for (const t of ungroup(lexed.tokens)) {
+        const word = t.kind === 'word' ? t.text.toUpperCase() : '';
+        if (isOp(t, '(') || word === 'CASE') depth += 1;
+        else if (isOp(t, ')') || word === 'END') depth -= 1;
+        else if (depth === 0 && ((t.kind === 'op' && CONDITION_OPS.has(t.text)) || CONDITION_WORDS.has(word))) return true;
+    }
+    return false;
+}
+
+module.exports = { computedExprShapeError, isCondition, tokenize, KEYWORDS, FUNCTIONS };

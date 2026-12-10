@@ -446,6 +446,7 @@ No request schema.
 | `sheet` | string or integer |  |  |
 | `headerRow` | integer |  | min 1; max 50 |
 | `columns` | object |  |  |
+| `fileNameField` | string |  | min length 1; max length 63 |
 | `fields` | array of object |  | max items 200 |
 | `fields[].key` | string | yes | min length 1; max length 63 |
 | `fields[].name` | string |  | min length 1; max length 200 |

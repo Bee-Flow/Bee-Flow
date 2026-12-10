@@ -1,7 +1,6 @@
 /**
  * The derive rules of a table over the rows it ALREADY holds: the backfill job (rules were added
- * or changed after the rows came in, or a write could not derive), and its dry run. Every rule
- * set of the table runs (deriveSets.mts): the fields of the row and the details tables.
+ * or changed after the rows came in, or a write could not derive), and its dry run.
  *
  * THE JOB reads the table a page at a time by row id (PAGE_ROWS rows, a keyset: no offset that
  * gets slower as it goes), runs the compiled rules over the page, and writes only the rows whose
@@ -9,9 +8,8 @@
  * update (nothing is written when the stored value is the same after all), set-based on Postgres
  * (a page is two statements in ONE batch, so one transaction), one statement per row on SQLite in
  * batches of the engine's limit (MAX_BATCH_STATEMENTS). Only the rules' target fields are written. No record trigger fires, as for an
- * import. After a page that changed something the table's data version goes up. A details set
- * writes its table by an upsert on the link field per page (deriveDetails.mts): a details row is
- * made for a row that has none, changed where a value differs, left alone otherwise.
+ * import. Saved inputs guard each write. On a conflict, the stale pass retries the table.
+ * A details set upserts its rows on the link field, with parent inputs checked around the write.
  *
  * ONE JOB PER TABLE, with its progress in studio_app_table_jobs (stores/studioAppData/tableJobs.mts):
  * a second start is refused (409 derive_busy), the job writes its row after every page and at
@@ -37,11 +35,10 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
 import type { DeriveSessionOpts } from './deriveSession.mts';
-import { countRows, readPage, storedFields, type RowsDeps } from './deriveRows.mts';
+import { countRows, readPage, storedFields, type RowSnapshot, type RowsDeps } from './deriveRows.mts';
 import { ruleSetsOf, type DeriveField, type DeriveRule, type DeriveTable, type DetailsDestination, type Obj } from './deriveShape.mts';
 import { openRuleSets, type RuleSetsRun } from './deriveSets.mts';
-import type { DetailsTarget } from './deriveDetails.mts';
-import { writeDetails, type DetailsWriteDeps } from './deriveDetailsWrite.mts';
+import { parentInputsChanged, writeDetailsPage, type DetailsWriteDeps, type PageDetails } from './deriveDetailsWrite.mts';
 import type { JobProgress, TableJob, TableJobStore } from '../../stores/studioAppData/tableJobs.mts';
 import type { GuardedFailure } from '../actionExecutor/guardedUpdates.mts';
 
@@ -151,13 +148,14 @@ export function diffsOf(table: DeriveTable, stored: Obj[], next: Obj[], targets:
  * once when anything changed, also when a later batch failed after an earlier one committed (the
  * error then carries those rows as `written`).
  */
-export async function writeDiffs(ctx: Pick<Ctx, 'app' | 'table'>, diffs: Diff[], deps: Pick<BackfillDeps, 'batch' | 'dialect' | 'bumpVersion'> = {}): Promise<number> {
+export async function writeDiffs(ctx: Pick<Ctx, 'app' | 'table'>, diffs: Diff[], deps: Pick<BackfillDeps, 'batch' | 'dialect' | 'bumpVersion' | 'snapshots'> = {}): Promise<number> {
     if (!diffs.length) return 0;
     const seams = seamsOf(deps);
     const { runGuardedUpdates } = nodeRequire('../actionExecutor/guardedUpdates.mts') as typeof import('../actionExecutor/guardedUpdates.mts');
     let changed = 0;
     try {
-        [changed] = await runGuardedUpdates(ctx.table as never, [diffs.map((d) => ({ id: d.id, values: d.after }))], {
+        const rows = diffs.map((d) => ({ id: d.id, values: d.after, expected: deps.snapshots?.get(d.id) }));
+        [changed] = await runGuardedUpdates(ctx.table as never, [rows], {
             dialect: seams.dialect(), batch: (statements: Statement[]) => seams.batch(ctx.app.userId, ctx.app.id, statements),
         });
     } catch (e) {
@@ -169,9 +167,7 @@ export async function writeDiffs(ctx: Pick<Ctx, 'app' | 'table'>, diffs: Diff[],
     return changed;
 }
 
-/** The details rows of one page and one set: the set's table, the fields it writes and the rows. */
-type PageDetails = { target: DetailsTarget; targets: string[]; rows: Array<{ id: string; values: Obj }> };
-type Page = { diffs: Diff[]; details: PageDetails[]; failedRules: string[] };
+type Page = { diffs: Diff[]; details: PageDetails[]; failedRules: string[]; snapshots: Map<string, RowSnapshot> };
 
 type Sweep = {
     ctx: Ctx;
@@ -181,6 +177,8 @@ type Sweep = {
     maxRows: number;
     /** The table as stored, whose columns are read (default ctx.table; a dry run of draft fields reads only what exists). */
     stored?: DeriveTable;
+    /** A write uses the same inputs it read, even when another writer changed the row. */
+    snapshot?: boolean;
     /**
      * A page was handled: its changed rows, its details rows, the totals so far, and the rules that
      * could not run over the page as a whole (their targets were left as stored). False stops the sweep.
@@ -217,7 +215,8 @@ async function sweep(s: Sweep): Promise<JobProgress> {
         const limit = s.maxRows > 0 ? Math.min(PAGE_ROWS, s.maxRows - progress.done) : PAGE_ROWS;
         if (limit <= 0) break;
         s.step?.('read');
-        const page: Obj[] = await readPage(app, table, columns, { after, limit }, s.deps);
+        const snapshots = new Map<string, RowSnapshot>();
+        const page: Obj[] = await readPage(app, table, columns, { after, limit }, s.snapshot ? { ...s.deps, snapshots } : s.deps);
         if (!page.length) break;
         s.step?.('rules');
         const out = await derivePage(s.run, page);
@@ -225,19 +224,9 @@ async function sweep(s: Sweep): Promise<JobProgress> {
         progress.errors += out.errors;
         after = String(page[page.length - 1].id);
         const diffs = diffsOf(table, page, out.rows, s.run.targets);
-        if (!(await s.onPage({ diffs, details: out.details, failedRules: out.failedRules }, progress)) || page.length < limit) break;
+        if (!(await s.onPage({ diffs, details: out.details, failedRules: out.failedRules, snapshots }, progress)) || page.length < limit) break;
     }
     return progress;
-}
-
-/** The details rows of a page, written (or, `dryRun`, counted): how many were made or changed. */
-async function pageDetails(ctx: Ctx, details: PageDetails[], deps: BackfillDeps, dryRun: boolean): Promise<number> {
-    let n = 0;
-    for (const d of details) {
-        const res = await writeDetails(ctx, d.target, d.rows, { targets: d.targets, dryRun, deps: deps.details });
-        n += res.inserted + res.updated;
-    }
-    return n;
 }
 
 function assertRules(table: DeriveTable, rules?: DeriveRule[]): void {
@@ -246,12 +235,24 @@ function assertRules(table: DeriveTable, rules?: DeriveRule[]): void {
 
 type JobRun = { jobId: string; ctx: Ctx; deps: BackfillDeps; seams: Seams; progress: JobProgress; at: { step: JobStep } };
 
+/** Details writes happen in another table. Recheck parent inputs and queue a fresh pass if they moved. */
+async function writePageDetails(job: JobRun, page: Page): Promise<boolean> {
+    if (!page.details.length) return false;
+    const written = new Map(page.diffs.map((diff) => [diff.id, diff.after]));
+    const changed = () => parentInputsChanged(job.ctx, page.snapshots, written, job.deps);
+    if (await changed()) return true;
+    job.progress.changed += await writeDetailsPage(job.ctx, page.details, job.deps.details, false);
+    return changed();
+}
+
 /** One page of the job written: its changed rows, its details rows, its progress. Answers whether the job is still the running one. */
 async function writePage(job: JobRun, page: Page, p: JobProgress): Promise<boolean> {
     const { ctx, seams, progress } = job;
     job.at.step = 'write';
+    let written: number;
     try {
-        progress.changed += await writeDiffs(ctx, page.diffs, seams);
+        written = await writeDiffs(ctx, page.diffs, { ...seams, snapshots: page.snapshots });
+        progress.changed += written;
     } catch (e) {
         // What a batch that committed before the failure changed is changed all the same.
         progress.changed += Number((e as { written?: number }).written) || 0;
@@ -259,7 +260,9 @@ async function writePage(job: JobRun, page: Page, p: JobProgress): Promise<boole
     }
     job.at.step = 'details';
     // A target a failed rule left out of a row is not written (deriveDetailsWrite.mts writeDetails).
-    progress.changed += await pageDetails(ctx, page.details, job.deps, false);
+    if (written < page.diffs.length || await writePageDetails(job, page)) {
+        await seams.jobs.markStale(ctx.app.id, ctx.table.id, 'concurrent_write');
+    }
     progress.done = p.done;
     progress.errors = p.errors;
     const alive = await seams.jobs.beat(job.jobId, progress);
@@ -281,7 +284,7 @@ async function runJob(jobId: string, ctx: Ctx, run: RuleSetsRun, opts: { deps: B
     timer.unref();
     try {
         await sweep({
-            ctx, run, deps, maxRows: 0,
+            ctx, run, deps, maxRows: 0, snapshot: true,
             step: (step) => { job.at.step = step; },
             onPage: async (page, p) => {
                 alive = (await writePage(job, page, p)) && alive;
@@ -386,7 +389,7 @@ export async function dryRunBackfill(ctx: Ctx, opts: { sample?: number; rules?: 
             onPage: async (page) => {
                 wouldChange += page.diffs.length;
                 for (const diff of page.diffs) if (sample.length < keep) sample.push(diff);
-                detailsWouldChange += await pageDetails(ctx, page.details, deps, true);
+                detailsWouldChange += await writeDetailsPage(ctx, page.details, deps.details, true);
                 return true;
             },
         });

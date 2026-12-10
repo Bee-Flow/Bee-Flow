@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import WindmillImportDialog from './WindmillImportDialog';
+import { lazy, Suspense, useState } from 'react';
 import type { DesignerState } from '../useDesignerShell';
+
+const WindmillImportDialog = lazy(() => import('./WindmillImportDialog'));
 
 /**
  * "Import from Windmill": the dialog, and what its buttons do here. "Complete
@@ -18,14 +19,16 @@ export default function useWindmillImportEntry(d: DesignerState, refresh: () => 
         d.setPresetChatInput(brief);
         d.setBuilderAutomationId(automationId);
     };
-    const dialog = (
-        <WindmillImportDialog
-            open={open}
-            onClose={() => setOpen(false)}
-            onImported={() => { void refresh(); }}
-            onCompleteWithAi={openDraft}
-            onOpenAutomation={(id) => openDraft(id, '')}
-        />
-    );
+    const dialog = open ? (
+        <Suspense fallback={null}>
+            <WindmillImportDialog
+                open={open}
+                onClose={() => setOpen(false)}
+                onImported={() => { void refresh(); }}
+                onCompleteWithAi={openDraft}
+                onOpenAutomation={(id) => openDraft(id, '')}
+            />
+        </Suspense>
+    ) : null;
     return { openDialog: () => setOpen(true), dialog };
 }

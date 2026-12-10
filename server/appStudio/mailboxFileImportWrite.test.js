@@ -333,3 +333,18 @@ test('an import without a filter keeps no filter counts', async () => {
     });
 });
 
+test('a filter error prevents reconciliation from deleting rows, in the preview and the import', async () => {
+    await onBoth(async (engine) => {
+        const log = memoryLog();
+        const fi = { matchOn: ['code'], removeMissing: true, rowFilter: 'range(0, fields.price) != null' };
+        await run(csv(['A;North;12']), fi, deps(log));
+        const replacement = csv(['A;North;100000', 'B;North;10']);
+        const preview = await dryRunCounts(readerFor(replacement, 'csv', target(fi).fi, CAPS), target(fi), deps(log));
+        const done = await run(replacement, fi, deps(log));
+        for (const counts of [preview, done.counts]) {
+            assert.deepEqual([counts.filterErrors, counts.removed, counts.inserted], [1, 0, 1], engine.dialect);
+        }
+        assert.deepEqual((await engine.all('SELECT code FROM price_list ORDER BY code', [])).map((row) => row.code), ['A', 'B']);
+    });
+});
+

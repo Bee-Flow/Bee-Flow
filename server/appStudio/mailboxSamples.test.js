@@ -120,6 +120,13 @@ test('the name filter and file types narrow the choice', async () => {
     assert.deepEqual(none, { filesFound: 0, file: null });
 });
 
+test('the file sample filter sees the attachment name in its mapped field', async () => {
+    const settings = { fileNameField: 'source', rowFilter: 'fields.source == "orders.csv"', fields: [{ key: 'source', type: 'text' }] };
+    const out = await fileSample(app, CONNECTOR, settings, deps());
+    assert.equal(out.filter.kept, 2);
+    assert.equal(out.rows.length, 2);
+});
+
 test('the sample says whether the import log has the file it shows as imported', async () => {
     const fresh = deps();
     const shown = await fileSample(app, CONNECTOR, {}, fresh);

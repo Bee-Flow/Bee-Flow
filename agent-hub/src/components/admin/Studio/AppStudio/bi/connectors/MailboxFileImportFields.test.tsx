@@ -321,11 +321,11 @@ describe('MailboxFileImportFields', () => {
             header: ['Article', 'Qty'], rows: [['A-100 BOX 3C', '12']], rowsRead: 1200,
             filter: { text: rowFilter, read: 1200, kept: 48, errors: 0, failures: [] },
         }) : jsonResponse({ ok: true, entries: [] })));
-        const connector = { ...base, fileImport: { tableId: 'tbl_orders', rowFilter } } as Connector;
+        const connector = { ...base, fileImport: { tableId: 'tbl_orders', fileNameField: 'source', rowFilter } } as Connector;
         const { rerender } = render(withQueryClient(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" saved />));
         await userEvent.click(screen.getByRole('button', { name: 'Show the newest file' }));
         expect((await screen.findByTestId('sample-filter-note')).textContent).toBe(`48 of the first ${(1200).toLocaleString()} rows pass the row filter; only those are shown.`);
-        expect(calls.find((c) => c.url.includes('/file-sample'))?.body).toMatchObject({ rowFilter });
+        expect(calls.find((c) => c.url.includes('/file-sample'))?.body).toMatchObject({ fileNameField: 'source', rowFilter });
         expect(screen.getByTestId('row-filter-count').textContent).toContain(`48 of the first ${(1200).toLocaleString()} rows of the newest file pass the filter`);
         const changed = { ...base, fileImport: { tableId: 'tbl_orders', rowFilter: `${rowFilter} && row.Qty > 5` } } as Connector;
         rerender(withQueryClient(<MailboxFileImportFields connector={changed} tables={TABLES} patch={vi.fn()} appId="app1" saved />));

@@ -21,7 +21,7 @@ const assert = require('node:assert/strict');
 const { bootLinkedEngines, useEngineAsAppStore } = require('../../testUtils/linkedEngines.testkit');
 const { usePglitePool } = require('../../testUtils/pglitePool');
 const { validateDataModel } = require('../dataModel');
-const { writeRecordBatch } = require('../actionExecutor/records');
+const { writeRecord, writeRecordBatch } = require('../actionExecutor/records');
 const { makeTableJobStore, TABLE_JOBS_DDL } = require('../../stores/studioAppData/tableJobs.mts');
 const { startBackfill, backfillStatus, dryRunBackfill, failedText, writeDiffs, PAGE_ROWS } = require('./deriveBackfill.mts');
 const { MAX_BATCH_STATEMENTS } = require('../../stores/lib/appEngineLimits.mts');
@@ -137,6 +137,27 @@ test('every row gets its derived fields, a page at a time, and the job reports w
         assert.deepEqual([second.status, second.done, second.changed], ['done', 2500, 0], 'a second run writes nothing');
         assert.deepEqual(counted.calls.length, engine.dialect === 'pg' ? 3 : 5, 'no batch at all');
         assert.deepEqual(await stored(engine), rows, 'no row rewritten');
+    });
+});
+
+test('a write after the job reads a row keeps its newer derived value', async () => {
+    await onBoth(1, async (engine) => {
+        const [row] = await stored(engine);
+        const counted = countingBatch();
+        let edited = false;
+        const batch = async (ownerId, appId, statements) => {
+            if (!edited) {
+                edited = true;
+                await writeRecord(app, MODEL, PRICES, { description: 'BELL' }, { viewer: OWNER.viewer, recordId: row.id });
+            }
+            return counted.batch(ownerId, appId, statements);
+        };
+        const started = await startBackfill(ctx, { jobs, batch });
+        await started.finished;
+        const [after] = await engine.all('SELECT description, category FROM price_rows WHERE id = ?', [row.id]);
+        assert.deepEqual([after.description, after.category], ['BELL', 'other'], engine.dialect);
+        assert.equal((await backfillStatus(ctx, { jobs })).changed, 0);
+        assert.ok(await jobs.staleOf(app.id, PRICES.id), 'the next pass can reconcile the current row');
     });
 });
 

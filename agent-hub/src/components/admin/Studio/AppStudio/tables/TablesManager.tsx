@@ -7,7 +7,6 @@ import MigrationPreviewDialog from './MigrationPreviewDialog';
 import type { EmptyTablesResult } from './recordsApi';
 import RowsTabJs from './RowsTab';
 import TableDetail, { NoTableSelected } from './TableDetail';
-import SplitColumnWizard from './derive/SplitColumnWizard';
 import { useDeriveWiring } from './derive/useDeriveWiring';
 import { ManagerTabBar, PeopleTab, TableList } from './TablesManagerParts';
 import { roleKeysOf } from './fieldAccess';
@@ -49,6 +48,7 @@ import { buildFormForTable as buildFormJs, buildGridForTable as buildGridJs } fr
 // opening the field designer needs — and which is a lot of code to parse before
 // the modal can paint. Loaded when the tab is actually opened.
 const RelationshipsTab = lazy(() => import('./RelationshipsTab'));
+const SplitColumnWizard = lazy(() => import('./derive/SplitColumnWizard'));
 
 // Typed views of .js siblings whose branch-shaped returns would otherwise
 // mistype what this module passes.
@@ -288,8 +288,10 @@ export default function TablesManager(props: TablesManagerProps) {
             ) : null}
 
             {derive.split ? (
-                <SplitColumnWizard key={derive.splitKey} appId={appId} tables={tables} request={derive.split}
-                    isSaved={savedIds.has(derive.split.tableId)} onApply={data.patchModel} onClose={derive.closeSplit} />
+                <Suspense fallback={null}>
+                    <SplitColumnWizard key={derive.splitKey} appId={appId} tables={tables} request={derive.split}
+                        isSaved={savedIds.has(derive.split.tableId)} onApply={data.patchModel} onClose={derive.closeSplit} />
+                </Suspense>
             ) : null}
 
             <MigrationPreviewDialog

@@ -42,7 +42,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
 import type { DeriveSessionOpts } from './deriveSession.mts';
-import { readRows, storedFields, type RowsDeps } from './deriveRows.mts';
+import { readRows, storedFields, type RowSnapshot, type RowsDeps } from './deriveRows.mts';
 import { storedValue } from './deriveCast.mts';
 import { ruleSetsOf, type DeriveField, type DeriveTable, type Obj } from './deriveShape.mts';
 import type { DetailsTarget } from './deriveDetails.mts';
@@ -253,13 +253,18 @@ export async function rederiveRows(ctx: WriteCtx, writes: WrittenRow[], deps: Re
     try {
         const touching = handle.active ? writes.filter((w) => handle.touches(w.values)) : [];
         if (!touching.length) return;
-        const stored = await readRows(ctx.app, ctx.table, handle.columns, touching.map((w) => w.id), deps);
+        const snapshots = new Map<string, RowSnapshot>();
+        const stored = await readRows(ctx.app, ctx.table, handle.columns, touching.map((w) => w.id), { ...deps, snapshots });
         if (!stored.length) return;
         const written = new Map(touching.map((w) => [w.id, w.values]));
-        const entries = stored.map((row) => ({ values: written.get(String(row.id)) || {}, stored: row }));
+        const entries = stored.map((row) => ({ values: pickPresent(row, Object.keys(written.get(String(row.id)) || {})), stored: row }));
         const out = await handle.run(entries);
         const backfill = nodeRequire('./deriveBackfill.mts') as typeof import('./deriveBackfill.mts');
-        await backfill.writeDiffs(ctx, backfill.diffsOf(ctx.table, stored, out.values.map((v, i) => ({ ...stored[i], ...v })), handle.targets), deps);
+        const diffs = backfill.diffsOf(ctx.table, stored, out.values.map((v, i) => ({ ...stored[i], ...v })), handle.targets);
+        if (await backfill.writeDiffs(ctx, diffs, { ...deps, snapshots }) < diffs.length) {
+            await markTableStale(ctx, deps);
+            return;
+        }
         await out.after(stored.map((row) => String(row.id)));
     } finally { handle.close(); }
 }

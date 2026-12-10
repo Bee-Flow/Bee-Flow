@@ -29,16 +29,11 @@
  * are mapped and before it is compared with what the table holds (mailboxFileImportRows.mts). A rule
  * that fails on a row leaves its target empty and is counted (`deriveErrors`), it never fails the
  * file. Rows a `link` rule adds to another table are tallied apart: a file that fails takes them
- * back after its own rows, and removing rows missing from the file never touches them. Writes pass derive 'details' (recordDerive.mts).
- * Every delete of the import (a file taken back, rows missing from the file) takes the details rows
- * of the rows it deletes along, in the same batch (actionExecutor/detailsDeletes.mts).
+ * back after its own rows. Writes run the details rules and deletes take details rows with them.
  *
- * THE ROW FILTER (`fileImport.rowFilter`, mailboxFileImportFilter.mts): a row it leaves out is never
- * written (counted as `filtered`, failures as `filterErrors`); the room check then runs per batch.
- *
- * REMOVING ROWS MISSING FROM THE FILE (`fileImport.removeMissing`). Only after the whole file was
- * read and written, and only rows this connector's import inserted earlier (the row ledger in
- * stores/studioAppData/mailFileImports.mts): a row a person added by hand is never removed.
+ * A ROW FILTER runs before deriving and writing, and the quota check runs per batch. With
+ * `removeMissing`, earlier imports' rows are reconciled after a complete read and write with
+ * no filter errors. The connector's row ledger limits the deletions to rows it inserted.
  */
 
 import { createRequire } from 'node:module';
@@ -319,7 +314,7 @@ function failure(e: unknown, attempt: Attempt, tally: Tally, total: number, roll
 /** After a complete write: the rows earlier imports of this connector added that the file no longer has. */
 async function removeMissing(target: FileTarget, tally: Tally, seams: Seams): Promise<number> {
     const log = seams.importLog;
-    if (!target.fi.removeMissing || !log) return 0;
+    if (!canRemoveMissing(target, tally.filter) || !log) return 0;
     const { app, connectorId, table } = target;
     const keep = tally.touched || new Set<string>();
     for (const id of tally.inserted) keep.add(id);
@@ -328,6 +323,10 @@ async function removeMissing(target: FileTarget, tally: Tally, seams: Seams): Pr
     if (gone.length) await log.dropRows(app.id, connectorId, gone);
     return removed;
 }
+
+/** A filter error leaves the row's membership unknown, so the file cannot reconcile deletions. */
+const canRemoveMissing = (target: FileTarget, filter: FilterTally | null): boolean =>
+    Boolean(target.fi.removeMissing) && !filter?.errors;
 
 function countsOf(total: number, tally: Tally, removed: number): ImportCounts {
     return {
@@ -389,11 +388,12 @@ export async function dryRunCounts(read: SheetReader, target: FileTarget, deps: 
             if (tally.touched) for (const id of r.matchedIds) tally.touched.add(id);
         });
         let removed = 0;
-        if (target.fi.removeMissing && seams.importLog) {
+        const filtered = filterTally(filter);
+        if (canRemoveMissing(target, filtered) && seams.importLog) {
             const keep = tally.touched || new Set<string>();
             removed = (await seams.importLog.rowIds(target.app.id, target.connectorId, target.table.id)).filter((id) => !keep.has(id)).length;
         }
-        return { total, inserted: wouldAdd, updated: tally.updated, unchanged: tally.unchanged, removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: derive.errors(), ...filterCounts(filterTally(filter)) };
+        return { total, inserted: wouldAdd, updated: tally.updated, unchanged: tally.unchanged, removed, folded: tally.folded, emptyKeys: tally.emptyKeys, deriveErrors: derive.errors(), ...filterCounts(filtered) };
     } finally {
         derive.close();
     }

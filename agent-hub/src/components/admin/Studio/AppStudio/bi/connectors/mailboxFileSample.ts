@@ -144,7 +144,7 @@ export function tableFromDraft(draft: TableDraft, sample: FileSample, tables: Mo
 /** The settings the file sample is asked with: the import being edited, and the target table's fields for the fit. */
 export function sampleRequest(setting: FileImportSetting, table: ModelTable | null): Record<string, unknown> {
     const out: Record<string, unknown> = {};
-    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'rowFilter'] as const) {
+    for (const k of ['fileTypes', 'nameContains', 'sheet', 'headerRow', 'columns', 'fileNameField', 'rowFilter'] as const) {
         const v = setting[k];
         if (v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)) out[k] = v;
     }

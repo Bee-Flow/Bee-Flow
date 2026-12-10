@@ -10,7 +10,8 @@
 
 import { createRequire } from 'node:module';
 import type { DetailsTarget } from './deriveDetails.mts';
-import type { Obj } from './deriveShape.mts';
+import type { DeriveTable, Obj } from './deriveShape.mts';
+import { readRows, storedFields, type RowSnapshot, type RowsDeps } from './deriveRows.mts';
 import { MAX_BATCH_STATEMENTS } from '../../stores/lib/appEngineLimits.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -25,6 +26,8 @@ export type DetailsWriteDeps = { upsertRows?: UpsertFn };
 /** One parent row's details: the parent's id and the values the set made for it. */
 export type DetailsRow = { id: string; values: Obj };
 export type DetailsWritten = { inserted: number; updated: number; unchanged: number };
+export type PageDetails = { target: DetailsTarget; targets: string[]; rows: DetailsRow[] };
+type Parent = { app: App; model: Model; table: DeriveTable };
 
 function upsertOf(deps: DetailsWriteDeps): UpsertFn {
     return deps.upsertRows || ((...a) => (nodeRequire('../actionExecutor/upsertByKey.mts') as { upsertRowsByKey: UpsertFn }).upsertRowsByKey(...a));
@@ -56,4 +59,29 @@ export async function writeDetails(ctx: { app: App; model: Model }, target: Deta
         out.unchanged += res.unchanged;
     }
     return out;
+}
+
+/** Details rows of a backfill page, written or counted in a dry run. */
+export async function writeDetailsPage(ctx: Parent, details: PageDetails[], deps: DetailsWriteDeps | undefined, dryRun: boolean): Promise<number> {
+    let changed = 0;
+    for (const { target, rows, targets } of details) {
+        const result = await writeDetails(ctx, target, rows, { targets, dryRun, deps });
+        changed += result.inserted + result.updated;
+    }
+    return changed;
+}
+
+/** Check the parent against the snapshot, allowing for the fields the backfill itself wrote. */
+export async function parentInputsChanged({ app, table }: Parent, before: Map<string, RowSnapshot>, written: Map<string, Obj>, deps: RowsDeps): Promise<boolean> {
+    const fields = storedFields(table, Object.keys(before.values().next().value ?? {}));
+    const fieldMap = new Map(fields.map((f) => [f.key, f]));
+    const snapshots = new Map<string, RowSnapshot>();
+    const rows = await readRows(app, table, fields, [...before.keys()], { ...deps, snapshots });
+    const { sameRow } = nodeRequire('../actionExecutor/upsertByKey.mts') as typeof import('../actionExecutor/upsertByKey.mts');
+    return rows.length !== before.size || rows.some((row) => {
+        const id = String(row.id);
+        const after = written.get(id) ?? {};
+        if (!sameRow(row, after, fieldMap, [])) return true;
+        return Object.entries(before.get(id) ?? {}).some(([key, value]) => !Object.hasOwn(after, key) && snapshots.get(id)?.[key] !== value);
+    });
 }

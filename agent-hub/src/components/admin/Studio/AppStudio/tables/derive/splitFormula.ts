@@ -87,14 +87,31 @@ export function suggestedType(results: unknown[], byFormula: FormulaType | null 
 /** Functions that always give a number (or nothing). */
 const NUMBER_CALLS: readonly string[] = ['unit', 'number'];
 
-/** Whether an expression always gives a number or nothing: unit(), number(), and `??` / `?:` of those (or of null; a ternary keeps its branches in a and b). */
-function givesNumber(node: Node | null | undefined): boolean {
-    if (!node || typeof node !== 'object') return false;
-    if (node.kind === 'call') return NUMBER_CALLS.includes(String(node.name));
-    const orNull = (n: Node | undefined) => n?.kind === 'null' || givesNumber(n);
-    if (node.kind === 'binop' && node.op === '??') return givesNumber(node.a) && orNull(node.b);
-    if (node.kind === 'ternary') return orNull(node.a) && orNull(node.b) && (givesNumber(node.a) || givesNumber(node.b));
-    return false;
+type NumericResult = 'number' | 'empty' | 'unknown';
+
+function either(a: NumericResult, b: NumericResult): NumericResult {
+    if (a === 'unknown' || b === 'unknown') return 'unknown';
+    return a === 'number' || b === 'number' ? 'number' : 'empty';
+}
+
+function numericValue(node: Node | undefined): NumericResult {
+    if (!node || node.kind === 'null') return 'empty';
+    if (node.kind === 'num' || (node.kind === 'call' && NUMBER_CALLS.includes(String(node.name)))) return 'number';
+    if (node.kind === 'ternary' || (node.kind === 'binop' && node.op === '??')) return either(numericValue(node.a), numericValue(node.b));
+    return 'unknown';
+}
+
+function numericField(node: Node | undefined, key: string): NumericResult {
+    if (!node || node.kind === 'null') return 'empty';
+    if (node.kind === 'object' && Array.isArray(node.keys) && Array.isArray(node.args)) {
+        return numericValue((node.args as Node[])[node.keys.lastIndexOf(key)]);
+    }
+    if (node.kind === 'ternary') return either(numericField(node.a, key), numericField(node.b, key));
+    if (node.kind === 'binop' && node.op === '??') {
+        if (node.a?.kind === 'object') return numericField(node.a, key);
+        return either(numericField(node.a, key), numericField(node.b, key));
+    }
+    return 'unknown';
 }
 
 /**
@@ -103,9 +120,8 @@ function givesNumber(node: Node | null | undefined): boolean {
  */
 export function formulaTypes(formula: string): Record<string, FormulaType> {
     const { ast } = parsed(formula);
-    if (!ast || ast.kind !== 'object' || !Array.isArray(ast.keys) || !Array.isArray(ast.args)) return {};
-    const args = ast.args as Node[];
-    return Object.fromEntries((ast.keys as unknown[]).flatMap((k, i) => (typeof k === 'string' && givesNumber(args[i]) ? [[k, 'number' as FormulaType]] : [])));
+    if (!ast) return {};
+    return Object.fromEntries(resultKeys(ast).filter((key) => numericField(ast, key) === 'number').map((key) => [key, 'number']));
 }
 
 const nameOf = (key: string): string => { const words = key.split('_').join(' '); return words.charAt(0).toUpperCase() + words.slice(1); };
