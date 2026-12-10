@@ -61,7 +61,8 @@ const cloudFolder = require('./cloudFolder.mts');
  *   extractSummary?: typeof import('../extractSummary'),
  *   keepOriginal?: typeof import('../originals.mts').keepOriginal,
  *   deleteOriginal?: typeof import('../originals.mts').deleteOriginal,
- *   transcriptionStore?: typeof import('../../../stores/transcriptionStore') }} SyncDeps
+ *   transcriptionStore?: typeof import('../../../stores/transcriptionStore'),
+ *   automationsOff?: (kb: Record<string, any>) => Promise<{ code: string, message: string } | null> }} SyncDeps
  */
 /**
  * @typedef {{ source: KbSource, kb: Record<string, any>, tenantId: string, kbId: string, reason: string,
@@ -229,6 +230,22 @@ function itemWindow(items, ctx, counts) {
 }
 
 /**
+ * May a pass touch this base now? A personal base (no organisation) is its owner's data; a member's own request
+ * (Reindex) counts as them, a scheduled pass does not. An organisation's base is the organisation's: the server keeps
+ * its key on every tier.
+ * @param {Record<string, any>} kb
+ * @returns {Promise<{ code: string, message: string } | null>}
+ */
+async function kbAutomationsOff(kb) {
+    if (kb.organization_id || !kb.tenant_id) return null;
+    const { userAutomationsOff } = require('../../../security/automationsGate.mts');
+    return userAutomationsOff(String(kb.tenant_id), { memberMayAsk: true });
+}
+
+/** @param {{ log?: (...a: unknown[]) => void }} opts */
+const ctx0Log = (opts) => opts.log || ((/** @type {unknown[]} */ ...a) => log.info('[KBRefresh]', ...a));
+
+/**
  * Refresh one source.
  *
  * @param {any} source  a kb_sources row, already CLAIMED by the caller
@@ -246,6 +263,14 @@ async function syncSource(source, opts = {}) {
         // The FK cascade will take the source with it; nothing to do and
         // nothing to report as an error.
         return { ...counts, skipped: 'kb_gone', nextRefreshAt: null };
+    }
+
+    // A personal base on zero-knowledge encryption: a pass reads and writes its owner's data, so it runs without them
+    // only when they allowed automations on it (security/automationsGate.mts). The base keeps its schedule.
+    const off = await (deps.automationsOff || kbAutomationsOff)(kb);
+    if (off) {
+        ctx0Log(opts)(`source ${source.id}: ${off.message}`);
+        return { ...counts, skipped: off.code, nextRefreshAt: nextRefreshFor(source, { consecutiveErrors: 0 }) };
     }
 
     // `opts.adapter` lets a caller hand in the adapter directly: the engine's

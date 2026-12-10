@@ -214,7 +214,16 @@ function parseToolCall(params) {
 }
 
 /**
- * @param {{ toolsForUser?: typeof toolsForUser, datatableTools?: ReturnType<typeof datatableTools.makeDatatableTools> }} [deps]  test seam. The real one needs
+ * The refusal for a tool call made with this user's token, or null.
+ * @param {string} userId
+ * @returns {Promise<{ message: string } | null>}
+ */
+function mcpAutomationsOff(userId) {
+    return require('../security/automationsGate.mts').userAutomationsOff(userId);
+}
+
+/**
+ * @param {{ toolsForUser?: typeof toolsForUser, datatableTools?: ReturnType<typeof datatableTools.makeDatatableTools>, automationsOff?: typeof mcpAutomationsOff }} [deps]  test seam. The real one needs
  *                         Postgres, and this router's tests run without it.
  * @param {{ token?: { id?: string|null, name?: string, legacy?: boolean, scopes?: any } }|null} [access]  what the access gate
  *                         resolved for this request. Its token's scopes narrow
@@ -259,6 +268,11 @@ async function handleRpc(message, userId, deps = {}, access = null) {
             const toolCall = parseToolCall(params);
             if (toolCall.error) return rpcError(id, -32602, toolCall.error);
             const { name, args } = toolCall;
+
+            // A token acts without its owner's key: on zero-knowledge encryption it reaches their data only when they
+            // allowed automations on it (security/automationsGate.mts).
+            const off = await (deps.automationsOff || mcpAutomationsOff)(userId);
+            if (off) return rpcResult(id, { content: [{ type: 'text', text: off.message }], isError: true });
 
             // Datatable rows: their own tools, the token's scope first, the table's
             // access decision inside the tool at the moment of the write.

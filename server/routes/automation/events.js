@@ -98,6 +98,10 @@ const webhookDeps = {
     checkToken: checkHeaderToken,
     liveHasTrigger: (automation, stepId) => require('../../core/automationRunner/definitionForRun').liveHasTrigger(automation, stepId),
     execute: (automation, options) => require('../../core/automationRunner').executeAutomation(automation, options),
+    // Zero-knowledge: the run reaches its owner's data (or its project's) only when automations are allowed there.
+    automationsOff: (automation) => require('../../security/automationsGate.mts').ownerAutomationsOff({
+        userId: String(automation.userId), projectId: /** @type {string | null | undefined} */ (automation.projectId) ?? null,
+    }),
     logDelivery: (d) => automationStore.logWebhookDelivery(d),
     rejectLogPerMinute: () => automationWebhookLimits().rejectLogPerMinute,
     log,

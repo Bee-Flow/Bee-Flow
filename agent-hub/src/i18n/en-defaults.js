@@ -39856,6 +39856,7 @@ const EN_DEFAULTS = {
     "automation_webhook_log.size": "{bytes} bytes",
     "automation_webhook_log.status.accepted": "Accepted",
     "automation_webhook_log.status.bad_signature": "Signature not accepted",
+    "automation_webhook_log.status.automations_off": "Automations are off for this data",
     "automation_webhook_log.status.bad_token": "Token not accepted",
     "automation_webhook_log.status.inactive": "Automation not active",
     "automation_webhook_log.status.replay": "Nonce used before",

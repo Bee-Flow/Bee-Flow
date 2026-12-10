@@ -20,6 +20,7 @@ function statusLabel(t: TranslateFn, status: string): string {
         case 'replay': return t('automation_webhook_log.status.replay', 'Nonce used before');
         case 'inactive': return t('automation_webhook_log.status.inactive', 'Automation not active');
         case 'trigger_not_live': return t('automation_webhook_log.status.trigger_not_live', 'Trigger not published yet');
+        case 'automations_off': return t('automation_webhook_log.status.automations_off', 'Automations are off for this data');
         default: return status;
     }
 }
