@@ -23,6 +23,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useOrgSettingRead } from '@/components/admin/org/useOrgSettingRead';
 
 import EncryptExistingData from './EncryptExistingData';
+import EncryptionSurfaces from './EncryptionSurfaces';
 import KbEncryptedSourcesToggle from './KbEncryptedSourcesToggle';
 import { EncryptionStatusLine, KeyLocationNote, RecommendManaged, type EncryptionTier } from './EncryptionStatus';
 import { useStartBackfill } from '@/api/queries/encryptionBackfill';
@@ -279,6 +280,8 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
                     {t('admin_encryption.more_options', 'More options: Zero-knowledge (no password recovery)')}
                 </Button>
             )}
+
+            {tier && <EncryptionSurfaces tier={tier} />}
 
             {isSelfHosted && (server?.tier === 'managed' || tier === 'managed') && <KeyLocationNote />}
 
