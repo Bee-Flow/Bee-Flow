@@ -26,12 +26,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 
-const { store } = require('../../stores/coworkStore.testkit').coworkStoreOnPglite();
+const { store } = require('./coworkEngine.testkit').coworkOnEngine();
 require('../../testUtils/registerFeatures'); // the feature modules boot registers (the tool catalogue among them)
-require('../../automation/runnerPorts');
-require('../../integrations/runnerPorts');
-require('../../services/runnerPorts');
-require('./runnerPorts');
 
 const automationStore = require('../../stores/automationStore');
 const configStore = require('../../stores/configStore');
@@ -86,6 +82,8 @@ before(async () => {
     });
     await new Promise((resolve) => { /** @type {http.Server} */ (server).listen(0, '127.0.0.1', () => resolve(null)); });
     const port = /** @type {import('node:net').AddressInfo} */ (/** @type {http.Server} */ (server).address()).port;
+    // PGlite is one session: the store's schema is in place before the AI config is saved (in a transaction).
+    await store.initDB();
     await configStore.setConfig('ai', { providers: [{ id: 'local', name: 'Local', type: 'ollama', url: `http://127.0.0.1:${port}/v1`, model: 'obedient', apiKey: 'none' }], defaultProviderId: 'local' });
     registerToolFamily({
         name: 'poisoned-mailbox',
