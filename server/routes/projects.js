@@ -350,6 +350,8 @@ router.use('/', require('./projects/threads').makeThreadsRouter({
     store: projectStore,
     recordProjectChange,
 }), require('./projects/sidebarPins.mts').sidebarPinsRouter);
+// GET|PUT /:id/encryption — "allow automations" for the project's key (routes/projects/encryption.mts).
+router.use('/', require('./projects/encryption.mts').makeProjectEncryptionRouter({ requireProjectRole: requireRole, getProject: (id) => projectStore.getProject(id) }));
 
 // ── Read / update / delete ───────────────────────────────
 

@@ -424,7 +424,7 @@
     },
     "DELETE /api/search/kb/documents/:documentId": {
       "gate": "middleware",
-      "via": "apiKeyAuth"
+      "via": "searchApiKeyGate"
     },
     "DELETE /api/skills/:id": {
       "gate": "auth"
@@ -2514,6 +2514,9 @@
     "GET /api/mcp-tokens": {
       "gate": "auth"
     },
+    "GET /api/me/encryption/automations": {
+      "gate": "auth"
+    },
     "GET /api/me/files": {
       "gate": "auth"
     },
@@ -2732,6 +2735,9 @@
     "GET /api/projects/:id/document-folders": {
       "gate": "auth"
     },
+    "GET /api/projects/:id/encryption": {
+      "gate": "auth"
+    },
     "GET /api/projects/:id/files": {
       "gate": "auth"
     },
@@ -2864,11 +2870,11 @@
     },
     "GET /api/search/health": {
       "gate": "middleware",
-      "via": "apiKeyAuth"
+      "via": "searchApiKeyGate"
     },
     "GET /api/search/kb/:kbId/documents/:documentId/content": {
       "gate": "middleware",
-      "via": "apiKeyAuth"
+      "via": "searchApiKeyGate"
     },
     "GET /api/session-token": {
       "gate": "handler",
@@ -3121,6 +3127,14 @@
       ]
     },
     "GET /api/studio-apps/:id/documents/:docId/versions": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/encryption": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -6650,23 +6664,23 @@
     },
     "POST /api/search/embed": {
       "gate": "middleware",
-      "via": "apiKeyAuth"
+      "via": "searchApiKeyGate"
     },
     "POST /api/search/kb/ingest/json": {
       "gate": "middleware",
-      "via": "apiKeyAuth"
+      "via": "searchApiKeyGate"
     },
     "POST /api/search/rerank": {
       "gate": "middleware",
-      "via": "apiKeyAuth"
+      "via": "searchApiKeyGate"
     },
     "POST /api/search/tools/kb-search": {
       "gate": "middleware",
-      "via": "apiKeyAuth"
+      "via": "searchApiKeyGate"
     },
     "POST /api/search/tools/search": {
       "gate": "middleware",
-      "via": "apiKeyAuth"
+      "via": "searchApiKeyGate"
     },
     "POST /api/skills": {
       "gate": "permission",
@@ -7641,21 +7655,48 @@
       "via": "registry"
     },
     "POST /auth/opaque/pin/login/finish": {
-      "gate": "auth"
+      "gate": "unaccounted"
     },
     "POST /auth/opaque/pin/login/start": {
-      "gate": "auth"
+      "gate": "unaccounted"
     },
     "POST /auth/opaque/pin/register/finish": {
-      "gate": "auth"
+      "gate": "handler",
+      "via": "registry:handler"
     },
     "POST /auth/opaque/pin/register/start": {
-      "gate": "auth"
+      "gate": "unaccounted"
     },
     "POST /auth/opaque/register/finish": {
-      "gate": "auth"
+      "gate": "handler",
+      "via": "registry:handler"
     },
     "POST /auth/opaque/register/start": {
+      "gate": "unaccounted"
+    },
+    "POST /auth/opaque/v2/login/finish": {
+      "gate": "unaccounted"
+    },
+    "POST /auth/opaque/v2/login/start": {
+      "gate": "handler",
+      "via": "handler"
+    },
+    "POST /auth/opaque/v2/pin/login/finish": {
+      "gate": "auth"
+    },
+    "POST /auth/opaque/v2/pin/login/start": {
+      "gate": "auth"
+    },
+    "POST /auth/opaque/v2/pin/register/finish": {
+      "gate": "auth"
+    },
+    "POST /auth/opaque/v2/pin/register/start": {
+      "gate": "auth"
+    },
+    "POST /auth/opaque/v2/register/finish": {
+      "gate": "auth"
+    },
+    "POST /auth/opaque/v2/register/start": {
       "gate": "auth"
     },
     "POST /auth/organizations": {
@@ -8262,6 +8303,9 @@
       "gate": "platform",
       "via": "superAdmin"
     },
+    "PUT /api/me/encryption/automations": {
+      "gate": "auth"
+    },
     "PUT /api/me/notification-prefs": {
       "gate": "middleware",
       "via": "requireUser"
@@ -8343,6 +8387,9 @@
       "gate": "auth"
     },
     "PUT /api/projects/:id/document-folders/placement": {
+      "gate": "auth"
+    },
+    "PUT /api/projects/:id/encryption": {
       "gate": "auth"
     },
     "PUT /api/projects/:id/kind": {
@@ -8429,6 +8476,14 @@
       "anyOf": [
         "all",
         "manage_apps"
+      ]
+    },
+    "PUT /api/studio-apps/:id/encryption": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
       ]
     },
     "PUT /api/studio-apps/:id/large-datasets/:datasetId/parts/:n": {

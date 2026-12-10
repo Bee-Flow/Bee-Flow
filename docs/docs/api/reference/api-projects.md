@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/projects`
 
-151 routes, 108 with a request schema. Back to the [endpoint reference](../reference.md).
+153 routes, 109 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -619,6 +619,22 @@ No request schema.
 | `templateId` | string |  | min length 1; max length 100 |
 | `locale` | string |  | min length 2; max length 20 |
 | `reuseBlank` | boolean |  |  |
+
+### `GET /api/projects/:id/encryption`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
+
+No request schema.
+
+### `PUT /api/projects/:id/encryption`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw` · the handler also checks who the caller is
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `allowAutomations` | boolean | yes |  |
 
 ### `GET /api/projects/:id/files`
 

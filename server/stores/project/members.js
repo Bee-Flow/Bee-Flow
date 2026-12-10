@@ -9,6 +9,15 @@ const crypto = require('crypto');
 const { normalizePermission } = require('./rows');
 
 /**
+ * Who holds the project's key follows who is on it (security/scopeMembership.mts): a newcomer gets a grant, someone
+ * who left loses theirs and the key rotates. Never fails the membership change that called it.
+ * @param {string|null|undefined} projectId
+ */
+async function syncKeyHolders(projectId) {
+    if (projectId) await require('../../security/scopeMembership.mts').syncProjectScope(projectId);
+}
+
+/**
  * Sharing: invite, read, change the role, revoke.
  * @param {Parameters<typeof makeMemberFns>[0]} ctx
  */
@@ -39,6 +48,7 @@ function makeSharingFns({ run, getOne, getAll, initDB }) {
              RETURNING id`,
             [id, projectId, sharedWithType, sharedWithId, perm, invitedBy]
         );
+        await syncKeyHolders(projectId);
         return row?.id || id;
     }
 
@@ -75,8 +85,9 @@ function makeSharingFns({ run, getOne, getAll, initDB }) {
     /** @param {string} shareId */
     async function unshareProject(shareId) {
         await initDB();
-        const { rowCount } = await run('DELETE FROM project_shares WHERE id = $1', [shareId]);
-        return rowCount > 0;
+        const gone = await getOne('DELETE FROM project_shares WHERE id = $1 RETURNING project_id', [shareId]);
+        if (gone) await syncKeyHolders(gone.project_id);
+        return !!gone;
     }
 
     /** @param {string} projectId */
@@ -134,7 +145,9 @@ function makeOwnershipFns({ run, initDB, refuseStageBound }) {
              SELECT owner_id FROM moved`,
             [projectId, fromOwnerId]
         );
-        return rows?.[0]?.owner_id || null;
+        const heir = rows?.[0]?.owner_id || null;
+        if (heir) await syncKeyHolders(projectId);
+        return heir;
     }
 
     /**
@@ -172,7 +185,9 @@ function makeOwnershipFns({ run, initDB, refuseStageBound }) {
              SELECT id FROM moved`,
             [projectId, fromUserId, toUserId, crypto.randomUUID(), keep]
         );
-        return rows?.length ? { ok: true } : { ok: false, reason: 'owner_changed' };
+        if (!rows?.length) return { ok: false, reason: 'owner_changed' };
+        await syncKeyHolders(projectId);
+        return { ok: true };
     }
 
     return { handOverProject, transferOwner };

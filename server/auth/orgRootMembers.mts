@@ -16,9 +16,9 @@ const { fallback } = nodeRequire('../utils/bestEffort.js') as { fallback: <T>(la
 interface Client { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> }
 interface Envelope { iv: string; authTag: string; data: string }
 export interface MemberCrypto {
-    unwrapDEK: (envelope: Envelope, key: Buffer, aad: Buffer) => Buffer | null;
-    wrapDEK: (dek: Buffer, key: Buffer, aad: Buffer) => unknown;
-    dekAad: (orgId: string, userId: string) => Buffer;
+    unwrapDEK: (envelope: Envelope, key: Buffer, aad: string) => Buffer | null;
+    wrapDEK: (dek: Buffer, key: Buffer, aad: string) => unknown;
+    dekAad: (orgId: string, userId: string) => string;
     secureClear: (buf: Buffer) => void;
 }
 

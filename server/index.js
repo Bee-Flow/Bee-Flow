@@ -373,6 +373,7 @@ app.use('/api/documents', require('./routes/documents'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/me/notification-prefs', require('./routes/notificationPrefs'));
 app.use('/api/me/files', require('./routes/meFiles.mts').makeMeFilesRouter()); // the files of my own chats, for the Documents overview; requireAuth on the route
+app.use('/api/me/encryption', require('./routes/meEncryption.mts').makeMeEncryptionRouter()); // "allow automations" for my own data; requireAuth on the route
 // Deployment/maintenance banner: the deploy pipeline announces a window before
 // it rolls the Deployments, so open sessions get warning + an ETA instead of a
 // stream that just dies. Write paths are token-gated (CI calls them, not a user).

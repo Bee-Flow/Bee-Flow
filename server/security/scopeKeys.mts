@@ -54,6 +54,8 @@ export interface CreateScopeInput extends ScopeRef {
     /** Zero-knowledge tier only: let the server open this scope. Left out: off. Every other tier: always on. */
     escrow?: boolean;
     creatorSession?: ScopeSession | null;
+    /** Who the escrow is recorded as switched on by, when it is not a person (default: the creator, else `system`). */
+    escrowMark?: string;
 }
 
 const notFound = (scope: ScopeRef): Error => scopeError(404, 'scope_not_found', 'This content has no key yet.', scope);
@@ -139,7 +141,7 @@ async function createScopeIn(ctx: Ctx, input: CreateScopeInput): Promise<{ kid: 
     const escrowWrap = escrow ? await sealUnderRoot(ctx, orgId, kid, scopeKey) : null;
     scopeKey.fill(0);
     const created = await ctx.store.tx(async (ops) => {
-        const inserted = await ops.insertKey({ kid, scopeType: type, scopeId: id, version: 1, orgId, escrowWrap, escrowEnabledBy: escrow ? (creatorSession?.userId ?? 'system') : null });
+        const inserted = await ops.insertKey({ kid, scopeType: type, scopeId: id, version: 1, orgId, escrowWrap, escrowEnabledBy: escrow ? (input.escrowMark ?? creatorSession?.userId ?? 'system') : null });
         if (inserted) for (const grant of grants) await ops.putGrant(grant);
         return inserted;
     });

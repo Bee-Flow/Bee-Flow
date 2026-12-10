@@ -986,8 +986,8 @@
   "unshareProject": {
    "calls": [
     [
-     "run",
-     "DELETE FROM project_shares WHERE id = $1",
+     "getOne",
+     "DELETE FROM project_shares WHERE id = $1 RETURNING project_id",
      [
       "s1"
      ]

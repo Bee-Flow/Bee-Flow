@@ -128,6 +128,7 @@ preloadStubs(require, {
     './managedPartsDefault': {
         assertManagedWrite: note('assertManagedWrite', ({ projectId }) => (projectId ? { managed: true, via: 'capability' } : { managed: false })),
     },
+    '../security/scopeMembership.mts': { syncAppScope: note('syncAppScope') },
 });
 
 let uuidN = 0;

@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-100 routes, 68 with a request schema. Back to the [endpoint reference](../reference.md).
+102 routes, 69 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -757,6 +757,22 @@ No request schema.
 | `right` | object | yes | no other keys |
 | `right.documentId` | string | yes | pattern `^[A-Za-z0-9_-]{1,100}$` |
 | `right.versionId` | string or null |  |  |
+
+### `GET /api/studio-apps/:id/encryption`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+No request schema.
+
+### `PUT /api/studio-apps/:id/encryption`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `allowAutomations` | boolean | yes |  |
 
 ### `GET /api/studio-apps/:id/large-datasets`
 

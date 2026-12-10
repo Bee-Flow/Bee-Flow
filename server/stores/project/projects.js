@@ -41,6 +41,8 @@ function makeCreateReadFns({ run, getOne, initDB }) {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
             [id, name, description || '', customInstructions || '', kbIds, color || '#6366f1', icon || '📁', ownerId, organizationId || '', extractMemories || false, fromBlueprint, fromOrg, atVersion, projectKind]
         );
+        // The project's own key, held by its owner (security/scopeMembership.mts); never fails the create.
+        await require('../../security/scopeMembership.mts').createScopeFor({ type: 'p', id, orgId: organizationId || null, ownerId });
         return { id, name, description, customInstructions, knowledgeBaseIds: knowledgeBaseIds || [], color, icon, ownerId, organizationId, extractMemories: extractMemories || false, editorsCanInvite: true, archivedAt: null, archivedBy: null, installedFromBlueprintId: fromBlueprint, installedFromOrgId: fromOrg, installedVersion: atVersion, kind: projectKind, kindGuessed: false, filesKbId: null };
     }
 

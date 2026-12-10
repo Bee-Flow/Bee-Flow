@@ -2087,6 +2087,13 @@
      "m2",
      "member"
     ]
+   },
+   {
+    "ch": "dep",
+    "name": "syncAppScope",
+    "args": [
+     "app-1"
+    ]
    }
   ]
  },
@@ -2160,6 +2167,13 @@
     "params": [
      "app-1",
      "m1"
+    ]
+   },
+   {
+    "ch": "dep",
+    "name": "syncAppScope",
+    "args": [
+     "app-1"
     ]
    }
   ]
