@@ -689,6 +689,12 @@ internet access keeps its last copy and shows the error on the status page.
 | `SANCTIONS_MAX_DOWNLOAD_MB` | `200` | Largest list file accepted. A larger download is refused and the stored list is kept. `0` = no limit. |
 | `SANCTIONS_PARSE_MEMORY_MB` | `1024` | Memory limit of the worker thread that parses one list. A parse that needs more stops, and the stored list is kept. `0` = no limit. |
 
+## Sealing stored files (upgrade)
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `STORAGE_SEAL_CONVERSION_MAX_MB` | `512` | Largest stored file the one-time conversion at start-up reads into memory to seal it. A larger file is skipped and counted in the conversion progress. `0` = no limit. |
+
 ## Everything else
 
 OAuth client credentials, SMTP, licensing, retention windows, rate limits,

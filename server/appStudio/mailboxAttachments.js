@@ -31,7 +31,6 @@ const crypto = require('crypto');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 const studioAppDbStore = require('../stores/studioAppDbStore');
 const storageStore = require('../stores/storageStore');
-const { appFileScope } = require('./appFileScope.mts');
 const rlsGateway = require('./rlsGateway');
 const queryCompiler = require('./queryCompiler');
 const studioAppQuota = require('./studioAppQuota');
@@ -342,7 +341,7 @@ async function materializeAttachment(app, model, {
         || (CAD_CANONICAL_MIMES.has(mime) && GENERIC_MIMES.has(storedMime) ? mime : storedMime);
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, sha256);
-    await storageStore.uploadSealedFile(key, buffer, storedMime, appFileScope(app));
+    await storageStore.uploadSealedFile(key, buffer, storedMime, require('./appFileScope.mts').appFileScope(app));
 
     let ledger;
     try {
@@ -518,7 +517,7 @@ async function storeDerivedFile(app, { buffer, name, recordId, fieldKey, allowAr
 
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, sha256);
-    await storageStore.uploadSealedFile(key, buffer, mime, appFileScope(app));
+    await storageStore.uploadSealedFile(key, buffer, mime, require('./appFileScope.mts').appFileScope(app));
     let ledger;
     try {
         ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {

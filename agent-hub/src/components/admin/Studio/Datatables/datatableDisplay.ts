@@ -9,7 +9,6 @@
  */
 import { DEFINITION_MANAGED_KINDS } from './formAnswers';
 import { isSourceMirror, SOURCE_MANAGED_KINDS, sourceWritable, type MirrorTable } from './sourceMirrors';
-import { SENSITIVE_FILTER_OPS } from '../AppStudio/tables/sensitiveColumns';
 // The BUILDER's humaniser, not a second one. Same argument ColumnKind.jsx
 // makes for borrowing FieldKindIcon: a datatable column and a step's output
 // field are the same idea to the person reading them, and two humanisers
@@ -472,10 +471,8 @@ const OPS_BY_KIND: Readonly<Record<string, string[]>> = Object.freeze({
 });
 
 /** The operators worth offering for a column, narrowest-useful set first. */
-export function opsForColumn(column: { type?: string; sensitive?: unknown } | null | undefined) {
-    const ops = OPS_BY_KIND[columnTypeKind(column?.type)] || OPS_BY_KIND.unknown;
-    // A sensitive column is stored encrypted: only exact tests work, so no ranges, no text search.
-    return column?.sensitive === true ? ops.filter((o) => SENSITIVE_FILTER_OPS.includes(o)) : ops;
+export function opsForColumn(column: { type?: string } | null | undefined) {
+    return OPS_BY_KIND[columnTypeKind(column?.type)] || OPS_BY_KIND.unknown;
 }
 
 /** `isNull`/`isNotNull` take no value — the row is the whole condition. */

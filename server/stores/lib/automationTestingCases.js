@@ -88,7 +88,7 @@ const runFixtureSeal = {
 const plainFixtureSeal = { seal: async (/** @type {unknown} */ _f, /** @type {string} */ json) => json, open: async (/** @type {unknown} */ _f, /** @type {unknown} */ v) => v };
 
 /**
- * @param {any} db
+ * @param {{ query: (sql: string, params?: any[]) => Promise<{ rows: any[], rowCount?: number|null }> }} db
  * @param {() => Promise<void>} ready
  * @param {{ fixtureSeal?: typeof runFixtureSeal }} [opts]
  */

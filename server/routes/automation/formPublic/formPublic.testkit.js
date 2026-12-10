@@ -234,8 +234,7 @@ mock(path.join(SERVER, 'stores/automationStore'), {
 });
 mock(path.join(SERVER, 'stores/storageStore'), {
     isAvailable: () => state.storageAvailable,
-    uploadFile: async (key) => { state.uploaded.push(key); },
-    uploadSealedFile: async (key) => { state.uploaded.push(key); },
+    uploadFile: async (key) => { state.uploaded.push(key); }, uploadSealedFile: async (key) => { state.uploaded.push(key); },
     deleteFile: async (key) => { state.deleted.push(key); },
     // Same shape as the real helper: uploads and generated documents share one
     // content-addressed prefix per automation.
