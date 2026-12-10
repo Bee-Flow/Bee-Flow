@@ -1,7 +1,19 @@
 import { readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 
-const PRIVATE_ATTACHMENT = /\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|pdf|eml|msg|mbox|pst|har|vtt|srt|zip)$/i;
-const SAMPLE_PATH = /(?:^|\/)(?:__tests__|fixtures?|mocks?|samples?|examples?|testutils|eval|demo|reports|research_notes)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|\.(?:csv|tsv|jsonl)$/i;
+const PRIVATE_ATTACHMENTS = new Set([
+    '.doc', '.docx', '.docm', '.xls', '.xlsx', '.xlsm', '.ppt', '.pptx', '.pptm',
+    '.pdf', '.eml', '.msg', '.mbox', '.pst', '.har', '.vtt', '.srt', '.zip',
+]);
+const SAMPLE_DIRECTORIES = new Set([
+    '__tests__', 'fixture', 'fixtures', 'mock', 'mocks', 'sample', 'samples', 'example',
+    'examples', 'testutils', 'eval', 'demo', 'reports', 'research_notes',
+]);
+const SAMPLE_EXTENSIONS = new Set(['.csv', '.tsv', '.jsonl']);
+const TRANSCRIPT_EXTENSIONS = new Set(['.txt', '.md', '.mdx']);
+const TEST_EXTENSIONS = new Set(
+    ['', 'c', 'm'].flatMap(prefix => ['js', 'jsx', 'ts', 'tsx'].map(ext => `.${prefix}${ext}`)),
+);
 const MAILBOX = /[a-z0-9][a-z0-9.!#$%&'*+/=?^_`{|}~-]*@([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi;
 const EXAMPLE_DOMAIN = /(?:^|\.)(?:example\.(?:com|net|org)|example|invalid|test|localhost)$/i;
 const URL_AUTHORITY_PREFIX = /[a-z][a-z0-9+.-]*:\/\/[^\s"'<>/@]*$/i;
@@ -36,8 +48,16 @@ export function hasPrivateTerm(value, terms) {
 export function pathRules(file, terms) {
     const rules = [];
     if (hasPrivateTerm(file, terms)) rules.push('private-term-in-filename');
-    if (PRIVATE_ATTACHMENT.test(file)) rules.push('private-attachment-format');
+    const name = file.toLowerCase().split('/').at(-1);
+    if (PRIVATE_ATTACHMENTS.has(name) || PRIVATE_ATTACHMENTS.has(extname(name))) rules.push('private-attachment-format');
     return rules;
+}
+
+function isSamplePath(file, extension) {
+    if (SAMPLE_EXTENSIONS.has(extension) || file.split('/').slice(0, -1).some(part => SAMPLE_DIRECTORIES.has(part))) return true;
+    if (!TEST_EXTENSIONS.has(extension)) return false;
+    const stem = file.slice(0, -extension.length);
+    return stem.endsWith('.test') || stem.endsWith('.spec');
 }
 
 function containsNonExampleEmail(value) {
@@ -51,8 +71,11 @@ function containsNonExampleEmail(value) {
 /** Decide from added lines, so old examples can be removed without reporting their values. */
 export function lineFindings(file, lines, terms, message = false) {
     const findings = [];
-    const scanEmail = message || SAMPLE_PATH.test(file);
-    const scanTranscript = message || /\.(?:txt|md|mdx)$/i.test(file);
+    const path = file.toLowerCase();
+    const name = path.split('/').at(-1);
+    const extension = extname(name) || name;
+    const scanEmail = message || isSamplePath(path, extension);
+    const scanTranscript = message || TRANSCRIPT_EXTENSIONS.has(extension);
     const turns = [];
     for (const { line, value } of lines) {
         if (hasPrivateTerm(value, terms)) findings.push({ rule: 'private-term', line });
