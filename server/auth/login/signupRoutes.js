@@ -15,6 +15,7 @@ const router = express.Router();
 
 const userStore = require('../../stores/userStore');
 const { getOrCreateUserDEKCompat } = require('../encryption');
+const { isSsoPinRequiredForUser: requiresUserKey } = require('../../stores/encryptionAvailability');
 const { establishSession } = require('../establishSession');
 const { enrolmentAnswer } = require('../secondFactorDuty.mts');
 const accountProvisioning = require('../accountProvisioning');
@@ -211,48 +212,28 @@ router.post('/signup', signupIpLimiter, signupTargetLimiter, validate({ body: Si
         return res.json({ success: true, emailVerificationRequired: true });
     }
 
-    // If user is pending approval or waitlisted, notify but don't fully log in
-    if (resolvedStatus === 'pending' || resolvedStatus === 'waitlist') {
-        // H11: rotate the session id on establishment (session fixation).
-        /** @type {{ id: string, displayName: string, role: string, isAdmin: boolean, avatar: string | null, avatarType: string | null, organizationId: string, orgRole: string }} */
-        const sessionUser = {
-            id: newUser.id, displayName: newUser.displayName,
-            role: 'user', isAdmin: false, avatar: null, avatarType: null,
-            organizationId: orgId || '', orgRole: ''
-        };
-        try {
-            await establishSession(req, {
-                user: sessionUser, isAdmin: false, extra: { pendingApproval: true },
-                audit: {
-                    method: 'signup', organizationId: orgId || null,
-                    details: { pendingApproval: true },
-                },
-            });
-        } catch (err) {
-            log.error('Session save error:', err);
-        }
-        res.json({ success: true, pendingApproval: true, user: sessionUser, ...enrolmentAnswer(req.session) });
-        return;
-    }
-
-    // Auto-login after signup
+    const pendingApproval = resolvedStatus === 'pending' || resolvedStatus === 'waitlist';
+    const approval = pendingApproval ? { pendingApproval: true } : {};
     // H11: rotate the session id on establishment (session fixation).
     /** @type {{ id: string, displayName: string, role: string, isAdmin: boolean, avatar: string | null, avatarType: string | null, organizationId: string, orgRole: string }} */
     const sessionUser = {
         id: newUser.id, displayName: newUser.displayName,
         role: 'user', isAdmin: false, avatar: null, avatarType: null,
-        organizationId: orgId || '', orgRole: placement.orgRole || ''
+        organizationId: orgId || '', orgRole: pendingApproval ? '' : placement.orgRole || ''
     };
 
-    const result = await getOrCreateUserDEKCompat(newUser.id, password);
+    // Prepare the key while the password is available if this waiting session
+    // will need it after approval.
+    const needsKey = !pendingApproval || await requiresUserKey(newUser.id);
+    const result = needsKey ? await getOrCreateUserDEKCompat(newUser.id, password) : null;
     await establishSession(req, {
         user: sessionUser,
         isAdmin: false,
-        extra: { encryptionKey: result?.encryptionKey || null },
-        audit: { method: 'signup', organizationId: orgId || null },
+        extra: { encryptionKey: result?.encryptionKey || null, ...approval },
+        audit: { method: 'signup', organizationId: orgId || null, details: approval },
     });
     /** @type {{ success: boolean, user: typeof sessionUser, recoveryKey?: string, mfaSetupRequired?: true }} */
-    const response = { success: true, user: sessionUser, ...enrolmentAnswer(req.session) };
+    const response = { success: true, user: sessionUser, ...approval, ...enrolmentAnswer(req.session) };
     if (result?.recoveryKey) {
         response.recoveryKey = result.recoveryKey;
     }

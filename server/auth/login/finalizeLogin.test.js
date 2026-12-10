@@ -8,9 +8,8 @@
  *     body, padded to the failure floor, audited), with no exemption for an
  *     admin, and no session is made
  *   - an unverified account gets no session unless it is an admin
- *   - an account awaiting approval gets a restricted session and no key,
- *     unless it founded its organisation or is an admin; the second factor's
- *     session fields are not written on that exit
+ *   - an account awaiting approval gets a restricted session with its key
+ *     and second-factor fields so it can continue once approved
  *   - the key step: no key when encryption is off, a refusal when the key
  *     cannot be derived, the key on the session (and the recovery key in the
  *     answer once) when it can
@@ -128,16 +127,16 @@ test('an unverified admin is let through to a full session', async () => {
 
 // ── Awaiting approval ───────────────────────────────────────────────────
 
-test('an account on the waitlist or pending gets a restricted session, no key, and none of the second factor fields', async () => {
+test('a session awaiting approval retains the verified factor and the derived key', async () => {
     for (const status of ['waitlist', 'pending']) {
         calls.established.length = 0;
         world.encryptionEnabled = true;
-        world.dek = { encryptionKey: 'dek' };
+        world.dek = { encryptionKey: 'dek', recoveryKey: 'recovery' };
         const { res, session } = await login({ id: 'u1', status, organizationId: 'org-a' }, { sessionExtra: { mfaVerifiedAt: 99 } });
-        assert.deepEqual(session.extra, { pendingApproval: true }, status);
+        assert.deepEqual(session.extra, { pendingApproval: true, encryptionKey: 'dek', mfaVerifiedAt: 99 }, status);
         assert.equal(session.audit.organizationId, 'org-a');
         assert.equal(res.body.pendingApproval, true);
-        assert.equal(calls.dekFor.length, 0, `${status}: no key is derived before approval`);
+        assert.equal(res.body.recoveryKey, 'recovery');
     }
 });
 

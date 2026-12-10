@@ -91,6 +91,8 @@ export interface CurrentUserResponse {
     encryptionEnabled?: boolean;
     needsEncryptionSetup?: boolean;
     needsEncryptionPin?: boolean;
+    pendingApproval?: boolean;
+    mfaSetupRequired?: boolean;
     noOrganization?: boolean;
     /** A cloud account with no organisation: the consumer plan applies. */
     isConsumerAccount?: boolean;
@@ -161,6 +163,8 @@ export interface OpaqueLoginFinishResponse {
     /** Password verified over OPAQUE, second factor still owed → /auth/mfa/verify-login. */
     mfaRequired?: boolean;
     mfaMethods?: string[];
+    pendingApproval?: boolean;
+    mfaSetupRequired?: boolean;
 }
 
 /**
