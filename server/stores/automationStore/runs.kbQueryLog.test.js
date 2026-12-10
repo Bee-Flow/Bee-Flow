@@ -21,7 +21,7 @@ async function stored(stepType) {
     let outputJson = null;
     await recordRunStepWith(async (_sql, params) => { outputJson = params[9]; }, {
         runId: 'r1', stepId: 's1', stepType, status: 'success', output: OUTPUT,
-    });
+    }, { seal: async (_ref, _field, json) => json });
     return outputJson;
 }
 

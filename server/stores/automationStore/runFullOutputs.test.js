@@ -25,6 +25,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { persistableOutput, createRunFullOutputs } = require('./runFullOutputs');
+// The sealing has its own test (runSeal.pg.test.js): here the copy is kept as it comes.
+const CLEAR = { seal: async (/** @type {any} */ _ref, /** @type {Buffer} */ b) => b, open: async (/** @type {any} */ _ref, /** @type {Buffer} */ b) => b };
 const { isTruncatedOutput, fullOutputRefOf, DEFAULT_MAX_BYTES } = require('./payloadTruncation');
 const { pgliteDb } = require('../../testUtils/pgliteDb');
 const { ladderPglite } = require('../../testUtils/pgliteTemplate');
@@ -104,7 +106,7 @@ test('a failed write costs the copy, never the step row', async () => {
 // ── The table, on PGlite ─────────────────────────────────────────────────
 
 test('a kept copy round-trips unchanged, and is stored compressed', async () => {
-    const store = createRunFullOutputs(facade);
+    const store = createRunFullOutputs(facade, CLEAR);
     const value = big();
     const serialized = Buffer.byteLength(JSON.stringify(value));
     await store.saveRunFullOutput({ ...REF, value, originalBytes: serialized });
@@ -118,7 +120,7 @@ test('a kept copy round-trips unchanged, and is stored compressed', async () => 
 });
 
 test('no copy reads as null — for another attempt, another step, or no ids at all', async () => {
-    const store = createRunFullOutputs(facade);
+    const store = createRunFullOutputs(facade, CLEAR);
     await store.saveRunFullOutput({ ...REF, value: big(), originalBytes: 1 });
     assert.equal(await store.getRunFullOutput(REF.runId, REF.stepId, 2), null);
     assert.equal(await store.getRunFullOutput(REF.runId, 'other'), null);
@@ -126,7 +128,7 @@ test('no copy reads as null — for another attempt, another step, or no ids at 
 });
 
 test('a re-recorded attempt replaces its copy', async () => {
-    const store = createRunFullOutputs(facade);
+    const store = createRunFullOutputs(facade, CLEAR);
     await store.saveRunFullOutput({ runId: 'run-1', stepId: 'again', attempts: 1, value: { v: 1 }, originalBytes: 1 });
     await store.saveRunFullOutput({ runId: 'run-1', stepId: 'again', attempts: 1, value: { v: 2 }, originalBytes: 2 });
     assert.deepEqual(await store.getRunFullOutput('run-1', 'again', 1), { v: 2 });

@@ -5,6 +5,7 @@ const { redactorFor, persistedInputOf, stripNulDeep } = require('./persistedInpu
 const { persistableOutput } = require('./runFullOutputs');
 const { persistableBindingWarnings } = require('./bindingWarnings');
 const log = require('../../telemetry/log');
+const { sealStepJson, openStepRows } = require('./runSeal.mts');
 
 async function recordRunStep(args) {
     await initDB();
@@ -15,7 +16,7 @@ async function recordRunStep(args) {
  * recordRunStep's body over an injected `run(sql, params)`, so a test can put
  * its real SQL against an in-process Postgres without mocking the store's db.
  */
-async function recordRunStepWith(run, { runId, stepId, parentStepId = null, stepType, attempts = 1, status, startedAt, finishedAt, input, output, error, errorClass = null, branchIndex = null, piiSummary = null, secretValues = [], publicValues = [], toolName = null, toolsWithheld = null, errorInfo = null, bindingWarnings = null, identityUserId = null, verdict = null }) {
+async function recordRunStepWith(run, { runId, stepId, parentStepId = null, stepType, attempts = 1, status, startedAt, finishedAt, input, output, error, errorClass = null, branchIndex = null, piiSummary = null, secretValues = [], publicValues = [], toolName = null, toolsWithheld = null, errorInfo = null, bindingWarnings = null, identityUserId = null, verdict = null }, { seal = sealStepJson } = {}) {
     if (!runId || !stepId) {
         // Defensive: NOT NULL columns; skip rather than crash the whole run.
         log.warn(`[AutomationStore] recordRunStep called with null runId/stepId — skipping (runId=${runId}, stepId=${stepId})`);
@@ -42,6 +43,10 @@ async function recordRunStepWith(run, { runId, stepId, parentStepId = null, step
         ? await persistableOutput({ value: redact(storedOutput), ref: { runId, stepId, attempts }, clean: stripNulDeep })
         : null;
     const outputJson = outputValue != null ? JSON.stringify(stripNulDeep(outputValue)) : null;
+    // What the step read and wrote is sealed under the run owner's key (./runSeal.mts); `seal` is a test seam.
+    const ref = { runId, stepId, attempts };
+    const inputSealed = await seal(ref, 'input', inputJson);
+    const outputSealed = await seal(ref, 'output', outputJson);
     const errorText = error ? String(redact(String(error))).replace(/\u0000/g, '') : null;
     // parent_step_id is set on INSERT only (deliberately absent from the
     // conflict-update list): a step's nesting parent is fixed by the graph
@@ -91,8 +96,8 @@ async function recordRunStepWith(run, { runId, stepId, parentStepId = null, step
         [
             runId, stepId, parentStepId || null, stepType, attempts, status,
             startedAt || null, finishedAt || null,
-            inputJson,
-            outputJson,
+            inputSealed,
+            outputSealed,
             errorText,
             errorClass || null,
             branchIndex,
@@ -114,7 +119,7 @@ async function getRunSteps(runId) {
         'SELECT * FROM automation_run_steps WHERE run_id = $1 ORDER BY started_at NULLS LAST, step_id, attempts',
         [runId],
     );
-    return rows.map(rowToRunStep);
+    return (await openStepRows(rows)).map(rowToRunStep);
 }
 
 /**
@@ -154,7 +159,7 @@ async function getRunStepsForChain(runId) {
     );
     const byStep = new Map();
     for (const row of rows) byStep.set(`${row.step_id}#${row.attempts}`, row);
-    return [...byStep.values()].map(rowToRunStep);
+    return (await openStepRows([...byStep.values()])).map(rowToRunStep);
 }
 
 /**
@@ -208,7 +213,7 @@ async function getRunStepsForRuns(runIds) {
           ORDER BY run_id, started_at NULLS LAST, step_id, attempts`,
         [ids],
     );
-    return rows.map(rowToRunStep);
+    return (await openStepRows(rows)).map(rowToRunStep);
 }
 
 module.exports = { recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns };

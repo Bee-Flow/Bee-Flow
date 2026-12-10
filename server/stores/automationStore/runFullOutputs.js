@@ -27,6 +27,7 @@ const { promisify } = require('util');
 const core = require('./core');
 const { truncatePayload, fullOutputMaxBytes, FULL_OUTPUT_REF } = require('./payloadTruncation');
 const log = require('../../telemetry/log');
+const { sealFullOutput, openFullOutput } = require('./runSeal.mts');
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -41,8 +42,9 @@ const gunzip = promisify(zlib.gunzip);
  * tests pass a fake instead of mocking the module system).
  *
  * @param {FullOutputDb} [db]
+ * @param {{ seal?: (ref: FullOutputRef, packed: Buffer) => Promise<Buffer>, open?: (ref: FullOutputRef, stored: Buffer) => Promise<Buffer> }} [crypto]
  */
-function createRunFullOutputs(db = core) {
+function createRunFullOutputs(db = core, { seal = sealFullOutput, open = openFullOutput } = {}) {
     /**
      * Keep `value` as the full output of one run-step row. Upserts, like the
      * row itself: a retried write of the same attempt replaces the copy.
@@ -51,7 +53,8 @@ function createRunFullOutputs(db = core) {
      */
     async function saveRunFullOutput({ runId, stepId, attempts = 1, value, originalBytes }) {
         await db.initDB();
-        const packed = await gzip(Buffer.from(JSON.stringify(value), 'utf8'));
+        // Sealed under the run owner's key, like the row it belongs to (./runSeal.mts).
+        const packed = await seal({ runId, stepId, attempts }, await gzip(Buffer.from(JSON.stringify(value), 'utf8')));
         await db.run(
             `INSERT INTO automation_run_full_outputs (run_id, step_id, attempts, output_gz, original_bytes)
              VALUES ($1, $2, $3, $4, $5)
@@ -81,7 +84,7 @@ function createRunFullOutputs(db = core) {
             [runId, stepId, attempts],
         );
         if (!row?.output_gz) return null;
-        const text = (await gunzip(row.output_gz)).toString('utf8');
+        const text = (await gunzip(await open({ runId, stepId, attempts }, row.output_gz))).toString('utf8');
         return JSON.parse(text);
     }
 
