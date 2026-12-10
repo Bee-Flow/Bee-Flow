@@ -40,6 +40,29 @@ function fail(message, errorClass) {
 }
 
 /**
+ * A personal table is the owner's own data. On zero-knowledge encryption background work reaches it only when its
+ * owner allowed automations (the escrow of their own data scope, security/scopeMembership.mts); without it the run
+ * stops here, before anything is read or written. Every other tier keeps access, so nothing is asked there.
+ * @param {string} userId @param {{ orgId?: string | null, userHomeOrgId?: string | null }} ctx @param {string} tableName
+ */
+async function assertPersonalDataReachable(userId, ctx, tableName) {
+    const { resolvePolicy } = require('../../stores/encryptionPolicy');
+    const orgId = ctx.userHomeOrgId || ctx.orgId || null;
+    if ((await resolvePolicy(orgId)).tier !== 'zk') return;
+    const { assertScopeReachable } = require('../../security/scopeMembership.mts');
+    const { AUTOMATIONS_OFF } = require('../../security/scopeKeyRing.mts');
+    try {
+        await assertScopeReachable({ type: 'ud', id: userId, orgId });
+    } catch (err) {
+        if (/** @type {{ code?: unknown }} */ (err)?.code !== AUTOMATIONS_OFF) throw err;
+        throw fail(
+            `Automations are off for your personal data, so this automation cannot use the datatable "${tableName}". Turn on "Allow automations" in your security settings, or run it while you are signed in.`,
+            AUTOMATIONS_OFF,
+        );
+    }
+}
+
+/**
  * Resolve a datatable for a step, at or above `needed` grade.
  *
  * @param {string} datatableId
@@ -106,6 +129,8 @@ async function resolveDatatableForStep(datatableId, ctx, { needed = 'viewer', re
             'datatable_forbidden',
         );
     }
+
+    if (scope.kind === 'user') await assertPersonalDataReachable(scope.id, ctx, table.name);
 
     let meta = null;
     if (requireColumns) {
