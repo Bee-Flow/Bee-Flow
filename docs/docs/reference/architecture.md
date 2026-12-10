@@ -115,6 +115,28 @@ The default knowledge-base pipeline, web search and reranking all run in-process
 └──────────────────────────────────────────────────────────┘
 ```
 
+## Encryption
+
+- **In transit.** TLS at your reverse proxy. Requests that carry a secret (sign-in, sign-up, password and PIN changes,
+  anything that returns key material) are also sealed to the server with ML-KEM-1024 + P-384, so a recorded TLS
+  session does not reveal them later ([0052](../contributing/decisions/pq-transport-seal.md)). Outbound TLS prefers
+  hybrid post-quantum groups (`TLS_GROUPS`).
+- **Sign-in.** Passwords and encryption PINs go through OPAQUE: the server never sees either
+  ([0053](../contributing/decisions/opaque-v2.md)).
+- **At rest.** AES-256-GCM. Every value names its key and is bound to its row and field
+  ([0056](../contributing/decisions/envelope-v2-kid.md)). Shared content (projects, Studio apps, a person's data, an
+  organisation's content) is sealed under a stored key per scope, wrapped to each member; whether background work may
+  open it is the "allow automations" switch ([0057](../contributing/decisions/scope-keys-and-escrow-switch.md)). Files
+  and run logs are always encrypted; table columns when marked sensitive
+  ([0058](../contributing/decisions/sensitive-columns.md)). Knowledge-base chunks and embeddings stay searchable and
+  are therefore readable by the server.
+- **Signatures.** Licences, module grants and packages carry RS256 and ML-DSA-87; Cowork receipts ECDSA P-384 and
+  ML-DSA-87. The licence trust keys are built into the image
+  ([0054](../contributing/decisions/nested-hybrid-signatures.md),
+  [0059](../contributing/decisions/pinned-licence-trust.md)).
+- **Moving over.** Older forms stay accepted for `CRYPTO_FALLBACK_DAYS` (60) after the upgrade, every use is counted,
+  and administrators are told before the window closes ([0055](../contributing/decisions/crypto-transition-window.md)).
+
 ## Where the code lives
 
 One repository, [`Bee-Flow/Bee-Flow`](https://github.com/Bee-Flow/Bee-Flow), holds every component. The licence

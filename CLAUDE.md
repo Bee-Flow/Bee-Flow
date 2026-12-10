@@ -9,7 +9,7 @@ line says otherwise.
 
 | Directory | Stack | Role |
 |-----------|-------|------|
-| `server/` | Node 22 / Express 5 | Core API: agents, automations, RAG, auth, licence verification (the largest module) |
+| `server/` | Node 24 / Express 5 | Core API: agents, automations, RAG, auth, licence verification (the largest module) |
 | `agent-hub/` | React 19 / Vite 8 / Tailwind 4 | Frontend SPA ("Agent Hub") |
 | `desktop/` | Electron / TypeScript | Desktop client (Linux/macOS/Windows). Loads the SPA from the server, no bundled copy |
 | `mobile/` | Expo / React Native | Native Android client (APK). Not a WebView wrapper |
@@ -46,7 +46,7 @@ verifies keys (see "Licence gating" below).
 - Mobile: `cd mobile && npm test` (jest), `npm run typecheck`, `npm run lint`. Run jest via
   `./node_modules/.bin/jest` or `npm test`; a bare `npx jest` can fetch a different jest.
 - Desktop: `cd desktop && npm run verify` (typecheck, lint, tests). The tests run with
-  `node --test` on the TypeScript sources themselves (Node 22 strips types), so syntax that
+  `node --test` on the TypeScript sources themselves (Node 24 strips types), so syntax that
   needs a transform (enums, parameter properties) compiles but fails in tests; eslint blocks
   both. Install without the Electron binary: `ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install`.
   End to end: `npm run e2e` (Playwright starts the real app against a fake server; on Linux
@@ -389,4 +389,4 @@ and `npm run lint:secrets`.
 
 ## Environment
 
-Node as pinned in `.nvmrc`, npm 10.9. Paths may contain spaces: quote them.
+Node as pinned in `.nvmrc` (24), npm 11. Paths may contain spaces: quote them.

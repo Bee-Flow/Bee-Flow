@@ -18,7 +18,8 @@ include, per component:
 
 - **`server/`** (Node.js API) — authentication/session handling, access
   control between organizations and users, the zero-knowledge envelope
-  encryption (AES-256-GCM, Argon2id, OPAQUE), license verification, SSRF in
+  encryption (AES-256-GCM, Argon2id, OPAQUE, scope keys wrapped with ML-KEM-1024 + P-384,
+  the post-quantum transport seal), license verification, SSRF in
   integrations, injection via chat/RAG inputs
 - **`agent-hub/`** (React SPA) — XSS / DOM-based vulnerabilities, auth-token
   and session-cookie handling, leakage of secrets through client-side code,
@@ -27,8 +28,9 @@ include, per component:
   authentication against Nextcloud
 - **`guard-service/`, `classify-service/`** (Python sidecars) — input
   handling of untrusted text and documents
-- **`server/license/`**: licence-key (JWT) verification. The issuing license
-  server is private and not in this repository
+- **`server/license/`**: licence-key (JWT) verification, RS256 with a nested
+  ML-DSA-87 signature, against the trust keys built into the image. The issuing
+  license server is private and not in this repository
 - Supply-chain risks (compromised npm/PyPI dependencies) in any component
 
 ## Out of scope
