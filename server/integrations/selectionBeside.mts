@@ -19,7 +19,7 @@ import { kindOf, parseSheetRef } from '../core/documents/ooxml/xlsx/sheetRef.mts
 import type { OfficeFormat } from './officeFileToolDefs.mts';
 
 /** Deck operations that add a new object to a slide: next to a selected shape they change nothing already there. */
-const ADDS_TO_SLIDE: ReadonlySet<string> = new Set(['add_picture', 'add_shape']);
+const ADDS_TO_SLIDE: ReadonlySet<string> = new Set(['add_picture', 'add_shape', 'add_table']);
 /** Deck operations that add a copy of a slide (pptx/slideCopy.mts): right next to the selected slide they change nothing already there. */
 const SLIDE_COPIES: ReadonlySet<string> = new Set(['add_slide', 'insert_slide', 'duplicate_slide', 'copy_slide']);
 /** Excel operations that add or take away whole rows: on, or right above or below, the selected rows they stay with the selection. */

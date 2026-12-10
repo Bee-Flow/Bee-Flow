@@ -39,11 +39,12 @@
 import { createRequire } from 'node:module';
 import type { ChatFile } from '../core/documents/chatFiles.mts';
 import { applyEdit, checkOperations, type EditDeps, type EditDone, type Operation } from '../core/documents/officeEdit.mts';
-import { latestVersionOf, latestVersionOfLine, lineOf, officeFilesOf, OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
+import { latestVersionOf, latestVersionOfLine, lineOf, newestOfLine, officeFilesOf, OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import {
     filesOfTurn, OfficeFileUnavailable, readOwnFile, sha256, versionCard, type OfficeStorage, type OfficeTurnFiles,
 } from '../core/documents/officeFileVersions.mts';
 import { COPIED_NOTE, DRIVE_NOTES, writeFileVersion } from '../core/documents/fileVersionWriter.mts';
+import { parseLibraryFileKey } from '../core/documents/libraryFileSource.mts';
 import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.mts';
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
 import { normaliseOpRefs } from '../core/documents/ooxml/opRefs.mts';
@@ -150,7 +151,12 @@ function filesFor(ctx: OfficeToolContext, userId: string): ResolvedOfficeFile[] 
 }
 
 /** The file a call names; without a name, the file the person selected in the panel this turn. */
-const fileFor = (raw: unknown, ctx: OfficeToolContext, userId: string) => resolveOfficeFile(raw, filesFor(ctx, userId), ctx.officeFiles?.selection?.()?.name);
+function fileFor(raw: unknown, ctx: OfficeToolContext, userId: string) {
+    const files = filesFor(ctx, userId);
+    const resolved = resolveOfficeFile(raw, files, ctx.officeFiles?.selection?.()?.name);
+    if ('error' in resolved || argsOf(raw).version != null) return resolved;
+    return { file: newestOfLine(files, lineOf(resolved.file)) ?? resolved.file };
+}
 
 const argsOf = (raw: unknown): Result => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Result : {});
 
@@ -190,6 +196,9 @@ function targetOf(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolContext
     // A new name continues the file's line: the numbers go on, and the upload stays its version 1.
     const line = lineOf(file);
     const thisTurn = turnVersionOf(ctx.officeFiles, line);
+    if (file.version < latestVersionOfLine(all, line)) {
+        return { error: `"${file.name}" has a newer version. Omit file.version to edit the latest version, or restore the older version first.` };
+    }
     if (thisTurn) return { name, latest: thisTurn.version - 1, line };
     const latest = latestVersionOfLine(all, line);
     if (exceeds(latest, deps.limits.maxVersions)) {
@@ -277,9 +286,11 @@ type StoreJob = {
  */
 async function writeEdit(job: StoreJob, replaceVersion: number | null, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps) {
     const { file, target, outcome } = job;
+    const library = parseLibraryFileKey(file.storageKey);
     const stored = await writeFileVersion({
         userId: ctx.userId, name: target.name, bytes: outcome.bytes, format: outcome.format, sourceKey: file.storageKey, conversationId: ctx.conversationId ?? null,
         by: 'edit', replaceVersion, maxVersions: deps.limits.maxVersions,
+        retryHeadKey: library ? ctx.officeFiles?.retryHeadKey?.(library.documentId, file.storageKey) : undefined,
     }, deps.storage);
     return { stored, name: stored.library && stored.name ? stored.name : target.name };
 }
@@ -310,7 +321,7 @@ async function storeEdit(job: StoreJob, ctx: OfficeToolContext & { userId: strin
     const head = present({ note, copied: stored.copied ? COPIED_NOTE : undefined, drive: stored.drive && stored.drive !== 'saved' ? DRIVE_NOTES[stored.drive] : undefined });
     const seen = seenOf(answer.model.after);
     const pages = await pagesOf({ storageKey: stored.key, userId: ctx.userId, bytes: outcome.bytes, format: outcome.format }, deps);
-    return { ...head, file: card, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...present({ sameVersion: same }), ...answer.model, ...present({ check, seen, pages, problems, look }) };
+    return { ...head, file: card, sourceName: file.name, version: turn.version, madeFrom: `${turn.derivedFrom.name} v${turn.derivedFrom.version}`, ...present({ sameVersion: same }), ...answer.model, ...present({ check, seen, pages, problems, look }) };
 }
 
 /** The page facts of a changed Word document; nothing when they cannot be read now (never fails the edit). */

@@ -18,6 +18,7 @@ from app.services.pii_regex.anchors import _LINE_SPACE
 
 from .chunking import _is_word_char, _snap_start_to_word
 from .clock_times import is_clock_times
+from .field_labels import is_name_heading
 from .types import JsonDict
 
 # ── Cell and line boundaries ────────────────────────────────────────────
@@ -586,6 +587,8 @@ def _postprocess_entities(text: str, entities: list[JsonDict]) -> list[JsonDict]
             p_start, p_end = _repair_span(text, category, p_start, p_end)
             if p_end <= p_start:
                 continue  # span collapsed entirely
+            if category == "Person" and is_name_heading(text, p_start, p_end):
+                continue
             new_ent = dict(ent)
             new_ent["offset"] = p_start
             new_ent["length"] = p_end - p_start

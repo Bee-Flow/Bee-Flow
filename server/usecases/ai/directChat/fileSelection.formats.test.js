@@ -13,7 +13,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { resolveFileSelection } = require('./fileSelection.mts');
+const { isSelectedCellLookup, resolveFileSelection } = require('./fileSelection.mts');
 const { selectionStub } = require('./fileSelectionText.mts');
 const { selectionDeps } = require('./fileSelection.testkit.js');
 const { runOoxmlJobInProcess } = require('../../../core/documents/ooxml/worker.mts');
@@ -22,6 +22,13 @@ const X = require('../../../testUtils/ooxmlXlsxFixtures');
 const USER = 'ann';
 const file = (name, format, key, version = 1) => ({ name, kind: 'document', state: 'readable', storageKey: key, format, version });
 const ctx = (files) => ({ chatFiles: files, userId: USER });
+
+test('literal questions about a selected spreadsheet cell can skip memory recall', () => {
+    const selection = { name: 'Budget.xlsx', version: 1, items: ['Blad1!D2'] };
+    assert.equal(isSelectedCellLookup(selection, 'Welke formule staat er precies in deze cel?'), true);
+    assert.equal(isSelectedCellLookup(selection, 'Pas de formule aan zoals vorige maand.'), false);
+    assert.equal(isSelectedCellLookup({ ...selection, items: ['Blad1!D2:D10'] }, 'Welke formule staat er?'), false);
+});
 
 /** One build of the document: ordinal paragraph ids carry the package hash, so every read sees the same bytes. */
 let word = null;

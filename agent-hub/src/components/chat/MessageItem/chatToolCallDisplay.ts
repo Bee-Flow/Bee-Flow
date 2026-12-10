@@ -152,7 +152,7 @@ export function describeChatTool(entry: ToolEntry | null | undefined, { t = null
     const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
     const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
         : isFileStep(name) ? fileStepRow(name, displayArgs, t)
-            : isOfficeStep(name) ? officeStepRow(name, entry?.args, result, t, running)
+            : isOfficeStep(name) ? officeStepRow(name, entry?.args, result ?? { sourceName: entry?.filename }, t, running)
                 : pdfDownloadStep(name, entry?.args, t, running);
     const title = startCapital(step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || skillStepTitle(name, t, running) || documentStepTitle(name, entry?.args, t)
         || plainStepTitle(name, t, running) || appStepTitle(name, entry?.effect, t, running) || getToolLabel(name));
@@ -212,7 +212,8 @@ function reasonForMember(reason: string, t: TranslateFn | null, english: boolean
 export function stepFileName(entry: ToolEntry | null | undefined, result?: unknown): string | null {
     const a = isPlainObject(entry?.args) ? entry.args : {};
     const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
-    return named || str(a.name) || str(a.saveAs) || str(entry?.filename) || answeredFile(result, entry?.resultPreview) || null;
+    const source = isPlainObject(result) ? str(result.sourceName) : null;
+    return named || str(a.name) || source || str(entry?.filename) || answeredFile(result, entry?.resultPreview) || null;
 }
 
 const FILE_NAME_MARK = '"file":{';

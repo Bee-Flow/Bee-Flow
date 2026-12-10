@@ -19,10 +19,15 @@ test('each kind is a real, empty file of its own format', async () => {
     assert.ok((await partsOf(word)).includes('word/document.xml'));
     const text = await (await JSZip.loadAsync(word)).file('word/document.xml').async('string');
     assert.equal(text.replace(/<[^>]+>/g, '').replace(/​/g, '').trim(), '', 'nothing typed in it');
+    const zip = await JSZip.loadAsync(word);
+    const styles = await zip.file('word/styles.xml').async('string');
+    for (const id of ['Title', 'ListBullet', 'ListNumber']) assert.ok(styles.includes(`w:styleId="${id}"`));
+    const numbers = await zip.file('word/numbering.xml').async('string');
+    assert.ok(numbers.includes('w:val="bullet"') && numbers.includes('w:val="decimal"'));
     const sheet = await blankOfficeBytes('excel', { title: 'Naamloos rekenblad', sheetName: 'Blad1' });
     assert.ok((await partsOf(sheet)).some((p) => p.startsWith('xl/worksheets/')));
     const workbook = await (await JSZip.loadAsync(sheet)).file('xl/workbook.xml').async('string');
     assert.match(workbook, /name="Blad1"/, 'its sheet in the person\'s language');
     const deck = await blankOfficeBytes('powerpoint', { title: 'Naamloze presentatie', sheetName: 'Blad1' });
-    assert.ok((await partsOf(deck)).some((p) => p.startsWith('ppt/slides/')));
+    assert.deepEqual((await partsOf(deck)).filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p)), ['ppt/slides/slide1.xml']);
 });

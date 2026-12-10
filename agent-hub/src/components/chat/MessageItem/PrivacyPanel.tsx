@@ -49,6 +49,10 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
     // A scan that found nothing is still worth confirming — silence
     // reads as "the shield did nothing" (BFSF-291).
     const nothingFound = !((info.count as number) > 0);
+    const covered = filePictureRowsOf(info.attachments).reduce((total, row) => total + row.count, 0);
+    const coveredLabel = covered === 1
+        ? t('file_pictures.pages_covered_one', 'Pages shown to the AI with 1 value covered')
+        : t('file_pictures.pages_covered', 'Pages shown to the AI with {count} values covered', { count: covered });
     // Did any attachment fail to be checked end to end? Drives the
     // explainer below: we may only promise full placeholder coverage
     // when there is full coverage.
@@ -84,7 +88,7 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
     const provenTokens = proven?.tokens || [];
     const provenPartial = !!proven?.partial;
     const actionLabel = nothingFound
-        ? t('privacy.scanned_no_findings', 'Scanned for personal data — nothing found.')
+        ? covered ? t('privacy.action_protected', 'Privacy active') : t('privacy.scanned_no_findings', 'Scanned for personal data — nothing found.')
         : info.action === 'block'
             ? t('privacy.action_blocked', 'Blocked')
             : info.action === 'restore'
@@ -96,7 +100,7 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
                         : t('privacy.action_tokenised', 'Tokenised');
     return (
         <details className="group/privacy">
-            <PrivacyPanelSection t={t} nothingFound={nothingFound} info={info} />
+            <PrivacyPanelSection t={t} nothingFound={nothingFound} info={info} coveredLabel={covered ? coveredLabel : null} />
             <div className="mt-1 px-3 py-2 rounded-lg text-[11px] leading-relaxed bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
                 <p className="mb-1.5">
                     <strong className="text-[var(--text-primary)]">{actionLabel}</strong>
@@ -193,18 +197,6 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
                     via Privacy Shield → Show raw payload. Lets the user verify the
                     actual strings sent to and received from the LLM. */}
                 {(info.tokenizedPrompt || info.rawResponse || info.tokenMap) as boolean && (() => {
-                    // Find the previous user message so we can show the "Original"
-                    // (the user's own typed text that never left their browser).
-                    let originalUserMsg = '';
-                    for (let i = idx - 1; i >= 0; i--) {
-                        const m = allMessages[i];
-                        if (m?.role === 'user') {
-                            originalUserMsg = typeof m.content === 'string'
-                                ? m.content
-                                : (Array.isArray(m.content) ? ((m.content as Array<{ type?: string; text?: string }>).find((p: { type?: string; text?: string }) => p?.type === 'text')?.text || '') : '');
-                            break;
-                        }
-                    }
                     const shownResponse = typeof msg.content === 'string' ? msg.content : '';
                     const copy = (text: string) => { try { navigator.clipboard.writeText(text || ''); } catch (err) { logger.debug('ignore', err); } };
                     const Row = ({ label, text, hint, revealable }: { label: string; text: string; hint?: string; revealable?: boolean }) => {
@@ -283,7 +275,7 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
                         <div className="mt-3 pt-2 border-t border-[var(--border-subtle)]">
                             <Row
                                 label={t('privacy.row_original', 'Original message')}
-                                text={originalUserMsg}
+                                text={userTurnText}
                                 hint={t('privacy.row_original_hint', 'stays on your device')}
                                 revealable
                             />
@@ -311,13 +303,13 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
 
 export default PrivacyPanel;
 
-function PrivacyPanelSection({ t, nothingFound, info }: { t: MessageT; nothingFound: boolean; info: TokenisationInfo; }) {
+function PrivacyPanelSection({ t, nothingFound, info, coveredLabel }: { t: MessageT; nothingFound: boolean; info: TokenisationInfo; coveredLabel: string | null }) {
     return <summary className="flex items-center gap-2 cursor-pointer text-[11px] px-2 py-1.5 rounded-lg select-none list-none [&::-webkit-details-marker]:hidden transition-colors hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
         <span className="text-xs">🔒</span>
         <span className="font-medium">{t('privacy.panel_title', 'Privacy protection')}</span>
         <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
             {nothingFound
-                ? t('privacy.badge_scanned', 'scanned')
+                ? coveredLabel ?? t('privacy.badge_scanned', 'scanned')
                 : nOf(
                     t,
                     info.action === 'restore' ? 'privacy.badge_restored'

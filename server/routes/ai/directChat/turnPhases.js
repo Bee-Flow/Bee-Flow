@@ -114,7 +114,14 @@ function offerChatFiles(turn, userId) {
     }
     const images = require('../../../core/media/imageHistory.mts').madeImages(turn.resolvedHistory);
     const manifest = filesManifest(turn.chatFiles, { vision, images, attached: turn.attachments, listImages: offered.has('list_images') });
-    if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest;
+    if (manifest && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += manifest + blankFileNote(turn.libraryCurrent);
+}
+
+/** @param {ReadonlyMap<string, import('../../../core/documents/libraryChatFiles.mts').LibraryCurrent> | null | undefined} library */
+function blankFileNote(library) {
+    const blank = [...(library?.values() ?? [])].filter((file) => file.blank);
+    if (blank.length !== 1) return '';
+    return '\nFill this chat’s blank Office file with create_word_document, create_spreadsheet or create_presentation for its format. The builder saves its next version. Use newFile:true only for a separate file the user asked for. Once filled, use office_edit.';
 }
 
 /**

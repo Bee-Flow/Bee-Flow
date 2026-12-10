@@ -39,7 +39,7 @@ export const privacyHandlers: SseHandlerMap = {
                 // Also stash the info on the assistant message so the
                 // "How I got this answer" panel can render the privacy step.
                 if (m.id === assistantMsgId) {
-                    return { ...m, tokenisationInfo: info };
+                    return { ...m, tokenisationInfo: { ...m.tokenisationInfo, ...info } };
                 }
                 return m;
             }));

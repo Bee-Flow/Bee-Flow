@@ -7,6 +7,7 @@
  *   blankOfficeBytes(kind, { title, sheetName, orgId?, userId? }) → the file's bytes
  */
 import { createRequire } from 'node:module';
+import { withBlankWordStyles } from './blankWordStyles.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -26,7 +27,7 @@ function builtBytes(built: Built, kind: BlankKind): Buffer {
 export async function blankOfficeBytes(kind: BlankKind, ctx: { title: string; sheetName: string; orgId?: string | null; userId?: string | null }): Promise<Buffer> {
     if (kind === 'word') {
         const { buildWordDocument } = nodeRequire('../../integrations/wordDocumentTools.js') as { buildWordDocument(a: Record<string, unknown>, c: Record<string, unknown>): Promise<Built> };
-        return builtBytes(await buildWordDocument({ markdown: NOTHING_SHOWN, title: '', pageNumbers: false }, { orgId: ctx.orgId ?? null }), kind);
+        return withBlankWordStyles(builtBytes(await buildWordDocument({ markdown: NOTHING_SHOWN, title: '', pageNumbers: false }, { orgId: ctx.orgId ?? null }), kind));
     }
     if (kind === 'excel') {
         const { buildSpreadsheetFile } = nodeRequire('../../integrations/spreadsheetTools.js') as { buildSpreadsheetFile(a: Record<string, unknown>): Promise<Built> };
@@ -34,7 +35,7 @@ export async function blankOfficeBytes(kind: BlankKind, ctx: { title: string; sh
     }
     const { featureModule } = nodeRequire('../../core/featureModules.js') as { featureModule(name: string): { renderPresentation(a: Record<string, unknown>): Promise<Built> } };
     const out = await featureModule('services/presentationRenderer').renderPresentation({
-        deck: { title: ctx.title, slides: [{ title: ctx.title }] }, title: ctx.title, orgId: ctx.orgId ?? null, houseStyle: true,
+        deck: { title: ctx.title, slides: [] }, title: ctx.title, orgId: ctx.orgId ?? null, houseStyle: true,
     });
     return builtBytes(out, kind);
 }

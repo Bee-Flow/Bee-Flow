@@ -157,7 +157,11 @@ function formatFoundText(ctx: WordEditContext, a: WordArgs, run: RunSpec, i: num
     if (a.error || !paragraphs || !find) return { error: a.error as string };
     const outcome = formatFound(ctx, paragraphs, { find, matchCase, wholeWord }, run, i);
     const look = specWords(run, {});
-    if (!outcome.found) return `No text "${find}" in the ${count(paragraphs.length, 'paragraph')} named: nothing was formatted.`;
+    if (!outcome.found) {
+        const reason = `No text "${find}" in the ${count(paragraphs.length, 'paragraph')} named: nothing was formatted.`;
+        ctx.plan.notChanged.push({ i, where: 'named paragraphs', text: find, reason });
+        return reason;
+    }
     const noun = outcome.found === 1 ? 'match' : 'matches';
     const summary = outcome.formatted === outcome.found
         ? `Formatted ${outcome.found} ${noun} of "${find}" (only that text, the rest of each paragraph as it was): ${look}.`
