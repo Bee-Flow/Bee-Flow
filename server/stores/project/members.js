@@ -14,7 +14,7 @@ const { normalizePermission } = require('./rows');
  * @param {string|null|undefined} projectId
  */
 async function syncKeyHolders(projectId) {
-    if (projectId) await require('../../security/scopeMembership.mts').syncProjectScope(projectId);
+    if (projectId) await require('../scopeMembershipPort').syncProjectScope(projectId);
 }
 
 /**

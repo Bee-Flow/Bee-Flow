@@ -18,6 +18,7 @@ const assert = require('node:assert');
 const { usePglitePool } = require('../testUtils/pglitePool');
 
 const { close } = usePglitePool();
+require('../boot/lateBoundPorts'); // installs the escrow move updateUser calls through its port
 const userStore = require('../stores/userStore');
 const { getOrCreateUserDek, invalidateOrgKeyCache } = require('./orgEscrow');
 const { effectiveOrgId } = require('../stores/agent/messageCrypto');

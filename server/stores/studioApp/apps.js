@@ -54,7 +54,7 @@ async function createStudioApp({ userId, organizationId, name, description, icon
     );
     log.info(`[StudioAppStore] Created app "${row.name}" for user ${userId}`);
     // The app's own key, held by its owner (security/scopeMembership.mts); never fails the create.
-    await require('../../security/scopeMembership.mts').createScopeFor({ type: 'a', id, orgId: organizationId || null, ownerId: userId });
+    await require('../scopeMembershipPort').createScopeFor({ type: 'a', id, orgId: organizationId || null, ownerId: userId });
     return mapAppRow(row);
 }
 

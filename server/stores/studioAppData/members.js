@@ -47,7 +47,7 @@ async function addMember(appId, ownerId, memberUserId, roleKey = 'member') {
         [appId, memberUserId, roleKey || 'member']
     );
     // Who holds the app's key follows its members (security/scopeMembership.mts); never fails the change.
-    if (row) await require('../../security/scopeMembership.mts').syncAppScope(appId);
+    if (row) await require('../scopeMembershipPort').syncAppScope(appId);
     return row ? mapMemberRow(row) : null;
 }
 
@@ -75,7 +75,7 @@ async function removeMember(appId, ownerId, memberUserId) {
     if (!(await ownsApp(appId, ownerId))) return false;
     await run(`DELETE FROM studio_app_members WHERE app_id = $1 AND user_id = $2`, [appId, memberUserId]);
     // A member who left loses the key, which rotates (security/scopeMembership.mts).
-    await require('../../security/scopeMembership.mts').syncAppScope(appId);
+    await require('../scopeMembershipPort').syncAppScope(appId);
     return true;
 }
 

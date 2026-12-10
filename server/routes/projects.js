@@ -345,13 +345,11 @@ router.get('/summary', validate({ query: S.SummaryQuery }), async (req, res) => 
 // /:id/threads live in routes/projects/threads.js, the caller's own sidebar pins
 // (GET /sidebar-pins, PUT /:id/sidebar-pin) in sidebarPins.mts; registered here so
 // the one-segment paths precede every /:id route. A chat's owner can always withdraw it.
+// GET|PUT /:id/encryption ("allow automations" for the project's key) is in encryption.mts.
 router.use('/', require('./projects/threads').makeThreadsRouter({
-    requireProjectRole: requireRole,
-    store: projectStore,
-    recordProjectChange,
-}), require('./projects/sidebarPins.mts').sidebarPinsRouter);
-// GET|PUT /:id/encryption — "allow automations" for the project's key (routes/projects/encryption.mts).
-router.use('/', require('./projects/encryption.mts').makeProjectEncryptionRouter({ requireProjectRole: requireRole, getProject: (id) => projectStore.getProject(id) }));
+    requireProjectRole: requireRole, store: projectStore, recordProjectChange,
+}), require('./projects/sidebarPins.mts').sidebarPinsRouter,
+require('./projects/encryption.mts').makeProjectEncryptionRouter({ requireProjectRole: requireRole, getProject: (id) => projectStore.getProject(id) }));
 
 // ── Read / update / delete ───────────────────────────────
 

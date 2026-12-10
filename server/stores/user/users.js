@@ -309,7 +309,7 @@ async function updateUser(userId, updates) {
     if (updates.opaqueWrappedDEK !== undefined) updateMap.opaqueWrappedDEK = serializeDek(updates.opaqueWrappedDEK);
     // A move between organisations takes the escrowed key along, in this same UPDATE (auth/escrowDekMove.mts).
     if ((updates.organizationId !== undefined || updates.groups !== undefined) && updates.orgWrappedDEK === undefined) {
-        const moved = await require('../../auth/escrowDekMove.mts').rewrapForMove(existing, updates);
+        const moved = await require('./escrowMovePort').rewrapForMove(existing, updates);
         if (moved) updateMap.orgWrappedDEK = moved;
     }
 

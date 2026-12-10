@@ -6,6 +6,15 @@
  */
 
 export default {
+    "encryption.automations.card_title": "Encryption",
+    "encryption.automations.failed": "The setting could not be changed. Try again.",
+    "encryption.automations.help_app": "The app's automations, record triggers and mailbox hooks can open its encrypted data. Off: only people using the app can, and background work on it stops with a notice instead.",
+    "encryption.automations.help_me": "Your automations and scheduled jobs can open your own encrypted data while you are away. Off: only you, signed in, can, and those jobs stop with a notice instead.",
+    "encryption.automations.help_project": "Automations, scheduled jobs and other background work can open this project's encrypted content. Off: only members who are signed in can, and background work on this project stops with a notice instead.",
+    "encryption.automations.kept_on": "On because this content existed before the setting did. You can turn it off.",
+    "encryption.automations.only_owner_app": "Only the owner of the app can change this.",
+    "encryption.automations.only_owner_project": "Only the owner or an organisation admin can change this.",
+    "encryption.automations.title": "Allow automations",
     "encryption.back_to_pin": "Back to PIN entry",
     "encryption.choose_pin_label": "Choose Encryption PIN",
     "encryption.confirm_new_pin_label": "Confirm New PIN",

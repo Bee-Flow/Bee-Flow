@@ -374,9 +374,8 @@ app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/me/notification-prefs', require('./routes/notificationPrefs'));
 app.use('/api/me/files', require('./routes/meFiles.mts').makeMeFilesRouter()); // the files of my own chats, for the Documents overview; requireAuth on the route
 app.use('/api/me/encryption', require('./routes/meEncryption.mts').makeMeEncryptionRouter()); // "allow automations" for my own data; requireAuth on the route
-// Deployment/maintenance banner: the deploy pipeline announces a window before
-// it rolls the Deployments, so open sessions get warning + an ETA instead of a
-// stream that just dies. Write paths are token-gated (CI calls them, not a user).
+// Maintenance banner: the deploy pipeline announces a window before it rolls the Deployments, so open
+// sessions get a warning and an ETA, not a dying stream. Write paths are token-gated (CI calls them).
 app.use('/api/maintenance', require('./routes/maintenance'));
 // Release notes. /ingest is token-gated (CI drafts on every build), /public is
 // anonymous but serves PUBLISHED entries only — machine-written copy always
