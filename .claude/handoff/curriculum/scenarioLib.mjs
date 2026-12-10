@@ -16,7 +16,9 @@ export const SCENARIO_TRY_KINDS = ['chat', 'route'];
 export const SCENARIO_TEXT_FIELDS = ['title', 'desc', 'prompt'];
 const SCENARIO_FIELDS = new Set(['id', 'role', 'surface', 'lessonId', 'gate', 'try', ...SCENARIO_TEXT_FIELDS]);
 const GATE_FIELDS = new Set(['permission', 'feature']);
-const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Lower-case letters and digits in parts joined by single hyphens, checked
+// without a regular expression.
+const isKebabId = (id) => id.split('-').every((part) => part.length > 0 && [...part].every((c) => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')));
 const MAX_ID = 48;
 const MAX_TITLE = 60;
 
@@ -51,7 +53,7 @@ function scenarioProblems(s, i, lessonIds, seen) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return [`scenario #${i}: must be an object`];
     const where = `scenario ${typeof s.id === 'string' ? s.id : `#${i}`}`;
     const out = [];
-    if (typeof s.id !== 'string' || !ID_RE.test(s.id) || s.id.length > MAX_ID) out.push(`${where}: id must match ${ID_RE} and be at most ${MAX_ID} characters`);
+    if (typeof s.id !== 'string' || s.id.length > MAX_ID || !isKebabId(s.id)) out.push(`${where}: id must be lower-case kebab-case (a-z, 0-9, single hyphens) and be at most ${MAX_ID} characters`);
     else if (seen.has(s.id)) out.push(`${where}: id is used twice`);
     else seen.add(s.id);
     for (const k of Object.keys(s)) if (!SCENARIO_FIELDS.has(k)) out.push(`${where}: ${k} is not a known field`);

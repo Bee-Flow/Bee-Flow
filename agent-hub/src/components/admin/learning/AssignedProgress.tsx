@@ -31,7 +31,7 @@ const STATUS_FALLBACK: Record<AssignmentStatus, string> = {
     not_started: 'Not started', in_progress: 'In progress', done: 'Done', overdue: 'Overdue', unavailable: 'Not available to this person',
 };
 
-export const statusWord = (status: AssignmentStatus, t: TranslateFn) => t(`learn_admin.status.${status}`, STATUS_FALLBACK[status]);
+const statusWord = (status: AssignmentStatus, t: TranslateFn) => t(`learn_admin.status.${status}`, STATUS_FALLBACK[status]);
 
 const day = (iso: string | null, locale: string) => (iso ? new Date(iso).toLocaleDateString(locale) : '—');
 

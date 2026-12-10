@@ -65,7 +65,7 @@ export function useAchievementsQuery<T>(userId: string | undefined) {
     });
 }
 
-export type MyAssignmentStatus = 'not_started' | 'in_progress' | 'done' | 'overdue' | 'unavailable';
+type MyAssignmentStatus = 'not_started' | 'in_progress' | 'done' | 'overdue' | 'unavailable';
 
 /** One assignment that reaches the learner (server learning/assignments.mts MyAssignment). */
 export interface MyAssignment {

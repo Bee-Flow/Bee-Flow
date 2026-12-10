@@ -1,5 +1,5 @@
 import { GraduationCap } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useOptionalSession } from '@/authedApp/SessionContext';
 import { useOptionalNavigation } from '@/authedApp/NavigationContext';
 import { useCan } from '@/components/licensing/Gate';
@@ -9,7 +9,10 @@ import { navigate as routerNavigate } from '@/router/history';
 import type { MenuItem } from '@/ui/Menu';
 import { usePhone } from '@/ui/usePhone';
 import type { ScenarioSurface } from '../scenarios';
-import { LearnHelpPanel } from './LearnHelpPanel';
+
+// The panel carries the lesson and scenario catalogue; it loads only when someone opens it, so the surfaces that offer
+// "Learn" (also on public demo pages) do not carry that weight.
+const LearnHelpPanel = lazy(() => import('./LearnHelpPanel').then((m) => ({ default: m.LearnHelpPanel })));
 
 /**
  * "Learn" in a surface's own menu, and the panel it opens on the right. Null when the Learning Center is not in this
@@ -32,7 +35,11 @@ export function useLearnHelp(surface: ScenarioSurface): { item: MenuItem | null;
     const go = (path: string) => (navigation?.navigateToPage ? navigation.navigateToPage(path) : routerNavigate(path));
     return {
         item: { id: 'learn', label: t('learn_hub.help.menu', 'Learn'), icon: GraduationCap, onSelect: () => setOpen(true) },
-        panel: open ? <LearnHelpPanel surface={surface} open onClose={() => setOpen(false)} user={user} hasFeature={hasFeature} navigate={go} /> : null,
+        panel: open ? (
+            <Suspense fallback={null}>
+                <LearnHelpPanel surface={surface} open onClose={() => setOpen(false)} user={user} hasFeature={hasFeature} navigate={go} />
+            </Suspense>
+        ) : null,
     };
 }
 

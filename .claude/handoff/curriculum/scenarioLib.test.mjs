@@ -25,7 +25,7 @@ test('a valid library has no problems', () => {
 
 test('each broken field is named', () => {
     const cases = [
-        [scenario({ id: 'Not Kebab' }), /id must match/],
+        [scenario({ id: 'Not Kebab' }), /id must be lower-case kebab-case/],
         [scenario({ role: 'boss' }), /role must be one of/],
         [scenario({ surface: 'projects' }), /surface must be one of/],
         [scenario({ lessonId: 'no-such-lesson' }), /lessonId no-such-lesson is not in the curriculum/],

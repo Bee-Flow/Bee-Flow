@@ -38,9 +38,9 @@ export interface AssignedCourse {
     dueDate: string | null;
 }
 
-export interface AssignableCourse { id: string; title: string; own: boolean }
-export interface AssignablePath { id: string; title: string; titleKey: string; courseIds: string[] }
-export interface OrgGroup { id: string; name: string }
+interface AssignableCourse { id: string; title: string; own: boolean }
+interface AssignablePath { id: string; title: string; titleKey: string; courseIds: string[] }
+interface OrgGroup { id: string; name: string }
 
 export interface AssignmentsRead {
     assignments: AssignmentSummary[];
@@ -51,7 +51,7 @@ export interface AssignmentsRead {
 
 export type NewAssignment = ApiBody<'POST /ai/learning/assignments'>;
 
-export const learningAssignmentsKey = (orgId: string | null) => ['learning', 'assignments', orgId] as const;
+const learningAssignmentsKey = (orgId: string | null) => ['learning', 'assignments', orgId] as const;
 /** The admin overview's cache (api/queries/orgReports useOrgAcademyOverviewQuery), refreshed after a change. */
 const ACADEMY_OVERVIEW_PREFIX = ['org-reports', 'academy'] as const;
 
