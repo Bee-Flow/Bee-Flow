@@ -22,6 +22,7 @@ import { apiRequest } from '@/api/typedRequest';
 import type { PqSealRouteId } from '@/api/pqSeal';
 import { clientUpdateTextForCode } from '@/api/clientUpdate';
 import { usePasswordSignInStatus } from '@/api/queries/passwordSignIn';
+import AllowAutomationsSetting from '@/components/settings/AllowAutomationsSetting';
 
 interface MfaStatus {
     enabled: boolean;
@@ -358,6 +359,14 @@ export default function SecuritySection() {
             {/* Change password — only for password accounts; a work account changes
                 its password on the card above. */}
             {status.hasPassword && passwordSignIn.data?.applies !== true && <ChangePassword />}
+
+            {/* "Allow automations" for my own encrypted data (zero-knowledge only; nothing otherwise). */}
+            <AllowAutomationsSetting
+                scope={{ kind: 'me' }}
+                canChange
+                testId="me-allow-automations"
+                wrap={(row) => <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5">{row}</div>}
+            />
 
             {/* ISMS policies to read & confirm (renders nothing when none published) */}
             <PolicyAcknowledgements />

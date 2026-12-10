@@ -25,6 +25,7 @@ import { updateServerScope } from '../state/serverScopeOps';
 import { THEME_SECTIONS } from './themeSections';
 import AssetRefField from './assets/AssetRefField';
 import { useEditorChrome } from '../editor/EditorChromeContext';
+import AllowAutomationsSetting from '@/components/settings/AllowAutomationsSetting';
 
 /**
  * ThemePanel — shown when nothing is selected: the whole-app knobs.
@@ -304,6 +305,15 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
             </div>
 
             <AiCapabilitiesPanel definition={definition} appId={appId} onWebSearchChange={commitAiWebSearch} disabled={disabled} />
+
+            {appId && (
+                <AllowAutomationsSetting
+                    scope={{ kind: 'app', id: appId }}
+                    canChange={!disabled}
+                    testId="app-allow-automations"
+                    wrap={(row) => <div><SectionTitle>{t('encryption.automations.card_title', 'Encryption')}</SectionTitle>{row}</div>}
+                />
+            )}
 
             <AiBrowsingSettings
                 value={definition?.aiBrowsing || null}
