@@ -71,22 +71,7 @@ function _resolveSessionNcUid(user, req, payload) {
 // bounded number (connectorKeyCache.js), not for the process lifetime.
 const _encKeyCache = require('./connectorKeyCache').createKeyCache();
 
-/**
- * The content key a connector session carries: the SSO-recovery key, else on
- * `managed` the escrowed key; null on every other tier (zk asks for the PIN).
- * @param {{ id: string, organizationId?: string | null }} user @param {string} orgId
- * @returns {Promise<string | null>}
- */
-async function connectorSessionKey(user, orgId) {
-    const sso = await encryption.getOrCreateSSOUserDEKCompat(user.id, true);
-    if (sso?.encryptionKey) return sso.encryptionKey;
-    const memberOrg = user.organizationId || orgId;
-    const policy = await require('../stores/encryptionPolicy').resolvePolicy(memberOrg, { strict: true });
-    if (policy.tier !== 'managed') return null;
-    const dek = await require('./orgEscrow').getOrCreateUserDek(user.id, memberOrg);
-    if (!dek) return null;
-    try { return dek.toString('base64'); } finally { dek.fill(0); }
-}
+const { connectorSessionKey } = require('./connectorSessionKey.mts'); // SSO key, else the escrowed key on managed, else none
 
 /**
  * The JWT was signed with org X's key, so the EXISTING user it names must be

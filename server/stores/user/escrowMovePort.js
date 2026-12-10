@@ -22,4 +22,16 @@ function setRewrapForMove(fn) { rewrap = fn; }
 /** @type {RewrapForMove} */
 const rewrapForMove = (existing, next) => rewrap(existing, next);
 
-module.exports = { setRewrapForMove, rewrapForMove };
+/**
+ * The escrowed key for an update that changes the organisation or the groups and does not set the key itself;
+ * undefined for any other update, or when the key does not move.
+ * @param {UserShape} existing
+ * @param {{ organizationId?: string | null, groups?: unknown, orgWrappedDEK?: unknown }} updates
+ */
+async function movedEscrowFor(existing, updates) {
+    if (updates.orgWrappedDEK !== undefined) return undefined;
+    if (updates.organizationId === undefined && updates.groups === undefined) return undefined;
+    return rewrap(existing, updates);
+}
+
+module.exports = { setRewrapForMove, rewrapForMove, movedEscrowFor };
