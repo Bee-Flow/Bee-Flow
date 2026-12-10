@@ -530,7 +530,7 @@ test('truncated azure run persists with a warning line prepended to the summary'
 test('re-identify maps Guest-N to real names using the supplied roster, no re-transcription', async () => {
     storedTranscription.segments = [
         { speaker: 'Guest-1', start: 0, end: 4, text: 'Ik open de vergadering' },
-        { speaker: 'Guest-2', start: 4, end: 8, text: 'Dank je Gerard' },
+        { speaker: 'Guest-2', start: 4, end: 8, text: 'Dank je Harmen' },
         { speaker: 'Guest-1', start: 8, end: 12, text: 'Tom, jouw punt?' },
     ];
     storedTranscription.speakers = [
@@ -540,19 +540,19 @@ test('re-identify maps Guest-N to real names using the supplied roster, no re-tr
     let receivedRoster = null;
     providerStubs.identify = async (_segs, _rows, _lang, _user, _org, roster) => {
         receivedRoster = roster;
-        return { 'Guest-1': 'Gerard', 'Guest-2': 'Tom' };
+        return { 'Guest-1': 'Harmen', 'Guest-2': 'Tom' };
     };
 
-    const res = await dispatch({ method: 'POST', url: '/t-9/reidentify-speakers', body: { attendees: 'Gerard, Tom' } });
+    const res = await dispatch({ method: 'POST', url: '/t-9/reidentify-speakers', body: { attendees: 'Harmen, Tom' } });
     assert.strictEqual(res.statusCode, 200);
 
     // Roster forwarded to the naming step.
-    assert.deepStrictEqual(receivedRoster, ['Gerard', 'Tom']);
+    assert.deepStrictEqual(receivedRoster, ['Harmen', 'Tom']);
     // Segments + speakers were rewritten (whisperx transcription NOT called).
     const upd = statusUpdates.find(u => u.updates.segments);
     assert.ok(upd, 'segments were updated');
-    assert.deepStrictEqual(upd.updates.segments.map(s => s.speaker), ['Gerard', 'Tom', 'Gerard']);
-    assert.deepStrictEqual(upd.updates.speakers.map(s => s.id).sort(), ['Gerard', 'Tom']);
+    assert.deepStrictEqual(upd.updates.segments.map(s => s.speaker), ['Harmen', 'Tom', 'Harmen']);
+    assert.deepStrictEqual(upd.updates.speakers.map(s => s.id).sort(), ['Harmen', 'Tom']);
     assert.strictEqual(runCalls.length, 0, 'no re-transcription / no ../db run()');
 });
 

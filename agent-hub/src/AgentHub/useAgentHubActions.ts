@@ -10,14 +10,7 @@ import { apiFetch, apiRequest, apiUrl } from '@/api/typedRequest';
 import useHubHistory from './useHubHistory';
 import { spokenInOnServer } from './directChatSpokenIn';
 
-// Navigation-level handlers of the hub: selecting agents and conversations,
-// entering direct chat, new chat / delete, search-result routing, favourites,
-// unpublish and the notebook save/open-in-notebook paths. Plain closures
-// moved verbatim from AgentHub.jsx; they are recreated per render exactly as
-// before. The one hook here, useHubHistory, opens the screen of an address the
-// browser's Back or Forward steps to with these same handlers.
-// `closeAllOverlays` stays in AgentHub.jsx (it is pinned by
-// AgentHub.overlayOrder.test.js) and is passed in.
+// The hub's navigation handlers. useHubHistory also uses them for Back and Forward.
 const useAgentHubActions = ({
     agents, conversations, favorites, setFavorites,
     selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
@@ -37,13 +30,14 @@ const useAgentHubActions = ({
     onNavigate,
     confirm,
     openAtLatest,
-    clearActiveProject,
+    clearActiveProject, setChatInput,
 }: UseAgentHubActionsArgs) => {
     // --- Actions ---
 
     // `writeUrl: false` is Back or Forward to a conversation of this agent: that address is already there.
     const selectAgentScreen = (agent: AgentLike | null, writeUrl: boolean) => {
         closeAllOverlays();
+        setChatInput('');
         setSelectedAgent(agent);
         setDesignMode(false);
         setDirectChatMode(false);
@@ -75,6 +69,7 @@ const useAgentHubActions = ({
 
     // `writeUrl: false` is Back or Forward to a direct conversation: that address is already there.
     const openDirectChatScreen = (writeUrl: boolean) => {
+        setChatInput('');
         setDirectChatMode(true);
         setSelectedAgent(null);
         setCurrentConversation(null);
@@ -115,6 +110,7 @@ const useAgentHubActions = ({
             });
             if (res) {
                 const data = await res.json();
+                if (conv.id !== currentDirectConversation?.id) setChatInput('');
                 setCurrentDirectConversation(data);
                 setDirectSessionSkills(Array.isArray(data.sessionSkills) ? data.sessionSkills : []);
                 setDirectActivatedSessionSkillIds(Array.isArray(data.activatedSessionSkillIds) ? data.activatedSessionSkillIds : []);
@@ -151,6 +147,7 @@ const useAgentHubActions = ({
         setDirectConversations(prev => prev.filter(c => c.id !== convId));
         setAllAgentConversations(prev => prev.filter(c => c.id !== convId));
         if (currentDirectConversation?.id === convId) {
+            setChatInput('');
             setCurrentDirectConversation(null);
             setMessages([]);
             setDirectSessionSkills([]);
@@ -173,6 +170,7 @@ const useAgentHubActions = ({
 
     const handleNewChat = () => {
         closeAllOverlays();
+        setChatInput('');
         clearActiveProject();
         if (directChatMode) {
             setCurrentDirectConversation(null);

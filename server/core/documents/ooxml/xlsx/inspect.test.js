@@ -108,7 +108,7 @@ test('styles view and errors', async () => {
     const missing = await inspect(await fx.spreadsheetToolXlsx(), { view: 'cellData', sheet: 'Nope' });
     assert.ok(missing.error.includes('no sheet called "Nope"'));
     const wrong = await inspect(await fx.spreadsheetToolXlsx(), { view: 'slides' });
-    assert.ok(wrong.error.includes('overview, cells, styles'));
+    assert.ok(wrong.error.includes('overview, cells, totals, styles'));
     const docx = await inspect(await fx.docxLibraryDocx(), {});
     assert.ok(docx.error.includes('not an Excel workbook'));
 });

@@ -187,12 +187,12 @@ const ChatSidePanels = ({
                 {fileState && fileHere && !showNotebook && !showGammaPreview && !sidePanelWebpageId && !sidePanelDocumentId && (
                     isMobile ? (
                         <SideFilePanel state={fileState} messages={messages} conversationId={conversationId ?? null} fullScreen
-                            onRestored={(m) => appendMessage?.(m)} />
+                            onRestored={appendMessage} />
                     ) : (
                         <ResizableSidePanel key={sourcesList ? 'sources' : 'file'} className={documentWrapperClass} layer
                             storageKey={sourcesList ? 'webSourcesWidth' : 'fileViewerWidth'} defaultWidth={sourcesList ? SOURCES_WIDTH : undefined}>
                             <SideFilePanel state={fileState} messages={messages} conversationId={conversationId ?? null}
-                                onRestored={(m) => appendMessage?.(m)} />
+                                onRestored={appendMessage} />
                         </ResizableSidePanel>
                     )
                 )}

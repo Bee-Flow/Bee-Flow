@@ -60,7 +60,7 @@ const TRANSCRIPTION_TOOLS = [
                         type: 'string',
                         description:
                             'Comma-separated list of domain-specific terms to help the model recognise ' +
-                            '(e.g. "AFAS, Bflow, N8N, Ondernemers Kompas"). Improves accuracy for company ' +
+                            '(e.g. "jaarrekening, loonjournaalpost, activa"). Improves accuracy for company ' +
                             'names, products, jargon.',
                     },
                     timestamp_granularity: {
@@ -117,7 +117,7 @@ Key rules:
 5. Multiple IDs MUST map to the same name when they belong to the same person.${userHint}
 
 Return ONLY a valid JSON object mapping every speaker ID to a name.
-Example: {"Guest-1": "Tom", "Guest-2": "Tom", "Guest-3": "Gerard", "Guest-4": "Gerard"}
+Example: {"Guest-1": "Tom", "Guest-2": "Tom", "Guest-3": "Harmen", "Guest-4": "Harmen"}
 No explanation, no markdown, ONLY the JSON object.`;
 
         const userContent = `Speaker IDs: ${speakerList}

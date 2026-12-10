@@ -62,6 +62,21 @@ describe('the live folder view', () => {
         await waitFor(() => expect(calls.map((c) => c.query.get('parent'))).toEqual([null, '/Sub', null]));
     });
 
+    it('can sort the loaded OneDrive items by date and keep a pinned folder at the top', async () => {
+        stubDriveApi({ [ITEMS]: jsonResponse(level([
+            item('Archive', { type: 'folder', modifiedAt: '2026-10-01T10:00:00Z' }),
+            item('Report.pdf', { modifiedAt: '2026-11-02T10:00:00Z' }),
+        ])) });
+        renderDrive(<LiveFolderView connection={connection()} />);
+        const rows = within(await screen.findByRole('list', { name: 'Plans' }));
+        await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'updated');
+        expect(rows.getAllByRole('listitem')[0]).toHaveTextContent('Report.pdf');
+        await userEvent.click(screen.getByRole('button', { name: 'Pin to top · Archive' }));
+        expect(rows.getAllByRole('listitem')[0]).toHaveTextContent('Archive');
+        await userEvent.click(screen.getByRole('button', { name: 'Unpin · Archive' }));
+        expect(rows.getAllByRole('listitem')[0]).toHaveTextContent('Report.pdf');
+    });
+
     it('a throttled drive: "just a moment" with the wait, and a retry', async () => {
         let throttled = true;
         stubDriveApi({ [ITEMS]: () => (throttled ? refusal(503, 'drive_throttled', { retryAfterSeconds: 30 }) : jsonResponse(level([item('Report.pdf')]))) });

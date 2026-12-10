@@ -359,20 +359,20 @@ async function fetchTranscriptVtt(session, { meetingId, transcriptId }) {
 /**
  * Turn Teams' own "record automatically" on or off for a meeting the user
  * organizes (needs OnlineMeetings.ReadWrite). Never throws.
- * → { ok: true } | { error: 'not_organizer'|'needs_teams_scopes'|'not_found'|'error' }
- * The vocabulary is what its callers map: a meeting Graph does not list is
- * 'not_organizer'; any other failure (graph_forbidden, throttling) is 'error'.
+ * Reports when Graph refuses the change or leaves transcription disabled.
  * @param {MsSession} session
- * @param {{ joinUrl: string, enabled: boolean }} opts
+ * @param {{ joinUrl: string, enabled: boolean, useTeamsTranscript?: boolean }} opts
  */
-async function setRecordAutomatically(session, { joinUrl, enabled }) {
+async function setRecordAutomatically(session, { joinUrl, enabled, useTeamsTranscript = false }) {
     try {
         const meeting = await getOnlineMeetingByJoinUrl(session, joinUrl);
         if (!meeting) return { error: 'not_organizer' };
-        await graphJson(`${graphUserBase(session)}/onlineMeetings/${assertId(meeting.id, 'meeting')}`, session, 'Updating the Teams meeting', {
+        const updated = await graphJson(`${graphUserBase(session)}/onlineMeetings/${assertId(meeting.id, 'meeting')}`, session, 'Updating the Teams meeting', {
             method: 'PATCH',
-            body: JSON.stringify({ recordAutomatically: !!enabled }),
+            body: JSON.stringify({ recordAutomatically: enabled, ...(enabled && useTeamsTranscript ? { allowTranscription: true } : {}) }),
         });
+        if (typeof updated.recordAutomatically === 'boolean' && updated.recordAutomatically !== enabled) return { error: 'error' };
+        if (enabled && useTeamsTranscript && updated.allowTranscription === false) return { error: 'transcription_disabled' };
         return { ok: true };
     } catch (err) {
         const code = err?.code;

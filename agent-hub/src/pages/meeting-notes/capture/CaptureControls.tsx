@@ -40,7 +40,7 @@ export default function CaptureControls({ compact = false }: { compact?: boolean
                 <input
                     value={settings.attendees}
                     onChange={(e) => setSettings((s) => ({ ...s, attendees: e.target.value }))}
-                    placeholder={t('meeting_notes.capture_attendees_ph', 'Tom, Gerard, René…')}
+                    placeholder={t('meeting_notes.capture_attendees_ph', 'Tom, Harmen, René…')}
                     className="w-full px-3 py-2 rounded-lg text-sm border outline-none [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
                 />
             </Field>
@@ -105,7 +105,7 @@ export default function CaptureControls({ compact = false }: { compact?: boolean
                         <input
                             value={settings.contextTerms}
                             onChange={(e) => setSettings((s) => ({ ...s, contextTerms: e.target.value }))}
-                            placeholder={t('meeting_notes.capture_glossary_ph', 'AFAS, Bflow, N8N…')}
+                            placeholder={t('meeting_notes.capture_glossary_ph', 'ISO 9001, XML, PDF…')}
                             className="w-full px-3 py-2 rounded-lg text-sm border outline-none [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
                         />
                     </Field>

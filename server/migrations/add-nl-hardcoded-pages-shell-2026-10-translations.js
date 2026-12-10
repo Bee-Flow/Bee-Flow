@@ -28,7 +28,7 @@ const DATA = require(path.join(__dirname, 'data', 'hardcoded-pages-shell-2026-10
  * here makes every data change a change to this file; the test fails until it
  * is updated.
  */
-const DATA_SHA256 = 'f78b12f1b2c978b79bcf6c193213e54e979c15ad4e040c9cded0ee602bb4b55c';
+const DATA_SHA256 = '58a48fc5390792defc486c677d77dcb1a83f26f08a8184753b13e76d49833dc9';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 

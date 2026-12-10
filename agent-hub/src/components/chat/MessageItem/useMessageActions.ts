@@ -44,7 +44,7 @@ function feedbackPayload(c: FeedbackContext, rating: string | null, comment: str
     const agentModel = c.selectedAgent?.model || null;
     const isTier = typeof agentModel === 'string' && agentModel.startsWith('tier:');
     const modelTier = isTier ? (agentModel as string).slice(5) : null;
-    const concreteModel = (typeof agentModel === 'string' && !isTier) ? agentModel : (c.msg.model || null);
+    const concreteModel = c.msg.modelId || c.msg.model || (isTier ? null : agentModel);
     return {
         conversationId: c.conversationId || null,
         messageId: c.msg.id || `msg-${c.idx}`,
@@ -118,19 +118,26 @@ export function useMessageFeedback(c: FeedbackContext) {
     const [sending, setSending] = useState(false);
     // The rating itself arrived (the comment form may still be open).
     const [ratingSaved, setRatingSaved] = useState(false);
+    const ratingRequest = useRef<Promise<boolean> | null>(null);
 
     const handleThumbClick = async (rating: string) => {
-        if (feedbackSubmitted && feedbackRating === rating) return;
+        if (ratingRequest.current || sending || (feedbackSubmitted && feedbackRating === rating)) return;
         setFeedbackRating(rating);
         setShowFeedbackForm(true);
         setFeedbackSubmitted(false);
         setSubmitError(false);
-        const ok = await submitFeedback(c, rating);
+        const request = submitFeedback(c, rating);
+        ratingRequest.current = request;
+        const ok = await request;
+        ratingRequest.current = null;
         setRatingSaved(ok);
         if (!ok) setSubmitError(true);
     };
     const handleFeedbackSubmit = async () => {
         setSending(true);
+        // The rating and the form update the same row. Save the optional
+        // comment after the first request, even if it is still in flight.
+        await ratingRequest.current;
         const ok = await submitFeedback(c, feedbackRating, feedbackComment.trim(), includeConversation);
         setSending(false);
         setSubmitError(!ok);

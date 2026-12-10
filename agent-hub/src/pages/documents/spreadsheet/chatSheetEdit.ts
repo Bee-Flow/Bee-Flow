@@ -25,7 +25,7 @@ export function chatSheetEditOf(sheet: unknown): ChatSheetEdit | null {
     return { tab, changes: changes as ChatSheetEdit['changes'] };
 }
 
-/** The values on one side of an edit: `{ A2: 'Gerard' }`. */
+/** The values on one side of an edit: `{ A2: 'Harmen' }`. */
 export function sideOf(edit: ChatSheetEdit, side: 'before' | 'after'): Record<string, string> {
     return Object.fromEntries(Object.entries(edit.changes).map(([name, c]) => [name, c[side]]));
 }

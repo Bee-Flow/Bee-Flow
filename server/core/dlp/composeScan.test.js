@@ -15,7 +15,7 @@ ledgerStore.getMany = async () => new Map();
 ledgerStore.putMany = async () => {};
 
 const piiDetection = require(path.join(__dirname, '..', 'privacy', 'piiDetection.js'));
-const NAMES = ['Tom Smit', 'Gerard de Groot', 'Rene Bakker', 'Tom Bakker', 'Tom'];
+const NAMES = ['Tom Smit', 'Mara Veldkamp', 'Rene Bakker', 'Tom Bakker', 'Tom'];
 piiDetection.detectPii = async (text) => {
     const entities = [];
     for (const n of NAMES) {
@@ -43,7 +43,7 @@ function convId() { return `conv-compose-${Math.random().toString(36).slice(2)}`
 
 test('two different people in two different units never share a token', async () => {
     const r = await composeScan({
-        units: ['Report by Tom Smit about the project.', 'Reviewed by Gerard de Groot afterwards.'],
+        units: ['Report by Tom Smit about the project.', 'Reviewed by Mara Veldkamp afterwards.'],
         orgShield: SHIELD, conversationId: convId(),
     });
     assert.strictEqual(r.blocked, false);
@@ -53,12 +53,12 @@ test('two different people in two different units never share a token', async ()
     // And each unit carries its own token, not the other's.
     assert.ok(r.units[0] !== r.units[1]);
     assert.ok(!r.units.join(' ').includes('Tom Smit'));
-    assert.ok(!r.units.join(' ').includes('Gerard de Groot'));
+    assert.ok(!r.units.join(' ').includes('Mara Veldkamp'));
 });
 
 test('three people across three units get three tokens', async () => {
     const r = await composeScan({
-        units: ['Tom Smit wrote it.', 'Gerard de Groot reviewed.', 'Rene Bakker approved.'],
+        units: ['Tom Smit wrote it.', 'Mara Veldkamp reviewed.', 'Rene Bakker approved.'],
         orgShield: SHIELD, conversationId: convId(),
     });
     assert.strictEqual(Object.keys(r.tokenMap).length, 3);
@@ -79,7 +79,7 @@ test('the alias ambiguity guard still sees every unit at once', async () => {
 });
 
 test('units come back in the same order and count, with frames unscanned', async () => {
-    const units = ['alpha Tom Smit', '', 'gamma Gerard de Groot', 'delta'];
+    const units = ['alpha Tom Smit', '', 'gamma Mara Veldkamp', 'delta'];
     const r = await composeScan({ units, orgShield: SHIELD, conversationId: convId() });
     assert.strictEqual(r.units.length, units.length);
     assert.strictEqual(r.units[1], '');
@@ -109,7 +109,7 @@ test('block action returns a verdict instead of quietly tokenising', async () =>
 
 test('a separator smuggled into a unit cannot desynchronise the split', async () => {
     const r = await composeScan({
-        units: [`Tom Smit\x1finjected`, 'Gerard de Groot'],
+        units: [`Tom Smit\x1finjected`, 'Mara Veldkamp'],
         orgShield: SHIELD, conversationId: convId(),
     });
     assert.strictEqual(r.units.length, 2);
@@ -117,7 +117,7 @@ test('a separator smuggled into a unit cannot desynchronise the split', async ()
 });
 
 test('shield disabled passes everything through untouched', async () => {
-    const units = ['Tom Smit', 'Gerard de Groot'];
+    const units = ['Tom Smit', 'Mara Veldkamp'];
     const r = await composeScan({ units, orgShield: { enabled: false }, conversationId: convId() });
     assert.deepStrictEqual(r.units, units);
     assert.strictEqual(r.tokenMap, null);
@@ -126,7 +126,7 @@ test('shield disabled passes everything through untouched', async () => {
 test('tokens continue the conversation numbering instead of restarting', async () => {
     const id = convId();
     const a = await composeScan({ units: ['Tom Smit first.'], orgShield: SHIELD, conversationId: id });
-    const b = await composeScan({ units: ['Gerard de Groot second.'], orgShield: SHIELD, conversationId: id });
+    const b = await composeScan({ units: ['Mara Veldkamp second.'], orgShield: SHIELD, conversationId: id });
     const all = { ...a.tokenMap, ...b.tokenMap };
     assert.strictEqual(new Set(Object.keys(all)).size, 2, 'turn 2 must not reuse turn 1\'s token for someone else');
     assert.strictEqual(new Set(Object.values(all)).size, 2);

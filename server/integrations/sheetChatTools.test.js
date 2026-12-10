@@ -68,10 +68,10 @@ test('a find over many cells names only the first 50', async () => {
 
 test('replace is a dry run by default: a count and a sample, nothing written', async () => {
     const { call, writes } = world();
-    const out = await call('sheet_replace', { match: 'whole', find: 'Sem', replace: 'Gerard', column: 'Voornaam' });
+    const out = await call('sheet_replace', { match: 'whole', find: 'Sem', replace: 'Harmen', column: 'Voornaam' });
     assert.strictEqual(out.dryRun, true);
     assert.strictEqual(out.matched, 2);
-    assert.deepStrictEqual(out.sample, [{ cell: 'A2', before: 'Sem', after: 'Gerard' }, { cell: 'A4', before: 'sem', after: 'Gerard' }]);
+    assert.deepStrictEqual(out.sample, [{ cell: 'A2', before: 'Sem', after: 'Harmen' }, { cell: 'A4', before: 'sem', after: 'Harmen' }]);
     assert.match(out.message, /confirm: true/);
     assert.deepStrictEqual(writes, []);
     assert.strictEqual(out._sheetEdit, undefined);
@@ -81,20 +81,20 @@ test('a confirmed replace writes every match server-side and answers the undo st
     const start = { A1: 'Voornaam' };
     for (let r = 2; r <= 1200; r++) start[`A${r}`] = r % 2 ? 'Anna' : 'Sem';
     const { call, tables, writes } = world({ start });
-    const out = await call('sheet_replace', { match: 'whole', find: 'Sem', replace: 'Gerard', column: 'A', confirm: true });
+    const out = await call('sheet_replace', { match: 'whole', find: 'Sem', replace: 'Harmen', column: 'A', confirm: true });
     assert.strictEqual(out.replaced, 600);
-    assert.strictEqual(tables.dt1.A2, 'Gerard');
+    assert.strictEqual(tables.dt1.A2, 'Harmen');
     assert.strictEqual(tables.dt1.A3, 'Anna');
     assert.deepStrictEqual(writes.map((w) => Object.keys(w[1]).length), [500, 100]);
     assert.strictEqual(Object.keys(out._sheetEdit.changes).length, 600);
-    assert.deepStrictEqual(out._sheetEdit.changes.A2, { before: 'Sem', after: 'Gerard' });
+    assert.deepStrictEqual(out._sheetEdit.changes.A2, { before: 'Sem', after: 'Harmen' });
     assert.strictEqual(out._sheetEdit.tab, 't1');
     assert.strictEqual(out.documentId, 's1');
 });
 
 test('nothing to replace is said plainly, and writes nothing', async () => {
     const { call, writes } = world();
-    const out = await call('sheet_replace', { match: 'whole', find: 'Piet', replace: 'Gerard', confirm: true });
+    const out = await call('sheet_replace', { match: 'whole', find: 'Piet', replace: 'Harmen', confirm: true });
     assert.strictEqual(out.replaced, 0);
     assert.deepStrictEqual(writes, []);
 });

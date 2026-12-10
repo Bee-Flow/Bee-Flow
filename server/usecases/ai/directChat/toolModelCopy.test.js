@@ -22,7 +22,7 @@ test('an oversize result is cut at the agent runtime cap, with a marker the mode
 });
 
 test('the undo payload of a sheet write stays with the client, never in the model copy', () => {
-    const result = { documentId: 'd1', saved: 2, _sheetEdit: { tab: 't1', changes: { A1: { before: 'Sem', after: 'Gerard' } } } };
+    const result = { documentId: 'd1', saved: 2, _sheetEdit: { tab: 't1', changes: { A1: { before: 'Sem', after: 'Harmen' } } } };
     assert.deepStrictEqual(compactToolResultForLLM(result), { documentId: 'd1', saved: 2 });
-    assert.doesNotMatch(modelCopyOf(result, true), /Gerard/);
+    assert.doesNotMatch(modelCopyOf(result, true), /Harmen/);
 });

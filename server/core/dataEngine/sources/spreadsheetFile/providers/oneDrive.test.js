@@ -44,7 +44,7 @@ async function dispatch(method, path, options) {
 const fakeGraph = {
     GRAPH_BASE,
     graphRequest: async (path, session, options = {}) => {
-        calls.graph.push({ path, method: options.method || 'GET', headers: options.headers || {}, body: options.body, session });
+        calls.graph.push({ path, method: options.method || 'GET', headers: options.headers || {}, body: options.body, redirect: options.redirect, session });
         if (world.notConnected) throw new Error('NOT_CONNECTED');
         return dispatch(options.method || 'GET', path, options);
     },
@@ -177,6 +177,19 @@ test('download: the pre-authenticated downloadUrl is fetched with NO Authorizati
     calls.fetch.length = 0;
     await assert.rejects(() => api().download({ fileId: 'f1' }, { maxBytes: 100 }), (e) => e.code === 'spreadsheet_too_large' && e.status === 413);
     assert.equal(calls.fetch.length, 0);
+});
+
+test('download: uses the Graph content redirect when metadata does not include a link', async () => {
+    route('GET', /^\/drives\/me-drive\/items\/f2\?\$select=/, () => {
+        const row = item('f2');
+        delete row['@microsoft.graph.downloadUrl'];
+        return json(row);
+    });
+    route('GET', /^\/drives\/me-drive\/items\/f2\/content$/, () => Response.redirect(`${CONTENT}/f2`, 302));
+    const { buffer } = await api().download({ fileId: 'f2' }, { maxBytes: 20e6 });
+    assert.equal(buffer.toString(), 'a;b\n1;2\n');
+    assert.equal(calls.graph.at(-1).redirect, 'manual');
+    assert.equal(calls.fetch[0].headers.authorization, undefined);
 });
 
 test('download: a link to a host outside the drive content hosts is refused before any request', async () => {

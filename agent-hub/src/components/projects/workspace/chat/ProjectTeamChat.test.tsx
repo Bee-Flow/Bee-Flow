@@ -304,6 +304,8 @@ it('shows who is typing, Bee at work, and an AI that could not answer', async ()
     expect(await screen.findByText('Ada Lovelace is typing…')).toBeInTheDocument();
 
     emit(stream, 'chat.ai.started', { actorId: 'u-ada', payload: { chatId: 'c1' }, transient: true });
+    expect(await screen.findByText('Preparing context…')).toBeInTheDocument();
+    emit(stream, 'chat.ai.progress', { payload: { chatId: 'c1', status: 'answering' }, transient: true });
     expect(await screen.findByText('Bee is answering…')).toBeInTheDocument();
 
     emit(stream, 'chat.ai.finished', { payload: { chatId: 'c1', status: 'failed' }, transient: true });

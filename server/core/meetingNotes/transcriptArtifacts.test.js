@@ -44,8 +44,8 @@ test('fillGenericSpeakerLabels never leaks a raw diarizer id and defaults to Eng
 });
 
 test('fillGenericSpeakerLabels accepts bare id strings and preserves a fully-named mapping', () => {
-    const out = fillGenericSpeakerLabels(['s0', 's1'], { s0: 'Tom', s1: 'Gerard' }, 'nl');
-    assert.deepStrictEqual(out, { s0: 'Tom', s1: 'Gerard' });
+    const out = fillGenericSpeakerLabels(['s0', 's1'], { s0: 'Tom', s1: 'Harmen' }, 'nl');
+    assert.deepStrictEqual(out, { s0: 'Tom', s1: 'Harmen' });
 });
 
 // ── toContextBias ────────────────────────────────────────────────────
@@ -79,9 +79,9 @@ test('applySpeakerNames maps ids to names', () => {
         { speaker: 'speaker_0', start: 0, end: 2, text: 'hallo' },
         { speaker: 'speaker_1', start: 2, end: 5, text: 'hoi' },
     ];
-    const { speakers, transcript } = applySpeakerNames(merged, { speaker_0: 'Tom', speaker_1: 'Gerard' });
+    const { speakers, transcript } = applySpeakerNames(merged, { speaker_0: 'Tom', speaker_1: 'Harmen' });
 
-    assert.deepStrictEqual(speakers.map(s => s.id), ['Tom', 'Gerard']);
+    assert.deepStrictEqual(speakers.map(s => s.id), ['Tom', 'Harmen']);
     assert.ok(transcript.startsWith('[Tom] 00:00 - 00:02: hallo'));
 });
 
@@ -150,13 +150,13 @@ test('applySpeakerNames collapses an over-segmented meeting to its real roster',
         { speaker: 'speaker_12', start: 900, end: 902, text: 'precies' },
     ];
     const { speakers } = applySpeakerNames(merged, {
-        speaker_0: 'Ton', speaker_7: 'Ton', speaker_1: 'Gerard', speaker_12: 'Gerard',
+        speaker_0: 'Ton', speaker_7: 'Ton', speaker_1: 'Harmen', speaker_12: 'Harmen',
     });
 
     assert.strictEqual(speakers.length, 2);
-    assert.deepStrictEqual(speakers.map(s => s.id).sort(), ['Gerard', 'Ton']);
+    assert.deepStrictEqual(speakers.map(s => s.id).sort(), ['Harmen', 'Ton']);
     assert.strictEqual(speakers.find(s => s.id === 'Ton').speakingSeconds, 602);
-    assert.strictEqual(speakers.find(s => s.id === 'Gerard').speakingSeconds, 300);
+    assert.strictEqual(speakers.find(s => s.id === 'Harmen').speakingSeconds, 300);
 });
 
 test('applySpeakerNames leaves unmapped ids untouched', () => {
@@ -290,7 +290,7 @@ test('parseClock reads MM:SS and HH:MM:SS, rejects junk', () => {
 test('extractTranscriptClocks collects line starts and the last end stamp', () => {
     const transcript = [
         '[Ton] 00:05 - 00:12: Welkom allemaal.',
-        '[Gerard] 00:12 - 01:02: Dank je.',
+        '[Harmen] 00:12 - 01:02: Dank je.',
         '[Ton] 01:05:20 - 01:06:00: Tot volgende week.',
     ].join('\n');
     const clocks = extractTranscriptClocks(transcript);

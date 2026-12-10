@@ -14,6 +14,7 @@
 import { officeEditLimits } from '../limits.mts';
 import type { OoxmlPackage } from '../package.mts';
 import { cellsText, type CellsTextResult } from './cellsText.mts';
+import { columnTotals } from './columnTotals.mts';
 import { XlsxDraft } from './draft.mts';
 import { cellsView, type CellsView } from './inspectCells.mts';
 import { sheetOverview, type SheetOverview } from './inspectSheet.mts';
@@ -35,7 +36,7 @@ export interface WorkbookOverview {
     nextCursor?: string;
 }
 
-export type InspectResult = WorkbookOverview | CellsTextResult | ({ view: 'cellData' } & CellsView) | ({ view: 'styles' } & StylesView) | { view: string; error: string };
+export type InspectResult = WorkbookOverview | CellsTextResult | ({ view: 'cellData' } & CellsView) | ({ view: 'styles' } & StylesView) | ReturnType<typeof columnTotals> | { view: string; error: string };
 
 interface InspectArgs {
     view?: unknown;
@@ -105,12 +106,13 @@ export function inspectWorkbook(pkg: OoxmlPackage, args: InspectArgs = {}): Insp
     const view = args.view ?? 'overview';
     if (view === 'overview') return overview(pkg, reader, args.cursor);
     if (view === 'cells') return cells(reader, args);
+    if (view === 'totals') return columnTotals(reader, args);
     if (view === 'cellData') return cellData(reader, args);
     if (view === 'styles') {
         const { inspectMaxChars, inspectMaxRows } = officeEditLimits();
         return { view: 'styles', ...stylesView(reader.styles, args.cursor, inspectMaxRows, inspectMaxChars) };
     }
-    return { view: String(view), error: 'For an Excel workbook the views are: overview, cells, styles.' };
+    return { view: String(view), error: 'For an Excel workbook the views are: overview, cells, totals, styles.' };
 }
 
 export function run(pkg: OoxmlPackage, args: unknown): { result: InspectResult } {

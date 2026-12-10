@@ -2948,7 +2948,7 @@ const seed = {
         { name: 'Marcel Okonkwo', email: 'marcel@example.com', team: 'Delivery', is_active: true },
         { name: 'Sanne Rietveld', email: 'sanne@example.com', team: 'Finance', is_active: true },
         { name: 'Tomas Havel', email: 'tomas@example.com', team: 'Platform', is_active: true },
-        { name: 'Iris Bouwman', email: 'iris@example.com', team: 'Delivery', is_active: true },
+        { name: 'Iris Vermeer', email: 'iris@example.com', team: 'Delivery', is_active: true },
     ],
 
     tbl_mdmeet: [
@@ -2960,13 +2960,13 @@ const seed = {
         },
         {
             $id: 'mt_client', title: 'Kick-off — Vlinder Zorggroep migration', meeting_date: '2026-07-15', kind: 'client',
-            chair_name: 'Marcel Okonkwo', attendees: 'Marcel Okonkwo, Iris Bouwman, two colleagues from Vlinder Zorggroep',
+            chair_name: 'Marcel Okonkwo', attendees: 'Marcel Okonkwo, Iris Vermeer, two colleagues from Vlinder Zorggroep',
             location: 'Online', classification: 'internal', retention_until: '2026-10-13',
             summary: 'Scope, the data-processing agreement and a go-live date.', is_closed: true,
         },
         {
             $id: 'mt_stand', title: 'Platform stand-up', meeting_date: '2026-08-11', kind: 'standup',
-            chair_name: 'Tomas Havel', attendees: 'Tomas Havel, Iris Bouwman',
+            chair_name: 'Tomas Havel', attendees: 'Tomas Havel, Iris Vermeer',
             location: 'Online', classification: 'internal', retention_until: '2026-09-10',
             summary: null, is_closed: false,
         },
@@ -3021,13 +3021,13 @@ const seed = {
         { meeting_id: { $ref: 'mt_board' }, speaker_label: 'SPEAKER_01', person_name: 'Sanne Rietveld', person_email: 'sanne@example.com', position: 2 },
         { meeting_id: { $ref: 'mt_board' }, speaker_label: 'SPEAKER_02', person_name: 'Marcel Okonkwo', person_email: 'marcel@example.com', position: 3 },
         { meeting_id: { $ref: 'mt_client' }, speaker_label: 'SPEAKER_00', person_name: 'Marcel Okonkwo', person_email: 'marcel@example.com', position: 1 },
-        { meeting_id: { $ref: 'mt_client' }, speaker_label: 'SPEAKER_01', person_name: 'Iris Bouwman', person_email: 'iris@example.com', position: 2 },
+        { meeting_id: { $ref: 'mt_client' }, speaker_label: 'SPEAKER_01', person_name: 'Iris Vermeer', person_email: 'iris@example.com', position: 2 },
         // Deliberately unmapped: a label nobody has identified yet is the normal
         // state of a fresh diarisation, and the extraction leaves the hint empty
         // rather than guessing a name for it.
         { meeting_id: { $ref: 'mt_client' }, speaker_label: 'SPEAKER_02', person_name: null, person_email: null, position: 3 },
         { meeting_id: { $ref: 'mt_stand' }, speaker_label: 'SPEAKER_00', person_name: 'Tomas Havel', person_email: 'tomas@example.com', position: 1 },
-        { meeting_id: { $ref: 'mt_stand' }, speaker_label: 'SPEAKER_01', person_name: 'Iris Bouwman', person_email: 'iris@example.com', position: 2 },
+        { meeting_id: { $ref: 'mt_stand' }, speaker_label: 'SPEAKER_01', person_name: 'Iris Vermeer', person_email: 'iris@example.com', position: 2 },
     ],
 
     tbl_mddec: [
@@ -3146,7 +3146,7 @@ const seed = {
             meeting_id: { $ref: 'mt_stand' }, meeting_title: 'Platform stand-up', meeting_date: '2026-08-11',
             title: 'Write the Vlinder migration runbook',
             detail: 'Step by step, including the rollback, so somebody else could run it.',
-            owner_name: 'Iris Bouwman', owner_email: 'iris@example.com', due_date: '2026-08-21',
+            owner_name: 'Iris Vermeer', owner_email: 'iris@example.com', due_date: '2026-08-21',
             status: 'doing', confirmation: 'confirmed', origin: 'manual',
             confirmed_by: 'Tomas Havel', confirmed_at: '2026-08-11T09:35:00.000Z',
         },
@@ -3164,7 +3164,7 @@ const seed = {
             meeting_id: { $ref: 'mt_stand' }, meeting_title: 'Platform stand-up', meeting_date: '2026-08-11',
             title: 'Put the Vlinder test-data request in writing',
             detail: 'Chasing it by phone has not worked twice now.',
-            owner_hint: 'Iris Bouwman', due_hint: 'this week',
+            owner_hint: 'Iris Vermeer', due_hint: 'this week',
             status: 'open', confirmation: 'suggested', origin: 'extracted',
             source_quote: 'Still blocked on the Vlinder test data, chasing their side.',
             source_timecode: '00:05:12',

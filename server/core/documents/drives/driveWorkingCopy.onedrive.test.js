@@ -47,6 +47,7 @@ require('../../integrations/integrationClients').registerIntegrationClients({
         GRAPH_BASE: 'https://graph.microsoft.com/v1.0',
         graphRequest: async (path) => {
             if (path === '/me/drive?$select=id') return json({ id: DRIVE });
+            if (path === `/drives/${DRIVE}/items/${encodeURIComponent(FILE)}/content`) return new Response(null, { status: 302 });
             const m = /^\/drives\/([^/?]+)\/items\/([^/?]+)\?\$select=/.exec(path);
             const id = m ? decodeURIComponent(m[2]) : '';
             if (!m || decodeURIComponent(m[1]) !== DRIVE || !ITEMS[id]) return json({ error: { code: 'itemNotFound', message: 'Item not found' } }, 404);

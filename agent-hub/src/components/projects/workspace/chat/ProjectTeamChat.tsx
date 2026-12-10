@@ -311,7 +311,7 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
     } : null;
 
     const dismissNotice = () => { clearNotice(); live.setAnswering(false); };
-    const typingLine = <TypingIndicator names={typers} aiAnswering={live.ai.answering} aiName={names.assistantName(chat.agentId)} />;
+    const typingLine = <TypingIndicator names={typers} aiAnswering={live.ai.answering} aiName={names.assistantName(chat.agentId)} preparing={live.ai.phase === 'preparing'} />;
     const writable = canPost && !chat.archived;
     return (
         <div className="relative h-full flex min-h-0 bg-[var(--bg-primary)]" data-testid="project-team-chat">

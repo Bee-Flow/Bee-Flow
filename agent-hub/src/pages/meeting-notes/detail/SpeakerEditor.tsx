@@ -249,7 +249,7 @@ export default function SpeakerEditor({ open, onClose, meeting, onSave, onAutoDe
                             <input
                                 value={autoNames}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAutoNames(e.target.value)}
-                                placeholder={t('meeting_notes.speaker_autodetect_ph', 'Gerard, Tom, René… (optional)')}
+                                placeholder={t('meeting_notes.speaker_autodetect_ph', 'Harmen, Tom, René… (optional)')}
                                 className="flex-1 px-3 py-1.5 rounded-lg text-sm border outline-none [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
                             />
                             <Button variant="primary" icon={Sparkles} busy={autoDetecting} onClick={handleAutoDetect}>

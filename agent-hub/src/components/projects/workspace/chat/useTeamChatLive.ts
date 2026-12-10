@@ -23,7 +23,8 @@ function chatIdOfEvent(event: ProjectLiveEvent): string | null {
 
 /** Why the last AI turn produced no answer: an error, or privacy protection stopping it. */
 export type TeamChatAiProblem = 'failed' | 'blocked' | null;
-export interface TeamChatAiState { answering: boolean; problem: TeamChatAiProblem }
+type TeamChatAiPhase = 'preparing' | 'answering';
+export interface TeamChatAiState { answering: boolean; problem: TeamChatAiProblem; phase?: TeamChatAiPhase }
 
 const problemOf = (status: unknown): TeamChatAiProblem => (status === 'failed' || status === 'blocked' ? status : null);
 
@@ -31,7 +32,7 @@ interface EventContext {
     qc: QueryClient;
     projectId: string;
     chatId: string;
-    setAnswering: (answering: boolean, problem?: TeamChatAiProblem) => void;
+    setAnswering: (answering: boolean, problem?: TeamChatAiProblem, phase?: TeamChatAiPhase) => void;
     setGone: (gone: boolean) => void;
 }
 
@@ -50,7 +51,10 @@ const HANDLERS: Record<string, Handler> = {
     },
     'chat.message.updated': refreshOne,
     'chat.message.deleted': refreshOne,
-    'chat.ai.started': ({ setAnswering }) => setAnswering(true),
+    'chat.ai.started': ({ setAnswering }) => setAnswering(true, null, 'preparing'),
+    'chat.ai.progress': ({ setAnswering }, payload) => {
+        if (payload.status === 'answering') setAnswering(true, null, 'answering');
+    },
     'chat.ai.finished': ({ setAnswering }, payload) => setAnswering(false, problemOf(payload.status)),
     'chat.deleted': ({ setGone }) => setGone(true),
     'chat.updated': ({ qc, projectId, chatId }) => {
@@ -68,10 +72,10 @@ export function useTeamChatLive(projectId: string, chatId: string) {
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const detailKey = useMemo(() => teamChatKeys.detail(projectId, chatId), [projectId, chatId]);
 
-    const setAnswering = useCallback((answering: boolean, problem: TeamChatAiProblem = null) => {
+    const setAnswering = useCallback((answering: boolean, problem: TeamChatAiProblem = null, phase?: TeamChatAiPhase) => {
         if (timer.current) clearTimeout(timer.current);
         timer.current = answering ? setTimeout(() => { void qc.invalidateQueries({ queryKey: detailKey }); }, AI_ANSWER_TIMEOUT_MS) : null;
-        setAi({ answering, problem });
+        setAi(prev => ({ answering, problem, phase: answering ? phase ?? prev.phase : undefined }));
     }, [qc, detailKey]);
 
     // The detail snapshot says whether a turn runs; an idle one keeps what the
@@ -97,7 +101,7 @@ export function useTeamChatLive(projectId: string, chatId: string) {
         const handler = HANDLERS[kind];
         if (!handler || chatIdOfEvent(event) !== chatId) return;
         handler({ qc, projectId, chatId, setAnswering, setGone }, event.payload || {});
-        if (kind.startsWith('chat.ai.')) {
+        if (kind === 'chat.ai.started' || kind === 'chat.ai.finished') {
             void qc.invalidateQueries({ queryKey: detailKey, exact: true });
         }
     }), [subscribe, qc, projectId, chatId, setAnswering, detailKey]);
