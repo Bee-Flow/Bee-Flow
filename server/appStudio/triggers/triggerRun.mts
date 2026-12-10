@@ -15,6 +15,13 @@ import { isShuttingDown, launch, newJob } from '../backgroundRunJob.mts';
 import { lockedMessage, withDefaults } from '../backgroundRunParts.mts';
 import type { RunnerDeps, StartInput, StartResult } from '../backgroundRunParts.mts';
 import { newRunId } from '../../stores/studioAppData/runPolicy.mts';
+import { automationsOffFor } from '../../security/automationsGate.mts';
+
+/** On zero-knowledge encryption an unattended run reaches the app's data only when its owner allowed automations. */
+async function automationsOff(app: StartInput['app']): Promise<StartResult | null> {
+    const off = await automationsOffFor({ type: 'a', id: app.id, orgId: app.organizationId ?? null });
+    return off ? { ok: false, status: 423, code: off.code, error: 'Automations are off for this app. Its owner can allow them in the app\'s settings.' } : null;
+}
 
 /** Start the run of trigger `triggerId`, or say why not. Never throws for a refusal. */
 export async function startTriggerRun(input: StartInput, triggerId: string, given: Partial<RunnerDeps> = {}): Promise<StartResult> {
@@ -22,6 +29,8 @@ export async function startTriggerRun(input: StartInput, triggerId: string, give
     if (isShuttingDown()) return { ok: false, status: 503, code: 'shutting_down', error: 'The server is restarting.' };
     const action = ownAction(input.def.actions, input.actionId);
     if (!action || !input.unattended) return { ok: false, status: 400, code: 'not_unattended', error: 'This action cannot be started by a trigger.' };
+    const refusal = await automationsOff(input.app);
+    if (refusal) return refusal;
     const limits = deps.limits();
     const lockKey = await resolveLockKey(input, action, deps);
     const jobId = newRunId();

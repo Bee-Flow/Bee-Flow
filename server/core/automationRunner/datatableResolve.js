@@ -40,26 +40,19 @@ function fail(message, errorClass) {
 }
 
 /**
- * A personal table is the owner's own data. On zero-knowledge encryption background work reaches it only when its
- * owner allowed automations (the escrow of their own data scope, security/scopeMembership.mts); without it the run
- * stops here, before anything is read or written. Every other tier keeps access, so nothing is asked there.
+ * A personal table is the owner's own data. On zero-knowledge encryption a run nobody is signed in to reaches it only
+ * when its owner allowed automations (security/automationsGate.mts); without it the run stops here, before anything
+ * is read or written. A run the owner started while signed in goes on through their own key.
  * @param {string} userId @param {{ orgId?: string | null, userHomeOrgId?: string | null }} ctx @param {string} tableName
  */
 async function assertPersonalDataReachable(userId, ctx, tableName) {
-    const { resolvePolicy } = require('../../stores/encryptionPolicy');
-    const orgId = ctx.userHomeOrgId || ctx.orgId || null;
-    if ((await resolvePolicy(orgId)).tier !== 'zk') return;
-    const { assertScopeReachable } = require('../../security/scopeMembership.mts');
-    const { AUTOMATIONS_OFF } = require('../../security/scopeKeyRing.mts');
-    try {
-        await assertScopeReachable({ type: 'ud', id: userId, orgId });
-    } catch (err) {
-        if (/** @type {{ code?: unknown }} */ (err)?.code !== AUTOMATIONS_OFF) throw err;
-        throw fail(
-            `Automations are off for your personal data, so this automation cannot use the datatable "${tableName}". Turn on "Allow automations" in your security settings, or run it while you are signed in.`,
-            AUTOMATIONS_OFF,
-        );
-    }
+    const { automationsOffFor } = require('../../security/automationsGate.mts');
+    const off = await automationsOffFor({ type: 'ud', id: userId, orgId: ctx.userHomeOrgId || ctx.orgId || null }, { memberMayAsk: true });
+    if (!off) return;
+    throw fail(
+        `Automations are off for your personal data, so this automation cannot use the datatable "${tableName}". Turn on "Allow automations" in your security settings, or run it while you are signed in.`,
+        off.code,
+    );
 }
 
 /**

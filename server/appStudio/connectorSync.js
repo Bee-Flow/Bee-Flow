@@ -238,6 +238,8 @@ function defaultDeps() {
         deleteFile: (/** @type {Parameters<typeof import('../stores/storageStore').deleteFile>} */ ...a) => require('../stores/storageStore').deleteFile(...a),
         buildAttachmentKey: (/** @type {Parameters<typeof import('../stores/storageStore').buildStudioAppAttachmentKey>} */ ...a) => require('../stores/storageStore').buildStudioAppAttachmentKey(...a),
         runNewRecordHook: (/** @type {Parameters<typeof import('./mailboxNewRecordHook.mts').runNewRecordHook>} */ ...a) => require('./mailboxNewRecordHook.mts').runNewRecordHook(...a),
+        // Zero-knowledge: a sync writes the app's data, so it needs the owner's "allow automations" (security/automationsGate.mts).
+        automationsOff: (/** @type {{ id: string, organizationId?: string | null }} */ app) => require('../security/automationsGate.mts').automationsOffFor({ type: 'a', id: app.id, orgId: app.organizationId || null }, { memberMayAsk: true }),
         adoptRecordedReplies: (/** @type {Parameters<typeof import('./mailboxRecordedReplies.mts').adoptRecordedReplies>} */ ...a) => require('./mailboxRecordedReplies.mts').adoptRecordedReplies(...a),
         ensureLabelColumns: (/** @type {Parameters<typeof import('./mailboxLabelColumn.mts').ensureLabelColumns>} */ ...a) => require('./mailboxLabelColumn.mts').ensureLabelColumns(...a),
         refreshThreadLabels: (/** @type {Parameters<typeof import('./mailboxThreadLabels.mts').refreshThreadLabels>} */ ...a) => require('./mailboxThreadLabels.mts').refreshThreadLabels(...a),
@@ -560,6 +562,8 @@ async function syncConnector(app, model, connector, { reason = 'manual', force =
 
     const started = Date.now();
     try {
+        const off = await deps.automationsOff(app);
+        if (off) throw off;
         return await runClaimedSync({ app, model, connector, sync, table, claim, deps }, reason, started);
     } catch (err) {
         // A failure still schedules the next attempt — a connector that is down
