@@ -302,7 +302,8 @@ async function finishTaskRun(task, run, finalResponse, { manual, store, startTim
         taskId: task.id,
         category: NOTIFICATION.category,
         title: `${NOTIFICATION.prefix}${task.title}`,
-        message: finalResponse,
+        // A fixed sentence: the answer is sealed under the owner's key and read in Cowork (stores/cowork/coworkSeal.mts).
+        message: await require('./cowork/agentRunRecord.mts').doneSentence(task.userId),
         link: NOTIFICATION.link,
     });
 }

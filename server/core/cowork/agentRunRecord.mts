@@ -84,12 +84,20 @@ export async function runCloseOf(task: Task, run: RunState, coworkRun: CoworkRun
     };
 }
 
+/** What the bell of a finished run says, in the owner's language: a fixed sentence, never the answer. */
+export const DONE_SENTENCE = 'Your Cowork task is done. Open it in Cowork to see the result.';
+export async function doneSentence(userId: string): Promise<string> {
+    const { bellTexts } = nodeRequire('../../i18n/bellWords.mts') as typeof import('../../i18n/bellWords.mts');
+    return (await bellTexts(userId, { message: { id: 'cowork.notification.done' } }, { title: '', message: DONE_SENTENCE })).message;
+}
+
 /**
- * The notification of a finished run. It opens the run in Cowork. An event run says what it did, not what it read
+ * The notification of a finished run. It opens the run in Cowork. Its message is `doneText` (doneSentence above): the
+ * answer is sealed under the owner's key and is read in Cowork, never in the bell. An event run says what it did, not what it read
  * (the result may quote the incoming mail), and a run that asks for review says only that: the reason may too.
  */
 export function runNotification(
-    task: Task, agent: Agent, resultText: string,
+    task: Task, agent: Agent, doneText: string,
     { trigger, review, shape }: { trigger: Trigger; review: { reason: string } | null; shape: { category: string; prefix: string } },
 ) {
     const agentName = agent.name || 'Agent';
@@ -101,5 +109,5 @@ export function runNotification(
         return { ...base, title: `${agentName} needs your review: ${about}`, message: 'The agent asked you to decide before it goes on. Open it in Cowork to answer or close it.' };
     }
     const say = trigger ? trigger.notification({ agentName, task }) : null;
-    return { ...base, title: say ? say.title : `${shape.prefix}${agentName}: ${task.title}`, message: say ? say.message : resultText };
+    return { ...base, title: say ? say.title : `${shape.prefix}${agentName}: ${task.title}`, message: say ? say.message : doneText };
 }

@@ -23,6 +23,8 @@ const { runDdl } = require('./lib/_ddl');
 const log = require('../telemetry/log');
 const { SCHEDULE_FIELDS, rowToSchedule, rowToRun, deriveProducedOutput, insertValues } = require('./coworkRows');
 const { changesBrief, keepBriefBefore } = require('./coworkBrief.mts');
+// The instructions, results, reviews and run context are sealed under the owner's key (./cowork/coworkSeal.mts).
+const coworkSeal = require('./cowork/coworkSeal.mts');
 const { anchorAfter } = require('./coworkClock.mts');
 const { HELD_ONE_OFF } = require('./coworkSetup.mts');
 const { NEUTRAL_ENDS, STOPPED_STATUS } = require('./coworkRunCodes.mts');
@@ -77,13 +79,14 @@ async function createSchedule(fields) {
     await initDB();
     const { userId, title, nextRunAt } = fields;
     const id = crypto.randomUUID();
+    const prompt = await coworkSeal.sealColumn('item', id, userId, 'prompt', fields.prompt);
     await run(
         `INSERT INTO cowork_schedules
            (id, user_id, title, prompt, repeat_interval, next_run_at, model_tier,
             timezone, tools_enabled, agent_id, days_of_week, time_of_day, enabled_apps,
             trigger_kind, trigger_json, setup_state, setup_json, independence, anchor_day)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
-        [id, userId, ...insertValues(fields), fields.initialSetup?.state ?? null, fields.initialSetup?.json ?? null, fields.initialSetup?.independence ?? null, fields.anchorDay ?? null],
+        [id, userId, ...insertValues({ ...fields, prompt }), fields.initialSetup?.state ?? null, fields.initialSetup?.json ?? null, fields.initialSetup?.independence ?? null, fields.anchorDay ?? null],
     );
     log.info(`[CoworkStore] Created "${title}" for user ${userId}, next run: ${nextRunAt}`);
     return getSchedule(id);
@@ -94,7 +97,7 @@ async function createSchedule(fields) {
  */
 async function getSchedule(id) {
     await initDB();
-    return rowToSchedule(await getOne('SELECT * FROM cowork_schedules WHERE id = $1', [id]));
+    return rowToSchedule(await coworkSeal.openRow('item', await getOne('SELECT * FROM cowork_schedules WHERE id = $1', [id])));
 }
 
 /**
@@ -106,7 +109,7 @@ async function getSchedules(userId) {
         'SELECT * FROM cowork_schedules WHERE user_id = $1 ORDER BY created_at DESC',
         [userId],
     );
-    return rows.map(rowToSchedule);
+    return (await coworkSeal.openRows('item', rows)).map(rowToSchedule);
 }
 
 /** @typedef {{ isActive?: boolean, lastStatus?: string, inactiveReason?: string | null, nextRunAt?: unknown, repeatInterval?: unknown, timezone?: unknown }} ItemUpdates */
@@ -133,7 +136,7 @@ async function updateSchedule(id, updates) {
     await initDB();
     const built = buildUpdate({
         table: 'cowork_schedules',
-        updates,
+        updates: await coworkSeal.sealPromptUpdate('item', id, updates),
         columnMap: SCHEDULE_FIELDS,
         extraSet: extraSetOf(updates),
         where: [{ col: 'id', value: id }],
@@ -144,7 +147,7 @@ async function updateSchedule(id, updates) {
     return withTransaction(async (client) => {
         const { rows: [row] } = await client.query('SELECT * FROM cowork_schedules WHERE id = $1 FOR UPDATE', [id]);
         if (!row) return false;
-        await keepBriefBefore(client, row, updates);
+        await keepBriefBefore(client, await coworkSeal.openRow('item', row), updates);
         if (updates.nextRunAt !== undefined) await client.query('UPDATE cowork_schedules SET anchor_day = $2 WHERE id = $1', [id, anchorAfter(row, updates)]);
         return (await client.query(built.sql, built.params)).rowCount > 0;
     });
@@ -256,7 +259,7 @@ async function resumeNeedsReauthForUser(userId, syncMailTrigger = mailTriggerSyn
            AND trigger_kind = 'app_event'`,
         [userId],
     );
-    for (const row of events) {
+    for (const row of await coworkSeal.openRows('item', events)) {
         const schedule = rowToSchedule(row);
         try {
             await syncMailTrigger({ ...schedule, isActive: true });
@@ -290,7 +293,7 @@ async function listRuns(scheduleId, { limit = 25, offset = 0 } = {}) {
          LIMIT $2 OFFSET $3`,
         [scheduleId, lim, off],
     );
-    return rows.map(rowToRun);
+    return (await coworkSeal.openRows('run', rows)).map(rowToRun);
 }
 
 /**
@@ -441,7 +444,7 @@ async function getDueSchedules() {
          ORDER BY next_run_at ASC
          LIMIT 20`,
     );
-    return rows.map(rowToSchedule);
+    return (await coworkSeal.openRows('item', rows)).map(rowToSchedule);
 }
 
 /**

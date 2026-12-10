@@ -113,7 +113,8 @@
     "cowork.when.moment_date": "{date} om {time}",
     "cowork.when.moment_today": "Vandaag om {time}",
     "cowork.when.moment_tomorrow": "Morgen om {time}",
-    "cowork.when.summary_now_then": "Nu, daarna {repeat}"
+    "cowork.when.summary_now_then": "Nu, daarna {repeat}",
+    "cowork.notification.done": "Je Cowork-taak is klaar. Open hem in Cowork om het resultaat te zien."
   },
   "sameAsEnglish": [
     "cowork.how.ai",

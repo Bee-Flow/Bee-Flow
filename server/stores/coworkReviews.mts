@@ -12,6 +12,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { openRow, openRows, sealColumn } from './cowork/coworkSeal.mts';
 import crypto from 'node:crypto';
 import { envInt } from '../utils/envNumber.mts';
 
@@ -62,7 +63,7 @@ export function makeCoworkReviews({ db = nodeRequire('../db.js') as Db, ready = 
     /** One run of one item with the server-side run context a follow-up needs; null when it is not that item's. */
     async function getRunForReview(scheduleId: string, runId: string): Promise<(CoworkRun & { runContext: unknown }) | null> {
         await ready();
-        const row = await db.getOne('SELECT * FROM cowork_runs WHERE id = $1 AND schedule_id = $2', [runId, scheduleId]);
+        const row = await openRow('run', await db.getOne('SELECT * FROM cowork_runs WHERE id = $1 AND schedule_id = $2', [runId, scheduleId]));
         if (!row) return null;
         const run = rowToRun(row);
         if (!run) return null;
@@ -86,16 +87,18 @@ export function makeCoworkReviews({ db = nodeRequire('../db.js') as Db, ready = 
                   RETURNING *`,
                 [runId, scheduleId, resolution, userId],
             );
-            const resolved = rows[0];
+            const resolved = rows[0] ? await openRow('run', rows[0]) : null;
             if (!resolved) return null;
             if (!followUp) return { run: rowToRun(resolved), followUpRunId: null };
             const followUpRunId = crypto.randomUUID();
+            // The context goes along to the follow-up's own row, sealed for that row.
+            const context = await sealColumn('run', followUpRunId, String(resolved.user_id), 'run_context_json', resolved.run_context_json ?? null);
             await client.query(
                 `INSERT INTO cowork_runs
                     (id, schedule_id, user_id, status, trigger_kind, parent_run_id, followup_depth, conversation_id, run_context_json, mail_subject)
                  VALUES ($1, $2, $3, 'running', 'review', $4, $5, $6, $7, $8)`,
                 [followUpRunId, scheduleId, resolved.user_id, runId, (Number(resolved.followup_depth) || 0) + 1,
-                    resolved.conversation_id ?? null, resolved.run_context_json ?? null, resolved.mail_subject ?? null],
+                    resolved.conversation_id ?? null, context ?? null, resolved.mail_subject ?? null],
             );
             await client.query(`UPDATE cowork_schedules SET last_status = 'running' WHERE id = $1`, [scheduleId]);
             return { run: rowToRun(resolved), followUpRunId };
@@ -121,7 +124,7 @@ export function makeCoworkReviews({ db = nodeRequire('../db.js') as Db, ready = 
                     AND NOT EXISTS (SELECT 1 FROM cowork_runs n, cowork_runs r WHERE r.id = $2 AND n.schedule_id = $1 AND n.started_at > r.started_at)`,
                 [scheduleId, runId],
             );
-            return rowToRun(rows[0]);
+            return rowToRun(await openRow('run', rows[0]));
         });
     }
 
@@ -146,7 +149,7 @@ function makeCoworkOwnerRuns({ db, ready }: { db: Db; ready: () => Promise<unkno
               ORDER BY r.started_at DESC LIMIT $2`,
             [userId, Math.max(1, Math.min(200, Math.floor(limit) || 1)), envInt('COWORK_REVIEW_MAX_FOLLOWUPS', 5, { min: 0 })],
         );
-        return rows.map((r) => ({
+        return (await openRows('run', rows)).map((r) => ({
             runId: String(r.id), itemId: String(r.schedule_id), title: String(r.title ?? ''), status: String(r.status),
             journeyId: r.automation_run_id ? String(r.automation_run_id) : null, canContinue: r.can_continue === true,
             since: r.started_at ? new Date(r.started_at as string).toISOString() : null,

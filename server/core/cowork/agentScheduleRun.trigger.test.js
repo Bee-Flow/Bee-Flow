@@ -58,7 +58,9 @@ test('a schedule run without a trigger behaves as before: opens its row, one-off
     assert.ok(store.calls.some(c => c[0] === 'markRunning'));
     assert.strictEqual(seen.runtime.prompt, 'Summarise.');
     assert.ok(store.calls.some(c => c[0] === 'updateTask' && c[2] && c[2].isActive === false));
-    assert.match(seen.notes[0].message, /summarised/);
+    // The bell says the task is done; the answer itself is sealed and read in Cowork (stores/cowork/coworkSeal.mts).
+    assert.strictEqual(seen.notes[0].message, require('./agentRunRecord.mts').DONE_SENTENCE);
+    assert.doesNotMatch(seen.notes[0].message, /summarised/);
 });
 
 test('a failing event run goes through failRun as a manual run, so the trigger is not deactivated', async () => {

@@ -17,7 +17,7 @@ const { extractCoverageTopics } = require('./coverageTopics');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
 const { createRunActivity } = require('./runActivity.mts');
 const { appsOfRun } = require('./runApps.mts');
-const { skillNamesOf, conversationForRun, runCloseOf, runNotification, startedOutside } = require('./agentRunRecord.mts');
+const { skillNamesOf, conversationForRun, runCloseOf, runNotification, startedOutside, doneSentence } = require('./agentRunRecord.mts');
 const { startRunDeadline } = require('./runDeadline.mts');
 const { claimAttempt } = require('./runClaim.mts');
 const { NO_LEASE } = require('./runLease.mts');
@@ -118,7 +118,7 @@ async function executeAgentRun(task, { manual = false, store = require('../../st
 
         // The notification opens the run in Cowork, where its conversation, its activity and a review live.
         try {
-            await services.notificationStore.createNotification(runNotification(task, agent, truncated, { trigger, review: coworkRun.review, shape: NOTIFICATION }));
+            await services.notificationStore.createNotification(runNotification(task, agent, await doneSentence(task.userId), { trigger, review: coworkRun.review, shape: NOTIFICATION }));
         } catch (err) { bestEffort('core/cowork/agentScheduleRun:executeAgentRun#2', err); /* non-fatal */ }
 
     } catch (caught) {

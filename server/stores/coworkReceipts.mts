@@ -10,6 +10,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { openRow } from './cowork/coworkSeal.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -122,6 +123,9 @@ function runOf(r: Row): ReceiptRun {
     };
 }
 
+/** The activity is sealed under the owner's key (./cowork/coworkSeal.mts): opened strictly, a receipt never signs a value that did not open. */
+const openedRuns = async (rows: Row[]): Promise<ReceiptRun[]> => (await Promise.all(rows.map((r) => openRow('run', r)))).map(runOf);
+
 const OUTCOME_KINDS: ReadonlySet<string> = new Set(['done', 'nothing_to_do', 'incomplete', 'ai_failed']);
 /** The outcome's code only: never its references, never a reason. */
 function outcomeKindOf(v: unknown): string | null {
@@ -162,10 +166,10 @@ export function makeCoworkReceipts({ db = nodeRequire('../db.js') as Db, ready =
                     const r = rows[0];
                     return r ? { seq: Number(r.seq), hash: String(r.hash), keyId: r.last_key_id ? String(r.last_key_id) : null, alg: r.last_alg ? String(r.last_alg) : null } : null;
                 },
-                pending: async (limit) => (await client.query(
+                pending: async (limit) => openedRuns((await client.query(
                     `SELECT ${RUN_COLUMNS} FROM cowork_runs r WHERE r.schedule_id = $1 AND ${PENDING} ORDER BY r.finished_at, r.id LIMIT $2`,
                     [scheduleId, limit],
-                )).rows.map(runOf),
+                )).rows),
                 append: async (seq, receipt) => {
                     await client.query(
                         `INSERT INTO cowork_receipts (schedule_id, seq, run_id, payload_json, payload_hash, prev_hash, hash, signature, key_id, alg, pq_signature)

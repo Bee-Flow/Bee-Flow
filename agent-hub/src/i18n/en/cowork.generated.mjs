@@ -271,4 +271,5 @@ export default {
     "cowork.mail_selection.label": "Which mails",
     "cowork.mail_selection.summary_category": "category \"{name}\"",
     "cowork.mail_selection.summary_folder": "folder \"{name}\"",
+    "cowork.notification.done": "Your Cowork task is done. Open it in Cowork to see the result.",
 };
