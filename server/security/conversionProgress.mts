@@ -6,6 +6,8 @@
  *   private_messages   chat messages of a person that are not yet under the key their tier asks for: still in clear
  *                      (a member who belongs through a group only), under the key of the tier before a switch, or
  *                      under the key the server derived for Nextcloud embed sessions (stores/privateContentConversion.mts)
+ *   automation_runs    automation run history (step input/output, full outputs) still in clear
+ *                      (stores/automationStore/runSealConversion.mts)
  *
  * Stored as one config row per job, so replicas reporting different jobs never overwrite each other. Reporting never
  * throws: a conversion goes on whether its count was stored or not.
@@ -15,7 +17,7 @@ import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 
-export const CONVERSION_JOBS = ['private_messages'] as const;
+export const CONVERSION_JOBS = ['private_messages', 'automation_runs'] as const;
 export type ConversionJob = typeof CONVERSION_JOBS[number];
 
 const KEY_PREFIX = 'crypto_conversion_remaining:';
@@ -61,6 +63,7 @@ export async function remainingRows(store: Pick<ConfigPort, 'getConfigFresh'> = 
 
 const JOB_WORDS: Record<ConversionJob, string> = {
     private_messages: 'chat messages still to be sealed under their owner\'s current key',
+    automation_runs: 'automation run records still in clear',
 };
 
 /** One sentence for a notice, or '' when nothing is left (or nothing was measured). */

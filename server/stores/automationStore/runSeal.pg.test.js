@@ -87,3 +87,22 @@ test('a file a run produced is sealed in storage, and every reader gets the docu
     assert.strictEqual((await read(part.stream)).toString(), SECRET);
     assert.strictEqual(part.contentRange, `bytes 9-${8 + SECRET.length}/${doc.length}`);
 });
+
+test('the boot conversion seals the run history written in clear, and it still reads', async () => {
+    const zlib = require('node:zlib');
+    await pg.query(`INSERT INTO automation_run_steps (run_id, step_id, step_type, attempts, status, input_json, output_json) VALUES ($1, 'legacy', 'set', 1, 'success', $2, 'null')`, [runId, JSON.stringify({ q: SECRET })]);
+    await pg.query(`INSERT INTO automation_run_full_outputs (run_id, step_id, attempts, output_gz, original_bytes) VALUES ($1, 'legacy', 1, $2, 10)`, [runId, zlib.gzipSync(JSON.stringify({ big: SECRET }))]);
+    const { up } = require('../../migrations/automation-run-seal-2026-12');
+    /** @type {number[]} */ const reported = [];
+    const out = await up({ report: async (/** @type {number} */ n) => { reported.push(n); } });
+    assert.ok(out.converted >= 2, `converted ${out.converted}`);
+    assert.deepStrictEqual(reported, [0]);
+    const raw = (await pg.query(`SELECT input_json::text AS i, output_json::text AS o FROM automation_run_steps WHERE run_id = $1 AND step_id IN ('legacy', 'old')`, [runId])).rows;
+    for (const r of raw) assert.ok(!String(r.i).includes(SECRET) && !String(r.i).includes('"a"'), r.i);
+    const full = (await pg.query(`SELECT output_gz FROM automation_run_full_outputs WHERE run_id = $1 AND step_id = 'legacy'`, [runId])).rows[0];
+    assert.strictEqual(Buffer.from(full.output_gz).subarray(0, 4).toString('ascii'), 'BFE2');
+    const legacy = (await store.getRunSteps(runId)).find((s) => s.stepId === 'legacy');
+    assert.deepStrictEqual(legacy?.input, { q: SECRET });
+    assert.deepStrictEqual(await getRunFullOutput(runId, 'legacy', 1), { big: SECRET });
+    assert.strictEqual((await up({ report: async () => {} })).converted, 0, 'a rerun has nothing left');
+});
