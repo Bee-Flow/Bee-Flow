@@ -154,7 +154,8 @@ async function finalizeLogin(req, res, { user, isAdmin, storedUser, password, de
     });
     // Include recovery key in response if DEK was just created or migrated
     // The user's KEM key and the grants that waited for it, best effort (auth/opaqueAccount.mts).
-    await afterKeyInSession(req.session);
+    // A recovery key comes with a key made just now (or a legacy key moved, the same key).
+    await afterKeyInSession(req.session, { freshKey: 'recoveryKey' in dek && !!dek.recoveryKey });
     /** @type {{ success: boolean, user: Record<string, any>, recoveryKey?: string, mfaSetupRequired?: true }} */
     const response = { success: true, user: sessionUser, ...enrolmentAnswer(req.session), ...opaqueAnswer(req, storedUser, dek.encryptionKey ?? null) };
     if ('recoveryKey' in dek && dek.recoveryKey) response.recoveryKey = dek.recoveryKey;

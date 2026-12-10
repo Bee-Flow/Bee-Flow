@@ -103,7 +103,7 @@ router.post('/sso-encryption-setup', pqSeal('auth.sso-encryption-setup'), valida
     if (existingDEK) secureClear(existingDEK);
 
     log.info(`[Auth] SSO encryption setup complete for user ${userId} (migration: ${!!existingDEK})`);
-    await afterKeyInSession(req.session);
+    await afterKeyInSession(req.session, { freshKey: !existingDEK });
 
     req.session.save((err) => {
         if (err) log.error('Session save error:', err);

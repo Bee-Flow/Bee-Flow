@@ -130,17 +130,24 @@ interface KeySession {
  * use, security/scopeKeys.mts), the shared-scope grants that waited for it, and (not awaited)
  * the conversion of their private messages to the key of their tier. A sign-in never fails on
  * any of them; the next one tries again.
+ *
+ * `freshKey`: the session's key was made just now, for an account whose earlier key is gone for
+ * good (the first sign-in after an administrator's reset, a first PIN). A key pair wrapped under
+ * that earlier key can never open again, so it is replaced and the member's grants wait for the
+ * escrow or a member who holds them. Every other path keeps the account's key (a password or PIN
+ * change, a recovery-key reset, the move to OPAQUE, a tier switch) and leaves the pair as it is:
+ * auth/dekChange.scopeKeys.pg.test.js.
  */
-export async function afterKeyInSession(session: KeySession | null | undefined): Promise<void> {
+export async function afterKeyInSession(session: KeySession | null | undefined, { freshKey = false }: { freshKey?: boolean } = {}): Promise<void> {
     const userId = session?.user?.id;
     const dek = session?.encryptionKey;
     if (typeof userId !== 'string' || !userId || typeof dek !== 'string' || !dek) return;
     try {
         const scopeKeys = nodeRequire('../security/scopeKeys.mts') as {
-            ensureUserKemKey: (userId: string, dek: string) => Promise<unknown>;
+            ensureUserKemKey: (userId: string, dek: string, opts: { replaceUnopenable: boolean }) => Promise<unknown>;
             completePendingGrants: (session: { userId: string; encryptionKey: string }) => Promise<unknown>;
         };
-        await scopeKeys.ensureUserKemKey(userId, dek);
+        await scopeKeys.ensureUserKemKey(userId, dek, { replaceUnopenable: freshKey });
         await scopeKeys.completePendingGrants({ userId, encryptionKey: dek });
     } catch (err) {
         (nodeRequire('../utils/bestEffort') as { bestEffort: (tag: string, err: unknown) => void }).bestEffort('opaque:scope-keys-at-sign-in', err);

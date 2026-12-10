@@ -366,11 +366,12 @@ router.post('/v2/pin/register/finish', ensureReady, requireAuth, opaqueRegisterL
     await userStore.updateUser(userId, pinUpdates(existing, req.body, move, hasKey));
 
     // A first PIN's new key goes to the session, from a sealed request only.
-    if (!hasKey && req.body.sessionDek && isPqSealed(req)) req.session.encryptionKey = req.body.sessionDek;
+    const firstKey = !hasKey && !!req.body.sessionDek && isPqSealed(req);
+    if (firstKey) req.session.encryptionKey = req.body.sessionDek;
     req.session.needsEncryptionSetup = false;
     req.session.needsEncryptionPin = false;
     req.session.opaqueMode = true;
-    await afterKeyInSession(req.session);
+    await afterKeyInSession(req.session, { freshKey: firstKey });
     log.info(`[OPAQUE] PIN ${move ? 'moved to OPAQUE v2' : 'registered'} for ${userId}`);
 
     return req.session.save((err) => {
