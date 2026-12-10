@@ -115,7 +115,7 @@ async function startWindow() {
         insideTheWindow() { now = T0 + DAY_MS; },
         afterTheWindow() { now = T0 + 61 * DAY_MS; },
         /** What was counted as `missing_pqs` so far. */
-        counted: async () => /** @type {{ total: number }} */ ((await t.counters()).missing_pqs),
+        counted: async () => /** @type {{ total: number, byDetail: Record<string, number> }} */ ((await t.counters()).missing_pqs),
         async stop() {
             await t.stop();
             t.__resetForTests(null);
