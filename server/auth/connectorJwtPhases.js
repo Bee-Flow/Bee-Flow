@@ -17,7 +17,6 @@
  */
 
 const userStore = require('../stores/userStore');
-const encryption = require('./encryption');
 const { suppressSessionPersistence } = require('./establishSession');
 // Org-health capture is fire-and-forget (never awaited, never throws): this
 // code runs on EVERY connector request and must not gain latency or failure

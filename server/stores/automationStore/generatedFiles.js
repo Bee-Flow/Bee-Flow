@@ -153,7 +153,7 @@ async function extendGeneratedFileExpiry(ids, until) {
  * @returns {Promise<void>}
  */
 function uploadGeneratedFile(runId, key, buffer, contentType) {
-    return require('./runSeal.mts').uploadRunFile(runId, key, buffer, contentType);
+    return require('./runSeal.mts').uploadRunFile(runId, { key, buffer, contentType });
 }
 
 module.exports = {

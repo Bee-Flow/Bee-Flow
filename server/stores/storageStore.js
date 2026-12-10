@@ -734,7 +734,7 @@ module.exports = {
     uploadFile,
     // Seal a buffer under a scope key and upload it; streamFile and headFile open it again (stores/storage/sealedObjects.mts).
     uploadSealedFile: (/** @type {string} */ key, /** @type {Buffer} */ buffer, /** @type {string} */ contentType, /** @type {import('../security/scopeSeal.mts').ScopeTarget} */ scope, /** @type {Record<string, string> | null} */ metadata = null) =>
-        require('./storage/sealedObjects.mts').uploadSealed(uploadFile, key, buffer, contentType, scope, metadata),
+        require('./storage/sealedObjects.mts').uploadSealed(uploadFile, { key, buffer, contentType }, scope, metadata),
     streamStoredFile: streamStored, // the bytes as stored, a sealed object still sealed (the conversion and its tests)
     uploadFileFromPath,
     beginMultipartUpload,

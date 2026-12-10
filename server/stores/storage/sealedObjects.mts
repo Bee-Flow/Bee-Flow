@@ -34,8 +34,10 @@ type StreamStored = (key: string, opts?: { range?: Range; signal?: AbortSignal }
 type UploadFile = (key: string, buffer: Buffer, contentType: string, metadata?: Metadata | null) => Promise<{ key: string }>;
 
 /** Seal `buffer` under `scope` and upload it. Refuses (ScopeAutomationsOff) rather than store it in clear. */
+export interface PlainFile { key: string; buffer: Buffer; contentType: string }
+
 export async function uploadSealed(
-    uploadFile: UploadFile, key: string, buffer: Buffer, contentType: string, scope: ScopeTarget, metadata: Metadata | null = null,
+    uploadFile: UploadFile, { key, buffer, contentType }: PlainFile, scope: ScopeTarget, metadata: Metadata | null = null,
 ): Promise<{ key: string }> {
     const sealed = await sealedObjectCodec().seal(scope, key, buffer);
     return uploadFile(key, sealed, contentType, {

@@ -110,7 +110,7 @@ type SealedUploader = { uploadSealedFile(key: string, buffer: Buffer, contentTyp
 
 /** A file a run produced (automation_generated_files), stored sealed under the run's scope (stores/storage/sealedObjects.mts). */
 export async function uploadRunFile(
-    runId: string, key: string, buffer: Buffer, contentType: string,
+    runId: string, { key, buffer, contentType }: { key: string; buffer: Buffer; contentType: string },
     storage: SealedUploader = nodeRequire('../storageStore') as SealedUploader, getOne?: GetOne,
 ): Promise<void> {
     await storage.uploadSealedFile(key, buffer, contentType, await scopeOfRun(runId, getOne));

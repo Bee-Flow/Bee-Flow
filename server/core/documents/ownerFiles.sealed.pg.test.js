@@ -53,9 +53,9 @@ test('a changed office copy is sealed on disk and downloads as it was', async ()
 test('a generated video of a person is sealed; one without an owner is kept as it is', async () => {
     const { uploadForOwner } = require('../../stores/storage/ownerUpload.mts');
     const bytes = Buffer.from(`video ${SECRET}`);
-    await uploadForOwner(storage, 'omar', 'users/omar/videos/a.mp4', bytes, 'video/mp4');
+    await uploadForOwner(storage, 'omar', { key: 'users/omar/videos/a.mp4', buffer: bytes, contentType: 'video/mp4' });
     assert.strictEqual((await read('users/omar/videos/a.mp4', true)).subarray(0, 4).toString('ascii'), 'BFE2');
     assert.deepStrictEqual(await read('users/omar/videos/a.mp4', false), bytes);
-    await uploadForOwner(storage, 'anonymous', 'users/anonymous/videos/b.mp4', bytes, 'video/mp4');
+    await uploadForOwner(storage, 'anonymous', { key: 'users/anonymous/videos/b.mp4', buffer: bytes, contentType: 'video/mp4' });
     assert.deepStrictEqual(await read('users/anonymous/videos/b.mp4', true), bytes);
 });
