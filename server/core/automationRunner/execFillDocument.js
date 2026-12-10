@@ -224,7 +224,8 @@ async function execFillDocument(step, ctx, runState, mode) {
     // rendered twice costs one object.
     const sha = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildAutomationFileKey(ctx.userId, ctx.automationId, sha);
-    await storageStore.uploadFile(key, buffer, contentType);
+    // Sealed under the run's scope: the bytes in the bucket are not the document.
+    await automationStore.uploadGeneratedFile(ctx.runId, key, buffer, contentType);
 
     const row = await automationStore.recordGeneratedFile({
         runId: ctx.runId,

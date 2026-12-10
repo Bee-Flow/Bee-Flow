@@ -12,6 +12,8 @@
 
 process.env.NODE_ENV = 'test';
 process.env.MASTER_ENCRYPTION_KEY = 'run-seal-test-master-key-0123456789abcdef-xyz';
+delete process.env.RUSTFS_ENDPOINT;
+process.env.STORAGE_LOCAL_ROOT = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'run-seal-'));
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
@@ -61,4 +63,27 @@ test('the full copy of a large output is sealed too', async () => {
     const raw = (await pg.query('SELECT output_gz FROM automation_run_full_outputs WHERE run_id = $1', [runId])).rows[0];
     assert.strictEqual(Buffer.from(raw.output_gz).subarray(0, 4).toString('ascii'), 'BFE2');
     assert.deepStrictEqual(await getRunFullOutput(runId, 's1', 1), { big: SECRET });
+});
+
+test('a file a run produced is sealed in storage, and every reader gets the document back', async () => {
+    const storage = require('../storageStore');
+    await storage.init();
+    const doc = Buffer.from(`%PDF-1.7 ${SECRET} `.repeat(40));
+    const key = storage.buildAutomationFileKey('rita', 'auto-1', 'abc');
+    await store.uploadGeneratedFile(runId, key, doc, 'application/pdf');
+
+    const onDisk = require('node:fs').readFileSync(require('node:path').join(String(process.env.STORAGE_LOCAL_ROOT), key));
+    assert.strictEqual(onDisk.subarray(0, 4).toString('ascii'), 'BFE2');
+    assert.ok(!onDisk.includes(Buffer.from(SECRET)));
+
+    /** @param {import('node:stream').Readable} s */
+    const read = async (s) => { const parts = []; for await (const c of s) parts.push(c); return Buffer.concat(parts); };
+    const whole = await storage.streamFile(key);
+    assert.deepStrictEqual(await read(whole.stream), doc);
+    assert.strictEqual(whole.contentLength, doc.length);
+    assert.strictEqual((await storage.headFile(key)).contentLength, doc.length);
+
+    const part = await storage.streamFile(key, { range: { start: 9, end: 9 + SECRET.length - 1 } });
+    assert.strictEqual((await read(part.stream)).toString(), SECRET);
+    assert.strictEqual(part.contentRange, `bytes 9-${8 + SECRET.length}/${doc.length}`);
 });

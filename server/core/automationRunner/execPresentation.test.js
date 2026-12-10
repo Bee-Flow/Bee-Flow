@@ -36,6 +36,7 @@ const storage = {
 const automationStore = {
     records: [],
     async getAutomation() { return null; },
+    async uploadGeneratedFile(_runId, key, buffer, contentType) { storage.uploads.push({ key, size: buffer.length, contentType }); },
     async recordGeneratedFile(row) { automationStore.records.push(row); return { id: `file-${automationStore.records.length}` }; },
 };
 const library = { created: [] };

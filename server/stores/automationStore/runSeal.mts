@@ -85,6 +85,16 @@ export function openFullOutput(ref: StepRef, stored: Buffer | Uint8Array): Promi
     return openBytesForScope(Buffer.isBuffer(stored) ? stored : Buffer.from(stored), { purpose: PURPOSE, bindings: bindings(ref, 'full_output') });
 }
 
+type SealedUploader = { uploadSealedFile(key: string, buffer: Buffer, contentType: string, scope: ScopeTarget): Promise<unknown> };
+
+/** A file a run produced (automation_generated_files), stored sealed under the run's scope (stores/storage/sealedObjects.mts). */
+export async function uploadRunFile(
+    runId: string, key: string, buffer: Buffer, contentType: string,
+    storage: SealedUploader = nodeRequire('../storageStore') as SealedUploader, getOne?: GetOne,
+): Promise<void> {
+    await storage.uploadSealedFile(key, buffer, contentType, await scopeOfRun(runId, getOne));
+}
+
 export function __forgetRunScopesForTests(): void {
     scopes.clear();
 }

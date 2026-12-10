@@ -313,7 +313,8 @@ async function keepGeneratedFile({ ctx, step, buffer, contentType, filename, ttl
     // Content-addressed: the same document rendered twice costs one object.
     const sha = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildAutomationFileKey(ctx.userId, ctx.automationId, sha);
-    await storageStore.uploadFile(key, buffer, contentType);
+    // Sealed under the run's scope: the bytes in the bucket are not the document.
+    await automationStore.uploadGeneratedFile(ctx.runId, key, buffer, contentType);
 
     const days = Math.min(DOCUMENT_TTL_MAX_DAYS, Math.max(DOCUMENT_TTL_MIN_DAYS, Math.round(Number(ttlDays) || DOCUMENT_TTL_DEFAULT_DAYS)));
     return automationStore.recordGeneratedFile({

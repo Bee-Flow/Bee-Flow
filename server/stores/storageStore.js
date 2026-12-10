@@ -632,7 +632,31 @@ async function deleteFile(key) {
  *   `metadata` is the same flat string map passed to uploadFile (read back from S3
  *   user-metadata or the .tags sidecar). Always an object, empty when nothing was stored.
  */
-async function streamFile(key, { range = null, signal = undefined } = {}) {
+async function streamFile(key, opts = {}) {
+    const stored = await streamStored(key, opts);
+    if (!sealedObjects().isSealedObject(stored.metadata)) return stored;
+    return sealedObjects().openStreamResult(key, stored, opts, streamStored);
+}
+
+/**
+ * Seal a buffer under a scope key and upload it (stores/storage/sealedObjects.mts). streamFile and headFile
+ * open it again for every reader.
+ * @param {string} key
+ * @param {Buffer} buffer
+ * @param {string} contentType
+ * @param {import('../security/scopeSeal.mts').ScopeTarget} scope
+ * @param {Record<string, string> | null} [metadata]
+ * @returns {Promise<{ key: string }>}
+ */
+function uploadSealedFile(key, buffer, contentType, scope, metadata = null) {
+    return sealedObjects().uploadSealed(uploadFile, key, buffer, contentType, scope, metadata);
+}
+
+/** @returns {typeof import('./storage/sealedObjects.mts')} */
+function sealedObjects() { return require('./storage/sealedObjects.mts'); }
+
+/** The object as stored (sealed bytes stay sealed). Same contract as streamFile. */
+async function streamStored(key, { range = null, signal = undefined } = {}) {
     if (mode === 'local') {
         const filePath = localPathFor(key);
         let stat;
@@ -727,12 +751,15 @@ async function headFile(key) {
             const ext = path.extname(filePath).toLowerCase();
             if (MIME_BY_EXT[ext]) contentType = MIME_BY_EXT[ext];
         }
-        return { contentLength: stat.size, contentType, etag: `${stat.size}-${Math.round(stat.mtimeMs)}` };
+        let metadata = {};
+        try { metadata = JSON.parse(fs.readFileSync(filePath + '.tags', 'utf8')) || {}; }
+        catch (err) { fallback('stores/storageStore:headFile#2', err); /* no sidecar */ }
+        return { contentLength: sealedObjects().plainLength(metadata, stat.size), contentType, etag: `${stat.size}-${Math.round(stat.mtimeMs)}` };
     }
     if (!s3) throw new Error('StorageStore not initialized');
     const response = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
     return {
-        contentLength: response.ContentLength,
+        contentLength: sealedObjects().plainLength(response.Metadata, response.ContentLength),
         contentType: response.ContentType || 'application/octet-stream',
         etag: response.ETag || (response.LastModified ? String(response.LastModified.getTime()) : undefined),
     };
@@ -762,6 +789,7 @@ module.exports = {
     buildStudioAppDatasetKey,
     buildAutomationFileKey,
     uploadFile,
+    uploadSealedFile,
     uploadFileFromPath,
     beginMultipartUpload,
     uploadPartBuffer,
