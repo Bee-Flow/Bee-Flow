@@ -139,6 +139,9 @@ function buildField(raw, old, at, model) {
         required: raw.required === true,
         unique: raw.unique === true,
     };
+    // Sensitive (stored encrypted, core/dataEngine/sensitiveFields.mts): left out keeps what the field had, so an
+    // edit that does not mention it never takes a column back to clear by accident.
+    if (raw.sensitive === true || (raw.sensitive === undefined && old && old.sensitive === true)) field.sensitive = true;
     // A field whose type changes (a conversion) inherits neither: the old
     // subtype and default belong to the old type. subtype null clears it.
     const sameType = !!old && old.type === raw.type;
@@ -319,7 +322,7 @@ function applyComputed(field, raw, old, at) {
  * @typedef {import('./dataTools').DataField} DataField
  * @typedef {import('./dataTools').DataModel} DataModel
  * @typedef {{
- *   key?: string, name?: unknown, label?: unknown, type?: string, fieldId?: string, required?: unknown, unique?: unknown,
+ *   key?: string, name?: unknown, label?: unknown, type?: string, fieldId?: string, required?: unknown, unique?: unknown, sensitive?: unknown,
  *   subtype?: string, default?: unknown, options?: unknown,
  *   relation?: { tableId?: string, table?: string, displayFieldKey?: string, displayField?: string, many?: unknown, onDelete?: unknown },
  *   computed?: { expr?: unknown, type?: string, stored?: unknown },

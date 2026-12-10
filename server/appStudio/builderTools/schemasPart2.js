@@ -61,6 +61,7 @@ const TOOL_SCHEMAS_PART_2 = [
                                 subtype: { type: 'string', nullable: true, description: 'number only: "integer" for whole numbers; null turns an integer field back into a plain number.' },
                                 required: { type: 'boolean' },
                                 unique: { type: 'boolean' },
+                                sensitive: { type: 'boolean', description: 'true: the values are stored encrypted under the app\'s key (text, richtext, select, multiselect and json fields; not with unique). Exact filters (eq, neq, in, notIn, isNull, isNotNull) keep working; sorting, grouping, sums, ranges and text search on it are refused, and a computed field cannot read it. Switching it on or off converts the existing rows in the background. Left out on an existing field: unchanged.' },
                                 default: { type: 'string', description: 'Default for new records, written as a string and read by the field\'s type: "false" on a bool, "0" on a number, "2026-01-01" on a date (a JSON boolean or number is accepted too); also backfills when adding a required field to a populated table.' },
                                 options: { type: 'array', items: { type: 'string' }, description: 'select/multiselect: the allowed values (strings; {value,label} objects are accepted too).' },
                                 relation: {

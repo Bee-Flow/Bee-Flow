@@ -20,6 +20,15 @@ const { fallback } = require('../../utils/bestEffort');
 // from ctx.viewer by the write path.
 const USER_WRITE = Object.freeze({ kind: 'user' });
 
+/**
+ * @param {{ id: string, userId: string }} app
+ * @param {{ key?: unknown, fields?: unknown }} table
+ */
+function sensitiveStatus(app, table) {
+    const { tableConversionStatus } = require('../../stores/sensitiveColumnConversion.mts');
+    return tableConversionStatus({ kind: 'app', entityId: app.id, ownerId: app.userId }, table);
+}
+
 // GET /:id/data/tables — tables the viewer may READ (fields only).
 /**
  * @param {import('express').Request<{ id: string }>} req
@@ -39,7 +48,9 @@ async function listTables(req, res) {
             const flags = await linkedTableFlags(ctx, t);
             if (flags === LINK_REFUSED) continue;
             const rowCount = counts ? { rowCount: Math.max(0, Number(counts[t.key]) || 0) } : {};
-            tables.push({ ...publicTable(t, ctx.role), ...rowCount, .../** @type {{ linked: boolean, readOnly: boolean } | null} */ (flags) });
+            // Owner only: the sensitive columns still being converted (asking resumes a stopped conversion, as the owner).
+            const sensitive = ctx.role === 'owner' && !t.source ? { sensitive: await sensitiveStatus(ctx.app, t) } : {};
+            tables.push({ ...publicTable(t, ctx.role), ...rowCount, ...sensitive, .../** @type {{ linked: boolean, readOnly: boolean } | null} */ (flags) });
         }
         res.json({ tables });
     } catch (err) { handleErr(res, err, 'tables'); }

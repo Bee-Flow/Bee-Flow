@@ -59,6 +59,7 @@ const DATATABLE_FIELD_TYPES = Object.freeze(
 );
 
 const FIELD_ID_RE = /^fld_[a-z0-9]{4,}$/;
+const { sensitiveFieldErrors } = require('../sensitiveFields.mts');
 
 /** Options are author-supplied labels, not identifiers — bound, don't parse. */
 function normalizeOptions(raw) {
@@ -179,7 +180,7 @@ function normalizeFields(incoming, existing = []) {
         }
         usedIds.add(id);
 
-        /** @type {{ id: string | null; key: string; name: string; type: string; options?: string[]; required?: boolean; unique?: boolean }} */
+        /** @type {{ id: string | null; key: string; name: string; type: string; options?: string[]; required?: boolean; unique?: boolean; sensitive?: boolean; blindIndex?: boolean }} */
         const field = {
             id,
             key,
@@ -194,10 +195,16 @@ function normalizeFields(incoming, existing = []) {
         }
         if (raw.required === true) field.required = true;
         if (raw.unique === true) field.unique = true;
+        // Sensitive (stored encrypted, ../sensitiveFields.mts); its blind-index column outlives switching it off.
+        if (raw.sensitive === true) field.sensitive = true;
+        const before = byId.get(id) || null;
+        if (field.sensitive || before?.sensitive === true || before?.blindIndex === true) field.blindIndex = true;
 
         fields.push(field);
     }
 
+    const sensitiveErrors = sensitiveFieldErrors(fields, 'table');
+    if (sensitiveErrors.length) return { ok: false, error: sensitiveErrors[0].replace(/^table\.fields\[\d+\] /, '') };
     return { ok: true, fields };
 }
 
@@ -249,5 +256,5 @@ module.exports = {
 
 /**
  * A column as normalizeFields returns it.
- * @typedef {{ id: string | null, key: string, name: string, type: string, options?: string[], required?: boolean, unique?: boolean }} NormalizedField
+ * @typedef {{ id: string | null, key: string, name: string, type: string, options?: string[], required?: boolean, unique?: boolean, sensitive?: boolean, blindIndex?: boolean }} NormalizedField
  */

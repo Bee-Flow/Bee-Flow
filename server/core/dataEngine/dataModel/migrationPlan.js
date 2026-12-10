@@ -27,6 +27,7 @@ const { survivingAlterable, pushOp, pushProbe, opBase, rebuildStoredComputed, co
 const { junctionSteps, dropJunctions, indexSteps } = require('./migrationLinked');
 const { isManyRelation, junctionName } = require('./linkedFields');
 const { tableDrops } = require('./migrationDrops.mts');
+const { hasBlindIndex, addSiblingDdl, blindIndexColumn, siblingIndexDdl } = require('../sensitiveFields.mts');
 const {
     retireMetaFor, retiredColumnKey, readRetireState, retainConflicts,
     retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl,
@@ -97,6 +98,7 @@ function createTables(p) {
         if (!p.inScope(id) || !p.physical.has(id)) continue;
         if (!p.oldTables.has(id) || p.materialised.has(id)) {
             p.plan.push(ddlForTable(nt, /** @type {Parameters<typeof ddlForTable>[1]} */ ({ tableKeyById: p.newKeyById, dialect: p.dialect })));
+            for (const f of nt.fields.filter(hasBlindIndex)) p.plan.push(siblingIndexDdl(nt.key, f));
         }
     }
 }
@@ -157,6 +159,21 @@ function toggleUnique(p) {
 }
 
 /**
+ * 5c. A field switched to sensitive gets its blind-index column (../sensitiveFields.mts). Switching it off keeps the
+ * column: the conversion back to clear reads it until every row is done, and clears it as it goes.
+ */
+function toggleSensitive(p) {
+    for (const [, nt, ot] of survivingAlterable(p)) {
+        const oldById = new Map(ot.fields.map(f => [f.id, f]));
+        for (const nf of nt.fields) {
+            const of = oldById.get(nf.id);
+            if (!of || !isAlterPhysical(nf) || hasBlindIndex(of) || !hasBlindIndex(nf)) continue;
+            p.plan.push(...addSiblingDdl(nt.key, nf, p.dialect));
+        }
+    }
+}
+
+/**
  * 6. Dropped columns on surviving tables (drop unique index first). Never
  * under retainRetired: step 1b retired every one of them.
  */
@@ -173,6 +190,11 @@ function dropColumns(p) {
             if (!isAlterPhysical(of)) continue;
             if (of.unique) p.plan.push(`DROP INDEX IF EXISTS ${qi(uniqueIndexName(nt.id, of.id))}`);
             p.plan.push(dropColumnDdl(nt.key, of.key, p.dialect));
+            if (hasBlindIndex(of)) {
+                // SQLite refuses to drop a column an index is on.
+                p.plan.push(`DROP INDEX IF EXISTS ${qi(`ix${blindIndexColumn(of)}`)}`);
+                p.plan.push(dropColumnDdl(nt.key, blindIndexColumn(of), p.dialect));
+            }
         }
     }
 }
@@ -326,6 +348,7 @@ function planMigration(oldModel, newModel, opts = {}) {
     junctionSteps(p);          // 4a (many relations, migrationLinked.js)
     rebuildStoredComputed(p);  // 4b (with the type conversions)
     toggleUnique(p);           // 5
+    toggleSensitive(p);        // 5c
     indexSteps(p);             // 5b (declared indexes)
     dropColumns(p);            // 6
     dropJunctions(p);          // 6b

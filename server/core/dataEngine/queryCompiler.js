@@ -327,7 +327,7 @@ module.exports = {
 
 /**
  * A model field as the compiler reads it.
- * @typedef {{ key?: string, type?: string, unique?: boolean, computed?: { stored?: boolean } }} CompilerField
+ * @typedef {{ id?: string | null, key?: string, type?: string, unique?: boolean, sensitive?: boolean, blindIndex?: boolean, computed?: { stored?: boolean } }} CompilerField
  */
 
 /**

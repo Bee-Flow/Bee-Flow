@@ -16,6 +16,9 @@ const { mapMetaRow } = require('./rowMappers');
 const { recountRows, bumpDataVersion } = require('./rowCounts');
 const { buildMigrationReport, applyPlanned, previewAgainst } = require('./migrationPreview.mts');
 const { bestEffort } = require('../../utils/bestEffort');
+const { carryModelBlindIndexes, sensitiveSwitches } = require('../../core/dataEngine/sensitiveFields.mts');
+// Lazy: the conversion reaches the app engine, which this store's import cycle must not load early.
+const startSensitiveConversions = (/** @type {any} */ args) => require('../sensitiveColumnConversion.mts').startSensitiveConversions(args);
 // db.withTransaction's runner over io.getClient, so a test hands in its own database.
 const { runTransaction, rollback } = require('../../utils/txRollback');
 
@@ -168,6 +171,8 @@ async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = nu
     try { await io.recountRows(appId, ownerId, Array.isArray(saved.model && saved.model.tables) ? saved.model.tables : []); } catch (err) { bestEffort('stores/studioAppData/dataModel:saveDataModelIn', err); /* advisory */ }
     const report = buildMigrationReport(planned, applied.probed);
     await bumpTouchedTables(io, appId, ownerId, planned);
+    // A field switched to or from sensitive: its rows are converted in the background, as the saver (see the job).
+    startSensitiveConversions({ kind: 'app', appId, ownerId, switches: sensitiveSwitches(saved.previousModel, saved.model) });
     return { ok: true, version: nextVersion, report };
 }
 
@@ -227,6 +232,9 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         model = additive.model;
     }
 
+    // A field that was ever sensitive keeps its blind-index column (core/dataEngine/sensitiveFields.mts).
+    model = carryModelBlindIndexes(currentModel, model);
+
     // Apply the physical schema diff BEFORE persisting the new model.
     //
     // Under SQLITE the two stores are separate systems, so the DDL lands
@@ -264,7 +272,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         `UPDATE studio_apps SET data_model_version = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3`,
         [nextVersion, appId, ownerId]
     );
-    return { planned, applied, nextVersion, model };
+    return { planned, applied, nextVersion, model, previousModel: currentModel };
 }
 
 /** bumpDataVersion for every table whose rows a recompute or conversion changed (best-effort). */

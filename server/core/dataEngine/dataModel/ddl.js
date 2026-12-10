@@ -267,6 +267,10 @@ function ddlForTable(table, ctx = {}) {
         ];
     const physical = (table.fields || []).filter(isCreatePhysical);
     for (const f of physical) cols.push(columnDef(f, tableKeyById, dialect));
+    // A sensitive field's blind index sits next to it (../sensitiveFields.mts); the migration plan adds its index
+    // after the CREATE, because this statement is also replayed on a table that exists (a no-op then).
+    const indexed = (table.fields || []).filter(hasBlindIndex);
+    for (const f of indexed) cols.push(siblingColumnDef(f));
 
     const stmts = [`CREATE TABLE IF NOT EXISTS ${qi(table.key)} (\n  ${cols.join(',\n  ')}\n)`];
 
@@ -353,6 +357,7 @@ function addColumnDdl(tableKey, tableId, field, tableKeyById, dialectOpt) {
     // table in SQLite, so we deliberately omit NOT NULL on the add path.
 
     const out = [parts.join(' ')];
+    if (hasBlindIndex(field)) out.push(...addSiblingDdl(tableKey, field, dialect));
     if (field.unique) {
         out.push(
             `CREATE UNIQUE INDEX IF NOT EXISTS ${qi(uniqueIndexName(tableId, field.id))} ` +
@@ -361,6 +366,8 @@ function addColumnDdl(tableKey, tableId, field, tableKeyById, dialectOpt) {
     }
     return out;
 }
+
+const { hasBlindIndex, siblingColumnDef, addSiblingDdl } = require('../sensitiveFields.mts');
 
 module.exports = {
     sqliteType,

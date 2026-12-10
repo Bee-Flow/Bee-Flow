@@ -72,7 +72,7 @@ const core = nodeRequire('./queryCompilerCore') as {
     assertTableMeta(tableMeta: TableMeta): void;
     assertAccessFilter(accessFilter: unknown): void;
     fieldMap(tableMeta: TableMeta): FieldMap;
-    resolveColumn(tableMeta: TableMeta, fieldName: unknown, fm?: FieldMap): string;
+    resolveColumn(tableMeta: TableMeta, fieldName: unknown, fm?: FieldMap, opts?: { allowSensitive?: boolean }): string;
     scalar(v: unknown, dialect: string): string | number | boolean | null;
 };
 const { RELATION_READ_LIMITS, EXPAND_DEFAULT_SUFFIX, SYSTEM_COLUMNS } = nodeRequire('./dataModel/vocabulary') as {
@@ -164,7 +164,7 @@ function pickOf(entry: Entry, target: RelatedTable, targetFm: FieldMap, label: s
     const out: string[] = [];
     for (const key of entry.pick) {
         if (typeof key === 'string' && target.hidden && target.hidden.has(key)) continue; // not this role's to read: left out
-        core.resolveColumn(target.tableMeta, key, targetFm); // throws on a name that is not a real column
+        core.resolveColumn(target.tableMeta, key, targetFm, { allowSensitive: true }); // throws on a name that is not a real column
         if (!out.includes(key as string)) out.push(key as string);
     }
     return out;
@@ -223,7 +223,7 @@ export function compileExpandLookup(plan: ExpandPlan, ids: unknown[]): { sql: st
     const { tableMeta, accessFilter } = plan.target;
     const targetFm = core.fieldMap(tableMeta);
     const keys = ['id', ...plan.pick, ...(plan.label ? [plan.label] : [])].filter((k, i, all) => all.indexOf(k) === i);
-    const select = keys.map((k) => `${core.resolveColumn(tableMeta, k, targetFm)} AS ${qi(k)}`).join(', ');
+    const select = keys.map((k) => `${core.resolveColumn(tableMeta, k, targetFm, { allowSensitive: true })} AS ${qi(k)}`).join(', ');
     return {
         sql: `SELECT ${select} FROM ${qi(tableMeta.key as string)} WHERE (${accessFilter.where}) AND ${qi('id')} IN (${list.map(() => '?').join(', ')})`,
         params: [...accessFilter.params, ...list.map((k) => core.scalar(k, plan.dialect))],

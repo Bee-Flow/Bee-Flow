@@ -53,6 +53,8 @@ const core = nodeRequire('./queryCompilerCore') as {
 const { relationPath, relatedTarget, relationFilterSql, assertRelationFilterCount } = nodeRequire('./queryCompilerRelation.mts') as typeof import('./queryCompilerRelation.mts');
 type RelatedTables = import('./queryCompilerRelation.mts').RelatedTables;
 const { manyFilterSql } = nodeRequire('./queryCompilerMany.mts') as typeof import('./queryCompilerMany.mts');
+const { compileSensitiveFilter, isSensitive, hasBlindIndex } =nodeRequire('./sensitiveFields.mts') as typeof import('./sensitiveFields.mts');
+type SensitiveField = import('./sensitiveFields.mts').SensitiveField;
 const { FILTER_OPS, SYSTEM_COLUMNS } = nodeRequire('./dataModel/vocabulary') as { FILTER_OPS: readonly string[]; SYSTEM_COLUMNS: readonly string[] };
 const { isAnyGroup, isAllGroup, isNotGroup, countFilterLeaves, MAX_FILTER_DEPTH, FIELD_COMPARE_OPS } = nodeRequire('../../shared/expr/filterGroups.mjs') as {
     isAnyGroup(entry: unknown): boolean;
@@ -206,8 +208,14 @@ function compileFieldCompare(tableMeta: TableMeta, fm: FieldMap, clause: Clause,
 export function compileFilter(tableMeta: TableMeta, fm: FieldMap, filter: unknown, out: Out, dialect: string): void {
     if (!filter || typeof filter !== 'object' || Array.isArray(filter)) throw new CompileError('filter must be an object');
     const clause = filter as Clause;
-    const col = resolveColumn(tableMeta, clause.field, fm);
     const op = clause.op;
+    // A sensitive field (or one a conversion is taking back to clear) compares through its blind index.
+    const named = (typeof clause.field === 'string' ? fm.get(clause.field) : undefined) as SensitiveField | undefined;
+    if (hasBlindIndex(named)) {
+        if (typeof op !== 'string' || !FILTER_OPS.includes(op)) throw new CompileError(`unknown filter op: ${op}`);
+        if (compileSensitiveFilter(named, clause, out, dialect)) return;
+    }
+    const col = resolveColumn(tableMeta, clause.field, fm);
     if (typeof op !== 'string' || !FILTER_OPS.includes(op)) throw new CompileError(`unknown filter op: ${op}`);
     if (clause.otherField !== undefined && clause.otherField !== null) { compileFieldCompare(tableMeta, fm, clause, col, out); return; }
     const emit = OPS.get(op);
@@ -333,9 +341,12 @@ function compileSearch(tableMeta: TableMeta, fm: FieldMap, search: unknown, dial
     const like = likeOf(dialect);
     const parts: string[] = [];
     for (const f of fields) {
+        // A sensitive column holds ciphertext: a word is never found in it, so it is left out of the search.
+        if (typeof f === 'string' && isSensitive(fm.get(f) as SensitiveField | undefined)) continue;
         parts.push(`${resolveColumn(tableMeta, f, fm)} ${like} ? ESCAPE '\\'`);
         params.push('%' + likeEscape(value) + '%');
     }
+    if (!parts.length) return dialect === 'pg' ? 'FALSE' : '0';
     return `(${parts.join(' OR ')})`;
 }
 
