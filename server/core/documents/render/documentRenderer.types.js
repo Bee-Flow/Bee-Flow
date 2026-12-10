@@ -12,6 +12,7 @@
  *   theme?: import('../office/officegen').DeckThemeInput | null,
  *   docxStyle?: ReturnType<typeof import('../docxHouseStyle').buildDocxStylingFromHouseStyle> | null,
  *   pageNumbers?: boolean,
+ *   pdfResources?: (html: string) => Promise<{ html: string, css: string }>,
  * }} RenderInput
  */
 

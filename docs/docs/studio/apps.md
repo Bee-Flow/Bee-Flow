@@ -344,6 +344,24 @@ a presentation it can apply another presentation's look (`templateDocumentId`). 
 its result to a compare's right side, with the original on the left, and the user sees
 exactly what the new look changed.
 
+The `generate_document` step can include images and WOFF2 fonts in HTML PDFs.
+Upload the files as app assets and refer to them by ID in the step's saved
+content binding.
+
+```html
+<style>
+  @font-face { font-family: Poppins; src: url("asset:<font-id>") format("woff2"); }
+  main { font-family: Poppins, sans-serif; }
+</style>
+<img src="asset:<logo-id>" alt="Company logo">
+<p>Quote</p>
+```
+
+For an external image, use its direct HTTPS URL in `<img src>` and add the
+same URL to the step's `allowedImageUrls` list. Supported image formats are
+PNG, JPEG, GIF and WebP. The renderer can embed up to 12 images and fonts,
+up to 5 MiB each and 16 MiB combined.
+
 **Whose documents.** An app reads documents as its owner, and only the owner's own
 documents (or an organisation team template). A document merely shared with the owner
 is never shown: an app's audience is wider than that share. On top of that an app shows

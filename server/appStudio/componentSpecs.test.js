@@ -346,22 +346,17 @@ test('v2.1 limits and event additions are present', () => {
     assert.equal(LIMITS.MAX_KANBAN_COLUMNS, 12);
     assert.equal(LIMITS.MAX_RECORD_DETAIL_FIELDS, 30);
     assert.equal(LIMITS.MAX_FILTER_BAR_FIELDS, 8);
-    // onChange lets a discrete input apply immediately — a triage bar rather
-    // than a row of dropdowns behind a Save button. Text inputs deliberately
-    // do NOT declare it: that would run an action per keystroke.
-    // onDecided (v2 approvals): approval_list fires it after a decision lands.
-    // onAttachmentClick (message_thread): a mail attachment chip, with { item: <attachment row> }.
     assert.deepEqual(EVENT_NAMES, ['onClick', 'onSubmit', 'onRowClick', 'onRowSelect', 'onCardMove', 'onChange', 'onDecided', 'onAttachmentClick']);
     for (const t of ['input_select', 'input_checkbox', 'input_date', 'input_multiselect']) {
         assert.deepEqual(COMPONENT_SPECS[t].events, ['onChange'], `${t} applies on change`);
     }
-    for (const t of ['input_text', 'input_textarea', 'input_number']) {
-        assert.ok(!COMPONENT_SPECS[t].events, `${t} must not fire per keystroke`);
+    assert.equal(COMPONENT_SPECS.input_textarea.events, undefined);
+
+    // useBlurChange commits these inputs when focus leaves the field.
+    for (const t of ['input_text', 'input_number', 'input_richtext']) {
+        assert.deepEqual(COMPONENT_SPECS[t].events, ['onChange']);
+        assert.deepEqual(COMPONENT_SPECS[t].eventsSince, { onChange: 3 });
     }
-    // Schema 3: the rich-text editor takes onChange, fired once when the field loses focus
-    // (runtime/useInputChange), never per keystroke; a schema 2 app has no event on it.
-    assert.deepEqual(COMPONENT_SPECS.input_richtext.events, ['onChange']);
-    assert.deepEqual(COMPONENT_SPECS.input_richtext.eventsSince, { onChange: 3 });
 });
 
 test('v2.1 types are classified and evented correctly', () => {

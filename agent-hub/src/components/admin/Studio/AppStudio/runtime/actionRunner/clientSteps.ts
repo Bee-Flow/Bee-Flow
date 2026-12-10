@@ -7,8 +7,7 @@
 import toast from '@/components/shared/Toast';
 import { closeAppModal, openAppModal } from '../components/AppModal';
 import { resetAppForm } from '../formContext';
-import { resolveBinding } from '../resolveBinding';
-import type { ResolveResult } from '../resolveBinding.types';
+import { readActionBinding } from './actionBinding';
 import { attachmentUrl, getAuthed } from '@/api/actionHttp';
 import { SEQ_ABORT, defaultConfirm, resolveNavParams, showToast } from './core';
 import { browserStepFor } from './browserSteps';
@@ -36,12 +35,11 @@ interface FileRef {
 // through the action's result, so a generated CSV needs no file_preview
 // parked on the screen to be reachable. Same attachment route file_preview
 // fetches, so the viewer's access is checked identically.
-async function downloadFile({ ctx, liveBag }: ClientStepEnv, step: RunStep, st: SeqState): Promise<void> {
-    const { value: entry } = resolveBinding(step.file, liveBag(st)) as ResolveResult<FileRef | null>;
+async function downloadFile(env: ClientStepEnv, step: RunStep, st: SeqState): Promise<void> {
+    const { ctx } = env;
+    const entry = await readActionBinding(env, step.file, st) as FileRef | null;
     if (!entry || typeof entry !== 'object' || !entry.fileId) return;
-    const { value: nameOverride } = step.fileName
-        ? resolveBinding(step.fileName, liveBag(st))
-        : { value: null };
+    const nameOverride = await readActionBinding(env, step.fileName, st);
     const name = String(nameOverride || entry.name || 'download').trim() || 'download';
     const href = attachmentUrl(ctx.appId, entry.fileId);
     // authFetch, not a bare <a href>: the route is authenticated,
@@ -113,11 +111,11 @@ const CLIENT_STEPS: Record<string, ClientStepHandler> = {
         const ok = await ask(withResolvedText(step, liveBag(st).scope));
         if (!ok) throw SEQ_ABORT;
     },
-    set_variable: ({ ctx, liveBag }, step, st) => {
+    set_variable: async (env, step, st) => {
         if (typeof step.name === 'string' && step.name) {
-            const { value } = resolveBinding(step.value, liveBag(st));
+            const value = await readActionBinding(env, step.value, st);
             st.vars = { ...st.vars, [step.name]: value };
-            ctx.setVar(step.name, value); // persist beyond this sequence
+            env.ctx.setVar(step.name, value); // persist beyond this sequence
         }
     },
     refresh: refreshStep,

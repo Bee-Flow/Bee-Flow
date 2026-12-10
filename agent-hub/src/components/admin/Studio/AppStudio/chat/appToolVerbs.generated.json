@@ -15,6 +15,10 @@
         "key": "studio_apps_tab.act_list_runs",
         "en": "Read the run log"
     },
+    "app_list_triggers": {
+        "key": "studio_apps_schedule.act_list_triggers",
+        "en": "Read triggers"
+    },
     "app_move_section": {
         "key": "studio_apps_tab.act_move_section",
         "en": "Moved a section"

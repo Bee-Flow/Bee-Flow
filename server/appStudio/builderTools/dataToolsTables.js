@@ -34,6 +34,9 @@ function existingTableOf(model, args, tables) {
             _fixHint: 'app_link_datatable { name:"<the table\'s title>" } — it returns the tbl_ id and field keys to bind.',
         } };
     }
+    if (args.fieldsMode === 'merge' && existing && isDatatableBacked(existing)) {
+        return { refusal: linkedTableRefusal(existing, 'fields') };
+    }
     if (existing && isDatatableBacked(existing) && Array.isArray(args.fields)) {
         const sig = (fs) => (fs || []).map((f) => `${f && f.key}:${f && f.type}`).sort().join('|');
         if (sig(args.fields) !== sig(existing.fields)) return { refusal: linkedTableRefusal(existing, 'fields') };
@@ -72,11 +75,7 @@ function tableKeyOf(args, existing, tables, hints) {
     return { key };
 }
 
-/**
- * The COMPLETE field list the call sends; an edit of a linked table that sends
- * none keeps the source's.
- * @returns {{ rawFields: any[] } | { refusal: import('./dataTools').TableMerge }}
- */
+/** @returns {{ rawFields: any[] } | { refusal: import('./dataTools').TableMerge }} */
 function rawFieldsOf(args, existing) {
     const linkedEdit = existing && isDatatableBacked(existing);
     const rawFields = Array.isArray(args.fields) ? args.fields : (linkedEdit ? existing.fields : null);
@@ -94,7 +93,7 @@ function rawFieldsOf(args, existing) {
  * its type change checked. Pushes its hints. A NOT NULL column cannot be ADDed
  * to a populated table without a default (DDL v1): the column lands nullable,
  * so the hint teaches instead of surprising.
- * @returns {{ field: any, isNew: boolean } | { refusal: import('./dataTools').TableMerge }}
+ * @returns {{ field: any } | { refusal: import('./dataTools').TableMerge }}
  */
 function mergeOneField(given, i, run) {
     const at = `fields[${i}]`;
@@ -117,13 +116,11 @@ function mergeOneField(given, i, run) {
         && !old && run.existing && run.rowCount > 0) {
         run.hints.push(`Field "${field.key}" is required with no default on a table holding ${run.rowCount} row(s) — the ${run.rowCount} existing row(s) keep it empty and only NEW writes enforce it. Give it a default to backfill.`);
     }
-    return { field, isNew: !old };
+    return { field };
 }
 
 /**
- * Every entry of fields[], in order; then the hints that need the whole list
- * (a read-time expression may name a field listed after it) and the derived keys.
- * @returns {{ fields: any[] } | { refusal: import('./dataTools').TableMerge }}
+ * @returns {{ fields: any[], derivedFieldKeys: string[] } | { refusal: import('./dataTools').TableMerge }} Fields in call order.
  */
 function mergeFields(model, rawFields, existing, { tableId, rowCount, oldFields, hints }) {
     const run = {
@@ -131,18 +128,33 @@ function mergeFields(model, rawFields, existing, { tableId, rowCount, oldFields,
         lookup: { byId: new Map(oldFields.map((f) => [f.id, f])), byKey: new Map(oldFields.map((f) => [f.key, f])), oldFields, tableId },
     };
     const fields = [];
-    const added = []; // fields new in this call
     for (const [i, given] of rawFields.entries()) {
         const one = mergeOneField(given, i, run);
         if ('refusal' in one) return one;
-        if (one.isNew) added.push(one.field);
         fields.push(one.field);
     }
-    for (const f of added) {
-        const readTime = readTimeHint(f, fields);
-        if (readTime) hints.push(readTime);
+    return { fields, derivedFieldKeys: run.derivedFieldKeys };
+}
+
+/**
+ * Evolve named fields in place and append new ones, keeping every unmentioned field.
+ * @returns {{ fields: any[] } | { refusal: import('./dataTools').TableMerge }}
+ */
+function retainUnmentionedFields(oldFields, changes) {
+    const byId = new Map(changes.map((field) => [field.id, field]));
+    if (byId.size !== changes.length) return { refusal: { error: 'The same field was supplied more than once.' } };
+    const fields = oldFields.map((field) => {
+        const updated = byId.get(field.id);
+        byId.delete(field.id);
+        return updated ?? field;
+    });
+    fields.push(...byId.values());
+    if (fields.length > DATA_LIMITS.MAX_FIELDS_PER_TABLE) {
+        return { refusal: { error: `fields: max ${DATA_LIMITS.MAX_FIELDS_PER_TABLE} fields per table.` } };
     }
-    if (run.derivedFieldKeys.length) hints.push(`field keys derived from names: ${run.derivedFieldKeys.join(', ')}.`);
+    if (new Set(fields.map((f) => f.key)).size !== fields.length) {
+        return { refusal: { error: 'The merge would give two fields the same key. Pick a different key.' } };
+    }
     return { fields };
 }
 
@@ -216,12 +228,36 @@ function nextTablesOf(tables, existing, table) {
     return nextTables.length > DATA_LIMITS.MAX_TABLES_PER_APP ? null : nextTables;
 }
 
+/** Resolve the requested field edits and check the whole resulting list. */
+function tableFieldsOf(model, args, existing, { tableId, rowCount, tables, hints }) {
+    const given = rawFieldsOf(args, existing);
+    if ('refusal' in given) return given;
+    const oldFields = existing?.fields || [];
+    const merged = mergeFields(model, given.rawFields, existing, { tableId, rowCount, oldFields, hints });
+    if ('refusal' in merged) return merged;
+    const combined = args.fieldsMode === 'merge' ? retainUnmentionedFields(oldFields, merged.fields) : merged;
+    if ('refusal' in combined) return combined;
+    const { fields } = combined;
+    const relation = relationRefusal(model, tables, tableId, fields);
+    if (relation) return { refusal: relation };
+    for (const field of merged.fields) {
+        if (oldFields.some((old) => old.id === field.id)) continue;
+        const readTime = readTimeHint(field, fields);
+        if (readTime) hints.push(readTime);
+    }
+    if (merged.derivedFieldKeys.length) hints.push(`field keys derived from names: ${merged.derivedFieldKeys.join(', ')}.`);
+    return { fields, oldFields };
+}
+
 /**
  * PURE merge of one app_upsert_table call into a data model. Returns
  * { model, table, hints } or { error, _fixHint }. Never touches the input.
  * @returns {import('./dataTools').TableMerge}
  */
 function mergeTableOp(model, args, rowCounts = {}) {
+    if (args.fieldsMode !== undefined && !['merge', 'replace'].includes(args.fieldsMode)) {
+        return { error: 'fieldsMode must be "merge" or "replace".' };
+    }
     /** @type {string[]} */
     const hints = [];
     const tables = Array.isArray(model.tables) ? model.tables : [];
@@ -230,18 +266,12 @@ function mergeTableOp(model, args, rowCounts = {}) {
     const { existing } = found;
     const keyed = tableKeyOf(args, existing, tables, hints);
     if ('refusal' in keyed) return keyed.refusal;
-    const given = rawFieldsOf(args, existing);
-    if ('refusal' in given) return given.refusal;
-
-    const oldFields = existing ? (existing.fields || []) : [];
     const tableId = existing ? existing.id : newTableId();
     const rowCount = Math.max(0, parseInt(rowCounts[tableId], 10) || 0);
-    const merged = mergeFields(model, given.rawFields, existing, { tableId, rowCount, oldFields, hints });
-    if ('refusal' in merged) return merged.refusal;
-    const { fields } = merged;
-    const relation = relationRefusal(model, tables, tableId, fields);
-    if (relation) return relation;
+    const resolved = tableFieldsOf(model, args, existing, { tableId, rowCount, tables, hints });
+    if ('refusal' in resolved) return resolved.refusal;
 
+    const { fields, oldFields } = resolved;
     const assembled = assembleTable(existing, args, { tableId, key: keyed.key, fields });
     if ('refusal' in assembled) return assembled.refusal;
     const { table } = assembled;

@@ -70,7 +70,7 @@ test('validate: a step that needs the page is refused with a finding that names 
     assert.ok(step, JSON.stringify(out.errors));
     assert.equal(step.path, 'actions.act_main01.steps[1]');
     assert.match(step.message, /runs on the server \(runOn: "server"\), but steps\[1\] is a navigate step, which needs the visitor's page/);
-    assert.match(step.hint, /leave runOn out so the page walks the steps/);
+    assert.match(step.hint, /app_bind_action with actionIds/);
     const [confirm] = codes(out.errors, 'action.server_run_confirm_position');
     assert.equal(confirm.path, 'actions.act_main01.steps[2].then[0]');
     assert.deepEqual(codes(out.errors, 'action.background_step_unsupported'), [], 'not told it is a background action');
@@ -102,6 +102,15 @@ test('validate: runOn on an action another action calls is a warning (it is igno
     });
     assert.deepEqual(out.errors, []);
     assert.equal(codes(out.warnings, 'action.run_on_in_called_action').length, 1);
+});
+
+test('validate: a server-only caller needs no warning about a server callee', () => {
+    const out = check({
+        act_main01: { kind: 'sequence', runOn: 'server', steps: [{ kind: 'call_action', actionId: 'act_part01' }] },
+        act_part01: { kind: 'sequence', runOn: 'server', steps: [create] },
+    });
+    assert.deepEqual(out.errors, []);
+    assert.deepEqual(codes(out.warnings, 'action.run_on_in_called_action'), []);
 });
 
 test('the run options: runOn makes a server run, with or without background', () => {

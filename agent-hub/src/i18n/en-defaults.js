@@ -45675,6 +45675,7 @@ const EN_DEFAULTS = {
     "studio_apps_rowrules.every_row": "Every row, whatever the rule for seeing says",
     "studio_apps_rowrules.every_row_set": "Written as true: no row rule narrows this action. Empty it to follow the rule for seeing again.",
     "studio_apps_rowrules.kept_as_is": "The rule stored for this role is in a form this screen cannot show. It stays exactly as it is; saving here changes only the access above.",
+    "studio_apps_schedule.act_list_triggers": "Read triggers",
     "studio_apps_schedule.act_remove_trigger": "Removed a trigger",
     "studio_apps_schedule.act_set_trigger": "Set a trigger",
     "studio_apps_schedule.panel.action": "Action to run",

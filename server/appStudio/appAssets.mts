@@ -110,6 +110,26 @@ export function sniffAssetMime(bytes: Uint8Array): string | null {
     return ASSET_MIMES.includes(mime) ? mime : null;
 }
 
+type Obj = Record<string, unknown>;
+
+/** The authored HTML or formula that may contain image and font tokens in a PDF step. */
+export function pdfAssetTextOf(step: Obj): { holder: Obj; key: string; path: string; text: string } | null {
+    if (step.kind !== 'generate_document' || step.contentFormat !== 'html' || step.format === 'docx') return null;
+    const binding = step.content;
+    if (typeof binding === 'string') return { holder: step, key: 'content', path: 'content', text: binding };
+    if (!binding || typeof binding !== 'object' || Array.isArray(binding)) return null;
+    const holder = binding as Obj;
+    const key = holder.kind === 'formula' && typeof holder.expr === 'string' ? 'expr' : 'value';
+    const text = holder[key];
+    return typeof text === 'string' ? { holder, key, path: `content.${key}`, text } : null;
+}
+
+function remember(out: Map<string, string[]>, id: string, path: string): void {
+    const paths = out.get(id) || [];
+    if (!paths.includes(path) && paths.length < MAX_PATHS_PER_ASSET) paths.push(path);
+    out.set(id, paths);
+}
+
 function joinPath(path: string, key: string | number): string {
     if (typeof key === 'number') return `${path}[${key}]`;
     return path ? `${path}.${key}` : key;
@@ -120,9 +140,7 @@ function walk(value: unknown, path: string, depth: number, out: Map<string, stri
     if (typeof value === 'string') {
         const id = assetIdOf(value);
         if (!id) return;
-        const paths = out.get(id) || [];
-        if (paths.length < MAX_PATHS_PER_ASSET) paths.push(path);
-        out.set(id, paths);
+        remember(out, id, path);
         return;
     }
     if (Array.isArray(value)) {
@@ -130,6 +148,10 @@ function walk(value: unknown, path: string, depth: number, out: Map<string, stri
         return;
     }
     if (value && typeof value === 'object') {
+        const pdf = pdfAssetTextOf(value as Obj);
+        if (pdf) {
+            for (const id of cssAssetIds(pdf.text)) remember(out, id, joinPath(path, pdf.path));
+        }
         for (const [k, v] of Object.entries(value)) walk(v, joinPath(path, k), depth + 1, out);
     }
 }
@@ -150,16 +172,10 @@ function valueAt(root: unknown, path: readonly string[]): unknown {
 export function collectAssetRefs(definition: unknown): Map<string, string[]> {
     const out = new Map<string, string[]>();
     walk(definition, '', 0, out);
-    eachRichMarkdownAsset(definition, (id, path) => {
-        const paths = out.get(id) || [];
-        if (paths.length < MAX_PATHS_PER_ASSET) paths.push(path);
-        out.set(id, paths);
-    }, '', 0, MAX_WALK_DEPTH);
+    eachRichMarkdownAsset(definition, (id, path) => remember(out, id, path), '', 0, MAX_WALK_DEPTH);
     for (const path of CSS_PATHS) {
         for (const id of cssAssetIds(valueAt(definition, path))) {
-            const paths = out.get(id) || [];
-            if (paths.length < MAX_PATHS_PER_ASSET) paths.push(path.join('.'));
-            out.set(id, paths);
+            remember(out, id, path.join('.'));
         }
     }
     return out;

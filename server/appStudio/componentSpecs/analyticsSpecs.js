@@ -19,6 +19,7 @@ const ANALYTICS_SPECS = {
         description: 'A powerful table over an array of objects: sortable/filterable columns, paging, selection, search and row actions.',
         events: ['onRowClick', 'onRowSelect'],
         props: {
+            showViewOptions: { type: 'boolean', since: 3, description: 'False hides the View menu. Defaults to true.' },
             source: { type: 'binding', default: { kind: 'static', value: [] } },
             columns: {
                 type: 'list', maxItems: LIMITS.MAX_DATA_GRID_COLUMNS, default: [],

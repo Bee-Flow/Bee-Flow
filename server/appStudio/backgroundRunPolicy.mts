@@ -82,7 +82,7 @@ const BACKGROUND_WORDS: ProblemWords = {
 };
 const SERVER_RUN_WORDS: ProblemWords = {
     runs: 'runs on the server (runOn: "server")', starts: 'the run starts', stepCode: 'action.server_run_step_unsupported', confirmCode: 'action.server_run_confirm_position',
-    stepHint: 'Put it in a second action on the same control, after this one (it runs when this one has ended), or leave runOn out so the page walks the steps. toast and refresh are fine: they show when the run ends.',
+    stepHint: 'Use app_bind_action with actionIds to run this action first and the UI action second. The UI action runs after the server action succeeds. toast and refresh are fine: they show when the run ends.',
 };
 
 /**

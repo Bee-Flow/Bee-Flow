@@ -402,8 +402,8 @@ describe('countWiredLogic — de kop telt wat de tabel toont', () => {
 
 describe('een melding over een component ZONDER logica-rijen', () => {
     // The "screen opens" row carries the path of the SCREEN, and that is an ancestor of every component on it.
-    // Without an exception, a message about an input_text (no events, no surfaces) landed on that one row: the
-    // builder read "input_text sits outside a form" under "When the screen is opened / 2 components load their data".
+    // Without an exception, a message about an input_textarea (no events, no surfaces) landed on that one row: the
+    // builder read "input_textarea sits outside a form" under "When the screen is opened / 2 components load their data".
     const DEF_MIXED = {
         screens: [{
             id: 'scr_1',
@@ -412,7 +412,7 @@ describe('een melding over een component ZONDER logica-rijen', () => {
                 id: 'sec_1',
                 children: [
                     { id: 'nd_g', type: 'data_grid', props: { source: { kind: 'records', tableId: 'tbl_a' } } },
-                    { id: 'nd_i', type: 'input_text', props: { name: 'naam' } },
+                    { id: 'nd_i', type: 'input_textarea', props: { name: 'naam' } },
                     { id: 'nd_h', type: 'heading', props: { text: 'Klanten' } },
                 ],
             }],
@@ -426,7 +426,7 @@ describe('een melding over een component ZONDER logica-rijen', () => {
         const map = assignNotices(rows, [{
             code: 'input.outside_form',
             path: 'screens[0].sections[0].children[1]',
-            message: 'input_text sits outside a form — its value is never submitted',
+            message: 'input_textarea sits outside a form — its value is never submitted',
         }]);
         expect(map.size).toBe(0);
     });

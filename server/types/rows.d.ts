@@ -3580,6 +3580,7 @@ declare namespace DbRow {
         sha256: string;
         size: string;
         updated_at: Date;
+        uploaded_by_visitor: string | null;
     }
     /** Row of `studio_app_connector_sync`. */
     interface StudioAppConnectorSync {

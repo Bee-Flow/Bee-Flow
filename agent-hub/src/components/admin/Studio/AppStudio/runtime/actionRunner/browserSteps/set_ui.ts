@@ -1,4 +1,4 @@
-import { resolveBinding } from '../../resolveBinding';
+import { readActionBinding } from '../actionBinding';
 import { closeAppModal, openAppModal } from '../../components/AppModal';
 import { setUiState } from '../../uiState';
 import type { BrowserStepModule } from '../browserSteps';
@@ -11,10 +11,10 @@ import type { BrowserStepModule } from '../browserSteps';
  */
 const entry: BrowserStepModule = {
     kind: 'set_ui',
-    run: ({ liveBag }, step, st) => {
+    run: async (env, step, st) => {
         const nodeId = typeof step.nodeId === 'string' ? step.nodeId : '';
         if (!nodeId) return;
-        const { value } = resolveBinding(step.value, liveBag(st));
+        const value = await readActionBinding(env, step.value, st);
         if (step.state === 'open') {
             if (value === true || value === 'true') openAppModal(nodeId);
             else closeAppModal(nodeId);

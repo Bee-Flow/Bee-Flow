@@ -6614,6 +6614,10 @@
     "POST /api/projects/package/install": {
       "gate": "auth"
     },
+    "POST /api/public-app/:token/actions/:actionId/runs/end": {
+      "gate": "middleware",
+      "via": "requireVisitor"
+    },
     "POST /api/public-app/:token/actions/:actionId/step": {
       "gate": "middleware",
       "via": "requireVisitor"

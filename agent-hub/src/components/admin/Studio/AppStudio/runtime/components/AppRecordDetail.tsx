@@ -1,6 +1,7 @@
 import CadThumb from './CadThumb';
 import useTranslation from '@/hooks/useTranslation';
-import renderInlineMarkdown from '../markdownInline';
+import RichMarkdownBlocks from '../markdownRich';
+import { formatNumber, formatDate, useFormatContext } from '../appFormat';
 import { resolveBinding, walkPath } from '../resolveBinding';
 import type { BindingInput } from '../resolveBinding.types';
 import { useRuntime } from '../RuntimeContext';
@@ -29,6 +30,7 @@ interface FieldValueProps {
 }
 
 function FieldValue({ value, format }: FieldValueProps) {
+    const formatContext = useFormatContext(null);
     if (value == null || value === '') return <span className="text-[var(--text-muted)]">{EM_DASH}</span>;
     switch (format) {
         // The file itself, not its descriptor. Shared with the data_grid's
@@ -38,16 +40,11 @@ function FieldValue({ value, format }: FieldValueProps) {
             return <CadThumb value={value} />;
         case 'number': {
             const n = Number(value);
-            return <>{Number.isFinite(n) ? n.toLocaleString() : displayValue(value)}</>;
+            return <>{Number.isFinite(n) ? formatNumber(n, 'number', formatContext) : displayValue(value)}</>;
         }
-        case 'date': {
-            const d = new Date(value as string);
-            return <>{Number.isNaN(d.getTime()) ? displayValue(value) : d.toLocaleDateString()}</>;
-        }
-        case 'datetime': {
-            const d = new Date(value as string);
-            return <>{Number.isNaN(d.getTime()) ? displayValue(value) : d.toLocaleString()}</>;
-        }
+        case 'date':
+        case 'datetime':
+            return <>{formatDate(value, format, formatContext) ?? displayValue(value)}</>;
         case 'badge':
             return (
                 <span
@@ -67,7 +64,7 @@ function FieldValue({ value, format }: FieldValueProps) {
                 </a>
             );
         case 'markdown':
-            return <>{renderInlineMarkdown(String(value))}</>;
+            return <RichMarkdownBlocks text={value} />;
         default:
             return <>{displayValue(value)}</>;
     }
@@ -162,6 +159,7 @@ export default function AppRecordDetail({ node }: NodeProps<RecordDetailProps>) 
                     ...g.fields.map((field, i) => {
                         const value = walkPath(record, field.key);
                         const isFile = field.format === 'document' || field.format === 'cad';
+                        const multiline = isFile || field.format === 'markdown';
                         const plain = !isFile && value != null && typeof value !== 'object' ? String(value) : undefined;
                         return (
                             <div
@@ -172,7 +170,7 @@ export default function AppRecordDetail({ node }: NodeProps<RecordDetailProps>) 
                                     {field.label || field.key}
                                 </dt>
                                 <dd
-                                    className={`text-sm text-right min-w-0${isFile ? '' : ' truncate'} text-[var(--text-primary)] bfa-record_detail__value`}
+                                    className={`text-sm text-right min-w-0${multiline ? '' : ' truncate'} text-[var(--text-primary)] bfa-record_detail__value`}
                                     title={plain}
                                 >
                                     <FieldValue value={value} format={field.format || 'text'} />

@@ -207,12 +207,15 @@ function applyGetDraft(draftWrap, args = {}) {
     const extras = section === 'tables'
         ? { dataModel: draftWrap.dataModel ?? null, datasets: draftWrap.datasetIds, rowCounts: draftWrap.rowCounts }
         : {};
-    /** @type {{ draft: string, customCss?: string }} */
+    /** @type {{ draft: string, customCss?: string, format?: unknown }} */
     const out = { draft: renderDraftState(draftWrap.def, extras, { screenId, section }) };
     // The tree shows the app's stylesheet by size only; the meta read returns it whole, so a
     // change to it starts from what is really there (app_set_theme customCssEdits).
     const css = draftWrap.def?.design?.customCss;
-    if (section === 'meta' && typeof css === 'string' && css) out.customCss = css;
+    if (section === 'meta') {
+        if (typeof css === 'string' && css) out.customCss = css;
+        if (draftWrap.def?.format) out.format = draftWrap.def.format;
+    }
     return out;
 }
 

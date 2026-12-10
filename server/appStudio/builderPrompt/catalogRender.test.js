@@ -18,6 +18,9 @@
 
 'use strict';
 
+// The catalog digest uses SQLite's storage limits. The limits are read on import.
+process.env.STUDIO_APP_ENGINE = 'sqlite';
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -601,7 +604,8 @@ test('the validation types in the catalog are the ones the tool surface declares
 // (primary/contrast, topic:design_css) — 45_657 chars.
 // 2026-12-08, large tables: the derived_fields topic in the topic index — 45_718 chars (with the
 // SQLite caps: a test run names that engine).
-const FULL_CATALOG_SHA256_BEFORE_REFACTOR = '8df98536193a09897b6191ad5518d4bd5ab84802d5f3a4c802c881732e01fb5c';
+// Text and number input events and updated value-format guidance — 45_832 chars.
+const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'dcd8fda61ec4289bc3da8b2088dbc123ee84190414f4335603b83f84659e81d8';
 
 test('renderCatalogText is byte-identical after the section refactor (stored digest)', () => {
     const text = renderCatalogText();

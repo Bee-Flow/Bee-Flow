@@ -1,4 +1,5 @@
-import { resolveBinding } from '../../resolveBinding';
+import { readActionBinding } from '../actionBinding';
+import type { BindingInput } from '../../resolveBinding.types';
 import type { BrowserStepModule } from '../browserSteps';
 
 /** A text as copied: a string as is, a number or yes/no as written, a list or record as JSON, nothing as ''. */
@@ -16,8 +17,9 @@ export function clipboardText(value: unknown): string {
  */
 const entry: BrowserStepModule = {
     kind: 'copy_to_clipboard',
-    run: async ({ ctx, liveBag }, step, st) => {
-        const { value } = resolveBinding(step.text as Parameters<typeof resolveBinding>[0], liveBag(st));
+    run: async (env, step, st) => {
+        const { ctx } = env;
+        const value = await readActionBinding(env, step.text as BindingInput, st);
         const failed = () => new Error(ctx.tr('studio_apps_ui_steps.runtime.copy_failed', 'The text could not be copied to the clipboard.'));
         const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
         if (!clipboard || typeof clipboard.writeText !== 'function') throw failed();

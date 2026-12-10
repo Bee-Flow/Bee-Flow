@@ -194,6 +194,7 @@ async function renderDocument({
     theme = null,
     docxStyle = null,
     pageNumbers = true,
+    pdfResources,
 } = {}) {
     const fmt = FORMATS.includes(format) ? format : 'pdf';
     const cFmt = CONTENT_FORMATS.includes(contentFormat) ? contentFormat : 'markdown';
@@ -208,14 +209,17 @@ async function renderDocument({
         );
     }
 
-    const body = sanitizeContentForExport(toHtml(text, cFmt));
+    const source = toHtml(text, cFmt);
+    const resources = fmt === 'pdf' && cFmt === 'html' && pdfResources ? await pdfResources(source) : null;
+    const body = sanitizeContentForExport(resources?.html ?? source);
+    const extraCss = fmt === 'docx' ? docxStyle?.css : resources?.css;
     // The deck layout is a PDF idea: pages you present. Word gets the linear
     // document whatever `layout` says — html-to-docx honours too little CSS to
     // fake slides, and a .docx exists to be edited as a document.
     const slides = lay === 'slides' && fmt === 'pdf';
     const html = slides
         ? buildSlidesHtml(body, { title, author, marking: mark, theme })
-        : buildPrintHtml(body, { title, author, marking: mark, extraCss: fmt === 'docx' && docxStyle ? docxStyle.css : '' });
+        : buildPrintHtml(body, { title, author, marking: mark, extraCss });
 
     if (fmt === 'docx') {
         // html-to-docx ignores <style> blocks: the house style's heading
@@ -234,7 +238,7 @@ async function renderDocument({
 
     let rendered;
     try {
-        rendered = await renderPdfViaBrowser(html, { layout: slides ? 'slides' : 'document', marking: mark });
+        rendered = await renderPdfViaBrowser(html, { layout: slides ? 'slides' : 'document', marking: mark, waitForFonts: !!resources?.css });
     } catch (e) {
         // Only the BROWSER being unavailable earns the fallback. A malformed
         // document is a real error and must not be quietly downgraded into a

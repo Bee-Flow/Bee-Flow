@@ -4,6 +4,7 @@ import { useFormField } from '../formContext';
 import type { BindingInput } from '../resolveBinding.types';
 import { Field, INPUT_CLASS, inputStyle } from '../uiBits';
 import useValueFrom from '../useValueFrom';
+import { useBlurChange } from '../useInputChange';
 import { textPartClasses } from '../styleKnobs/text';
 import type { NodeProps } from './appNode.types';
 
@@ -25,6 +26,10 @@ interface InputNumberProps {
     required?: boolean;
     defaultValue?: number | null;
     valueFrom?: BindingInput;
+}
+
+function numberValue(input: HTMLInputElement): number | '' {
+    return input.value === '' ? '' : Number(input.value);
 }
 
 export default function AppInputNumber({ node }: NodeProps<InputNumberProps>) {
@@ -51,6 +56,7 @@ export default function AppInputNumber({ node }: NodeProps<InputNumberProps>) {
     // primitive the text and select inputs use, so a panel that corrects a
     // thickness opens ON the thickness instead of next to it.
     useValueFrom(node, setValue);
+    const change = useBlurChange(node, name);
     const shownError = error || (badInput ? BAD_INPUT_MESSAGE : null);
     const id = `${node.id}-input`;
     return (
@@ -66,11 +72,14 @@ export default function AppInputNumber({ node }: NodeProps<InputNumberProps>) {
                 aria-required={required || undefined}
                 aria-invalid={shownError ? true : undefined}
                 aria-describedby={shownError ? `${id}-error` : undefined}
+                onFocus={(e) => change.focus(numberValue(e.currentTarget))}
+                onBlur={({ currentTarget }) => {
+                    if (!currentTarget.validity.badInput) change.blur(numberValue(currentTarget));
+                }}
                 onChange={(e) => {
-                    const raw = e.target.value;
                     setBadInput(!!e.target.validity?.badInput);
                     // Submit numbers, not numeric strings; '' stays empty (fails `required`).
-                    setValue(raw === '' ? '' : Number(raw));
+                    setValue(numberValue(e.currentTarget));
                 }}
                 className={`${INPUT_CLASS} bfa-input_number__control`}
                 style={inputStyle(shownError)}

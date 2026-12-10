@@ -5,8 +5,14 @@
 const { themeDesignProps } = require('./themeDesignSchema.mts');
 const { navGroupItemProps } = require('./navGroupSchema.mts');
 const { MAX_CSS_EDITS } = require('./customCssEdits.mts');
+const { FORMAT_LIMITS } = require('../../shared/format/formatClean.mjs');
 const { NAV_STYLES, MAX_NAV_GROUPS, STYLE_KNOBS, SCREEN_SPEC, EVENT_NAMES, LIMITS } = require('../componentSpecs');
 const { MAX_COMPONENTS_PER_CALL, TEMP_ID_MAX, MAX_BATCH_PATCHES_PER_CALL, orList, PRESET_IDS, STYLE_HINT, BASE_STYLE_KNOBS, SECTION_HEIGHT_MODES, BASE_SECTION_HEIGHT_MODES, unitList, SIZING_HINT, ADD_NODE_LOGIC_PROPS, UPDATE_COMPONENT_PATCH_PROPS, ACTION_OBJECT_SCHEMA, batchHint } = require('./schemaFragments');
+
+const actionIds = {
+    type: 'array', minItems: 1, maxItems: LIMITS.MAX_ACTIONS_PER_EVENT, items: { type: 'string' },
+    description: 'Action ids in order. Runs the next action after the previous one succeeds. Use instead of actionId.',
+};
 
 /** @type {Array<{ type: string, function: { name: string, description: string, parameters: object } }>} */
 const TOOL_SCHEMAS_PART_1 = [
@@ -21,6 +27,17 @@ const TOOL_SCHEMAS_PART_1 = [
                     name: { type: 'string', description: 'The app\'s name (2–4 words, ≤ 40 chars; max 80).' },
                     description: { type: 'string', description: 'One sentence: what the app does.' },
                     icon: { type: 'string', description: 'Lucide icon name, e.g. "ClipboardList", "Receipt", "Users".' },
+                    format: {
+                        type: 'object', nullable: true,
+                        description: 'Change the app-wide number and date display. Only supplied keys change. Null clears the app format.',
+                        properties: {
+                            language: { type: 'string', description: 'Locale, e.g. "nl-NL".' },
+                            currency: { type: 'string', description: 'ISO 4217 currency code, e.g. "EUR".' },
+                            currencyDecimals: { type: 'integer', minimum: 0, maximum: FORMAT_LIMITS.MAX_DECIMALS },
+                            dateFormat: { type: 'string', description: 'A date style or a pattern, e.g. "dd-MM-yyyy".' },
+                            timeZone: { type: 'string', description: 'IANA time zone, e.g. "Europe/Amsterdam".' },
+                        },
+                    },
                 },
             },
         },
@@ -322,7 +339,7 @@ const TOOL_SCHEMAS_PART_1 = [
         type: 'function',
         function: {
             name: 'app_bind_action',
-            description: `Wire (or clear) component events to actions: a button's onClick, a form's onSubmit, a table/timeline's onRowClick/onRowSelect, a kanban's onCardMove, or a discrete input's onChange (select/checkbox/date — fires when the value changes). The action must already exist (app_set_action first). Pass actionId null to unwire. Each component type supports only the events its catalog entry lists. ${batchHint('bindings', '{ nodeId, event, actionId }')}`,
+            description: `Wire (or clear) component events to actions: a button's onClick, a form's onSubmit, a table/timeline's onRowClick/onRowSelect, a kanban's onCardMove, or an input's onChange (text and number inputs commit on blur). Pass actionIds to run multiple actions in order, e.g. a server action followed by a close_modal action. The action must already exist (app_set_action first). Pass actionId null to unwire. Each component type supports only the events its catalog entry lists. ${batchHint('bindings', '{ nodeId, event, actionId }')}`,
             parameters: {
                 type: 'object',
                 properties: {
@@ -332,17 +349,19 @@ const TOOL_SCHEMAS_PART_1 = [
                     // ['STRING', 'NULL'] on Gemma's template; `nullable` is the
                     // form every template renders.
                     actionId: { type: 'string', nullable: true, description: 'Action id (act_…); null to unwire.' },
+                    actionIds,
                     bindings: {
                         type: 'array',
-                        description: `Batch form: up to ${MAX_BATCH_PATCHES_PER_CALL} { nodeId, event, actionId } entries applied in order — wire a whole keypad in ONE call. Pass this OR the single-binding fields, never both.`,
+                        description: `Batch form: up to ${MAX_BATCH_PATCHES_PER_CALL} { nodeId, event, actionId or actionIds } entries applied in order — wire a whole keypad in ONE call. Pass this OR the single-binding fields, never both.`,
                         items: {
                             type: 'object',
                             properties: {
                                 nodeId: { type: 'string', description: 'The component id carrying the event.' },
                                 event: { type: 'string', enum: [...EVENT_NAMES] },
                                 actionId: { type: 'string', nullable: true, description: 'Action id (act_…); null to unwire.' },
+                                actionIds,
                             },
-                            required: ['nodeId', 'event', 'actionId'],
+                            required: ['nodeId', 'event'],
                         },
                     },
                 },
