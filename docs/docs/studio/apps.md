@@ -34,6 +34,12 @@ visitor's browser sends. Put every access rule a public page relies on where the
 checks it: the roles and row filters of the `public` role on each table, the column rights, and
 the conditions inside the server steps themselves.
 
+## Export and import an app
+
+In **Studio → Apps**, open the **⋯** menu on an app you own and choose **Export without table data**. The JSON file contains the app design, table schemas, saved queries and supported design assets. All tables start empty in the imported app. Linked tables become local tables, and you can configure automatic connector sync again after import.
+
+Choose **Import app** in the Apps toolbar and select the JSON file. You can give the copy a new name. Bee Flow opens it as an unpublished app in your organisation.
+
 ## Build with AI
 
 Open **Studio → Apps → New**, then describe the app in the builder chat:

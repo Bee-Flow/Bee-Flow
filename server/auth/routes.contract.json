@@ -3135,6 +3135,13 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/export": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/large-datasets": {
       "gate": "permission",
       "anyOf": [

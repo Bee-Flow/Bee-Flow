@@ -153,6 +153,9 @@ function importProvenanceText(preview: FilePreview, t: TranslateFn): string {
     if (preview.orgName) {
         return t('studio_apps_bi.list.import_provenance_org', 'The file says it came from {org}. That is what it says — check the file comes from someone you trust.', { org: preview.orgName });
     }
+    if (preview.kind === 'app' && !preview.rows && !preview.files) {
+        return t('studio_app_transfer.empty_preview', 'This file creates a new app with empty tables.');
+    }
     return preview.kind === 'app'
         ? t('studio_apps_bi.list.import_provenance_app', 'Check the file comes from someone you trust: an app archive brings real rows and real documents with it.')
         : t('studio_apps_bi.list.import_provenance_template', 'Check the file comes from someone you trust: a template brings screens, tables and example rows with it.');
