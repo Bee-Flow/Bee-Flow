@@ -241,7 +241,7 @@ router.post('/:id/data/attachments', requireAuth, uploadLimiter, validate({ para
     // Put the blob, THEN scan. A dirty verdict deletes it and 422s — the
     // ledger row is only written on a clean scan, so the bytes are never
     // linked to a record.
-    await storageStore.uploadFile(key, file.buffer, file.mimetype, file.sanitized ? { sanitized: 'true' } : null);
+    await storageStore.uploadSealedFile(key, file.buffer, file.mimetype, require('../appStudio/appFileScope.mts').appFileScope(app), file.sanitized ? { sanitized: 'true' } : null);
 
     const scan = await scanBuffer(file.buffer);
     if (!scan.clean) {

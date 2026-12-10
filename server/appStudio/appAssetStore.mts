@@ -16,11 +16,13 @@
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
+import type { ScopeTarget } from '../security/scopeSeal.mts';
+import { appFileScope } from './appFileScope.mts';
 import { ASSET_FIELD_KEY, ASSET_LIMITS, assetRef, assetTotalBytesBudget, collectAssetRefs, isAppAssetRow } from './appAssets.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
-export interface AssetApp { id: string; userId: string; definition?: unknown; publishedDefinition?: unknown }
+export interface AssetApp { id: string; userId: string; organizationId?: string | null; definition?: unknown; publishedDefinition?: unknown }
 export interface AssetRow { id: string; fieldKey: string | null; mimeType: string; sha256: string; size: number; scanned: boolean; quarantined: boolean; createdAt: string | null }
 export interface AssetView { id: string; ref: string; mime: string; size: number; createdAt: string | null; usedBy: { draft: string[]; published: string[] } }
 
@@ -34,7 +36,7 @@ type Ledger = {
 };
 type Storage = {
     isAvailable: () => boolean;
-    uploadFile: (key: string, buffer: Buffer, contentType: string) => Promise<unknown>;
+    uploadSealedFile: (key: string, buffer: Buffer, contentType: string, scope: ScopeTarget) => Promise<unknown>;
     deleteFile: (key: string) => Promise<unknown>;
     streamFile: (key: string) => Promise<{ stream: Readable; contentLength?: number; contentType?: string }>;
     buildStudioAppAttachmentKey: (ownerId: string, appId: string, sha256: string) => string;
@@ -117,7 +119,7 @@ export async function storeAsset(app: AssetApp, bytes: Buffer, mime: string): Pr
     await assertAssetQuota(app, bytes.length);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const key = keyOf(app, sha256);
-    await storage().uploadFile(key, bytes, mime);
+    await storage().uploadSealedFile(key, bytes, mime, appFileScope(app));
     const { scanBuffer } = nodeRequire('../middleware/uploadGuard.js') as { scanBuffer: (b: Buffer) => Promise<{ clean: boolean }> };
     const verdict = await scanBuffer(bytes);
     if (!verdict.clean) {

@@ -54,6 +54,7 @@ stub('../stores/studioAppDataStore', {
 
 stub('../stores/storageStore', {
     uploadFile: async (key, buffer, mime) => { state.uploads.push({ key, size: buffer.length, mime }); },
+    uploadSealedFile: async (key, buffer, mime) => { state.uploads.push({ key, size: buffer.length, mime }); },
     deleteFile: async (key) => { state.deletedBlobs.push(key); },
     buildStudioAppAttachmentKey: (owner, appId, sha) => `${owner}/${appId}/${sha}`,
 });
