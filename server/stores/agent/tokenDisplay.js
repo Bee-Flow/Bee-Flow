@@ -59,6 +59,33 @@ async function _displayTokenMap(row) {
     }
 }
 
+/**
+ * The display text of an Investigate snapshot (usecases/ai/directChat/research/researchSnapshot.mts) with the
+ * conversation's placeholders restored: title, step questions, findings and activity labels, conflicts and the
+ * unmatched links. A copy; the stored snapshot stays tokenised. Null when there is no v2 snapshot.
+ * @param {unknown} snapshot
+ * @param {(text: string) => string} restore
+ */
+function _restoreResearchSnapshot(snapshot, restore) {
+    if (!snapshot || typeof snapshot !== 'object' || /** @type {{ version?: unknown }} */ (snapshot).version !== 2) return null;
+    const s = /** @type {Record<string, any>} */ (snapshot);
+    const text = (/** @type {unknown} */ v) => (typeof v === 'string' ? restore(v) : v);
+    const texts = (/** @type {unknown} */ list) => (Array.isArray(list) ? list.map(text) : list);
+    const steps = Array.isArray(s.steps) ? s.steps.map((/** @type {Record<string, any>} */ step) => (step && typeof step === 'object' ? {
+        ...step,
+        question: text(step.question),
+        findings: text(step.findings),
+        activity: Array.isArray(step.activity) ? step.activity.map((/** @type {Record<string, any>} */ a) => (a && typeof a === 'object' ? { ...a, label: text(a.label) } : a)) : step.activity,
+    } : step)) : s.steps;
+    return {
+        ...s,
+        title: text(s.title),
+        steps,
+        review: s.review && typeof s.review === 'object' ? { ...s.review, conflicts: texts(s.review.conflicts) } : s.review,
+        citations: s.citations && typeof s.citations === 'object' ? { ...s.citations, unmatched: texts(s.citations.unmatched) } : s.citations,
+    };
+}
+
 // Replace [email_N] / [phone_N] etc. tokens with the real values stored in
 // the per-message tokenMap. Idempotent — messages without a tokenMap pass
 // through unchanged. Only used on the UI-display read path; the LLM
@@ -97,7 +124,9 @@ function _restoreTokensInMessages(messages, convTokenMap = null) {
         // a conversation reload.
         if (m.role === 'assistant' && convMapHasEntries) {
             try {
-                return { ...m, content: restoreTokens(m.content, tokenMap) };
+                const restore = (/** @type {string} */ text) => restoreTokens(text, tokenMap);
+                const swarm = _restoreResearchSnapshot(m.swarm, restore);
+                return { ...m, content: restore(m.content), ...(swarm ? { swarm } : {}) };
             } catch (e) {
                 bestEffort('stores/agent/tokenDisplay:_restoreTokensInMessages#2', e); // [Conversations] assistant tokens not restored for display:
             }
@@ -106,6 +135,6 @@ function _restoreTokensInMessages(messages, convTokenMap = null) {
     });
 }
 
-module.exports = { setTokenMapReader, _restoreTokensInMessages, _displayTokenMap, _onlyTokens };
+module.exports = { setTokenMapReader, _restoreTokensInMessages, _restoreResearchSnapshot, _displayTokenMap, _onlyTokens };
 
 /** @typedef {import('./normalizeStoredMessages').StoredMessage} StoredMessage */

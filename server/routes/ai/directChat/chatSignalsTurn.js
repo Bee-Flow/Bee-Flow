@@ -4,11 +4,10 @@
  * Direct chat → chat signals (core/privacy/chatSignals.js).
  *
  * One call per direct-chat turn, made right after the input gates resolved
- * (streamTurn.js) or, for the Swarm tier, before its stream starts
- * (swarmTurn.js). It hands the recorder the outcome the Privacy Shield or DLP
+ * (streamTurn.js). It hands the recorder the outcome the Privacy Shield or DLP
  * ALREADY decided on this turn: nothing is scanned again and nothing is read
- * back. Fire-and-forget: both helpers are synchronous, return undefined, never
- * throw and are never awaited; the org lookup runs after the request has moved
+ * back. Fire-and-forget: the helper is synchronous, returns undefined, never
+ * throws and is never awaited; the org lookup runs after the request has moved
  * on.
  *
  * What travels to the recorder: the org key, the surface, the decided outcome,
@@ -98,29 +97,4 @@ function countDirectTurn({ req, userId, chatSignal, config }) {
     return undefined;
 }
 
-/**
- * Count a turn whose outcome is fixed in advance because no gate runs on it:
- * the Swarm tier sends the message to its workers unscanned. Without a
- * provider config the destination reads `unknown` (which the coverage check
- * treats as external), so the known gap is visible without a scan.
- *
- * @param {{ req: any, userId: string, surface?: string, outcome?: string,
- *   providerConfig?: { providerType?: string, url?: string }|null }} p
- * @returns {undefined}
- */
-function countFixedTurn({ req, userId, surface = 'direct', outcome = 'unscanned', providerConfig = null }) {
-    try {
-        _countLater(req, userId, {
-            surface,
-            ..._fromBody(req),
-            outcome,
-            categories: [],
-            providerConfig: _providerOf(providerConfig),
-            allowlistedHosts: [],
-            dryRun: false,
-        });
-    } catch (err) { bestEffort('routes/ai/directChat/chatSignalsTurn:countFixedTurn', err); /* counting never touches the turn */ }
-    return undefined;
-}
-
-module.exports = { countDirectTurn, countFixedTurn };
+module.exports = { countDirectTurn };

@@ -200,6 +200,55 @@ describe('stopping', () => {
     });
 });
 
+describe('an Investigate run that the turn leaves open', () => {
+    const run = [
+        frame('swarm_started', { version: 2, runId: 'run-1', startedAt: 1, phases: ['plan', 'research', 'review', 'write'], models: {} }),
+        frame('swarm_plan', {
+            mode: 'research', reason: '', title: 'T', complexity: 'normal',
+            steps: [{ id: 's1', round: 1, question: 'Q?', sources: ['web'], depth: 'lookup' }],
+        }),
+    ];
+
+    it('closes it as stopped when the person stops, so the saved message has no spinner', async () => {
+        mockStreamSse.mockImplementation(async function* (_path: string, opts: { signal: AbortSignal }) {
+            yield* run;
+            await new Promise<never>((_, reject) => {
+                opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+            });
+        });
+        const onDone = jest.fn();
+        const { result } = await renderHook(() => useChatStream({ onDone }));
+        let finished: Promise<void> | undefined;
+        await act(async () => {
+            finished = result.current.send(PAYLOAD);
+        });
+        await settle();
+        expect(result.current.store.getState().research?.state).toBe('running');
+
+        await act(async () => {
+            result.current.stop();
+            await finished;
+        });
+
+        const finishedTurn = onDone.mock.calls[0]?.[0];
+        expect(finishedTurn.research.state).toBe('stopped');
+        expect(finishedTurn.research.steps.map((step: { status: string }) => step.status)).toEqual(['stopped']);
+    });
+
+    it('closes it as failed when the connection drops', async () => {
+        mockStreamSse.mockImplementation(async function* () {
+            yield* run;
+            throw new Error('The connection to the server was lost.');
+        });
+        const onDone = jest.fn();
+        const { result } = await renderHook(() => useChatStream({ onDone }));
+        await act(async () => {
+            await result.current.send(PAYLOAD);
+        });
+        expect(onDone.mock.calls[0]?.[0].research.state).toBe('failed');
+    });
+});
+
 describe('a data-loss-prevention question', () => {
     it('holds the decision until resolveDlp answers on the side channel', async () => {
         hangingSourceAfter(frame('dlp_preview', { decisionId: 'd1', summary: 'Two names found' }));

@@ -44,6 +44,7 @@ const { makeSwaps } = require('../../../testUtils/swaps');
 const { parseSse } = require('../../../testUtils/builderStreamHarness');
 const { ladderPglite } = require('../../../testUtils/pgliteTemplate');
 const { WRITING_TOOL_SAMPLE, writersIn } = require('../../../testUtils/incognitoWritingTools');
+const { tool, swapFakeProvider } = require('../../../testUtils/directChatRoute.testkit');
 
 /** What the fake provider saw, per stream call; every memory extraction asked for. */
 const seen = { streams: [], extractions: 0 };
@@ -71,9 +72,6 @@ const fakeAdapter = {
 /** Tools a test adds to the offered stack (the stack builder is swapped once, before the route loads). */
 const extraTools = /** @type {object[]} */ ([]);
 
-/** @param {string} name */
-const tool = (name) => ({ type: 'function', function: { name, description: name, parameters: { type: 'object', properties: {} } } });
-
 const swaps = makeSwaps();
 test.after(() => swaps.restore());
 
@@ -83,10 +81,7 @@ test.after(() => swaps.restore());
  * these when they are required.
  */
 function swapSeams() {
-    const aiAgent = require('../../../core/aiAgent');
-    swaps.swap(aiAgent, 'getAIConfig', async () => ({ model: 'fake-model', piiDetectionEnabled: false }));
-    swaps.swap(aiAgent, 'getProviderForModel', async () => ({ providerType: 'fake', providerName: 'Fake', url: 'http://fake.invalid', apiKey: 'k', model: 'fake-model' }));
-    swaps.swap(require('../../../core/providers'), 'getAdapter', () => fakeAdapter);
+    swapFakeProvider(swaps, fakeAdapter);
     swaps.swap(require('../../../core/tools/directChatToolStack'), 'buildDirectChatToolStack', async () => ({
         tools: [tool('agent_search'), tool('memory_search'), tool('memory_remember'), tool('notebook_read'), ...WRITING_TOOL_SAMPLE.map(tool), ...extraTools],
         n8nOrgId: null,

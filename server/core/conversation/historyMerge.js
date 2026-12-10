@@ -143,9 +143,34 @@ function rowsLeftOut(clientHistory, dbMessages) {
  */
 function mergeAttachmentSidecars(clientHistory = [], dbMessages = []) {
     return alignClientToDb(clientHistory, dbMessages).map(({ client, dbMatch }) => {
-        if (!client || !dbMatch) return client;
-        return withStoredModelNote(withStoredFileSelection(withStoredOfficeCards(withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch), dbMatch), dbMatch), dbMatch);
+        if (!client) return client;
+        if (!dbMatch) return withoutClientResearch(client);
+        return withStoredResearch(withStoredModelNote(withStoredFileSelection(withStoredOfficeCards(withStoredToolHistory(withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch), dbMatch), dbMatch), dbMatch), dbMatch), dbMatch);
     });
+}
+
+/**
+ * A row with no stored match keeps no `swarm` of its own: only a stored snapshot feeds the next run.
+ * @param {HistoryMessage} client
+ * @returns {HistoryMessage}
+ */
+function withoutClientResearch(client) {
+    if (!('swarm' in client)) return client;
+    const { swarm: _client, ...rest } = client;
+    return rest;
+}
+
+/**
+ * The investigation behind an Investigate answer (its `swarm` snapshot): the next run reads the last one's notes
+ * (usecases/ai/directChat/research/researchPlan.mts previousNotes). Only the stored, tokenised snapshot is taken: the
+ * browser's copy holds restored text, and a client could put anything there.
+ * @param {HistoryMessage} merged @param {HistoryMessage} dbMatch
+ * @returns {HistoryMessage}
+ */
+function withStoredResearch(merged, dbMatch) {
+    const { swarm: _client, ...rest } = merged;
+    const stored = merged.role === 'assistant' && dbMatch.swarm && typeof dbMatch.swarm === 'object' ? dbMatch.swarm : null;
+    return stored ? { ...rest, swarm: stored } : rest;
 }
 
 /**

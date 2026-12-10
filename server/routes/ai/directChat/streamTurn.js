@@ -6,12 +6,15 @@
  * gates and their chat-signal count, the interrupted-turn hook, and the outer
  * catch/finally that releases the shared-thread turn lock. Everything else is
  * a phase beside it in this folder, called in pipeline order and sharing one
- * TurnState: the Swarm branch, turnSetup, turnPhases (toolStackAssembly,
+ * TurnState: turnSetup, turnPhases (toolStackAssembly,
  * promptAssembly, sharedThreadLock, sessionSkillSetup, stageModelSwap,
  * attachmentIntake), inputGates, compactionPhase, chatOptions, toolLoopSetup
  * and toolLoopRounds (the two tool-calling loops, the volatile-block layout,
  * stepMachine, toolRefresh, toolContext, streamCallbacks, toolResultEvents,
- * turnUsage) and finalizeTurn.
+ * turnUsage) and finalizeTurn. An Investigate turn (the `swarm` tier) runs the
+ * same pipeline with a research phase between the chat options and the tool
+ * loop (usecases/ai/directChat/research/researchPhase.mts); the tool loop then
+ * writes the answer.
  */
 
 /** @typedef {ReturnType<typeof import('./turnState').createTurnState>} Turn */
@@ -37,7 +40,6 @@ const { spendLimiter } = require('../../../utils/perUserRateLimit');
 // The turn's pipeline phases. They share one mutable TurnState instead of
 // the handler's own bindings.
 const { createTurnState } = require('./turnState');
-const { runSwarmTierTurn } = require('./swarmTurn');
 const { resolveTurnSetup } = require('./turnSetup');
 const { runSetupPhases } = require('./turnPhases');
 const { nameNewChat } = require('./finalizeAftercare');
@@ -46,6 +48,9 @@ const { countDirectTurn } = require('./chatSignalsTurn');
 const { compactConversation } = require('../../../usecases/ai/directChat/compactionPhase');
 const { buildChatOptions } = require('../../../usecases/ai/directChat/chatOptions');
 const { prepareToolLoop } = require('./toolLoopSetup');
+const { createToolContextFactory } = require('./toolContext');
+const research = require('../../../usecases/ai/directChat/research/researchPhase.mts');
+const { assertResearchAllowed } = require('../../../usecases/ai/directChat/research/researchGate.mts');
 const { runToolLoop } = require('./toolLoopRounds');
 const { logTurnTiming } = require('../../../usecases/ai/directChat/turnTiming.mts');
 const { toFriendlyTurnError } = require('../../../usecases/ai/directChat/turnErrors');
@@ -210,6 +215,7 @@ async function handleTurnError(error, { turn, clientAbort, persistInterruptedTur
  */
 async function releaseTurn(turn) {
     const { res, userId } = turn;
+    turn.research?.release();
     try {
         if (turn._turnLock) {
             await require('../../../stores/conversationLockStore').releaseTurn(turn._turnLock);
@@ -224,6 +230,40 @@ async function releaseTurn(turn) {
         log.warn('[DirectChat] turn release failed:', /** @type {Error} */ (e).message);
     }
     try { if (!res.writableEnded) res.end(); } catch (err) { ignoreGone('routes/ai/directChat/streamTurn:endReleased', err); }
+}
+
+/**
+ * Investigate (the `swarm` tier) is a beta: a 403 for a person without it, before anything of the turn runs.
+ * @param {import('express').Request} req
+ * @param {string} userId
+ * @param {unknown} modelTier
+ */
+async function assertResearchTier(req, userId, modelTier) {
+    if (modelTier === 'swarm') await assertResearchAllowed(req, userId);
+}
+
+/**
+ * The turn's setup: for Investigate first a free slot for this person (else a `research_busy` error and nothing
+ * else), then the setup phases. False when the response already ended.
+ * @param {Turn} turn
+ * @param {Parameters<typeof runSetupPhases>[1]} body
+ * @returns {Promise<boolean>}
+ */
+async function startTurn(turn, body) {
+    if (research.isResearchTurn(turn) && !(await research.openResearch(turn))) return false;
+    return runSetupPhases(turn, body);
+}
+
+/**
+ * The chat options, then for Investigate the research phase before the tool loop writes the answer.
+ * False when the research phase ended the response.
+ * @param {Turn} turn
+ * @returns {Promise<boolean>}
+ */
+async function chatOptionsAndResearch(turn) {
+    buildChatOptions(turn);
+    if (!research.isResearchTurn(turn)) return true;
+    return (await research.runResearchPhase(turn, { makeToolContext: createToolContextFactory(turn) })) !== 'ended';
 }
 
 // ─── Streaming Direct Chat ───────────────────────────────────────
@@ -246,15 +286,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         return res.status(400).json({ error: 'Message or attachments required' });
     }
 
-    // ─── Swarm tier branch ─────────────────────────────────────────
-    // When the user picked the "Swarm" tier in the model dropdown, the entire
-    // turn runs through the swarm runtime. Each worker uses the SAME tool
-    // stack as a regular direct-chat call (components + integrations + MCP).
-    // The synthesiser worker streams its tokens as ordinary `content` events
-    // so the existing chat renderer handles the answer with no special UI.
-    if (modelTier === 'swarm') {
-        return runSwarmTierTurn({ req, res, userId, message, conversationId, attachments });
-    }
+    await assertResearchTier(req, userId, modelTier);
     const turnSetup = await resolveTurnSetup({ req, res, userId, message, modelTier, conversationId, attachments });
     if (!turnSetup) return;
 
@@ -308,19 +340,21 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     let _persistInterruptedTurn = null;
 
     try {
-        if (!(await runSetupPhases(turn, body))) return;
+        if (!(await startTurn(turn, body))) return;
         if (!(await runGates(turn, { message, attachments }))) return;
         // A chat this turn created is named after its first message now, not after a model answered.
         await nameNewChat(turn, { createdThisTurn: !conversationId });
         await compactConversation(turn);
         // ─── Tool calling loop via unified adapter.chat() ──────────
-        buildChatOptions(turn);
+        if (!(await chatOptionsAndResearch(turn))) return;
 
         const loop = await prepareToolLoop(turn, {
             notebookspaceContent,
             armInterruptedTurnHook: () => { _persistInterruptedTurn = makeInterruptedTurnPersister(turn); },
         });
         if (!(await runToolLoop(turn, loop, () => _persistInterruptedTurn))) return;
+        // Investigate: the citations checked and the run stored as done (nothing without a run).
+        research.finishResearch(turn);
 
         // The interrupted-turn hook is the handler's own `let` (the outer
         // catch reads it), so finalize clears it through this setter.

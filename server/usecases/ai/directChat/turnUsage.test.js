@@ -31,3 +31,11 @@ test('an auto turn records its resolved tier as auto; a picked tier as explicit'
     await logTurnUsage(turnOf({ modelTier: 'writer', resolvedTier: 'writer' }));
     assert.deepEqual(rows.map((r) => [r.model_tier, r.tier_source, r.conversation_id]), [['thinking', 'auto', 'c1'], ['writer', 'explicit', 'c1']]);
 });
+
+test('an Investigate turn records the run and the tier that wrote the answer; another turn no run', async () => {
+    rows.length = 0;
+    await logTurnUsage(turnOf({ modelTier: 'swarm', resolvedTier: 'swarm', research: { runId: 'run-1', writer: { tier: 'deep_thinking', modelId: 'm-deep' } } }));
+    await logTurnUsage(turnOf({ modelTier: 'swarm', resolvedTier: 'swarm', research: { runId: 'run-2', writer: null } }));
+    await logTurnUsage(turnOf({ modelTier: 'fast', resolvedTier: 'fast' }));
+    assert.deepEqual(rows.map((r) => [r.swarm_run_id, r.model_tier]), [['run-1', 'deep_thinking'], ['run-2', 'swarm'], [null, 'fast']]);
+});

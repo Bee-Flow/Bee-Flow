@@ -38,7 +38,7 @@ export interface DirectTurnInput {
 /** What an incognito turn adds; the memory flags are false whatever the composer says. */
 const INCOGNITO_FIELDS = { incognito: true, memoryReadEnabled: false, memoryWriteEnabled: false } as const;
 
-/** The tier a turn runs on: a retry's own, else the composer's; Swarm is never offered to an incognito chat. */
+/** The tier a turn runs on: a retry's own, else the composer's; Investigate is never offered to an incognito chat. */
 function tierOf(input: DirectTurnInput): string {
     const tier = input.tierOverride || input.settings.modelTier;
     return input.incognito && !incognitoAllowsTier(tier) ? 'auto' : tier;

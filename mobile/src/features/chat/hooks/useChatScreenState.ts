@@ -47,7 +47,7 @@ export function useChatScreenState(input: ChatScreenStateInput) {
     });
     const tools = useChatToolExtras({ choices, ownProjectId: chat.projectId, incognito });
     const memory = useMemo(() => ({ enabled: memoryEnabled, onToggle: () => setMemoryEnabled((v) => !v) }), [memoryEnabled]);
-    // Incognito offers no tier that runs something stored (Swarm).
+    // Incognito offers no tier that runs something stored (Investigate).
     const tiers: TierMap = useMemo(() => (incognito ? incognitoTiers(composer.tiers) : composer.tiers), [incognito, composer.tiers]);
     return { composer, incognito, setIncognito, memory: incognito ? undefined : memory, tiers, chat, tools };
 }

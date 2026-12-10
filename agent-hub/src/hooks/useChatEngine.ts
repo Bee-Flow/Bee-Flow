@@ -3,7 +3,7 @@ import { registerStream, releaseStream, detachStream } from './streamRegistry';
 import type { ContentFlusher } from './useChatEngine/contentFlusher';
 import type { ChatAttachment } from './useChatEngine/historyAttachment';
 import { dispatchSSEEvent } from './useChatEngine/sseEvents';
-import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, type MemoryWatchInput, type TurnEndDeps } from './useChatEngine/turnEnd';
+import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, stoppedMessage, type MemoryWatchInput, type TurnEndDeps } from './useChatEngine/turnEnd';
 import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
 import { markResendImage, takeImageRequest, type ResendOptions } from './useChatEngine/imageRequest';
@@ -375,9 +375,8 @@ export default function useChatEngine({
         // A pending content frame must not resurrect streaming text after a stop.
         activeFlusherRef.current?.cancel();
         setIsLoading(false);
-        setMessages(prev => prev.map(m =>
-            m.isStreaming ? { ...m, isStreaming: false, stopped: true } : m
-        ));
+        const now = Date.now();
+        setMessages(prev => prev.map(m => stoppedMessage(m, now)));
     }, [questionKeeper]);
 
     /** Send a user message again (an edit or a retry): the conversation cut before it, what it was sent with kept. */

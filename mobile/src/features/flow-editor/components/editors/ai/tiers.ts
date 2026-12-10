@@ -17,7 +17,7 @@ const BUILT_IN: Readonly<Record<string, readonly [string, string]>> = {
     auto: ['tier.auto', 'Auto'],
     fast: ['tier.fast', 'Fast'],
     standard: ['tier.standard', 'Flow'],
-    swarm: ['tier.swarm', 'Swarm'],
+    swarm: ['tier.swarm', 'Investigate'],
     thinking: ['tier.thinking', 'Think'],
     writer: ['tier.writer', 'Write'],
     deep_thinking: ['tier.deep_thinking', 'Deep Thinking'],

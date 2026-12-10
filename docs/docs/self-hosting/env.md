@@ -424,6 +424,41 @@ On a self-hosted runtime (Ollama, vLLM, llama.cpp, ...) Auto never moves a conve
 | `AUTO_TIER_ESCALATE_MIN` | `0.6` | The score (0 to 1) the topic classifier service must give a heavier or different tier before Auto changes a conversation's tier on its word. The AI classifier and the fixed rules are not scored and always count. |
 | `AUTO_TIER_STAGE_SWAP_MIN_PREFIX` | `4000` | Flow: when a stage asks for a lighter tier than the model that is loaded and the conversation's prompt is above this many tokens, the stage stays on the loaded model. A stage that asks for a heavier tier always gets it. `0` = always swap. |
 
+## Investigate (the research chat tier)
+
+**Investigate** (the `swarm` tier, a beta) plans an investigation, runs a few researchers at once over the sources the chat may use (web search, the person's own knowledge bases, mail and files, the files in the conversation), checks their notes for gaps, and writes an answer with sources. The researchers only read: every tool call goes through the chat's own gates. Numbers: `0` means no limit unless the line says otherwise; an empty or invalid value gives the default.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `RESEARCH_MAX_STEPS` | `5` | Steps (sub-questions) in the first plan. |
+| `RESEARCH_PARALLEL` | `3` | Researchers at work at the same time. `0` = every step at once. |
+| `RESEARCH_WORKER_ROUNDS` | `6` | Tool rounds per researcher before it has to write its notes. |
+| `RESEARCH_CALLS_PER_ROUND` | `4` | Tool calls per researcher round; the calls beyond it are refused. |
+| `RESEARCH_REVIEW` | `1` | `1`: one gap check after the first round, which may add follow-up steps. `0`: no gap check. |
+| `RESEARCH_FOLLOWUP_STEPS` | `2` | Follow-up steps the gap check may add. |
+| `RESEARCH_MAX_MINUTES` | `10` | Time for the plan, the research and the gap check. After it no new step starts and the running researchers write their notes; 60 seconds later a researcher still running is stopped. The answer is always written. |
+| `RESEARCH_MAX_TOKENS` | `1500000` | Input and output tokens of the plan, the researchers and the gap check together; reaching it stops the research the same way as the time limit. |
+| `RESEARCH_WORKER_OUTPUT_TOKENS` | `8000` | Output tokens per researcher call, never above the tier's own limit. `0` = the tier's limit. |
+| `RESEARCH_TOOL_RESULT_CHARS` | `12000` | Characters of one tool result a researcher reads back. |
+| `RESEARCH_FINDINGS_CHARS` | `6000` | Characters of notes kept per step. |
+| `RESEARCH_PREVIOUS_NOTES_CHARS` | `12000` | Characters of the previous investigation's notes in the same conversation that the plan and a follow-up answer get. |
+| `RESEARCH_CONCURRENT_PER_USER` | `2` | Investigate turns one person may run at the same time, per server replica. |
+| `RESEARCH_CLARIFY` | `1` | `1`: when a question can be read in clearly different ways, Investigate may ask first (with the questions card). `0`: it never asks and states its assumption instead. |
+
+Each part of a run uses the model of a chat tier, so the cheap work runs on a cheap model and only the hard part on a heavy one. Set a variable to another tier key (`fast`, `thinking`, `deep_thinking`, `writer`, `custom:<id>`, ...); empty means the default. A tier the person's groups may not use, or one without a configured model, is passed over for the next one down: deep thinking, then thinking, then the Investigate tier's own model, then fast. A tier is also passed over when its model would take the conversation further than the Investigate tier's own model: a cloud model when the Investigate model runs on your own servers (the Privacy Shield scan was skipped for it), a tier without an EU model when EU mode routes the Investigate tier to one, or a model that cannot read the images in the turn. The Investigate tier's own model is always allowed.
+
+| Variable | Default | Used for |
+|----------|---------|----------|
+| `RESEARCH_TIER_PLANNER` | `fast` | The plan. |
+| `RESEARCH_TIER_REVIEWER` | `fast` | The gap check. |
+| `RESEARCH_TIER_LOOKUP` | `fast` | A researcher on a step that finds and copies facts (rates, dates, the text of a rule). |
+| `RESEARCH_TIER_ANALYSIS` | `thinking` | A researcher on a step that has to reason over what it finds (compare, apply a rule, reconcile sources). |
+| `RESEARCH_TIER_WRITER` | `thinking` | The answer to a simple or normal investigation. |
+| `RESEARCH_TIER_WRITER_COMPLEX` | `deep_thinking` | The answer to a complex investigation (several sides, legal or tax reasoning across rules, a decision with trade-offs). |
+| `RESEARCH_TIER_WRITER_LIGHT` | `fast` | The answer when nothing had to be looked up, or when Investigate asks its questions first. |
+
+Every model call of a run is a usage row of type `swarm` with the run's id (`swarm_run_id`) and the tier it ran on, so the per-type `swarm` limit of a subscription counts it and Monitoring adds a run up.
+
 ## Claude (Anthropic) requests
 
 How the server shapes requests to Claude models. The defaults suit most installations.

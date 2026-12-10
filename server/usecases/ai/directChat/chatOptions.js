@@ -22,22 +22,53 @@ const log = require('../../../telemetry/log');
 // tool call.
 const WEBPAGE_BUILD_MIN_TOKENS = 16384;
 
-/** @param {Turn} turn */
-function buildChatOptions(turn) {
-    const tierSettings = turn.tiers[turn.resolvedTier] || {};
-    const tierDefaults = TIER_DEFAULTS[turn.resolvedTier] || TIER_DEFAULTS['fast'];
-    const isThinkingModel = turn.modelId.includes('magistral');
+/**
+ * The options a call on one tier sends, as a normal chat on that tier sends them: the output cap (the tier's
+ * stored cap, else its default, held to the model's ceiling), temperature, reasoning effort and summary.
+ * `requestReasoningEffort` is the composer's per-turn choice, which wins over the tier's.
+ * @param {string} tierKey
+ * @param {Record<string, any> | null | undefined} tierSettings the tier's entry in the stored tier map
+ * @param {string} modelId
+ * @param {{ requestReasoningEffort?: string | null, floor?: number }} [opts]
+ */
+function tierChatOptions(tierKey, tierSettings, modelId, { requestReasoningEffort = null, floor = 0 } = {}) {
+    const settings = tierSettings || {};
+    const tierDefaults = TIER_DEFAULTS[tierKey] || TIER_DEFAULTS['fast'];
+    const isThinkingModel = String(modelId || '').includes('magistral');
     const defaultMaxTokens = isThinkingModel ? 40960 : tierDefaults.maxTokens;
-    const wantsWebpageBuilder = /** @type {{ function?: { name?: string } }[]} */ (turn.directChatTools).some(t => t?.function?.name === 'webpage_file_write');
     // The stored tier map carries no defaults, so an unset cap is the tier's
     // default; 0 is the model's maximum, and every cap is held to the model's
     // own ceiling (core/llm/outputBudget.mts).
     const { outputBudget } = require('../../../core/llm/outputBudget.mts');
-    const stored = typeof tierSettings.maxTokens === 'number' && tierSettings.maxTokens >= 0 ? tierSettings.maxTokens : null;
-    const effectiveMaxTokens = outputBudget(turn.modelId, stored ?? defaultMaxTokens, {
+    const stored = typeof settings.maxTokens === 'number' && settings.maxTokens >= 0 ? settings.maxTokens : null;
+    return {
+        maxTokens: outputBudget(modelId, stored ?? defaultMaxTokens, { floor, fromDefault: stored === null }),
+        temperature: settings.temperature !== undefined ? settings.temperature : tierDefaults.temperature,
+        // Accepts: 'none' (disabled), 'low', 'medium', 'high', 'xhigh', 'max'.
+        reasoningEffort: requestReasoningEffort || settings.reasoningEffort || tierDefaults.reasoningEffort || undefined,
+        reasoningSummary: settings.reasoningSummary !== undefined ? settings.reasoningSummary : (tierDefaults.reasoningSummary || false),
+        budgetTokens: settings.budgetTokens || undefined,
+    };
+}
+
+/**
+ * The options this turn sends on one tier: the tier's own, the composer's per-turn effort over the tier default, and
+ * the output floor of the webpage builder. An Investigate writer on another tier uses it too (research/researchWriter.mts).
+ * @param {Pick<Turn, 'directChatTools' | 'tiers' | 'requestReasoningEffort'>} turn
+ * @param {string} tierKey
+ * @param {string} modelId
+ */
+function turnTierChatOptions(turn, tierKey, modelId) {
+    const wantsWebpageBuilder = /** @type {{ function?: { name?: string } }[]} */ (turn.directChatTools).some(t => t?.function?.name === 'webpage_file_write');
+    return tierChatOptions(tierKey, turn.tiers[tierKey], modelId, {
+        requestReasoningEffort: turn.requestReasoningEffort,
         floor: wantsWebpageBuilder ? WEBPAGE_BUILD_MIN_TOKENS : 0,
-        fromDefault: stored === null,
     });
+}
+
+/** @param {Turn} turn */
+function buildChatOptions(turn) {
+    const tierOptions = turnTierChatOptions(turn, turn.resolvedTier, turn.modelId);
 
     // OpenAI Responses chaining must never hide file context: a chained
     // request sends only the last user message, so the hydrated
@@ -62,13 +93,7 @@ function buildChatOptions(turn) {
         // all spread chatOptions), so one listener above cancels the whole
         // turn — including the request in flight to the model.
         signal: turn.clientAbort.signal,
-        maxTokens: effectiveMaxTokens,
-        temperature: tierSettings.temperature !== undefined ? tierSettings.temperature : tierDefaults.temperature,
-        // Per-turn user choice from the composer takes priority over the tier default.
-        // Accepts: 'none' (disabled), 'low', 'medium', 'high', 'xhigh', 'max'.
-        reasoningEffort: turn.requestReasoningEffort || tierSettings.reasoningEffort || tierDefaults.reasoningEffort || undefined,
-        reasoningSummary: tierSettings.reasoningSummary !== undefined ? tierSettings.reasoningSummary : (tierDefaults.reasoningSummary || false),
-        budgetTokens: tierSettings.budgetTokens || undefined,
+        ...tierOptions,
         // OpenAI Responses API chaining — skip re-uploading full history
         previousResponseId: turn.lastResponseId || undefined,
         // Prompt-cache routing per conversation, the key the agent runtime
@@ -81,4 +106,4 @@ function buildChatOptions(turn) {
     };
 }
 
-module.exports = { buildChatOptions };
+module.exports = { buildChatOptions, tierChatOptions, turnTierChatOptions };

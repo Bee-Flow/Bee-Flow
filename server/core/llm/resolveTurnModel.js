@@ -4,7 +4,8 @@
 /**
  * WHICH TIER A CHAT TURN RUNS ON — shared by the four chat surfaces that pick
  * a tier from the request themselves: direct chat (routes/ai/directChat/
- * turnSetup.js, and the Swarm branch in swarmTurn.js), notebook chat, webpage
+ * turnSetup.js, and the role models of an Investigate run in
+ * usecases/ai/directChat/research/researchModels.mts), notebook chat, webpage
  * chat and template chat.
  *
  * Each of them read `req.body.modelTier` and indexed its tier map with it, so

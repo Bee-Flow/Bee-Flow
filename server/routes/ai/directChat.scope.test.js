@@ -82,7 +82,6 @@ const MOCKS = {
     '../../../core/http/sseHelpers': quietSse({ startSseHeartbeat: noop }),
     '../../../utils/routeHelpers': { getUserAuth: () => ({ userId: 'alice' }) },
     '../../../auth/permissions': { requireAuth: (req, res, next) => next() },
-    './directChat/swarmTurn': { runSwarmTierTurn: async () => {} },
     // Naming a new chat after its first message writes to the real store: not part of what this file checks.
     './directChat/finalizeAftercare': { nameNewChat: async () => null },
 

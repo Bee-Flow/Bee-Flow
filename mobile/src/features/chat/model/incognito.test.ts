@@ -6,7 +6,7 @@ jest.mock('expo-crypto', () => {
 });
 
 describe('incognito chat', () => {
-    it('offers every tier but Swarm', () => {
+    it('offers every tier but Investigate', () => {
         const tiers = { auto: { auto: true }, fast: {}, swarm: {}, 'custom:7': {} };
         expect(Object.keys(incognitoTiers(tiers))).toEqual(['auto', 'fast', 'custom:7']);
         expect(incognitoAllowsTier('swarm')).toBe(false);

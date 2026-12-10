@@ -16,7 +16,7 @@ export function tierName(t: TranslateFn, key: string, info?: TierInfo): string {
         case 'auto': return t('tier.auto', 'Auto');
         case 'fast': return t('tier.fast', 'Fast');
         case 'standard': return t('tier.standard', 'Flow');
-        case 'swarm': return t('tier.swarm', 'Swarm');
+        case 'swarm': return t('tier.swarm', 'Investigate');
         case 'thinking': return t('tier.thinking', 'Think');
         case 'writer': return t('tier.writer', 'Write');
         case 'pro':

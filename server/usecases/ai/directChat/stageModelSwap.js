@@ -31,6 +31,31 @@ const STAGE_SWAP_MIN_PREFIX = envInt('AUTO_TIER_STAGE_SWAP_MIN_PREFIX', 4000, { 
 const DEFAULT_DEPS = { describeStepMachineState, resolveModelForTier, getProviderForModel, getAdapter };
 
 /**
+ * The provider of a model: its config, adapter, key and base URL. Throws when the model has no provider.
+ * @param {string} modelId
+ * @param {{ getProviderForModel?: typeof getProviderForModel, getAdapter?: typeof getAdapter }} [deps]
+ */
+async function resolveModelProvider(modelId, deps = {}) {
+    const config = await (deps.getProviderForModel || getProviderForModel)(modelId);
+    const apiUrl = (config.url || '').replace(/\/+$/, '');
+    const adapter = (deps.getAdapter || getAdapter)(config.providerType, apiUrl);
+    return { config, adapter, apiKey: config.apiKey, apiUrl };
+}
+
+/**
+ * Put a resolved model on the turn: every later round of the turn calls it.
+ * @param {Pick<ReturnType<typeof import('../../../routes/ai/directChat/turnState').createTurnState>, 'modelId' | 'config' | 'adapter' | 'apiKey' | 'apiUrl'>} turn
+ * @param {{ modelId: string } & Awaited<ReturnType<typeof resolveModelProvider>>} model
+ */
+function loadModelOnTurn(turn, model) {
+    turn.modelId = model.modelId;
+    turn.config = model.config;
+    turn.adapter = model.adapter;
+    turn.apiKey = model.apiKey;
+    turn.apiUrl = model.apiUrl;
+}
+
+/**
  * @param {ReturnType<typeof import('../../../routes/ai/directChat/turnState').createTurnState>} turn
  * @param {Partial<typeof DEFAULT_DEPS>} [deps]
  */
@@ -80,14 +105,9 @@ async function swapModelForActiveStage(turn, deps = {}) {
     }
     if (!stageModelId || stageModelId === turn.modelId) return;
     try {
-        const newConfig = await d.getProviderForModel(stageModelId);
-        const newAdapter = d.getAdapter(newConfig.providerType, (newConfig.url || '').replace(/\/+$/, ''));
-        turn.modelId = stageModelId;
+        const provider = await resolveModelProvider(stageModelId, d);
+        loadModelOnTurn(turn, { modelId: stageModelId, ...provider });
         turn.activeStageTier = targetTier;
-        turn.config = newConfig;
-        turn.adapter = newAdapter;
-        turn.apiKey = newConfig.apiKey;
-        turn.apiUrl = (newConfig.url || '').replace(/\/+$/, '');
         log.info(`[DirectChat] Stage "${stage.name}" → ${stageTier}${stageTier !== targetTier ? `→${targetTier}` : ''} tier (${turn.modelId})`);
         send('stage_model_swapped', { stageId, stageName: stage.name, tier: targetTier, modelId: turn.modelId });
     } catch (e) {
@@ -95,4 +115,4 @@ async function swapModelForActiveStage(turn, deps = {}) {
     }
 }
 
-module.exports = { swapModelForActiveStage };
+module.exports = { swapModelForActiveStage, resolveModelProvider, loadModelOnTurn };

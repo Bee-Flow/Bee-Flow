@@ -4,6 +4,7 @@ import { logger } from '@/utils/logger';
 import { noteFailedReference, referenceOf } from '@/api/recentFailures';
 import type { SseHandlerMap } from '../handlerTypes';
 import { withoutPreparing } from './tools';
+import { withResearchEnded } from '../../research/researchEnd';
 
 /**
  * The reply's own stream: keepalive, text tokens, the pre-LLM phase line, the
@@ -135,9 +136,11 @@ export const contentHandlers: SseHandlerMap = {
         // Commit any buffered tokens before finalizing — 'done' preserves
         // m.content, so a not-yet-flushed tail would otherwise be lost.
         flusher.flushNow();
+        const now = Date.now();
         setMessages(prev => prev.map(m => {
             if (m.id === activeIdRef.current) {
-                const update = { ...m, isStreaming: false, toolCall: null, toolHistory: withoutPreparing(m.toolHistory) };
+                // An Investigate view the server did not close (no swarm_completed) must not keep spinning.
+                const update = { ...withResearchEnded(m, 'stopped', now), isStreaming: false, toolCall: null, toolHistory: withoutPreparing(m.toolHistory) };
                 // The work was done and the answer then lost (server: interruptedTurn.endWithCalmLine): marked as the
                 // stored row is, so the steps stay above the calm line now as after a reload.
                 if (data.interrupted === true) update.interrupted = true;
@@ -208,10 +211,11 @@ export const contentHandlers: SseHandlerMap = {
         // the bubble shows the reference, so an administrator can find what happened.
         const correlationId = typeof data.correlationId === 'string' && data.correlationId ? data.correlationId : undefined;
         const errorCode = typeof data.code === 'string' && data.code ? data.code : undefined;
+        const now = Date.now();
         setMessages(prev => prev.map(m => {
             if (m.id !== assistantMsgId) return m;
             const base = {
-                ...m,
+                ...withResearchEnded(m, 'failed', now),
                 isStreaming: false,
                 isError: true,
                 ...(correlationId ? { correlationId } : {}),

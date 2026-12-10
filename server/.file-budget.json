@@ -207,7 +207,6 @@
     "core/providers/openai.js": 811,
     "core/providers/scalewayModels.js": 477,
     "core/providers/usageNormalizer.js": 480,
-    "core/swarms/swarmRuntime.js": 468,
     "core/tools/sessionSkillRuntime.js": 760,
     "core/tools/skillInjection.js": 552,
     "core/voice/voiceprintClient.js": 409,

@@ -82,7 +82,7 @@ The desktop client sends `X-Beeflow-Client: desktop` and is recorded as
 `desktop`, so a laptop app and a browser tab can be told apart.
 
 Calls made with no request in flight — the automation runner, scheduled tasks,
-swarm workers, title generation — are recorded as `unknown`, which is the
+title generation — are recorded as `unknown`, which is the
 honest answer: those are the server acting on its own, not a client choice.
 
 For the same reason, any share computed from this column must use an

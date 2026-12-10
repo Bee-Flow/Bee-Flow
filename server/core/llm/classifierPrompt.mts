@@ -32,7 +32,7 @@ export function buildClassifierPrompt(availableTiers: string[]): string {
             'rewrites/translations of long text. Pick writer over standard when the user just ' +
             'wants the text, not a multi-stage process.',
         deep_thinking:
-            'deep_thinking — One careful, heavy single-pass answer. Deep research synthesis, ' +
+            'deep_thinking — One careful, heavy single-pass answer. Heavy synthesis across many facts, ' +
             'complex multi-domain reasoning, advanced math/proofs, architecture trade-off ' +
             'analysis, "think carefully about X". Pick deep_thinking over standard when the ' +
             'user wants a single thorough answer, not an orchestrated workflow.',
@@ -63,7 +63,7 @@ Decision order — try each tier in turn and stop at the first match:
 2. Single-pass technical or analytical question → thinking
 3. Pure long-form writing deliverable → ${longFormTier}
 4. Multi-stage orchestrated workflow (plan + execute + verify, multiple distinct phases) → ${availableTiers.includes('standard') ? 'standard' : longFormTier}
-5. Heavy single-pass reasoning / deep research / architecture / proofs → ${availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking'}
+5. Heavy single-pass reasoning / in-depth synthesis / architecture / proofs → ${availableTiers.includes('deep_thinking') ? 'deep_thinking' : 'thinking'}
 
 Examples:
 "hoi" → fast

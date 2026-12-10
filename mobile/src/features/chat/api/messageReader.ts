@@ -14,6 +14,7 @@ import {
     readGeneratedFile,
     readPendingCall,
     readPrivacyAttachment,
+    readResearchSnapshot,
     readTokenMap,
     recordOf,
     stepFactsOf,
@@ -213,6 +214,8 @@ const readMessageFields = shapeOf({
         const list = readWebSearches(raw);
         return list.length ? list : undefined;
     },
+    // An Investigate run: the web's v2 snapshot, or the earlier version's (read as `legacy`); anything else is no run.
+    research: (raw: unknown) => readResearchSnapshot(raw) ?? undefined,
     images,
     audio: media('audio/mpeg'),
     video: media('video/mp4'),
@@ -250,6 +253,7 @@ const PERSISTED_AS = {
     video: 'videoFiles',
     maps: 'mapEmbeds',
     tokenisation: 'tokenisationInfo',
+    research: 'swarm',
 } as const;
 
 /**

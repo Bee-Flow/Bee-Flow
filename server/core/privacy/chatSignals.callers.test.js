@@ -42,7 +42,6 @@ const ALLOWED = new Map([
     ['core/agentRuntime/chatStream/turnPreflight.js -> core/privacy/chatSignals', 'agent and embedded-agent turns (agent, agent_public)'],
     ['routes/ai/directChat/chatSignalsTurn.js -> core/privacy/chatSignals', 'the direct-chat hook helper'],
     ['routes/ai/directChat/streamTurn.js -> routes/ai/directChat/chatSignalsTurn', 'direct chat, after the input gates'],
-    ['routes/ai/directChat/swarmTurn.js -> routes/ai/directChat/chatSignalsTurn', 'the Swarm tier of direct chat (unscanned)'],
 ]);
 
 /** Areas that carry messages between people, as path prefixes relative to server/. */

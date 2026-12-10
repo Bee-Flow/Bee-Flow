@@ -6,7 +6,8 @@
 // workbook's cells. A new version of the file arrives with the refs it changed, which are outlined
 // for about two seconds. On a phone it is a full-screen viewer (`fullScreen`). A file still in the composer is
 // shown from its own bytes (LocalFilePanel) until the message is sent. The web sources of an answer open in the same
-// place (webResults/WebSourcesPanel), and a photo opened from them keeps the way back to them under its bar.
+// place (webResults/WebSourcesPanel), and a photo opened from them keeps the way back to them under its bar; so does
+// an Investigate run's activity (research/ResearchActivityPanel).
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { libraryFileDownloadUrl, putLibraryFileInChat, restoreLibraryFile } from '@/api/libraryFilesApi';
@@ -25,6 +26,7 @@ import SheetPanel from './grid/SheetPanel';
 import LocalFilePanel from './LocalFilePanel';
 import PicturePanel from './PicturePanel';
 import WebSourcesPanel, { BackToSources } from '../webResults/WebSourcesPanel';
+import ResearchActivityPanel from '../research/ResearchActivityPanel';
 import usePanelFocus from './usePanelFocus';
 import useAskInChat from './useAskInChat';
 import useChangeFlash, { NO_REFS } from './useChangeFlash';
@@ -246,6 +248,8 @@ function SideFilePanel(props: SideFilePanelProps) {
         const toolbar = props.toolbar ?? (webSources ? <BackToSources state={props.state} target={webSources} /> : undefined);
         return <PicturePanel state={props.state} name={props.state.file?.name ?? ''} versions={[1]} shown={null} src={picture} toolbar={toolbar} fullScreen={props.fullScreen} />;
     }
+    const research = props.state.file?.research;
+    if (research) return <ResearchActivityPanel state={props.state} target={research} messages={props.messages} fullScreen={props.fullScreen} />;
     if (webSources) return <WebSourcesPanel state={props.state} target={webSources} messages={props.messages} fullScreen={props.fullScreen} />;
     const local = props.state.file?.local;
     if (local) return <LocalFilePanel state={props.state} blob={local} fullScreen={props.fullScreen} openPdf={props.openPdf} />;

@@ -8,11 +8,10 @@
  *   - Integration tools (agent_search, gmail_*, calendar_*, drive_*, …)
  *   - Org-gated MCP tools
  *
- * Used by:
- *   - server/routes/ai/directChat.js (regular direct chat)
- *   - server/core/swarms/swarmRuntime.js (each swarm worker)
+ * Used by server/routes/ai/directChat.js (regular direct chat, the Investigate
+ * tier's researchers included: they pick from this same stack).
  *
- * Keeping one builder means the Swarm tier's workers see exactly the same
+ * Keeping one builder means every chat surface sees exactly the same
  * integrations the user has in plain direct chat — no drift, no separate
  * configuration surface.
  */
@@ -82,7 +81,7 @@ async function buildDirectChatToolStack({ userId, session, isAdmin = false, reso
     } catch (e) {
         // strict: the caller wants an integration-tools failure to fail the
         // whole turn (direct chat's historical behavior). Default: degrade to
-        // component tools only (swarm workers).
+        // component tools only.
         if (strict) throw e;
         log.warn('[DirectChatToolStack] integration tools failed:', /** @type {Error} */ (e).message);
     }

@@ -24,7 +24,8 @@
         "classify-service/app/shared",
         "nextcloud-connector/src/shared",
         "mobile/src/features/cowork/mirror",
-        "mobile/src/features/studioDocuments/mirror"
+        "mobile/src/features/studioDocuments/mirror",
+        "mobile/src/shared/stream/mirror"
     ],
     "entries": [
         {
@@ -1187,6 +1188,18 @@
                 ]
             ],
             "why": "A plan step's title as a person reads it (its own title, words instead of a tool name, the kind of step when the title is only an id): one function for the web's plan card and the phone's Steps section; model/plan.ts re-exports it and plan.lockstep.test.ts still runs the fixtures."
+        },
+        {
+            "source": "agent-hub/src/hooks/useChatEngine/research",
+            "target": "mobile/src/shared/stream/mirror",
+            "transform": "none",
+            "include": [
+                "researchModel.ts",
+                "researchRead.ts",
+                "researchTypes.ts",
+                "research.fixture.ts"
+            ],
+            "why": "The Investigate tier's live view and stored snapshot (SSE events, the v2 snapshot and the old v1 one, the end on stop or error): the web's research card and the phone's adapter and card read the same rules. researchTypes.ts (the types) and researchRead.ts (the snapshot readers) are what researchModel.ts imports and re-exports; research.fixture.ts holds the views both clients' card tests render."
         }
     ]
 }

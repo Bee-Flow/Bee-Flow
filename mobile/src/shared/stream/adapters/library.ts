@@ -1,7 +1,7 @@
 /**
  * Notebook chat and template chat: server/routes/ai/notebookChat.js and
  * templateChat.js. Two runtimes with an overlapping vocabulary that is not the
- * direct-chat one — no swarm, no DLP round-trip, tool frames carry only a
+ * direct-chat one — no investigation, no DLP round-trip, tool frames carry only a
  * name — plus three notebook-only frames:
  *
  *   notebook_doc_update   — the model rewrote the notebook's document. Carries

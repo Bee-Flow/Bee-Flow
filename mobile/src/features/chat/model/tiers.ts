@@ -10,7 +10,7 @@
  *
  * More to the point, the list is NOT static. Availability is gated three ways —
  * the user's group `allowedTiers`, beta feature flags (Flow needs both `flow`
- * and `skills`; Swarm needs `swarm`), and EU mode, which substitutes a
+ * and `skills`; Investigate needs `swarm`), and EU mode, which substitutes a
  * different model id — and it varies by `taskType`, so the same person sees a
  * different set in direct chat than in an automation step. So the tiers are
  * fetched, never assumed, and a stored selection that is no longer available
@@ -44,7 +44,7 @@ const BUILT_IN_LABELS: Record<string, string> = {
     auto: 'Auto',
     fast: 'Fast',
     standard: 'Flow',
-    swarm: 'Swarm',
+    swarm: 'Investigate',
     thinking: 'Think',
     writer: 'Write',
     pro: 'Deep Thinking',
@@ -60,7 +60,7 @@ const BUILT_IN_DESCRIPTIONS: Record<string, string> = {
     auto: 'Optimal choice',
     fast: 'Quick answers',
     standard: 'Multi-stage orchestration',
-    swarm: 'Parallel agents, synthesised answer',
+    swarm: 'Looks things up in several places and writes an answer with sources',
     thinking: 'Complex problems',
     writer: 'Long-form content',
     pro: 'Advanced reasoning',
@@ -83,7 +83,7 @@ export function tierDescription(key: TierKey, info?: TierInfo): string {
 /**
  * The tiers that sit on a single "how hard should it think" axis, shallowest
  * first — the stops of the web's slider (tierMeta.js DEPTH_TIER_KEYS). Flow,
- * Swarm, Write and custom tiers are KINDS of work, not depths: putting Write
+ * Investigate, Write and custom tiers are KINDS of work, not depths: putting Write
  * between Think and Deep Thinking on a slider would assert a ranking that
  * does not exist. They render as pills under the track instead.
  */

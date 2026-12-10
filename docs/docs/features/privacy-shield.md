@@ -125,7 +125,6 @@ Configure per-org in **Admin → Privacy Shield**, or per-agent in **Studio → 
 These surfaces send text to the language model without the message scan.
 Where tool block lists apply, they still apply there.
 
-- The Swarm tier in direct chat
 - Typed messages in template chat and in the web page builder chat (their
   attachments are scanned)
 - Voice transcripts

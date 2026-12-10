@@ -1,11 +1,11 @@
 /**
  * DB-free tests for buildDirectChatToolStack (H6 adoption lock).
  *
- * Pins the contract directChat.js and swarmRuntime.js both rely on:
+ * Pins the contract directChat.js relies on:
  * component→function-schema mapping (secure/defaulted inputs hidden, required
  * built from required:true), tier filtering via direct_chat_tier_tools,
  * integration merge deduped by function name, n8nOrgId passthrough, and the
- * failure policy: default = degrade to component tools (swarm), strict = throw
+ * failure policy: default = degrade to component tools, strict = throw
  * (direct chat keeps its historical fail-the-turn behavior).
  */
 

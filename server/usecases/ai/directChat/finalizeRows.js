@@ -13,6 +13,7 @@ const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { restoreStepFacts } = require('../../../core/tools/stepFacts.mts');
 const { PAGES_COVERED } = require('../../../core/documents/pagePictures/trustRow.mts');
+const { attachSessionSkills, attachChatSources, attachShownCards } = require('./assistantRowParts');
 
 const TOKEN_CATEGORY = /^\[([a-z0-9_]+)_\d+\]$/;
 
@@ -269,52 +270,6 @@ function attachTurnOutputs(assistantSave, t) {
 }
 
 /**
- * Session-skill bootstrap header and the per-turn pipeline snapshot.
- * @param {Record<string, unknown>} assistantSave
- * @param {Pick<Turn, 'bootstrappedSessionSkills' | 'sessionSkills' | 'activatedSessionSkillIds' | 'completedSessionSkillIds' | 'sessionSkillsCompletions'>} p
- */
-function attachSessionSkills(assistantSave, { bootstrappedSessionSkills, sessionSkills, activatedSessionSkillIds, completedSessionSkillIds, sessionSkillsCompletions }) {
-    // Record the bootstrap so the UI can render a "Created N chat-local
-    // skills" header above this assistant reply when reloaded.
-    if (bootstrappedSessionSkills && Array.isArray(sessionSkills) && sessionSkills.length > 0) {
-        assistantSave.sessionSkillsBootstrap = {
-            state: 'done',
-            skills: sessionSkills.map(s => ({
-                id: s.id,
-                name: s.name,
-                description: s.description || '',
-                icon: s.icon || '🧩',
-            })),
-        };
-    }
-    // Per-turn pipeline snapshot: reloaded conversations replay the timeline
-    // per assistant message instead of every old turn snapping to the final
-    // activation state (chip states and the "✓ Step N — summary" rows).
-    if (Array.isArray(sessionSkills) && sessionSkills.length > 0) {
-        assistantSave.sessionSkillsSnapshot = {
-            activatedSkillIds: Array.isArray(activatedSessionSkillIds) ? [...activatedSessionSkillIds] : [],
-            completedSkillIds: Array.isArray(completedSessionSkillIds) ? [...completedSessionSkillIds] : [],
-            completions: Array.isArray(sessionSkillsCompletions) ? [...sessionSkillsCompletions] : [],
-        };
-    }
-}
-
-/**
- * The chat's files as this answer saw them (core/documents/chatSources.mts),
- * so the "Based on" line and the notice about a file whose text is gone
- * survive a reload. Names and states only.
- * @param {Record<string, unknown>} assistantSave
- * @param {Turn['chatSources'] | undefined} chatSources
- * @param {unknown} turnFiles
- */
-function attachChatSources(assistantSave, chatSources, turnFiles) {
-    const { basedOnNames } = require('../../../core/documents/chatSources.mts');
-    const basedOn = basedOnNames(chatSources, turnFiles);
-    if (basedOn.length > 0) assistantSave.basedOn = basedOn;
-    if (Array.isArray(chatSources) && chatSources.length > 0) assistantSave.chatSources = chatSources;
-}
-
-/**
  * @param {Turn & { tokenisationInfo: ReturnType<typeof resolveTokenisationInfo> }} t
  * @returns {Record<string, unknown>}
  */
@@ -343,10 +298,7 @@ function buildAssistantRow(t) {
     if (Array.isArray(kbSources) && kbSources.length > 0) assistantSave.kbSources = kbSources;
     if (Array.isArray(t.webSearches) && t.webSearches.length > 0) assistantSave.webSearches = t.webSearches;
     attachChatSources(assistantSave, chatSources, persistedAttachments);
-    // The ask_user card this answer showed (core/conversation/askForm.mts).
-    if (t.askForm) assistantSave.askForm = t.askForm;
-    // The A2UI messages this answer showed, in order: later turns rebuild the surfaces from them (core/conversation/a2uiTool.mts).
-    if (t.a2uiShown?.length) assistantSave.a2ui = t.a2uiShown;
+    attachShownCards(assistantSave, t);
     return assistantSave;
 }
 
@@ -384,6 +336,12 @@ function buildUpdateMeta(t) {
     // from the session-skill activatedSessionSkillIds.
     if (t.activatedLibrarySkillIds.length > 0) {
         updateMeta.activatedSkillIds = [...t.activatedLibrarySkillIds];
+    }
+    // Investigate keeps nothing across turns in the meta: the next run reads the last answer's notes instead. The
+    // meta write merges, so null clears what an earlier run of the old swarm left there.
+    if (t.research) {
+        updateMeta.hiveMind = null;
+        updateMeta.swarmId = null;
     }
     return updateMeta;
 }

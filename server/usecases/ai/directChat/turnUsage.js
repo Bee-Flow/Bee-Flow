@@ -28,9 +28,12 @@ async function logTurnUsage(turn) {
             duration_ms: Date.now() - turn.streamStartTime,
             organization_id: turn.userOrgId || null,
             conversation_id: turn.convId || null,
+            // An Investigate turn's run: its planner, researcher and check rows carry the same id.
+            swarm_run_id: turn.research?.runId ?? null,
             // The tier this turn ran on and who chose it: the next `auto` turn
             // of the conversation starts from it (core/llm/tierStickiness.mts).
-            model_tier: turn.resolvedTier || null,
+            // Investigate: the tier that wrote the answer (usecases/ai/directChat/research/researchWriter.mts).
+            model_tier: turn.research?.writer?.tier || turn.resolvedTier || null,
             tier_source: turn.modelTier === 'auto' ? 'auto' : 'explicit',
         });
     } catch (e) {

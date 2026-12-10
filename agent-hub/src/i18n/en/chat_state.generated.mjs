@@ -111,7 +111,7 @@ export default {
     "chat_state.tier_desc_auto": "Optimal choice",
     "chat_state.tier_desc_fast": "Quick answers",
     "chat_state.tier_desc_standard": "Works through a hard question in several steps",
-    "chat_state.tier_desc_swarm": "Several Bees research at once and combine their answers",
+    "chat_state.tier_desc_swarm": "Looks things up in several places and writes an answer with sources",
     "chat_state.tier_desc_thinking": "Complex problems",
     "chat_state.tier_desc_writer": "Long texts such as reports, letters and articles",
     "chat_state.tier_desc_deep_thinking": "Advanced reasoning",

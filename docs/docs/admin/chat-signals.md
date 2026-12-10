@@ -54,7 +54,7 @@ server crash can lose that minute, so the figures say "Counts are approximate."
 
 | Chat type | Who | Notes |
 |-----------|-----|-------|
-| **Direct chat** | Employees and members | Including the Swarm tier and chats shared into a project. Only the web and desktop app count. |
+| **Direct chat** | Employees and members | Including the Investigate tier and chats shared into a project. Only the web and desktop app count. |
 | **Agent chat** | Members of the agent's own organisation | Someone from another organisation, and a system admin, is never counted in agent chat. |
 | **Embedded agents** | Website visitors | Visitors who chat with an agent embedded on your website. A signed-in user in the embed is not counted. |
 | Notebook chat | | Coming later. Shown disabled. |

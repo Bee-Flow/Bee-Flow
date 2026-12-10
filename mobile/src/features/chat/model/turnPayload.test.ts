@@ -85,7 +85,7 @@ describe('directTurnPayload, incognito', () => {
         expect(directTurnPayload({ ...INCOGNITO, conversationId: 'c1' }).history).toEqual(INPUT.history);
     });
 
-    it('runs Swarm as Auto, and leaves another tier alone', () => {
+    it('runs Investigate as Auto, and leaves another tier alone', () => {
         const swarm = { ...INPUT.settings, modelTier: 'swarm' };
         expect(directTurnPayload({ ...INCOGNITO, settings: swarm }).modelTier).toBe('auto');
         expect(directTurnPayload({ ...INCOGNITO, settings: { ...swarm, modelTier: 'thinking' } }).modelTier).toBe('thinking');

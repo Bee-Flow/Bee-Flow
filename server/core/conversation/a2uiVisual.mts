@@ -89,7 +89,7 @@ export function showVisualToolDef() {
     };
 }
 
-/** The fast tier (and the swarm workers that run on it) never gets show_visual. */
+/** The fast tier never gets show_visual, and the Investigate tier writes a report: widgets only. */
 export function isFastTier(tier: unknown): boolean {
     return tier === 'fast' || tier === 'swarm';
 }

@@ -161,7 +161,7 @@ export default {
     "settings.beta_features": "Beta Features",
     "settings.beta_features_intro": "Experimental features available on your account",
     "settings.beta_requires_enterprise": "Beta features require Enterprise",
-    "settings.beta_upgrade_blurb": "Beta capabilities such as voice chat and swarm agents ship with the Enterprise tier.",
+    "settings.beta_upgrade_blurb": "Beta capabilities such as voice chat and Investigate ship with the Enterprise tier.",
     "settings.academy": "Academy",
     "settings.general_section": "General",
     "settings.help_support": "Help & Support",

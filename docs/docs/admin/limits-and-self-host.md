@@ -23,7 +23,7 @@ Single integer (1–50, default per-surface). Caps the number of tool-call **rou
 | Webpage chat | 10 |
 | Native streaming loop | 10 |
 
-When the input has a value, **all four surfaces use that value uniformly**. Background agents (AI tasks, swarm workers, browser agent, automation builder) keep their own internal limits — they're out of scope here.
+When the input has a value, **all four surfaces use that value uniformly**. Background agents (AI tasks, browser agent, automation builder) and the researchers of the Investigate tier (`RESEARCH_WORKER_ROUNDS`) keep their own limits — they're out of scope here.
 
 When the cap is hit, the run is logged as a `max_iterations` termination and the model is forced to write its final answer.
 

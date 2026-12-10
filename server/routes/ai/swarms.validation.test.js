@@ -1,6 +1,6 @@
 /**
  * What GET /ai/swarms/available accepts (routes/ai/swarms.js): nothing from
- * the query. The list is the built-in swarms, the same for everyone past the
+ * the query. The list is the built-in investigation, the same for everyone past the
  * gate, so a `?kind=` that looks like it filters is refused by name rather
  * than answered with all of them.
  *
@@ -21,8 +21,10 @@ let failList = false;
 const pass = (req, res, next) => next();
 
 const MOCKS = {
-    '../../core/swarms/swarmRuntime': {
-        listAvailableSwarms: () => { touched.push('listAvailableSwarms'); if (failList) throw new Error('secret internal detail'); return [{ id: 'research', name: 'Research' }]; },
+    '../../usecases/ai/directChat/research/researchManifest.mts': {
+        RESEARCH_MANIFEST: {
+            map: (fn) => { touched.push('manifest'); if (failList) throw new Error('secret internal detail'); return [{ id: 'research', name: 'Investigate' }].map(fn); },
+        },
     },
     '../../auth/permissions': { requireAuth: pass },
 };
@@ -85,7 +87,7 @@ test('a filter the route does not have is refused by name, not answered with eve
 test('the plain request the chat and the onboarding check send still gets the list', async () => {
     const res = await dispatch({ method: 'GET', url: '/available' });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(res.body, { swarms: [{ id: 'research', name: 'Research' }] });
+    assert.deepStrictEqual(res.body, { swarms: [{ id: 'research', name: 'Investigate' }] });
 });
 
 test('a failing list answers 500 with the same message and leaks nothing of the cause', async () => {

@@ -85,7 +85,7 @@ for the cost.
 | `core/webSearch/` | Web pages read as text without a browser, shared by the CPU web search (`integrations/nodeSearchTools.js`) and `read_url`: `pageFetch.js` (SSRF-guarded GET, body cap, a PDF read through pdfjs), `pageText.js` (HTML to text with headings, lists and tables, the main content chosen by landmarks or paragraph density, the charset and the page's own dates) and `passages.js` (passages under their headings, BM25, rank fusion with an injected semantic score). |
 | `core/memory/`, `core/conversation/` | Long-term memory and conversation shaping. |
 | `core/meetingNotes/`, `core/voice/` | Audio capture, transcription, summarisation. |
-| `core/markdown/`, `core/seo/`, `core/cms/`, `core/swarms/`, `core/customIntegrations/` | Supporting domains. |
+| `core/markdown/`, `core/seo/`, `core/cms/`, `core/customIntegrations/` | Supporting domains. |
 
 ### Grouping the flat files — done
 
@@ -135,7 +135,7 @@ files belong together. They were grouped into the folders above, a domain at a t
   `core/rerank/` · `core/embed/` · `core/memory/` · `core/conversation/`
   `core/entitlements/` · `core/integrations/` · `core/http/` · `core/text/`
   `core/cms/` · `core/cad/` · `core/webpages/` · `core/cowork/` · `core/seo/`
-  `core/swarms/` · `core/meetingNotes/` · `core/voice/` · `core/markdown/`
+  `core/meetingNotes/` · `core/voice/` · `core/markdown/`
   `core/customIntegrations/` · `core/dataEngine/` · `core/datasets/`
   `core/findings/` · `core/scheduling/` · `core/skills/` · `core/packaging/`
   `core/automationModel/` · `core/projectContent/` · `core/classify/`

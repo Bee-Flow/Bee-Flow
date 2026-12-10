@@ -14,6 +14,7 @@ import type {
     MapEmbed,
     PendingToolCall,
     PhaseTrailEntry,
+    ResearchView,
     ThinkingPart,
     TokenisationInfo,
     ToolActivity,
@@ -39,9 +40,9 @@ export type {
     PendingToolCall,
     PhaseTrailEntry,
     PrivacyAttachment,
+    ResearchView,
     ScanWarning,
     StreamingTurn,
-    SwarmProgress,
     ThinkingPart,
     TokenisationInfo,
     ToolActivity,
@@ -153,6 +154,8 @@ export interface ChatMessage {
     sources?: KbSource[];
     /** The results card of each web search of this answer (the web's `webSearches`). */
     webSearches?: WebSearchCard[];
+    /** The investigation behind an Investigate answer: its plan, steps and counters (stored as `swarm`). */
+    research?: ResearchView;
     /** Generated images: inline while streaming, by URL once persisted. */
     images?: ChatImage[];
     audio?: AudioFile[];

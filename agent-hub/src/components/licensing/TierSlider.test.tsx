@@ -286,6 +286,9 @@ describe('TierSlider', () => {
         expect(stopIds).not.toContain('tier-slider-stop-standard');
         expect(stopIds).not.toContain('tier-slider-stop-swarm');
 
+        expect(screen.getByTestId('tier-slider-other-swarm')).toHaveTextContent('Investigate');
+        expect(screen.getByTestId('tier-slider-other-swarm')).not.toHaveTextContent('Swarm');
+
         const flow = screen.getByTestId('tier-slider-other-standard');
         expect(flow).toHaveTextContent('Flow');
         expect(within(flow).getByText('beta')).toBeInTheDocument();

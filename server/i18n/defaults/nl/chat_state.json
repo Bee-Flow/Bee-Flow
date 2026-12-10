@@ -90,7 +90,7 @@
     "chat_state.tier_desc_auto": "Beste keuze",
     "chat_state.tier_desc_fast": "Snelle antwoorden",
     "chat_state.tier_desc_standard": "Werkt een lastige vraag in meerdere stappen uit",
-    "chat_state.tier_desc_swarm": "Meerdere Bees zoeken tegelijk uit en voegen hun antwoorden samen",
+    "chat_state.tier_desc_swarm": "Zoekt iets uit in meerdere bronnen en schrijft een antwoord met bronvermelding",
     "chat_state.tier_desc_thinking": "Complexe vraagstukken",
     "chat_state.tier_desc_writer": "Lange teksten, zoals rapporten, brieven en artikelen",
     "chat_state.tier_desc_deep_thinking": "Geavanceerd redeneren",

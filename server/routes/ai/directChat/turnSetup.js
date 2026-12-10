@@ -31,6 +31,18 @@ const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEve
 
 const PROVIDER_UNAVAILABLE = 'No AI provider is available for this model. Ask an administrator to check the model configuration.';
 
+/**
+ * The subscription limits of a turn: chat, and for Investigate also its own `swarm` budget. The first refusal wins.
+ * @param {string | null | undefined} orgId
+ * @param {string} tier
+ * @param {string} userId
+ */
+async function checkTurnLimits(orgId, tier, userId) {
+    const chatError = await checkSubscriptionLimits(orgId, 'chat', userId);
+    if (chatError || tier !== 'swarm') return chatError;
+    return checkSubscriptionLimits(orgId, 'swarm', userId);
+}
+
 async function resolveTurnSetup({ req, res, userId, message, modelTier, conversationId, attachments }) {
     // EU mode + org privacy shield: resolve user's org early.
     const { resolveUserOrgIds: resolveOrgIdsForTiers } = require('../../../auth');
@@ -131,7 +143,7 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
 
     // ── Subscription limit enforcement ──
     const limitOrgId = await resolveOrgId(req);
-    const limitError = await checkSubscriptionLimits(limitOrgId, 'chat', userId);
+    const limitError = await checkTurnLimits(limitOrgId, resolvedTier, userId);
     if (limitError) {
         const sse = openSse(res);
         sse.send('error', { error: limitError });
@@ -165,7 +177,9 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
 
     // Vision override: images require a vision-capable model
     // Auto classifier only looks at text complexity — override to smart/vision tier
-    if (attachments?.some(a => a.type?.startsWith('image/'))) {
+    // Not for Investigate: the attachment intake falls back for a model without vision (adapter.supportsVision), and
+    // its role models skip a model that cannot read the turn's images (usecases/ai/directChat/research/researchRouting.mts).
+    if (resolvedTier !== 'swarm' && attachments?.some(a => a.type?.startsWith('image/'))) {
         const visionTier = tiers['vision'] || tiers['smart'];
         if (visionTier?.modelId && resolvedTier !== 'vision' && resolvedTier !== 'smart') {
             const prevTier = resolvedTier;
@@ -208,4 +222,4 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
     return { orgIdsForTiers, userOrgForTiers, tiers, disableSearchOnUpload, webSearchGuardPiiCategories, resolvedTier, tier, modelId, config, adapter, apiKey, apiUrl, sse };
 }
 
-module.exports = { resolveTurnSetup };
+module.exports = { resolveTurnSetup, checkTurnLimits };

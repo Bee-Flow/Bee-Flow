@@ -6,10 +6,11 @@
  */
 
 import { AGENT_FRAMES, emptyAgentTurn } from './adapters/agent';
-import { DIRECT_FRAMES, emptyStreamingTurn } from './adapters/direct';
+import { DIRECT_FRAMES, emptyStreamingTurn, endResearch } from './adapters/direct';
 import { emptyLibraryTurn, libraryFrames } from './adapters/library';
 import { emptyMeetingTurn, MEETING_FRAMES } from './adapters/meeting';
 import { accounts, IGNORE, reduceFrame, type FrameAdapter } from './chatFrameReducer';
+import { RESEARCH_EVENTS } from './mirror/researchModel';
 
 /** Fold a list of frames; report what marked and what was unknown. */
 function fold<S>(adapter: FrameAdapter<S>, turn: S, frames: [string, unknown?][]) {
@@ -277,28 +278,127 @@ describe('the end of a turn', () => {
     });
 });
 
-describe('the swarm', () => {
-    it('shows workers, and takes the synthesis as the answer only when nothing else arrived', () => {
-        const turn = fold(DIRECT_FRAMES, emptyStreamingTurn(), [
-            ['swarm_started'],
-            ['swarm_phase_started', { phase: 'research' }],
-            ['swarm_worker_started', { workerId: 'w1', role: 'Analyst' }],
-            ['swarm_worker_content', { workerId: 'w1', text: 'notes' }],
-            ['swarm_worker_completed', { workerId: 'w1' }],
-            ['swarm_completed', { result: 'Synthesis' }],
-        ]).turn;
-        expect(turn.swarm).toEqual({
-            phase: 'research',
-            workers: [{ id: 'w1', name: 'Analyst', status: 'done', text: 'notes' }],
-            completed: true,
-        });
-        expect(turn.text).toBe('Synthesis');
+describe('the Investigate run (swarm events)', () => {
+    const STARTED: [string, unknown] = ['swarm_started', {
+        version: 2, runId: 'run-1', startedAt: 1000, phases: ['plan', 'research', 'review', 'write'],
+        models: { planner: { tier: 'fast', modelId: 'fast-model' }, reviewer: null, writer: null },
+    }];
+    const PLAN: [string, unknown] = ['swarm_plan', {
+        mode: 'research', reason: '', title: 'VAT on e-bikes', complexity: 'normal',
+        steps: [
+            { id: 's1', round: 1, question: 'Which rate applies?', sources: ['web'], depth: 'lookup' },
+            { id: 's2', round: 1, question: 'Which exceptions exist?', sources: ['web'], depth: 'analysis' },
+        ],
+    }];
+    const step = (turn: ReturnType<typeof emptyStreamingTurn>, id: string) => turn.research?.steps.find((s) => s.id === id);
+
+    it('folds the plan, the workers and the counters into the turn, under the contract field names', () => {
+        const { turn, marks } = fold(DIRECT_FRAMES, emptyStreamingTurn(), [
+            STARTED,
+            ['swarm_phase_started', { phaseId: 'plan', startedAt: 1001 }],
+            PLAN,
+            ['swarm_phase_completed', { phaseId: 'plan', status: 'done', durationMs: 500 }],
+            ['swarm_phase_started', { phaseId: 'research', startedAt: 1600 }],
+            ['swarm_worker_started', { workerId: 's1', stepId: 's1', round: 1, startedAt: 1700, tier: 'fast', modelId: 'fast-model' }],
+            ['swarm_worker_tool', { workerId: 's1', callId: 'c1', kind: 'search', toolName: 'agent_search', label: 'vat e-bike', status: 'start', at: 1800 }],
+            ['swarm_sources', { found: 7, read: 2 }],
+            ['swarm_worker_completed', { workerId: 's1', status: 'done', durationMs: 900, findings: 'Rate is 21%', error: null, toolCount: 1 }],
+        ]);
+        expect(marks).toHaveLength(9);
+        expect(turn.research?.state).toBe('running');
+        expect(turn.research?.title).toBe('VAT on e-bikes');
+        expect(turn.research?.phases.map((p) => [p.id, p.status])).toEqual([
+            ['plan', 'done'], ['research', 'active'], ['review', 'pending'], ['write', 'pending'],
+        ]);
+        expect(step(turn, 's1')).toMatchObject({ status: 'done', findings: 'Rate is 21%', tier: 'fast', modelId: 'fast-model', durationMs: 900 });
+        expect(step(turn, 's1')?.activity).toEqual([expect.objectContaining({ callId: 'c1', kind: 'search', label: 'vat e-bike' })]);
+        expect(step(turn, 's2')).toMatchObject({ status: 'pending', depth: 'analysis' });
+        expect(turn.research?.sources).toEqual({ found: 7, read: 2 });
     });
 
-    it('ignores worker output that arrives before the swarm started, without a render', () => {
-        const { turn, marks } = fold(DIRECT_FRAMES, emptyStreamingTurn(), [['swarm_worker_content', { text: 'x' }]]);
-        expect(turn.swarm).toBeNull();
-        expect(marks).toEqual([]);
+    it('keeps a failed worker failed, and never lets a later event turn it back into a running one', () => {
+        const { turn } = fold(DIRECT_FRAMES, emptyStreamingTurn(), [
+            STARTED, PLAN,
+            ['swarm_worker_started', { workerId: 's1', stepId: 's1', round: 1, startedAt: 1700, tier: 'fast', modelId: 'm' }],
+            ['swarm_worker_completed', { workerId: 's1', status: 'failed', durationMs: 100, findings: '', error: 'model_error', toolCount: 0 }],
+            ['swarm_worker_tool', { workerId: 's1', callId: 'late', kind: 'read', toolName: 'read_url', label: 'x', status: 'done', at: 2000 }],
+        ]);
+        expect(step(turn, 's1')).toMatchObject({ status: 'failed', error: 'model_error' });
+    });
+
+    it('shows a step whose events arrive before the plan, and before the run started', () => {
+        const { turn } = fold(DIRECT_FRAMES, emptyStreamingTurn(), [
+            ['swarm_worker_completed', { workerId: 's1', status: 'failed', durationMs: 10, findings: '', error: 'empty', toolCount: 0 }],
+            ['swarm_sources', { found: 3, read: 1 }],
+            STARTED,
+        ]);
+        // swarm_started opens a new view, as a run that begins again does.
+        expect(turn.research?.runId).toBe('run-1');
+        const early = fold(DIRECT_FRAMES, emptyStreamingTurn(), [
+            ['swarm_worker_completed', { workerId: 's1', status: 'failed', durationMs: 10, findings: '', error: 'empty', toolCount: 0 }],
+            PLAN,
+        ]).turn;
+        expect(step(early, 's1')).toMatchObject({ status: 'failed', question: 'Which rate applies?' });
+        expect(step(early, 's2')?.status).toBe('pending');
+    });
+
+    it('replaces the view with the stored snapshot on swarm_completed, and leaves the answer to the chat events', () => {
+        const live = fold(DIRECT_FRAMES, emptyStreamingTurn(), [STARTED, PLAN]).turn;
+        const { legacy: _legacy, liveStartedAt: _live, ...stored } = live.research ?? ({} as NonNullable<typeof live.research>);
+        const snapshot = { ...stored, state: 'done', durationMs: 4000 };
+        const { turn } = fold(DIRECT_FRAMES, live, [
+            ['content', { text: 'The answer is 21%.' }],
+            ['swarm_completed', { state: 'done', durationMs: 4000, limitsHit: [], citations: { links: 1, matched: 1, unmatched: [] }, error: null, snapshot }],
+            ['done', { conversationId: 'c1' }],
+        ]);
+        expect(turn.research?.state).toBe('done');
+        expect(turn.research?.durationMs).toBe(4000);
+        expect(turn.text).toBe('The answer is 21%.');
+        expect(turn.completed).toBe(true);
+    });
+
+    it('ends the run as failed on an error frame, and the turn with the error', () => {
+        const { turn } = fold(DIRECT_FRAMES, emptyStreamingTurn(), [STARTED, PLAN, ['error', { error: 'The investigation could not be completed.' }]]);
+        expect(turn.error).toBe('The investigation could not be completed.');
+        expect(turn.research?.state).toBe('failed');
+        expect(turn.research?.phases.some((p) => p.status === 'active')).toBe(false);
+        expect(turn.research?.steps.every((s) => s.status === 'failed')).toBe(true);
+    });
+
+    it('ends a run that is still going as stopped when the server says done, and a run the server already closed stays', () => {
+        const { turn } = fold(DIRECT_FRAMES, emptyStreamingTurn(), [STARTED, PLAN, ['done', { conversationId: 'c1' }]]);
+        expect(turn.research?.state).toBe('stopped');
+        expect(turn.research?.steps.map((s) => s.status)).toEqual(['stopped', 'stopped']);
+
+        const closed = emptyStreamingTurn();
+        fold(DIRECT_FRAMES, closed, [STARTED, PLAN]);
+        closed.research = closed.research && { ...closed.research, state: 'done' };
+        fold(DIRECT_FRAMES, closed, [['done', {}]]);
+        expect(closed.research?.state).toBe('done');
+    });
+
+    it('endResearch is what a local stop uses, and does nothing without a run', () => {
+        const turn = fold(DIRECT_FRAMES, emptyStreamingTurn(), [STARTED, PLAN]).turn;
+        endResearch(turn, 'stopped');
+        expect(turn.research?.state).toBe('stopped');
+        const none = emptyStreamingTurn();
+        endResearch(none, 'failed');
+        expect(none.research).toBeNull();
+    });
+
+    it('ignores junk and unknown swarm names without a render', () => {
+        const { turn, marks, unknown } = fold(DIRECT_FRAMES, emptyStreamingTurn(), [
+            ['swarm_sources', { found: 'many' }],
+            ['swarm_worker_content', { workerId: 'w1', text: 'x' }],
+            ['swarm_clarification_required', { question: '?' }],
+        ]);
+        expect(marks).toEqual(['swarm_sources']);
+        expect(unknown).toEqual(['swarm_worker_content', 'swarm_clarification_required']);
+        expect(turn.text).toBe('');
+    });
+
+    it('accounts for every event of the research model', () => {
+        for (const name of RESEARCH_EVENTS) expect(accounts(DIRECT_FRAMES, name)).toBe(true);
     });
 
     it('is not an agent or notebook event', () => {

@@ -1,5 +1,5 @@
 /**
- * The tiers that are kinds of work rather than depths — Flow, Swarm, Write and
+ * The tiers that are kinds of work rather than depths — Flow, Investigate, Write and
  * custom tiers — as pills under the track, never as stops on it: putting Write
  * between Think and Deep Thinking would assert a ranking that does not exist.
  */

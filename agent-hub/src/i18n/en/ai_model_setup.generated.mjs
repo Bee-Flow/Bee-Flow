@@ -29,7 +29,7 @@ export default {
     "ai_model_setup.claude_rec_note_fast": "The small, quick model: it does not think, so effort stays off.",
     "ai_model_setup.claude_rec_note_pro": "The strongest model at high effort, for the hardest questions.",
     "ai_model_setup.claude_rec_note_standard": "Flow: multi-stage workflow with light adaptive thinking.",
-    "ai_model_setup.claude_rec_note_swarm": "Per-agent depth handled by the swarm runtime.",
+    "ai_model_setup.claude_rec_note_swarm": "Used for the plan, every research step and the final answer.",
     "ai_model_setup.claude_rec_note_thinking": "Medium effort: Effort sets how deep the model thinks.",
     "ai_model_setup.claude_rec_note_writer": "Long-form prose with light adaptive thinking.",
     "ai_model_setup.claude_rec_unavailable": "This server offers no model of this kind.",

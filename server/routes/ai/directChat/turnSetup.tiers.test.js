@@ -1,8 +1,8 @@
 // @typecheck
 /**
  * Direct chat: the tier a turn runs on is measured against the person's
- * groups (./turnSetup.js → core/llm/resolveTurnModel.js), and so is the
- * Swarm tier (./swarmTurn.js).
+ * groups (./turnSetup.js → core/llm/resolveTurnModel.js), the Investigate
+ * tier (`swarm`) included.
  *
  * A member whose group may only use `fast` POSTed `modelTier: "pro"` and the
  * turn ran on Deep Thinking; only Flow (`standard`) had a server-side gate,
@@ -13,7 +13,9 @@
  *   - a tier the groups leave out is a JSON 403 `tier_not_permitted` before
  *     any model is resolved; Flow with its betas but outside the groups too;
  *   - `auto` only classifies over the tiers the groups allow (plus fast);
- *   - Swarm with its beta but outside the groups is refused the same way.
+ *   - Investigate with its beta but outside the groups is refused the same way;
+ *   - Investigate is checked against the chat AND its own subscription limit,
+ *     and an attached image does not swap it to the vision tier.
  *
  * Run: cd server && node --test routes/ai/directChat/turnSetup.tiers.test.js
  */
@@ -27,7 +29,7 @@ const assert = require('node:assert/strict');
 const { installResolveStub } = require('../../../testUtils/stubRequire');
 const { makeSwaps } = require('../../../testUtils/swaps');
 
-const fx = { models: [], groups: [], betas: false, classifierPools: [], noProvider: false };
+const fx = { models: [], groups: [], betas: false, classifierPools: [], noProvider: false, limitChecks: [], limitError: null };
 
 const TIERS = {
     fast: { modelId: 'model-fast' },
@@ -49,7 +51,10 @@ const restoreStubs = installResolveStub({
     '../../../stores/configStore': { getConfig: async () => null },
     '../../../core/providers': { getAdapter: () => ({ name: 'test' }) },
     '../../../stores/agentStore': { getConversationOwnerId: async () => null },
-    '../../../core/entitlements/limits': { checkSubscriptionLimits: async () => null, resolveOrgId: async () => 'org-1' },
+    '../../../core/entitlements/limits': {
+        checkSubscriptionLimits: async (_org, type) => { fx.limitChecks.push(type); return type === fx.limitError ? `over the ${type} limit` : null; },
+        resolveOrgId: async () => 'org-1',
+    },
     '../../../services/orgHealth': { problem: () => {} },
     '../../../auth': { resolveUserOrgIds: async () => new Set(['org-1']) },
     '../../../core/llm/modelResolver': {
@@ -74,7 +79,6 @@ swap(promptClassifier, 'classifyWithLLM', async (_m, pool) => {
 after(restore);
 
 const { resolveTurnSetup } = require('./turnSetup');
-const { runSwarmTierTurn } = require('./swarmTurn');
 
 function fakeRes() {
     return {
@@ -103,14 +107,16 @@ beforeEach(() => {
     fx.betas = false;
     fx.classifierPools = [];
     fx.noProvider = false;
+    fx.limitChecks = [];
+    fx.limitError = null;
 });
 
 const allow = (...allowedTiers) => { fx.groups = [{ id: 'g1', allowedTiers }]; };
 
-async function turn(modelTier) {
+async function turn(modelTier, attachments = []) {
     const res = fakeRes();
     const req = { session: { user: { id: 'u1', organizationId: 'org-1' } }, body: {} };
-    const setup = await resolveTurnSetup({ req, res, userId: 'u1', message: 'hello', modelTier, conversationId: null, attachments: [] });
+    const setup = await resolveTurnSetup({ req, res, userId: 'u1', message: 'hello', modelTier, conversationId: null, attachments });
     return { res, setup };
 }
 
@@ -216,11 +222,46 @@ test('a model no provider serves ends the open stream with an error event, not a
     assert.equal(err?.data?.code, 'provider_unavailable');
 });
 
-test('Swarm with its beta but outside the groups is refused', async () => {
+test('Investigate with its beta but outside the groups is refused', async () => {
     fx.betas = true;
     allow('fast');
-    const res = fakeRes();
-    await runSwarmTierTurn({ req: { session: { user: { id: 'u1' } }, body: {} }, res, userId: 'u1', message: 'x', conversationId: null, attachments: [] });
+    const { res, setup } = await turn('swarm');
+    assert.equal(setup, null);
     assert.equal(res.statusCode, 403);
     assert.equal(res.body.code, 'tier_not_permitted');
+    assert.deepEqual(fx.models, [], 'no model resolved');
+});
+
+test('Investigate is checked against the chat limit and then its own', async () => {
+    allow('fast', 'swarm');
+    const { setup } = await turn('swarm');
+    assert.equal(setup.resolvedTier, 'swarm');
+    assert.deepEqual(fx.limitChecks, ['chat', 'swarm']);
+    fx.limitChecks = [];
+    await turn('fast');
+    assert.deepEqual(fx.limitChecks, ['chat'], 'another tier only checks the chat limit');
+});
+
+test('Investigate over its own limit ends the stream with that error', async () => {
+    allow('fast', 'swarm');
+    fx.limitError = 'swarm';
+    const { res, setup } = await turn('swarm');
+    assert.equal(setup, null);
+    const err = eventsOf(res).find(e => e.event === 'error');
+    assert.equal(err?.data?.error, 'over the swarm limit');
+});
+
+test('an attached image does not swap Investigate to the vision tier', async () => {
+    allow('fast', 'swarm', 'vision');
+    TIERS.vision = { modelId: 'model-vision' };
+    try {
+        const image = [{ name: 'a.png', type: 'image/png' }];
+        const { setup } = await turn('swarm', image);
+        assert.equal(setup.resolvedTier, 'swarm');
+        assert.deepEqual(fx.models, ['model-swarm']);
+        const fast = await turn('fast', image);
+        assert.equal(fast.setup.resolvedTier, 'vision', 'other tiers still swap');
+    } finally {
+        delete TIERS.vision;
+    }
 });

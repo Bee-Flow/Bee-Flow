@@ -52,6 +52,12 @@ test('the last turn of a conversation: only turn rows, only the caller\'s own', 
     assert.equal(await getLastTurnTier({ conversationId: 'c-none', userId: 'u1' }), null);
 });
 
+test('the last turn ignores the rows of an Investigate run\'s planner, researchers and gap check', async () => {
+    await logUsage({ timestamp: at(5), conversation_id: 'c-res', user_id: 'u1', model: 'deep', model_tier: 'pro', tier_source: 'explicit' });
+    await logUsage({ timestamp: at(6), conversation_id: 'c-res', user_id: 'u1', model: 'small', model_tier: 'fast', source: 'research', agent_type: 'swarm' });
+    assert.equal((await getLastTurnTier({ conversationId: 'c-res', userId: 'u1' }))?.tier, 'pro');
+});
+
 test('a prompt that already counts its cached part is not counted twice', async () => {
     await logUsage({ timestamp: at(3), conversation_id: 'c-oai', user_id: 'u1', model: 'gpt', model_tier: 'fast', tier_source: 'auto', prompt_tokens: 1000, cached_tokens: 800, prompt_includes_cache: true });
     assert.equal((await getLastTurnTier({ conversationId: 'c-oai', userId: 'u1' }))?.prefixTokens, 1000);
@@ -67,6 +73,8 @@ test('the switch report: switching auto conversations, their hit rate and the wr
     // Stays on one model: reads its cache.
     await row({ timestamp: at(10), conversation_id: 's2', model: 'opus', model_tier: 'thinking', prompt_tokens: 100, cache_creation_tokens: 900 });
     await row({ timestamp: at(11), conversation_id: 's2', model: 'opus', model_tier: 'thinking', prompt_tokens: 100, cached_tokens: 900 });
+    // An Investigate run's own calls in between, on other models: not turns, so no switches.
+    await row({ timestamp: at(11), conversation_id: 's2', model: 'haiku', model_tier: 'fast', source: 'research', agent_type: 'swarm' });
     // Picked by the person: not an auto conversation.
     await row({ timestamp: at(10), conversation_id: 's3', model: 'a', model_tier: 'fast', tier_source: 'explicit' });
     await row({ timestamp: at(11), conversation_id: 's3', model: 'b', model_tier: 'thinking', tier_source: 'explicit' });
