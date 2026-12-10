@@ -19,7 +19,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { blindIndexColumn, SensitiveParam, type SensitiveSwitch } from '../core/dataEngine/sensitiveFields.mts';
+import { blindIndexColumn, SensitiveParam, type SensitiveSwitch } from './lib/sensitiveFieldModel.mts';
 import { isSealed, isScopeRefusal } from '../security/scopeSeal.mts';
 
 const nodeRequire = createRequire(import.meta.url);

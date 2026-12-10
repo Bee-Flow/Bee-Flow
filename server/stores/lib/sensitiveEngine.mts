@@ -24,7 +24,7 @@ import { createHmac, hkdfSync } from 'node:crypto';
 import { EnvelopeError, isV2, kidOf, seal, openSync } from '../../security/envelope.mts';
 import { ringCandidates, ringKeyFor, ringKid } from '../../security/keyRing.mts';
 import { ringForScope, type ScopeTarget } from '../../security/scopeSeal.mts';
-import { isBlindIndexColumn, isSensitiveParam, normaliseForIndex, type SensitiveParam } from '../../core/dataEngine/sensitiveFields.mts';
+import { isBlindIndexColumn, isSensitiveParam, normaliseForIndex, type SensitiveParam } from './sensitiveFieldModel.mts';
 
 export const PURPOSE = 'data.sensitive';
 const INDEX_SALT = Buffer.from('beeflow:blind-index:v1');

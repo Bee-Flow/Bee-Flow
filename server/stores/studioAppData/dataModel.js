@@ -16,11 +16,8 @@ const { mapMetaRow } = require('./rowMappers');
 const { recountRows, bumpDataVersion } = require('./rowCounts');
 const { buildMigrationReport, applyPlanned, previewAgainst } = require('./migrationPreview.mts');
 const { bestEffort } = require('../../utils/bestEffort');
-const { carryModelBlindIndexes, sensitiveSwitches } = require('../../core/dataEngine/sensitiveFields.mts');
-// Lazy: the conversion reaches the app engine, which this store's import cycle must not load early.
-const startSensitiveConversions = (/** @type {any} */ args) => require('../sensitiveColumnConversion.mts').startSensitiveConversions(args);
-// db.withTransaction's runner over io.getClient, so a test hands in its own database.
-const { runTransaction, rollback } = require('../../utils/txRollback');
+const { carryModelBlindIndexes, sensitiveSwitches } = require('../lib/sensitiveFieldModel.mts');
+const { runTransaction, rollback } = require('../../utils/txRollback'); // db.withTransaction over io.getClient: a test hands in its own database
 
 // The data-model contract (appStudio/dataModel) sits in the server's import
 // cycle; the barrel hands it in through cycleDeps.
@@ -171,8 +168,8 @@ async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = nu
     try { await io.recountRows(appId, ownerId, Array.isArray(saved.model && saved.model.tables) ? saved.model.tables : []); } catch (err) { bestEffort('stores/studioAppData/dataModel:saveDataModelIn', err); /* advisory */ }
     const report = buildMigrationReport(planned, applied.probed);
     await bumpTouchedTables(io, appId, ownerId, planned);
-    // A field switched to or from sensitive: its rows are converted in the background, as the saver (see the job).
-    startSensitiveConversions({ kind: 'app', appId, ownerId, switches: sensitiveSwitches(saved.previousModel, saved.model) });
+    // A field switched to or from sensitive: its rows are converted in the background, as the saver. Lazy: the job reaches the app engine.
+    require('../sensitiveColumnConversion.mts').startSensitiveConversions({ kind: 'app', appId, ownerId, switches: sensitiveSwitches(saved.previousModel, saved.model) });
     return { ok: true, version: nextVersion, report };
 }
 
@@ -232,9 +229,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         model = additive.model;
     }
 
-    // A field that was ever sensitive keeps its blind-index column (core/dataEngine/sensitiveFields.mts).
-    model = carryModelBlindIndexes(currentModel, model);
-
+    model = carryModelBlindIndexes(currentModel, model); // a field that was ever sensitive keeps its blind-index column
     // Apply the physical schema diff BEFORE persisting the new model.
     //
     // Under SQLITE the two stores are separate systems, so the DDL lands
