@@ -18,6 +18,7 @@ process.env.STORAGE_LOCAL_ROOT = fs.mkdtempSync(path.join(require('node:os').tmp
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
+require('../../boot/lateBoundPorts'); // installs the codec of sealed storage objects
 const { usePglitePool } = require('../../testUtils/pglitePool');
 
 const { pg, close } = usePglitePool();
@@ -26,8 +27,12 @@ const storage = require('../storageStore');
 
 const SECRET = 'salary-review-of-dana-4711';
 
-/** @param {string} key */
-const onDisk = (key) => fs.readFileSync(path.join(String(process.env.STORAGE_LOCAL_ROOT), key));
+/** The bytes as stored (a sealed object still sealed). @param {string} key */
+const stored = async (key) => {
+    const parts = [];
+    for await (const c of (await storage.streamStoredFile(key)).stream) parts.push(c);
+    return Buffer.concat(parts);
+};
 
 before(async () => {
     await userStore.initDB();
@@ -44,7 +49,7 @@ test('the original of a chat upload is sealed on disk and served back as it was'
     const doc = Buffer.from(`report ${SECRET}`);
     const out = await uploadOriginal({ userId: 'sam', filename: () => 'report.txt', buffer: () => doc, contentType: 'text/plain', label: 'file' });
     assert.ok(out, 'the original was kept');
-    const raw = onDisk(out.key);
+    const raw = await stored(out.key);
     assert.strictEqual(raw.subarray(0, 4).toString('ascii'), 'BFE2');
     assert.ok(!raw.includes(Buffer.from(SECRET)));
     const parts = [];
@@ -57,6 +62,6 @@ test('the full text of a large extraction is sealed on disk and loads back', asy
     const text = `${SECRET} `.repeat(3000);
     const out = await persistExtractedText(text, 'sam', 'big.pdf');
     assert.ok(out.extractionKey);
-    assert.ok(!onDisk(String(out.extractionKey)).includes(Buffer.from(SECRET)));
+    assert.ok(!(await stored(String(out.extractionKey))).includes(Buffer.from(SECRET)));
     assert.strictEqual(await loadExtractedText(String(out.extractionKey)), text);
 });

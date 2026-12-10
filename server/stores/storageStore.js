@@ -12,7 +12,7 @@
  *             right MIME without re-guessing.
  */
 
-const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadBucketCommand, HeadObjectCommand, CreateBucketCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadBucketCommand, CreateBucketCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const fs = require('fs');
 const path = require('path');
@@ -634,26 +634,9 @@ async function deleteFile(key) {
  */
 async function streamFile(key, opts = {}) {
     const stored = await streamStored(key, opts);
-    if (!sealedObjects().isSealedObject(stored.metadata)) return stored;
-    return sealedObjects().openStreamResult(key, stored, opts, streamStored);
+    const sealed = require('./storage/sealedObjects.mts');
+    return sealed.isSealedObject(stored.metadata) ? sealed.openStreamResult(key, stored, opts, streamStored) : stored;
 }
-
-/**
- * Seal a buffer under a scope key and upload it (stores/storage/sealedObjects.mts). streamFile and headFile
- * open it again for every reader.
- * @param {string} key
- * @param {Buffer} buffer
- * @param {string} contentType
- * @param {import('../security/scopeSeal.mts').ScopeTarget} scope
- * @param {Record<string, string> | null} [metadata]
- * @returns {Promise<{ key: string }>}
- */
-function uploadSealedFile(key, buffer, contentType, scope, metadata = null) {
-    return sealedObjects().uploadSealed(uploadFile, key, buffer, contentType, scope, metadata);
-}
-
-/** @returns {typeof import('./storage/sealedObjects.mts')} */
-function sealedObjects() { return require('./storage/sealedObjects.mts'); }
 
 /** The object as stored (sealed bytes stay sealed). Same contract as streamFile. */
 async function streamStored(key, { range = null, signal = undefined } = {}) {
@@ -725,47 +708,6 @@ async function streamStored(key, { range = null, signal = undefined } = {}) {
 }
 
 /**
- * Size + content type without transferring the body. Needed to answer a suffix
- * range (`bytes=-500`) and to emit a correct `416 Content-Range: bytes *\/N`.
- */
-async function headFile(key) {
-    if (mode === 'local') {
-        const filePath = localPathFor(key);
-        let stat;
-        try {
-            stat = fs.statSync(filePath);
-        } catch (err) {
-            if (err.code === 'ENOENT') {
-                const e = new Error(`Object not found: ${key}`);
-                e.name = 'NoSuchKey';
-                throw e;
-            }
-            throw err;
-        }
-        let contentType = 'application/octet-stream';
-        try {
-            const meta = fs.readFileSync(filePath + '.meta', 'utf8').trim();
-            if (meta) contentType = meta;
-        } catch (err) { fallback('stores/storageStore:headFile', err); /* no sidecar */ }
-        if (contentType === 'application/octet-stream') {
-            const ext = path.extname(filePath).toLowerCase();
-            if (MIME_BY_EXT[ext]) contentType = MIME_BY_EXT[ext];
-        }
-        let metadata = {};
-        try { metadata = JSON.parse(fs.readFileSync(filePath + '.tags', 'utf8')) || {}; }
-        catch (err) { fallback('stores/storageStore:headFile#2', err); /* no sidecar */ }
-        return { contentLength: sealedObjects().plainLength(metadata, stat.size), contentType, etag: `${stat.size}-${Math.round(stat.mtimeMs)}` };
-    }
-    if (!s3) throw new Error('StorageStore not initialized');
-    const response = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
-    return {
-        contentLength: sealedObjects().plainLength(response.Metadata, response.ContentLength),
-        contentType: response.ContentType || 'application/octet-stream',
-        etag: response.ETag || (response.LastModified ? String(response.LastModified.getTime()) : undefined),
-    };
-}
-
-/**
  * Build a proxy URL for a stored file.
  * @param {string} key - S3 object key
  * @returns {string} Proxy URL path
@@ -781,7 +723,8 @@ module.exports = {
     isAvailable,
     ensureAvailable,
     getStatus,
-    headFile,
+    // Size + content type without the body (stores/storage/headObject.js); a sealed object reports its plaintext length.
+    headFile: (/** @type {string} */ key) => require('./storage/headObject').headFile(key, { mode, localPathFor, s3, bucket: BUCKET, mimeByExt: MIME_BY_EXT }),
     buildKey,
     buildWebpageKey,
     buildStudioAppKey,
@@ -789,7 +732,10 @@ module.exports = {
     buildStudioAppDatasetKey,
     buildAutomationFileKey,
     uploadFile,
-    uploadSealedFile,
+    // Seal a buffer under a scope key and upload it; streamFile and headFile open it again (stores/storage/sealedObjects.mts).
+    uploadSealedFile: (/** @type {string} */ key, /** @type {Buffer} */ buffer, /** @type {string} */ contentType, /** @type {import('../security/scopeSeal.mts').ScopeTarget} */ scope, /** @type {Record<string, string> | null} */ metadata = null) =>
+        require('./storage/sealedObjects.mts').uploadSealed(uploadFile, key, buffer, contentType, scope, metadata),
+    streamStoredFile: streamStored, // the bytes as stored, a sealed object still sealed (the conversion and its tests)
     uploadFileFromPath,
     beginMultipartUpload,
     uploadPartBuffer,

@@ -17,6 +17,7 @@ process.env.STORAGE_LOCAL_ROOT = require('node:fs').mkdtempSync(require('node:pa
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
+require('../../boot/lateBoundPorts'); // installs the codec of sealed storage objects
 const { usePglitePool } = require('../../testUtils/pglitePool');
 
 const { pg, close } = usePglitePool();
@@ -72,12 +73,11 @@ test('a file a run produced is sealed in storage, and every reader gets the docu
     const key = storage.buildAutomationFileKey('rita', 'auto-1', 'abc');
     await store.uploadGeneratedFile(runId, key, doc, 'application/pdf');
 
-    const onDisk = require('node:fs').readFileSync(require('node:path').join(String(process.env.STORAGE_LOCAL_ROOT), key));
-    assert.strictEqual(onDisk.subarray(0, 4).toString('ascii'), 'BFE2');
-    assert.ok(!onDisk.includes(Buffer.from(SECRET)));
-
     /** @param {import('node:stream').Readable} s */
     const read = async (s) => { const parts = []; for await (const c of s) parts.push(c); return Buffer.concat(parts); };
+    const inStore = await read((await storage.streamStoredFile(key)).stream);
+    assert.strictEqual(inStore.subarray(0, 4).toString('ascii'), 'BFE2');
+    assert.ok(!inStore.includes(Buffer.from(SECRET)));
     const whole = await storage.streamFile(key);
     assert.deepStrictEqual(await read(whole.stream), doc);
     assert.strictEqual(whole.contentLength, doc.length);

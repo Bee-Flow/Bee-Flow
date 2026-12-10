@@ -109,7 +109,7 @@ async function getCache(datasetId, viewerScopeKey, paramsHash, dataVersion) {
     // Expiry filtered in JS so the query stays within the simple equality shape.
     if (r.expires_at && new Date(r.expires_at).getTime() <= Date.now()) return null;
     // Sealed under the app's scope (./datasetCacheSeal.mts); a row that does not open is a miss.
-    const result = /** @type {any} */ (await require('./datasetCacheSeal.mts').openCacheResult(datasetId, r.result));
+    const result = /** @type {{ columns?: unknown, rows?: unknown, truncated?: unknown }} */ (await require('./datasetCacheSeal.mts').openCacheResult(datasetId, r.result));
     if (result === undefined) return null;
     return { ...mapCacheRow(r), result };
 }

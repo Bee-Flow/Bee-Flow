@@ -16,6 +16,7 @@
  *   stores/resourceSyncPort.js             <- services/githubSyncService.js
  *   stores/scopeMembershipPort.js          <- security/scopeMembership.mts
  *   stores/user/escrowMovePort.js          <- auth/escrowDekMove.mts
+ *   stores/storage/sealedObjectPort.mts    <- security/scopeSeal.mts (sealed storage objects)
  */
 
 'use strict';
@@ -45,3 +46,8 @@ require('../stores/scopeMembershipPort').setScopeMembership({
 });
 require('../stores/user/escrowMovePort')
     .setRewrapForMove((existing, next) => require('../auth/escrowDekMove.mts').rewrapForMove(existing, next));
+// Storage objects sealed under a scope key (stores/storage/sealedObjects.mts), bound to the object key.
+require('../stores/storage/sealedObjectPort.mts').setSealedObjectCodec({
+    seal: (scope, key, plaintext) => require('../security/scopeSeal.mts').sealBytesForScope(scope, { purpose: 'storage.object', bindings: [key], plaintext }),
+    open: (key, stored) => require('../security/scopeSeal.mts').openBytesForScope(stored, { purpose: 'storage.object', bindings: [key] }),
+});

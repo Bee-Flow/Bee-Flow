@@ -12,11 +12,11 @@
  */
 
 import { Readable } from 'node:stream';
-import { openBytesForScope, sealBytesForScope, type ScopeTarget } from '../../security/scopeSeal.mts';
+import type { ScopeTarget } from '../../security/scopeSeal.mts';
+import { PLAIN_LENGTH_META, SEALED_META, sealedObjectCodec } from './sealedObjectPort.mts';
 
+export { isSealedObject, plainLength } from './sealedObjectPort.mts';
 export const PURPOSE = 'storage.object';
-export const SEALED_META = 'bf-sealed';
-export const PLAIN_LENGTH_META = 'bf-plain-length';
 
 type Metadata = Record<string, string>;
 type Range = { start: number; end: number } | null;
@@ -33,22 +33,11 @@ export interface StreamResult {
 type StreamStored = (key: string, opts?: { range?: Range; signal?: AbortSignal }) => Promise<StreamResult>;
 type UploadFile = (key: string, buffer: Buffer, contentType: string, metadata?: Metadata | null) => Promise<{ key: string }>;
 
-export function isSealedObject(metadata: Metadata | null | undefined): boolean {
-    return !!metadata && metadata[SEALED_META] === 'e2';
-}
-
-/** The length a reader sees: the plaintext's for a sealed object, the stored one otherwise. */
-export function plainLength(metadata: Metadata | null | undefined, storedLength: number): number {
-    if (!isSealedObject(metadata)) return storedLength;
-    const n = Number(metadata?.[PLAIN_LENGTH_META]);
-    return Number.isFinite(n) && n >= 0 ? n : storedLength;
-}
-
 /** Seal `buffer` under `scope` and upload it. Refuses (ScopeAutomationsOff) rather than store it in clear. */
 export async function uploadSealed(
     uploadFile: UploadFile, key: string, buffer: Buffer, contentType: string, scope: ScopeTarget, metadata: Metadata | null = null,
 ): Promise<{ key: string }> {
-    const sealed = await sealBytesForScope(scope, { purpose: PURPOSE, bindings: [key], plaintext: buffer });
+    const sealed = await sealedObjectCodec().seal(scope, key, buffer);
     return uploadFile(key, sealed, contentType, {
         ...(metadata ?? {}),
         [SEALED_META]: 'e2',
@@ -72,7 +61,7 @@ export async function openStreamResult(
         stored.stream.destroy();
         whole = await streamStored(key, { signal });
     }
-    const plain = await openBytesForScope(await readAll(whole.stream), { purpose: PURPOSE, bindings: [key] });
+    const plain = await sealedObjectCodec().open(key, await readAll(whole.stream));
     const total = plain.length;
     const body = range ? plain.subarray(range.start, Math.min(range.end, total - 1) + 1) : plain;
     return {
