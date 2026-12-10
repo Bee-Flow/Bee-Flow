@@ -31,7 +31,7 @@ const LOOKUPS = Object.freeze({
                 WHERE project_id = $1 AND id = ANY($2::text[])`,
     document: `SELECT id, name AS title FROM studio_documents
                 WHERE project_id = $1 AND id = ANY($2::text[]) AND kind = 'document' AND archived = false`,
-    meeting: `SELECT id, title FROM transcriptions
+    meeting: `SELECT id, organization_id, title FROM transcriptions
                 WHERE project_id = $1 AND id = ANY($2::text[])`,
 });
 
@@ -62,7 +62,11 @@ function makeChangeTitles(db, deps = {}) {
         }
         for (const [type, ids] of byType) {
             try {
-                const { rows } = await db.query(LOOKUPS[type], [projectId, [...ids]]);
+                const { rows: stored } = await db.query(LOOKUPS[type], [projectId, [...ids]]);
+                // Meeting titles are sealed under the note's organisation's key (stores/transcriptCrypto.js).
+                const rows = type === 'meeting'
+                    ? await require('../stores/transcription/cryptoContexts').openListRows(stored || [])
+                    : stored;
                 for (const r of rows || []) {
                     const title = typeof r.title === 'string' ? r.title : '';
                     out.set(`${type}:${r.id}`, { title });

@@ -11,7 +11,7 @@
  *   meeting_audio      meeting recordings whose copies are not yet known to be sealed
  *                      (core/meetingNotes/audioSealConversion.mts)
  *   transcript_fields  meeting notes whose title, tags, action items, decisions or questions are still in clear
- *                      (stores/transcription/fieldSealConversion.js)
+ *                      (stores/transcription/fieldSealConversion.mts)
  *   cowork_runs        Cowork runs and tasks whose prompt, result, review or context is still in clear
  *                      (stores/cowork/coworkSealConversion.mts)
  *   storage_objects    stored files (app files, run files, form uploads, chat files, images) still in clear that

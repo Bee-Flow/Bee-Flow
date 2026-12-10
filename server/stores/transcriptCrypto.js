@@ -20,40 +20,31 @@
  *
  * CONTENT is what people said and who said it. It is encrypted:
  *
- *   full_text, transcript, summary, segments, speakers, attendees, chapters
+ *   full_text, transcript, summary, segments, speakers, attendees, chapters,
+ *   title, tags, action_items, decisions, questions
  *
  * `attendees` and `speakers` are in that list for the obvious reason: they are
- * names.
+ * names. A meeting title frequently names a client, and an action item is a
+ * sentence from the meeting that usually names who it is assigned to.
+ *
+ * SQL cannot look inside an envelope, so the writes that depend on what is
+ * stored (the artifact merge window, the AI title while the placeholder holds,
+ * tags into an empty list) read the row FOR UPDATE, open it and decide in Node,
+ * in one transaction (stores/transcription/conditionalWrites.js).
  *
  * NOT encrypted, and each for a reason that has to hold up:
- *
- *   action_items / decisions / questions
- *       These three are merged IN SQL on write (artifactColumnSql in
- *       transcriptionStore.js): the statement walks the stored array with
- *       jsonb_array_elements and keeps any element a human touched during the
- *       run, matching on ->>'id' and ->>'touchedAt'. That merge exists because
- *       a regeneration makes four LLM calls before it writes, and a person
- *       ticking off an action in the meantime must not lose it. None of it
- *       works on an envelope.
- *
- *       Encrypting them therefore means moving that merge into Node as a
- *       read-modify-write, which reintroduces exactly the race the SQL version
- *       was written to close. That is a change to the concurrency model, not a
- *       change to a column, and it does not belong in the same commit as the
- *       rest. They stay plaintext, visibly, until it is made — an action item
- *       is a sentence from the meeting, usually naming who it is assigned to,
- *       so this is a real remaining gap and not a rounding error.
  *
  *   id / user_id / organization_id / status / created_at
  *       Access-control and lifecycle primitives. Encrypting them turns every
  *       authorisation query into a table scan.
- *   title / file_name
- *       Left for a later change ON PURPOSE, not overlooked. They order and
- *       label the list, and a meeting title frequently names a client — so
- *       they need a decision about the list UX, not a quiet flip. Recorded
- *       here so the gap is visible rather than implied.
- *   duration / speaker_count / segment_count / language / provider / tags
+ *   file_name
+ *       Left for a later change: it labels the list.
+ *   duration / speaker_count / segment_count / language / provider
  *       Counts and labels. They carry no content.
+ *   action_items_total / action_items_open
+ *       Counts of the action items, written with them, so the lists can show
+ *       "14 actions open" without opening every note.
+ * Lookups on these columns (a tag, a title search) match on the opened rows.
  *
  * ── Two derived columns exist so the list query stays cheap ─────────────────
  *
@@ -66,9 +57,6 @@
  * preview, encrypted, and small. Rows written before that column existed have
  * NULL in it, and the reader below falls back to the SQL expression for exactly
  * those — which is why the list query still selects both.
- *
- * The action counters need no such column: `action_items` stays plaintext (see
- * above), so `jsonb_array_length` over it keeps answering correctly.
  */
 
 const { encryptField, decryptField, isEnvelope } = require('./lib/fieldEnvelope');
@@ -80,11 +68,14 @@ const { keyUnavailable } = require('./agent/messageCryptoErrors');
 const SNIPPET_CHARS = 2000;
 
 /** Columns holding a plain string. */
-const TEXT_COLUMNS = Object.freeze(['full_text', 'transcript', 'summary']);
+const TEXT_COLUMNS = Object.freeze(['full_text', 'transcript', 'summary', 'title']);
 /** Columns holding a JSON array, stored as text/jsonb. */
 const JSON_COLUMNS = Object.freeze([
     'segments', 'speakers', 'attendees', 'chapters',
+    'action_items', 'decisions', 'questions', 'tags',
 ]);
+/** The columns a list or lookup selects beside the previews: small, opened per row. */
+const LIST_COLUMNS = Object.freeze(['title', 'tags', 'action_items', 'decisions', 'questions']);
 const ALL_COLUMNS = Object.freeze([...TEXT_COLUMNS, ...JSON_COLUMNS]);
 
 /**
@@ -257,6 +248,31 @@ function decryptRow(row, ctx, deps = {}) {
 }
 
 /**
+ * Open the small content columns of a list or lookup row (LIST_COLUMNS) that
+ * are present. Unlike decryptRow, one column that will not open does not fail
+ * the whole list: it reads as empty ('' for the title, an empty list for the
+ * others) and is logged. The detail view still throws, which is where that
+ * belongs.
+ * @param {Record<string, any>} row
+ * @param {TranscriptCryptoContext} ctx
+ */
+function decryptListColumns(row, ctx, deps = {}) {
+    if (!row) return row;
+    const key = keyFor(ctx, row.id, deps);
+    const out = { ...row };
+    for (const col of LIST_COLUMNS) {
+        if (!(col in out) || out[col] === null || out[col] === undefined) continue;
+        try {
+            out[col] = decryptField(out[col], { key, aad: columnAad(row.id, col) });
+        } catch (e) {
+            log.warn(`[TranscriptCrypto] Column '${col}' of '${row.id}' could not be opened: ${/** @type {Error} */ (e).message}`);
+            out[col] = col === 'title' ? '' : '[]';
+        }
+    }
+    return out;
+}
+
+/**
  * The preview for one list row, from whichever of the two sources applies.
  *
  * Order matters. The encrypted column wins when present; the SQL LEFT() is the
@@ -364,6 +380,8 @@ module.exports = {
     TEXT_COLUMNS,
     JSON_COLUMNS,
     ALL_COLUMNS,
+    LIST_COLUMNS,
+    decryptListColumns,
     PLAINTEXT_CONTEXT,
     columnAad,
     resolveTranscriptCrypto,

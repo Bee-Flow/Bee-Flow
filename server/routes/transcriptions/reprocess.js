@@ -24,8 +24,6 @@ const { validate } = require('../../core/http/validate');
 const { NOTHING, NO_QUERY } = require('./schemas');
 const { bestEffort, ignoreGone } = require('../../utils/bestEffort');
 const { failureSummary } = require('../../usecases/transcriptions/noteText.mts');
-const { artifactColumnSql } = require('../../stores/transcription/artifactWindow');
-const { parseJsonArray } = require('../../stores/transcription/jsonArrays');
 const { trackProcessing } = require('../../core/meetingNotes/processingRuns.mts');
 
 // Where an imported note's audio came from, for the 410 below.
@@ -184,13 +182,10 @@ router.post('/:id/reprocess', requireAuth, validate({ body: NOTHING, query: NO_Q
         // Update the existing record — but only while we still hold the claim,
         // so a slow run cannot overwrite a note someone else has since taken.
         //
-        // This write goes round transcriptionStore.updateTranscription on
-        // purpose (the claim predicate is the point of it), so it has to seal
-        // the content columns ITSELF. Without that, a reprocess would write
-        // plaintext straight over an encrypted note — silently, and only for
-        // orgs that had asked for encryption. The derived previews travel with
+        // The content columns are sealed HERE (the claim predicate is why this
+        // is not a plain updateTranscription): a reprocess must never write
+        // plaintext over an encrypted note. The derived previews travel with
         // the columns they come from, exactly as they do in the store.
-        const { run } = require('../../db');
         const transcriptCrypto = require('../../stores/transcriptCrypto');
         const cryptoCtx = await transcriptCrypto.resolveTranscriptCrypto(transcription.organizationId || null);
         const sealed = transcriptCrypto.encryptRow(req.params.id, {
@@ -201,31 +196,34 @@ router.post('/:id/reprocess', requireAuth, validate({ body: NOTHING, query: NO_Q
             summary: finalSummary,
             chapters: JSON.stringify(chapters),
         }, cryptoCtx);
-        //
         // The three artifact columns go through the same window as Regenerate
         // (stores/transcription/artifactWindow.js), from the snapshot's readAt:
         // the lists were merged against that snapshot minutes ago, and an item
         // someone ticked or added in another tab during the run would otherwise
-        // be replaced by its snapshot version, or dropped.
-        const since = typeof transcription.readAt === 'string' && transcription.readAt ? '$22' : null;
-        const { rowCount: written, rows: writtenRows } = await run(
-            `UPDATE transcriptions SET status = $1, duration_seconds = $2, speaker_count = $3, segment_count = $4, full_text = $5, transcript = $6, segments = $7, speakers = $8, summary = $9, chapters = $10,
-                    action_items = ${artifactColumnSql('action_items', '$11', since)},
-                    decisions = ${artifactColumnSql('decisions', '$12', since)},
-                    questions = ${artifactColumnSql('questions', '$13', since)},
-                    tags = CASE WHEN tags IS NULL OR tags = '[]'::jsonb THEN $14::jsonb ELSE tags END,
-                    voiceprint_matches = $15,
-                    summary_template_id = $16,
-                    summary_template_version = $17,
-                    full_text_snippet_enc = $18,
-                    summary_snippet_enc = $19,
-                    updated_at = NOW() WHERE id = $20 AND user_id = $21 AND status = 'processing'
-              RETURNING tags`,
-            // speaker_count is the count of identified people, not of raw
-            // diarizer IDs — those collapse many-to-one onto the same person.
-            ['completed', Math.round(totalDuration), speakers.length, merged.length, sealed.full_text, sealed.transcript, sealed.segments, sealed.speakers, sealed.summary, sealed.chapters, JSON.stringify(mergedActionItems), JSON.stringify(mergedDecisions), JSON.stringify(mergedQuestions), JSON.stringify(usable ? /** @type {{ tags?: string[] }} */ (artifacts).tags : []), JSON.stringify(voiceprintInfo?.detail || []), summaryStamp.summaryTemplateId, summaryStamp.summaryTemplateVersion, transcriptCrypto.buildSnippet(req.params.id, response.text || '', cryptoCtx), transcriptCrypto.buildSummarySnippet(req.params.id, finalSummary || '', cryptoCtx), req.params.id, userId,
-                ...(since ? [transcription.readAt] : [])]
-        );
+        // be replaced by its snapshot version, or dropped. Tags fill an empty
+        // list only. The store decides both on the row it locks.
+        const written = await transcriptionStore.completeProcessing(req.params.id, userId, {
+            columns: {
+                status: 'completed',
+                duration_seconds: Math.round(totalDuration),
+                // speaker_count is the count of identified people, not of raw
+                // diarizer IDs — those collapse many-to-one onto the same person.
+                speaker_count: speakers.length,
+                segment_count: merged.length,
+                full_text: sealed.full_text, transcript: sealed.transcript, segments: sealed.segments,
+                speakers: sealed.speakers, summary: sealed.summary, chapters: sealed.chapters,
+                voiceprint_matches: JSON.stringify(voiceprintInfo?.detail || []),
+                summary_template_id: summaryStamp.summaryTemplateId,
+                summary_template_version: summaryStamp.summaryTemplateVersion,
+                full_text_snippet_enc: transcriptCrypto.buildSnippet(req.params.id, response.text || '', cryptoCtx),
+                summary_snippet_enc: transcriptCrypto.buildSummarySnippet(req.params.id, finalSummary || '', cryptoCtx),
+            },
+            actionItems: mergedActionItems,
+            decisions: mergedDecisions,
+            questions: mergedQuestions,
+            tagsIfEmpty: usable ? /** @type {{ tags?: string[] }} */ (artifacts).tags || [] : [],
+            artifactsSince: typeof transcription.readAt === 'string' && transcription.readAt ? transcription.readAt : undefined,
+        });
         if (!written) {
             log.warn(`[Transcriptions] Reprocess of ${transcriptionId} finished but the claim was lost — discarding the result`);
             return;
@@ -240,9 +238,7 @@ router.post('/:id/reprocess', requireAuth, validate({ body: NOTHING, query: NO_Q
         // The tags the note now CARRIES, not the AI's: the UPDATE keeps tags
         // that were already there, and subscribers (tag-filtered automations,
         // meeting-tag knowledge sources) decide on these.
-        const storedTags = writtenRows && writtenRows[0] && 'tags' in writtenRows[0]
-            ? parseJsonArray(writtenRows[0].tags)
-            : (Array.isArray(transcription.tags) && transcription.tags.length ? transcription.tags : (usable ? /** @type {{ tags?: string[] }} */ (artifacts).tags : []));
+        const storedTags = written.tags;
         require('../../core/meetingNotes/ingestRecordingCore').emitMeetingProcessed({
             transcriptionId,
             tags: storedTags,

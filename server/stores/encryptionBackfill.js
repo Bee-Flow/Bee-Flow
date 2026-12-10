@@ -274,7 +274,7 @@ async function backfillTranscripts(env) {
 
     await paged({ ...env, batch: env.deps.batch || TRANSCRIPT_BATCH, stats: env.stats }, (cursor, batch) => env.deps.getAll(`
         SELECT id, full_text, transcript, summary, segments, speakers, attendees, chapters,
-               full_text_snippet_enc, summary_snippet_enc
+               title, tags, action_items, decisions, questions, full_text_snippet_enc, summary_snippet_enc
         FROM transcriptions
         WHERE id > $1 AND organization_id = $2
         ORDER BY id ASC LIMIT $3

@@ -4275,6 +4275,8 @@ declare namespace DbRow {
     /** Row of `transcriptions`. */
     interface Transcriptions {
         action_items: Json | null;
+        action_items_open: number | null;
+        action_items_total: number | null;
         attendees: Json | null;
         audio_path: string | null;
         audio_sealed: boolean;

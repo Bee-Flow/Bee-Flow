@@ -6,7 +6,8 @@
 
 'use strict';
 
-const { resolveTranscriptCrypto, PLAINTEXT_CONTEXT } = require('../transcriptCrypto');
+const transcriptCrypto = require('../transcriptCrypto');
+const { PLAINTEXT_CONTEXT } = transcriptCrypto;
 
 /**
  * One context per DISTINCT organisation in a result set.
@@ -24,7 +25,8 @@ const { resolveTranscriptCrypto, PLAINTEXT_CONTEXT } = require('../transcriptCry
 async function resolveForRows(rows, deps = {}) {
     const byOrg = new Map();
     if (!Array.isArray(rows)) return byOrg;
-    const resolve = deps.resolveTranscriptCrypto || resolveTranscriptCrypto;
+    // Through the module at call time, so a swapped resolver (a test, a later wiring) is the one used.
+    const resolve = deps.resolveTranscriptCrypto || transcriptCrypto.resolveTranscriptCrypto;
     const orgIds = new Set(rows.map(r => (r && r.organization_id) || ''));
     for (const orgId of orgIds) {
         byOrg.set(orgId, orgId ? await resolve(orgId, deps) : PLAINTEXT_CONTEXT);
@@ -43,4 +45,18 @@ function ctxForRow(byOrg, row) {
     return byOrg.get((row && row.organization_id) || '') || PLAINTEXT_CONTEXT;
 }
 
-module.exports = { resolveForRows, ctxForRow };
+/**
+ * Rows of a list or lookup with their small content columns (title, tags, the artifact lists) opened under each
+ * row's own organisation's key, leniently: a column that will not open reads empty. A row needs `id` and
+ * `organization_id` for this; a row without the organisation is read as it is stored.
+ * @param {Array<Record<string, any>>} rows
+ * @returns {Promise<Array<Record<string, any>>>}
+ */
+async function openListRows(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return rows;
+    const { decryptListColumns } = require('../transcriptCrypto');
+    const byOrg = await resolveForRows(rows);
+    return rows.map((r) => decryptListColumns(r, ctxForRow(byOrg, r)));
+}
+
+module.exports = { resolveForRows, ctxForRow, openListRows };

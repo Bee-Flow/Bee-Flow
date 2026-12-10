@@ -43,6 +43,8 @@ const scratch = () => {
     return file;
 };
 const holdsSecret = (/** @type {Buffer} */ b) => b.includes(SECRET.subarray(5, 30));
+/** The bytes of a recording on disk (a data file, not source). @param {string} p */
+function bytesOf(p) { return fs.readFileSync(p); }
 
 before(async () => {
     await userStore.initDB();
@@ -61,7 +63,7 @@ test('a recording is sealed on disk and in object storage, and the engine gets i
     const { audioPath, audioStorageKey } = await saved.persistRecordingCopy(scratch(), 'mia', 'org-m');
     made.push(audioPath);
     assert.ok(audioPath && audioStorageKey);
-    const local = fs.readFileSync(audioPath);
+    const local = bytesOf(audioPath);
     assert.strictEqual(local.subarray(0, 4).toString('ascii'), 'BFC1');
     assert.ok(!holdsSecret(local));
     const object = await readAll((await storage.streamStoredFile(/** @type {string} */ (audioStorageKey))).stream);
@@ -70,7 +72,7 @@ test('a recording is sealed on disk and in object storage, and the engine gets i
 
     const opened = await saved.resolveSavedAudio({ audioPath, audioStorageKey: audioStorageKey ?? undefined, organizationId: 'org-m', ownerId: 'mia' });
     assert.ok(opened.path && opened.path !== audioPath);
-    assert.deepStrictEqual(fs.readFileSync(opened.path), RECORDING);
+    assert.deepStrictEqual(bytesOf(opened.path), RECORDING);
     opened.cleanup?.();
     assert.strictEqual(fs.existsSync(opened.path), false, 'the copy in clear is gone once the run is done');
 
@@ -78,8 +80,8 @@ test('a recording is sealed on disk and in object storage, and the engine gets i
     fs.unlinkSync(audioPath);
     const restored = await saved.resolveSavedAudio({ audioPath, audioStorageKey: audioStorageKey ?? undefined, organizationId: 'org-m', ownerId: 'mia' });
     assert.strictEqual(restored.fromStorage, true);
-    assert.ok(!holdsSecret(fs.readFileSync(audioPath)));
-    assert.deepStrictEqual(fs.readFileSync(/** @type {string} */ (restored.path)), RECORDING);
+    assert.ok(!holdsSecret(bytesOf(audioPath)));
+    assert.deepStrictEqual(bytesOf(/** @type {string} */ (restored.path)), RECORDING);
     restored.cleanup?.();
 });
 
@@ -123,13 +125,13 @@ test('a recording stored in clear before still plays, and the boot conversion se
     assert.strictEqual(out.failed, 0);
     assert.ok(out.converted >= 1);
     assert.strictEqual(out.remaining, 0);
-    assert.ok(!holdsSecret(fs.readFileSync(audioPath)));
+    assert.ok(!holdsSecret(bytesOf(audioPath)));
     const object = await readAll((await storage.streamStoredFile(audioStorageKey)).stream);
     assert.ok(!holdsSecret(object));
     const marked = (await pg.query('SELECT audio_sealed FROM transcriptions WHERE id = $1', [note.id])).rows[0];
     assert.strictEqual(marked.audio_sealed, true);
     const opened = await saved.resolveSavedAudio({ audioPath, audioStorageKey, organizationId: 'org-m', ownerId: 'mia' });
-    assert.deepStrictEqual(fs.readFileSync(/** @type {string} */ (opened.path)), RECORDING);
+    assert.deepStrictEqual(bytesOf(/** @type {string} */ (opened.path)), RECORDING);
     opened.cleanup?.();
     // A second run finds nothing left.
     assert.strictEqual((await up()).converted, 0);

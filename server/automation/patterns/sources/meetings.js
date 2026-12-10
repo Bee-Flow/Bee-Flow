@@ -121,13 +121,13 @@ async function collectGmeetMeetings(ctx) {
          ORDER BY meeting_start
          LIMIT ${ROW_LIMIT}`, jobParams);
     const linked = new Set(jobs.map((j) => j.transcription_id).filter(Boolean).map(String));
-    const notes = await queryRows(db, `
-        SELECT id, title, created_at, duration_seconds, meet_meeting_code
+    const notes = await openTitles(await queryRows(db, `
+        SELECT id, organization_id, title, created_at, duration_seconds, meet_meeting_code
           FROM transcriptions
          WHERE user_id = $1 AND created_at >= $2 AND created_at <= $3
            AND meet_meeting_code IS NOT NULL
          ORDER BY created_at
-         LIMIT ${ROW_LIMIT}`, params);
+         LIMIT ${ROW_LIMIT}`, params));
 
     const items = jobs.map((r) => {
         const ts = toMs(r.meeting_start);
@@ -144,6 +144,12 @@ async function collectGmeetMeetings(ctx) {
     items.sort((a, b) => a.ts - b.ts);
     return meetingEvents(items, ctx);
 }
+
+/**
+ * Meeting note titles are sealed under the note's organisation's key: opened before they become event titles.
+ * @param {Record<string, any>[]} rows
+ */
+const openTitles = (rows) => require('../../../stores/transcription/cryptoContexts').openListRows(rows);
 
 /**
  * A note is created when the recording is processed, after the meeting: the
@@ -164,13 +170,13 @@ function noteTiming(n) {
 async function collectTalkMeetings(ctx) {
     if (!ctx?.userId) return [];
     const { db, params } = args(ctx);
-    const notes = await queryRows(db, `
-        SELECT title, created_at, duration_seconds, talk_room_token
+    const notes = await openTitles(await queryRows(db, `
+        SELECT id, organization_id, title, created_at, duration_seconds, talk_room_token
           FROM transcriptions
          WHERE user_id = $1 AND created_at >= $2 AND created_at <= $3
            AND talk_room_token IS NOT NULL
          ORDER BY created_at
-         LIMIT ${ROW_LIMIT}`, params);
+         LIMIT ${ROW_LIMIT}`, params));
     return meetingEvents(notes.map((n) => ({
         app: 'meetings', title: n.title, seriesId: n.talk_room_token, ...noteTiming(n),
     })), ctx);

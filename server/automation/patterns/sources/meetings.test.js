@@ -34,7 +34,7 @@ before(async () => {
             meeting_start TIMESTAMPTZ, meeting_end TIMESTAMPTZ, status TEXT NOT NULL DEFAULT 'pending', transcription_id TEXT
         );
         CREATE TABLE transcriptions (
-            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, organization_id TEXT, title TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             duration_seconds INTEGER DEFAULT 0, source TEXT DEFAULT 'upload', talk_room_token TEXT, meet_meeting_code TEXT
         );
     `);

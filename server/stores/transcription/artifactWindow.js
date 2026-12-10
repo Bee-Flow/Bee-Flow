@@ -1,8 +1,10 @@
 // @typecheck strict
 /**
- * The SQL for the three artifact columns (action_items / decisions /
- * questions) of a regeneration: the database clock and the windowed merge
- * updateTranscription writes them with.
+ * The three artifact columns (action_items / decisions / questions) of a
+ * regeneration: the database clock and the windowed merge updateTranscription
+ * writes them with. The columns are sealed, so the merge runs here, in the
+ * application, on the row writes.js read FOR UPDATE in the same transaction:
+ * no other writer gets between the read and the write.
  */
 
 /**
@@ -19,14 +21,16 @@
  * merge ran against a snapshot from before that tick.
  *
  * The answer to that does NOT belong in the route: it knows nothing about what
- * happened after its read. It belongs in the SQL of the write action, because that
- * is where the column's current state is visible. The rule is: replace only what
+ * happened after its read. It belongs in the write action, on the column's current
+ * state read under a row lock (the columns are sealed, and SQL cannot walk an
+ * envelope). The rule is: replace only what
  * was already there before the starting point of the run; whatever came into
  * existence or CHANGED after it stays.
  *
  * ── ONE CLOCK ────────────────────────────────────────────────────────
  * Both the starting point (`readAt`, passed in by getTranscription) and the
- * `createdAt`/`touchedAt` of each artifact row come from `NOW()` of THIS database.
+ * `createdAt`/`touchedAt` of each artifact row come from `NOW()` of THIS database
+ * (selected in the locking read, so it is the transaction's own moment).
  * Node's clock does not come into it, nor does the client's: two clocks that
  * differ by milliseconds would decide the wrong way precisely at the edges of this
  * window. Hence one fixed, lexicographically comparable format instead of a cast
@@ -66,12 +70,25 @@ const DB_CLOCK_ISO = `to_char(NOW() AT TIME ZONE 'utc', 'YYYY-MM-DD"T"HH24:MI:SS
 // applies, which already protects a person's rows.
 const ROW_UNSTAMPED_ISO = `to_char(created_at AT TIME ZONE 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
 /**
- * Een JSON-scalar in een array-kolom telt als leeg — zelfde regel als parseJsonArray.
- * @param {string} expr
+ * `->>'key'` of jsonb: the text of a member, null when the value is no object or the member is missing or null.
+ * @param {unknown} v @param {string} key
  */
-function jsonbArrayOf(expr) {
-    return `CASE WHEN jsonb_typeof(${expr}) = 'array' THEN ${expr} ELSE '[]'::jsonb END`;
+function textOf(v, key) {
+    if (!isObject(v)) return null;
+    const m = v[key];
+    if (m === undefined || m === null) return null;
+    return typeof m === 'string' ? m : JSON.stringify(m);
+}
+
+/** A value with its object keys sorted, so two rows compare like jsonb does (key order does not count). @param {unknown} v @returns {unknown} */
+function canonical(v) {
+    if (Array.isArray(v)) return v.map(canonical);
+    if (!isObject(v)) return v;
+    return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])]));
 }
 
 /**
@@ -79,18 +96,18 @@ function jsonbArrayOf(expr) {
  *
  * This answers the question "has this row actually changed": the stamps themselves
  * do not count, otherwise every rewrite would report itself as a change. A row that
- * is not an object passes untouched — it cannot handle the `- 'key'` operator, and
- * "unknown" should end here as "changed" (narrowing: the row then counts as touched
- * during the run).
- * @param {string} expr
+ * is not an object passes untouched, and "unknown" ends here as "changed"
+ * (narrowing: the row then counts as touched during the run).
+ * @param {unknown} v
  */
-function artifactRowBody(expr) {
-    return `(CASE WHEN jsonb_typeof(${expr}) = 'object'
-                  THEN (${expr}) - 'createdAt' - 'touchedAt' ELSE ${expr} END)`;
+function artifactRowBody(v) {
+    if (!isObject(v)) return JSON.stringify(canonical(v));
+    const { createdAt: _c, touchedAt: _t, ...rest } = v;
+    return JSON.stringify(canonical(rest));
 }
 
 /**
- * The SET expression for one artifact column (action_items / decisions / questions).
+ * The merged value of one artifact column (action_items / decisions / questions).
  *
  * ── TWO STAMPS, ONE QUESTION ────────────────────────────────────────
  *   createdAt  when this row CAME INTO EXISTENCE (stays when rewritten).
@@ -98,67 +115,66 @@ function artifactRowBody(expr) {
  * Both from the database clock, both unreachable for the client: whatever comes in
  * is overwritten here.
  *
- * Three parts, in one statement so that no window remains between reading and
- * writing:
+ * Three parts:
  *   1. If there is a row with the SAME id in the column that was touched after the
  *      starting point of the run, THAT row wins and what the writer sends is ignored.
  *   2. Otherwise: what the writer sends, with the stamps above.
- *   3. Only if there is a starting point: everything that is in the column at this
- *      moment and was touched AFTER that starting point, and is not already in (1)/(2).
+ *   3. Only if there is a starting point: everything that is in the column now and
+ *      was touched AFTER that starting point, and is not already in (1)/(2).
  *
  * ── WHY PART 1 EXISTS ───────────────────────────────────────────────
  * Part 3 only saves rows that were CREATED during the run. An existing AI item that
  * someone CHECKS OFF during that same run keeps its old `createdAt` and simply sits
  * in the fresh list — both conditions of part 3 fail, so the minutes-old snapshot of
- * the merge overwrote the check again. That is the same finding, just in a different
- * order: the merge protects human input from before the read, this part protects
- * human input from during the run.
+ * the merge overwrote the check again. This part protects human input from during
+ * the run, as the merge protects human input from before the read.
  *
  * The whole stored row wins, not a few fields of it: which field a person touched
  * cannot be seen here, and losing a fresh timestamp or assignee on one row does not
- * weigh against silently undoing a check or a correction. The next regeneration
- * refreshes it anyway.
- * @param {string} column
- * @param {string} valuePh
- * @param {string | null} sincePh
+ * weigh against silently undoing a check or a correction.
+ *
+ * A stored value that is not an array counts as empty (the rule of parseJsonArray).
+ * "Touched after the starting point" compares the stamps as text, like the SQL did;
+ * a row without a stamp is never newer: unknown narrows.
+ *
+ * @param {unknown} storedValue  the column as it is now (opened)
+ * @param {unknown} freshValue  what the writer sends
+ * @param {{ since: string | null, now: string, unstamped: string }} clock  the run's starting point (null: no
+ *   window), the database's NOW() of this transaction, and the stamp of a stored row that has none (the note's
+ *   created_at), all in the format of DB_CLOCK_ISO
+ * @returns {unknown[]}
  */
-function artifactColumnSql(column, valuePh, sincePh) {
-    const stored = jsonbArrayOf(column);
-    const now = `to_jsonb(${DB_CLOCK_ISO})`;
-    const unstamped = `to_jsonb(${ROW_UNSTAMPED_ISO})`;
-    // "This row was touched after the starting point of the run." Without a starting
-    // point there is no window and the answer is always no. A row without a stamp
-    // gives NULL and therefore also no — unknown narrows.
-    /**
-     * @param {string} expr
-     */
-    const touchedDuringTheRun = (expr) => (sincePh ? `(${expr})->>'touchedAt' > ${sincePh}::text` : 'false');
-    const keptFromTheRun = sincePh ? `
-                UNION ALL
-                SELECT kept AS item, 1000000 + k.n AS ord
-                  FROM jsonb_array_elements(${stored}) WITH ORDINALITY AS k(kept, n)
-                 WHERE ${touchedDuringTheRun('kept')}
-                   AND NOT EXISTS (
-                       SELECT 1 FROM jsonb_array_elements(${valuePh}::jsonb) AS f(fresh)
-                        WHERE fresh->>'id' = kept->>'id')` : '';
-    return `(SELECT COALESCE(jsonb_agg(item ORDER BY ord), '[]'::jsonb) FROM (
-                SELECT CASE
-                         WHEN prev IS NOT NULL AND ${touchedDuringTheRun('prev')} THEN prev
-                         ELSE e || jsonb_build_object(
-                             'createdAt', COALESCE(prev->'createdAt',
-                                 CASE WHEN prev IS NULL THEN ${now} ELSE ${unstamped} END),
-                             'touchedAt',
-                                 CASE WHEN prev IS NULL THEN ${now}
-                                      WHEN ${artifactRowBody('e')} IS DISTINCT FROM ${artifactRowBody('prev')} THEN ${now}
-                                      ELSE COALESCE(prev->'touchedAt', ${unstamped}) END)
-                       END AS item,
-                       w.n AS ord
-                  FROM jsonb_array_elements(${valuePh}::jsonb) WITH ORDINALITY AS w(e, n)
-                  LEFT JOIN LATERAL (
-                       SELECT p FROM jsonb_array_elements(${stored}) AS o(p)
-                        WHERE p->>'id' = e->>'id' LIMIT 1
-                  ) AS pv(prev) ON TRUE${keptFromTheRun}
-            ) AS windowed)`;
+function mergeArtifacts(storedValue, freshValue, { since, now, unstamped }) {
+    const stored = Array.isArray(storedValue) ? storedValue : [];
+    const fresh = Array.isArray(freshValue) ? freshValue : [];
+    /** @param {unknown} v */
+    const touchedDuringTheRun = (v) => {
+        if (!since) return false;
+        const at = textOf(v, 'touchedAt');
+        return at !== null && at > since;
+    };
+    /** @type {unknown[]} */
+    const out = fresh.map((e) => {
+        const id = textOf(e, 'id');
+        const prev = id === null ? undefined : stored.find((p) => textOf(p, 'id') === id);
+        if (prev !== undefined && touchedDuringTheRun(prev)) return prev;
+        if (!isObject(e)) return e;
+        const prevObj = isObject(prev) ? prev : null;
+        const createdAt = prev === undefined ? now : (prevObj && prevObj.createdAt !== undefined ? prevObj.createdAt : unstamped);
+        let touchedAt;
+        if (prev === undefined) touchedAt = now;
+        else if (artifactRowBody(e) !== artifactRowBody(prev)) touchedAt = now;
+        else touchedAt = prevObj && prevObj.touchedAt !== undefined ? prevObj.touchedAt : unstamped;
+        return { ...e, createdAt, touchedAt };
+    });
+    if (since) {
+        const freshIds = new Set(fresh.map((f) => textOf(f, 'id')).filter((id) => id !== null));
+        for (const kept of stored) {
+            const id = textOf(kept, 'id');
+            if (touchedDuringTheRun(kept) && (id === null || !freshIds.has(id))) out.push(kept);
+        }
+    }
+    return out;
 }
 
-module.exports = { DB_CLOCK_ISO, ROW_UNSTAMPED_ISO, jsonbArrayOf, artifactRowBody, artifactColumnSql };
+module.exports = { DB_CLOCK_ISO, ROW_UNSTAMPED_ISO, artifactRowBody, mergeArtifacts };

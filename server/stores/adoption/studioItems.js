@@ -210,6 +210,21 @@ function unusedOf(items, def) {
 }
 
 /**
+ * A kind whose names are sealed (meeting titles) gets them opened under the organisation's key; one that will not
+ * open reads empty.
+ * @param {KindDef} def
+ * @param {Record<string, unknown>[]} rows
+ * @param {string} orgId
+ * @returns {Promise<Record<string, unknown>[]>}
+ */
+async function openNames(def, rows, orgId) {
+    if (!def.sealedNames || !rows.length) return rows;
+    const { openListRows } = require('../transcription/cryptoContexts');
+    const opened = await openListRows(rows.map((r) => ({ id: r.id, organization_id: orgId, title: r.name })));
+    return rows.map((r, i) => ({ ...r, name: opened[i]?.title ?? '' }));
+}
+
+/**
  * The drill-down of a kind. Null for a kind the report does not know.
  * @param {AdoptionDeps} d
  * @param {Scope} scope
@@ -220,7 +235,7 @@ function unusedOf(items, def) {
 async function getStudioItems(d, scope, kind, limit, actors = null) {
     const def = kindDef(kind);
     if (!def) return null;
-    const objects = await d.db.getAll(`${def.objects}`, [scope.orgId]);
+    const objects = await openNames(def, await d.db.getAll(`${def.objects}`, [scope.orgId]), scope.orgId);
     const listed = objects.filter((o) => String(o.audience || 'private') !== 'private');
     const ids = listed.map((o) => String(o.id));
     const [evidence, cost, topPeople] = await Promise.all([

@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const {
     SNIPPET_CHARS, ALL_COLUMNS, PLAINTEXT_CONTEXT, columnAad,
     resolveTranscriptCrypto, keyFor, encryptRow, buildSnippet, actionCounts,
-    decryptRow, readSnippet, looksLikeEnvelopeHead,
+    decryptRow, readSnippet, looksLikeEnvelopeHead, decryptListColumns,
 } = require('./transcriptCrypto');
 const { isEnvelope } = require('./lib/fieldEnvelope');
 const { SURFACES } = require('./encryptionPolicy');
@@ -23,6 +23,11 @@ const ROW = () => ({
     speakers: JSON.stringify([{ id: 1, name: 'Anna Bakker' }]),
     attendees: JSON.stringify(['anna@example.com']),
     chapters: JSON.stringify([{ title: 'Contract Jansen' }]),
+    title: 'Anna and the contract',
+    tags: JSON.stringify(['Anna']),
+    action_items: JSON.stringify([{ id: 'a', text: 'Call Anna' }]),
+    decisions: JSON.stringify([{ id: 'd', text: 'Anna signs' }]),
+    questions: JSON.stringify([{ id: 'q', text: 'Does Anna agree?' }]),
 });
 
 test('every content column round-trips', () => {
@@ -136,17 +141,21 @@ test('an unopenable preview yields an empty string, not a thrown list', () => {
     assert.strictEqual(readSnippet({ id: 't-1', full_text_snippet_enc: snip }, wrong), '');
 });
 
-test('the SQL-merged columns are deliberately NOT in the encrypted set', () => {
-    // action_items, decisions and questions are merged in SQL on write
-    // (artifactColumnSql), and jsonb_array_elements cannot walk an envelope.
-    // If someone adds one here without moving that merge into Node, the write
-    // succeeds and the merge silently starts keeping nothing.
-    for (const col of ['action_items', 'decisions', 'questions']) {
-        assert.ok(!ALL_COLUMNS.includes(col),
-            `${col} is merged in SQL — encrypting it breaks that merge silently`);
+test('the artifact lists, tags and title are sealed, and list rows open them leniently', () => {
+    // These were merged in SQL once; the merge now runs in Node under a row
+    // lock (transcription/conditionalWrites.js), so they can be envelopes.
+    for (const col of ['title', 'tags', 'action_items', 'decisions', 'questions']) {
+        assert.ok(ALL_COLUMNS.includes(col), `${col} must be in the encrypted set`);
     }
-    const out = encryptRow('t-1', { action_items: '[{"id":"a"}]' }, ON);
-    assert.strictEqual(out.action_items, '[{"id":"a"}]', 'it must pass through untouched');
+    const enc = encryptRow('t-1', { title: 'Anna', action_items: '[{"id":"a"}]' }, ON);
+    assert.ok(isEnvelope(enc.title) && isEnvelope(enc.action_items));
+    const open = decryptListColumns({ ...enc, id: 't-1' }, ON);
+    assert.strictEqual(open.title, 'Anna');
+    assert.strictEqual(open.action_items, '[{"id":"a"}]');
+    const wrong = { key: crypto.randomBytes(32), encrypt: true, tier: 'managed' };
+    const blind = decryptListColumns({ ...enc, id: 't-1' }, wrong);
+    assert.strictEqual(blind.title, '', 'an unopenable title is empty, not a thrown list');
+    assert.strictEqual(blind.action_items, '[]');
 });
 
 test('action counts are computed from plaintext', () => {

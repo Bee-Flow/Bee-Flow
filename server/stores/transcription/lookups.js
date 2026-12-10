@@ -48,7 +48,7 @@ async function getTranscriptionsByAudioPaths(paths) {
 async function getTranscriptionBySourceUri(sourceUri) {
     if (!sourceUri) return null;
     await initDB();
-    return getOne('SELECT id, user_id, organization_id, title FROM transcriptions WHERE source_uri = $1', [sourceUri]);
+    return openTitle(await getOne('SELECT id, user_id, organization_id, title FROM transcriptions WHERE source_uri = $1', [sourceUri]));
 }
 
 /**
@@ -67,7 +67,7 @@ async function getTranscriptionBySourceUri(sourceUri) {
  * @param {string | null} userId
  * @param {string | Date | null | undefined} since
  */
-function seriesLookup(column, value, userId, since) {
+async function seriesLookup(column, value, userId, since) {
     /** @type {string[]} */
     const params = [value];
     const where = [`${column} = $1`];
@@ -81,10 +81,10 @@ function seriesLookup(column, value, userId, since) {
         params.push(/** @type {Date} */ (sinceDate).toISOString());
         where.push(`created_at >= $${params.length}::timestamptz`);
     }
-    return getOne(
-        `SELECT id, user_id, title, created_at FROM transcriptions WHERE ${where.join(' AND ')} ORDER BY created_at ${scoped ? 'ASC' : 'DESC'} LIMIT 1`,
+    return openTitle(await getOne(
+        `SELECT id, user_id, organization_id, title, created_at FROM transcriptions WHERE ${where.join(' AND ')} ORDER BY created_at ${scoped ? 'ASC' : 'DESC'} LIMIT 1`,
         params,
-    );
+    ));
 }
 
 /**
@@ -115,6 +115,20 @@ async function getTranscriptionByMeetMeetingCode(meetingCode, userId = null, { s
     if (!meetingCode) return null;
     await initDB();
     return seriesLookup('meet_meeting_code', meetingCode, userId, since);
+}
+
+/**
+ * A lookup row with its title (and any other small content column it carries) opened under its own organisation's
+ * key. A column that will not open reads as empty rather than failing the caller.
+ * @param {Record<string, any> | null} r
+ * @returns {Promise<any>}
+ */
+async function openTitle(r) {
+    if (!r) return r;
+    const ctx = r.organization_id
+        ? await transcriptCrypto.resolveTranscriptCrypto(r.organization_id)
+        : transcriptCrypto.PLAINTEXT_CONTEXT;
+    return transcriptCrypto.decryptListColumns(r, ctx);
 }
 
 /**
@@ -173,13 +187,13 @@ async function getSeriesPrevious({ meetMeetingCode = null, talkRoomToken = null,
         aclClause = `(${clauses.join(' OR ')})`;
     }
 
-    const r = await getOne(
+    const r = await openTitle(await getOne(
         `SELECT id, organization_id, title, created_at, summary, action_items
          FROM transcriptions
          WHERE ${seriesClause} AND status = 'completed' AND ${beforeClause} AND ${excludeClause} AND ${aclClause}
          ORDER BY created_at DESC LIMIT 1`,
         params
-    );
+    ));
     if (!r) return null;
     const actionItems = parseJsonArray(r.action_items);
     return {

@@ -77,6 +77,9 @@ function createRowShape({ transcriptCrypto }) {
      * shape identically.
      */
     function mapRow(r, ctx = transcriptCrypto.PLAINTEXT_CONTEXT) {
+        // The title and tags are sealed: opened here, leniently (one row that will not open reads empty, it does not
+        // take the list down). On a detail payload shapeRow opened them already, and an opened value passes through.
+        r = transcriptCrypto.decryptListColumns(r, ctx);
         // Present only on list payloads, where the query aliases the whole summary
         // column. On a detail payload the summary already came through shapeRow.
         const summarySnippet = r.summary_snippet !== undefined

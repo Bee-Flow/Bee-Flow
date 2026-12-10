@@ -49,6 +49,8 @@ module.exports = {
     getTranscription: reads.getTranscription,
     searchTranscriptions,
     listByTag: reads.listByTag,
+    // Rows a caller selected itself (title, tags, ...) opened under their organisation's key: ./transcription/cryptoContexts.js
+    openListRows: require('./transcription/cryptoContexts').openListRows,
     canReadTranscription,
     getTranscriptionsByAudioPaths: lookups.getTranscriptionsByAudioPaths,
     getTranscriptionBySourceUri: lookups.getTranscriptionBySourceUri,
@@ -58,6 +60,7 @@ module.exports = {
     updateTranscription: writes.updateTranscription,
     claimForProcessing: writes.claimForProcessing,
     finishProcessing: writes.finishProcessing,
+    completeProcessing: writes.completeProcessing,
     timeoutStuckTranscriptions: lifecycle.timeoutStuckTranscriptions,
     heartbeatProcessing: lifecycle.heartbeatProcessing,
     failInterruptedRuns: lifecycle.failInterruptedRuns,

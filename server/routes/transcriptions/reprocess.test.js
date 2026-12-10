@@ -40,7 +40,8 @@ let note;
 let audio;
 let claimResult;
 let finishResult;
-let runResult;
+/** What completeProcessing answers: undefined = it landed and the note carries the tags it was offered. */
+let completeResult;
 let provider;
 let mistralKey;
 let artifactsResult;
@@ -57,6 +58,11 @@ stub('../../stores/transcriptionStore', {
     claimForProcessing: async (...a) => { calls.claim.push(a); return claimResult; },
     heartbeatProcessing: async (...a) => { calls.heartbeat.push(a); return heartbeatResult(calls.heartbeat.length); },
     finishProcessing: async (...a) => { calls.finish.push(a); return finishResult; },
+    // calls.run: the one conditional write of a finished run, as the store receives it.
+    completeProcessing: async (id, userId, write) => {
+        calls.run.push({ id, userId, write });
+        return completeResult === undefined ? { tags: write.tagsIfEmpty } : completeResult;
+    },
 });
 stub('../../stores/configStore', {
     getConfig: async (k) => (k === 'transcription_provider' ? provider : null),
@@ -95,7 +101,6 @@ stub('../../core/meetingNotes/summaryHelpers', {
     buildPipelineNotices: pure.buildPipelineNotices,
     artifactsUsable: pure.artifactsUsable,
 });
-stub('../../db', { run: async (sql, params) => { calls.run.push({ sql, params }); return runResult; } });
 stub('../../stores/transcriptCrypto', {
     resolveTranscriptCrypto: async (org) => ({ org }),
     // Tags every value, so a write that skipped the sealing step is visible in the UPDATE params.
@@ -162,7 +167,7 @@ test.beforeEach(() => {
     claimResult = true;
     finishResult = true;
     heartbeatResult = () => true;
-    runResult = { rowCount: 1 };
+    completeResult = undefined;
     provider = 'voxtral';
     mistralKey = 'key';
     whisperxResult = {
@@ -334,26 +339,27 @@ test('the 202 answers first, then the whisperx run completes the note and announ
     assert.ok(calls.extract[0][3].personNames.includes('Anna'));
 
     assert.strictEqual(calls.run.length, 1);
-    const { sql, params } = calls.run[0];
-    assert.match(sql, /WHERE id = \$20 AND user_id = \$21 AND status = 'processing'/);
-    assert.strictEqual(params.length, 21);
-    assert.strictEqual(params[0], 'completed');
-    assert.strictEqual(params[1], 9);
-    assert.deepStrictEqual(params[4], { sealed: 'hallo hoi' });
-    assert.deepStrictEqual(params[8], { sealed: 'Nieuwe samenvatting.' });
-    assert.strictEqual(params[13], JSON.stringify(['planning']));
-    assert.strictEqual(params[14], '[]');
-    assert.strictEqual(params[15], 'tpl-1');
-    assert.strictEqual(params[16], 3);
-    assert.strictEqual(params[17], 'snip:hallo hoi');
-    assert.strictEqual(params[18], 'ssnip:Nieuwe samenvatting.');
-    assert.strictEqual(params[19], 't-1');
-    assert.strictEqual(params[20], 'owner-1');
-    const actions = JSON.parse(params[10]);
-    assert.ok(actions.some(a => a.text === 'Offerte sturen'));
-    assert.ok(actions.some(a => a.text === 'typed by hand'), 'a hand-typed action survives');
-    assert.strictEqual(params[3], JSON.parse(params[6].sealed).length);
-    for (const i of [4, 5, 6, 7, 8, 9]) assert.deepStrictEqual(Object.keys(params[i]), ['sealed'], `column ${i} is written sealed`);
+    const { id: writtenId, userId: writtenBy, write } = calls.run[0];
+    assert.strictEqual(writtenId, 't-1');
+    assert.strictEqual(writtenBy, 'owner-1');
+    const c = write.columns;
+    assert.strictEqual(c.status, 'completed');
+    assert.strictEqual(c.duration_seconds, 9);
+    assert.deepStrictEqual(c.full_text, { sealed: 'hallo hoi' });
+    assert.deepStrictEqual(c.summary, { sealed: 'Nieuwe samenvatting.' });
+    assert.deepStrictEqual(write.tagsIfEmpty, ['planning']);
+    assert.strictEqual(c.voiceprint_matches, '[]');
+    assert.strictEqual(c.summary_template_id, 'tpl-1');
+    assert.strictEqual(c.summary_template_version, 3);
+    assert.strictEqual(c.full_text_snippet_enc, 'snip:hallo hoi');
+    assert.strictEqual(c.summary_snippet_enc, 'ssnip:Nieuwe samenvatting.');
+    assert.strictEqual(write.artifactsSince, undefined, 'no snapshot read time, no window');
+    assert.ok(write.actionItems.some(a => a.text === 'Offerte sturen'));
+    assert.ok(write.actionItems.some(a => a.text === 'typed by hand'), 'a hand-typed action survives');
+    assert.strictEqual(c.segment_count, JSON.parse(c.segments.sealed).length);
+    for (const col of ['full_text', 'transcript', 'segments', 'speakers', 'summary', 'chapters']) {
+        assert.deepStrictEqual(Object.keys(c[col]), ['sealed'], `${col} is written sealed`);
+    }
 
     assert.deepStrictEqual(calls.emitted[0], {
         transcriptionId: 't-1', tags: ['planning'], userId: 'owner-1', orgId: 'org-1', reprocessed: true,
@@ -366,17 +372,17 @@ test('a failed artifact pass keeps the lists, adds the notice and announces no t
     artifactsResult = pure.ARTIFACTS_FAILED;
     await dispatch();
     await waitFor(() => calls.emitted.length > 0);
-    const { params } = calls.run[0];
-    assert.match(params[8].sealed, /action items.*failed/i);
-    assert.ok(params[8].sealed.includes('Nieuwe samenvatting.'));
-    assert.strictEqual(params[13], '[]');
-    assert.ok(JSON.parse(params[10]).some(a => a.text === 'typed by hand'));
+    const { write } = calls.run[0];
+    assert.match(write.columns.summary.sealed, /action items.*failed/i);
+    assert.ok(write.columns.summary.sealed.includes('Nieuwe samenvatting.'));
+    assert.deepStrictEqual(write.tagsIfEmpty, []);
+    assert.ok(write.actionItems.some(a => a.text === 'typed by hand'));
     assert.deepStrictEqual(calls.emitted[0].tags, []);
     assert.ok(calls.warn.some(w => /artifact extraction failed/.test(w)));
 });
 
 test('a lost claim at the write announces nothing and writes no failure', async () => {
-    runResult = { rowCount: 0 };
+    completeResult = false;
     await dispatch();
     await waitFor(() => calls.run.length > 0);
     await settle();
@@ -459,8 +465,7 @@ test('voxtral: the key is required and the file goes over as m4a-named content',
     await dispatch();
     await waitFor(() => calls.emitted.length > 0);
     assert.deepStrictEqual(calls.mistralClient[0], { key: 'key', opts: { timeoutMs: 1234 } });
-    const params = calls.run[0].params;
-    assert.deepStrictEqual(params[4], { sealed: 'voxtral' });
+    assert.deepStrictEqual(calls.run[0].write.columns.full_text, { sealed: 'voxtral' });
 });
 
 test('voxtral without an API key fails the note', async () => {
@@ -479,7 +484,7 @@ test('local: transcribes on-device and fails loudly when the model is missing', 
     await dispatch();
     await waitFor(() => calls.emitted.length > 0);
     assert.deepStrictEqual(calls.local[0], [AUDIO_PATH, { language: 'en' }]);
-    assert.deepStrictEqual(calls.run[0].params[4], { sealed: 'lokaal' });
+    assert.deepStrictEqual(calls.run[0].write.columns.full_text, { sealed: 'lokaal' });
 
     localResult = null; note.status = 'failed';
     await dispatch();
@@ -497,7 +502,7 @@ test('pyannote: org comes from the note and the voiceprint results reach naming,
     const id = calls.identify[0];
     assert.deepStrictEqual(id[5], ['Anna', 'Bert']);
     assert.deepStrictEqual(id[6], { lockedNames: { speaker_0: 'Anna' }, ruledOutNames: ['Carl'], expectedSpeakers: 3, userId: 'owner-1', knownNames: ['Piet'] });
-    assert.strictEqual(calls.run[0].params[14], JSON.stringify([{ speaker: 'speaker_0', name: 'Anna' }]));
+    assert.strictEqual(calls.run[0].write.columns.voiceprint_matches, JSON.stringify([{ speaker: 'speaker_0', name: 'Anna' }]));
 });
 
 // ═══ Fixes ═════════════════════════════════════════════════════════════
@@ -536,15 +541,11 @@ test('the reason on a failed note is redacted of the upstream body', async () =>
 test('the artifact columns are written through the window of the snapshot read, and the stored tags are announced', async () => {
     note.readAt = '2026-11-04T10:00:00.123456Z';
     note.tags = ['intern'];
-    runResult = { rowCount: 1, rows: [{ tags: ['intern'] }] };
+    completeResult = { tags: ['intern'] };
     await dispatch();
     await waitFor(() => calls.emitted.length > 0);
-    const { sql, params } = calls.run[0];
-    assert.strictEqual(params.length, 22);
-    assert.strictEqual(params[21], '2026-11-04T10:00:00.123456Z');
-    assert.match(sql, /action_items = \(SELECT COALESCE\(jsonb_agg/);
-    assert.match(sql, /'touchedAt' > \$22::text/, 'rows touched after the read survive');
-    assert.match(sql, /RETURNING tags/);
+    // The store merges on the row it locks, from this read time (artifactWindow.pg.test.js covers the merge).
+    assert.strictEqual(calls.run[0].write.artifactsSince, '2026-11-04T10:00:00.123456Z');
     assert.deepStrictEqual(calls.emitted[0].tags, ['intern'], 'the note keeps its tags, the event says so');
 });
 
@@ -572,13 +573,13 @@ test('a summary step that fails keeps the previous summary and says so', async (
         await waitFor(() => calls.run.length > 0);
         helpers.generateMeetingSummary = real;
         restored = true;
-        const { params } = calls.run[0];
-        const summary = params[8].sealed;
+        const { columns } = calls.run[0].write;
+        const summary = columns.summary.sealed;
         assert.match(summary, /^⚠️ Writing a new summary failed; the previous summary has been kept/);
         assert.ok(summary.endsWith('OLD GOOD SUMMARY'));
         assert.doesNotMatch(summary, /voice recognition/, 'the old run\'s notices do not come along');
-        assert.strictEqual(params[15], 'tpl-old', 'the kept summary keeps the stamp of the template that wrote it');
-        assert.strictEqual(params[16], 2);
+        assert.strictEqual(columns.summary_template_id, 'tpl-old', 'the kept summary keeps the stamp of the template that wrote it');
+        assert.strictEqual(columns.summary_template_version, 2);
     } finally {
         if (!restored) helpers.generateMeetingSummary = real;
     }

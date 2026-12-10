@@ -119,6 +119,12 @@ async function _initDB() {
         // note's recording are known to be sealed. A row that is false is probed
         // (the first bytes of the file), never assumed to be in clear.
         `ALTER TABLE transcriptions ADD COLUMN IF NOT EXISTS audio_sealed BOOLEAN NOT NULL DEFAULT false`,
+        // How many action items a note carries and how many are open, written with
+        // the (sealed) action_items column so the lists can count without opening
+        // every note. NULL on a row from before them: the list then counts the
+        // array in SQL, which still works on a row in clear.
+        `ALTER TABLE transcriptions ADD COLUMN IF NOT EXISTS action_items_total INTEGER`,
+        `ALTER TABLE transcriptions ADD COLUMN IF NOT EXISTS action_items_open INTEGER`,
         // ── Columns that exist so the LIST query survives encryption ────────
         // The list used to build its preview with LEFT(full_text, 2000), which
         // over an envelope returns the head of a ciphertext. Making the list
