@@ -30,8 +30,10 @@ export function toolName(t: ToolDef | null | undefined): string {
     return String(t?.function?.name || t?.name || '');
 }
 
+// The webpage builder's own pages and databases are what the person builds, not a source to look things up in.
 function denied(name: string): boolean {
-    return DENY.has(name) || name.startsWith('show_') || name.startsWith('generate_') || name.startsWith('create_');
+    return DENY.has(name) || name.startsWith('show_') || name.startsWith('generate_') || name.startsWith('create_')
+        || name.startsWith('webpage');
 }
 
 /** A tool a researcher may call. */

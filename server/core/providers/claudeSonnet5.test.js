@@ -107,12 +107,16 @@ test('_buildSdkParams: numeric and length constraints are stripped from a json_s
         confidence: { type: 'number', minimum: 0.8, maximum: 1, description: 'kept' },
         name: { type: 'string', maxLength: 20 },
         items: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer', minimum: 0 } } } },
+        steps: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' } },
+        pair: { type: 'array', minItems: 2, items: { type: 'string' } },
     }, required: ['confidence'] };
     const params = p._buildSdkParams('claude-haiku-5-5', MSGS, { responseFormat: { type: 'json_schema', json_schema: { schema } } });
     const sent = params.output_config.format.schema;
     assert.deepStrictEqual(sent.properties.confidence, { type: 'number', description: 'kept' });
     assert.deepStrictEqual(sent.properties.name, { type: 'string' });
     assert.deepStrictEqual(sent.properties.items.items.properties.n, { type: 'integer' });
+    assert.deepStrictEqual(sent.properties.steps, { type: 'array', minItems: 1, items: { type: 'string' } }, 'maxItems dropped, minItems 1 kept');
+    assert.deepStrictEqual(sent.properties.pair, { type: 'array', items: { type: 'string' } }, 'minItems above 1 dropped');
     assert.deepStrictEqual(sent.required, ['confidence']);
     assert.strictEqual(schema.properties.confidence.minimum, 0.8, 'the caller\'s schema is not mutated');
 });

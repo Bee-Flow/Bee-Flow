@@ -72,15 +72,17 @@ function forcedToolInstruction(toolName) {
 }
 
 // Claude structured outputs reject numeric and length constraints
-// ("For 'number' type, properties maximum, minimum are not supported"), so they
-// are dropped from the schema we send. Callers validate ranges themselves.
-const UNSUPPORTED_SCHEMA_KEYWORDS = new Set(['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minLength', 'maxLength']);
+// ("For 'number' type, properties maximum, minimum are not supported", "For
+// 'array' type, property 'maxItems' is not supported"; minItems only as 0 or 1),
+// so they are dropped from the schema we send. Callers validate ranges themselves.
+const UNSUPPORTED_SCHEMA_KEYWORDS = new Set(['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minLength', 'maxLength', 'maxItems']);
 function stripUnsupportedSchemaKeywords(node) {
     if (Array.isArray(node)) return node.map(stripUnsupportedSchemaKeywords);
     if (!node || typeof node !== 'object') return node;
     const out = {};
     for (const [k, v] of Object.entries(node)) {
         if (UNSUPPORTED_SCHEMA_KEYWORDS.has(k) && (typeof v === 'number')) continue;
+        if (k === 'minItems' && typeof v === 'number' && v > 1) continue;
         out[k] = stripUnsupportedSchemaKeywords(v);
     }
     return out;

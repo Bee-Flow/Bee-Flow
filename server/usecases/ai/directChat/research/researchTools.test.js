@@ -17,7 +17,7 @@ test('reads are kept; side effects, cards, the browser, generators and unknown t
     for (const name of ['agent_search', 'read_url', 'kb_search', 'nextcloud_search_files', 'read_file']) {
         assert.equal(isResearchTool(name), true, name);
     }
-    for (const name of ['nextcloud_upload_file', 'gmail_send', 'ask_user', 'show_ui', 'web_screenshot', 'browse_web', 'generate_image', 'create_word_document', 'mcp_some_server_do_thing']) {
+    for (const name of ['nextcloud_upload_file', 'gmail_send', 'ask_user', 'show_ui', 'web_screenshot', 'browse_web', 'generate_image', 'create_word_document', 'webpages_list', 'webpage_db_query', 'mcp_some_server_do_thing']) {
         assert.equal(isResearchTool(name), false, name);
     }
 });
