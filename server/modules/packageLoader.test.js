@@ -616,7 +616,7 @@ test('5 crashes in the window quarantine the module durably; reactivate restores
 // ── The second signature (bf-pqs-v1) after the transition window ─────────────
 
 test('after the window: an installed package without the second signature loads by its pinned sha256, with one notice; a new one is refused', async (t) => {
-    const { startWindow } = require('../license/pqsWindow.testkit');
+    const { startWindow } = require('../testUtils/cryptoTransitionWindow');
     const w = await startWindow();
     t.after(() => w.stop());
     const settled = () => new Promise((resolve) => setImmediate(resolve));

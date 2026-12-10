@@ -34,7 +34,7 @@ const configStore = require('../stores/configStore');
 const verify = require('./verify');
 const trustKeys = require('./trustKeys.mts');
 const { signWith, signHybrid, pqKeyPair, claims } = require('./licenseJwt.testkit');
-const { startWindow } = require('./pqsWindow.testkit');
+const { startWindow } = require('../testUtils/cryptoTransitionWindow');
 
 const JWKS_URL = 'https://license.example.test/v1/jwks.json';
 const SIG_URL = 'https://license.example.test/v1/jwks.sig';

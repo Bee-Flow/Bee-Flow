@@ -183,10 +183,10 @@ test('decodeGrantUnverified returns null on junk', () => {
 
 // ── The second signature (bf-pqs-v1) ─────────────────────────────────────
 // The crypto transition window runs on a clock the tests move
-// (license/pqsWindow.testkit.js).
+// (testUtils/cryptoTransitionWindow.js).
 
 const { signHybrid, pq, pqKeyPair } = require('../license/licenseJwt.testkit');
-const { startWindow } = require('../license/pqsWindow.testkit');
+const { startWindow } = require('../testUtils/cryptoTransitionWindow');
 
 const GRANT_HEADER = { alg: 'RS256', typ: 'JWT', kid: KID };
 const signBoth = (payload, over = {}) => signHybrid(payload, { privateKey, header: GRANT_HEADER, ...over });

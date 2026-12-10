@@ -24,7 +24,7 @@ const verify = require('./verify');
 const vectors = require('./pqs.vectors.json');
 const { enforcePqs } = require('./pqsPolicy.mts');
 const { publicKey, sign, signHybrid, pq, pqKeyPair, claims } = require('./licenseJwt.testkit');
-const { startWindow } = require('./pqsWindow.testkit');
+const { startWindow } = require('../testUtils/cryptoTransitionWindow');
 
 /** @type {Awaited<ReturnType<typeof startWindow>>} */
 let w;

@@ -291,11 +291,11 @@ test('validateManifest rejects bad ids and versions', async () => {
 
 // ── The signature's algorithm, and the second signature (bf-pqs-v1) ─────────
 // The crypto transition window runs on a clock the tests move
-// (license/pqsWindow.testkit.js): inside it a package without the second
+// (testUtils/cryptoTransitionWindow.js): inside it a package without the second
 // signature is still accepted, after it only one this installation already runs.
 
 const { signHybrid, pq, pqKeyPair } = require('../license/licenseJwt.testkit');
-const { startWindow } = require('../license/pqsWindow.testkit');
+const { startWindow } = require('../testUtils/cryptoTransitionWindow');
 
 const HEADER = { alg: 'RS256', typ: 'JWT', kid: KID };
 const payloadOf = (jws) => JSON.parse(Buffer.from(jws.split('.')[1], 'base64url').toString('utf8'));

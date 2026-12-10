@@ -14,6 +14,7 @@
 
 const transition = require('../../security/cryptoTransition.mts');
 const { __setDepsForTests } = require('./middleware.mts');
+const { memoryWindow } = require('../../testUtils/cryptoTransitionWindow');
 const {
     PQ_SEAL_ALG, b64uEncode, createSealedClient, generateKeyPair, isSealedRequest, isSealedResponse, openResponse, sealRequest,
 } = require('../../shared/pqSeal/index.mjs');
@@ -52,34 +53,6 @@ function sealClock({ key = false } = {}) {
         restore() {
             __setDepsForTests(null);
             transition.__setClockForTests(null);
-        },
-    };
-}
-
-/**
- * The transition window over a config store in memory, started at the clock's time. For a test
- * without a database; a test with one calls `transition.start()` on the real store.
- */
-async function memoryWindow() {
-    /** @type {Map<string, unknown>} */
-    const config = new Map();
-    /** A copy of what is stored, so neither side holds the other's object. @param {string} key */
-    const stored = (key) => structuredClone(config.get(key) ?? null);
-    transition.__resetForTests({
-        config: {
-            getConfigFresh: async (key) => stored(key),
-            mutateConfig: async (key, mutator) => {
-                config.set(key, mutator(stored(key)));
-                return stored(key);
-            },
-        },
-        log: { warn() {}, info() {} },
-    });
-    return {
-        start: () => transition.start(),
-        async close() {
-            await transition.stop();
-            transition.__resetForTests(null);
         },
     };
 }
