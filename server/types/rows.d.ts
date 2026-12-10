@@ -4277,6 +4277,7 @@ declare namespace DbRow {
         action_items: Json | null;
         attendees: Json | null;
         audio_path: string | null;
+        audio_sealed: boolean;
         audio_storage_key: string | null;
         chapters: Json | null;
         client: string | null;

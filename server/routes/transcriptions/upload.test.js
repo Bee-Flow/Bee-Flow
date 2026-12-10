@@ -89,6 +89,14 @@ stub('../../core/meetingNotes/savedAudioStore', {
     AUDIO_SCRATCH_DIR: os.tmpdir(),
     savedAudioKey: (base) => `saved-recordings/${base}`,
     persistSavedAudioToStorage: async () => ({ ok: false, reason: 'not_configured' }),
+    // The saved copy (sealed in production, core/meetingNotes/sealedAudio.mts), here a plain copy in the temp dir.
+    persistSealedRecording: async ({ src, savedBase }) => {
+        const dir = path.join(os.tmpdir(), 'upload-test-saved-recordings');
+        fs.mkdirSync(dir, { recursive: true });
+        const dest = path.join(dir, savedBase);
+        fs.copyFileSync(src, dest);
+        return { audioPath: dest, audioStorageKey: null };
+    },
     discardSavedAudio: async (copies) => {
         discarded.push(copies);
         if (copies.audioPath) { try { fs.unlinkSync(copies.audioPath); } catch (_) {} }

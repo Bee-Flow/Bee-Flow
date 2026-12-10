@@ -153,7 +153,7 @@ test.beforeEach(() => {
         id: 't-1', isOwner: true, ownerId: 'owner-1', organizationId: 'org-9', status: 'completed',
         provider: 'whisperx', fileName: 'standup.webm', language: 'en', numSpeakers: '3',
         source: 'upload', createdAt: '2026-03-04T10:00:00Z', attendees: ['Anna'],
-        audioStorageKey: null,
+        audioStorageKey: null, audioPath: AUDIO_PATH,
         speakers: [{ id: 'Piet', source: 'manual' }, { id: 'Guest-1', source: 'ai' }, { id: '  ', source: 'manual' }],
         actionItems: [{ id: 'mine', text: 'typed by hand', source: 'manual' }],
         decisions: [], questions: [],
@@ -279,7 +279,8 @@ test('a failure before the claim is a 500 reprocess_failed', async () => {
 test('a note without a durable copy is repaired from the local file; one with a key is not', async () => {
     await dispatch();
     await waitFor(() => calls.emitted.length > 0);
-    assert.deepStrictEqual(calls.repair, [{ id: 't-1', ownerId: 'owner-1', audioPath: AUDIO_PATH, audioStorageKey: null }]);
+    // The saved copy is repaired, never the scratch file in clear the engine reads.
+    assert.deepStrictEqual(calls.repair, [{ id: 't-1', ownerId: 'owner-1', organizationId: 'org-9', audioPath: AUDIO_PATH, audioStorageKey: null }]);
 
     calls.repair.length = 0;
     note.audioStorageKey = 'saved-recordings/x';

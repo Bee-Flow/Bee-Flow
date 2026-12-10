@@ -57,40 +57,56 @@ router.get('/:id/audio', requireAuth, validate({ query: AudioQuery }), async (re
         res.setHeader('Cache-Control', 'private, max-age=3600');
     };
 
+    /**
+     * Serve one stored copy, sealed or not (core/meetingNotes/sealedAudio.mts): the player sees the recording's own
+     * length, and a range opens only the chunks it covers.
+     * @param {import('../../core/meetingNotes/sealedAudio.mts').StoredAudio} stored
+     * @param {string} name  the saved file's name (what the sealed bytes are bound to)
+     * @param {string} contentType
+     * @param {string} fileName
+     */
+    const serve = async (stored, name, contentType, fileName) => {
+        const view = await viewStoredAudio(stored, name);
+        const total = view.total;
+        const range = /** @type {{start: number, end: number, invalid?: undefined} | {invalid: true, start?: undefined, end?: undefined} | null} */ (parseRangeHeader(req.headers.range, total));
+        if (range && range.invalid) {
+            res.setHeader('Content-Range', `bytes */${total}`);
+            return res.status(416).end();
+        }
+        const { stream, length } = await view.open(range ? { start: range.start, end: range.end } : null);
+        sendHeaders(contentType, fileName);
+        if (range) {
+            res.status(206);
+            res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${total}`);
+        }
+        res.setHeader('Content-Length', String(length));
+        sendStream(stream, res, next);
+    };
+    const { viewStoredAudio, localStoredAudio } = require('../../core/meetingNotes/sealedAudio.mts');
+
     if (!audioExists) {
         // Local copy gone (pod restart / other replica) — stream the durable
         // object-storage copy, WITH range support.
-        if (transcription.audioStorageKey) {
-            const storageStore = require('../../stores/storageStore');
-            if (await storageStore.ensureAvailable()) {
-                try {
-                    const key = transcription.audioStorageKey;
-                    const head = await storageStore.headFile(key);
-                    const total = Number(head.contentLength) || 0;
-                    // Extension-derived, never the old `|| 'audio/mpeg'`
-                    // default — that labelled every WebM recording as MP3
-                    // and the browser then refused to decode it.
-                    const contentType = contentTypeForAudio(key, head.contentType);
-                    const fileName = transcription.fileName || path.basename(key);
-
-                    const range = /** @type {{start: number, end: number, invalid?: undefined} | {invalid: true, start?: undefined, end?: undefined} | null} */ (parseRangeHeader(req.headers.range, total))
-                    if (range && range.invalid) {
-                        res.setHeader('Content-Range', `bytes */${total}`);
-                        return res.status(416).end();
-                    }
-
-                    sendHeaders(contentType, fileName);
-                    const { stream, contentLength } = await storageStore.streamFile(key, { range: /** @type {{ start: number, end: number } | null} */ (range || null) });
-                    if (range) {
-                        res.status(206);
-                        res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${total}`);
-                    }
-                    if (contentLength) res.setHeader('Content-Length', String(contentLength));
-                    sendStream(stream, res, next);
-                    return;
-                } catch (e) {
-                    log.error('[Transcriptions] Object-storage audio fetch failed:', /** @type {Error} */ (e).message);
-                }
+        const storageStore = require('../../stores/storageStore');
+        if (transcription.audioStorageKey && await storageStore.ensureAvailable()) {
+            try {
+                const objectKey = transcription.audioStorageKey;
+                const head = await storageStore.headFile(objectKey);
+                // Extension-derived, never the old `|| 'audio/mpeg'`
+                // default — that labelled every WebM recording as MP3
+                // and the browser then refused to decode it.
+                const contentType = contentTypeForAudio(objectKey, head.contentType);
+                const fileName = transcription.fileName || path.basename(objectKey);
+                /** @type {import('../../core/meetingNotes/sealedAudio.mts').StoredAudio} */
+                const stored = {
+                    storedLength: Number(head.contentLength) || 0,
+                    read: async (start, end) => (await storageStore.streamFile(objectKey, start === undefined ? {} : { range: { start, end: /** @type {number} */ (end) } })).stream,
+                };
+                await serve(stored, path.basename(objectKey), contentType, fileName);
+                return;
+            } catch (e) {
+                log.error('[Transcriptions] Object-storage audio fetch failed:', /** @type {Error} */ (e).message);
+                if (res.headersSent) return;
             }
         }
         return res.status(404).json({ error: 'Audio file not available' });
@@ -103,6 +119,7 @@ router.get('/:id/audio', requireAuth, validate({ query: AudioQuery }), async (re
         repairSavedAudio({
             id: transcription.id,
             ownerId: transcription.ownerId || userId,
+            organizationId: transcription.organizationId || null,
             audioPath: transcription.audioPath,
             audioStorageKey: transcription.audioStorageKey,
         }).catch((e) => bestEffort('routes/transcriptions/audio:anon', e));
@@ -110,33 +127,11 @@ router.get('/:id/audio', requireAuth, validate({ query: AudioQuery }), async (re
 
     const audioPath = transcription.audioPath;
     const ext = path.extname(audioPath).toLowerCase();
-    const contentType = contentTypeForAudio(audioPath);
-    const stat = await fs.promises.stat(audioPath);
-    const fileSize = stat.size;
-    const fileName = transcription.fileName || `audio${ext}`;
-
     // HTML5 <audio> elements seek/scrub via byte-range requests. Some
     // formats (notably webm/mp4/m4a) refuse to play without
     // `206 Partial Content` + `Accept-Ranges: bytes`.
-    sendHeaders(contentType, fileName);
-
     // nosemgrep: ajinabraham.njsscan.traversal.path_traversal.generic_path_traversal -- audioPath comes from the access-checked transcription row and was built by the server; the Range header only yields byte offsets bounded by the file size
-    const range = /** @type {{start: number, end: number, invalid?: undefined} | {invalid: true, start?: undefined, end?: undefined} | null} */ (parseRangeHeader(req.headers.range, fileSize))
-    if (range && range.invalid) {
-        res.setHeader('Content-Range', `bytes */${fileSize}`);
-        return res.status(416).end();
-    }
-    if (range) {
-        res.status(206);
-        res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${fileSize}`);
-        res.setHeader('Content-Length', String(range.end - range.start + 1));
-        sendStream(fs.createReadStream(audioPath, { start: range.start, end: range.end }), res);
-        return;
-    }
-
-    // No range header — full file.
-    res.setHeader('Content-Length', String(fileSize));
-    sendStream(fs.createReadStream(audioPath), res);
+    await serve(await localStoredAudio(audioPath), path.basename(audioPath), contentTypeForAudio(audioPath), transcription.fileName || `audio${ext}`);
 });
 
 module.exports = router;

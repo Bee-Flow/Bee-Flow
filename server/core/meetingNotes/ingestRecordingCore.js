@@ -244,7 +244,7 @@ async function ingestLocalRecording(opts) {
         // A video keeps its picture: the original is the playback copy, the sound the engine heard is scratch.
         const kept = playbackFilePath || filePath;
         const { audioPath, audioStorageKey } = kept
-            ? await persistRecordingCopy(kept, userId)
+            ? await persistRecordingCopy(kept, userId, orgId || null)
             : { audioPath: null, audioStorageKey: null };
         if (playbackFilePath) safeUnlink(filePath);
         const savedAudio = { audioPath: audioPath && fs.existsSync(audioPath) ? audioPath : null, audioStorageKey };

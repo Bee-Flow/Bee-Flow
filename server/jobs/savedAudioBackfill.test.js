@@ -56,6 +56,8 @@ stub('../stores/transcriptionStore', {
 // The real savedAudioStore is used deliberately — repairSavedAudio IS the unit
 // under test here, and a stub of it could not catch the thing that matters
 // (that the repair is owner-scoped and only fills a missing key).
+// Recordings in clear: storage and the database are stubbed, so there are no scope keys to seal with.
+require('../testUtils/clearSealedAudio').installClearSealedAudio();
 const savedAudioStore = require('../core/meetingNotes/savedAudioStore');
 // Point the module's directory constant at our temp dir.
 Object.defineProperty(savedAudioStore, 'SAVED_RECORDINGS_DIR', { value: tmpDir, writable: true });

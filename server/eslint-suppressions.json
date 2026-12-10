@@ -8032,14 +8032,6 @@
       "count": 1
     }
   },
-  "routes/transcriptions/audio.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 3
-    }
-  },
   "routes/transcriptions/gmeet.js": {
     "complexity": {
       "count": 1

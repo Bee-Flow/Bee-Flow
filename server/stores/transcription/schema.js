@@ -114,6 +114,11 @@ async function _initDB() {
         // local audio_path is ephemeral on multi-replica deploys; this is the
         // backstop that keeps replay + re-transcribe working after a restart.
         `ALTER TABLE transcriptions ADD COLUMN IF NOT EXISTS audio_storage_key TEXT`,
+        // Set by the conversion that seals recordings stored in clear
+        // (core/meetingNotes/audioSealConversion.mts) once both copies of this
+        // note's recording are known to be sealed. A row that is false is probed
+        // (the first bytes of the file), never assumed to be in clear.
+        `ALTER TABLE transcriptions ADD COLUMN IF NOT EXISTS audio_sealed BOOLEAN NOT NULL DEFAULT false`,
         // ── Columns that exist so the LIST query survives encryption ────────
         // The list used to build its preview with LEFT(full_text, 2000), which
         // over an envelope returns the head of a ciphertext. Making the list

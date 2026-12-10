@@ -38,7 +38,7 @@ async function getTranscriptionsByAudioPaths(paths) {
     if (!list.length) return [];
     await initDB();
     return getAll(
-        `SELECT id, user_id, audio_path, audio_storage_key, file_name
+        `SELECT id, user_id, organization_id, audio_path, audio_storage_key, file_name
            FROM transcriptions
           WHERE audio_path = ANY($1::text[])`,
         [list]

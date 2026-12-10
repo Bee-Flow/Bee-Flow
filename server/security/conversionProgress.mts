@@ -8,6 +8,14 @@
  *                      under the key the server derived for Nextcloud embed sessions (stores/privateContentConversion.mts)
  *   automation_runs    automation run history (step input/output, full outputs) still in clear
  *                      (stores/automationStore/runSealConversion.mts)
+ *   meeting_audio      meeting recordings whose copies are not yet known to be sealed
+ *                      (core/meetingNotes/audioSealConversion.mts)
+ *   transcript_fields  meeting notes whose title, tags, action items, decisions or questions are still in clear
+ *                      (stores/transcription/fieldSealConversion.js)
+ *   cowork_runs        Cowork runs and tasks whose prompt, result, review or context is still in clear
+ *                      (stores/cowork/coworkSealConversion.mts)
+ *   storage_objects    stored files (app files, run files, form uploads, chat files, images) still in clear that
+ *                      could not be sealed yet (stores/storage/objectSealConversion.mts)
  *
  * Stored as one config row per job, so replicas reporting different jobs never overwrite each other. Reporting never
  * throws: a conversion goes on whether its count was stored or not.
@@ -17,7 +25,7 @@ import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 
-export const CONVERSION_JOBS = ['private_messages', 'automation_runs'] as const;
+export const CONVERSION_JOBS = ['private_messages', 'automation_runs', 'meeting_audio', 'transcript_fields', 'cowork_runs', 'storage_objects'] as const;
 export type ConversionJob = typeof CONVERSION_JOBS[number];
 
 const KEY_PREFIX = 'crypto_conversion_remaining:';
@@ -64,6 +72,10 @@ export async function remainingRows(store: Pick<ConfigPort, 'getConfigFresh'> = 
 const JOB_WORDS: Record<ConversionJob, string> = {
     private_messages: 'chat messages still to be sealed under their owner\'s current key',
     automation_runs: 'automation run records still in clear',
+    meeting_audio: 'meeting recordings not yet known to be sealed',
+    transcript_fields: 'meeting notes with titles, tags or action items still in clear',
+    cowork_runs: 'Cowork runs and tasks still in clear',
+    storage_objects: 'stored files not yet sealed',
 };
 
 /** One sentence for a notice, or '' when nothing is left (or nothing was measured). */

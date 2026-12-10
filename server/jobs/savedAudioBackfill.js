@@ -88,6 +88,7 @@ async function runOnce({ batch = BATCH, dryRun = false } = {}) {
         const key = await repairSavedAudio({
             id: row.id,
             ownerId: row.user_id,
+            organizationId: row.organization_id || null,
             audioPath: row.audio_path,
             audioStorageKey: row.audio_storage_key,
         });

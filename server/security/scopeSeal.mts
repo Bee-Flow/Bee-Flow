@@ -71,7 +71,7 @@ export async function sealBytesForScope(scope: ScopeTarget, { purpose, bindings,
 }
 
 /** The key a stored value names, for the current asker. Background work without escrow gets the refusal. */
-async function keyForKid(kid: string): Promise<Buffer | null> {
+export async function keyForKid(kid: string): Promise<Buffer | null> {
     const session = currentScopeSession();
     try {
         return await scopeKeys().resolveKid(kid, { session });

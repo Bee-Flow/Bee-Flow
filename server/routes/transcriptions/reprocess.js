@@ -136,7 +136,9 @@ router.post('/:id/reprocess', requireAuth, validate({ body: NOTHING, query: NO_Q
             repairSavedAudio({
                 id: transcription.id,
                 ownerId: transcription.ownerId || userId,
-                audioPath: audioSource.path,
+                organizationId: transcription.organizationId || null,
+                // The saved copy, never the scratch file in clear the engine reads.
+                audioPath: transcription.audioPath,
                 audioStorageKey: transcription.audioStorageKey,
             }).catch((e) => bestEffort('routes/transcriptions/reprocess:anon', e));
         }
