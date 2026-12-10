@@ -37,30 +37,24 @@ const log = require('../../telemetry/log');
  * @typedef {{ connectorOrgId?: string | null, connectorNcUid?: string | null, user?: { id?: string, email?: string | null, provider?: string, ncUid?: string | null, [k: string]: unknown }, [k: string]: unknown }} ConnectorSessionLike
  */
 /**
- * @template {object} S
+ * @template {Record<string, unknown>} S
  * @param {S | null | undefined} session
  * @param {{ provider?: string, organizationId?: string | null, nc_uid?: string | null } | null | undefined} userRow
- * @returns {S | null | undefined}
+ * @returns {(S & ConnectorSessionLike) | null | undefined}
  */
 function withConnectorIdentity(session, userRow) {
-    if (!session || !userRow || userRow.provider !== 'nextcloud_connector') return session;
+    if (!session || !userRow || userRow.provider !== 'nextcloud_connector') return /** @type {(S & ConnectorSessionLike) | null | undefined} */ (session);
     const s = /** @type {ConnectorSessionLike} */ (session);
     s.connectorOrgId = s.connectorOrgId || userRow.organizationId || null;
     s.connectorNcUid = s.connectorNcUid || userRow.nc_uid || null;
     s.user = s.user || {};
     if (!s.user.provider) s.user.provider = 'nextcloud_connector';
     if (!s.user.ncUid) s.user.ncUid = userRow.nc_uid || null;
-    return session;
+    return /** @type {S & ConnectorSessionLike} */ (session);
 }
 
 /**
- * @typedef {{ user: { id: string, email: string | null, organizationId: string | null, role: string | null, provider?: string, ncUid?: string | null },
- *   isAdmin: boolean, accessToken?: string, refreshToken?: string | null, expiresAt?: unknown, oauthProvider?: string | null,
- *   automationProviders: Record<string, unknown>, connectorOrgId?: string | null, connectorNcUid?: string | null }} UnattendedSession
- */
-/**
  * @param {string} userId
- * @returns {Promise<UnattendedSession | null | undefined>}
  */
 async function resolveUserSession(userId) {
     let userRow = null;
