@@ -15,6 +15,7 @@ const guardrailEventStore = require('../../../stores/guardrailEventStore');
 const { checkRegexPatterns } = require('../../privacy/guardrails');
 const { isCustomTypeId } = require('../../privacy/customTypes/ids');
 const { withoutPublicNames } = require('../../dlp/allowTerms');
+const { skipsChatFileScan } = require('../../privacy/toolPiiGate');
 const testChatMod = require('../testChat');
 const log = require('../../../telemetry/log');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
@@ -41,6 +42,7 @@ function resolveToolPiiPolicy(rc, deps, toolName, toolArgs) {
     const _toolClass = shieldMod.classifyToolClass(toolName, toolArgs);
     const _piiThreshold = (typeof dlpShield?.piiDetectionConfidenceThreshold === 'number')
         ? dlpShield.piiDetectionConfidenceThreshold : 0.7;
+    if (skipsChatFileScan(dlpShield, toolName)) return { _toolClass, _piiThreshold, _blockCats: new Set() };
     // The class's list minus what this tool's own app is exempted from
     // (core/privacy/toolPiiExemptions.mts; the app comes from the tool name,
     // never from the arguments). Decides the argument check AND the strip of

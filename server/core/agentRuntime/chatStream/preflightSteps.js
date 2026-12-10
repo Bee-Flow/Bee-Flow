@@ -43,7 +43,7 @@ function dlpProviderConfig(config) {
  */
 async function resolveAndPrewarmShield({ agent, userId, messages, config }, d) {
     const dlpShield = await d.resolveShieldFor({ orgId: agent.organization_id, userId });
-    if (dlpShield?.dlpEnabled) {
+    if (dlpShield?.dlpEnabled && dlpShield.scanChatModel !== false) {
         d.dlpRunner().preWarmPiiScan({
             messages,
             orgShieldConfig: dlpShield,

@@ -34,6 +34,7 @@ No request schema.
 | `scope.agentOutput` | boolean |  |  |
 | `action` | one of `"delete"`, `"redact"` |  |  |
 | `euModeEnabled` | boolean |  |  |
+| `scanChatModel` | boolean |  |  |
 | `webSearchGuardEnabled` | boolean |  |  |
 | `disableSearchOnUpload` | boolean |  |  |
 | `piiDetectionCategories` | array of string |  |  |

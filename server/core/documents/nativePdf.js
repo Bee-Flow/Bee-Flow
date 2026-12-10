@@ -61,12 +61,11 @@ function contextWindowOf(modelId) {
 }
 
 /**
- * Is the Privacy Shield scanning attachments for this turn? Same switch as
- * attachmentScanner's own gate (`orgShield.enabled` is the only master flag).
- * @param {{ enabled?: boolean } | null | undefined} shield
+ * Is the Privacy Shield scanning chat attachments for this turn?
+ * @param {{ enabled?: boolean, scanChatModel?: boolean } | null | undefined} shield
  */
 function isShieldActive(shield) {
-    return !!shield?.enabled;
+    return !!shield?.enabled && shield.scanChatModel !== false;
 }
 
 /**

@@ -7,22 +7,9 @@
  * handle: "Outside tools" (external) and "Tools that stay on your own server"
  * (internal). The promise on screen: if one of these kinds of data is
  * involved, refuse the tool and strip that data out of whatever comes back.
- * core/agentRuntime/toolRoundExecutor.js kept that promise for streamed agent
- * chats and nowhere else. Every other tool loop ignored both lists: direct
- * chat, the non-streamed agent chat (chatWithAgent, which the support
- * responder uses), swarm workers, the voice turn, the notebook and webpage
- * builder chats, the webpage AI bridge's ask, the Nextcloud Assistant's agent
- * turn, a skill's test run, an automation's AI step, the builder's suggestion scan,
- * the Automation Builder's webpage tools and the cowork/automation runner without
- * an agent. Knowledge-base passages
- * injected into the prompt without a tool call (a project's bases, the bases
- * attached to a chat, an agent without kb_search, a template's, notebook's or
- * webpage's bases) reached the model unfiltered, while the very same passages
- * fetched through kb_search were stripped. Those tool loops use refuseToolCall
- * and stripToolResultForModel below, bound once per loop by toolLoopGate; the
- * injection sites use stripInjectedPassages (stripBlockedFromKbChunks), or
- * stripInjectedText (stripBlockedFromText with the 'internal' class) where the
- * passages arrive as one built text.
+ * Tool loops bind refuseToolCall and stripToolResultForModel via toolLoopGate.
+ * Injected knowledge-base passages use stripInjectedPassages, or
+ * stripInjectedText for passages already assembled into one string.
  *
  * Each loop passes the shield that already applies to its surface: the turn's
  * resolveShieldFor, a webpage bridge its author's, an automation the policy shield
@@ -71,6 +58,17 @@ function blockListFor(shield, toolClass, toolName = null) {
     return Array.isArray(list) ? list.filter(c => typeof c === 'string' && c) : [];
 }
 
+/**
+ * A model reading its own chat's attachments follows the chat model scan setting.
+ * @param {ToolShield | null | undefined} shield
+ * @param {string} toolName
+ */
+function skipsChatFileScan(shield, toolName) {
+    if (shield?.scanChatModel !== false) return false;
+    const { CHAT_FILE_TOOL_NAMES } = require('../documents/chatFiles.mts');
+    return CHAT_FILE_TOOL_NAMES.has(toolName) || toolName === 'view_file_pages' || toolName === 'extract_file_images';
+}
+
 function thresholdOf(shield) {
     return typeof shield?.piiDetectionConfidenceThreshold === 'number'
         ? shield.piiDetectionConfidenceThreshold : DEFAULT_THRESHOLD;
@@ -110,7 +108,7 @@ function replaceBlocked(text, blocked) {
  *   'unavailable': the scan could not run and the org fails closed.
  */
 async function checkToolArgs({ toolName, args, shield }) {
-    if (!shield?.enabled) return { verdict: 'allow', toolClass: null, labels: [], logLabels: [] };
+    if (!shield?.enabled || skipsChatFileScan(shield, toolName)) return { verdict: 'allow', toolClass: null, labels: [], logLabels: [] };
     const { classifyToolClass, isBlockedForTool } = _deps.orgShield();
     const toolClass = classifyToolClass(toolName, args || {});
     const allow = { verdict: /** @type {'allow'} */ ('allow'), toolClass, labels: [], logLabels: [] };
@@ -290,7 +288,7 @@ async function refuseToolCall({ toolName, args, shield, logEvent = null, tag = '
  * this tool's class forbids stripped out. Fails open; `logEvent` as above.
  * @param {string} content @param {{ toolName: string, shield: ToolShield | null, logEvent?: LogEvent | null, tag?: string }} opts */
 async function stripToolResultForModel(content, { toolName, shield, logEvent = null, tag = 'ToolPiiGate' }) {
-    if (typeof content !== 'string') return content;
+    if (typeof content !== 'string' || skipsChatFileScan(shield, toolName)) return content;
     const r = await stripBlockedFromText(content, { toolName, shield });
     if (r.blockedCount > 0) {
         log.info(`[${tag}] '${toolName}' result redacted (${r.redactedLogLabels.join(', ')})`);
@@ -387,13 +385,14 @@ async function injectedPassagesPrompt(chunks, { shield, tag }) {
 module.exports = {
     checkToolArgs, stripBlockedFromText, stripBlockedFromKbChunks,
     refusalFor, refuseToolCall, stripToolResultForModel,
+    skipsChatFileScan,
     toolLoopGate, resolveToolShield, stripInjectedText, stripInjectedPassages, injectedPassagesPrompt,
     _deps,
 };
 
 /**
  * The parts of a resolved shield (resolveShieldFor) this module reads.
- * @typedef {{ enabled?: boolean, privacyAction?: string, piiDetectionConfidenceThreshold?: number,
+ * @typedef {{ enabled?: boolean, scanChatModel?: boolean, privacyAction?: string, piiDetectionConfidenceThreshold?: number,
  *   toolPiiPolicy?: Record<string, { blockCategories?: string[], appExemptions?: Record<string, string[]> }> }} ToolShield (appExemptions: toolPiiExemptions.mts)
  * @typedef {import('./piiDetection/scanCache').PiiEntity} PiiEntity
  * @typedef {(fields: Record<string, string>) => void} LogEvent

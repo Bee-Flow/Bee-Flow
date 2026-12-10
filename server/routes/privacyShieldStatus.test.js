@@ -363,6 +363,15 @@ test('the org shield wins over the platform toggle for source and action', async
     assert.deepEqual([res.body.source, res.body.action], ['org', 'redact']);
 });
 
+test('chat scanning off removes the chat claim while Cowork can still be active', async () => {
+    fx.orgId = 'org-acme-42';
+    fx.orgShield = { ...ORG_SHIELD, scanChatModel: false, dlpEnabled: true };
+    fx.aiConfig = { piiDetectionEnabled: true };
+    fx.coworkFlag = { enabled: true, configured: true };
+    const { body } = await dispatch(SIGNED_IN);
+    assert.deepEqual([body.enabled, body.source, body.action, body.coworkEnabled], [false, 'off', null, true]);
+});
+
 // ── failMode / euMode ───────────────────────────────────────────────
 test('failMode follows the shield, defaults fail_closed, and unknown values read fail_closed', async () => {
     fx.orgId = 'org-acme-42';

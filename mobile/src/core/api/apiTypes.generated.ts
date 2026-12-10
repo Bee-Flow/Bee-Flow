@@ -4317,6 +4317,7 @@ export interface ApiOperations {
         piiDetectionConfidenceThreshold?: number;
         piiFailureMode?: 'fail_closed' | 'fail_open';
         privacy_scan_knowledge_bases?: boolean;
+        scanChatModel?: boolean;
         scope?: {
             agentOutput?: boolean;
             userInput?: boolean;

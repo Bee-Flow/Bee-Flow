@@ -22,6 +22,7 @@ const { bestEffort } = require('../../../utils/bestEffort');
 const { noteToolOutcome } = require('../../cowork/runActivity.mts');
 const { storedOutcome, stepFactsOf } = require('../../tools/toolOutcome.mts');
 const { withSlowPrivacyPhase } = require('../phaseEvents');
+const { skipsChatFileScan } = require('../../privacy/toolPiiGate');
 
 /**
  * One result's concurrent PII pre-scan.
@@ -136,6 +137,7 @@ async function preScanToolResults(rc, deps, toolResults) {
         for (;;) {
             const i = _nextIdx++;
             if (i >= toolResults.length) return;
+            if (skipsChatFileScan(dlpShield, toolResults[i].toolName)) continue;
             const content = buildLLMToolContent(/** @type {Parameters<typeof buildLLMToolContent>[0]} */ (toolResults[i].finalToolResult));
             if (typeof content !== 'string' || content.length === 0) continue;
             const scanStr = content.slice(0, MAX_TOOL_CONTENT_BYTES);

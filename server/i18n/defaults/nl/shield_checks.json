@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "shield_checks.chat_title": "Controles vóór verzending naar AI",
+    "shield_checks.scan_chat_model": "Berichten en uploads naar AI scannen",
+    "shield_checks.scan_chat_model_desc": "Zet dit uit om chatberichten en geüploade bestanden zonder Privacy Shield-scan naar het AI-model te sturen. Voor gekoppelde apps en webzoeken gelden aparte regels.",
+    "shield_checks.scan_chat_model_off": "Het scannen van berichten en uploads naar AI staat uit.",
+    "shield_checks.scan_chat_model_off_short": "AI-scan uit"
+  },
+  "sameAsEnglish": []
+}

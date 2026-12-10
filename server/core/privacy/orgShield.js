@@ -168,9 +168,8 @@ async function resolveOrgShield(orgId) {
         // scan timeout). Default fail_open preserves today's pass-through, but
         // now visibly (amber + audit). Admins opt into fail_closed (block/hold).
         attachmentLargeInputPolicy: shield.attachmentLargeInputPolicy === 'fail_closed' ? 'fail_closed' : 'fail_open',
-        // Content moderation was removed; legacy fields stay on disk but
-        // are no longer surfaced here.
         euModeEnabled: !!shield.euModeEnabled,
+        scanChatModel: shield.scanChatModel !== false,
         webSearchGuardEnabled: !!shield.webSearchGuardEnabled,
         disableSearchOnUpload: !!shield.disableSearchOnUpload,
         monitorIntegrations: !!shield.monitorIntegrations,
@@ -562,6 +561,7 @@ async function resolveUserShield(userId, { allowImplicitDefault = true } = {}) {
         privacy_scan_knowledge_bases: shield.privacy_scan_knowledge_bases !== false,
         // DLP / web-search guard are org-only features
         euModeEnabled: !!shield.euModeEnabled,
+        scanChatModel: true,
         webSearchGuardEnabled: false,
         disableSearchOnUpload: !!shield.disableSearchOnUpload,
         monitorIntegrations: false,

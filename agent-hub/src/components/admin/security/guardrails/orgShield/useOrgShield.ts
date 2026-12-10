@@ -8,6 +8,7 @@ import type { ShieldOrg } from './useShieldEnvironment';
 import useShieldFields, { type ShieldFieldsState } from './useShieldFields';
 import { piiCategoriesLocalized } from '@/config/piiCategories';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { invalidateShieldStatus } from '@/hooks/useShieldStatus';
 import { deepEqual } from '@/utils/deepEqual';
 import useConfirm from '@/components/shared/useConfirm';
 import { RefusedError, errorBody } from '@/api/mutate';
@@ -207,7 +208,7 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
     const currentPayload = useMemo(() => (
         loadedDocRef.current === null ? null : buildPayload(loadedDocRef.current, v)
     // Deps: snapshotVersion stands in for the two refs; the fields below are what `v` holds
-    ), [v.enabled, v.euModeEnabled, v.webSearchGuard, v.disableSearchOnUpload, v.monitorIntegrations,
+    ), [v.enabled, v.scanChatModel, v.euModeEnabled, v.webSearchGuard, v.disableSearchOnUpload, v.monitorIntegrations,
         v.applyToAutomations, v.dlpEnabled, v.dlpMode, v.dlpAlwaysReview, v.customDataTypes, v.customDataTests,
         v.piiAllowTerms, v.piiAllowPublicOrgs, v.toolPiiPolicy, v.piiCategories, v.piiConfidenceThreshold,
         v.piiAction, v.piiFailureMode, v.showRawPayload, v.scanKnowledgeBases, snapshotVersion]);
@@ -308,6 +309,7 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
             snapshotRef.current = sentPayload;
         }
         bump();
+        invalidateShieldStatus();
     }, [categories, setCustomDataTypes, setCustomDataTests, bump, loadedDocRef, snapshotRef]);
 
     const save = useCallback(async (): Promise<ShieldSaveResult> => {

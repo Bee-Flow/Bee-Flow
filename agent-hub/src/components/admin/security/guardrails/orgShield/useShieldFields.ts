@@ -17,6 +17,7 @@ function withBlockList(current: ToolClassPolicy, ids: string[]): ToolClassPolicy
 /** The form's fields and their setters, as `useOrgShield().fields` hands them to the panes. */
 export interface ShieldFieldBindings extends Omit<ShieldFields, 'piiFailureMode'> {
     setEnabled: Setter<'enabled'>;
+    setScanChatModel: Setter<'scanChatModel'>;
     setEuModeEnabled: Setter<'euModeEnabled'>;
     setWebSearchGuard: Setter<'webSearchGuard'>;
     setDisableSearchOnUpload: Setter<'disableSearchOnUpload'>;
@@ -52,6 +53,7 @@ export interface ShieldFieldsState {
 /** The Privacy Shield form state: one useState per field, in the order the form was written. */
 export default function useShieldFields(): ShieldFieldsState {
     const [enabled, setEnabled] = useState(false);
+    const [scanChatModel, setScanChatModel] = useState(true);
     const [euModeEnabled, setEuModeEnabled] = useState(false);
     const [webSearchGuard, setWebSearchGuard] = useState(false);
     const [disableSearchOnUpload, setDisableSearchOnUpload] = useState(false);
@@ -87,6 +89,7 @@ export default function useShieldFields(): ShieldFieldsState {
 
     const applyFields = useCallback((f: ShieldFields) => {
         setEnabled(f.enabled);
+        setScanChatModel(f.scanChatModel);
         setEuModeEnabled(f.euModeEnabled);
         setWebSearchGuard(f.webSearchGuard);
         setDisableSearchOnUpload(f.disableSearchOnUpload);
@@ -135,7 +138,7 @@ export default function useShieldFields(): ShieldFieldsState {
     }), []);
 
     const values: ShieldFields = {
-        enabled, euModeEnabled, webSearchGuard, disableSearchOnUpload,
+        enabled, scanChatModel, euModeEnabled, webSearchGuard, disableSearchOnUpload,
         monitorIntegrations, applyToAutomations, dlpEnabled, dlpMode, dlpAlwaysReview,
         customDataTypes, customDataTests, piiAllowTerms, piiAllowPublicOrgs, toolPiiPolicy,
         piiCategories, piiConfidenceThreshold, piiAction, piiFailureMode, showRawPayload,
@@ -143,6 +146,7 @@ export default function useShieldFields(): ShieldFieldsState {
     };
     const fields: ShieldFieldBindings = {
         enabled, setEnabled,
+        scanChatModel, setScanChatModel,
         euModeEnabled, setEuModeEnabled,
         webSearchGuard, setWebSearchGuard,
         disableSearchOnUpload, setDisableSearchOnUpload,

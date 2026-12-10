@@ -40,6 +40,7 @@ function normaliseAppExemptions(v: unknown): AppExemptions {
 
 export interface ShieldFields {
     enabled: boolean;
+    scanChatModel: boolean;
     euModeEnabled: boolean;
     webSearchGuard: boolean;
     disableSearchOnUpload: boolean;
@@ -96,6 +97,7 @@ export function normaliseDoc(data: Doc, builtInIds: ReadonlySet<string>): Shield
     return {
         enabled: !!data.enabled,
         euModeEnabled: !!data.euModeEnabled,
+        scanChatModel: data.scanChatModel !== false,
         webSearchGuard: !!data.webSearchGuardEnabled,
         disableSearchOnUpload: !!data.disableSearchOnUpload,
         monitorIntegrations: !!data.monitorIntegrations,
@@ -163,6 +165,7 @@ export function buildPayload(doc: Doc | null, f: ShieldFields): Doc {
     const payload: Doc = {
         ...base,
         enabled: f.enabled,
+        scanChatModel: f.scanChatModel,
         euModeEnabled: f.euModeEnabled,
         webSearchGuardEnabled: f.webSearchGuard,
         disableSearchOnUpload: f.disableSearchOnUpload,

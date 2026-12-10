@@ -51,6 +51,15 @@ const OWN_SERVER_EMAIL = shield({ internal: { blockCategories: ['Email'] } });
 
 test.beforeEach(() => { gate._deps.detectPii = fakeDetector(); });
 
+test('reading an earlier chat upload skips detection with model scanning off', async () => {
+    const policy = { ...OWN_SERVER_EMAIL, scanChatModel: false };
+    const toolName = 'read_file';
+    const r = await gate.checkToolArgs({ toolName, args: { name: `${EMAIL}.txt` }, shield: policy });
+    assert.strictEqual(r.verdict, 'allow');
+    assert.strictEqual(await gate.stripToolResultForModel(EMAIL, { toolName, shield: policy }), EMAIL);
+    assert.strictEqual(gate._deps.detectPii.calls.length, 0);
+});
+
 // ── checkToolArgs ───────────────────────────────────────────────────
 
 test('an own-server tool is refused when its arguments carry a blocked category', async () => {

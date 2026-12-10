@@ -78,6 +78,7 @@ const restore = installResolveStub({
 });
 
 const { runInputGates } = require('./inputGates');
+const { resolveAttachmentShield, makeAttachmentScanner } = require('./attachmentScan');
 test.after(restore);
 
 /** Run one turn with console captured. Returns the captured lines and messages. */
@@ -133,6 +134,30 @@ function assertNoSecretLogged(lines) {
 }
 
 const TOKENISE_SHIELD = { enabled: true, piiDetectionAction: 'tokenize', rulesWithNames: [], scope: {} };
+
+test('model scan off skips message, DLP review and upload scans while carrying the tool policy', async () => {
+    const toolPiiPolicy = { external: { blockCategories: ['Email'] } };
+    fx.shield = { ...TOKENISE_SHIELD, scanChatModel: false, dlpEnabled: true, webSearchGuardEnabled: true, toolPiiPolicy };
+    const validate = fx.validate;
+    const dlp = fx.dlp;
+    let scans = 0;
+    fx.validate = fx.dlp = async () => { scans++; };
+    try {
+        const { messages, events, result } = await turn();
+        assert.strictEqual(messages[2].content, MESSAGE);
+        assert.strictEqual(result.orgShield.toolPiiPolicy, toolPiiPolicy);
+        assert.strictEqual(result.webSearchGuardEnabled, true);
+        const { shield } = await resolveAttachmentShield({ session: { user: { id: 'u1' } } });
+        assert.strictEqual(shield, null);
+        const scanUpload = makeAttachmentScanner({ shield, config: {}, convId: 'conv-1', userId: 'u1', send: type => events.push({ type }), summaries: [] });
+        assert.strictEqual(await scanUpload(MESSAGE, null, 'upload.txt'), MESSAGE);
+        assert.ok(!events.some(({ type }) => type === 'phase'));
+        assert.strictEqual(scans, 0);
+    } finally {
+        fx.validate = validate;
+        fx.dlp = dlp;
+    }
+});
 
 test('a follow-up scan receives the stored conversation tokens', async () => {
     fx.shield = TOKENISE_SHIELD;

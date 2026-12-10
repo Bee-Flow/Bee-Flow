@@ -109,7 +109,7 @@ export function OverviewTab(props: OverviewTabProps) {
             </div>
             <div className="flex flex-col gap-4 min-w-0">
                 {showActivity && evidence && <LastThirtyDays evidence={evidence} t={t} onGoTo={onGoTo} />}
-                <WhatPeopleSee f={f} guard={guard} t={t} />
+                {f.scanChatModel !== false && <WhatPeopleSee f={f} guard={guard} t={t} />}
                 <ComplianceLink f={f} updatedAt={meta?.updatedAt} updatedBy={meta?.updatedBy} onOpen={onOpenCompliance} t={t} />
             </div>
         </div>

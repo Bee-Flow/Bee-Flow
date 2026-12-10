@@ -10,6 +10,8 @@ import type { ShieldFields } from '../../orgShieldDoc';
 type Setter<T> = (next: T) => void;
 
 export interface ChecksFields {
+    scanChatModel: boolean;
+    setScanChatModel: Setter<boolean>;
     piiCategories?: string[];
     piiAction: string;
     setPiiAction: Setter<string>;

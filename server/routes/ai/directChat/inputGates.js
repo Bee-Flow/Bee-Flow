@@ -76,7 +76,7 @@ async function runInputGates({ req, res, send, userId, convId, message, messages
         _assistantTokenisationInfo = pii.assistantInfo;
     }
 
-    if (orgShield?.enabled && orgShield?.dlpEnabled) {
+    if (orgShield?.enabled && orgShield?.dlpEnabled && orgShield.scanChatModel !== false) {
         const dlp = await runDlpGate(g);
         if (dlp.blocked) return undefined;
         if ('piiTokenMap' in dlp) piiTokenMap = dlp.piiTokenMap;

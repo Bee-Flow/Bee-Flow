@@ -8,6 +8,11 @@
 export default {
     "shield_checks.every_title": "On every message",
     "shield_checks.every_sub": "always on · runs for every AI, inside or outside",
+    "shield_checks.chat_title": "Checks before sending to AI",
+    "shield_checks.scan_chat_model": "Scan messages and uploads sent to AI",
+    "shield_checks.scan_chat_model_desc": "Turn this off to send chat messages and uploaded files to the AI without a Privacy Shield scan. Connected apps and web search follow their own rules.",
+    "shield_checks.scan_chat_model_off": "Scanning messages and uploads sent to AI is off.",
+    "shield_checks.scan_chat_model_off_short": "AI scan off",
     "shield_checks.action_heading": "When we find personal data",
     "shield_checks.tokenize_desc_lead": "The AI sees",
     "shield_checks.tokenize_desc_example": "email_1",
