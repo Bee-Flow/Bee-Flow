@@ -92,7 +92,7 @@ const API_REQUEST_HEADERS = new Set([
     // The embedded app's own headers. x-session-token carries the session a
     // sign-in popup handed to the iframe (server/boot/session.js); without it
     // every request after such a sign-in is anonymous.
-    'x-session-token', 'x-beeflow-client', 'x-request-id',
+    'x-session-token', 'x-beeflow-client', 'x-beeflow-client-version', 'x-request-id',
 ]);
 
 // The SPA shell is static: index.html, hashed assets, fonts. It needs the

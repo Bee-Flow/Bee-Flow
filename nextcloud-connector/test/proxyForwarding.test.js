@@ -113,6 +113,21 @@ function assertNoAppApiCredential(headers) {
     }
 }
 
+test('API proxy: the client kind and client version the SPA sends reach the Bee Flow server', async () => {
+    const up = await echoUpstream();
+    const { proxy } = freshProxyModule({ BEEFLOW_API_BASE_URL: urlOf(up.srv) });
+    const conn = await apiConnector(proxy);
+    try {
+        const res = await request(urlOf(conn), '/agents', { headers: { ...APPAPI_HEADERS, 'X-Beeflow-Client': 'web', 'X-Beeflow-Client-Version': '1.2.3' } });
+        const { headers } = JSON.parse(res.text);
+        assert.equal(headers['x-beeflow-client'], 'web');
+        assert.equal(headers['x-beeflow-client-version'], '1.2.3');
+        assertNoAppApiCredential(headers);
+    } finally {
+        await close(conn); await close(up.srv);
+    }
+});
+
 test('API proxy: no AppAPI or Nextcloud credential reaches the Bee Flow server, the connector headers do', async () => {
     const up = await echoUpstream();
     const { proxy } = freshProxyModule({ BEEFLOW_API_BASE_URL: urlOf(up.srv) });
