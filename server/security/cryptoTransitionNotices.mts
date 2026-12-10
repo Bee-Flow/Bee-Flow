@@ -32,8 +32,12 @@ function totalsSentence(snapshot: CounterSnapshot): string {
 
 const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-export function noticeText(kind: NoticeKind, endsAtMs: number | null, snapshot: CounterSnapshot): { category: string; title: string; message: string } {
-    const totals = totalsSentence(snapshot);
+/**
+ * The text of a notice. `remaining` is a sentence on the rows the conversion jobs still have to go through
+ * (./conversionProgress.mts remainingSentence), '' when there is nothing to say.
+ */
+export function noticeText(kind: NoticeKind, endsAtMs: number | null, snapshot: CounterSnapshot, remaining = ''): { category: string; title: string; message: string } {
+    const totals = remaining ? `${totalsSentence(snapshot)} ${remaining}` : totalsSentence(snapshot);
     if (kind === 'crypto_transition_started') {
         return {
             category: 'heads_up',

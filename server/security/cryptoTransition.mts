@@ -36,6 +36,7 @@ import { envInt } from '../utils/envNumber.mts';
 import { addInto, addPending, detailText, isLegacyKind, readSnapshot } from './cryptoTransitionCounters.mts';
 import type { CounterSnapshot, LegacyDetail, LegacyKind, PendingCounts } from './cryptoTransitionCounters.mts';
 import { noticeText, noticesDueAt } from './cryptoTransitionNotices.mts';
+import { remainingRows, remainingSentence } from './conversionProgress.mts';
 import type { NoticeKind } from './cryptoTransitionNotices.mts';
 
 export { LEGACY_KINDS } from './cryptoTransitionCounters.mts';
@@ -68,6 +69,8 @@ export interface CryptoTransitionDeps {
     claims: ClaimPort;
     orgs: OrgPort;
     log: LogPort;
+    /** The sentence on the rows conversion jobs still have to go through (./conversionProgress.mts). */
+    remaining: () => Promise<string>;
 }
 
 const DAY_MS = 86_400_000;
@@ -82,6 +85,7 @@ const d = {
     get claims(): ClaimPort { return overrides?.claims ?? (nodeRequire('../stores/complianceStore.js') as ClaimPort); },
     get orgs(): OrgPort { return overrides?.orgs ?? (nodeRequire('../stores/userStore.js') as OrgPort); },
     get log(): LogPort { return overrides?.log ?? (nodeRequire('../telemetry/log.js') as LogPort); },
+    get remaining(): () => Promise<string> { return overrides?.remaining ?? (async () => remainingSentence(await remainingRows(d.config))); },
 };
 
 let notifier: NoticePort | null = null;
@@ -212,13 +216,15 @@ export async function sendDueNotices(now: number = clock()): Promise<number> {
     const endsAtMs = fallbackEndsAt()?.getTime() ?? null;
     let sent = 0;
     let snapshot: CounterSnapshot | null = null;
+    let remaining: string | null = null;
     const orgIds = await organisationIds();
     for (const kind of due) {
         for (const orgId of orgIds) {
             try {
                 if (!(await d.claims.markNotified(orgId, 'crypto_transition', kind, windowKey))) continue;
                 snapshot ??= await counters();
-                sent += await notices.notify(orgId, { ...noticeText(kind, endsAtMs, snapshot), link: null });
+                remaining ??= await d.remaining();
+                sent += await notices.notify(orgId, { ...noticeText(kind, endsAtMs, snapshot, remaining), link: null });
             } catch (err) {
                 d.log.warn(`[CryptoTransition] notice ${kind} not sent:`, (err as Error)?.message || err);
             }

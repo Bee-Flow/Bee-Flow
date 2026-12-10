@@ -127,8 +127,9 @@ interface KeySession {
 
 /**
  * What a key in the session sets off, best effort: the user's own KEM key pair (made on first
- * use, security/scopeKeys.mts) and the shared-scope grants that waited for it. A sign-in never
- * fails on either; the next one tries again.
+ * use, security/scopeKeys.mts), the shared-scope grants that waited for it, and (not awaited)
+ * the conversion of their private messages to the key of their tier. A sign-in never fails on
+ * any of them; the next one tries again.
  */
 export async function afterKeyInSession(session: KeySession | null | undefined): Promise<void> {
     const userId = session?.user?.id;
@@ -143,6 +144,13 @@ export async function afterKeyInSession(session: KeySession | null | undefined):
         await scopeKeys.completePendingGrants({ userId, encryptionKey: dek });
     } catch (err) {
         (nodeRequire('../utils/bestEffort') as { bestEffort: (tag: string, err: unknown) => void }).bestEffort('opaque:scope-keys-at-sign-in', err);
+    }
+    // Private messages still on an older key (in clear, the previous tier's, the connector's) move to the key of the
+    // tier, in the background: the sign-in does not wait (stores/privateContentConversion.mts).
+    try {
+        void (nodeRequire('../stores/privateContentConversion.mts') as { convertAtSignIn: (s: KeySession) => Promise<unknown> }).convertAtSignIn({ user: { id: userId }, encryptionKey: dek });
+    } catch (err) {
+        (nodeRequire('../utils/bestEffort') as { bestEffort: (tag: string, err: unknown) => void }).bestEffort('opaque:conversion-at-sign-in', err);
     }
 }
 

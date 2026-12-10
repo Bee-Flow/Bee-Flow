@@ -114,6 +114,8 @@ const STORE_MODULES = [
     // The stored keys of shared content, their wraps per member and the members' key pairs (scope_keys,
     // scope_key_grants, user_kem_keys). Soft references only.
     { name: 'scopeKeyStore', file: './stores/scopeKeyStore.mts' },
+    // How far the conversions of the encryption upgrade got per person (crypto_conversion_marks). No FKs.
+    { name: 'cryptoConversionMarks', file: './stores/cryptoConversionMarks.mts' },
     // The run receipts of Cowork items (cowork_receipts); refers to cowork_schedules, so after coworkStore.
     { name: 'coworkReceiptsStore', file: './stores/coworkReceipts.mts' },
     // What a person repeats in chat, as hashes and weeks, when they switched it on (cowork_habit_signals, _offers). No FKs.

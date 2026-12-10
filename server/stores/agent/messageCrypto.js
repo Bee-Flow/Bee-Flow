@@ -96,7 +96,6 @@ const log = require('../../telemetry/log');
 
 const HKDF_SALT = Buffer.from('beeflow:msg:hkdf-salt:v1');
 const { mapRing } = require('../../security/keyRing.mts');
-
 const { SURFACES, resolvePolicy, shouldEncrypt } = require('../encryptionPolicy');
 const { PROJECT_KEY_UNAVAILABLE, ENCRYPTION_KEY_UNAVAILABLE, keyUnavailable, warnNoKey } = require('./messageCryptoErrors');
 
@@ -314,12 +313,15 @@ async function resolveCrypto({ userId = null, orgId = undefined, encryptionKey =
             // under instead of minting an unrelated one. After that first write
             // the seed is ignored — the stored escrow is authoritative forever.
             key = await _escrowKey(userId, resolvedOrgId, encryptionKey, { strict });
+            // Rows from a `zk` period (session key) stay readable until stores/privateContentConversion.mts moved them.
+            const sessionKey = _toKeyBuffer(encryptionKey);
+            if (key && sessionKey) key = await require('../../auth/connectorLegacyKey.mts').withConnectorLegacyKey(key, null, sessionKey);
             backgroundKey = key;
         } else {
-            key = _toKeyBuffer(encryptionKey);
-            // Rows written in the Nextcloud embed under the server-derived key stay readable while the window is open.
-            if (key) key = await require('../../auth/connectorLegacyKey.mts').withConnectorLegacyKey(key, userId);
             backgroundKey = await _escrowKey(userId, resolvedOrgId, null, { strict });
+            // Rows from the Nextcloud embed (derived key) and a `managed` period (escrowed key) stay readable likewise.
+            key = _toKeyBuffer(encryptionKey);
+            if (key) key = await require('../../auth/connectorLegacyKey.mts').withConnectorLegacyKey(key, userId, backgroundKey);
         }
 
         if (!key && !backgroundKey) {

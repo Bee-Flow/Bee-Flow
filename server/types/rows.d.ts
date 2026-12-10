@@ -1522,6 +1522,17 @@ declare namespace DbRow {
         trusted: boolean;
         updated_at: Date;
     }
+    /** Row of `crypto_conversion_marks`. */
+    interface CryptoConversionMarks {
+        cursor: string;
+        done: boolean;
+        job: string;
+        key_mark: string;
+        subject: string;
+        tier: string;
+        updated_at: Date;
+        waiting: number;
+    }
     /** Row of `datatable_grants`. */
     interface DatatableGrants {
         created_at: Date;
