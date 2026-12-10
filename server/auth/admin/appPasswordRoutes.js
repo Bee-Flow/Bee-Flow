@@ -11,6 +11,7 @@ const router = express.Router();
 
 const userStore = require('../../stores/userStore');
 const { loadConfig, requireAuth } = require('../permissions');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { assertAllowedNextcloudHost, nextcloudFetch, MAX_URL_LENGTH: NEXTCLOUD_MAX_URL_LENGTH } = require('../../integrations/nextcloudTarget');
 const { validate } = require('../../core/http/validate');
 const { HttpError } = require('../../core/http/errors');
@@ -154,7 +155,7 @@ router.post('/create-app-password', requireAuth, validate({ body: bodyOf({}, 'Cr
     });
 });
 
-router.post('/save-app-password', requireAuth, validate({ body: SaveAppPasswordBody }), async (req, res) => {
+router.post('/save-app-password', requireAuth, pqSeal('auth.save-app-password'), validate({ body: SaveAppPasswordBody }), async (req, res) => {
     const { username, password, url } = req.body;
 
     // url is optional — blank leaves resolution to the org-wide config.

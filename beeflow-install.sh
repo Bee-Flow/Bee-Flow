@@ -482,16 +482,30 @@ pairing_request() { # organisation  server port  web app address
         printf 'const BF_PASSWORD = "%s";\n' "$pw"
         cat <<'EOJS'
 const { BF_ORGANISATION, BF_BASE, BF_ORIGIN } = process.env;
+const BF_SEAL = process.env.BF_SEAL || 'file:///app/shared/pqSeal/index.mjs';
 const fail = (what, code) => { console.error(what); process.exit(code || 1); };
 const refused = (status) => (status === 401 || status === 403 ? 3 : 1);
 (async () => {
-    const login = await fetch(BF_BASE + '/auth/admin-login', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', origin: BF_ORIGIN },
-        body: JSON.stringify({ username: 'admin', password: BF_PASSWORD }),
+    // The sign-in is sealed with the server's own copy of the transport seal, so the first
+    // password never leaves the container in the clear. A server that predates the seal has no
+    // key endpoint, and the client then sends the request as it is.
+    const { createSealedClient } = await import(BF_SEAL);
+    let cookie = '';
+    const exchange = async (r) => ({ status: r.status, body: await r.json().catch(() => null) });
+    const sealed = createSealedClient({
+        fetchKey: async () => exchange(await fetch(BF_BASE + '/auth/pq/key')),
+        send: async (method, url, body) => {
+            const r = await fetch(url, {
+                method,
+                headers: { 'content-type': 'application/json', origin: BF_ORIGIN },
+                body: JSON.stringify(body),
+            });
+            cookie = (r.headers.getSetCookie() || []).map(c => c.split(';')[0]).join('; ');
+            return exchange(r);
+        },
     });
-    if (!login.ok) fail('sign-in as admin answered ' + login.status, 3);
-    const cookie = (login.headers.getSetCookie() || []).map(c => c.split(';')[0]).join('; ');
+    const login = await sealed.sealedRequest('auth.admin-login', 'POST', BF_BASE + '/auth/admin-login', { username: 'admin', password: BF_PASSWORD });
+    if (login.status < 200 || login.status > 299) fail('sign-in as admin answered ' + login.status, 3);
     const call = async (method, path, body) => {
         const r = await fetch(BF_BASE + path, {
             method,

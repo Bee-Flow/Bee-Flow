@@ -67,6 +67,7 @@ const CALLS = {
     'auth.security-key-register': { url: '/auth/mfa/security-keys/registration/verify', user: MEMBER },
     'auth.user-create': { url: '/auth/users', user: MEMBER },
     'auth.user-update': { url: '/auth/users/u2', user: MEMBER },
+    'auth.save-app-password': { url: '/auth/save-app-password', user: MEMBER },
 };
 
 /** A body no route here accepts, and none reads a secret from. */

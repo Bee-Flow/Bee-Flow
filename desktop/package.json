@@ -27,7 +27,7 @@
     "packageManager": "npm@11.19.1",
     "scripts": {
         "clean": "node scripts/clean.mjs",
-        "build:main": "node ./node_modules/typescript-7/bin/tsc -p tsconfig.main.json && node scripts/build-preload.mjs",
+        "build:main": "node ./node_modules/typescript-7/bin/tsc -p tsconfig.main.json && node scripts/build-preload.mjs && node scripts/copy-main-assets.mjs",
         "build:shell": "node ./node_modules/typescript-7/bin/tsc -p tsconfig.shell.json && node scripts/copy-assets.mjs",
         "build": "npm run build:main && npm run build:shell",
         "dev": "npm run build && electron dist/main/index.js",
@@ -45,6 +45,9 @@
         "e2e": "playwright test"
     },
     "dependencies": {
+        "@noble/ciphers": "2.4.0",
+        "@noble/hashes": "2.4.0",
+        "@noble/post-quantum": "0.7.1",
         "chokidar": "^4.0.3",
         "electron-updater": "^6.8.11"
     },

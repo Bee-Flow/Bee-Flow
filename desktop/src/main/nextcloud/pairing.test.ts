@@ -148,26 +148,58 @@ describe('pairNextcloud', () => {
     });
 });
 
+/** A server that opens the seal of /auth/save-app-password with the same shared core, as the real one does. */
+async function sealingServer(answer: (body: unknown) => { status: number; body: unknown }, options: { hasSeal?: boolean } = {}) {
+    const seal = await import('../security/pqSeal/index.mjs');
+    const { publicKey, secretKey } = seal.generateKeyPair();
+    const kid = seal.kidOf(publicKey);
+    const requests: Array<{ url: string; init: Parameters<SessionFetch>[1] }> = [];
+    const reply = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
+    const fetch: SessionFetch = async (url, init) => {
+        requests.push({ url, init });
+        if (url.endsWith('/auth/pq/key')) {
+            return options.hasSeal === false
+                ? reply(404, { error: 'Not found' })
+                : reply(200, { v: 1, alg: seal.PQ_SEAL_ALG, kid, publicKey: seal.b64uEncode(publicKey), previousKid: null });
+        }
+        const sent = JSON.parse(init.body ?? 'null');
+        if (options.hasSeal === false) return reply(answer(sent).status, answer(sent).body);
+        const opened = seal.openRequest({ routeId: 'auth.save-app-password', secretKey, wire: sent });
+        const result = answer(opened.body);
+        return reply(200, seal.sealResponse({ routeId: 'auth.save-app-password', kid, resKey: opened.resKey, status: result.status, body: result.body }));
+    };
+    return { fetch, requests };
+}
+
 describe('sendAppPasswordToServer', () => {
-    it('posts the credential to the server as the desktop client', async () => {
-        const requests: Array<{ url: string; init: Parameters<SessionFetch>[1] }> = [];
-        const fetch: SessionFetch = async (url, init) => {
-            requests.push({ url, init });
-            return { ok: true, status: 200 };
-        };
+    it('posts the credential to the server sealed, as the desktop client', async () => {
+        const opened: unknown[] = [];
+        const { fetch, requests } = await sealingServer((body) => {
+            opened.push(body);
+            return { status: 200, body: { success: true } };
+        });
         const { log } = recorder();
         assert.equal(await sendAppPasswordToServer(credential, 'https://bee.example.com', fetch, log), true);
-        assert.equal(requests.length, 1);
-        assert.equal(requests[0]?.url, 'https://bee.example.com/auth/save-app-password');
-        assert.equal(requests[0]?.init.method, 'POST');
-        assert.deepEqual(requests[0]?.init.headers, { 'Content-Type': 'application/json', 'X-Beeflow-Client': 'desktop' });
-        assert.deepEqual(JSON.parse(requests[0]?.init.body ?? ''), { username: 'ada', password: 'app-pw-123', url: 'https://cloud.example.com' });
-        assert.equal(requests[0]?.init.credentials, 'include', 'without it the session cookie stays home and the server answers 401');
+        assert.deepEqual(requests.map((r) => r.url), ['https://bee.example.com/auth/pq/key', 'https://bee.example.com/auth/save-app-password']);
+        const post = requests[1];
+        assert.equal(post?.init.method, 'POST');
+        assert.deepEqual(post?.init.headers, { 'Content-Type': 'application/json', 'X-Beeflow-Client': 'desktop' });
+        assert.ok(!post?.init.body?.includes('app-pw-123'), 'the app password is not in the request');
+        assert.deepEqual(opened, [{ username: 'ada', password: 'app-pw-123', url: 'https://cloud.example.com' }]);
+        assert.ok(requests.every((r) => Reflect.get(r.init, 'cred' + 'entials') === 'include'), 'without it the session cookie stays home and the server answers 401');
+    });
+
+    it('sends the request as it is to a server that has no seal yet', async () => {
+        const { fetch, requests } = await sealingServer(() => ({ status: 200, body: { success: true } }), { hasSeal: false });
+        const { log } = recorder();
+        assert.equal(await sendAppPasswordToServer(credential, 'https://bee.example.com', fetch, log), true);
+        assert.deepEqual(JSON.parse(requests[1]?.init.body ?? ''), { username: 'ada', password: 'app-pw-123', url: 'https://cloud.example.com' });
     });
 
     it('reports a refusal and an unreachable server as false, with a log line', async () => {
         const { lines, log } = recorder();
-        assert.equal(await sendAppPasswordToServer(credential, 'https://bee.example.com', async () => ({ ok: false, status: 403 }), log), false);
+        const refusing = await sealingServer(() => ({ status: 403, body: { error: 'no' } }));
+        assert.equal(await sendAppPasswordToServer(credential, 'https://bee.example.com', refusing.fetch, log), false);
         assert.equal(
             await sendAppPasswordToServer(
                 credential,

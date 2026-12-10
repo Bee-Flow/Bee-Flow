@@ -144,6 +144,7 @@ export type PqSealRouteId =
     | 'auth.security-key-register'
     | 'auth.user-create'
     | 'auth.user-update'
+    | 'auth.save-app-password'
     | 'opaque.register.start'
     | 'opaque.register.finish'
     | 'opaque.login.start'

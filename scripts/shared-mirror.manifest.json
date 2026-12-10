@@ -83,6 +83,22 @@
             "why": "The transport seal on the phone: the same code and the same route ids as the server and the browser, replayed against the same vectors.json (src/core/api/pqSeal.vectors.test.ts). index.d.mts and vectorCheck.d.mts are the hand-written type declarations (the phone's TypeScript does not read JSDoc)."
         },
         {
+            "source": "server/shared/pqSeal",
+            "target": "desktop/src/main/security/pqSeal",
+            "transform": "none",
+            "include": [
+                "client.mjs",
+                "codec.mjs",
+                "index.mjs",
+                "routes.mjs",
+                "seal.mjs"
+            ],
+            "keep": [
+                "index.d.mts"
+            ],
+            "why": "The transport seal in the desktop client's main process: the app password goes to the server sealed, with the very code the server opens with. Only the client side is copied (no vector replay). index.d.mts is the hand-written type declaration; the build copies these .mjs files next to the compiled main process (scripts/copy-main-assets.mjs), because tsc does not emit them."
+        },
+        {
             "source": "server/shared/opaqueKeys",
             "target": "agent-hub/src/shared/opaqueKeys",
             "transform": "none",

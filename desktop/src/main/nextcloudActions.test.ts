@@ -42,6 +42,8 @@ function setup(overrides: Partial<NextcloudHost> = {}) {
         serverUrl: () => 'https://bee.example',
         savedAddress: () => '',
         mainSessionFetch: () => async (url, init) => {
+            // A server without the transport seal: no key endpoint, so the call goes out as it is.
+            if (url.endsWith('/auth/pq/key')) return { ok: false, status: 404 };
             sent.push({ url, init });
             return { ok: true, status: 200 };
         },
