@@ -1481,7 +1481,9 @@ describe('Meeting Notes tools (routes/transcriptions/*, routes/summaryTemplates.
     // features/meetingSources and features/meetingRules. Their readers name
     // the handler each shape comes from; these pin the keys those readers use.
     it('GET /tags answers { tag, count } rows', () => {
-        expect(read('routes/transcriptions/tags.js')).toMatch(/tag: String\(r\.tag\), count: Number\(r\.count\)/);
+        // The route answers what the store counts (notes in clear in SQL, sealed notes opened).
+        expect(read('routes/transcriptions/tags.js')).toContain("require('../../stores/transcription/tagCounts')");
+        expect(read('stores/transcription/tagCounts.js')).toMatch(/\.map\(\(\[tag, count\]\) => \(\{ tag, count \}\)\)/);
     });
 
     it('POST /report answers the report, its source and the truncation count', () => {

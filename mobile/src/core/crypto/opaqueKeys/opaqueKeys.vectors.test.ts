@@ -3,9 +3,9 @@
  * the same wraps, byte for byte, through the vendored copy.
  */
 
+import { PURPOSES, sealDekForSession, unwrapDek, wrapDek, wrapKeyFromExport, openDekForSession } from './index';
 import frozen from './vendor/vectors.json';
 import { checkVectors, type OpaqueKeyVectors } from './vendor/vectors.mjs';
-import { PURPOSES, sealDekForSession, unwrapDek, wrapDek, wrapKeyFromExport, openDekForSession } from './index';
 
 describe('OPAQUE v2 key vectors', () => {
     it('replay byte for byte', () => {

@@ -8,6 +8,13 @@
  */
 
 import { randomBytes } from '../random';
+import {
+    generateRecoveryKey as generateWith,
+    sealDekForSession as sealWith,
+    wrapDek as wrapWith,
+    type KeyEnvelope,
+    type WrapPurpose,
+} from './vendor/index.mjs';
 
 export {
     OPAQUE_SUITE,
@@ -23,14 +30,6 @@ export {
     wrapKeyFromExport,
 } from './vendor/index.mjs';
 export type { KeyEnvelope, WrapPurpose } from './vendor/index.mjs';
-
-import {
-    generateRecoveryKey as generateWith,
-    sealDekForSession as sealWith,
-    wrapDek as wrapWith,
-    type KeyEnvelope,
-    type WrapPurpose,
-} from './vendor/index.mjs';
 
 /** Wrap the DEK with fresh randomness. */
 export const wrapDek = (dek: Uint8Array, key: Uint8Array, purpose: WrapPurpose): KeyEnvelope => wrapWith(dek, key, purpose, randomBytes);
