@@ -356,34 +356,6 @@ function readSummarySnippet(row, ctx, deps = {}) {
     return legacy.slice(0, SUMMARY_SNIPPET_CHARS);
 }
 
-/**
- * One context per DISTINCT organisation in a result set.
- *
- * A super-admin list spans orgs, and each org has its own key. Resolving per
- * row would ask the escrow once per meeting; resolving once for the whole list
- * would decrypt every org's rows with the first org's key. So: once per org,
- * and rows carry their own answer.
- *
- * @param {Array<{organization_id?: string|null}>} rows
- * @returns {Promise<Map<string, any>>} keyed by the org id as stored ('' for none)
- */
-async function resolveForRows(rows, deps = {}) {
-    const byOrg = new Map();
-    if (!Array.isArray(rows)) return byOrg;
-    const resolve = deps.resolveTranscriptCrypto || resolveTranscriptCrypto;
-    const orgIds = new Set(rows.map(r => (r && r.organization_id) || ''));
-    for (const orgId of orgIds) {
-        byOrg.set(orgId, orgId ? await resolve(orgId, deps) : PLAINTEXT_CONTEXT);
-    }
-    return byOrg;
-}
-
-/** The context for one row out of a resolveForRows() map. */
-function ctxForRow(byOrg, row) {
-    if (!byOrg || !row) return PLAINTEXT_CONTEXT;
-    return byOrg.get((row && row.organization_id) || '') || PLAINTEXT_CONTEXT;
-}
-
 module.exports = {
     SNIPPET_CHARS,
     SUMMARY_SNIPPET_CHARS,
@@ -402,8 +374,6 @@ module.exports = {
     decryptRow,
     readSnippet,
     looksLikeEnvelopeHead,
-    resolveForRows,
-    ctxForRow,
 };
 
 /** @typedef {{ transcriptionKey?: typeof import('../auth/transcriptEscrow').transcriptionKey }} TranscriptKeyDeps */
