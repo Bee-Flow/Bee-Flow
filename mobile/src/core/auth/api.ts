@@ -143,6 +143,53 @@ export async function registerOpaquePassword(password: string, dekB64: string | 
     }
 }
 
+/** What a password change over OPAQUE came to. `legacy`: the account is not on OPAQUE; use the password route. */
+export type OpaqueChangeResult = 'changed' | 'legacy' | 'wrong-password';
+
+/** The account's sign-in scheme as the server reports it, or null when it does not answer. */
+async function kdfMode(): Promise<string | null> {
+    try {
+        const status = await api.get<{ kdfMode?: unknown }>('/auth/opaque/status', { retry: false });
+        return typeof status?.kdfMode === 'string' ? status.kdfMode : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Change the password of an account on OPAQUE, from inside its session (agent-hub src/lib/opaque.ts
+ * changeOpaquePassword): prove the current password over OPAQUE (a `reauth` finish: no new session,
+ * no second factor again), open the key with it, and register the new password with the same key.
+ * Neither password reaches the server; the caller checks the new one's rules.
+ */
+export async function changeOpaquePassword(oldPassword: string, newPassword: string, onProgress?: (fraction: number) => void): Promise<OpaqueChangeResult> {
+    // Only an answer that says OPAQUE takes this way; anything else leaves it to the password route.
+    if ((await kdfMode()) !== 'opaque_v2') return 'legacy';
+    const userId = (await fetchCurrentUser()).user?.id;
+    if (!userId) throw new Error('Not signed in');
+
+    const { clientLoginState, startLoginRequest } = await opaque.startLoginAsync({ password: oldPassword });
+    const start = readOpaqueLoginStart(
+        await api.post<unknown>('/auth/opaque/v2/login/start', { username: userId, startLoginRequest }, { retry: false, sealed: 'opaque.login.start' }),
+    );
+    if (!start) throw new Error('The server did not answer the password check.');
+    const finished = await opaque.finishLoginAsync({ clientLoginState, loginResponse: start.loginResponse, password: oldPassword, onProgress });
+    if (!finished) return 'wrong-password';
+
+    await api.post(
+        '/auth/opaque/v2/login/finish',
+        { loginId: start.loginId, finishLoginRequest: finished.finishLoginRequest, reauth: true },
+        { retry: false, sealed: 'opaque.login.finish' },
+    );
+    const dek = unwrapDek(start.wrappedDEK, wrapKeyFromExport(finished.exportKey, PURPOSES.password), PURPOSES.password);
+    try {
+        await registerOpaquePassword(newPassword, dek ? toBase64(dek) : null, onProgress);
+    } finally {
+        wipe(dek);
+    }
+    return 'changed';
+}
+
 // Which way an account signs in, remembered per name on this phone. The name is kept as a
 // digest, so the list of names typed here is not stored in clear.
 const SCHEME_KEY = 'bf.signInScheme';
