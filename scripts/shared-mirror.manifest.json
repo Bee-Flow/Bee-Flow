@@ -83,6 +83,22 @@
             "why": "The transport seal on the phone: the same code and the same route ids as the server and the browser, replayed against the same vectors.json (src/core/api/pqSeal.vectors.test.ts). index.d.mts and vectorCheck.d.mts are the hand-written type declarations (the phone's TypeScript does not read JSDoc)."
         },
         {
+            "source": "server/shared/opaqueKeys",
+            "target": "agent-hub/src/shared/opaqueKeys",
+            "transform": "none",
+            "why": "OPAQUE v2 key wrapping (the DEK under the export key, the recovery key and the session layer of the sealed finish request): the browser wraps with the very code the server opens with. vectors.json comes along so the browser's test replays the same recorded wraps (src/lib/opaqueKeys.vectors.test.ts)."
+        },
+        {
+            "source": "server/shared/opaqueKeys",
+            "target": "mobile/src/core/crypto/opaqueKeys/vendor",
+            "transform": "none",
+            "keep": [
+                "index.d.mts",
+                "vectors.d.mts"
+            ],
+            "why": "OPAQUE v2 key wrapping on the phone: the same code and the same vectors as the server and the browser (src/core/crypto/opaqueKeys/opaqueKeys.vectors.test.ts). index.d.mts and vectors.d.mts are the hand-written type declarations."
+        },
+        {
             "source": "server/shared/appDefinition",
             "target": "agent-hub/src/shared/appDefinition",
             "transform": "none",

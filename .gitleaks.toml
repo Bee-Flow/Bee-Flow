@@ -55,6 +55,10 @@ paths = [
   # tokens signed by keys generated for the vectors and discarded (the `jwt`
   # rule sees a token; the file holds public keys only).
   '''server/license/pqs\.vectors\.json$''',
+  # The OPAQUE v2 key-wrap vectors and their mirrors: every key in them is a
+  # counting byte sequence (00 01 02 ...), recorded so server, browser and
+  # phone replay the same wraps. Nothing in them was ever a real key.
+  '''(server/shared|agent-hub/src/shared|mobile/src/core/crypto/opaqueKeys/vendor)/(opaqueKeys/)?vectors\.(json|mjs)$''',
   # Synthetic PII eval corpus — fake test fixtures (sk-/AKIA-shaped strings,
   # reserved-range BSN/IBAN, standard Luhn test PANs). No real secrets; the
   # values are generated from documentation/reserved ranges (see

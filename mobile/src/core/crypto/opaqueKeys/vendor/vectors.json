@@ -1,0 +1,30 @@
+{
+  "dek": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "passwordKey": "8774fc00013e06b12435a136a93d244bed9a14c73bfc7ff0514e61e581fd2ddf",
+  "pinKey": "c26f473f10f39c102ce259d65170e6ffca4504371e9af90a754810a2969c9639",
+  "recoveryKey": "c7b91486cd75e15ef94060bcf501c55a36a7e57219ac499fec0c9f460b843a98",
+  "passwordWrap": {
+    "v": 2,
+    "iv": "0102030405060708090a0b0c",
+    "authTag": "775758e5450f23f080f9e91ba5cf226d",
+    "data": "ae6a9b751bebeb192693b17cd8d3621d5b6cafc34586cc56eed152b3fb092b18"
+  },
+  "pinWrap": {
+    "v": 2,
+    "iv": "02030405060708090a0b0c0d",
+    "authTag": "78b39f731ec35ecbda92dd5c7bee3d69",
+    "data": "aabf98c29f4289019794f8ff596e414709485e826c97cb3bc39426d599247b06"
+  },
+  "recoveryWrap": {
+    "v": 2,
+    "iv": "030405060708090a0b0c0d0e",
+    "authTag": "6255d6f51516ebc6f505d33c684bf6f4",
+    "data": "eeceda761675df151ad444ce37d29b3d9df8f835d7ebed179d3f5a8a5b2b663d"
+  },
+  "sessionWrap": {
+    "v": 2,
+    "iv": "0405060708090a0b0c0d0e0f",
+    "authTag": "82b5598cf790ba314d36f9557ae18bfb",
+    "data": "85c30b199f5b8c1b3a02ad09b2e0e94ebeb29e3067e2ebbe9e9faf28e10b4a13"
+  }
+}
