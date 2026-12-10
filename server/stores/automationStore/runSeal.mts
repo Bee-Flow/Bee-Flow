@@ -26,6 +26,13 @@ const scopes = new Map<string, ScopeTarget>();
 
 const defaultGetOne = (): GetOne => (nodeRequire('../../db.js') as { getOne: GetOne }).getOne;
 
+/** The scope an automation's data is sealed under: its project when it has one, else the person who owns it. */
+export function scopeOfAutomation(a: { userId: string; projectId?: string | null; organizationId?: string | null }): ScopeTarget {
+    return a.projectId
+        ? { type: 'p', id: String(a.projectId) }
+        : { type: 'ud', id: String(a.userId), orgId: a.organizationId ?? null };
+}
+
 /** The scope a run's records are sealed under. Throws for a run that does not exist. */
 export async function scopeOfRun(runId: string, getOne: GetOne = defaultGetOne()): Promise<ScopeTarget> {
     const hit = scopes.get(runId);
@@ -35,9 +42,7 @@ export async function scopeOfRun(runId: string, getOne: GetOne = defaultGetOne()
         [runId],
     );
     if (!row) throw new Error(`automation run ${runId} not found`);
-    const scope: ScopeTarget = row.project_id
-        ? { type: 'p', id: String(row.project_id) }
-        : { type: 'ud', id: String(row.user_id), orgId: (row.organization_id as string | null) ?? null };
+    const scope = scopeOfAutomation({ userId: String(row.user_id), projectId: row.project_id as string | null, organizationId: row.organization_id as string | null });
     if (scopes.size >= CACHE_MAX) scopes.delete(scopes.keys().next().value as string);
     scopes.set(runId, scope);
     return scope;
