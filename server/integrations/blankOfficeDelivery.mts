@@ -6,9 +6,9 @@ import { filesOfTurn, OfficeFileUnavailable, versionCard, type OfficeStorage } f
 import type { BuilderCtx } from './builtFileGuard.mts';
 import { keepTurnVersion, replaceTurnFile, turnVersionOf } from './officeTurnVersion.mts';
 
+import type { BlankDelivery } from './blankOfficeDeliveryTypes.mts';
+
 const nodeRequire = createRequire(import.meta.url);
-interface Built { buffer: Buffer; filename: string; summary?: string; warnings?: string[] }
-export type BlankDelivery = (built: Built) => Promise<Record<string, unknown>>;
 
 /** When the chat starts on a new file, its first generated content is a version of that file. */
 export function blankDelivery(

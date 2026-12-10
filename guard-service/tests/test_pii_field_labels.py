@@ -10,4 +10,6 @@ class FieldLabelTests(unittest.TestCase):
             {"category": "Person", "offset": text.index(word), "length": len(word)}
             for word in ("Naam", "Lotte van Driel")
         ]
-        self.assertEqual([e["text"] for e in _postprocess_entities(text, spans)], ["Lotte van Driel"])
+        self.assertEqual(
+            [e["text"] for e in _postprocess_entities(text, spans)], ["Lotte van Driel"]
+        )

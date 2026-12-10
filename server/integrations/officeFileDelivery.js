@@ -135,7 +135,7 @@ async function resolveDestinations(toolName, args, ctx, fileName) {
  * @param {Record<string, unknown>} args      tool arguments
  * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean,
  *   send?: (event: string, data: Record<string, unknown>) => void,
- *   storeBlank?: import('./blankOfficeDelivery.mts').BlankDelivery,
+ *   storeBlank?: import('./blankOfficeDeliveryTypes.mts').BlankDelivery,
  *   nextcloudPath?: string, nextcloudError?: string, oneDrivePath?: string }} [ctx]
  */
 async function buildAndDeliver(toolName, args = {}, ctx = {}) {
@@ -239,7 +239,7 @@ function deliverIncognito({ toolName, spec, built, ctx, failures, more }) {
  * The dispatcher's entry: resolve where the file goes, then build and deliver it.
  * @param {string} toolName
  * @param {Record<string, any>} [args]
- * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean, storeBlank?: import('./blankOfficeDelivery.mts').BlankDelivery }} [ctx]
+ * @param {{ userId?: string, orgId?: string|null, session?: object, provider?: string, incognito?: boolean, storeBlank?: import('./blankOfficeDeliveryTypes.mts').BlankDelivery }} [ctx]
  */
 async function executeOfficeFileTool(toolName, args = {}, ctx = {}) {
     const spec = FILE_TOOLS[toolName];

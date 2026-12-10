@@ -135,7 +135,7 @@ function withoutRepeatedCover(slides, title) {
 /**
  * @param {{ slides?: object[], markdown?: string, title?: string, subtitle?: string, coverNotes?: string, houseStyle?: boolean, theme?: object|null, fileName?: string, saveToLibrary?: boolean, oneDrivePath?: string }} args   tool arguments
  * @param {{ userId?: string, orgId?: string|null, session?: Express.Session, provider?: string, incognito?: boolean,
- *   send?: (event: string, data: Record<string, unknown>) => void, storeBlank?: import('./blankOfficeDelivery.mts').BlankDelivery }} ctx
+ *   send?: (event: string, data: Record<string, unknown>) => void, storeBlank?: import('./blankOfficeDeliveryTypes.mts').BlankDelivery }} ctx
  */
 async function executePresentationTool(args = {}, ctx = {}) {
     const userId = ctx.userId;
