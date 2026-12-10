@@ -51,6 +51,46 @@ test('a library key opens for a reader of the document only, sealed or not', asy
     assert.deepEqual(source.sealing.open(source.sealing.seal(Buffer.from('%PDF'))), Buffer.from('%PDF'));
 });
 
+test('only one writer can commit an edit on the same library version', async () => {
+    const { id, fileKey } = await sharedFile(null);
+    await write('ann', fileKey, { conversationId: 'first' });
+    await assert.rejects(write('ann', fileKey, { conversationId: 'second', bytes: Buffer.from('PK another change') }), { errorClass: 'file_version_conflict' });
+    assert.equal((await kit.files.getFile(id, 'ann')).versions.length, 2);
+});
+
+test('builders fill the original blank Office files as version 2', async () => {
+    const { blankOfficeBytes } = require('../../usecases/files/blankOfficeFile.mts');
+    const { blankDelivery } = require('../../integrations/blankOfficeDelivery.mts');
+    const { createDocumentGuard } = require('../../integrations/builtFileGuard.mts');
+    const { buildAndDeliver } = require('../../integrations/officeFileDelivery');
+    const { executePresentationTool } = require('../../integrations/presentationTools');
+    const { currentLibraryVersions } = require('./libraryChatFiles.mts');
+    const builders = [
+        ['word', 'docx', (ctx) => buildAndDeliver('create_word_document', { title: 'Plan', markdown: '# Plan\n\n| Kolom | Status |\n|---|---|\n| Werk | Klaar |' }, ctx)],
+        ['excel', 'xlsx', (ctx) => buildAndDeliver('create_spreadsheet', { title: 'Plan', sheets: [{ name: 'Blad1', rows: [[2, 3, { formula: '=A1*B1' }]] }] }, ctx)],
+        ['powerpoint', 'pptx', (ctx) => executePresentationTool({ title: 'Plan', slides: [{ title: 'Status', table: { columns: ['Werk', 'Status'], rows: [['Ontwerp', 'Klaar']] } }] }, ctx)],
+    ];
+    for (const [kind, format, build] of builders) {
+        const bytes = await blankOfficeBytes(kind, { title: 'Untitled', sheetName: 'Blad1' });
+        const name = `Untitled.${format}`;
+        const doc = await kit.addFile({ title: name, origin: { kind: 'blank' }, versions: [kit.version(bytes, format, { by: 'blank' })] });
+        await kit.files.holdBlank(doc.id, 'ann', 'c1');
+        const [start] = (await kit.files.getFile(doc.id, 'ann')).versions;
+        const rows = [{ role: 'assistant', files: [versionCard({ name, format, bytes, version: 1, key: start.storageKey, url: start.url, derivedFrom: { name, version: 1 } })] }];
+        const current = await currentLibraryVersions(rows, 'ann');
+        const officeFiles = createOfficeTurnFiles();
+        officeFiles.isBlankKey = (id, key) => current.get(id)?.blank === true && current.get(id)?.storageKey === key;
+        const ctx = { userId: 'ann', conversationId: 'c1', chatFiles: collectChatFiles(rows, 'ann', { trusted: true }), officeFiles };
+        assert.equal(blankDelivery(format, { newFile: true }, ctx, kit.storage), undefined);
+        const refused = await createDocumentGuard({ basedOn: name }, ctx, { made: () => [], basedOnName: async () => null });
+        assert.match(refused.error, /the blank file of this chat/);
+        const result = await build({ ...ctx, storeBlank: blankDelivery(format, {}, ctx, kit.storage) });
+        assert.equal(result.error, undefined, result.error);
+        assert.deepEqual([result.file.documentId, result.version], [doc.id, 2]);
+        assert.deepEqual((await kit.files.getFile(doc.id, 'ann')).versions.map((v) => v.by), ['blank', 'edit']);
+    }
+});
+
 test('an editor\'s change is the next version of the library file; a reader keeps a copy in their own chat', async () => {
     const reader = await sharedFile('view');
     const copy = await write('ben', reader.fileKey);

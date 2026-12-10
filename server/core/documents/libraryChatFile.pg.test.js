@@ -162,6 +162,10 @@ test('a retried turn starts from the version its kept history names: the change 
     const { id, history } = await askedChat(['Omzet']);
     const edit = async (turn, replace) => {
         const t = { userId: 'ann', conversationId: 'chat-1', chatFiles: turn.chatFiles, officeFiles: createOfficeTurnFiles(() => []), cards: [] };
+        t.officeFiles.retryHeadKey = (documentId, sourceKey) => {
+            const current = turn.libraryCurrent.get(documentId);
+            return current?.storageKey === sourceKey ? current.retryHeadKey : undefined;
+        };
         const out = await office.edit(t, { file: { name: 'Kwartaal.docx' }, operations: [{ op: 'replace_text', find: 'Omzet', replace }] });
         assert.equal(out.error, undefined, out.error);
         return out.file;

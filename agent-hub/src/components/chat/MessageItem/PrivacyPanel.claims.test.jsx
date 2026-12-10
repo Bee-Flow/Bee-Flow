@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { render, screen, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
 
@@ -44,6 +45,19 @@ function renderPanel(info, userText) {
 const BASE = { count: 1, categories: ['Email'], action: 'tokenise', source: 'dlp', automatic: true };
 
 describe('PrivacyPanel — een opsomming die de hele lijst lijkt', () => {
+    it('reports covered page values alongside a message scan with zero findings', () => {
+        renderPanel({ ...BASE, count: 0, attachments: [{ filename: 'Plan.docx', reason: 'pages_covered', count: 2, pagesShown: [1], pagesNotShown: 0 }] });
+        expect(screen.getByText('Pages shown to the AI with 2 values covered')).toBeInTheDocument();
+        expect(screen.queryByText(/nothing found/i)).toBeNull();
+    });
+
+    it('can reveal the original message when its first text part is empty', async () => {
+        renderPanel({ ...BASE, tokenizedPrompt: 'Example' }, [{ type: 'text', text: '' }, { type: 'text', text: 'Original text' }]);
+        await userEvent.click(screen.getByText('Privacy protection'));
+        await userEvent.click(screen.getByRole('button', { name: 'Click to reveal' }));
+        expect(screen.getByText('Original text')).toBeInTheDocument();
+    });
+
     it('zegt hoeveel het er waren zodra het er meer zijn dan het toont', () => {
         // Only up to three fit on a line. With five replacements, "The AI only saw placeholders — [a_1], [b_1], [c_1]."
         // reads as the complete enumeration, while two are missing. This panel is called, in its own heading, the DEEPER

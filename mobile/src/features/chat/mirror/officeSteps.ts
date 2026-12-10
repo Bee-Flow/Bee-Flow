@@ -23,7 +23,7 @@ const PICTURE_OPS = new Set(['replace_picture', 'add_picture', ...EXCEL_PICTURE_
 
 /** Edits of words, per kind: what the person would call it. */
 const TEXT_OPS = new Set(['replace_text', 'set_paragraph_text', 'insert_paragraph_after', 'set_shape_text']);
-const TABLE_OPS = new Set(['set_table_cell', 'add_table_row']);
+const TABLE_OPS = new Set(['set_table_cell', 'add_table_row', 'insert_table', 'add_table']);
 const MASTER_OPS = new Set(['edit_master', 'edit_layout', 'set_layout_placeholder', 'set_master_placeholder', 'format_master', 'format_layout']);
 /** The page operations of a PDF (server core/documents/pdfPages.mts). */
 const PAGE_OPS = new Set(['replace_pages', 'insert_pages', 'delete_pages', 'move_pages', 'rotate_pages']);
@@ -80,10 +80,15 @@ const UNDONE: StepWords = ['chat_file_steps.undo_done', 'Undid the last change t
 const FILE_TOOLS = new Set(['office_inspect', 'office_edit', 'view_file_pages', 'extract_file_images', 'show_file', 'undo_file_change']);
 export const isOfficeStep = (name: string): boolean => FILE_TOOLS.has(name);
 
-/** The file a call was about: the one it named, else the one it made, else what the answer says. */
+/** The source file a call was about, even if it named the new version differently. */
 function fileNameOf(a: Record<string, unknown>, result: unknown): string | null {
     const named = isPlainObject(a.file) ? str(a.file.name) : str(a.file);
-    return named || str(a.saveAs) || (isPlainObject(result) ? str(result.name) : null);
+    if (!isPlainObject(result)) return named;
+    const actual = str(result.sourceName);
+    if (actual || named) return actual || named;
+    const source = str(result.madeFrom);
+    if (source) return source.replace(/ v\d+$/, '');
+    return str(result.name) || (isPlainObject(result.file) ? str(result.file.name) : null);
 }
 
 /** "3" or "1-2" or 3 as the pages a call looked at, "1–2" with an en dash; null when it named none. */

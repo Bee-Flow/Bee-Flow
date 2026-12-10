@@ -1,0 +1,13 @@
+{
+  "translations": {
+    "studio_app_transfer.export": "Exporteren zonder tabelgegevens",
+    "studio_app_transfer.exported": "App met lege tabellen geëxporteerd.",
+    "studio_app_transfer.export_failed": "De app kon niet worden geëxporteerd.",
+    "studio_app_transfer.import": "App importeren",
+    "studio_app_transfer.import_name": "Naam (optioneel)",
+    "studio_app_transfer.choose_archive": "Kies een Bee Flow-exportbestand om een app te kopiëren of een sjabloon aan je galerij toe te voegen.",
+    "studio_app_transfer.empty_preview": "Dit bestand maakt een nieuwe app aan met lege tabellen.",
+    "studio_app_transfer.invalid_json": "Dit bestand kon niet als JSON worden gelezen."
+  },
+  "sameAsEnglish": []
+}

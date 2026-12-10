@@ -12,7 +12,7 @@ describe('file picture trust rows', () => {
         expect(filePictureRowsOf(undefined)).toEqual([]);
     });
 
-    it('the file_pictures event puts the rows on the user message of the turn', () => {
+    it('file_pictures updates the user badge and the assistant privacy panel in the same turn', () => {
         let messages: Array<Record<string, unknown>> = [{ id: 'u1', role: 'user', content: 'look' }, { id: 'a1', role: 'assistant', content: '' }];
         const ctx = { setMessages: (fn: (m: typeof messages) => typeof messages) => { messages = fn(messages); } };
         const ids = { userMsgId: 'u1', assistantMsgId: 'a1' };
@@ -20,6 +20,8 @@ describe('file picture trust rows', () => {
         dispatchSSEEvent(ctx as never, 'file_pictures', { rows: [{ ...ROW, pagesShown: [3] }] } as never, ids as never);
         expect(filePictureRowsOf(messages[0]?.filePictureRows).map((r) => r.pagesShown)).toEqual([[1, 2], [3]]);
         expect(messages[1]?.filePictureRows).toBeUndefined();
+        const info = messages[1]?.tokenisationInfo as { attachments: unknown[] };
+        expect(filePictureRowsOf(info.attachments).map((r) => r.pagesShown)).toEqual([[1, 2], [3]]);
     });
 
     it('after a reload: the rows the answer stored, never those of a later turn', () => {

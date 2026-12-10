@@ -172,7 +172,7 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
             const prot = await protectMemoryContext({ memoryContext: descriptionContext + memory.memoryContext, userId, conversationId });
             return { memory, ...prot };
         } finally {
-            if (memory.memoryPolicy?.read) emitPhaseEnd(send, 'memory_lookup', Date.now() - t0);
+            if (memory.recalled) emitPhaseEnd(send, 'memory_lookup', Date.now() - t0);
         }
     };
     const [project, attached, { memory, memoryContext, memorySwap }, houseStyleContext, sidePanelText, skillsContext, historyResult] = await Promise.all([

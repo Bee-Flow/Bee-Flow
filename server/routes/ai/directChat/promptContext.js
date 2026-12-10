@@ -208,6 +208,8 @@ async function retrieveMemories({ req, send, userId, message, userOrgForTiers, v
     });
     let memoryContext = '';
     let memoryUsed = [];
+    const { isSelectedCellLookup } = require('../../../usecases/ai/directChat/fileSelection.mts');
+    if (isSelectedCellLookup(req.body?.fileSelection, message)) return { memoryPolicy, memoryContext, memoryUsed, recalled: false };
     // "Recalling memory…": ended by the caller once the block is also protected (promptAssembly.js).
     if (memoryPolicy.read) emitPhase(send, 'memory_lookup');
     if (memoryPolicy.read) try {
@@ -230,7 +232,7 @@ async function retrieveMemories({ req, send, userId, message, userOrgForTiers, v
     } else {
         log.info(`[DirectChat] Memory read skipped (${memoryPolicy.reason})`);
     }
-    return { memoryPolicy, memoryContext, memoryUsed };
+    return { memoryPolicy, memoryContext, memoryUsed, recalled: memoryPolicy.read };
 }
 
 /**

@@ -29,11 +29,7 @@ const model = (fields, extra = {}) => ({
 /** additiveModel with the planner fixed on one dialect (the store plans for the engine the process runs). */
 function additiveOn(dialect, current, next) {
     bindCycleDeps({
-        dataModel: {
-            ...dataModel,
-            migrationPlan: (a, b, opts = {}) => dataModel.migrationPlan(a, b, { ...opts, dialect }),
-            planMigration: (a, b, opts = {}) => dataModel.planMigration(a, b, { ...opts, dialect }),
-        },
+        dataModel: { ...dataModel, planMigration: (a, b, opts = {}) => dataModel.planMigration(a, b, { ...opts, dialect }) },
         studioAppDbStore: null, studioAppStore: null,
     });
     return additiveModel(current, next);
@@ -88,8 +84,19 @@ test('pg: the statements around the trigger of a table are additive, each in the
         'UPDATE "items" SET "title_upper" = (1) WHERE true; UPDATE "items" SET "title" = (NULL) WHERE false',
         'UPDATE "items" SET "title_upper" = (1) WHERE true',
     ];
-    bindCycleDeps({ dataModel: { ...dataModel, migrationPlan: () => stray, planMigration: () => ({ statements: stray, ops: [] }) }, studioAppDbStore: null, studioAppStore: null });
+    bindCycleDeps({ dataModel: { ...dataModel, planMigration: () => ({ statements: stray, ops: [], newTableForeignKeys: new Set() }) }, studioAppDbStore: null, studioAppStore: null });
     assert.deepStrictEqual(additiveModel(model([TITLE]), model([TITLE])).refused, stray);
+});
+
+test('pg: a foreign key between two new tables is additive', () => {
+    const parent = { ...model([TITLE]).tables[0], id: 'tbl_parents', key: 'parents' };
+    const child = model([{ ...NOTE, type: 'relation', relation: { table: parent.id } }]);
+    const next = { ...child, tables: [...child.tables, parent] };
+
+    const out = additiveOn('pg', { ...next, tables: [] }, next);
+    assert.strictEqual(out.invalid, null);
+    assert.deepStrictEqual(out.refused, []);
+    assert.match(out.plan.at(-1), /FOREIGN KEY \("note"\) REFERENCES "parents"\(id\)/);
 });
 
 test('a statement that only looks like a word-search build is refused', () => {
@@ -100,6 +107,9 @@ test('a statement that only looks like a word-search build is refused', () => {
         'CREATE TRIGGER IF NOT EXISTS "mine" AFTER INSERT ON "items" BEGIN DELETE FROM "items"; END',
         'CREATE VIRTUAL TABLE IF NOT EXISTS "items2" USING fts5(body)',
     ];
-    bindCycleDeps({ dataModel: { ...dataModel, migrationPlan: () => stray }, studioAppDbStore: null, studioAppStore: null });
+    bindCycleDeps({
+        dataModel: { ...dataModel, planMigration: () => ({ statements: stray, ops: [], newTableForeignKeys: new Set() }) },
+        studioAppDbStore: null, studioAppStore: null,
+    });
     assert.deepStrictEqual(additiveModel(current, current).refused, stray);
 });

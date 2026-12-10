@@ -8,6 +8,7 @@
  *      | { op: 'set_paragraph_text', paragraphId, text }
  *      | { op: 'insert_paragraph_after', paragraphId, text, style? }
  *      | { op: 'delete_paragraph', paragraphId }
+ *      | { op: 'insert_table', paragraphId, rows: string[][] }
  *      | { op: 'set_table_cell', table, row, column, text }
  *      | { op: 'add_table_row', table, cells: string[] }
  *      | formatting and pictures (./formatOps.mts; signatures in ./opArgs.mts): set_style, apply_style,
@@ -25,6 +26,7 @@
 import { officeEditLimits, officeFormatLimits } from '../limits.mts';
 import type { OoxmlPackage } from '../package.mts';
 import { MediaPlanner, mediaIndex } from '../pptx/media.mts';
+import { tableRowsOf } from '../tableRows.mts';
 import type { Span } from '../xmlSpans.mts';
 import { acknowledgements, countField, EditPlan, operationsOf, textField, type EditResult } from './editPlan.mts';
 import { reviewWordEdit, type WordReview } from './editReview.mts';
@@ -36,7 +38,7 @@ import { replaceAcross, replaceArgs, replaceSummary } from './replaceText.mts';
 import { headingLevel } from './styles.mts';
 import { dropSignature, SIGNATURE_REMOVED, signatureState } from './signature.mts';
 import { readStyleSheet } from './styleSheet.mts';
-import { addTableRow, setTableCell } from './tableOps.mts';
+import { addTableRow, insertTable, setTableCell } from './tableOps.mts';
 import { wChild } from './wordXml.mts';
 
 export const TRACKED_REFUSAL = 'Track changes is on in this document, and this edit would not show up as tracked changes. Ask the person whether that is fine; if so, repeat the edit with acknowledge ["untracked_edit"].';
@@ -77,6 +79,7 @@ const replaceText: Handler = (ctx, op, i) => {
         part: s.part, source: s.doc.source, pt: p.pt, where: `paragraph ${p.id}`, p,
     })));
     const outcome = replaceAcross(ctx.plan, i, paragraphs, args);
+    if (!outcome.found) ctx.plan.notChanged.push({ i, where: 'searched text', text: args.find, reason: replaceSummary(args, outcome) });
     if (outcome.paragraphs.some((x) => isHeading(ctx, (x as typeof paragraphs[number]).p))) ctx.headings = true;
     return replaceSummary(args, outcome);
 };
@@ -137,9 +140,21 @@ const addRow: Handler = (ctx, op, i) => {
     return `Added a row to table ${table}.`;
 };
 
+const insertOneTable: Handler = (ctx, op) => {
+    const paragraph = paragraphOf(ctx, op);
+    if ('error' in paragraph) return paragraph;
+    const rows = tableRowsOf(op.rows);
+    if (!rows) return { error: 'Give "rows" as 1–100 rows of text cells with the same number of columns (1–32).' };
+    const splices = insertTable(paragraph, rows);
+    if (typeof splices === 'string') return { error: splices };
+    ctx.plan.add(paragraph.story.part, splices);
+    return `Inserted a table with ${rows.length} rows after paragraph ${paragraph.id}.`;
+};
+
 const TEXT_OPS: ReadonlyMap<string, Handler> = new Map([
     ['replace_text', replaceText], ['set_paragraph_text', setParagraphText], ['insert_paragraph_after', insertAfter],
     ['delete_paragraph', deleteOne], ['set_table_cell', setCell], ['add_table_row', addRow],
+    ['insert_table', insertOneTable],
 ]);
 
 function runOperation(ctx: Context, op: Record<string, unknown>, i: number): void {

@@ -1,5 +1,5 @@
 /**
- * Table operations on a Word document: set_table_cell (the text of one cell)
+ * Table operations on a Word document: insert_table, set_table_cell (the text of one cell)
  * and add_table_row (a copy of the last row with new cell texts). Tables are
  * numbered from 1 in document order, rows from 1, columns by grid column from 1
  * (a merged cell answers for every grid column it covers).
@@ -15,6 +15,24 @@ import { deleteParagraph, rewriteParagraph } from './paragraphOps.mts';
 import { cellAt, columnCount, hasNestedTable, rowCells, tableRows } from './tableGrid.mts';
 import { CELL_DROP, copyWithout, PARAGRAPH_DROP, ROW_DROP, RUN_DROP, startTagWithoutIds } from './wordCopy.mts';
 import { W_NS, wChild, wChildren } from './wordXml.mts';
+
+/** A native Word table placed after a top-level body paragraph. */
+export function insertTable(p: DocxParagraph, rows: readonly (readonly string[])[]): Splice[] | string {
+    if (p.story.kind !== 'body' || p.el.parent?.local !== 'body' || p.fieldAfter) {
+        return 'Insert the table after a body paragraph outside a table, field or content control.';
+    }
+    const w = prefixOf(p.el);
+    const cols = rows[0]?.length ?? 0;
+    const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
+        .map((edge) => `<${w}${edge} ${w}val="single" ${w}sz="4" ${w}color="auto"/>`).join('');
+    const props = `<${w}tblPr><${w}tblW ${w}w="5000" ${w}type="pct"/><${w}tblBorders>${borders}</${w}tblBorders></${w}tblPr>`;
+    const grid = `<${w}tblGrid>${`<${w}gridCol/>`.repeat(cols)}</${w}tblGrid>`;
+    const body = rows.map((row) => {
+        const cells = row.map((text) => `<${w}tc><${w}p><${w}r>${wordRunContent(w, text)}</${w}r></${w}p></${w}tc>`).join('');
+        return `<${w}tr>${cells}</${w}tr>`;
+    }).join('');
+    return [{ start: p.el.span.end, end: p.el.span.end, text: `<${w}tbl>${props}${grid}${body}</${w}tbl>` }];
+}
 
 export interface CellEdit {
     splices: Splice[];

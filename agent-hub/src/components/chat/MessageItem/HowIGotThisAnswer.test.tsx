@@ -29,7 +29,7 @@ describe('How I got this answer', () => {
         expect(within(box).getByText('How I got this answer')).toBeInTheDocument();
         expect(within(box).getByText(/Auto → /)).toBeInTheDocument();
         expect(within(box).getByTestId('answer-model')).toHaveTextContent('model-1');
-        expect(within(box).getByTestId('answer-privacy-chip')).toHaveTextContent('2 hidden from the AI');
+        expect(within(box).getByTestId('answer-privacy-chip')).toHaveTextContent('Privacy active');
     });
 
     it('with nothing behind it, is no disclosure: no button and no caret onto nothing', () => {

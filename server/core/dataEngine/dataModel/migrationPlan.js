@@ -15,7 +15,6 @@ const {
     isAlterPhysical,
     isStoredComputed,
     uniqueIndexName,
-    ddlForTable,
     dropColumnDdl,
     addColumnDdl,
 } = require('./ddl');
@@ -25,8 +24,9 @@ const {
     survivingAlterable, pushOp, opBase, rebuildStoredComputed, convertingIdsOf, storedComputedRebuilds, pushStoredComputedAdd,
 } = require('./migrationRebuild');
 const { junctionSteps, dropJunctions, indexSteps } = require('./migrationLinked');
+const { createTables } = require('./migrationCreate');
 const { dropTouchedObjects, fulltextSteps, droppedTableFulltext } = require('./migrationIndexes.mts');
-const { dropTriggersFirst, prepareColumns, regenerateTriggers, createTableTrigger } = require('./migrationTriggerSteps.mts');
+const { dropTriggersFirst, prepareColumns, regenerateTriggers } = require('./migrationTriggerSteps.mts');
 const { isManyRelation, junctionName } = require('./linkedFields');
 const { tableDrops } = require('./migrationDrops.mts');
 const {
@@ -90,18 +90,6 @@ function renameColumns(p) {
             if (of && of.key !== nf.key && isAlterPhysical(of) && isAlterPhysical(nf)) {
                 p.plan.push(`ALTER TABLE ${qi(nt.key)} RENAME COLUMN ${qi(of.key)} TO ${qi(nf.key)}`);
             }
-        }
-    }
-}
-
-/** 3. New tables — and a table that went from linked to own storage, because it never had one. */
-function createTables(p) {
-    for (const [id, nt] of p.newTables) {
-        if (!p.inScope(id) || !p.physical.has(id)) continue;
-        if (!p.oldTables.has(id) || p.materialised.has(id)) {
-            const ctx = { tableKeyById: p.newKeyById, dialect: p.dialect, storedComputedTrigger: false };
-            p.plan.push(ddlForTable(nt, /** @type {Parameters<typeof ddlForTable>[1]} */ (ctx)));
-            createTableTrigger(p, nt); // Postgres: the trigger of its stored computed fields, with a check per field
         }
     }
 }
@@ -218,7 +206,7 @@ function dropTables(p) {
  *   0c. computed triggers       Postgres: DROP TRIGGER where 4b makes the function again (migrationTriggerSteps.mts)
  *   1. table renames            ALTER TABLE … RENAME TO
  *   2. column renames           ALTER TABLE … RENAME COLUMN
- *   3. new tables               CREATE TABLE (+ unique indexes)
+ *   3. new tables               CREATE TABLE (+ unique indexes), then forward foreign keys on PostgreSQL
  *   4. new columns              ALTER TABLE … ADD COLUMN (+ unique index)
  *   4a. junction tables         CREATE TABLE for a new many relation (migrationLinked.js)
  *   4b. stored-computed rebuilds DROP (readers first), type conversions, ADD (what is read first);
@@ -280,7 +268,8 @@ function dropTables(p) {
  * (default) adds a refusing probe per conversion, 'clear' sets the values that
  * cannot convert to NULL.
  *
- * Returns `{ statements, ops, probes, triggers }`:
+ * Returns `{ statements, ops, probes, newTableForeignKeys, triggers }`:
+ *   newTableForeignKeys   statements that only add constraints to tables created by this plan
  *   triggers  Postgres: the trigger functions the plan makes, with the line each field is assigned on and
  *           the index of the recomputing UPDATE (migrationTriggerSteps.mts), so a failure names its field.
  *   ops     the report entries: { kind: 'recompute'|'convert'|'unsupported'|'drop'|'index'|'check',
@@ -340,6 +329,7 @@ function planMigration(oldModel, newModel, opts = {}) {
         convertTypes: opts.convertTypes === true,
         onUnconvertible: /** @type {'refuse' | 'clear'} */ (opts.onUnconvertible === 'clear' ? 'clear' : 'refuse'),
         convertingIds: new Map(), ops: [], probes: [],
+        newTableForeignKeys: /** @type {Set<string>} */ (new Set()),
         // What step 4b drops and adds per surviving table (migrationComputed.mts), and the
         // indexes and full-text objects step 0b dropped ahead of it (migrationIndexes.mts).
         rebuilds: /** @type {Map<string, import('./migrationComputed.mts').TableRebuild>} */ (new Map()),
@@ -373,7 +363,7 @@ function planMigration(oldModel, newModel, opts = {}) {
     dropColumns(p);            // 6
     dropJunctions(p);          // 6b
     dropTables(p);             // 7
-    return { statements: p.plan, ops: p.ops, probes: p.probes, triggers: p.triggers };
+    return { statements: p.plan, ops: p.ops, probes: p.probes, newTableForeignKeys: p.newTableForeignKeys, triggers: p.triggers };
 }
 
 /**

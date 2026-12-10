@@ -22,7 +22,6 @@ const { runTransaction, rollback } = require('../../utils/txRollback');
 
 // The data-model contract (appStudio/dataModel) sits in the server's import
 // cycle; the barrel hands it in through cycleDeps.
-const migrationPlan = (...a) => deps.dataModel.migrationPlan(...a);
 const planMigration = (...a) => deps.dataModel.planMigration(...a);
 const validateDataModel = (...a) => deps.dataModel.validateDataModel(...a);
 const emptyDataModel = (...a) => deps.dataModel.emptyDataModel(...a);
@@ -313,9 +312,10 @@ function additiveModel(current, model) {
     const merged = retainRemoved(current, model);
     const { errors } = validateDataModel(merged);
     if (errors.length) return { model: merged, plan: [], refused: [], invalid: errors };
-    const plan = migrationPlan(current, merged);
-    const refused = plan.filter((stmt) => !isAdditiveStatement(stmt));
-    for (const stmt of changedRuleStatements(planMigration(current, merged))) if (!refused.includes(stmt)) refused.push(stmt);
+    const planned = planMigration(current, merged);
+    const { statements: plan, newTableForeignKeys } = planned;
+    const refused = plan.filter((stmt) => !newTableForeignKeys.has(stmt) && !isAdditiveStatement(stmt));
+    for (const stmt of changedRuleStatements(planned)) if (!refused.includes(stmt)) refused.push(stmt);
     return { model: merged, plan, refused, invalid: null };
 }
 

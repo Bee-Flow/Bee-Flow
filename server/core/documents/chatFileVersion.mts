@@ -62,8 +62,8 @@ const realVersionDeps = (): VersionDeps => ({
  * when there is no such card, or when the copy cannot be read (the card then always downloads the export).
  */
 export async function withBuiltVersion<T>(result: T, userId: string, over: Partial<VersionDeps> = {}): Promise<T> {
-    const card = (result as { file?: { documentId?: unknown } } | null | undefined)?.file;
-    if (!card || typeof card !== 'object' || typeof card.documentId !== 'string' || !userId) return result;
+    const card = (result as { file?: { documentId?: unknown; officeOf?: unknown } } | null | undefined)?.file;
+    if (!card || typeof card !== 'object' || card.officeOf || typeof card.documentId !== 'string' || !userId) return result;
     const deps = { ...realVersionDeps(), ...over };
     try {
         const doc = await deps.getDocument(card.documentId, userId);

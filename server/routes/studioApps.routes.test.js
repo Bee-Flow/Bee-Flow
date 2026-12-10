@@ -55,6 +55,7 @@ const EXPECTED = [
     'get / requireAuth <anonymous>',
     'get /:id requireAuth <anonymous>',
     'get /:id/ai-capabilities requireAuth gateOwnedApp <anonymous>',
+    'get /:id/export requireAuth requireManageApps gateOwnedApp <anonymous>',
     'get /:id/public-pages requireAuth <anonymous>',
     'get /:id/ref requireAuth validateRequest <anonymous>',
     'get /:id/runs requireAuth validateRequest <anonymous>',
@@ -105,7 +106,7 @@ test('a literal path is matched before the parameter route of the same method th
 test('the authoring routes share ONE manage_apps gate, the second link of their chain', () => {
     const AUTHORING = [
         'delete /:id', 'delete /:id/public-pages/:token', 'delete /templates/:templateId',
-        'get /templates/:templateId/export', 'patch /:id/nextcloud-menu', 'patch /:id/publish',
+        'get /:id/export', 'get /templates/:templateId/export', 'patch /:id/nextcloud-menu', 'patch /:id/publish',
         'post /', 'post /:id/public-pages', 'post /:id/template-upgrade',
         'post /:id/versions/:versionId/restore', 'post /import', 'post /templates/import',
         'put /:id', 'put /:id/definition', 'get /:id/triggers', 'get /:id/triggers/:triggerId/webhook',

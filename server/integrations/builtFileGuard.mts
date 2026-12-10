@@ -26,6 +26,7 @@ import type { ChatFile } from '../core/documents/chatFiles.mts';
 import { isOwnKey } from '../core/documents/chatFiles.mts';
 import { scanFacts } from '../core/documents/factsScan.mts';
 import { documentOfPdf } from '../core/documents/pdfChangePath.mts';
+import { parseLibraryFileKey } from '../core/documents/libraryFileSource.mts';
 import { steered, type SteerKind } from '../core/tools/toolOutcome.mts';
 import { latestVersionOf, lineOf, officeFilesOf, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import { filesOfTurn, type OfficeTurnFiles } from '../core/documents/officeFileVersions.mts';
@@ -197,6 +198,12 @@ async function documentFrom(source: string, files: readonly ResolvedOfficeFile[]
 
 const KIND_OF_DOCTYPE = (docType: unknown): OfficeFormat => (docType === 'presentation' ? 'pptx' : 'docx');
 
+function blankBuilder(source: ResolvedOfficeFile, ctx: BuilderCtx): string | null {
+    const key = parseLibraryFileKey(source.storageKey);
+    if (!key || !ctx.officeFiles?.isBlankKey?.(key.documentId, source.storageKey)) return null;
+    return Object.entries(FAMILY_OF_TOOL).find(([, family]) => family === key.extension)?.[0] ?? null;
+}
+
 /** create_document: refused when `basedOn` is the person's own Word or PowerPoint file of that kind, or a source that already has its document. */
 export async function createDocumentGuard(args: Record<string, unknown>, ctx: BuilderCtx, deps: CreateDocumentDeps): Promise<{ error: string; steer: SteerKind } | null> {
     const userId = ctx.userId;
@@ -206,6 +213,8 @@ export async function createDocumentGuard(args: Record<string, unknown>, ctx: Bu
     const found = resolveOfficeFile(args.basedOn, files);
     if ('error' in found) return null;
     const source = found.file;
+    const builder = blankBuilder(source, ctx);
+    if (builder) return steered({ error: `"${source.name}" is the blank file of this chat. Fill it with ${builder}: the result is its next version in Documents. Use newFile:true when the person explicitly wants a separate designed document.` }, 'own_file');
     if (source.kind === 'office' && formatFamily(source.format || source.name) === KIND_OF_DOCTYPE(args.docType) && startsWithUpload(files, lineOf(source))) return steered({ error: refusal(source.name) }, 'own_file');
     const madeFrom = source.kind === 'pdf' ? documentOfPdf(chat, source.name) : null;
     if (madeFrom) return steered({ error: `"${source.name}" was made from document ${madeFrom} in this conversation. Change that document (document_read, then document_edit) and deliver it again with document_download "pdf": that is the next version of "${source.name}".` }, 'existing_document');

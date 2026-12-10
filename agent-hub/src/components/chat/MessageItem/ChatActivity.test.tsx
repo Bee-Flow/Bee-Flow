@@ -180,19 +180,17 @@ describe('ChatActivity', () => {
             expect(screen.getByTestId('chat-activity-problems').textContent).toBe('1 change not made');
         });
 
-        it('a refusal the same call then made good is not counted, and never shows the engine text', async () => {
+        it('keeps an Office edit failure visible after another edit succeeds', async () => {
             const engine = 'Operations 1 and 4 both change <w:color> of a run of paragraph p1@64064eaa, to different values.';
             render(asMember(<ChatActivity msg={{
                 toolHistory: [done('office_edit', { file: { name: 'a.docx' } }), done('office_edit', { file: { name: 'a.docx' } }), done('office_inspect', { view: 'outline' })],
                 toolResults: [{ name: 'office_edit', result: { error: engine } }, { name: 'office_edit', result: { version: 2 } }, { name: 'office_inspect', result: { outline: [] } }],
             }} />));
-            expect(screen.queryByTestId('chat-activity-problems')).toBeNull();
+            expect(screen.getByTestId('chat-activity-problems').textContent).toBe('1 change not made');
             await open();
-            await userEvent.click(within(screen.getByTestId('chat-activity-run')).getByRole('button'));
             expect(screen.queryByText(/w:color/)).toBeNull();
             const rows = rowsShown();
-            expect(rows.map((r) => r.getAttribute('data-status'))).toEqual(['done', 'done', 'done']);
-            expect(rows[0].textContent).toContain('after a second try');
+            expect(rows.map((r) => r.getAttribute('data-status'))).toEqual(['failed', 'done', 'done']);
         });
 
         it('a reload: a read that failed, then a look at the file the panel shows that worked, is not counted', () => {

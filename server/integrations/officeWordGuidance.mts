@@ -9,14 +9,14 @@ export const WORD_INSPECT_VIEW = 'Word "outline" (paragraphs with ids, tables) a
 
 export const WORD_EDIT_BLOCK = 'Word: styles, fonts, sizes, colours, spacing, alignment, page size and margins, table styles and pictures are all changed HERE. '
     + 'Name paragraphs by ref "p:<id>" (ids from view "outline" or "styles"), a range "p:<id>..p:<id>", a table "t2", cells "t2!A1:D1"; many at once with match:{style:"Normal"}|{heading:1|"any"}|{all:true}. '
-    + 'Text: replace_text {find, replace, matchCase?, wholeWord?, scope?}, set_paragraph_text {paragraphId, text}, insert_paragraph_after {paragraphId, text, style?}, delete_paragraph {paragraphId}, set_table_cell {table, row, column, text}, add_table_row {table, cells}. '
+    + 'Text: replace_text {find, replace, matchCase?, wholeWord?, scope?}, set_paragraph_text {paragraphId, text}, insert_paragraph_after {paragraphId, text, style?}, delete_paragraph {paragraphId}, insert_table {paragraphId, rows:[["text",...],...]}, set_table_cell {table, row, column, text}, add_table_row {table, cells}. '
     + 'Look: set_style {style, font? (a face, or "major"/"minor" for the theme fonts), size? (pt), color? (#hex or accent1..6), bold?, italic?, align?, spaceBefore?, spaceAfter? (pt), lineSpacing? (1 = single), keepWithNext?}: every paragraph of that style changes at once; '
     + 'clear_direct_formatting {refs|match? (default every body paragraph), keep?}: removes fonts, sizes, colours, spacing and indents set on paragraphs themselves, so the styles decide (bold, italic, links and alignment stay); '
     + 'apply_style {refs|match, style}; format_paragraph {refs|match, align?, spaceBefore?, spaceAfter?, lineSpacing?, indentLeft? (cm), firstLine? (cm)}; format_runs {refs|match, find? (only that text, e.g. a label "Aan:"), font?, size?, color?, bold?, italic?, underline?, highlight?}; '
     + 'set_table_style {refs:["t2"]|tables:"all", style: "Table Grid"|"Grid Table 1 Light"|"Grid Table 4 Accent 1", headerRow?, bandedRows?}; set_page_setup {size?: A4|Letter, orientation?, margins? (cm)}; '
     + 'insert_picture {after:"p:<id>" | header:true, image, width? (cm), align?}. Also format_table, set_theme, replace_picture. '
     + 'How: office_inspect "styles" when you need ids or styles (a find needs none: the result shows what changed). Change styles rather than every paragraph: set_style on Normal and headings. '
-    + 'Much direct formatting makes a document uneven: add clear_direct_formatting to the same edit. ONE office_edit with every operation.';
+    + 'Group independent operations. A later operation on newly written text needs a second office_edit: use the exact new text as find, without rewriting the paragraph.';
 
 interface Schema { type: string; items?: unknown; description?: string }
 

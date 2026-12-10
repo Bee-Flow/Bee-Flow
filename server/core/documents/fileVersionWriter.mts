@@ -12,7 +12,7 @@
  *     that the file in Documents stayed as it was.
  */
 import { libraryFileUrl } from '../../stores/document/libraryFileKeys.mts';
-import { isLibraryFileKey, librarySeams, parseLibraryFileKey } from './libraryFileSource.mts';
+import { librarySeams, parseLibraryFileKey } from './libraryFileSource.mts';
 import { OfficeFileUnavailable, storeVersion, type OfficeStorage } from './officeFileVersions.mts';
 
 export interface FileVersionInput {
@@ -30,6 +30,10 @@ export interface FileVersionInput {
     from?: number;
     /** This turn's library version of the file, stored again instead of a new one. */
     replaceVersion?: number | null;
+    /** Head allowed when a retry rebuilds an answer from the version before it. */
+    retryHeadKey?: string;
+    /** First content of the user's new library file must be saved there. */
+    libraryOnly?: boolean;
     /** The chat's cap on versions (OFFICE_EDIT_MAX_VERSIONS). */
     maxVersions: number;
 }
@@ -109,19 +113,23 @@ function refusalOf(err: unknown): unknown {
     return new LibraryVersionRefused(e.message, status, e.errorClass);
 }
 
+async function writeLibraryVersion(input: FileVersionInput, documentId: string): Promise<WrittenVersion | null> {
+    const replace = input.replaceVersion && input.conversationId ? { version: input.replaceVersion, conversationId: input.conversationId } : null;
+    const out = await librarySeams.files().addVersion(documentId, input.userId, {
+        bytes: input.bytes, format: input.format, maxVersions: input.maxVersions, replace,
+        expectedHeadKey: input.by === 'edit' ? input.retryHeadKey ?? input.sourceKey : undefined,
+        meta: { by: input.by, ...(input.conversationId ? { conversationId: input.conversationId } : {}), name: input.name, ...(input.from ? { from: input.from } : {}) },
+    }).catch((err: unknown) => { throw refusalOf(err); });
+    if (!('version' in out)) return null;
+    const drive = out.status === 'unchanged' ? undefined : await afterLibraryChange(out.documentId, input.userId, undefined, { replaced: out.status === 'replaced' });
+    return { key: out.storageKey, url: libraryFileUrl(out.documentId, out.version), library: { documentId: out.documentId, version: out.version }, ...(out.name ? { name: out.name } : {}), ...(drive ? { drive } : {}) };
+}
+
 export async function writeFileVersion(input: FileVersionInput, storage: OfficeStorage): Promise<WrittenVersion> {
-    const source = isLibraryFileKey(input.sourceKey) ? parseLibraryFileKey(input.sourceKey) : null;
-    if (source) {
-        const replace = input.replaceVersion && input.conversationId ? { version: input.replaceVersion, conversationId: input.conversationId } : null;
-        const out = await librarySeams.files().addVersion(source.documentId, input.userId, {
-            bytes: input.bytes, format: input.format, maxVersions: input.maxVersions, replace,
-            meta: { by: input.by, ...(input.conversationId ? { conversationId: input.conversationId } : {}), name: input.name, ...(input.from ? { from: input.from } : {}) },
-        }).catch((err: unknown) => { throw refusalOf(err); });
-        if (out.status === 'written' || out.status === 'replaced' || out.status === 'unchanged') {
-            const drive = out.status === 'unchanged' ? undefined : await afterLibraryChange(out.documentId, input.userId, undefined, { replaced: out.status === 'replaced' });
-            return { key: out.storageKey, url: libraryFileUrl(out.documentId, out.version), library: { documentId: out.documentId, version: out.version }, ...(out.name ? { name: out.name } : {}), ...(drive ? { drive } : {}) };
-        }
-    }
+    const source = parseLibraryFileKey(input.sourceKey);
+    const written = source ? await writeLibraryVersion(input, source.documentId) : null;
+    if (written) return written;
+    if (input.libraryOnly) throw new OfficeFileUnavailable('The original file can no longer be changed in Documents.');
     const stored = await storeVersion({ userId: input.userId, name: input.name, bytes: input.bytes, format: input.format }, storage);
     return source ? { ...stored, copied: true } : stored;
 }

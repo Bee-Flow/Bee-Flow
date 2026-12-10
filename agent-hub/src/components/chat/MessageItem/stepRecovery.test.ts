@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { recoveredSteps } from './stepRecovery';
 
 describe('recoveredSteps', () => {
-    it('counts a refused call as recovered when the same tool then did its job', () => {
+    it('keeps an Office edit failure when another call succeeds', () => {
         const names = ['office_edit', 'office_edit', 'office_inspect'];
-        expect([...recoveredSteps(names, ['failed', 'done', 'done'])]).toEqual([0]);
+        expect([...recoveredSteps(names, ['failed', 'done', 'done'], ['one.docx', 'two.docx', 'one.docx'])]).toEqual([]);
     });
     it('keeps a failure that nothing after it made good', () => {
         expect([...recoveredSteps(['office_edit', 'office_edit'], ['done', 'failed'])]).toEqual([]);

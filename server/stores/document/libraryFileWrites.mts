@@ -32,6 +32,8 @@ export interface VersionInput {
     maxVersions: number;
     /** Store the bytes again under this version when it is still the newest and this person made it in this conversation. */
     replace?: { version: number; conversationId: string } | null;
+    /** Compare against the head observed before applying an edit to the file's bytes. */
+    expectedHeadKey?: string;
 }
 
 interface Open { row: Row; file: Row; versions: Row[]; context: CryptoContext | null; fileKey: string | null; userId: string }
@@ -63,7 +65,7 @@ async function sealInClear(ctx: Ctx, job: Job, fileKey: string): Promise<void> {
 }
 
 /** Read the file of a document whose row this transaction locked; with `keys`, also seal what is still in clear. */
-async function openLocked(ctx: Ctx, client: Client, locked: { row: Row; userId: string }, keys: Keys | null): Promise<Open | { status: 'not_found' }> {
+async function openLocked(ctx: Ctx, client: Client, locked: { row: Row; userId: string; expectedHeadKey?: string }, keys: Keys | null): Promise<Open | { status: 'not_found' }> {
     const { row, userId } = locked;
     if (row.doc_type !== 'file') return { status: 'not_found' };
     if (row.archived === true) throw ctx.deps.failure('This file is archived. Bring it back from the archive first.', 409, 'file_archived');
@@ -71,6 +73,9 @@ async function openLocked(ctx: Ctx, client: Client, locked: { row: Row; userId: 
     const { rows: [file] } = await client.query('SELECT * FROM studio_document_files WHERE document_id = $1 FOR UPDATE', [documentId]);
     if (!file) return { status: 'not_found' };
     const { rows: versions } = await client.query('SELECT * FROM studio_document_file_versions WHERE document_id = $1 ORDER BY version', [documentId]);
+    if (locked.expectedHeadKey && locked.expectedHeadKey !== versions.at(-1)?.storage_key) {
+        throw ctx.deps.failure('This file has a newer version. Open the latest version and apply the change there.', 409, 'file_version_conflict');
+    }
     const context = await contextOf(row, file._contentCryptoContext);
     const open: Open = { row, file, versions, context, fileKey: typeof file.file_key === 'string' && file.file_key ? file.file_key : null, userId };
     if (!open.fileKey && context && keys) {
@@ -82,11 +87,12 @@ async function openLocked(ctx: Ctx, client: Client, locked: { row: Row; userId: 
 }
 
 /** Lock the document for this writer and read its file; `read_only` for anybody who may not change it. */
-async function openForWrite(ctx: Ctx, client: Client, documentId: string, actor: Actor, keys: Keys): Promise<Open | { status: 'read_only' | 'not_found' }> {
+async function openForWrite(job: { ctx: Ctx; client: Client; keys: Keys }, documentId: string, actor: Actor, expectedHeadKey?: string): Promise<Open | { status: 'read_only' | 'not_found' }> {
+    const { ctx, client, keys } = job;
     const a = actorOf(actor);
     const locked = await ctx.deps.lockForWrite(client, documentId, a);
     if (!locked) return { status: 'read_only' };
-    return openLocked(ctx, client, { row: locked.row, userId: a.userId }, keys);
+    return openLocked(ctx, client, { row: locked.row, userId: a.userId, expectedHeadKey }, keys);
 }
 
 /** The file's row and the document's after a write: the current version, the title (sealed under today's key). */
@@ -228,7 +234,7 @@ export function makeFileWrites(deps: LibraryFileDeps, reads: FileReads) {
         if (!mayEditFile(doc, actorOf(actor).userId)) return { status: 'read_only' };
         checkLibraryVersion(deps.failure, input);
         return inWrite(deps, async (client, keys) => {
-            const open = await openForWrite(ctx, client, documentId, actor, keys);
+            const open = await openForWrite({ ctx, client, keys }, documentId, actor, input.expectedHeadKey);
             return 'status' in open ? open : writeVersion(ctx, { client, open, keys }, input);
         });
     }
@@ -242,7 +248,7 @@ export function makeFileWrites(deps: LibraryFileDeps, reads: FileReads) {
 
     /** Take back the newest version (an undo in the chat): only the one this person made in this conversation, never version 1. */
     const dropVersion = (documentId: string, actor: Actor, wanted: { version: number; conversationId: string }): Promise<number | null> => inWrite(deps, async (client, keys) => {
-        const open = await openForWrite(ctx, client, documentId, actor, keys);
+        const open = await openForWrite({ ctx, client, keys }, documentId, actor);
         return 'status' in open ? null : dropNewest({ client, open, keys }, wanted);
     });
 

@@ -34,6 +34,7 @@ import { documentOfPdf, pdfChangePath } from '../../../core/documents/pdfChangeP
 import { previewFormatOf } from '../../../core/documents/preview/previewSource.mts';
 import type { DescribedSelection, QuoteSelectionInput } from '../../../core/documents/preview/selectionSources.mts';
 import { pdfSelection, quoteGlance, selectionStub, type PdfItem } from './fileSelectionText.mts';
+import { kindOf, parseSheetRef } from '../../../core/documents/ooxml/xlsx/sheetRef.mts';
 
 export { selectionStub };
 export type { DescribedSelection };
@@ -83,6 +84,17 @@ type Kind = 'slides' | 'cells' | 'words' | 'pdf';
 const KIND_OF: Readonly<Record<string, Kind>> = Object.freeze({
     pptx: 'slides', pptm: 'slides', xlsx: 'cells', xlsm: 'cells', docx: 'words', docm: 'words', pdf: 'pdf',
 });
+
+const LOOKUP_OPENERS = ['welke formule ', 'wat is de formule ', 'wat staat er ', 'welke waarde ', 'which formula ', 'what formula ', 'what is the formula ', 'what is in ', 'what value '];
+
+/** A short question about the literal value or formula of one selected cell needs only the file. */
+export function isSelectedCellLookup(selection: FileSelectionInput | null | undefined, message: string): boolean {
+    if (!selection || KIND_OF[selection.name.split('.').at(-1)?.toLowerCase() ?? ''] !== 'cells') return false;
+    if (selection.items.length !== 1 || typeof selection.items[0] !== 'string') return false;
+    const range = parseSheetRef(selection.items[0])?.range;
+    const words = message.trim().toLowerCase();
+    return !!range && kindOf(range) === 'cell' && words.length <= 120 && words.endsWith('?') && LOOKUP_OPENERS.some((start) => words.startsWith(start));
+}
 
 const INSTRUCTION = '\n\n## Selected in the file panel\n"This", "it" and a wish naming no place mean these items; change only these unless the person names something else (then say so). Act, then say in one line what you did.\n';
 
@@ -227,6 +239,10 @@ export async function resolveFileSelection(
         stub: selectionStub(file.name, latest, described.known, described.roles),
     };
     const block = await blockOf(described, input, latest, file.name, deps.scan);
+    if (kind === 'cells') return {
+        block: `\nFor a question about a formula, quote the literal expression with its cell references exactly as shown. Describe columns separately if useful.\n${block}`,
+        stored,
+    };
     return { block: kind === 'pdf' ? `${block}\n${pdfChangePath(file.name, documentOfPdf(ctx.chatFiles ?? [], file.name))}` : block, stored };
 }
 

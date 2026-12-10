@@ -41,10 +41,10 @@ describe('settleSteps', () => {
         expect(settled([step('mcp_do', { status: 'failed' })])).toEqual(['failed']);
         expect(settled([step('gmail_compose', { app: 'Gmail', effect: 'sends', status: 'failed' })])).toEqual(['failed']);
     });
-    it('a failure a later step on the same file made good reads as done', () => {
+    it('a later Office edit on the same file does not erase the first failure', () => {
         const { statuses, recovered } = settleSteps([edit('Budget.xlsx', { status: 'failed' }), edit('budget.xlsx')], false);
-        expect(statuses).toEqual(['done', 'done']);
-        expect([...recovered]).toEqual([0]);
+        expect(statuses).toEqual(['failed', 'done']);
+        expect([...recovered]).toEqual([]);
     });
     it('while the turn runs no failure is final', () => {
         expect(settled([edit('Budget.xlsx', { status: 'failed' }), search({ status: 'failed' })], true)).toEqual(['retrying', 'retrying']);

@@ -23,7 +23,7 @@ const nodeRequire = createRequire(import.meta.url);
 
 export interface StepSource { title: string; url: string }
 export interface StepSummary { items: string[]; total: number }
-export interface StepFacts { effect?: 'reads' | 'writes' | 'sends'; sources?: StepSource[]; summary?: StepSummary }
+export interface StepFacts { effect?: 'reads' | 'writes' | 'sends'; sources?: StepSource[]; summary?: StepSummary; filename?: string }
 
 /** Web sources kept per step (0 = no cap). */
 const sourcesMax = (): number => envInt('CHAT_STEP_SOURCES_MAX', 10, { min: 0 });
@@ -127,6 +127,7 @@ export function stepFacts(name: unknown, args: unknown, result: unknown, failed 
     const facts: StepFacts = {};
     const effect = tool ? effectOfListed(tool) : undefined;
     if (effect) facts.effect = effect;
+    if (tool === 'office_edit' && isDict(result) && typeof result.sourceName === 'string') facts.filename = cut(result.sourceName, NAME_MAX);
     const sources = capped(sourcesOf(tool, args, result, failed), sourcesMax());
     if (sources.length) facts.sources = sources;
     const summary = failed ? null : summaryOf(result);
@@ -136,7 +137,8 @@ export function stepFacts(name: unknown, args: unknown, result: unknown, failed 
 
 /** The token restore of a stored row's facts, in place: the person reads real values, as in `resultPreview`. */
 export function restoreStepFacts(stored: object, restore: (text: string) => string): void {
-    const row = stored as { sources?: unknown; summary?: unknown };
+    const row = stored as { sources?: unknown; summary?: unknown; filename?: unknown };
+    if (typeof row.filename === 'string') row.filename = restore(row.filename);
     if (Array.isArray(row.sources)) {
         for (const source of row.sources) {
             if (!isDict(source)) continue;

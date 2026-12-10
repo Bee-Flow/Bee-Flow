@@ -169,7 +169,7 @@ const FIXTURES = [
             return app.id;
         },
         routes: [
-            'GET /api/studio-apps/:id', 'GET /api/studio-apps/:id/data/connectors',
+            'GET /api/studio-apps/:id', 'GET /api/studio-apps/:id/export', 'GET /api/studio-apps/:id/data/connectors',
             'GET /api/studio-apps/:id/data/connectors/:connectorId/import-log',
             'POST /api/studio-apps/:id/data/connectors/:connectorId/import-log/:entryId/import-again',
             'GET /api/studio-apps/:id/data/connectors/sync-status', 'GET /api/studio-apps/:id/documents',

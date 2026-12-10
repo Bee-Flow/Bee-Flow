@@ -14,7 +14,7 @@ const { openPackage } = require('../package.mts');
 const { applyDocxEdit, TRACKED_REFUSAL } = require('./edit.mts');
 const { inspectDocx } = require('./inspect.mts');
 const F = require('../../../../testUtils/ooxmlFixtures');
-const { assertPackageDiff, assertPackageConsistent } = require('../../../../testUtils/ooxmlPackageDiff');
+const { assertPackageDiff, assertPackageConsistent, partText } = require('../../../../testUtils/ooxmlPackageDiff');
 
 let base;
 test.before(async () => { base = await F.richDocx(); });
@@ -132,6 +132,15 @@ test('set_table_cell keeps the cell formatting; add_table_row copies the last ro
     }
 });
 
+test('insert_table inserts a native table after the named paragraph', async () => {
+    const paragraphId = await idOf(base, 'Closing paragraph');
+    const edited = await edit(base, [{ op: 'insert_table', paragraphId, rows: [['Onderdeel', 'Status'], ['A & B', 'Gereed']] }]);
+    assert.equal(edited.result.ok, true, JSON.stringify(edited.result));
+    const xml = partText(edited.out, 'word/document.xml');
+    assert.match(xml, /Closing paragraph<\/w:t><\/w:r><\/w:p><w:tbl>/);
+    assert.match(xml, /<w:t>A &amp; B<\/w:t>/);
+});
+
 test('with track changes on, an edit needs the untracked_edit acknowledgement', async () => {
     const tracked = await F.withTrackRevisions(base);
     const ops = [{ op: 'replace_text', find: 'Closing', replace: 'Final' }];
@@ -151,7 +160,7 @@ test('all or nothing: a conflict or a bad operation leaves the file untouched; r
     assert.match(conflict.result.errors[0].message, /^Operations 1 and 2 both change paragraph p\d+@[0-9a-f]{8}\./);
     assert.deepEqual(conflict.changes, { touched: [], added: [], removed: [] });
     const unknown = await edit(base, [{ op: 'replace_text', find: 'a', replace: 'b' }, { op: 'rotate_page' }]);
-    assert.deepEqual(unknown.result.errors, [{ i: 2, message: 'Operation 2: "rotate_page" is not an operation for Word documents. The operations: replace_text, set_paragraph_text, insert_paragraph_after, delete_paragraph, set_table_cell, add_table_row, set_style, apply_style, clear_direct_formatting, format_paragraph, format_runs, set_theme, set_table_style, format_table, set_page_setup, insert_picture, replace_picture.' }]);
+    assert.deepEqual(unknown.result.errors, [{ i: 2, message: 'Operation 2: "rotate_page" is not an operation for Word documents. The operations: replace_text, set_paragraph_text, insert_paragraph_after, delete_paragraph, set_table_cell, add_table_row, insert_table, set_style, apply_style, clear_direct_formatting, format_paragraph, format_runs, set_theme, set_table_style, format_table, set_page_setup, insert_picture, replace_picture.' }]);
     assert.equal(unknown.out, null);
     const both = await edit(base, [{ op: 'replace_text', find: 'Closing', replace: 'Final' }, { op: 'replace_text', find: 'paragraph', replace: 'words' }]);
     assert.ok((await raw(both.out)).includes('Final words'));
