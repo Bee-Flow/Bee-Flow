@@ -5,9 +5,7 @@
  * org has actually edited it (auditors spot unedited templates instantly).
  * All text is original to Bee Flow. Structural inspiration: strongDM Comply
  * (Apache-2.0). Controls listed per policy are the Annex A controls the
- * document primarily evidences.
- *
- * Placeholders: "{org}" = organisation name, "{owner}" = document owner.
+ * document primarily evidences. Placeholders: "{org}" = organisation name, "{owner}" = document owner.
  * Square brackets mark values the org must fill in with its own numbers.
  */
 const POLICY_SEEDS = [
@@ -191,9 +189,8 @@ Approved algorithms and protocols:
 - Password hashing and key derivation: Argon2id.
 - Login: the OPAQUE protocol, so the platform never sees a password or PIN; accounts not yet moved over keep an Argon2id hash until their next sign-in, and only for the transition window.
 - Transport: TLS 1.3 preferred, TLS 1.2 as the minimum, with certificates from a trusted CA and automatic renewal; hybrid post-quantum key exchange (X25519MLKEM768 or SecP384r1MLKEM1024) where both sides offer it, and certificates on P-384 or RSA-3072. Requests that carry a secret are also sealed with ML-KEM-1024 + P-384.
-- Key encapsulation: ML-KEM-1024 together with ECDH on P-384.
+- Key encapsulation: ML-KEM-1024 together with ECDH on P-384. Hashing for new constructions: SHA-384 (HKDF, HMAC).
 - Signatures: ML-DSA-87 together with a classical signature (ECDSA P-384, or RSA with keys of 3072 bits or more); existing Ed25519 and RSA-2048 signatures are verified, never made anew.
-- Hashing for new constructions: SHA-384 (HKDF, HMAC).
 - Not allowed for security purposes: MD5, SHA-1, DES, 3DES, RC4, ECB mode, and any self-designed algorithm or protocol.
 
 The envelope model:
