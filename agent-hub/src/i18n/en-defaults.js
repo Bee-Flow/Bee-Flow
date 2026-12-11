@@ -41373,6 +41373,7 @@ const EN_DEFAULTS = {
     "cowork_panels.org.not_admin": "Only administrators of your organisation can see and change these rules.",
     "cowork_panels.org.proof_heading": "Proof of each run",
     "cowork_panels.org.read_only": "Read-only mode",
+    "cowork_panels.org.read_only_sub": "Assignments read and write drafts, but change and send nothing.",
     "cowork_panels.org.read_only_paused": "While this is on, no assignment runs: every run is refused until you turn it off.",
     "cowork_panels.org.rules_title": "Admin rules",
     "cowork_panels.org.spend_unknown": "This month’s spend could not be read.",

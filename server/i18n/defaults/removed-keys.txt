@@ -4184,4 +4184,3 @@ studio_derive.samples
 studio_derive.section_hint
 studio_derive.summary
 studio_derive.summary_from
-cowork_panels.org.read_only_sub

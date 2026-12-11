@@ -89,8 +89,8 @@ describe('the server role predicates', () => {
         const gate = src.slice(src.indexOf('function requireOrgAdmin('), src.indexOf('function isSuperAdmin('));
         expect(gate).toContain('await isOrgAdminForOrg(req, orgId)');
         const decide = src.slice(src.indexOf('function _evalOrgAdmin('), src.indexOf('async function isOrgAdminForOrg('));
-        expect(contains(decide, ': isOrgAdminRole(user.orgRole);')).toBe(true);
-        expect(decide).toContain('user.organizationId === orgId && directAdmin');
+        expect(contains(decide, ': isOrgAdminRole(role));')).toBe(true);
+        expect(decide).toContain('user.organizationId === orgId && adminOrgRole(user.orgRole)');
     });
 
     it('the org_admin role carries the org_admin permission, and no other built-in role does', () => {
