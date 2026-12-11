@@ -168,6 +168,20 @@ function defaultDeps() {
  *   deps?: Partial<DryRunDeps> }} [input]
  * @param {{ screenId?: string | null, asRole?: string | null }} [opts]
  */
+/**
+ * The DATA pass again as `asRole`, when the model has that role: what the role sees, each finding
+ * marked with the role. Empty without such a role.
+ * @param {Parameters<typeof runDataPass>[0]} collected
+ * @param {string | null} asRole
+ * @param {Omit<Parameters<typeof runDataPass>[1], 'roleArg' | 'viewer'>} pass
+ */
+async function roleDataPass(collected, asRole, pass) {
+    const roles = (pass.dataModel && Array.isArray(pass.dataModel.roles)) ? pass.dataModel.roles : [];
+    if (!asRole || !roles.some((r) => r && r.key === asRole)) return [];
+    const raw = await runDataPass(collected, { ...pass, roleArg: asRole, viewer: { id: ROLE_PROBE_VIEWER_ID, role: asRole } });
+    return raw.map((f) => ({ role: asRole, ...f }));
+}
+
 async function appDryRun(input = {}, opts = {}) {
     const { def, dataModel = null, datasets = [], datatables = null, app = null, ownerId = null, viewerId = null } = input;
     const { screenId = null, asRole = null } = opts;
@@ -196,17 +210,7 @@ async function appDryRun(input = {}, opts = {}) {
     });
 
     // 3. asROLE — only for a role that actually exists in the model.
-    const roles = (dataModel && Array.isArray(dataModel.roles)) ? dataModel.roles : [];
-    const roleExists = asRole && roles.some((r) => r && r.key === asRole);
-    let roleFindings = [];
-    if (roleExists) {
-        const roleViewer = { id: ROLE_PROBE_VIEWER_ID, role: asRole };
-        const raw = await runDataPass(collected, {
-            dataModel, app, roleArg: asRole, viewer: roleViewer, ownerScope, appId, ownerId, deps,
-            variables: def.variables,
-        });
-        roleFindings = raw.map((f) => ({ role: asRole, ...f }));
-    }
+    const roleFindings = await roleDataPass(collected, asRole, { dataModel, app, ownerScope, appId, ownerId, deps, variables: def.variables });
 
     // 4. ACTIONS — static data-step checks (never mutates).
     const actions = runActionPass(def, dataModel);

@@ -113,6 +113,42 @@ async function loadOwnerDocuments(userId, draftWrap) {
 }
 
 /**
+ * The tool menu of the turn. It keys off the capability profile: small models get the reduced
+ * core subset; every capable model gets the FULL menu, app_screenshot included. Code components
+ * (appStudio/code/builderMenu.mts): on, every band gets the tools to write one; off, no band gets
+ * them. Measures and the calendar (appStudio/builderPrompt/measuresMenu.mts): every band gets
+ * their tools. With a work mode the question card's tool joins the menu, in EVERY mode, so
+ * switching mode between turns keeps the cached tools array, and so do the plan tools on the
+ * small-band menu (the work-mode notes name them). A builder's turn is offered only the tools a
+ * builder may run (builderTurnRights.mts).
+ * @param {{ profile: ReturnType<typeof getProfileForModel>, toolset: 'core'|'full', codeState: Awaited<ReturnType<typeof codeComponentsForTurn>>, workMode?: string|null, imageTools: Array<{ type: string, function: { name: string, description: string, parameters: object } }>, builderTurn: boolean }} menu
+ */
+function turnToolMenu({ profile, toolset, codeState, workMode, imageTools, builderTurn }) {
+    const baseTools = codeToolMenu(measureToolMenu(selectToolMenu(profile, TOOL_SCHEMAS), TOOL_SCHEMAS, toolset), TOOL_SCHEMAS, codeState, toolset);
+    const planTools = workMode && toolset === 'core'
+        ? TOOL_SCHEMAS.filter((/** @type {{ function: { name: string } }} */ t) => WORK_MODE_PLAN_TOOL_NAMES.has(t.function.name))
+        : [];
+    const fullMenu = [...baseTools, ...planTools, ...imageTools, ...(workMode ? [ASK_QUESTIONS_TOOL] : [])];
+    return builderTurn ? builderTurnMenu(fullMenu) : fullMenu;
+}
+
+/**
+ * The approved plan of the turn. On an approval turn it comes from the (possibly-edited) artifact
+ * in the body; on later turns from the persisted approvedPlan.
+ * @param {boolean|undefined} isApproval
+ * @param {{ plan?: unknown }|undefined} planApproval
+ * @param {{ pendingPlan?: { plan?: unknown }, approvedPlan?: unknown }|null|undefined} priorSnapshot
+ */
+function approvedPlanOf(isApproval, planApproval, priorSnapshot) {
+    if (!isApproval) return priorSnapshot?.approvedPlan || null;
+    const bounded = boundPlanArtifact(/** @type {import('../../../appStudio/builderTools').ToolArgs} */ (/** @type {NonNullable<typeof planApproval>} */ (planApproval).plan || {})); // an approval turn carries one
+    return (!bounded.error && bounded.plan)
+        || priorSnapshot?.pendingPlan?.plan
+        || priorSnapshot?.approvedPlan
+        || null;
+}
+
+/**
  * Everything the build loop reads about "what the model is being asked":
  * { profile, sys, tools, toolNameSet, history, storedHistory, approvedPlanForTurn, composed,
  * messages }. Mutates the draftWrap with the keyed owner catalogs the tools
@@ -171,26 +207,10 @@ async function assembleTurnPrompt({
         ownerContext: 'note', // the owner's automations/documents ride the per-turn OWNER CONTEXT note below
     });
 
-    // Tool menu keys off the capability profile: small models get the
-    // reduced core subset; every capable model (Claude-4.5-class and up)
-    // gets the FULL menu, app_screenshot included.
-    // With a work mode the question card's tool joins the menu, in EVERY mode,
-    // so switching mode between turns keeps the cached tools array; discuss is
-    // enforced by refusing calls (workMode.mts), not by a smaller menu.
-    // The same holds for the plan tools on the small-band menu: the work-mode,
-    // plan-policy and approved-plan notes name app_propose_plan and
-    // app_mark_phase, which that menu leaves out.
-    // Code components (appStudio/code/builderMenu.mts): on, every band gets the tools to write one
-    // and a note that says so; off, no band gets them and the note says how to tell the user.
+    // The tool menu (turnToolMenu). The discuss mode is enforced by refusing calls (workMode.mts),
+    // not by a smaller menu. Code components on: the note says so; off: it says how to tell the user.
     const codeState = await codeComponentsForTurn(draftWrap);
-    // Measures and the calendar (appStudio/builderPrompt/measuresMenu.mts): every band gets their tools.
-    const baseTools = codeToolMenu(measureToolMenu(selectToolMenu(profile, TOOL_SCHEMAS), TOOL_SCHEMAS, toolset), TOOL_SCHEMAS, codeState, toolset);
-    const planTools = workMode && toolset === 'core'
-        ? TOOL_SCHEMAS.filter((/** @type {{ function: { name: string } }} */ t) => WORK_MODE_PLAN_TOOL_NAMES.has(t.function.name))
-        : [];
-    const fullMenu = [...baseTools, ...planTools, ...imageTools, ...(workMode ? [ASK_QUESTIONS_TOOL] : [])];
-    // A builder's turn is offered only the tools a builder may run (builderTurnRights.mts).
-    const tools = builderTurn ? builderTurnMenu(fullMenu) : fullMenu;
+    const tools = turnToolMenu({ profile, toolset, codeState, workMode, imageTools, builderTurn });
     const toolNameSet = new Set(tools.map((/** @type {{ function?: { name?: string }, name?: string }} */ t) => (t && t.function && t.function.name) || t.name).filter(Boolean));
 
     // Prior conversation from the persisted snapshot (server-owned — the
@@ -209,16 +229,7 @@ async function assembleTurnPrompt({
     //    re-rendered from the persisted approvedPlan (fixes plan amnesia —
     //    the approval-turn injection alone is stripped from history next
     //    turn, so without re-rendering the model forgets the plan). ──
-    let approvedPlanForTurn = null;
-    if (isApproval) {
-        const bounded = boundPlanArtifact(/** @type {import('../../../appStudio/builderTools').ToolArgs} */ (/** @type {NonNullable<typeof planApproval>} */ (planApproval).plan || {})); // an approval turn carries one
-        approvedPlanForTurn = (!bounded.error && bounded.plan)
-            || priorSnapshot?.pendingPlan?.plan
-            || priorSnapshot?.approvedPlan
-            || null;
-    } else {
-        approvedPlanForTurn = priorSnapshot?.approvedPlan || null;
-    }
+    const approvedPlanForTurn = approvedPlanOf(isApproval, planApproval, priorSnapshot);
 
     const contextNote = renderEditorContextNote(editorContext);
     const approvedPlanNote = approvedPlanForTurn ? renderApprovedPlanNote(approvedPlanForTurn, { toolset }) : null;

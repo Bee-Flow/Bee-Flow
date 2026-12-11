@@ -148,6 +148,31 @@ async function getSchema(req, res) {
 }
 
 /**
+ * Every declared rowFilter must translate to the bounded SQL subset (the ONLY free-form input a
+ * data model carries): the errors refuse the save. The warnings are advice about a rule that is
+ * valid (viewer.orgId over viewer.organizationId): sent back with the save, never a reason to
+ * refuse it.
+ * @param {{ tables?: unknown }} model
+ * @returns {{ errors: string[], warnings: string[] }}
+ */
+function rowFilterCheck(model) {
+    /** @type {string[]} */
+    const errors = [];
+    /** @type {string[]} */
+    const warnings = [];
+    for (const t of (Array.isArray(model.tables) ? model.tables : [])) {
+        const rf = t && t.access && typeof t.access.rowFilters === 'object' ? t.access.rowFilters : null;
+        if (!rf) continue;
+        for (const roleKey of Object.keys(rf)) {
+            const { ok, errors: rfErr } = rlsGateway.validateRowFilter(rf[roleKey], t);
+            if (!ok) errors.push(`table "${t.key}" role "${roleKey}": ${rfErr.join('; ')}`);
+            for (const w of rlsGateway.rowFilterWarnings(rf[roleKey], t)) warnings.push(`table "${t.key}" role "${roleKey}": ${w}`);
+        }
+    }
+    return { errors, warnings };
+}
+
+/**
  * @param {import('express').Request<{ id: string }>} req
  * @param {import('express').Response} res
  */
@@ -168,21 +193,7 @@ async function putSchema(req, res) {
         // Shape validation first, then every declared rowFilter must translate to
         // the bounded SQL subset (the ONLY free-form input a data model carries).
         const { errors } = validateDataModel(model);
-        /** @type {string[]} */
-        const rowFilterErrors = [];
-        // Advice about a rule that is valid (viewer.orgId over viewer.organizationId): sent back
-        // with the save, never a reason to refuse it.
-        /** @type {string[]} */
-        const rowFilterWarnings = [];
-        for (const t of (Array.isArray(model.tables) ? model.tables : [])) {
-            const rf = t && t.access && typeof t.access.rowFilters === 'object' ? t.access.rowFilters : null;
-            if (!rf) continue;
-            for (const roleKey of Object.keys(rf)) {
-                const { ok, errors: rfErr } = rlsGateway.validateRowFilter(rf[roleKey], t);
-                if (!ok) rowFilterErrors.push(`table "${t.key}" role "${roleKey}": ${rfErr.join('; ')}`);
-                for (const w of rlsGateway.rowFilterWarnings(rf[roleKey], t)) rowFilterWarnings.push(`table "${t.key}" role "${roleKey}": ${w}`);
-            }
-        }
+        const { errors: rowFilterErrors, warnings: rowFilterWarnings } = rowFilterCheck(model);
         const allErrors = [...errors, ...rowFilterErrors];
         if (allErrors.length) return res.status(422).json({ error: 'Data model failed validation', errors: allErrors });
         // A new or changed link to a Studio table needs the saver's own grade on that table.

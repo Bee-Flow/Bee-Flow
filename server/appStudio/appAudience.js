@@ -96,17 +96,49 @@ async function firstPublishOrg(app, sharedGroups, userStore) {
 
 /**
  * Only a green, current build of the app's code components goes live (code/publishGate.mts),
- * for an ordinary publish and a stage's alike. Null when the definition has no code.
+ * for an ordinary publish (its validated draft) and a stage's (its deployed release) alike.
+ * Null when nothing is published or the definition has no code.
  *
- * @param {{ id: string, userId: string }} app
- * @param {unknown} def
+ * @param {{ id: string, userId: string, definition?: unknown, publishedDefinition?: unknown }} app
+ * @param {{ publishing: boolean, managed: boolean, validatedDef: unknown }} attempt
  * @param {AudienceDeps} deps
  */
-async function codeGateRefusal(app, def, deps) {
+async function codeGateRefusal(app, { publishing, managed, validatedDef }, deps) {
+    if (!publishing) return null;
+    const def = managed ? app.publishedDefinition : (validatedDef ?? app.definition);
     const gate = deps.codeGate || require('./code/publishGate.mts').codeBuildRefusal;
     const out = await gate({ appId: app.id, ownerId: app.userId, def });
     return out ? refuse(out.status, out.body) : null;
 }
+
+/**
+ * The check before publication (appStudio/goLive/gate.mts), on the validated bytes and with the
+ * organisation a first publication stamps, so that organisation's minimum holds too. Null where
+ * the caller brings no check.
+ *
+ * @param {((def: unknown, ctx: { organizationId: string | null }) => Promise<GoLiveVerdict>) | undefined} goLiveGate
+ * @param {unknown} validatedDef
+ * @param {string | null} organizationId
+ * @returns {Promise<GoLiveVerdict | null>}
+ */
+async function goLiveVerdict(goLiveGate, validatedDef, organizationId) {
+    if (typeof goLiveGate !== 'function') return null;
+    return goLiveGate(validatedDef, { organizationId });
+}
+
+/**
+ * The check's report, baseline, reasons and audit, once the publication is written (best-effort).
+ * @param {GoLiveVerdict} goLive
+ * @param {string} appId
+ */
+async function afterGoLive(goLive, appId) {
+    if (!goLive.ok || typeof goLive.after !== 'function') return;
+    try { await goLive.after(); } catch (e) { require('../telemetry/log').warn(`[golive] after publishing ${appId}: ${/** @type {Error} */ (e).message}`); }
+}
+
+/**
+ * @typedef {{ ok: boolean, status?: number, body?: Record<string, unknown>, after?: () => Promise<void> }} GoLiveVerdict
+ */
 
 /**
  * Publish, unpublish or re-scope an app.
@@ -150,10 +182,8 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
             code: 'app.not_deployed',
         });
     }
-    if (publishing) {
-        const blocked = await codeGateRefusal(app, managed ? app.publishedDefinition : (validatedDef ?? app.definition), deps);
-        if (blocked) return blocked;
-    }
+    const blocked = await codeGateRefusal(app, { publishing, managed: !!managed, validatedDef }, deps);
+    if (blocked) return blocked;
 
     let stampOrg = organizationId;
     if (stampOrg === undefined && publishing && !app.organizationId) {
@@ -161,11 +191,7 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
         if ('refusal' in first) return first.refusal;
         stampOrg = first.organizationId;
     }
-    // The check before publication (appStudio/goLive/gate.mts), on the validated bytes and with
-    // the organisation a first publication stamps, so that organisation's minimum holds too.
-    const goLive = publishing && !managed && typeof goLiveGate === 'function'
-        ? await goLiveGate(validatedDef, { organizationId: app.organizationId || stampOrg || null })
-        : null;
+    const goLive = publishing && !managed ? await goLiveVerdict(goLiveGate, validatedDef, app.organizationId || stampOrg || null) : null;
     if (goLive && !goLive.ok) return refuse(/** @type {number} */ (goLive.status), /** @type {Record<string, unknown>} */ (goLive.body));
 
     // The groups are checked against the app's organisation (an existing one
@@ -198,10 +224,7 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
         publishedVersion = publishing ? app.definitionVersion : (app.publishedVersion ?? null);
     }
     if (!ok) return refuse(500, { error: 'Failed to update published status' });
-    // The check's report, baseline, reasons and audit, once the publication is written (best-effort).
-    if (goLive && goLive.ok && typeof goLive.after === 'function') {
-        try { await goLive.after(); } catch (e) { require('../telemetry/log').warn(`[golive] after publishing ${app.id}: ${/** @type {Error} */ (e).message}`); }
-    }
+    if (goLive) await afterGoLive(goLive, app.id);
 
     // After the store write, so the trail never claims a publish that did not
     // take. Best-effort: it cannot fail the publish.

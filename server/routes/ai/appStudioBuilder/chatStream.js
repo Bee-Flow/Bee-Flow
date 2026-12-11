@@ -127,6 +127,24 @@ const MAX_ITERATIONS = 24;
 // 20-snapshot publish history.
 const MAX_CHECKPOINTS_PER_TURN = 5;
 
+/**
+ * The end of a turn on the stream: the [TEST REPORT] of the turn (for a menu with the test tools),
+ * then `done` with what the editor follows up on.
+ * @param {(event: string, data: unknown) => void} send
+ * @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn
+ * @param {{ appId: string|null|undefined, awaitingPlan: boolean, continuation: import('../../../usecases/ai/appStudioBuilder/turnClosing').Continuation | null | undefined, workMode: unknown, toolNameSet: Set<unknown> }} end
+ */
+function sendTurnEnd(send, turn, { appId, awaitingPlan, continuation, workMode, toolNameSet }) {
+    /** @type {{ appId: string|null|undefined, finalized: boolean, awaitingPlan?: boolean, continuation?: import('../../../usecases/ai/appStudioBuilder/turnClosing').Continuation, reviewQuestions?: import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn['reviewQuestions'] }} */
+    const donePayload = { appId, finalized: turn.lastFinalized };
+    if (awaitingPlan) donePayload.awaitingPlan = true;
+    if (continuation) donePayload.continuation = continuation;
+    if (workMode) donePayload.reviewQuestions = turn.reviewQuestions;
+    const testReport = toolNameSet.has('app_run_tests') ? renderTestReport(turn) : null;
+    if (testReport) send('test_report', testReportEvent(turn));
+    send('done', donePayload);
+}
+
 router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
     const userId = sessionUser(req).id;
     // Wall-clock start of the turn — feeds the usage row's duration_ms and the
@@ -348,15 +366,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         const outcome = classifyTurnOutcome(turn, { awaitingPlan, continuation, budgetExhausted });
         logTurnUsage(outcome);
 
-        /** @type {{ appId: string|null|undefined, finalized: boolean, awaitingPlan?: boolean, continuation?: import('../../../usecases/ai/appStudioBuilder/turnClosing').Continuation, reviewQuestions?: import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn['reviewQuestions'] }} */
-        const donePayload = { appId: draftWrap.appId, finalized: turn.lastFinalized };
-        if (awaitingPlan) donePayload.awaitingPlan = true;
-        if (continuation) donePayload.continuation = continuation;
-        if (workMode) donePayload.reviewQuestions = turn.reviewQuestions;
-        // The [TEST REPORT] of the turn, for a menu with the test tools.
-        const testReport = toolNameSet.has('app_run_tests') ? renderTestReport(turn) : null;
-        if (testReport) send('test_report', testReportEvent(turn));
-        send('done', donePayload);
+        sendTurnEnd(send, turn, { appId: draftWrap.appId, awaitingPlan, continuation, workMode, toolNameSet });
         stopHeartbeat();
         res.end();
     } catch (e) {

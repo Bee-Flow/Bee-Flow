@@ -62,11 +62,8 @@ function canonicalizeDataModel(model) {
     /** @type {string[]} */
     const repairs = [];
     const src = isPlainObject(model) ? model : {};
-    // A model a newer installation wrote keeps its version: lowering it would store words this
-    // installation does not know as if it did. Every save refuses it (dataModel/modelVersion.mts).
-    const newer = isDataModelNewer(src);
-    // Set below from the words the model uses: the lowest version they need.
-    const out = { modelVersion: newer ? src.modelVersion : 1, tables: [], roles: [], roleMapping: { default: 'app', byGroup: {} } };
+    // Set at the end (settleModelVersion): the lowest version the model's words need.
+    const out = { modelVersion: 1, tables: [], roles: [], roleMapping: { default: 'app', byGroup: {} } };
 
     const usedTableKeys = new Set();
     const tables = Array.isArray(src.tables) ? src.tables : [];
@@ -219,8 +216,20 @@ function canonicalizeDataModel(model) {
         out.directory = { orgMembers: src.directory.orgMembers === true };
     }
 
-    // Measures (additive: a model without them canonicalizes byte-identically), and the indexes
-    // a save puts under them (measureCanonical.mts).
+    canonicalMeasureParts(src, out, repairs);
+    settleModelVersion(src, out, repairs);
+
+    return { model: out, repairs };
+}
+
+/**
+ * Measures (additive: a model without them canonicalizes byte-identically), the indexes a save
+ * puts under them, and the calendar (measureCanonical.mts).
+ * @param {Record<string, any>} src
+ * @param {Record<string, any>} out
+ * @param {string[]} repairs
+ */
+function canonicalMeasureParts(src, out, repairs) {
     const measures = canonicalMeasures(src, repairs);
     if (measures) {
         out.measures = measures;
@@ -228,15 +237,22 @@ function canonicalizeDataModel(model) {
     }
     const calendar = canonicalCalendar(src, repairs);
     if (calendar) out.calendar = calendar;
+}
 
-    // The lowest version the model's words need (warehouseWords.mts, measureCanonical.mts): a model
-    // without warehouse words or measures stays 1, so an older installation still reads it.
-    if (!newer) {
-        out.modelVersion = Math.max(modelVersionNeeded(out), measuresModelVersion(out));
-        if (src.modelVersion !== out.modelVersion) repairs.push(`set modelVersion=${out.modelVersion}`);
-    }
-
-    return { model: out, repairs };
+/**
+ * The model's version. A model a newer installation wrote keeps its own: lowering it would store
+ * words this installation does not know as if it did, and every save refuses it
+ * (dataModel/modelVersion.mts). Otherwise the lowest version its words need (warehouseWords.mts,
+ * measureCanonical.mts), with a repair line when the model said another one: a model without
+ * warehouse words or measures stays 1, so an older installation still reads it.
+ * @param {Record<string, any>} src
+ * @param {Record<string, any>} out
+ * @param {string[]} repairs
+ */
+function settleModelVersion(src, out, repairs) {
+    if (isDataModelNewer(src)) { out.modelVersion = src.modelVersion; return; }
+    out.modelVersion = Math.max(modelVersionNeeded(out), measuresModelVersion(out));
+    if (src.modelVersion !== out.modelVersion) repairs.push(`set modelVersion=${out.modelVersion}`);
 }
 
 /**
