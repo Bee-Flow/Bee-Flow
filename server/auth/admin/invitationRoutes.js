@@ -104,17 +104,31 @@ async function assertCustomInvitationRole(req, role, orgId) {
     if (refusal) throw new HttpError(403, 'role_not_grantable', refusal);
 }
 
+/**
+ * Refuse a built-in role this installation does not define; true when `role` is a custom one (role_<uuid>), which
+ * is a role of one organisation and is checked once that organisation is known.
+ * @param {string | undefined} role
+ */
+function isCustomInvitationRole(role) {
+    const customRole = isCustomRoleId(role);
+    if (role !== undefined && role !== 'user' && !customRole && !Object.prototype.hasOwnProperty.call(getOrgRolePermissions(), role)) {
+        throw new HttpError(400, 'unknown_role', `Unknown role: ${String(role).slice(0, 64)}`);
+    }
+    return customRole;
+}
+
+/** The role as the e-mail names it: a custom role by its label. @param {string | undefined} role @param {string} orgId @param {boolean} customRole */
+async function invitationRoleWords(role, orgId, customRole) {
+    return (customRole ? await labelOf(/** @type {string} */ (role), orgId) : role) || 'user';
+}
+
 // Create invitation + send email
 router.post('/invitations', requireAuth, invitationInviterLimiter, validate({ body: InvitationBody }), async (req, res) => {
     const { email, role } = req.body;
     // The role travels to the invitee — it is shown on the invite screen and
     // named in the e-mail — so a value this installation does not define is a
     // promise nobody can keep.
-    // A custom role (role_<uuid>) is a role of one organisation: checked once that organisation is known.
-    const customRole = isCustomRoleId(role);
-    if (role !== undefined && role !== 'user' && !customRole && !Object.prototype.hasOwnProperty.call(getOrgRolePermissions(), role)) {
-        throw new HttpError(400, 'unknown_role', `Unknown role: ${String(role).slice(0, 64)}`);
-    }
+    const customRole = isCustomInvitationRole(role);
 
     const userId = req.session?.user?.id;
     const user = await userStore.getUser(userId);
@@ -223,7 +237,7 @@ router.post('/invitations', requireAuth, invitationInviterLimiter, validate({ bo
         orgName,
         inviterName,
         inviteUrl,
-        role: (customRole ? await labelOf(role, orgId) : role) || 'user',
+        role: await invitationRoleWords(role, orgId, customRole),
     });
 
     if (!emailResult.success) {
