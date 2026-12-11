@@ -26,7 +26,6 @@ import type { ChatMessage, MapEmbed } from './messageTypes';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import SessionSkillsSection from './SessionSkillsSection';
-import SwarmTimeline from './SwarmTimeline';
 import TemplateFillCard from './TemplateFillCard';
 import ImageLimitCard from './ImageLimitCard';
 import TestChatNotice from './TestChatNotice';
@@ -37,6 +36,7 @@ import MemoryUsedDisclosure, { memoryUsedOf } from '../memory/MemoryUsedDisclosu
 import RememberedChip from '../memory/RememberedChip';
 import { readWebSearches } from '../webResults/webResultsModel';
 import WebSourcesStrip from '../webResults/WebSourcesStrip';
+import ResearchCard from '../research/ResearchCard';
 
 type Translate = TranslateFn;
 
@@ -62,10 +62,9 @@ export function AssistantPreamble(p: PreambleProps) {
     const direct = chatSource === 'direct';
     return (
         <>
-            {/* Swarm tier inline tracker — phase progress + clarifier questions
-                + deep-research metadata, set by useChatEngine via swarm_* SSE
-                events. */}
-            {direct && msg.swarm && <SwarmTimeline swarm={msg.swarm} />}
+            {/* The Investigate tier: its plan, live progress and sources counter while it runs, one line once done
+                (research/ResearchCard), from the swarm_* SSE events or the stored snapshot. */}
+            {direct && msg.swarm != null && <ResearchCard raw={msg.swarm} />}
 
             {/* Session-skill pipeline timeline — Standard tier inline tracker.
                 Renders when this assistant message either introduced the

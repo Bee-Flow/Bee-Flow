@@ -5374,19 +5374,6 @@
       "count": 1
     }
   },
-  "core/swarms/swarmRuntime.js": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "core/swarms/swarmWorkerRound.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/text/houseStyleExtractor.js": {
     "complexity": {
       "count": 2
@@ -6964,14 +6951,6 @@
   },
   "routes/ai/directChat/streamTurn.js": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "routes/ai/directChat/swarmTurn.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

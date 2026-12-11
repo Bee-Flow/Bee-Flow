@@ -193,6 +193,8 @@ function createTurnState({
         activeStageModelStageId: /** @type {string | null} */ (null),
         // The tier whose model a Flow stage swap loaded (null: the turn's own tier).
         activeStageTier: /** @type {string | null} */ (null),
+        // An Investigate turn's run (usecases/ai/directChat/research/researchRun.mts): its slot, limits, snapshot.
+        research: /** @type {import('../../../usecases/ai/directChat/research/researchRun.mts').ResearchRun | null} */ (null),
 
         // ── processAttachmentsAndUserMessage ──────────────────────────
         convId: conversationId,

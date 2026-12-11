@@ -140,7 +140,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
                         prompt: { type: 'string', description: 'Detailed instruction for the AI to execute each time. Be specific about what to search, summarize, or analyze. Example: "Search for the most important AI and machine learning news from the past week. Provide a summary of the top 5 developments with source links."' },
                         repeat_interval: { type: 'string', enum: ['daily', 'weekly', 'monthly'], description: 'How often to run the task. Use daily for morning digests, weekly for weekly summaries, monthly for monthly reports.' },
                         first_run_at: { type: 'string', description: 'ISO 8601 datetime for the first execution. MUST include timezone offset from system prompt. For "every Monday at 8 AM" → calculate next Monday at 08:00 in user\'s timezone.' },
-                        model_tier: { type: 'string', enum: ['fast', 'thinking'], description: 'AI model quality tier. "fast" for simple lookups, "thinking" for analysis and deep research. Default: fast.' },
+                        model_tier: { type: 'string', enum: ['fast', 'thinking'], description: 'AI model quality tier. "fast" for simple lookups, "thinking" for analysis and in-depth work. Default: fast.' },
                     },
                     required: ['title', 'prompt', 'repeat_interval', 'first_run_at'],
                 },

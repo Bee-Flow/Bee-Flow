@@ -26,7 +26,7 @@ const P = {
 const task = (id, over = {}) => ({ id, title: `sealed:${id}`, status: 'todo', assigneeIds: [ME], createdBy: 'bob', dueDate: null, description: 'secret text', ...over });
 const BOARDS = {
     p1: [
-        task('t1', { dueDate: '2026-12-10' }),
+        task('t1', { dueDate: '2099-12-10' }),
         task('t2', { assigneeIds: ['bob'] }),
         task('t3', { assigneeIds: [], createdBy: ME }),
         task('t4', { status: 'done' }),
@@ -87,7 +87,7 @@ test('my open tasks: only projects with a role, in my organisation, no Solution 
 test('a task comes back by the allow-list: no ids, no description', async () => {
     const { d } = deps();
     const out = await listTasks(d, { userId: ME });
-    assert.deepEqual(out.tasks?.[0], { title: 'Task t1', project: 'Kantoorverhuizing', status: 'to do', due: '2026-12-10', assignees: ['Ann Smit'] });
+    assert.deepEqual(out.tasks?.[0], { title: 'Task t1', project: 'Kantoorverhuizing', status: 'to do', due: '2099-12-10', assignees: ['Ann Smit'] });
     assert.doesNotMatch(JSON.stringify(out), /secret text|"id"|sealed/);
 });
 

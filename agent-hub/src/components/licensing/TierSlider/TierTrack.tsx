@@ -105,9 +105,11 @@ export function TierTrack({ stops, activeIndex, metaFor, onSelect, trackRef, onP
             </div>
 
             {/* Same `stopCenter` expression as the dots. The outer two are
-                nudged inward so a wide label ("Deep Thinking") stays inside the
-                panel instead of centring itself off the edge. */}
-            <div data-testid="tier-slider-labels" className="[position:relative] h-[16px] [margin-top:8px]">
+                nudged inward so a wide label stays inside the panel instead of
+                centring itself off the edge. With five stops or more a label
+                may take two lines ("Deep / Thinking"), so neighbours never
+                overlap. */}
+            <div data-testid="tier-slider-labels" className={`[position:relative] ${count >= 5 ? 'h-[26px]' : 'h-[16px]'} [margin-top:8px]`}>
                 {stops.map((key, i) => (
                     <span
                         key={key}
@@ -115,8 +117,10 @@ export function TierTrack({ stops, activeIndex, metaFor, onSelect, trackRef, onP
                             position: 'absolute',
                             left: stopCenter(i, count),
                             transform: `translateX(${i === 0 ? '-30%' : i === count - 1 ? '-70%' : '-50%'})`,
-                            whiteSpace: 'nowrap',
-                            fontSize: '10px', lineHeight: '16px',
+                            ...(count >= 5
+                                ? { whiteSpace: 'normal', textAlign: 'center', width: 'max-content', maxWidth: `calc((100% - ${THUMB_PAD * 2}px) / ${count - 1} - 6px)`, lineHeight: '13px' }
+                                : { whiteSpace: 'nowrap', lineHeight: '16px' }),
+                            fontSize: '10px',
                             color: i === activeIndex ? 'var(--text-primary)' : 'var(--text-tertiary)',
                             fontWeight: i === activeIndex ? 600 : 400,
                         }}

@@ -49,3 +49,25 @@ test('the display map comes decrypted from dlpRunner, never from the raw column'
     assert.deepStrictEqual(hydrated, ['c1'], 'no map stored: nothing to read');
 });
 
+
+test('an Investigate snapshot is restored for display; the stored row is unchanged', () => {
+    const swarm = {
+        version: 2, title: 'Tax for [person_1]',
+        steps: [{ id: 's1', question: 'Rate for [person_1]?', findings: '[person_1] pays 9%', activity: [{ callId: 'c', label: 'kb: [person_1]' }] }],
+        review: { complete: true, added: 0, conflicts: ['[person_1] vs rule'] },
+        citations: { links: 1, matched: 0, unmatched: ['https://x.nl/[person_1]'] },
+    };
+    const stored = { role: 'assistant', content: 'Hi [person_1]', swarm };
+    const before = JSON.stringify(stored);
+    const [out] = _restoreTokensInMessages([stored], { '[person_1]': 'Sem' });
+    const snap = /** @type {typeof swarm} */ (out.swarm);
+    assert.strictEqual(snap.title, 'Tax for Sem');
+    assert.strictEqual(snap.steps[0].question, 'Rate for Sem?');
+    assert.strictEqual(snap.steps[0].findings, 'Sem pays 9%');
+    assert.strictEqual(snap.steps[0].activity[0].label, 'kb: Sem');
+    assert.deepStrictEqual(snap.review.conflicts, ['Sem vs rule']);
+    assert.deepStrictEqual(snap.citations.unmatched, ['https://x.nl/Sem']);
+    assert.strictEqual(JSON.stringify(stored), before);
+    const legacy = { role: 'assistant', content: 'x [person_1]', swarm: { state: 'done', workers: [{ content: '[person_1]' }] } };
+    assert.strictEqual(_restoreTokensInMessages([legacy], { '[person_1]': 'Sem' })[0].swarm, legacy.swarm, 'a v1 snapshot is left as it is');
+});

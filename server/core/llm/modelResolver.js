@@ -50,12 +50,11 @@ const TIER_DEFAULTS = {
         verbosity: 'medium',
     },
     swarm: {
-        // Swarm tier delegates per-message to a multi-agent runtime; the
-        // tier's model is used as the synthesiser default and as the
-        // fallback for any worker that doesn't declare its own tier.
+        // Investigate tier: planner, researchers, gap check and writer use this model
+        // where their own tier has none (usecases/ai/directChat/research/researchModels.mts).
         maxTokens: 32768,
-        temperature: 0.5,
-        reasoningEffort: 'low',
+        temperature: 0.3,
+        reasoningEffort: 'medium',
         reasoningSummary: false,
         verbosity: 'medium',
     },
@@ -426,12 +425,12 @@ function applyReasoningDefaults(merged, userConfig, tierName) {
         merged.reasoningSummary = true;
     }
     if (!userSetEffort && (merged.reasoningEffort === undefined || merged.reasoningEffort === null)) {
-        // The fast/swarm tiers are tuned for speed, so ask for the cheapest
+        // The fast tier is tuned for speed, so ask for the cheapest
         // reasoning tier the model actually has. A flat
         // 'minimal' for anything matching /^gpt-5/ is wrong: 'minimal' was retired
         // in gpt-5.6 and never existed on gpt-6, where sending it is a 400.
         // Ask the model what its cheapest tier is instead of assuming.
-        const isFastTier = tierName === 'fast' || tierName === 'swarm';
+        const isFastTier = tierName === 'fast';
         merged.reasoningEffort = isFastTier
             ? (_cheapestEffort(merged.modelId) || 'medium')
             : 'medium';

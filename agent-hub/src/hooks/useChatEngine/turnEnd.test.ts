@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SetStateAction } from 'react';
 import {
     HttpTurnError, httpTurnErrorFrom, finishAbnormally, finishStreamEnd, finishWithError, recoverPersistedReply, turnMemoryWatch,
-    RECOVERY_DELAYS_MS, type TurnEndDeps,
+    RECOVERY_DELAYS_MS, stoppedMessage, type TurnEndDeps,
 } from './turnEnd';
+import { applyResearchEvent, readResearchSnapshot } from './research/researchModel';
 import type { ChatTurn } from './turnStream';
 import type { ChatMessage } from './types';
 
@@ -174,5 +175,34 @@ describe('a turn closed at `done`', () => {
         finishStreamEnd(turn, deps, memory); // the server closes the stream
         finishWithError(new Error('socket closed'), turn, deps);
         expect(state.loading).toBe(true);
+    });
+});
+
+describe('an Investigate turn that does not finish', () => {
+    const live = [
+        ['swarm_started', { version: 2, runId: 'r1', startedAt: 1 }],
+        ['swarm_phase_started', { phaseId: 'research', startedAt: 2 }],
+        ['swarm_worker_started', { workerId: 's1', stepId: 's1', startedAt: 2 }],
+    ].reduce<unknown>((view, [name, data]) => applyResearchEvent(view as never, name as string, data, 1000), null);
+    const researching = (): ChatMessage => ({ ...streaming(), swarm: live });
+
+    it('Stop closes the view as stopped, with no spinner left', () => {
+        const message = stoppedMessage(researching(), 5000);
+        const view = readResearchSnapshot(message.swarm);
+        expect(message).toMatchObject({ isStreaming: false, stopped: true });
+        expect(view?.state).toBe('stopped');
+        expect(view?.phases.some(p => p.status === 'active')).toBe(false);
+        expect(view?.steps.map(s => s.status)).toEqual(['stopped']);
+    });
+
+    it('Stop leaves a finished message alone', () => {
+        const done: ChatMessage = { id: 'a0', role: 'assistant', content: 'x', swarm: live };
+        expect(stoppedMessage(done, 5000)).toBe(done);
+    });
+
+    it('a dropped stream closes the view too', () => {
+        const { state, deps } = harness([researching()]);
+        finishAbnormally(newTurn(), deps);
+        expect(readResearchSnapshot(state.messages[0].swarm)?.state).toBe('stopped');
     });
 });

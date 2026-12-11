@@ -31,30 +31,6 @@ interface CurrentPhase {
     startedAt?: number;
 }
 
-/** One sub-agent of a swarm turn, and what it is doing. */
-export interface SwarmWorker {
-    workerId?: string;
-    role?: string;
-    name?: string;
-    tier?: string;
-    modelId?: string;
-    status?: string;
-    content?: string;
-    tools?: Array<{ name?: string; status?: string; at?: number }>;
-    startedAt?: number;
-    durationMs?: number | null;
-    /** Whatever the worker failed with — a sentence or an upstream object. */
-    error?: unknown;
-    [key: string]: unknown;
-}
-
-/** A swarm turn's plan, phases and workers, as the panel renders them. */
-interface SwarmState {
-    phaseStates?: Record<string, Record<string, unknown>>;
-    workers?: Record<string, SwarmWorker>;
-    [key: string]: unknown;
-}
-
 /** Which session skills this turn activated, and what they finished. */
 interface SessionSkillsSnapshot {
     activatedSkillIds?: unknown[];
@@ -104,7 +80,8 @@ export interface ChatMessage extends CardFields, CutOffFields {
     // progress
     currentPhase?: CurrentPhase | null;
     phaseTrail?: PhaseTrailEntry[];
-    swarm?: SwarmState;
+    /** An Investigate turn: a stored snapshot or the live view; read it through readResearchSnapshot (research/researchModel). */
+    swarm?: unknown;
     // tools and their results
     toolCall?: Record<string, unknown> | null;
     toolHistory?: Array<Record<string, unknown>>;

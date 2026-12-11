@@ -3,7 +3,7 @@
  * vocabulary both runtimes emit around the words — reasoning, phases, tools,
  * held actions, citations, media, drafts, privacy — mapped onto AnswerParts.
  * Each surface spreads this table into its adapter and adds what is its own
- * (swarm, conversation ids, access, how `content_replace` behaves).
+ * (investigations, conversation ids, access, how `content_replace` behaves).
  */
 
 import type { FrameAdapter } from '../chatFrameReducer';

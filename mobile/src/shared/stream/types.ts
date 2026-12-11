@@ -112,18 +112,6 @@ export interface DlpDecision {
     provider?: { displayName?: string; isExternal?: boolean };
 }
 
-export interface SwarmProgress {
-    phase: string | null;
-    workers: {
-        id: string;
-        name: string;
-        status: 'running' | 'done';
-        /** Accumulated output from this worker. */
-        text: string;
-    }[];
-    completed: boolean;
-}
-
 /** A generated image as the stream sends it: inline base64. */
 export interface TurnImage {
     data: string;

@@ -1,6 +1,6 @@
 /**
  * The speedometer on the tier trigger. `fraction` is 0–1 along the depth
- * scale; null means the current tier is not on it (Flow/Swarm/Write) — needle
+ * scale; null means the current tier is not on it (Flow/Investigate/Write) — needle
  * at rest, arc unfilled. Auto drops the needle entirely: the whole arc lights
  * dimmed and an "A" takes the pivot's place, because Auto means "pick for me"
  * and a needle position would invent a depth. All the web's own reasoning.

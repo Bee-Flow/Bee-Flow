@@ -118,7 +118,7 @@ export function incognitoRefusal(body: unknown, surface: IncognitoSurface): Inco
         return { code: INCOGNITO_CODES.attachments, message: 'Files cannot be added to an incognito chat: they would be stored.' };
     }
     if (surface === 'direct' && b.modelTier === 'swarm') {
-        return { code: INCOGNITO_CODES.unsupportedMode, message: 'Swarm is not available in an incognito chat.' };
+        return { code: INCOGNITO_CODES.unsupportedMode, message: 'Investigate is not available in an incognito chat.' };
     }
     if (surface === 'agent' && b.test === true) {
         return { code: INCOGNITO_CODES.unsupportedMode, message: 'A test chat cannot be incognito.' };

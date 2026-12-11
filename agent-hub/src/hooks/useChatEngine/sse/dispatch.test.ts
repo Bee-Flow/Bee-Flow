@@ -26,9 +26,11 @@ const SWITCH_EVENTS = [
     // Since the switch: the card of a finished web search, its sources and kept photos (handlers/webResults.ts).
     'web_results',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
+    // The Investigate tier (handlers/swarm.ts): the old clarification and worker-content events are gone,
+    // and swarm_plan, swarm_sources and swarm_review are new.
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
-    'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',
-    'swarm_worker_started', 'swarm_worker_content', 'swarm_worker_tool',
+    'swarm_phase_completed', 'swarm_plan', 'swarm_completed',
+    'swarm_worker_started', 'swarm_sources', 'swarm_worker_tool', 'swarm_review',
     'swarm_worker_completed', 'session_skills_bootstrap_started', 'session_skills_bootstrapped',
     'session_skills_updated', 'session_skill_completed', 'tool_confirm', 'test_chat',
     'tool_pending', 'tool_pending_clear', 'tool_start', 'tool_end', 'browser_session_queued', 'browser_session_start',

@@ -5,13 +5,13 @@
  * with the same parts, not a different one.
  */
 
-import type { AnswerParts, TurnBlock } from '@/shared/stream';
+import type { AnswerParts, ResearchView, TurnBlock } from '@/shared/stream';
 
 import type { ChatMessage } from './types';
 import { readWebSearches } from '../mirror/webResultsModel';
 
 /** A turn as far as an answer cares: its words and whichever parts its surface has. */
-export type TurnAnswer = Partial<AnswerParts> & { text: string };
+export type TurnAnswer = Partial<AnswerParts> & { text: string; research?: ResearchView | null };
 
 const some = <T>(list: readonly T[] | undefined): T[] | undefined => (list && list.length ? [...list] : undefined);
 
@@ -26,6 +26,7 @@ export function answerFields(turn: TurnAnswer): Partial<ChatMessage> {
         tools: some(turn.tools),
         sources: some(turn.sources),
         webSearches: some(readWebSearches(turn.webSearches)),
+        research: turn.research ?? undefined,
         images: some(turn.images),
         audio: some(turn.audio),
         video: some(turn.video),

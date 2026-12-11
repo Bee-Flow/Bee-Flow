@@ -150,7 +150,7 @@ function buildReasoningParams(model, options = {}) {
  */
 function defaultVerbosity(model, tierName) {
     if (!supportsVerbosity(model)) return undefined;
-    if (tierName === 'fast' || tierName === 'swarm') return 'low';
+    if (tierName === 'fast') return 'low';
     if (tierName === 'writer' || tierName === 'deep_thinking') return 'high';
     return 'medium';
 }

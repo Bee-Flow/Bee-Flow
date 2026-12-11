@@ -41,7 +41,6 @@ export type {
     PhaseTrailEntry,
     PrivacyAttachment,
     ScanWarning,
-    SwarmProgress,
     ThinkingPart,
     TokenisationInfo,
     ToolActivity,
@@ -53,7 +52,28 @@ export type {
 } from './types';
 
 export { AGENT_FRAMES, emptyAgentTurn, phaseLabel, type AgentTurn } from './adapters/agent';
-export { DIRECT_FRAMES, emptyStreamingTurn, type StreamingTurn } from './adapters/direct';
+export { DIRECT_FRAMES, emptyStreamingTurn, endResearch, type StreamingTurn } from './adapters/direct';
+// The Investigate tier's model, mirrored from the web (mirror/ is generated: never edited here).
+export {
+    applyResearchEvent,
+    emptyResearch,
+    endResearchView,
+    findResearchMessage,
+    readResearchSnapshot,
+    RESEARCH_EVENTS,
+    researchHeadline,
+    researchProgress,
+    splitElapsed,
+    type ResearchActivity,
+    type ResearchActivityKind,
+    type ResearchHeadline,
+    type ResearchPhase,
+    type ResearchPhaseId,
+    type ResearchProgress,
+    type ResearchSnapshot,
+    type ResearchStep,
+    type ResearchView,
+} from './mirror/researchModel';
 export {
     emptyLibraryTurn,
     libraryFrames,

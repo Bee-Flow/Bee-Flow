@@ -96,6 +96,8 @@ t('defaultVerbosity is tier-aware and undefined for non-GPT-5', () => {
     assert.strictEqual(defaultVerbosity('gpt-5', 'fast'), 'low');
     assert.strictEqual(defaultVerbosity('gpt-5', 'writer'), 'high');
     assert.strictEqual(defaultVerbosity('gpt-5', 'thinking'), 'medium');
+    // Investigate writes a sourced report: not the fast tier's terse 'low'.
+    assert.strictEqual(defaultVerbosity('gpt-5', 'swarm'), 'medium');
     assert.strictEqual(defaultVerbosity('o3', 'fast'), undefined);
 });
 

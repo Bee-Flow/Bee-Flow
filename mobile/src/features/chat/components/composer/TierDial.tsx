@@ -4,7 +4,7 @@
  *
  * The web's argument for the shape holds unchanged: the depth tiers are one
  * model at increasing depth, and a slider states that ordering where a list of
- * chips hides it. Flow, Swarm, Write and custom tiers are kinds of work rather
+ * chips hides it. Flow, Investigate, Write and custom tiers are kinds of work rather
  * than depths, so they render as pills under the track — never as stops on it.
  *
  * Ported faithfully, with three deliberate departures a phone forces:

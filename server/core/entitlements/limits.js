@@ -113,7 +113,7 @@ async function checkConsumerLimits(userId, agentType) {
             const typeUsage = byType.find(t => t.agent_type === agentType);
             if (typeUsage && typeUsage.calls >= typeLimit) {
                 /** @type {Record<string, string>} */
-                const typeLabels = { chat: 'Chat', browser: 'Browser Agent', terminal: 'Terminal Agent', security: 'Security Agent', swarm: 'Swarm' };
+                const typeLabels = { chat: 'Chat', browser: 'Browser Agent', terminal: 'Terminal Agent', security: 'Security Agent', swarm: 'Investigate' };
                 return `You have reached your monthly ${typeLabels[agentType] || agentType} message limit (${typeLimit.toLocaleString()} messages). Upgrade to an organization plan for higher limits.`;
             }
         }
@@ -303,7 +303,7 @@ async function checkSubscriptionLimits(orgId, agentType, userId = null) {
             const typeUsage = byType.find(t => t.agent_type === agentType);
             if (typeUsage && typeUsage.calls >= typeLimit) {
                 /** @type {Record<string, string>} */
-                const typeLabels = { chat: 'Chat', browser: 'Browser Agent', terminal: 'Terminal Agent', security: 'Security Agent', swarm: 'Swarm' };
+                const typeLabels = { chat: 'Chat', browser: 'Browser Agent', terminal: 'Terminal Agent', security: 'Security Agent', swarm: 'Investigate' };
                 orgHealth.problem('chat.budget_exhausted', {
                     orgId, source: 'limits', meta: { agentType, reason: 'per_type_message_limit' },
                 });

@@ -10,7 +10,7 @@
  *
  * More to the point, the list is NOT static. Availability is gated three ways —
  * the user's group `allowedTiers`, beta feature flags (Flow needs both `flow`
- * and `skills`; Swarm needs `swarm`), and EU mode, which substitutes a
+ * and `skills`; Investigate needs `swarm`), and EU mode, which substitutes a
  * different model id — and it varies by `taskType`, so the same person sees a
  * different set in direct chat than in an automation step. So the tiers are
  * fetched, never assumed, and a stored selection that is no longer available
@@ -44,7 +44,7 @@ const BUILT_IN_LABELS: Record<string, string> = {
     auto: 'Auto',
     fast: 'Fast',
     standard: 'Flow',
-    swarm: 'Swarm',
+    swarm: 'Investigate',
     thinking: 'Think',
     writer: 'Write',
     pro: 'Deep Thinking',
@@ -60,7 +60,7 @@ const BUILT_IN_DESCRIPTIONS: Record<string, string> = {
     auto: 'Optimal choice',
     fast: 'Quick answers',
     standard: 'Multi-stage orchestration',
-    swarm: 'Parallel agents, synthesised answer',
+    swarm: 'Looks things up in several places and writes an answer with sources',
     thinking: 'Complex problems',
     writer: 'Long-form content',
     pro: 'Advanced reasoning',
@@ -82,12 +82,15 @@ export function tierDescription(key: TierKey, info?: TierInfo): string {
 
 /**
  * The tiers that sit on a single "how hard should it think" axis, shallowest
- * first — the stops of the web's slider (tierMeta.js DEPTH_TIER_KEYS). Flow,
- * Swarm, Write and custom tiers are KINDS of work, not depths: putting Write
- * between Think and Deep Thinking on a slider would assert a ranking that
- * does not exist. They render as pills under the track instead.
+ * first (tierMeta.ts DEPTH_TIER_KEYS on the web). Flow, Write and custom tiers
+ * are KINDS of work, not depths: putting Write between Think and Deep Thinking
+ * on a slider would assert a ranking that does not exist. They render as pills
+ * under the track instead.
  */
 export const DEPTH_TIER_KEYS = ['auto', 'fast', 'thinking', 'pro', 'deep_thinking'];
+
+/** The slider's stops: the depths with Investigate last, after Deep Thinking (the web's SLIDER_TIER_KEYS). */
+export const SLIDER_TIER_KEYS = [...DEPTH_TIER_KEYS, 'swarm'];
 
 /**
  * Split the server's tier map into slider stops and off-scale pills, in the
@@ -98,8 +101,8 @@ export const DEPTH_TIER_KEYS = ['auto', 'fast', 'thinking', 'pro', 'deep_thinkin
 export function splitTiers(map: TierMap): { stops: TierKey[]; others: TierKey[] } {
     const keys = orderTiers(map);
     return {
-        stops: keys.filter((k) => DEPTH_TIER_KEYS.includes(k)),
-        others: keys.filter((k) => !DEPTH_TIER_KEYS.includes(k)),
+        stops: SLIDER_TIER_KEYS.filter((k) => keys.includes(k)),
+        others: keys.filter((k) => !SLIDER_TIER_KEYS.includes(k)),
     };
 }
 

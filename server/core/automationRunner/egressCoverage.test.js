@@ -69,7 +69,6 @@
  *   builder suggestion scan                  (automation policy)  own probe + row
  *   core/agentRuntime/chatWithAgent          agent_chat        chokepoint
  *   core/aiTaskRunner (automations, cowork)     automation|cowork    chokepoint
- *   core/swarms/swarmRuntime                 swarm             chokepoint
  *   routes/ai/voice                          voice             chokepoint
  *   routes/mcpServer (/mcp)                  mcp_server        chokepoint
  *   routes/nextcloudTaskProcessing           nextcloud_assistant chokepoint

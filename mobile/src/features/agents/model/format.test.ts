@@ -49,7 +49,7 @@ describe('toolLabel', () => {
 describe('describeModel', () => {
     it('reads a tier as a tier and nothing as the org default', () => {
         expect(describeModel(null)).toBe('Your organisation’s default');
-        expect(describeModel('tier:custom:deep_research')).toBe('Chosen per message — deep research tier');
+        expect(describeModel('tier:custom:fact_checking')).toBe('Chosen per message — fact checking tier');
         expect(describeModel('claude-opus-5')).toBe('claude-opus-5');
     });
 });

@@ -7242,11 +7242,6 @@
       "count": 1
     }
   },
-  "src/components/chat/MessageItem/SwarmTimeline.tsx": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "src/components/chat/MessageItem/ThinkingPanel.tsx": {
     "complexity": {
       "count": 1

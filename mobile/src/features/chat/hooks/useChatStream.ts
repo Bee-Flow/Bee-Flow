@@ -17,6 +17,7 @@
 import {
     DIRECT_FRAMES,
     emptyStreamingTurn,
+    endResearch,
     useTurnStream,
     type StreamingTurn,
     type TurnSource,
@@ -51,7 +52,11 @@ export function useChatStream({ onDone, onUnhandled }: UseChatStreamOptions = {}
     const stream = useTurnStream<StreamingTurn>({
         empty: emptyStreamingTurn,
         adapter: DIRECT_FRAMES,
-        onDone,
+        // A stop or a dropped socket ends a turn the server never closed: its investigation must not stay "running".
+        onDone: (turn) => {
+            if (!turn.completed) endResearch(turn, turn.error ? 'failed' : 'stopped');
+            onDone?.(turn);
+        },
         onUnhandled,
     });
 

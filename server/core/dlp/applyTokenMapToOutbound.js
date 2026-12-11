@@ -1,4 +1,4 @@
-/** @typedef {import('../swarms/swarmWorkerRound').WorkerMessage} WorkerMessage */
+/** @typedef {{ role: string, content: unknown }} WorkerMessage */
 /** @typedef {import('../agentRuntime/chatStream/turnState').ChatMessage} ChatMessage */
 /** @typedef {import('../../utils/messageUtils').WireMessage} WireMessage */
 // @typecheck

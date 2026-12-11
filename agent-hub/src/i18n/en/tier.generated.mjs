@@ -9,7 +9,7 @@ export default {
     "tier.auto": "Auto",
     "tier.fast": "Fast",
     "tier.standard": "Flow",
-    "tier.swarm": "Swarm",
+    "tier.swarm": "Investigate",
     "tier.thinking": "Think",
     "tier.writer": "Write",
     "tier.deep_thinking": "Deep Thinking",

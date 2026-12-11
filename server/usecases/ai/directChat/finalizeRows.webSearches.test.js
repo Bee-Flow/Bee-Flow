@@ -31,3 +31,19 @@ test('an answer without a web search stores no field', () => {
     assert.ok(!('webSearches' in assistantRow({ webSearches: [] })));
     assert.ok(!('webSearches' in assistantRow({})));
 });
+
+test('an Investigate answer stores its finished investigation; an unfinished one stores none', () => {
+    const snapshot = { version: 2, state: 'done', steps: [{ id: 's1', findings: 'Rate for [person_1]' }] };
+    assert.deepStrictEqual(assistantRow({ research: { snapshot } }).swarm, snapshot);
+    assert.ok(!('swarm' in assistantRow({ research: { snapshot: { ...snapshot, state: 'running' } } })));
+    assert.ok(!('swarm' in assistantRow({ research: null })));
+});
+
+test('an Investigate turn clears the old swarm keys from the conversation meta; another turn leaves them', () => {
+    const { buildUpdateMeta } = require('./finalizeRows');
+    const base = { sessionSkills: [], activatedToolGroups: new Set(), activatedLibrarySkillIds: [], conversationSummary: null, _loadedSummary: null };
+    const meta = buildUpdateMeta(/** @type {any} */ ({ ...base, research: { runId: 'r1' } }));
+    assert.strictEqual(meta.hiveMind, null);
+    assert.strictEqual(meta.swarmId, null);
+    assert.ok(!('hiveMind' in buildUpdateMeta(/** @type {any} */ ({ ...base, research: null }))));
+});

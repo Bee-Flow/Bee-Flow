@@ -5,6 +5,7 @@
 //                                                the composer brings its own bytes, `local`); the chat shell
 //                                                claims it (preventDefault) and opens the panel
 //                                                `webSources`: the web sources of an answer instead of a file
+//                                                `research`: an Investigate run's activity instead of a file
 //   the side panel's host                        whether a chat on screen has a place beside it to open things in
 //   beeflow:composer-focus  { typed }            "Ask about this", or typing while something is
 //                                                selected: the composer takes the cursor (and the key)
@@ -24,6 +25,9 @@ export const COMPOSER_FOCUS_EVENT = 'beeflow:composer-focus';
  */
 export interface WebSourcesTarget { key: string; title: string; searches: WebSearchCard[]; answer: string }
 
+/** An Investigate run's activity, shown beside the chat in place of a file: the panel follows the message of `runId`. */
+export interface ResearchTarget { runId: string; title: string }
+
 export interface OpenFileDetail {
     name: string;
     /** A version to show; absent: the latest, and follow new ones. */
@@ -40,6 +44,8 @@ export interface OpenFileDetail {
     picture?: string;
     /** The web sources of an answer. With `picture`: a photo opened from them, with the way back to them. */
     webSources?: WebSourcesTarget;
+    /** The activity of an Investigate run (research/ResearchActivityPanel). */
+    research?: ResearchTarget;
 }
 
 let panelHosts = 0;

@@ -1,7 +1,7 @@
 import type React from 'react';
 
 /**
- * ResearchRenderer — Renders structured deep research reports.
+ * ResearchRenderer — Renders structured research reports.
  * Triggered when a message contains a ```json-research code block.
  *
  * ═══════════════════════════════════════════════════════════════

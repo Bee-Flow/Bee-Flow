@@ -69,11 +69,11 @@ interface ChatSidePanelsProps {
 }
 
 /**
- * The web sources beside a chat (and a photo opened from them) belong to that chat: another chat, or leaving the
- * chat's page, closes them. A chat that only now gets its id (its first message) is the same chat and keeps them.
+ * The web sources beside a chat (and a photo opened from them) and an Investigate run's activity belong to that chat:
+ * another chat, or leaving the chat's page, closes them. A chat that only now gets its id (its first message) is the same chat and keeps them.
  */
 function useSourcesOfThisChat(chatId: string | null, sideFile: SideFileState | null): void {
-    const close = useEffectEvent(() => { if (sideFile?.file?.webSources) sideFile.close(); });
+    const close = useEffectEvent(() => { if (sideFile?.file?.webSources || sideFile?.file?.research) sideFile.close(); });
     const last = useRef(chatId);
     useEffect(() => {
         const before = last.current;
@@ -110,8 +110,8 @@ const ChatSidePanels = ({
         const closeDocument = () => { closeDocumentPanel(); leaveToDocuments(messages); };
         const fileState = sideFile && { ...sideFile, close: () => { sideFile.close(); leaveToDocuments(messages); } };
         const shownFile = fileState?.file ?? null;
-        // The sources as a list: a narrower column of their own, with its own remembered width.
-        const sourcesList = !!shownFile?.webSources && !shownFile.picture;
+        // The sources (or an Investigate run's activity) as a list: a narrower column of their own, with its own remembered width.
+        const sourcesList = (!!shownFile?.webSources || !!shownFile?.research) && !shownFile.picture;
         const fileHere = !!shownFile && (mode === 'direct' || !!shownFile.webSources);
         // While this is on screen, a card's "open beside the chat" has somewhere to go.
         useEffect(() => hostSidePanel(), []);

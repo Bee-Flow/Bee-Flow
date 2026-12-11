@@ -47,6 +47,14 @@
       "exports",
       "types"
     ],
+    "src/hooks/useChatEngine/research/researchModel.ts": [
+      "exports",
+      "types"
+    ],
+    "src/hooks/useChatEngine/research/researchTypes.ts": [
+      "exports",
+      "types"
+    ],
     "src/editor/**": [
       "exports",
       "types"

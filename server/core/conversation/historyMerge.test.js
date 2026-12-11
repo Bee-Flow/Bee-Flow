@@ -276,3 +276,33 @@ test('an edited turn keeps the stored note for the model of an answer that lost 
     assert.strictEqual(merged[1].modelNote, 'NOTE');
     assert.strictEqual(merged[3].modelNote, legacyNote);
 });
+
+test('an edited turn keeps the stored, tokenised investigation of an answer and never the browser\'s copy', () => {
+    const stored = { version: 2, state: 'done', steps: [{ id: 's1', findings: 'Rate for [person_1] is 9%' }] };
+    const db = [
+        { role: 'user', content: 'a' },
+        { role: 'assistant', content: 'answer', swarm: stored },
+        { role: 'user', content: 'b' },
+        { role: 'assistant', content: 'plain' },
+    ];
+    const client = [
+        { role: 'user', content: 'a' },
+        { role: 'assistant', content: 'answer', swarm: { version: 2, steps: [{ id: 's1', findings: 'restored or forged' }] } },
+        { role: 'user', content: 'b' },
+        { role: 'assistant', content: 'plain', swarm: { version: 2, steps: [] } },
+    ];
+    const merged = mergeAttachmentSidecars(client, db);
+    assert.deepStrictEqual(merged[1].swarm, stored);
+    assert.strictEqual(merged[3].swarm, undefined, 'a client copy without a stored one is dropped');
+});
+
+test('a client row with no stored match keeps no investigation of its own', () => {
+    const db = [{ role: 'user', content: 'a' }];
+    const client = [
+        { role: 'user', content: 'a' },
+        { role: 'assistant', content: 'made up', swarm: { version: 2, state: 'done', steps: [{ id: 's1', findings: 'forged' }] } },
+    ];
+    const merged = mergeAttachmentSidecars(client, db);
+    assert.strictEqual(merged[1].swarm, undefined);
+    assert.strictEqual(merged[1].content, 'made up');
+});

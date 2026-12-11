@@ -32,7 +32,7 @@ export const TIER_META: Record<string, TierMeta> = {
     auto:          { Icon: Shuffle,   emoji: '🔀',    label: 'Auto',          desc: 'Optimal choice',                       color: 'var(--accent-primary)' },
     fast:          { Icon: Zap,       emoji: '⚡',    label: 'Fast',          desc: 'Quick answers',                        color: 'var(--accent-primary)' },
     standard:      { Icon: Workflow,  emoji: '🐝',   iconSrc: beeFlowIcon, label: 'Flow',  desc: 'Works through a hard question in several steps',  color: 'var(--accent-primary)', beta: true },
-    swarm:         { Icon: Users,     emoji: '🐝🐝', iconSrc: beeFlowIcon, label: 'Swarm', desc: 'Several Bees research at once and combine their answers',color: 'var(--accent-primary)', beta: true },
+    swarm:         { Icon: Users,     emoji: '🐝🐝', iconSrc: beeFlowIcon, label: 'Investigate', desc: 'Looks things up in several places and writes an answer with sources',color: 'var(--accent-primary)', beta: true },
     thinking:      { Icon: Brain,     emoji: '🧠',    label: 'Think',         desc: 'Complex problems',                     color: 'var(--accent-primary)' },
     writer:        { Icon: PenLine,   emoji: '✍️',   label: 'Write',         desc: 'Long texts such as reports, letters and articles',color: 'var(--accent-primary)' },
     deep_thinking: { Icon: Lightbulb, emoji: '✨',   label: 'Deep Thinking', desc: 'Advanced reasoning',                   color: 'var(--accent-primary)' },
@@ -54,6 +54,11 @@ export function tierCatalogId(key: string | null | undefined) {
 // would assert a ranking that doesn't exist. The composer slider uses this
 // list; the dropdown keeps showing everything.
 export const DEPTH_TIER_KEYS = ['auto', 'fast', 'thinking', 'pro', 'deep_thinking'];
+
+// The composer slider's stops: the depth ladder with Investigate as its last
+// stop, after Deep Thinking (it plans and looks things up before it answers).
+// Only the slider uses this; the other DEPTH_TIER_KEYS readers stay on depths.
+export const SLIDER_TIER_KEYS = [...DEPTH_TIER_KEYS, 'swarm'];
 
 export function customTierMeta(key: string, cfg?: ModelTierConfig) {
     return {

@@ -22,7 +22,7 @@
     "ai_model_setup.claude_rec_note_fast": "Het kleine, snelle model: het denkt niet, dus inspanning blijft uit.",
     "ai_model_setup.claude_rec_note_pro": "Het sterkste model op hoge inspanning, voor de moeilijkste vragen.",
     "ai_model_setup.claude_rec_note_standard": "Flow: werkwijze in meerdere fasen met licht adaptief denken.",
-    "ai_model_setup.claude_rec_note_swarm": "De diepgang per agent regelt de swarm zelf.",
+    "ai_model_setup.claude_rec_note_swarm": "Gebruikt voor het plan, elke onderzoeksstap en het eindantwoord.",
     "ai_model_setup.claude_rec_note_thinking": "Gemiddelde inspanning: Inspanning bepaalt hoe diep het model denkt.",
     "ai_model_setup.claude_rec_note_writer": "Lange teksten met licht adaptief denken.",
     "ai_model_setup.claude_rec_unavailable": "Deze server biedt geen model van deze soort aan.",

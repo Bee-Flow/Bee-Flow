@@ -141,7 +141,8 @@ test('open weights: the fast tier switches thinking off on an on/off family', as
 test('open weights: the fast tier asks a graded family for low, not medium', async () => {
     config.rows['chat_model_tiers'] = { fast: { modelId: 'gpt-oss:20b' }, swarm: { modelId: 'openai/gpt-oss-120b' } };
     assert.strictEqual((await getTierConfig('fast')).reasoningEffort, 'low');
-    assert.strictEqual((await getTierConfig('swarm')).reasoningEffort, 'low');
+    // Investigate is not a fast tier: its writer weighs sources, so it keeps its own medium default.
+    assert.strictEqual((await getTierConfig('swarm')).reasoningEffort, 'medium');
 });
 
 test('open weights: only the fast tiers move; a family that always thinks keeps the default', async () => {

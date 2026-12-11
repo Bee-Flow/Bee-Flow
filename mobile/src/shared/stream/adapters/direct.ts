@@ -1,6 +1,6 @@
 /**
  * Direct chat: POST /ai/chat/direct/stream (server/routes/ai/directChat/
- * streamTurn.js). The richest surface — it is the only one with a swarm, a
+ * streamTurn.js). The richest surface — it is the only one with an investigation, a
  * `running` label and a `turn_busy` refusal. Everything an answer carries
  * besides that comes from the shared answer table (answer/frames.ts).
  */
@@ -18,7 +18,8 @@ import {
     str,
     titled,
 } from '../handlers';
-import { emptyAnswerParts, type AnswerParts, type DlpDecision, type SwarmProgress, type TurnBlock } from '../types';
+import { endResearchView, type ResearchView } from '../mirror/researchModel';
+import { emptyAnswerParts, type AnswerParts, type DlpDecision, type TurnBlock } from '../types';
 import { SWARM_FRAMES } from './swarm';
 
 /**
@@ -39,8 +40,8 @@ export interface StreamingTurn extends AnswerParts {
      * forever with no error, which is exactly what the first version did.
      */
     dlpDecision: DlpDecision | null;
-    /** Live swarm progress; only ever populated on a `swarm` tier turn. */
-    swarm: SwarmProgress | null;
+    /** The live investigation of an Investigate (`swarm` tier) turn: its plan, steps and counters; null on any other. */
+    research: ResearchView | null;
     /** The server assigns this mid-stream via `conversation_created`. */
     conversationId: string | null;
     /** Auto-generated title, arriving on the `title` event. */
@@ -67,7 +68,7 @@ export function emptyStreamingTurn(): StreamingTurn {
         text: '',
         blocked: null,
         dlpDecision: null,
-        swarm: null,
+        research: null,
         conversationId: null,
         title: null,
         error: null,
@@ -75,6 +76,14 @@ export function emptyStreamingTurn(): StreamingTurn {
         completed: false,
         interrupted: false,
     };
+}
+
+/**
+ * Closes a run that is still going once its turn ended without the server saying so: a stop, a dropped socket or
+ * an error leaves no spinner behind. A run the server already closed is left as it is.
+ */
+export function endResearch(turn: Pick<StreamingTurn, 'research'>, outcome: 'stopped' | 'failed'): void {
+    turn.research = endResearchView(turn.research, outcome, Date.now());
 }
 
 export const DIRECT_FRAMES: FrameAdapter<StreamingTurn> = {
@@ -107,6 +116,7 @@ export const DIRECT_FRAMES: FrameAdapter<StreamingTurn> = {
     },
 
     done: (turn, d) => {
+        endResearch(turn, 'stopped');
         turn.conversationId = str(d.conversationId) || turn.conversationId;
         turn.done = true;
         turn.completed = true;
@@ -114,7 +124,10 @@ export const DIRECT_FRAMES: FrameAdapter<StreamingTurn> = {
         turn.thinkingActive = false;
         turn.currentPhase = null;
     },
-    error: failed,
+    error: (turn, d) => {
+        failed(turn, d);
+        endResearch(turn, 'failed');
+    },
     turn_busy: (turn) => {
         turn.error = 'Another answer is already running in this conversation.';
         turn.done = true;

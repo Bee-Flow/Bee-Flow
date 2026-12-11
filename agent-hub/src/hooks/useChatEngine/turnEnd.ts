@@ -7,6 +7,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { logger } from '../../utils/logger';
 import type { TranslateFn } from '../useTranslation';
 import { summarizeWorkItem } from './workSummary';
+import { withResearchEnded } from './research/researchEnd';
 import type { ChatTurn } from './turnStream';
 import type { ChatMessage } from './types';
 
@@ -136,8 +137,15 @@ function finishAfterDone(turn: ChatTurn, deps: TurnEndDeps): void {
     deps.setIsLoading(false);
 }
 
+/** The user pressed Stop: a streaming message ends as stopped, an Investigate view on it too. */
+export function stoppedMessage(m: ChatMessage, now: number): ChatMessage {
+    return m.isStreaming ? { ...withResearchEnded(m, 'stopped', now), isStreaming: false, stopped: true } : m;
+}
+
 /** The message after a stream that ended without completing the turn. */
-function abnormalEnd(m: ChatMessage, turn: ChatTurn, interrupted: boolean, t: TranslateFn): ChatMessage {
+function abnormalEnd(message: ChatMessage, turn: ChatTurn, interrupted: boolean, t: TranslateFn): ChatMessage {
+    // The stream is gone: an Investigate view on it cannot finish any more.
+    const m = withResearchEnded(message, 'stopped', Date.now());
     // An explicit terminal event already told the user what happened (a
     // server `error`, or a privacy-shield block). Those carry a specific,
     // actionable reason; replacing it with a generic "interrupted"/"Error

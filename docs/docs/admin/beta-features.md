@@ -20,7 +20,7 @@ Beta features are capabilities that ship behind their own switch: some are still
 | `skills` | Skills | Reusable instruction packs for consistent AI task execution | ga |
 | `flow` | Flow Model Tier | The multi-stage "Flow" chat tier; needs Skills | beta |
 | `voice_chat` | Voice Chat (Beta) | Realtime voice conversation (Mistral Voxtral); needs a Mistral API key | beta |
-| `swarm` | Swarm Agents | Multi-agent swarms such as Deep Research | beta |
+| `swarm` | Investigate (chat tier) | Plans an investigation, looks things up in several places at once and writes an answer with sources | beta |
 | `webpages` | Webpages | AI-built web apps with live preview and publishing | ga |
 | `automations` | Automations | The conversational no-code automation builder | ga |
 | `agent_routines` | Agent schedules | Recurring tasks that run through a specific agent | ga |
@@ -32,6 +32,12 @@ Beta features are capabilities that ship behind their own switch: some are still
 | `ai_integration_builder` | AI Integration Builder | Org admins build custom integrations with an AI builder agent | beta |
 
 The list comes from `server/core/entitlements/betaFeatures.js`. A module imported under **Admin → Modules** can add a beta of its own; it appears in the matrix while the module is installed.
+
+### Investigate
+
+With the `swarm` beta a person can pick **Investigate** in the chat's model list. Bee Flow then plans the question as a few sub-questions, lets researchers look them up at the same time (web search, the person's knowledge bases, mail and files, and the files in the conversation, as far as the chat may use them; the researchers only read), checks the notes for gaps and disagreements, and writes one answer with the sources linked. The person sees the plan, each step's searches and pages, and the sources while it runs, and can stop it. When the question can be read in clearly different ways, Investigate first asks with the questions card. A follow-up message in the same chat builds on the notes of the previous investigation.
+
+Each part runs on the model of a chat tier the person may use: the plan, the gap check and simple look-ups on Fast, steps that need reasoning on Thinking, and the answer on Thinking or, for a complex question, on Deep Thinking. The input passes the same Privacy Shield, DLP and moderation checks as any chat message, and every model call counts towards the subscription's chat and `swarm` limits. The limits, the timing and the tier per part are server settings (`RESEARCH_*`, see the environment reference for self-hosting).
 
 ## How a beta reaches a user
 

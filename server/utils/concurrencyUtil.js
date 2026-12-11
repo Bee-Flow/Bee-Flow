@@ -5,8 +5,8 @@
  * Runs `fn(item)` for each item in `items`, with at most `concurrency` calls
  * in flight at any time. Resolves to an array of results in input order.
  *
- * Used by: swarmRuntime
- * (per-phase worker pool).
+ * Used by: the researchers of an Investigate run
+ * (usecases/ai/directChat/research/researchPhase.mts).
  * @param {number} concurrency
  * @template T, R
  * @param {T[]} items

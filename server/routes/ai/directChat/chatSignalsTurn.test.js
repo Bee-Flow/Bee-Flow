@@ -1,5 +1,5 @@
 /**
- * Direct chat → chat signals (./chatSignalsTurn.js), and the Swarm tier's call.
+ * Direct chat → chat signals (./chatSignalsTurn.js).
  *
  * Pinned here:
  *
@@ -10,12 +10,10 @@
  *     one (and when the lookup fails);
  *   - the marker and the opt-out come from req.body, nothing else does;
  *   - fire-and-forget: synchronous, returns undefined, never throws, and the
- *     recorder is reached only after the request has moved on;
- *   - the Swarm tier counts `unscanned` with destination `unknown`, before its
- *     stream starts, and not when it refuses the turn.
+ *     recorder is reached only after the request has moved on.
  *
  * The recorder's countTurn is a spy and the org lookup a swap on its module
- * object (testUtils/swaps); the helpers and the Swarm branch are real.
+ * object (testUtils/swaps); the helper is real.
  *
  * Run: cd server && node --test routes/ai/directChat/chatSignalsTurn.test.js
  */
@@ -30,8 +28,7 @@ const { makeSwaps } = require('../../../testUtils/swaps');
 
 const chatSignals = require('../../../core/privacy/chatSignals');
 const modelResolver = require('../../../core/llm/modelResolver');
-const chatSignalStore = require('../../../stores/chatSignalStore');
-const { countDirectTurn, countFixedTurn } = require('./chatSignalsTurn');
+const { countDirectTurn } = require('./chatSignalsTurn');
 
 const fx = { orgId: 'org-1', counted: [], lookups: 0 };
 const { swap, restore } = makeSwaps();
@@ -122,75 +119,6 @@ test('the marker and the opt-out come from req.body; the provider is type and UR
 test('junk never throws into the chat', async () => {
     assert.doesNotThrow(() => countDirectTurn({ req: null, userId: null, chatSignal: null, config: null }));
     assert.doesNotThrow(() => countDirectTurn({}));
-    assert.doesNotThrow(() => countFixedTurn({}));
     await settle();
     assert.ok(fx.counted.every(c => c.outcome === 'unscanned'));
-});
-
-test('a fixed turn without a provider config counts unscanned with destination unknown', async () => {
-    countFixedTurn({ req: req({ chatSignalsNotice: MARK }), userId: 'u-4711' });
-    await settle();
-    const c = fx.counted[0];
-    assert.deepEqual([c.surface, c.outcome, c.providerConfig, c.categories], ['direct', 'unscanned', null, []]);
-
-    // What the recorder makes of it: an outcome row with destination unknown.
-    chatSignals._resetForTests();
-    const rows = [];
-    const undo = swap(chatSignalStore, 'addCounts', async (r) => { rows.push(...r); });
-    try {
-        assert.equal(chatSignals.recordChatTurn({ orgKey: c.orgKey, surface: c.surface, outcome: c.outcome, categories: c.categories, providerConfig: c.providerConfig, allowlistedHosts: c.allowlistedHosts, signals: ['outcomes'] }), true);
-        await chatSignals.flush();
-        assert.equal(rows.length, 1);
-        assert.deepEqual([rows[0].value, rows[0].destination, rows[0].provider_type], ['unscanned', 'unknown', '']);
-    } finally {
-        undo();
-        chatSignals._resetForTests();
-    }
-});
-
-// ── The Swarm tier (./swarmTurn.js) ─────────────────────────────────────
-const swarmRuntime = require('../../../core/swarms/swarmRuntime');
-const betaFeatures = require('../../../core/entitlements/betaFeatures');
-const userStore = require('../../../stores/userStore');
-const { runSwarmTierTurn } = require('./swarmTurn');
-
-function fakeRes() {
-    return {
-        statusCode: 200, ended: false, events: [],
-        status(c) { this.statusCode = c; return this; },
-        json(b) { this.body = b; this.ended = true; return this; },
-        writeHead(c) { this.statusCode = c; },
-        write(chunk) { this.events.push(chunk); },
-        end() { this.ended = true; },
-    };
-}
-
-test('the Swarm tier counts the turn as unscanned before its stream starts', async () => {
-    const undo = [
-        swap(betaFeatures, 'userHasBetaFeature', async () => true),
-        swap(swarmRuntime, 'loadSwarmById', () => ({ id: 'builtin:research_swarm' })),
-        swap(swarmRuntime, 'runSwarmTurn', async () => { throw new Error('stop here'); }),
-        swap(modelResolver, 'resolveModelForTier', async () => 'model-x'),
-        swap(userStore, 'getUser', async () => ({ id: 'u-4711', organizationId: 'org-1' })),
-    ];
-    try {
-        const res = fakeRes();
-        await runSwarmTierTurn({ req: req({ chatSignalsNotice: MARK, modelTier: 'swarm' }), res, userId: 'u-4711', message: 'research this', conversationId: null, attachments: [] });
-        await settle();
-        assert.equal(res.statusCode, 200);
-        assert.equal(fx.counted.length, 1, 'once');
-        assert.deepEqual([fx.counted[0].surface, fx.counted[0].outcome, fx.counted[0].providerConfig, fx.counted[0].notice, fx.counted[0].orgKey],
-            ['direct', 'unscanned', null, MARK, 'org-1']);
-
-        // A refused turn (no model for the tier) never reached a model: not counted.
-        const undoModel = swap(modelResolver, 'resolveModelForTier', async () => null);
-        const refused = fakeRes();
-        await runSwarmTierTurn({ req: req({ chatSignalsNotice: MARK }), res: refused, userId: 'u-4711', message: 'x', conversationId: null, attachments: [] });
-        undoModel();
-        await settle();
-        assert.equal(refused.statusCode, 400);
-        assert.equal(fx.counted.length, 1, 'still once');
-    } finally {
-        undo.reverse().forEach((u) => u());
-    }
 });

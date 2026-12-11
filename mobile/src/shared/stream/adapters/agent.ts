@@ -4,7 +4,7 @@
  * the shared emitters in core/dlp and core/privacy).
  *
  * The shared answer vocabulary (answer/frames.ts) minus what this runtime
- * never emits (no swarm, no `conversation_created`: the id arrives with
+ * never emits (no investigation, no `conversation_created`: the id arrives with
  * `done`), and one difference in the wire format: `content_replace` with an
  * empty payload keeps what is on screen.
  */

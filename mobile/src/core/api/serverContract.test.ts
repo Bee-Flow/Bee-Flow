@@ -415,6 +415,14 @@ describe('persisted chat turns (finalizeTurn.js, direct chat and agent runtime)'
         expect(absentTokens(source, ['text', 'redacted', 'url', 'mimeType', 'timestamp'])).toEqual([]);
     });
 
+    // The investigation behind an Investigate answer is read back as `research` (features/chat/api/messageReader.ts, PERSISTED_AS).
+    it('the direct chat still saves the investigation as `swarm` on the answer, once it is done', () => {
+        // finalizeRows.js adds the shown cards through assistantRowParts.js attachShownCards.
+        const source = read('usecases/ai/directChat/assistantRowParts.js');
+        expect(missingOutput(source, ['swarm'], 'assistantSave')).toEqual([]);
+        expect(source).toContain("t.research?.snapshot?.state === 'done'");
+    });
+
     it('the agent runtime still saves kbSources, toolHistory and thinking on the answer', () => {
         const source = read('core/agentRuntime/finalizeTurn.js');
         expect(missingOutput(source, ['kbSources', 'toolHistory', 'thinking'], 'assistantMsg')).toEqual([]);

@@ -30,7 +30,7 @@ const DATA = require(path.join(__dirname, 'data', 'ui-complete-2026-10-nl.json')
  * knows nothing about the data file; pinning the data's hash here makes every data change a change to this
  * file. The test fails until it is updated.
  */
-const DATA_SHA256 = '5392aaa4c358208f4e376dc93fbca1cc9960ddff1ccd626d7ba44230a054d76d';
+const DATA_SHA256 = '20f61730ef16ba859d8956af101e44c0667ff1c031a70e3eb02f250b0e7ff076';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 

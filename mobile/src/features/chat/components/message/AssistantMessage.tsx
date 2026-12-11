@@ -1,5 +1,5 @@
 /**
- * The assistant's answer, in the web's order (MessageItem): the reasoning,
+ * The assistant's answer, in the web's order (MessageItem): the investigation behind it (Investigate), the reasoning,
  * what it did (tools), what its web searches found, anything it wanted to do and was held from, the drafts
  * and maps it prepared, the answer itself, what it made (images, audio,
  * video, files), where the answer came from, how it got there, and the
@@ -28,6 +28,7 @@ import { AnswerBody } from './AnswerBody';
 import { AnswerChips } from './AnswerChips';
 import { AnswerTrace } from './AnswerTrace';
 import { MessageActions } from './MessageActions';
+import { ResearchCard } from './ResearchCard';
 import { StoppedNote } from './StoppedNote';
 import { ThinkingPanel } from './ThinkingPanel';
 import { WebSourcesStrip } from './WebSourcesStrip';
@@ -59,6 +60,8 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
 
     return (
         <View style={styles.answer}>
+            {/* An Investigate run: the plan and steps before its answer, live and once stored. */}
+            {message.research ? <ResearchCard view={message.research} /> : null}
             <ThinkingPanel message={message} />
             {stepsBelow ? null : <ActivityCard message={message} />}
             {message.pendingToolCalls?.length ? (

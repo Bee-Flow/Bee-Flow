@@ -34,6 +34,12 @@ export interface LastTurnTier {
     prefixTokens: number;
 }
 
+/**
+ * The rows of an Investigate run's planner, researchers and gap check (usecases/ai/directChat/research/researchUsage.mts)
+ * carry the tier of the call, not of the turn: neither read counts them. The turn's own row does.
+ */
+const RESEARCH_SOURCE = 'research';
+
 const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 /** The whole prompt of a row: OpenAI and Gemini count the cached part in prompt_tokens, Anthropic does not. */
@@ -47,7 +53,7 @@ export async function getLastTurnTier({ conversationId, userId }: { conversation
     const row = await getOne(`
         SELECT model_tier, model, timestamp, ${INPUT_SQL} AS input_tokens
         FROM ai_usage_log
-        WHERE conversation_id = $1 AND user_id = $2 AND model_tier IS NOT NULL
+        WHERE conversation_id = $1 AND user_id = $2 AND model_tier IS NOT NULL AND source <> '${RESEARCH_SOURCE}'
         ORDER BY timestamp DESC, id DESC
         LIMIT 1
     `, [conversationId, userId]);
@@ -76,7 +82,7 @@ export interface AutoTierSwitchStats {
 export async function getAutoTierSwitchStats(filters: Record<string, unknown> = {}): Promise<AutoTierSwitchStats> {
     await initDB();
     const { where, params } = buildFilters(filters, 1, true);
-    const scope = `${where ? `${where} AND` : 'WHERE'} conversation_id IS NOT NULL AND model_tier IS NOT NULL`;
+    const scope = `${where ? `${where} AND` : 'WHERE'} conversation_id IS NOT NULL AND model_tier IS NOT NULL AND source <> '${RESEARCH_SOURCE}'`;
     const row = await getOne(`
         WITH t AS (
             SELECT conversation_id, model, tier_source, cached_tokens, cache_creation_tokens,

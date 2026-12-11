@@ -35,7 +35,7 @@ export interface ClaudeRecommendation {
 export const TIERS: TierDef[] = [
     { key: 'fast', icon: '⚡', label: 'Fast', desc: 'Quick responses for simple questions' },
     { key: 'standard', icon: '🐝', iconSrc: beeFlowIcon, label: 'Flow (Direct)', desc: 'Direct chat tier with per-chat orchestrated stages' },
-    { key: 'swarm', icon: '🐝🐝', iconSrc: beeFlowIcon, label: 'Swarm (Direct)', desc: 'Direct chat tier that runs a multi-agent swarm (Deep Research) and synthesises one answer' },
+    { key: 'swarm', icon: '🐝🐝', iconSrc: beeFlowIcon, label: 'Investigate (direct chat)', desc: 'Plans, looks things up in parallel and writes an answer with sources. Each step runs on Fast, Thinking or Deep Thinking; this model is used where a step\'s own tier has no model or is not allowed. Pick a strong model with tool use.' },
     { key: 'thinking', icon: '🧠', label: 'Thinking', desc: 'Complex reasoning and analysis' },
     { key: 'writer', icon: '✍️', label: 'Writer', desc: 'Long-form content and reports' },
     { key: 'pro', icon: '✨', label: 'Deep Thinking', desc: 'Maximum quality output' }
@@ -47,7 +47,7 @@ export const TIERS: TierDef[] = [
 export const TIER_DEFAULTS: Record<string, TierDefaults> = {
     fast: { maxTokens: 16384, temperature: 0.2, verbosity: 'low' },
     standard: { maxTokens: 32768, temperature: 0.5, verbosity: 'medium' },
-    swarm: { maxTokens: 32768, temperature: 0.5, verbosity: 'medium' },
+    swarm: { maxTokens: 32768, temperature: 0.3, verbosity: 'medium' },
     thinking: { maxTokens: 64000, temperature: 0.7, verbosity: 'medium' },
     writer: { maxTokens: 64000, temperature: 0.7, verbosity: 'high' },
     pro: { maxTokens: 64000, temperature: 0.7, verbosity: 'high' },

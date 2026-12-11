@@ -21,3 +21,11 @@ describe('tierDesc', () => {
         expect(tierDescKey('pro')).toBe(tierDescKey('deep_thinking'));
     });
 });
+
+describe('the Investigate tier', () => {
+    it('is named Investigate and says what it does, under the unchanged swarm key', () => {
+        expect(TIER_META.swarm.label).toBe('Investigate');
+        expect(TIER_META.swarm.desc).toBe('Looks things up in several places and writes an answer with sources');
+        expect(tierDescKey('swarm')).toBe('chat_state.tier_desc_swarm');
+    });
+});

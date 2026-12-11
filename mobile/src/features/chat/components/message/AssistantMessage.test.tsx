@@ -8,10 +8,11 @@ import * as Clipboard from 'expo-clipboard';
 import React from 'react';
 
 import { TranscriptActionsContext, type TranscriptActions } from '@/features/chat/hooks/transcriptActions';
-import { endedEarly } from '@/features/chat/model/answer';
+import { endedEarly, liveMessage } from '@/features/chat/model/answer';
 import { assistantPlaceholder, settleStreaming } from '@/features/chat/model/transcript';
 import type { ChatMessage } from '@/features/chat/model/types';
-import { DIRECT_FRAMES, emptyStreamingTurn, reduceFrame } from '@/shared/stream';
+import { DIRECT_FRAMES, emptyStreamingTurn, endResearch, reduceFrame } from '@/shared/stream';
+import { finished } from '@/shared/stream/mirror/research.fixture';
 import { renderScreen } from '@/shared/testing/renderWithProviders';
 
 import { MessageBubble } from './MessageBubble';
@@ -171,5 +172,51 @@ describe('continuing a stopped answer', () => {
     it('offers nothing when the surface gives no way to continue', async () => {
         await show(STOPPED, { conversation: () => [STOPPED] });
         expect(screen.queryByText('Continue')).toBeNull();
+    });
+});
+
+describe('an Investigate answer', () => {
+    const frames: [string, Record<string, unknown>][] = [
+        ['swarm_started', { version: 2, runId: 'run-1', startedAt: 1, phases: ['plan', 'research', 'review', 'write'], models: {} }],
+        ['swarm_plan', {
+            mode: 'research', reason: '', title: 'VAT', complexity: 'normal',
+            steps: [{ id: 's1', round: 1, question: 'Which rate applies?', sources: ['web'], depth: 'lookup' }],
+        }],
+        ['swarm_phase_started', { phaseId: 'research', startedAt: 2 }],
+    ];
+    const turnAt = (extra: [string, Record<string, unknown>][] = []) => {
+        const turn = emptyStreamingTurn();
+        for (const [event, data] of [...frames, ...extra]) reduceFrame(DIRECT_FRAMES, turn, { event, data }, { mark: () => undefined, onUnhandled: () => undefined });
+        return turn;
+    };
+
+    it('draws the live run above the answer being written', async () => {
+        const turn = turnAt([['content', { text: 'The rate is' }]]);
+        await show(liveMessage({ ...assistantPlaceholder('a1') }, turn));
+        expect(screen.getByTestId('research-card')).toBeTruthy();
+        expect(screen.getByText('Which rate applies?')).toBeTruthy();
+        expect(screen.getByText('The rate is')).toBeTruthy();
+    });
+
+    it('draws a stored run above its answer, folded to one line', async () => {
+        await show({ id: 'a1', role: 'assistant', content: 'The rate is 21%.', research: finished() });
+        expect(screen.getByText('Investigated 2 questions in 1 min 15 s')).toBeTruthy();
+        expect(screen.getByText('The rate is 21%.')).toBeTruthy();
+    });
+
+    it('settles a stopped turn with the run closed as stopped, so no spinner stays in the saved message', async () => {
+        const turn = turnAt();
+        endResearch(turn, 'stopped');
+        const [settled] = settleStreaming([assistantPlaceholder('a1')], turn, endedEarly(turn));
+        expect(settled?.research?.state).toBe('stopped');
+        await show(settled ?? ANSWER);
+        expect(screen.getAllByText('Stopped').length).toBeGreaterThan(0);
+        expect(screen.queryByTestId('research-glyph-running', { includeHiddenElements: true })).toBeNull();
+        expect(screen.queryByTestId('research-glyph-active', { includeHiddenElements: true })).toBeNull();
+    });
+
+    it('has no card on a plain answer', async () => {
+        await show(ANSWER);
+        expect(screen.queryByTestId('research-card')).toBeNull();
     });
 });
