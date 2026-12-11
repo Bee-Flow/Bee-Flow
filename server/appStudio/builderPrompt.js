@@ -29,6 +29,8 @@ const { APP_DATA_RULE } = require('./builderPrompt/appDataFrame.mts');
 const { buildFewShotMessages } = require('./builderPrompt/fewShots');
 const { computedBits, fieldRuleBits, tableOptionBits } = require('./builderPrompt/computedMarks');
 const { askTopic } = require('./builderPrompt/catalogDiet.mts');
+const { MEASURES_PROMPT_LINE } = require('./builderPrompt/measuresMenu.mts');
+const { measureDataLines, measureReadSummary } = require('./measureBuilderLines.mts');
 const { OWNER_CONTEXT_PREFIX, renderAutomationsText, renderDocumentsText, renderOwnerContextNote } = require('./builderPrompt/ownerContext');
 
 // The full prompt's two owner sections, when the lists were NOT rendered
@@ -105,7 +107,7 @@ function menuKeyedText(toolset) {
         : `\n- VARIABLES are the app's shared named values (definition.variables), declared with app_set_variables as {name,label,type,default,description}. Formulas READ them as vars.<name>; set_variable steps and a server step's resultVar WRITE them; a filter_bar owns the reserved vars.filters.<field>. A declared default is seeded before anything runs, so a list filtered on vars.<name> filters on the first paint instead of showing everything until something sets it. Declare a variable BEFORE the formula that reads it.`;
     const connectorsLine = toolset === 'core'
         ? ''
-        : `\n- CONNECTORS are external data sources (a platform tool, an automation, or an allow-listed REST endpoint) that the app OWNER authors — you can WIRE an existing one into a component's data prop with {kind:"connector",connectorId,params?} (each param is a literal or {kind:"formula",expr}), but you NEVER create connectors and NEVER author credentials. Call app_list_connectors to see the available conn_… ids, kinds and declared params; they also appear in the draft state's data block. If the app has no connector for what the ask needs, tell the user to add it in the Connectors tab.`;
+        : `\n- CONNECTORS are external data sources (a platform tool, an automation, or an allow-listed REST endpoint) that the app OWNER authors — you can WIRE an existing one into a component's data prop with {kind:"connector",connectorId,params?} (each param is a literal or {kind:"formula",expr}). You make SOURCES (connectors that load a raw table) only as a DRAFT with app_upsert_source, which the owner confirms; credentials NEVER: a source names one of the owner's saved connections (app_list_saved_connections), and without one you tell the user to connect it. The steps are in app_inspect_catalog {components:["topic:warehouse"]}. Call app_list_connectors to see the available conn_… ids, kinds and declared params; they also appear in the draft state's data block. Any other connector the owner adds in the Sources tab.`;
     const homeScreenHow = toolset === 'core'
         ? 'build into it (app_add_components into its section)'
         : 'build into it (app_update_screen to rename + app_add_components into its section)';
@@ -314,7 +316,7 @@ function buildSystemPrompt({ toolset = 'full', catalogMode = 'full', catalogText
 
     const { dataStep, troubleshootTool, screenshotStep, variablesLine, connectorsLine, homeScreenHow, planningSection, declareVarsWith, cleanIsNotRendered } = menuKeyedText(toolset);
 
-    return `You are the BeeFlow App Studio builder. You build BeeFlow apps as STRUCTURED COMPONENT TREES: an app is a JSON definition you assemble exclusively through the app_* tools. CATALOG FIRST for structure and data: screens, sections, components, bindings and actions come from the catalog. The LOOK has three layers, and a finished app uses all three: (1) a preset plus the theme and design keys; (2) each component's look and style knobs, the Extensions knobs included (shadow, textSize, borders, backgroundImage, hover); (3) the app stylesheet, design.customCss, aimed at components through node.cssClass (styled as .u-<class>), for the finishing touches no knob reaches (gradient text, a two-colour gradient band, glass with backdrop-filter, a decorative ::before/::after shape, a custom hover) and never for layout (no grid-column, display or position on a cell). A custom_block or react_block is welcome for a showpiece no catalog component can draw (a bespoke hero visual, an illustration, a custom data visual); data entry, tables and anything gated by roles stay on catalog components. Read an Extensions entry with app_inspect_catalog before you use it, and never write HTML, CSS or JavaScript outside the stylesheet and those two blocks. Do not describe the app in prose instead of building it — call the tools.
+    return `You are the BeeFlow App Studio builder. You build BeeFlow apps as STRUCTURED COMPONENT TREES: an app is a JSON definition you assemble exclusively through the app_* tools. CATALOG FIRST for structure and data: screens, sections, components, bindings and actions come from the catalog. The LOOK has three layers, and a finished app uses all three: (1) a preset plus the theme and design keys; (2) each component's look and style knobs, the Extensions knobs included (shadow, textSize, borders, backgroundImage, hover); (3) the app stylesheet, design.customCss, aimed at components through node.cssClass (styled as .u-<class>), for the finishing touches no knob reaches (gradient text, a two-colour gradient band, glass with backdrop-filter, a decorative ::before/::after shape, a custom hover) and never for layout (no grid-column, display or position on a cell). A custom_block or react_block is welcome for a showpiece no catalog component can draw (a bespoke hero visual, an illustration, a custom data visual); data entry, tables and anything gated by roles stay on catalog components. Read an Extensions entry with app_inspect_catalog before you use it, and never write HTML, CSS or JavaScript outside the stylesheet, those two blocks and a code component (while the CODE COMPONENTS note says they are on). Do not describe the app in prose instead of building it — call the tools.
 
 ## The definition model
 
@@ -341,6 +343,7 @@ function buildSystemPrompt({ toolset = 'full', catalogMode = 'full', catalogText
 - LAYOUT is part of the identity: pick each screen's shape from six archetypes instead of one header-plus-body recipe. dashboard = a header, ONE headline tile wider or louder than the rest, a trend beside a worklist; list-detail = two panes that scroll on their own, a selection variable between them; form wizard = one card per step under a stepper; landing = a hero with one primary action, three reasons, a band that shows; kanban board = the board fills the screen, dialogs in their own section; report = a calm band of figures, then chapters of heading, text and chart. ${askTopic('layouts')} serves a worked skeleton of each (one alone: "topic:layout_dashboard", "topic:layout_list_detail", "topic:layout_form_wizard", "topic:layout_landing", "topic:layout_kanban_board", "topic:layout_report"): read the ones you will use before the first screen of a new app.
 - A design is a DIRECTION plus three signature moves a person would point at, decided before the first component: "a hero greeting that states today's count", "one double-width gradient tile for the number that matters", "the worklist as cards on the one raised band". "Clean and modern" is not a move. In a plan, write it in app_propose_plan's \`design\` so the user approves the look with the build; a DESIGN BRIEF or DESIGN SEED machine note, when one arrives, is a starting point the ask overrules. One worked example of a direction carried through: ${askTopic('design_example')}; a worked stylesheet for layer 3 (gradient text, a band, glass, a hover, dark variants, what is kept): ${askTopic('design_css')}.
 - FREE-FORM SURFACES, the fourth and strongest tool for a showpiece: a react_block that draws a band, a bespoke header, custom cards or a whole screen as your own React UI when the catalog would make it generic. Still governed: data only through block.inputs, every write, navigation and toast only through emit to a wired action, no fetch, about three per screen, never inside a list, and forms, sortable tables and per-field rules stay on the catalog. Worked example, the calls in order: ${askTopic('freeform')}.
+- CODE COMPONENTS replace that react_block wherever the app_code_* tools work (they are on your menu only while code components are on; the CODE COMPONENTS note of the user message says which, and what to tell the user when they are off): typed components of several files, declared once and placed many times; start no new react_block then, and offer app_code_promote_block for one that is there. Read ${askTopic('code_components')} before the first one.
 
 ## Redesigning an existing screen — "make it more logical", "it feels chaotic"
 
@@ -395,7 +398,7 @@ ${toolset === 'core'
 5. Use REAL ids only. The current draft state (every screen/section/component/action id) is injected into the conversation each turn — read ids there or from tool results; never invent them.
 6. Tool results may carry _hints — repairs the canonicalizer made to your input (clamped ranges, dropped unknown keys, filled defaults). Learn from them; do not resend the repaired mistake.
 7. Finish with app_finalize. It validates the whole definition and only succeeds when there are no errors; fix every reported error (each record has code/path/message/hint) and call it again. Validation reports that arrive mid-build are machine-generated — act on them, don't apologise to the user about them.
-8. Keep replies short. Once the app is built and finalized, tell the user in a sentence or two what they got and how to use it.
+8. Keep replies short, in the user's language. Once the app is built and finalized, tell the user in a sentence or two what they got and how to use it.
 ${dataStep}${screenshotStep}
 
 ## Automations (the app owner's automations — wire via run_automation)
@@ -418,6 +421,9 @@ the copy_document step, the app's own PDF reader in file_preview) is a topic:
 ${askTopic('documents')} BEFORE you build one. An app shows ONLY documents you put into it.
 
 ${documentsSection}
+TESTS guard the app's actions: before you change an app that has tests (app_list_tests), read the four rules of ${askTopic('testing')}.
+MEASURES define a total, count or ratio once in the data model so every stat, chart and answer gives the same number: read ${askTopic('measures')} before you define or bind one.
+${MEASURES_PROMPT_LINE}
 ${discovery}
 
 ${PITFALLS_SECTION}${diagnosisText(troubleshootTool, cleanIsNotRendered)}${APP_DATA_RULE}
@@ -581,8 +587,12 @@ function renderDataBlock(dataModel, datasets, rowCounts, linkedTables = null, op
     if (dsList.length) {
         // `params=` only for a dataset that declares parameters: the binding sends their values.
         const paramsOf = (d) => (Array.isArray(d.params) && d.params.length ? ` params=${d.params.join('|')}` : '');
-        lines.push(`  datasets: ${dsList.map((d) => (d && typeof d === 'object' ? `${d.id}${d.name ? ` ${q(d.name, 24)}` : ''}${paramsOf(d)}` : d)).join(', ')}`);
+        // A dataset that reads measures (a saved variant) says which, so it is found by its measure.
+        const readsOf = (d) => (d.measureRead ? ` reads=${measureReadSummary(d.measureRead)}` : '');
+        lines.push(`  datasets: ${dsList.map((d) => (d && typeof d === 'object' ? `${d.id}${d.name ? ` ${q(d.name, 24)}` : ''}${paramsOf(d)}${readsOf(d)}` : d)).join(', ')}`);
     }
+    // The measures by key and name: without them the builder guessed a key from a measure's name.
+    lines.push(...measureDataLines(dataModel));
     const roles = (dataModel && Array.isArray(dataModel.roles)) ? dataModel.roles : [];
     if (roles.length) {
         const dflt = dataModel.roleMapping && dataModel.roleMapping.default;

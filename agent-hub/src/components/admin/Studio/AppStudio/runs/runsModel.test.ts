@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorText, formatCost, formatDuration, statusTone, stepLabel } from './runsModel';
+import { actorText, formatCost, formatDuration, statusTone, stepLabel, stepNote } from './runsModel';
 
 const t = (_key: string | undefined, fallback?: unknown, params?: Record<string, unknown> | null) => {
     let s = typeof fallback === 'string' ? fallback : '';
@@ -32,8 +32,25 @@ describe('runsModel', () => {
         expect(actorText({ kind: 'visitor', isYou: false }, t)).toBe('Public visitor');
     });
 
-    it('a step label names its path and kind, an unplaced step its position, a loop its item', () => {
-        expect(stepLabel({ path: 'steps[2]', kind: 'update_record', iteration: null }, t)).toBe('steps[2] · update_record');
-        expect(stepLabel({ path: '#3', kind: 'create_record', iteration: 1 }, t)).toBe('Step 4 · create_record · item 2');
+    it('a step label counts as a person does and names the step by its human name, never steps[0] or its kind', () => {
+        expect(stepLabel({ path: 'steps[2]', kind: 'update_record', iteration: null }, t)).toBe('Step 3 · Change a row');
+        expect(stepLabel({ path: 'steps[1].then[0]', kind: 'toast', iteration: null }, t)).toBe('Step 2.1 · Show a message');
+        expect(stepLabel({ path: '#3', kind: 'create_record', iteration: 1 }, t)).toBe('Step 4 · Add a row · item 2');
+    });
+
+    it('a step a test did not really perform says so in a sentence, in a neutral colour; an error stays an error', () => {
+        const skipped = (error: string, kind = 'update_record') => stepNote({ status: 'skipped', kind, error, errorCode: null }, t);
+        expect(skipped('test: recorded in wouldWrite, nothing written')).toEqual({ text: 'Not really performed in a test: would write rows.', tone: 'neutral' });
+        expect(skipped('test: recorded in sent, never sent', 'send_email')).toEqual({ text: 'Not really performed in a test: would send mail.', tone: 'neutral' });
+        expect(skipped('client step (runs in the browser; skipped here)', 'toast')?.text).toBe('Not really performed in a test: runs in the browser of whoever uses the app.');
+        expect(skipped('test: recorded in effects; run_automation is never run by a test', 'create_record')?.text).toBe('Not really performed in a test: would run “Add a row”.');
+        expect(skipped('something new')).toEqual({ text: 'something new', tone: 'neutral' });
+        // The code of the skip decides, whatever the English reason says now.
+        const coded = (errorCode: string) => stepNote({ status: 'skipped', kind: 'update_record', error: 'reworded by the server', errorCode }, t)?.text;
+        expect(coded('skip_test_write')).toBe('Not really performed in a test: would write rows.');
+        expect(coded('skip_guard')).toBe('Skipped: the condition of this step is false here.');
+        expect(coded('skip_dry_run')).toBe('Not really performed in a trial run: nothing is written or sent.');
+        expect(stepNote({ status: 'error', kind: 'update_record', error: 'Row not found', errorCode: 'not_found' }, t)).toEqual({ text: 'Row not found (not_found)', tone: 'error' });
+        expect(stepNote({ status: 'ok', kind: 'toast', error: null, errorCode: null }, t)).toBeNull();
     });
 });

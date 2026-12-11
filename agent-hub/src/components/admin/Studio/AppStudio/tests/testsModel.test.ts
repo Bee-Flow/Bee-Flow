@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { tParams } from '@/test/i18n';
+import type { TranslateFn } from '@/hooks/useTranslation';
+import { runBody } from './testsApi';
+import type { TestOutcome, TestSummary } from './testsApi';
+import { askAiText, coverageWord, dotOf, indexOutcomes, metaLine, newSpec, outcomeLines, pillOf, readSpec, shownStatus, specText, statusWord } from './testsModel';
+
+const t = tParams as unknown as TranslateFn;
+
+const TEST = (over: Partial<TestSummary> = {}): TestSummary => ({
+    id: 't1', kind: 'action', target: { actionId: 'act_send' }, label: 'Action act_send', name: 'sends the offer',
+    status: 'passed', revision: 2, origin: 'person', intent: null, confirmed: false, coverage: 'unconfirmed',
+    lastRunAt: null, lastRunId: null, ...over,
+});
+
+describe('testsModel', () => {
+    it('gives every status a pill colour and its own word: an error is red, a round cut short is never green', () => {
+        expect(pillOf('passed')).toBe('done');
+        expect(pillOf('failed')).toBe('failed');
+        expect(pillOf('error')).toBe('failed');
+        expect(pillOf('infra')).toBe('waiting');
+        expect(pillOf('not_run')).toBe('draft');
+        expect(statusWord('infra', t)).toBe('Not run to the end');
+        expect(statusWord('not_run', t)).toBe('Not run');
+    });
+
+    it('says what a test counts for: a characterisation is current behaviour, not confirmed', () => {
+        expect(coverageWord('characterisation', t)).toBe('Current behaviour, not confirmed');
+        expect(coverageWord('smoke', t)).toBe('Smoke test: only checks that it runs');
+        expect(metaLine(TEST({ coverage: 'confirmed' }), t)).toBe('Action act_send · Revision 2 · Confirmed');
+    });
+
+    it('the dot is red on a failure or an error, green only when every test passed, hollow otherwise, absent without tests', () => {
+        expect(dotOf([])).toBeNull();
+        expect(dotOf(undefined)).toBeNull();
+        expect(dotOf([TEST(), TEST({ id: 't2', status: 'error' })])).toBe('failed');
+        expect(dotOf([TEST(), TEST({ id: 't2' })])).toBe('passed');
+        expect(dotOf([TEST(), TEST({ id: 't2', status: 'infra' })])).toBe('unknown');
+        expect(dotOf([TEST({ status: 'not_run' })])).toBe('unknown');
+    });
+
+    it('a new test starts from the run ending well, and the form reads its JSON back or says it is not JSON', () => {
+        expect(readSpec(specText(newSpec()))).toEqual({ spec: { scope: {}, mock: {}, expect: [{ path: 'ok', op: 'is', value: true }] } });
+        expect(readSpec('{ nope')).toEqual({ error: 'invalid_json' });
+        expect(readSpec('[1]')).toEqual({ error: 'invalid_json' });
+        expect(readSpec('null')).toEqual({ error: 'invalid_json' });
+    });
+
+    it('a round\'s outcomes are found by test id, and a row shows this session\'s outcome over the stored status', () => {
+        const outcome: TestOutcome = { id: 't1', name: 'sends the offer', status: 'failed', failures: [] };
+        const byId = indexOutcomes([outcome]);
+        expect(byId.t1).toBe(outcome);
+        expect(shownStatus(TEST(), byId)).toBe('failed');
+        expect(shownStatus(TEST({ id: 't9' }), byId)).toBe('passed');
+    });
+
+    it('a failed run lists the error, the hint, then every failed check in words, never as a path and an operator; a pass lists nothing', () => {
+        expect(outcomeLines({ id: 't1', name: 'x', status: 'passed', failures: [] }, t)).toEqual([]);
+        expect(outcomeLines({
+            id: 't1', name: 'x', status: 'error', error: 'A step is not answered.', code: 'needs_mock', _fixHint: 'Give the step its answer in mock.',
+            failures: [
+                { path: 'wouldWrite.count', op: 'eq', expected: 2, actual: 1 }, { path: 'vars.total', op: 'isEmpty', actual: 2 },
+                { path: 'sent.count', reason: 'nothing was sent' },
+            ],
+        }, t)).toEqual([
+            'A step is not answered.',
+            'Give the step its answer in mock.',
+            'Rows it would write (count) is 1; the test expects: equals 2.',
+            'The variable total is 2; the test expects: is empty.',
+            'Mail it would send (count): nothing was sent',
+        ]);
+    });
+
+    it('a reason the server sends as a key is said through that key, with the step by its number', () => {
+        const nl = ((key: string, fallback?: unknown, values?: Record<string, unknown>) => (key === 'studio_tests.reason_stopped_step'
+            ? `de run stopte bij stap ${String(values?.n)}: ${String(values?.error)}`
+            : String(fallback ?? '').replace(/\{(\w+)\}/g, (_m, k: string) => String(values?.[k] ?? '')))) as unknown as TranslateFn;
+        const failures = [{ path: 'ok', op: 'is', expected: true, actual: false, reason: 'the run stopped: steps[0] failed: boom', reasonMsg: { key: 'studio_tests.reason_stopped_step', values: { n: 1, error: 'boom' } } }];
+        expect(outcomeLines({ id: 't1', name: 'x', status: 'failed', failures }, nl)).toEqual(['The run ends without an error: de run stopte bij stap 1: boom']);
+    });
+
+    it('"Bewerken" drafts a sentence about the test, in the person\'s language, that the person finishes', () => {
+        expect(askAiText(TEST(), t)).toBe('Change the test “sends the offer” (Action act_send): ');
+        const dutch = ((key: string, fallback: string, v: Record<string, string>) => (key === 'studio_tests.ask_ai_draft' ? `Wijzig de test “${v.name}” (${v.about}):` : fallback)) as unknown as TranslateFn;
+        expect(askAiText(TEST(), dutch, 'De knop “Snel ticket”')).toBe('Wijzig de test “sends the offer” (De knop “Snel ticket”): ');
+    });
+
+    it('"Run all" runs every test of the app, not only those a change touches', () => {
+        expect(runBody()).toEqual({ tier: 'full' });
+        expect(runBody(['t1'])).toEqual({ tier: 'full', only: ['t1'] });
+    });
+});

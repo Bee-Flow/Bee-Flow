@@ -128,7 +128,7 @@ const PAGE_ONLY_KINDS = UI_KINDS.filter((kind) => kind !== 'wait');
 
 test('every server-side execution form keeps the browser steps out, exactly like navigate', () => {
     for (const kind of PAGE_ONLY_KINDS) {
-        for (const form of ['click', 'background', 'mailboxHook', 'unattended', 'mcpRun', 'mcpDryRun', 'public']) {
+        for (const form of ['click', 'background', 'mailboxHook', 'unattended', 'mcpRun', 'mcpDryRun', 'public', 'test']) {
             assert.equal(stepPolicy(kind, form), stepPolicy('navigate', form), `${kind}.${form}`);
         }
         assert.ok(STEP_POLICY_LISTS.backgroundRefusedKinds.includes(kind), `background refuses ${kind}`);

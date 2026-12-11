@@ -24,6 +24,7 @@
     "studio_apps_schedule.panel.not_armed_draft": "Niet actief. Een trigger loopt pas als de app is gepubliceerd.",
     "studio_apps_schedule.panel.not_armed_published": "Nog niet actief. Publiceer de app opnieuw om deze trigger aan te zetten.",
     "studio_apps_schedule.panel.not_live": "Je hebt deze trigger gewijzigd. De gepubliceerde app voert de oude uit totdat je opnieuw publiceert.",
+    "studio_apps_schedule.panel.owner_only": "De eigenaar van de app stelt de triggers in: die voeren de acties op de server uit met de toegang van de eigenaar.",
     "studio_apps_schedule.panel.paused": "Gepauzeerd",
     "studio_apps_schedule.panel.paused_failures": "Gepauzeerd na {count} mislukte runs op rij. Los het probleem in de actie op en zet de trigger daarna weer aan.",
     "studio_apps_schedule.panel.remove": "Deze trigger verwijderen",

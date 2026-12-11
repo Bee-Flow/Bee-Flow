@@ -9,13 +9,15 @@
 
 const { MAX_SEED_RECORDS } = require('./schemas');
 const { AGG_FNS } = require('../dataModel');
-const { parseQueryArgs, shapeTableRow, pageDatasetRows, pageMeta, queryFailure, MAX_QUERY_LIMIT } = require('./queryDataArgs');
+const { parseQueryArgs, shapeTableRow, pageDatasetRows, maskedDatasetPage, pageMeta, queryFailure, MAX_QUERY_LIMIT } = require('./queryDataArgs');
 const { expandAlias } = require('../validate/relationReadChecks.mts');
 const { persistDraft } = require('./persistence');
 const { isDatatableBacked } = require('../datatableSource');
 const { linkedTableRefusal, rowCountsById, findModelTable, tableIdHint, persistDataModel, dataModelPersistError } = require('./dataToolsShared');
 const { mergeTableOp, applyUpsertTable, findTableRefs, applyRemoveTable, applySetRoles } = require('./dataToolsTables');
 const { validateDatasetParams, DATASET_PARAM_TYPES, datasetParamNames, datasetEntry } = require('../datasetParams.mts');
+// Reads are graded for the person the turn runs for (a builder of the app: their own grade).
+const { readerOf, readModelOf, loadedTableRefusal } = require('./builderTurnRights.mts');
 
 // ── Data engine (per-app database) ──────────────────────────────────
 //
@@ -76,7 +78,7 @@ async function applySeedRecords(draftWrap, args) {
     }
     if (!app) return { error: 'This app no longer exists — it may have been deleted in another tab.' };
 
-    const viewer = { id: draftWrap.userId, role: 'owner' };
+    const viewer = { id: readerOf(draftWrap), role: 'owner' };
     if (Array.isArray(args?.matchOn) && args.matchOn.length) return seedByKey(draftWrap, { app, model, table, records, keyFields: args.matchOn, viewer });
     const { writeRecord } = require('../actionExecutor');
     const ids = [];
@@ -142,14 +144,19 @@ function descriptorRefusal(descriptor) {
 }
 
 async function applyUpsertDataset(draftWrap, args) {
+    // A measure query as the descriptor: saved when it compiles, previewed through the measure read.
+    if (args && args.descriptor && args.descriptor.kind === 'measures') return require('./measureDatasetTool.mts').applyUpsertMeasureDataset(draftWrap, args);
     const model = draftWrap.dataModel;
     const table = findModelTable(model, args?.tableId);
     if (!table) {
         return { error: `Unknown tableId ${JSON.stringify(args?.tableId)}.`, _fixHint: `${tableIdHint(model)} Datasets aggregate ONE existing table.` };
     }
     if (isDatatableBacked(table)) return linkedTableRefusal(table, 'dataset');
+    // A dataset over a raw table would answer its rows to the model without the person mask.
+    const layer = require('../warehouse/aiRowGate.mts').layerRowsRefusal(table);
+    if (layer) return layer;
     const descriptor = args?.descriptor;
-    const refused = descriptorRefusal(descriptor);
+    const refused = descriptorRefusal(descriptor) || await maskedGuard().descriptorReadRefusal(draftWrap, model, table, descriptor);
     if (refused) return refused;
     if (!draftWrap.appId) {
         const created = await persistDraft(draftWrap);
@@ -194,7 +201,7 @@ async function applyUpsertDataset(draftWrap, args) {
     // Implicit dry-run: execute once as the owner so the preview grounds the
     // model (and a bad descriptor surfaces NOW, not at render time).
     try {
-        const out = await datasetCache.runDataset(app, model, row, { id: draftWrap.userId, role: 'owner' }, { refresh: true });
+        const out = await datasetCache.runDataset(app, model, row, { id: readerOf(draftWrap), role: 'owner' }, { refresh: true });
         const rows = Array.isArray(out.rows) ? out.rows : [];
         const list = Array.isArray(draftWrap.datasetIds) ? [...draftWrap.datasetIds] : [];
         const paramNames = datasetParamNames(row);
@@ -223,7 +230,11 @@ async function applyUpsertDataset(draftWrap, args) {
     }
 }
 
-function applyGetDataModel(draftWrap) {
+function applyGetDataModel(draftWrap, args) {
+    // An overview by layer or one object (warehouse/dataModelView.mts): a model with raw tables
+    // and sources grows past what one answer should hold.
+    const view = args && typeof args === 'object' ? /** @type {Record<string, unknown>} */ (args).view : undefined;
+    if (view === 'overview' || view === 'object') return require('../warehouse/dataModelView.mts').dataModelView(draftWrap, /** @type {Record<string, unknown>} */ (args));
     const { renderDataBlock } = require('../builderPrompt');
     return {
         data: renderDataBlock(draftWrap.dataModel ?? null, draftWrap.datasetIds, draftWrap.rowCounts, draftWrap.linkedTables || null, { fieldIds: true }),
@@ -236,7 +247,8 @@ function applyGetDataModel(draftWrap) {
 // existing connectors into {kind:'connector'} bindings; it never authors them.
 function applyListConnectors(draftWrap) {
     const connectors = require('../connectors');
-    const list = connectors.listConnectors(draftWrap.dataModel ?? null);
+    // The builder's own list names the sources too (a source is shown as a connector is).
+    const list = connectors.listConnectors(draftWrap.dataModel ?? null, { sources: true });
     return {
         connectors: list,
         note: list.length
@@ -244,6 +256,11 @@ function applyListConnectors(draftWrap) {
             : 'No connectors yet — the app owner adds them in the Connectors tab. The one kind you can create is a mailbox that reads attached spreadsheets into a table (app_set_mailbox_import, owner only).',
     };
 }
+
+/** @returns {typeof import('../warehouse/aiRowGate.mts')} */
+const aiRowGate = () => require('../warehouse/aiRowGate.mts');
+/** @returns {typeof import('../warehouse/maskedReadGuard.mts')} */
+const maskedGuard = () => require('../warehouse/maskedReadGuard.mts');
 
 async function applyQueryData(draftWrap, args) {
     const model = draftWrap.dataModel;
@@ -270,15 +287,33 @@ async function applyQueryData(draftWrap, args) {
                 const known = (draftWrap.datasetIds || []).map((d) => (d && d.id) || d).filter(Boolean);
                 return { error: `Unknown datasetId ${JSON.stringify(datasetId)}.`, _fixHint: `Known datasets: ${known.join(', ') || '(none)'}.` };
             }
+            const dsRef = /** @type {{ tableId?: string, tableKey?: string, descriptor?: { tableId?: string, tableKey?: string } }} */ (/** @type {unknown} */ (ds));
+            const dsTable = aiRowGate().modelTableOf(model, dsRef.tableId || dsRef.tableKey || dsRef.descriptor?.tableId || dsRef.descriptor?.tableKey);
+            const dsRefusal = aiRowGate().layerRowsRefusal(dsTable);
+            const dsMasked = dsRefusal || await maskedGuard().descriptorReadRefusal(draftWrap, model, dsTable, dsRef.descriptor);
+            if (dsMasked) return dsMasked;
             const datasetCache = require('../datasetCache');
-            const out = await datasetCache.runDataset(app, model, ds, { id: draftWrap.userId, role: 'owner' }, { params: parsed.params });
+            const out = await datasetCache.runDataset(app, readModelOf(draftWrap), ds, { id: readerOf(draftWrap), role: 'owner' }, { params: parsed.params });
             const page = pageDatasetRows(Array.isArray(out.rows) ? out.rows : [], cursor, limit);
-            return { ...page, ...pageMeta({}, parsed) };
+            return { ...await maskedDatasetPage(draftWrap, dsTable, dsRef.descriptor ?? null, page), ...pageMeta({}, parsed) };
         }
         const table = findModelTable(model, tableId);
         if (!table) {
             return { error: `Unknown tableId ${JSON.stringify(tableId)}.`, _fixHint: tableIdHint(model) };
         }
+        const loaded = loadedTableRefusal(draftWrap, table.id);
+        if (loaded) return loaded;
+        // A raw table's rows reach the model masked and capped (warehouse/aiDataPayload.mts):
+        // the read asks for no more rows than the cap.
+        const layer = aiRowGate().isLayerTable(table);
+        const { aiRowCap, tableRowsForAi, payloadNote } = require('../warehouse/aiDataPayload.mts');
+        // A relation reaches another table: never into a raw one, and without the person columns
+        // of an app table it expands (warehouse/relationReadGuard.mts).
+        const relationGuard = require('../warehouse/relationReadGuard.mts');
+        const relationRefusal = relationGuard.relationReadRefusal(model, table, { expand, filter, sort, orderBy });
+        const notRead = relationRefusal || await maskedGuard().tableReadRefusal(draftWrap, model, table, { filter, sort, orderBy, search });
+        if (notRead) return notRead;
+        const cap = layer ? aiRowCap() : 0;
         // One read path for both kinds of table: the app runtime's own runner
         // (access filter, owner-scoped handle, keyset cursor). A linked table's
         // rows live in a Studio table, read grade-checked and stale-while-serve.
@@ -287,17 +322,24 @@ async function applyQueryData(draftWrap, args) {
         const ctx = {
             app,
             ownerScope: app.userId,
-            viewerId: draftWrap.userId,
+            viewerId: readerOf(draftWrap),
             role: 'owner',
-            viewer: { id: draftWrap.userId, role: 'owner' },
-            model,
+            viewer: { id: readerOf(draftWrap), role: 'owner' },
+            model: readModelOf(draftWrap),
         };
-        const out = await dataReadRunner.runRecordList(ctx, table, { filters: filter, sort, orderBy, match, search, cursor, limit, ...(total ? { total: true } : {}), ...(expand ? { expand } : {}), ...(fields ? { fields } : {}) });
+        const read = cap > 0 && (!limit || limit > cap) ? cap : limit;
+        const out = await dataReadRunner.runRecordList(ctx, table, { filters: filter, sort, orderBy, match, search, cursor, limit: read, ...(total ? { total: true } : {}), ...(expand ? { expand } : {}), ...(fields ? { fields } : {}) });
         const expanded = (expand || []).map((e) => expandAlias(/** @type {Record<string, unknown>} */ (e && typeof e === 'object' ? e : {}))).filter(Boolean);
-        const rows = (Array.isArray(out.records) ? out.records : []).map((r) => shapeTableRow(r, table, expanded));
+        const shaped = (Array.isArray(out.records) ? out.records : []).map((r) => shapeTableRow(r, table, expanded));
+        const masked = relationGuard.maskExpanded(model, table, expand, shaped, (e) => expandAlias(e));
+        const payload = await tableRowsForAi(draftWrap, table, masked.rows);
+        const rows = payload.rows;
+        const note = [payloadNote(payload), masked.hidden.length ? `Personal columns of an expanded table are left out: ${masked.hidden.join(', ')}.` : null].filter(Boolean).join(' ') || null;
         return {
             rows,
             rowCount: rows.length,
+            ...(payload.personalColumns ? { personalColumns: payload.personalColumns } : {}),
+            ...(note ? { _privacyNote: note } : {}),
             ...(typeof out.total === 'number' ? { totalRows: out.total } : {}),
             ...pageMeta({ more: !!out.nextCursor, nextCursor: out.nextCursor }, parsed),
             ...(linked ? { linked: true } : {}),

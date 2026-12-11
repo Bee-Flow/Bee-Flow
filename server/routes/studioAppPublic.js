@@ -85,6 +85,7 @@ const studioAppQuota = require('../appStudio/studioAppQuota');
 const mailboxAttachments = require('../appStudio/mailboxAttachments');
 const dataReadRunner = require('../appStudio/dataReadRunner');
 const publicAccess = require('../appStudio/publicAccess');
+const { definitionForViewer } = require('../appStudio/codePolicy.mts');
 const { uploadGuard, scanBuffer } = require('../middleware/uploadGuard');
 const { DATA_LIMITS } = require('../appStudio/dataModel');
 const { perUserRateLimit } = require('../utils/perUserRateLimit');
@@ -280,7 +281,7 @@ router.get('/:token', ipLimiter, tokenLimiter, async (/** @type {import('express
             name: found.surface.title || found.app.name || 'Formulier',
             icon: found.app.icon || null,
         },
-        definition: publicAccess.buildPublicDefinition(found.definition, found.surface),
+        definition: await definitionForViewer(publicAccess.buildPublicDefinition(found.definition, found.surface), found.app.organizationId),
         // The page's OWN logo (publicAccess.design.logoUrl), beside the definition so its bytes stay
         // as they were: the served design also carries the app's logo, which the page header never draws.
         page: { logoUrl: found.definition.publicAccess?.design?.logoUrl || null },

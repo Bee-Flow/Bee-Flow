@@ -50,6 +50,8 @@
     "@serenity-kit/opaque": "^1.1.0",
     "@simplewebauthn/server": "^14.0.3",
     "@turbodocx/html-to-docx": "1.23.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
     "acorn": "^8.19.0",
     "argon2": "^0.45.1",
     "bcryptjs": "^3.0.3",
@@ -107,6 +109,7 @@
     "sharp": "^0.35.5",
     "sodium-native": "^5.2.0",
     "stripe": "^23.0.1",
+    "typescript": "7.0.2",
     "undici": "^8.12.3",
     "vcf": "^2.1.2",
     "yaml": "^2.9.1",
@@ -146,7 +149,6 @@
     "eslint": "^10.13.0",
     "globals": "^17.13.0",
     "nodemon": "^3.1.11",
-    "typescript": "7.0.2",
     "y-protocols": "1.0.7"
   }
 }

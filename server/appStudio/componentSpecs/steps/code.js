@@ -31,7 +31,8 @@ module.exports = {
     childSlots: [],
     // Nothing leaves the sandbox but its return value: running it again changes nothing.
     retrySafe: true,
-    policy: { click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'step' },
+    // A test runs it as well: the sandbox has no network.
+    policy: { click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'step', test: 'run', egress: 'internal' },
     // A role is needed to run it (it spends server CPU), and it has its own per-minute
     // bucket, STUDIO_APP_CODE_RPM (stepBudget.mts).
     budget: 'heavy',

@@ -66,7 +66,7 @@ function checkTableRef(tableId, path, ctx, label, codePrefix = 'binding') {
                 message: `${label || 'Data reference'} references table ${JSON.stringify(tableId)} which does not exist in the app's data model.`,
                 hint: suggestion ? `Did you mean "${suggestion}"?` : (known.length ? `Known table ids: ${known.join(', ')}.` : 'The app has no data tables yet — create the table first.'),
             });
-        }
+        } else if (ctx.dataLayerTables?.has(tableId)) pushDataRef(ctx, require('./layerTableChecks.mts').layerTableFinding(tableId, path, ctx, label, codePrefix));
         return;
     }
     checkRef(tableId, path, ctx, {
@@ -151,12 +151,12 @@ function checkTableSource(tableId, path, ctx, label, { codePrefix = 'binding' } 
     }
     if (ctx.knownDatatables) {
         if (!ctx.knownDatatables.has(source.datatableId)) {
-            const known = Array.from(ctx.knownDatatables);
-            const suggestion = pickClosestId(source.datatableId, known);
+            // Never a list or a guess of the owner's tables: an id names nothing to the person, and a
+            // list would hand the ids of every table on to whoever reads this answer.
             pushDataRef(ctx, {
                 code: `${codePrefix}.unknown_datatable`, severity: 'error', path,
                 message: `${what} reads Studio table ${JSON.stringify(source.datatableId)} (${via}), which the app owner does not have.`,
-                hint: suggestion ? `Did you mean "${suggestion}"?` : (known.length ? `Studio tables the owner has: ${known.join(', ')}.` : 'The owner has no Studio tables — create one, or keep the rows in the app itself.'),
+                hint: 'Link a Studio table the owner can open by its name (app_link_datatable {name}), or keep the rows in the app itself.',
             });
         }
         return;

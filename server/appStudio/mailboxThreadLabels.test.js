@@ -12,6 +12,7 @@ const Database = require('better-sqlite3');
 
 const dataModel = require('./dataModel');
 const connectorSync = require('./connectorSync');
+const { fakeUpsertRows, ownerMaySync } = require('./connectorSync.testkit');
 const { refreshThreadLabels, unionLabels, threadLabelTargets } = require('./mailboxThreadLabels.mts');
 
 const app = { id: 'app-1', userId: 'owner-1' };
@@ -137,6 +138,8 @@ test('regression: a conversation below the watermark is written, and its message
     const existing = new Map([['OLD', 'rec_old'], ['NEW', 'rec_new'], ['m-old', 'rec_mold'], ['m-new', 'rec_mnew']]);
     const writes = [];
     await connectorSync.syncConnector(app, MODEL, CONNECTOR, { _deps: {
+        ownerRefusal: ownerMaySync,
+        upsertRows: fakeUpsertRows({ existing, onUpdate: (recordId, values, table) => writes.push([table.name, recordId, values]) }),
         ensureLabelColumns: async (_a, m) => m,
         adoptRecordedReplies: async () => {},
         refreshThreadLabels: async () => 0,

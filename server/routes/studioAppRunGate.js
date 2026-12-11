@@ -22,10 +22,12 @@ const { roleAllows, actionRoleAccess, documentChecks, stepDocumentContext } = re
 const { sessionUser } = require('../core/http/sessionUser');
 
 // ── App visibility ──────────────────────────────────────────────────
-// Owner always; everyone else needs is_published plus one audience that
-// carries them: their org, one of its shared groups, or a Studio Project the
-// app is filed into (canReadStudioAppAsync — the project half is a DB lookup,
-// which is why the gate awaits). Failures answer 404 so existence never leaks.
+// Owner always; a builder of the app on the routes the decision table opens to
+// builders (appStudio/buildRights.mts: the preview), published or not;
+// everyone else needs is_published plus one audience that carries them: their
+// org, one of its shared groups, or a Studio Project the app is filed into
+// (canReadStudioAppAsync — the project half is a DB lookup, which is why the
+// gate awaits). Failures answer 404 so existence never leaks.
 // Responds itself and returns null on failure.
 /**
  * @param {import('express').Request<{ id: string }>} req
@@ -38,15 +40,31 @@ async function loadVisibleApp(req, res) {
         res.status(404).json({ error: 'App not found' });
         return null;
     }
-    if (app.userId !== userId) {
+    if (app.userId === userId) return app;
+    // A builder runs the app as a person of it (their own app role decides what the actions do),
+    // and may run its draft in the preview (runsDraft). The builders list is only asked when the
+    // request wants the draft or the audience does not carry the caller, so a run of a published
+    // app costs its viewers no extra lookup.
+    const audienceReads = async () => {
         const { orgIds, memberOrgIds, userGroups } = await resolveAudienceContext(req);
         const orgIdArr = [...(memberOrgIds ?? orgIds ?? [])];
-        if (!await studioAppStore.canReadStudioAppAsync(app, userId, userGroups, orgIdArr, req.session)) {
-            res.status(404).json({ error: 'App not found' });
-            return null;
-        }
+        return studioAppStore.canReadStudioAppAsync(app, userId, userGroups, orgIdArr, req.session);
+    };
+    const readable = asksForDraft(req) ? false : await audienceReads();
+    if (readable) return app;
+    if (await require('./studioApps/access').buildAccessOf(req, app) === 'builder') {
+        res.locals.buildRole = 'builder';
+        res.locals.buildAppId = app.id;
+        return app;
     }
-    return app;
+    if (asksForDraft(req) && await audienceReads()) return app;
+    res.status(404).json({ error: 'App not found' });
+    return null;
+}
+
+/** @param {import('express').Request} req */
+function asksForDraft(req) {
+    return ['1', 'true'].includes(String(req.query?.draft ?? ''));
 }
 
 /** @typedef {{ id?: string, type?: string, props?: { modelTier?: string, knowledgeBaseIds?: string[], systemPrompt?: unknown }, children?: unknown, visibleToRoles?: unknown }} ComponentNode  a component as the definition stores it */
@@ -123,6 +141,25 @@ function assertActionRoleAccess(res, def, actionId, role, { isOwner }) {
 }
 
 /**
+ * A builder of the app runs its draft as a person of the app. One without an app role may not run
+ * what acts with the owner's credentials: a step that uses a connection, runs an automation, sends
+ * mail or runs code, or a heavy step (appStudio/ownerReach.mts, appStudio/stepBudget.mts), nor an
+ * action that holds such a step itself or through the actions it calls. Answers 403 and true when
+ * it refuses. With an app role, the role gate (assertActionRoleAccess) on the stored draft decides.
+ * @param {import('express').Response} res
+ * @param {{ def: unknown, actionId: string, role: string | null | undefined, step?: { kind?: unknown } | null }} run
+ */
+function refuseBuilderRun(res, { def, actionId, role, step = null }) {
+    if (res?.locals?.buildRole !== 'builder' || role) return false;
+    const { isOwnerStep, holdsOwnerStep } = require('../appStudio/ownerReach.mts');
+    const { HEAVY_STEP_KINDS } = require('../appStudio/stepBudget.mts');
+    const heavy = !!step && HEAVY_STEP_KINDS.includes(String(step.kind));
+    if (!heavy && !(step && isOwnerStep(step)) && !holdsOwnerStep(def, actionId)) return false;
+    res.status(403).json({ error: 'You do not have access to this app yet' });
+    return true;
+}
+
+/**
  * The form values of a request without the fields this viewer's role does not see in the
  * form that runs `actionId` (appStudio/formFieldGate.mts): the same role rule as the gates
  * above, applied to the submitted bag. The owner submits everything; a bag with nothing to
@@ -158,17 +195,32 @@ function wideScopeFor(def, role, body) {
 }
 
 /**
- * The definition a request runs: non-owners ALWAYS the frozen published one; the working
- * draft only for the owner with ?draft=1 (or true).
+ * Whether this request runs the working draft: asked for with ?draft=1 (or true), by the owner or
+ * by a builder of the app (loadVisibleApp marked them on this response). Everyone else ALWAYS runs
+ * the frozen published definition.
+ * @param {import('express').Request} req
+ * @param {import('express').Response | undefined} res
+ * @param {{ id?: string, userId: string }} app
+ */
+function runsDraft(req, res, app) {
+    if (!asksForDraft(req)) return false;
+    if (app.userId === sessionUser(req).id) return true;
+    return res?.locals?.buildRole === 'builder' && res.locals.buildAppId === app.id;
+}
+
+/**
+ * The definition a request runs: the working draft for the owner or a builder with ?draft=1
+ * (runsDraft), else the frozen published one.
  * @template D
- * @param {{ userId: string, definition?: D, publishedDefinition?: D }} app
+ * @param {{ id?: string, userId: string, definition?: D, publishedDefinition?: D }} app
  * @param {import('express').Request} req
  * @param {string} userId
+ * @param {import('express').Response} [res]
  * @returns {{ def: D | undefined, isOwner: boolean, draft: boolean }}
  */
-function pickDefinition(app, req, userId) {
+function pickDefinition(app, req, userId, res = req.res) {
     const isOwner = app.userId === userId;
-    const draft = isOwner && ['1', 'true'].includes(String(req.query?.draft ?? ''));
+    const draft = runsDraft(req, res, app);
     return { def: draft ? app.definition : app.publishedDefinition, isOwner, draft };
 }
 
@@ -189,4 +241,4 @@ async function resolveViewerRole(req, app, userId) {
     return { role: role || null, model };
 }
 
-module.exports = { loadVisibleApp, roleAllows, actionRoleAccess, assertActionRoleAccess, locateNode, assertChatAccess, visibleFormValues, wideScopeFor, documentChecks, stepDocumentContext, pickDefinition, resolveViewerRole };
+module.exports = { loadVisibleApp, runsDraft, roleAllows, actionRoleAccess, assertActionRoleAccess, refuseBuilderRun, locateNode, assertChatAccess, visibleFormValues, wideScopeFor, documentChecks, stepDocumentContext, pickDefinition, resolveViewerRole };

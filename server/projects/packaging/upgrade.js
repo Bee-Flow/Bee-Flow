@@ -40,7 +40,7 @@ const { resolveRefs, applyResolutionsTo } = require('./install/refs');
 // Creating an entity during an upgrade is the same act as during an install.
 // One-way: install.js no longer requires this module (see install/payload.js).
 const {
-    makeInstallCtx, installAutomations, installApps, installWebpages,
+    makeInstallCtx, installAutomations, installApps, installWebpages, withBuiltApps,
     installDatatables, installAgents, installKnowledgeBases, patchReferences, stampAll, tablesForRebind,
 } = require('./install');
 const { HttpError } = require('../../core/http/errors');
@@ -356,7 +356,7 @@ async function replaceAutomation(entityId, entity, stamp, ctx, report, unresolve
 /**
  * @param {string} entityId
  */
-async function replaceApp(entityId, entity, ctx, unresolved) {
+async function replaceApp(entityId, entity, ctx, unresolved, report) {
     const store = require('../../stores/studioAppStore');
     const { gateDefinition } = require('../appDefinitionGate.mts');
     // Written and stamped as given; the gate only says whether, and what it found.
@@ -364,14 +364,14 @@ async function replaceApp(entityId, entity, ctx, unresolved) {
     if (gate.verdict === 'refuse') throw new Error(gate.errors[0].message);
     const { definition } = resolveRefs('app', { definition: clone(entity.definition) }, ctx.refMap, unresolved);
     await store.saveDefinition(entityId, ctx.ownerId, definition);
-    // Published = it has a live copy: the audience moves to the new version.
-    // Unpublished stays unpublished (a gallery install is never a managed part,
-    // whose live copy only a stage deploy moves).
+    // Published = it has a live copy: the audience moves to the new version. Unpublished stays
+    // unpublished (a gallery install is never a managed part, whose live copy only a stage deploy moves).
     const row = await store.getStudioApp(entityId);
     if (row && row.isPublished) {
         await store.setStudioAppPublished(entityId, true, row.userId || ctx.ownerId, undefined, undefined,
             row.definition ?? definition, Number.isInteger(row.definitionVersion) ? row.definitionVersion : undefined);
     }
+    await require('./install/parts/apps').installAppPartsOf(entityId, entity, ctx, report); // its tests join; a same-named one stays
     await ctx.stamp({ ref: entity.ref, kind: 'app', entityId, payload: definition });
     return gate.verdict === 'warn' ? { errors: gate.errors } : null;
 }
@@ -470,7 +470,7 @@ async function replaceEntity(kind, entityId, entity, stamp, ctx, report) {
     try {
         let findings = null;
         if (kind === 'automation') await replaceAutomation(entityId, entity, stamp, ctx, report, unresolved);
-        else if (kind === 'app') findings = await replaceApp(entityId, entity, ctx, unresolved);
+        else if (kind === 'app') findings = await replaceApp(entityId, entity, ctx, unresolved, report);
         else if (kind === 'webpage') await replaceWebpage(entityId, entity, ctx);
         else if (kind === 'agent') await replaceAgent(entityId, entity, ctx, report, unresolved);
         report.replaced.push({ ref: entity.ref, kind, entityId, ...(findings ? { findings } : {}) });
@@ -524,7 +524,7 @@ async function applyUpgrade({
     // back a copy with the never-installable keys removed, and building from
     // the raw input here would have quietly reinstated them for everything this
     // upgrade ADDS.
-    const entities = planned.manifest.solution.entities;
+    const entities = await withBuiltApps(planned.manifest.solution.entities);
     const toVersion = Number.isInteger(planned.toVersion) && planned.toVersion > 0 ? planned.toVersion : 1;
 
     // Unreadable choices are not "no choices": going on would empty every

@@ -13,12 +13,15 @@ const { templateVersion } = require('../../appStudio/templates');
 const { listAvailableTemplates, resolveTemplate } = require('../../appStudio/templateRegistry');
 const studioAppTemplateStore = require('../../stores/studioAppTemplateStore');
 const { buildExport, sanitizeImport, exportFilename } = require('../../appStudio/templatePortability');
+const { buildReactBlocks } = require('../../appStudio/code/reactBlockBuild.mts');
+const { definitionForViewer } = require('../../appStudio/codePolicy.mts');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { requireAuth } = require('../../auth/permissions');
 const { DownloadQuery } = require('./schemas');
 const { requireManageApps, audienceFor, resolveOwnerOrgId } = require('./access');
 const { fallback } = require('../../utils/bestEffort');
 const { sessionUser } = require('../../core/http/sessionUser');
+const { importedModelNewerBody } = require('../../core/dataEngine/dataModel/modelVersion.mts');
 
 const router = express.Router();
 
@@ -44,7 +47,9 @@ router.get('/templates/:templateId', requireAuth, async (/** @type {import('expr
     if (!template) return res.status(404).json({ error: 'Template not found' });
     // The uploaded files are described, not sent: their bytes go only into an app or an export.
     const assets = Array.isArray(template.assets) ? template.assets.map(({ data: _data, ...meta }) => meta) : undefined;
-    res.json({ template: assets ? { ...template, assets } : template });
+    // A preview draws no React block while code in apps is turned off for the reader's organisation.
+    const definition = await definitionForViewer(template.definition, await resolveOwnerOrgId(userId));
+    res.json({ template: { ...template, definition, ...(assets ? { assets } : {}) } });
 });
 
 // Deleting a CAPTURED template — the creator, or an admin of the org it was
@@ -160,6 +165,9 @@ router.post('/templates/import', requireAuth, requireManageApps, templateImportL
         const body = req.body || {};
         const envelope = (body && typeof body === 'object' && body.envelope !== undefined) ? body.envelope : body;
 
+        const newer = importedModelNewerBody(envelope);
+        if (newer) return res.status(422).json(newer);
+
         // The template is the one captureTemplate builds (appStudio/templateCapture.js),
         // which sanitizeImport declares only as a loose record.
         const { template, report, errors, warnings } = /** @type {{ template: { title: string, description: string, category: string, icon: string, tags: string[], definition: Record<string, any>, dataModel?: Record<string, unknown>, seed?: Record<string, unknown>, seedPeople?: Record<string, unknown>, datasets?: Array<Record<string, unknown>>, assets?: Array<Record<string, unknown>> } | null, report: Record<string, unknown> | null, errors: string[], warnings: string[] }} */ (sanitizeImport(envelope));
@@ -186,6 +194,8 @@ router.post('/templates/import', requireAuth, requireManageApps, templateImportL
         const organizationId = await resolveOwnerOrgId(userId);
 
         const { definition, dataModel, seed, seedPeople, datasets, assets } = template;
+        // A file can carry any `compiled`: the gallery keeps this server's own build of each React block.
+        await buildReactBlocks(definition);
         const saved = await studioAppTemplateStore.saveTemplate({
             organizationId,
             createdBy: userId,
@@ -205,6 +215,8 @@ router.post('/templates/import', requireAuth, requireManageApps, templateImportL
                 ...(seedPeople ? { seedPeople } : {}),
                 ...(datasets ? { datasets } : {}),
                 ...(assets ? { assets } : {}),
+                // The app parts (the tests), as sanitizeImport decided them: appParts.mts.
+                ...require('../../appStudio/appParts.mts').pickParts(template),
             },
         });
 

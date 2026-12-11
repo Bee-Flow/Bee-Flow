@@ -221,6 +221,8 @@ export const DISCUSS_READ_TOOLS: ReadonlySet<string> = new Set([
     'app_get_data_model', 'app_query_data', 'app_list_connectors', 'app_list_documents', 'app_list_assets', 'app_view_image',
     'app_search_documents', 'app_read_document', 'app_list_automations', 'app_inspect_automation',
     'app_list_templates', 'app_dry_run', 'app_screenshot',
+    // A test run changes nothing in the app either: it runs in a test world and only notes its outcome.
+    'app_list_tests', 'app_run_tests',
 ]);
 
 /** The refusal for a tool call in `mode`, or null when the call may run. */

@@ -6,12 +6,22 @@ import { answersToText, type QuestionAnswer } from './questionAnswers';
 import { stripInlineMarkdown } from './markdownText';
 import { questionKeyAction } from './questionKeys';
 
+/** One change a confirmation card applies: the test, the path and the expectation before and after. */
+interface BuilderQuestionChange {
+    test: string;
+    path: string;
+    before: string;
+    after: string;
+}
+
 export interface BuilderQuestion {
     id: string;
     prompt: string;
     options: string[];
     /** Up to three words from the model; the stepper label. */
     header?: string;
+    /** A confirmation card of a test change: every change it applies, shown before the options. */
+    changes?: BuilderQuestionChange[];
 }
 
 interface QuestionsCardProps {
@@ -52,11 +62,27 @@ interface StepProps {
     onOtherFocus: () => void;
 }
 
+/** Every change a confirmation card applies, one row each: the test, the path, and before → after. Plain text: it is app data. */
+function ChangeList({ changes }: { changes: BuilderQuestionChange[] }) {
+    return <ul data-testid="question-changes" className="mb-3 max-h-72 space-y-1.5 overflow-y-auto">
+        {changes.map((c, i) => <li key={`${c.test}-${c.path}-${i}`} data-testid="question-change" className="min-w-0 rounded-lg border border-[var(--border-default)] px-2.5 py-2">
+            <span className="block truncate font-medium text-[var(--text-primary)]" title={c.test}>{c.test}</span>
+            <span className="block break-all font-mono text-[11px] text-[var(--text-secondary)]">{c.path}</span>
+            <span className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 break-all font-mono text-[11px]">
+                <span className="text-[var(--text-tertiary)] line-through">{c.before}</span>
+                <span aria-hidden="true" className="text-[var(--text-tertiary)]">→</span>
+                <span className="text-[var(--text-primary)]">{c.after}</span>
+            </span>
+        </li>)}
+    </ul>;
+}
+
 /** The question on screen: its options as radio rows, and the free-text row last. */
 function QuestionStep({ q, running, chosen, typed, otherValue, otherRef, t, onPick, onOtherChange, onOtherFocus }: StepProps) {
     return <fieldset disabled={running} className="min-w-0 p-4 disabled:opacity-60">
         <legend className="sr-only">{stripInlineMarkdown(q.prompt)}</legend>
         <p className="mb-3 font-medium leading-5 text-[var(--text-primary)]"><InlineMarkdown text={q.prompt} /></p>
+        {q.changes?.length ? <ChangeList changes={q.changes} /> : null}
         <div role="radiogroup" aria-label={stripInlineMarkdown(q.prompt)} className="space-y-1.5">
             {q.options.map((option, j) => {
                 const selected = !typed && chosen === j;

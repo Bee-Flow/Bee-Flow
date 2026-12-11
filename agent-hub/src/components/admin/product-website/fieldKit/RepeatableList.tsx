@@ -23,6 +23,8 @@ interface RepeatableListProps<T> {
      * `n` changes for every request, so asking again for the same row opens it again.
      */
     openItem?: { id: string; n: number } | null;
+    /** Opt-in: false leaves out the Remove of that row (it goes with something else). */
+    canRemove?: (item: T) => boolean;
 }
 
 /**
@@ -104,7 +106,7 @@ interface RowHeaderProps {
     onToggle: () => void;
     onMove: (dir: -1 | 1) => void;
     onDuplicate: (() => void) | null;
-    onRemove: () => void;
+    onRemove: (() => void) | null;
 }
 
 function RowHeader({ idx, count, customLabel, collapsible, isCollapsed, onToggle, onMove, onDuplicate, onRemove }: RowHeaderProps) {
@@ -142,8 +144,10 @@ function RowHeader({ idx, count, customLabel, collapsible, isCollapsed, onToggle
                     <button type="button" onClick={onDuplicate}
                             className="px-2 py-0.5 text-xs rounded text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]">{t('cms_site.site.fields.duplicate', 'Duplicate')}</button>
                 ) : null}
-                <button type="button" onClick={onRemove}
-                        className="px-2 py-0.5 text-xs rounded text-red-400 hover:bg-red-500/10">{t('cms_site.site.fields.remove', 'Remove')}</button>
+                {onRemove ? (
+                    <button type="button" onClick={onRemove}
+                            className="px-2 py-0.5 text-xs rounded text-red-400 hover:bg-red-500/10">{t('cms_site.site.fields.remove', 'Remove')}</button>
+                ) : null}
             </div>
         </div>
     );
@@ -157,7 +161,7 @@ function RowHeader({ idx, count, customLabel, collapsible, isCollapsed, onToggle
  * "Duplicate" button between ↓ and Remove. When omitted, the button isn't
  * rendered — no other repeater sees any change.
  */
-export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, label, addLabel, itemLabel, collapsible = false, duplicateItem, maxItems, openItem = null }: RepeatableListProps<T>) {
+export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, label, addLabel, itemLabel, collapsible = false, duplicateItem, maxItems, openItem = null, canRemove }: RepeatableListProps<T>) {
     const { t } = useTranslation();
     const { open, listRef } = useOpenRow(openItem);
     const { collapsedMap, toggleCollapsed, expand } = useCollapsedRows(items, collapsible, open);
@@ -217,7 +221,7 @@ export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, l
                             onToggle={() => toggleCollapsed(rowKey)}
                             onMove={(dir) => move(idx, dir)}
                             onDuplicate={typeof duplicateItem === 'function' ? () => duplicate(idx) : null}
-                            onRemove={() => remove(idx)}
+                            onRemove={!canRemove || canRemove(item) ? () => remove(idx) : null}
                         />
                         {!isCollapsed && renderItem(item, (next) => update(idx, next), idx)}
                     </div>

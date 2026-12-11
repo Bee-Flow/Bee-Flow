@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import { withQueryClient } from '@/test/queryWrapper';
+import { asBuilder } from '../../collab/buildRights.testkit';
 import DerivedFieldsSection from './DerivedFieldsSection';
 import { deriveOf } from './deriveModel';
 import type { DeriveRule } from './deriveModel';
@@ -48,6 +49,19 @@ describe('DerivedFieldsSection', () => {
         expect(deriveOf(onChange.mock.calls[1][0]).map((r) => r.id)).toEqual(['dr_one111']);
         await user.click(screen.getByRole('button', { name: 'Split a column…' }));
         expect(onSplit).toHaveBeenCalledOnce();
+    });
+
+    it('a builder edits the rules, but the split and the filling of the stored rows are the owner\'s: no button, no request, one line', async () => {
+        const calls = stubRecordingFetch(() => jsonResponse({ job: null, pending: { rulesChanged: true } }));
+        render(withQueryClient(asBuilder(
+            <DerivedFieldsSection table={TABLE} onChange={vi.fn()} onSplit={vi.fn()} appId="app1" isSaved savedTable={TABLE} offerBackfill />,
+        )));
+        expect(screen.getAllByRole('button', { name: 'Remove this rule' })).toHaveLength(2);
+        expect(screen.queryByRole('button', { name: 'Split a column…' })).toBeNull();
+        expect(screen.getByRole('note')).toHaveTextContent('The owner of the app splits a column into new fields and fills the stored rows with the rules.');
+        await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+        expect(screen.queryByTestId('derive-backfill')).toBeNull();
+        expect(calls.filter((c) => c.url.includes('/derive/'))).toEqual([]);
     });
 
     it('removing the last rule removes the key, so the table is as it was', async () => {

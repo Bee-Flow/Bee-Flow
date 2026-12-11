@@ -145,19 +145,19 @@
         "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
         "params": [
           "viewer-1",
-          1001
+          10001
         ],
         "primaryField": "created_at",
-        "limit": 1000
+        "limit": 10000
       },
       "pg": {
         "sql": "SELECT * FROM \"tasks\" WHERE (\"created_by\" = ?) ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
         "params": [
           "viewer-1",
-          1001
+          10001
         ],
         "primaryField": "created_at",
-        "limit": 1000
+        "limit": 10000
       }
     },
     "limit-max-limit": {
@@ -4203,14 +4203,14 @@
         "sql": "SELECT COUNT(*) AS \"count_all\" FROM \"tasks\" WHERE (\"created_by\" = ?) LIMIT ?",
         "params": [
           "viewer-1",
-          1000
+          10000
         ]
       },
       "pg": {
         "sql": "SELECT COUNT(*) AS \"count_all\" FROM \"tasks\" WHERE (\"created_by\" = ?) LIMIT ?",
         "params": [
           "viewer-1",
-          1000
+          10000
         ]
       }
     },
@@ -6145,7 +6145,7 @@
     "[1]": 1,
     "[49.9]": 49,
     "[\"77\"]": 77,
-    "[5000]": 1000,
+    "[5000]": 5000,
     "[100,10]": 10,
     "[100,0]": 100,
     "[100,5000]": 100,

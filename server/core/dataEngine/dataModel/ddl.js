@@ -19,6 +19,7 @@ const { computedExprFor, pgComputedType } = require('../computedDialect');
 const { storedComputedTriggerDdl } = require('./storedComputedTrigger.mts');
 // Lookup, rollup and many-relation fields have no column of their own (linkedFields.js).
 const { isColumnlessLinkField } = require('./linkedFields');
+const { rawColumnDefs, rawIndexDefs } = require('./warehouseWords.mts');
 
 // ---------------------------------------------------------------------------
 // SQLite type mapping
@@ -271,10 +272,11 @@ function ddlForTable(table, ctx = {}) {
             'created_by TEXT',
             'org_id TEXT',
         ];
+    cols.push(...rawColumnDefs(table, dialect)); // a raw table's load columns (warehouseWords.mts)
     const physical = (table.fields || []).filter(isCreatePhysical);
     for (const f of physical) cols.push(columnDef(f, tableKeyById, dialect));
 
-    const stmts = [`CREATE TABLE IF NOT EXISTS ${qi(table.key)} (\n  ${cols.join(',\n  ')}\n)`];
+    const stmts = [`CREATE TABLE IF NOT EXISTS ${qi(table.key)} (\n  ${cols.join(',\n  ')}\n)`, ...rawIndexDefs(table, dialect, qi)];
 
     stmts.push(
         `CREATE INDEX IF NOT EXISTS ${qi(recentIndexName(table.id))} `

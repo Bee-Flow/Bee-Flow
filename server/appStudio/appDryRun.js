@@ -158,18 +158,18 @@ function defaultDeps() {
  * datatables (optional), `appId` the app id when no `app` row is given,
  * `dataModel` the app's data model (or null), `datasets` the dataset ids
  * ([{id}] or [id]) for the STATIC pass, `app` the studio_apps row (needed for
- * the DATA pass; null → data pass skipped), `ownerId` the app owner's user id,
+ * the DATA pass; null → data pass skipped), `ownerId` the app owner's user id, `viewerId` who reads (default the owner),
  * `deps` overrides of { dbQuery, runDataset, getDataset }. `opts.screenId`
  * narrows the DATA pass to one screen; `opts.asRole` re-runs the DATA pass as
  * this role (when it exists).
  *
  * @param {{ def?: AppDef | import('./canonicalize/definition').CanonDef, datatables?: unknown[] | null, appId?: string | null,
- *   dataModel?: DataModel | null, datasets?: Array<string | { id?: string }>, app?: DryRunApp | null, ownerId?: string | null,
+ *   dataModel?: DataModel | null, datasets?: Array<string | { id?: string }>, app?: DryRunApp | null, ownerId?: string | null, viewerId?: string | null,
  *   deps?: Partial<DryRunDeps> }} [input]
  * @param {{ screenId?: string | null, asRole?: string | null }} [opts]
  */
 async function appDryRun(input = {}, opts = {}) {
-    const { def, dataModel = null, datasets = [], datatables = null, app = null, ownerId = null } = input;
+    const { def, dataModel = null, datasets = [], datatables = null, app = null, ownerId = null, viewerId = null } = input;
     const { screenId = null, asRole = null } = opts;
     const deps = { ...defaultDeps(), ...(input.deps || {}) };
     const appId = app ? app.id : (input.appId ?? null);
@@ -188,7 +188,8 @@ async function appDryRun(input = {}, opts = {}) {
 
     // 2. DATA (owner) — every record/records/dataset binding on the target screen.
     const collected = collectDataBindings(def, screenId);
-    const ownerViewer = { id: ownerId };
+    // The full view, read as the person who asks (the owner, or a builder with their own grade).
+    const ownerViewer = { id: viewerId || ownerId };
     const bindings = await runDataPass(collected, {
         dataModel, app, roleArg: 'owner', viewer: ownerViewer, ownerScope, appId, ownerId, deps,
         variables: def.variables,

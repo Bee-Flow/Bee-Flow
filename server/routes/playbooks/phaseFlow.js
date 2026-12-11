@@ -19,6 +19,8 @@ const { tierRefusal } = require('../../core/entitlements/tierAccess');
 const { sendErr } = require('./contract');
 const { kindOf, firstOfKind, appBefore, tierOf, localeOf } = require('../../usecases/playbooks/phaseList');
 const log = require('../../telemetry/log');
+const { emptyDefinition } = require('../../appStudio/componentSpecs');
+const { withNewAppTimeZone } = require('../../appStudio/defaultAppFormat');
 
 // The tier a request runs on when nobody picked one -- the project's default,
 // named in the refusal when not even that is left to choose.
@@ -141,9 +143,12 @@ function makeFlow(d) {
             }
         }
         if (kindOf(next) === 'app' && !(next.artifacts && next.artifacts.appId)) {
+            const name = playbook.title || 'App';
             const row = await d.studioAppStore.createStudioApp({
                 userId: playbook.userId, organizationId: playbook.organizationId,
-                name: playbook.title || 'App', description: copyFor(localeOf(playbook)).appDescription, icon: 'Receipt',
+                name, description: copyFor(localeOf(playbook)).appDescription, icon: 'Receipt',
+                // A new app computes its days in the organisation's zone (stores/lib/appTimeZone.mts).
+                definition: withNewAppTimeZone(emptyDefinition(name)),
             });
             // Every later turn on the app — and the access phase that closes
             // the playbook — reads the same id.

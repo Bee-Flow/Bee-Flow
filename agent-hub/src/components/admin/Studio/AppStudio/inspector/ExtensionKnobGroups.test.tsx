@@ -35,6 +35,15 @@ describe('extension knob groups in the inspector', () => {
         expect(earnedKnobGroups(['span', 'size', 'align'], 'button').map((g) => g.name)).toEqual(['hover', 'placement', 'text']);
     });
 
+    it('every group is a heading a person can read, and Layout is drawn once, not again as "placement"', () => {
+        const button = renderNode(KITCHEN_SINK, 'cmp_refre1');
+        const disclosures = button.getAllByRole('button').map((b) => b.textContent ?? '');
+        expect(disclosures.filter((text) => text.startsWith('Layout'))).toHaveLength(1);
+        expect(button.getByRole('button', { name: /Text style/ })).toBeTruthy();
+        for (const id of ['placement', 'grid_columns', 'text']) expect(disclosures.some((text) => text.trim() === id)).toBe(false);
+        expect(button.container.textContent).not.toMatch(/placement|grid_columns/);
+    });
+
     it('a heading gets a closed Box disclosure, a button none', () => {
         const heading = renderNode(KITCHEN_SINK, 'cmp_headg1');
         expect(heading.getByRole('button', { name: 'Box' })).toBeTruthy();

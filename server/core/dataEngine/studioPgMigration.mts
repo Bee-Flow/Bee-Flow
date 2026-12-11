@@ -258,23 +258,21 @@ async function stampSchema(client: Queryable, version: number): Promise<void> {
 async function refreshDataMeta(w: Work): Promise<void> {
     const { client, appId, ownerId, result } = w;
     await client.query('DELETE FROM studio_app_dataset_cache WHERE dataset_id IN (SELECT id FROM studio_app_datasets WHERE app_id = $1)', [appId]);
-    const res = await client.query(
-        'SELECT data_versions, row_counts FROM studio_app_data_meta WHERE app_id = $1 AND owner_user_id = $2 FOR UPDATE', [appId, ownerId],
-    );
+    const res = await client.query('SELECT 1 FROM studio_app_data_meta WHERE app_id = $1 AND owner_user_id = $2', [appId, ownerId]);
     if (!res.rows[0]) return;
-    const parse = (v: unknown): Record<string, unknown> => {
-        const o = typeof v === 'string' ? JSON.parse(v) : v;
-        return o && typeof o === 'object' ? { ...(o as Record<string, unknown>) } : {};
-    };
-    const versions = parse(res.rows[0].data_versions);
-    const counts = parse(res.rows[0].row_counts);
-    for (const key of new Set([...Object.keys(versions), ...Object.keys(result.tables)])) {
-        versions[key] = (parseInt(String(versions[key]), 10) || 0) + 1;
-    }
-    for (const [key, count] of Object.entries(result.tables)) counts[key] = count.pgRows;
+    // Per table one row in studio_app_table_stats (stores/studioAppData/rowCounts.js).
     await client.query(
-        'UPDATE studio_app_data_meta SET data_versions = $1::jsonb, row_counts = $2::jsonb, updated_at = NOW() WHERE app_id = $3 AND owner_user_id = $4',
-        [JSON.stringify(versions), JSON.stringify(counts), appId, ownerId],
+        `UPDATE studio_app_table_stats SET data_version = data_version + 1, updated_at = NOW()
+          WHERE app_id = $1 AND data_version > 0`, [appId],
+    );
+    const keys = Object.keys(result.tables);
+    if (!keys.length) return;
+    await client.query(
+        `INSERT INTO studio_app_table_stats (app_id, table_key, data_version, row_count)
+         SELECT $1, k, 1, n FROM unnest($2::text[], $3::bigint[]) AS u(k, n)
+         ON CONFLICT (app_id, table_key) DO UPDATE SET row_count = EXCLUDED.row_count, updated_at = NOW(),
+            data_version = CASE WHEN studio_app_table_stats.data_version > 0 THEN studio_app_table_stats.data_version ELSE 1 END`,
+        [appId, keys, keys.map((k) => result.tables[k].pgRows)],
     );
 }
 

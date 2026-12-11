@@ -12,9 +12,10 @@
  * bumped and the (optional) `roles` list is seeded. The migration is therefore
  * an IDENTITY plus two seeds — it never rewrites nodes, actions or bindings.
  *
- * v2 → v3 is an identity: everything version 3 adds is optional and marked
- * `since: 3` in the catalogue. The step exists so a later, non-additive change
- * has a place to go.
+ * v2 → v3 and v3 → v4 are identities: everything version 3 and 4 add is optional
+ * and marked with its `since` in the catalogue (appStudio/schemaWords.freeze.test.js
+ * pins which words belong to which version). The steps exist so a later,
+ * non-additive change has a place to go.
  *
  * migrateV1toV2(def) → a NEW definition (never mutates its input) with
  *   schemaVersion = 2 and roles = [] if absent. Lossless and idempotent:
@@ -57,6 +58,8 @@ const MIGRATIONS = Object.freeze([
         },
     },
     { from: 2, to: 3, run: (def) => def },
+    // v3 → v4 is an identity too: every word of version 4 is optional.
+    { from: 3, to: 4, run: (def) => def },
 ]);
 
 /**

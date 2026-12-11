@@ -8,14 +8,45 @@
 'use strict';
 
 const {
-    MAX_CONNECTOR_ROWS, REST_TIMEOUT_MS, MAX_REST_BYTES, MAX_CHAIN_STEPS, MAX_CHAIN_CALLS, connectorError, isPlainObject, sanitizeViewerParams, declaredParamKeys, toRows, getByPath, integrationIdsFor,
+    MAX_CONNECTOR_ROWS, REST_TIMEOUT_MS, MAX_REST_BYTES, MAX_CHAIN_STEPS, MAX_CHAIN_CALLS, connectorError, isPlainObject, sanitizeViewerParams, declaredParamKeys, toRowsCapped, rowCapOf, getByPath, integrationIdsFor,
 } = require('./shared');
 const { providerFor, resolveViewerExecution, dispatchTool } = require('./dispatch');
 const { applyChainStep } = require('./chain');
 const { renderRestBody, bodyPlaceholders } = require('./restBody.mts');
 const { fallback, ignoreGone } = require('../../utils/bestEffort');
+const { parseRetryAfter } = require('../../core/http/retryAfter');
+const { cutOldestFirst } = require('../connectorWatermark.mts');
 
-async function runIntegrationTool(connector, { app, viewerId, params, systemArgs, trace, deps }) {
+/**
+ * The rows of an answer, cut at `cap`. A sync that says how (`order`, server-origin: its watermark
+ * field) gets the oldest rows and is told where the ones left out start, so its watermark stays
+ * below them; anyone else gets the rows as they came.
+ * @param {unknown} value
+ * @param {number} cap
+ * @param {unknown} order
+ * @returns {{ rows: any[], truncated: boolean, droppedFrom?: string | null, skipped?: number }}
+ */
+function cutRows(value, cap, order) {
+    const o = isPlainObject(order) ? /** @type {{ field?: unknown, after?: unknown }} */ (order) : {};
+    if (typeof o.field !== 'string' || !o.field) return toRowsCapped(value, cap);
+    const after = typeof o.after === 'string' ? o.after : null;
+    return cutOldestFirst(toRowsCapped(value, Infinity).rows, cap, { field: o.field, after });
+}
+
+/**
+ * What a run says about its cut: `truncated`, and for a sync's cut where the rows left out start
+ * and how many rows it skipped as already synced.
+ * @param {ReturnType<typeof cutRows>} cut
+ */
+function cutFacts(cut) {
+    return {
+        ...(cut.truncated ? { truncated: true } : {}),
+        ...(cut.truncated && cut.droppedFrom !== undefined ? { droppedFrom: cut.droppedFrom } : {}),
+        ...(cut.skipped ? { skipped: cut.skipped } : {}),
+    };
+}
+
+async function runIntegrationTool(connector, { app, viewerId, params, systemArgs, trace, rowCap, order, deps }) {
     const tool = typeof connector.tool === 'string' ? connector.tool : '';
     if (!tool) throw connectorError(400, 'connector has no tool', 'bad_connector');
 
@@ -60,10 +91,13 @@ async function runIntegrationTool(connector, { app, viewerId, params, systemArgs
     // An explicit rowsPath wins over the envelope heuristic: it is the escape
     // hatch for a payload with more than one candidate list.
     const raw = await dispatchTool(tool, mergedArgs, exec, deps, app, connector);
-    let rows = toRows(connector.rowsPath ? getByPath(raw, connector.rowsPath) : raw);
-
     const chain = Array.isArray(connector.chain) ? connector.chain.slice(0, MAX_CHAIN_STEPS) : [];
-    if (!chain.length) return { rows, ...(trace ? { grains: [{ level: 0, tool, rows }] } : {}) };
+    // A chain calls once per row on the owner's account: its budget is built around the runtime cap.
+    const base = cutRows(connector.rowsPath ? getByPath(raw, connector.rowsPath) : raw, chain.length ? MAX_CONNECTOR_ROWS : rowCapOf(rowCap), order);
+    let rows = base.rows;
+    const cut = cutFacts(base);
+
+    if (!chain.length) return { rows, ...cut, ...(trace ? { grains: [{ level: 0, tool, rows }] } : {}) };
 
     // ── GRAINS ──────────────────────────────────────────────────────
     // A step that EXPANDS changes what one row means: after "one row per
@@ -109,10 +143,10 @@ async function runIntegrationTool(connector, { app, viewerId, params, systemArgs
     // Say it out loud when the budget cut the enrichment short — a silently
     // half-enriched table is the kind of thing nobody notices until it matters.
     const partial = rows.some((r) => isPlainObject(r) && r._partial);
-    return { rows, ...(partial ? { partial: true } : {}), ...(grains ? { grains } : {}) };
+    return { rows, ...cut, ...(partial ? { partial: true } : {}), ...(grains ? { grains } : {}) };
 }
 
-async function runAutomationConnector(connector, { app, viewerId, params, deps }) {
+async function runAutomationConnector(connector, { app, viewerId, params, rowCap, deps }) {
     const automationId = typeof connector.automationId === 'string' ? connector.automationId : '';
     if (!automationId) throw connectorError(400, 'connector has no automationId', 'bad_connector');
 
@@ -140,7 +174,8 @@ async function runAutomationConnector(connector, { app, viewerId, params, deps }
     // The persisted run row carries no `output` column, so read the automation's
     // final value through the SAME derivation the action bridge uses
     // (actionExecutor.deriveFinalOutput → last executed top-level step).
-    return { rows: toRows(await deps.deriveFinalOutput(run)) };
+    const out = toRowsCapped(await deps.deriveFinalOutput(run), rowCapOf(rowCap));
+    return { rows: out.rows, ...(out.truncated ? { truncated: true } : {}) };
 }
 
 /**
@@ -181,6 +216,23 @@ async function readCappedBody(resp, ac) {
     return Buffer.concat(chunks).toString('utf8');
 }
 
+/**
+ * The error of an upstream answer that is not OK. A source that throttles (429) or is down for a
+ * while (502, 503, 504) says so with its own code and, when it sent one, how long to wait
+ * (`retryAfterMs`, from its Retry-After): the sync waits that long before it asks again, and the
+ * route passes it on. Anything else is the connector failing.
+ * @param {{ status?: number, headers?: { get?: (name: string) => string | null } } | null | undefined} resp
+ */
+function upstreamError(resp) {
+    const status = resp ? resp.status : 'no response';
+    const message = `connector fetch failed (${status})`;
+    const retryAfterMs = typeof resp?.headers?.get === 'function' ? parseRetryAfter(resp.headers.get('retry-after')) : null;
+    const waits = retryAfterMs !== null ? { retryAfterMs } : {};
+    if (status === 429) return Object.assign(connectorError(429, message, 'rate_limited'), waits);
+    if (status === 502 || status === 503 || status === 504) return Object.assign(connectorError(503, message, 'upstream_unavailable'), waits);
+    return connectorError(502, message, 'connector_failed');
+}
+
 // Static host of a URL template, with placeholders neutralised so a template
 // query param can't be misread as part of the authority.
 function templateHost(template) {
@@ -190,7 +242,7 @@ function templateHost(template) {
     } catch { return null; }
 }
 
-async function runRestConnector(connector, { app, params, deps }) {
+async function runRestConnector(connector, { app, params, rowCap, order, deps }) {
     const template = typeof connector.url === 'string' ? connector.url : '';
     if (!template) throw connectorError(400, 'connector has no url template', 'bad_connector');
 
@@ -256,9 +308,7 @@ async function runRestConnector(connector, { app, params, deps }) {
     let text;
     try {
         const resp = await deps.safeFetch(parsed.toString(), { method: isPost ? 'POST' : 'GET', headers, ...(bodyText !== undefined ? { body: bodyText } : {}), redirect: 'follow', signal: ac.signal });
-        if (!resp || !resp.ok) {
-            throw connectorError(502, `connector fetch failed (${resp ? resp.status : 'no response'})`, 'connector_failed');
-        }
+        if (!resp || !resp.ok) throw upstreamError(resp);
         text = await readCappedBody(resp, ac);
     } catch (err) {
         if (Number.isInteger(err?.status)) throw err;
@@ -270,18 +320,19 @@ async function runRestConnector(connector, { app, params, deps }) {
     let json;
     try { json = JSON.parse(text); } catch { throw connectorError(502, 'connector response was not JSON', 'connector_failed'); }
 
+    const runCap = rowCapOf(rowCap);
     const cap = Math.min(
-        Number.isFinite(connector.maxRows) && connector.maxRows > 0 ? connector.maxRows : MAX_CONNECTOR_ROWS,
-        MAX_CONNECTOR_ROWS,
+        Number.isFinite(connector.maxRows) && connector.maxRows > 0 ? connector.maxRows : runCap,
+        runCap,
     );
-    const rows = toRows(getByPath(json, connector.rowsPath), cap);
+    const cut = cutRows(getByPath(json, connector.rowsPath), cap, order);
     const nextPage = connector.nextPagePath ? getByPath(json, connector.nextPagePath) : null;
-    return { rows, ...(nextPage != null && nextPage !== '' ? { nextPage } : {}) };
+    return { rows: cut.rows, ...cutFacts(cut), ...(nextPage != null && nextPage !== '' ? { nextPage } : {}) };
 }
 
 module.exports = { runIntegrationTool, runAutomationConnector, runRestConnector };
 
 /**
  * @typedef {{ level: number, tool: string, rows: import('./shared').ConnectorRow[], expandFrom?: string | null, parentLevel?: number }} ConnectorGrain  The rows at one grain of a traced chain run.
- * @typedef {{ app: import('./shared').ConnectorApp, viewerId?: string, params?: unknown, systemArgs?: unknown, trace?: boolean, deps: import('./session').ConnectorDeps }} ConnectorCtx  What runConnector hands every kind runner.
+ * @typedef {{ app: import('./shared').ConnectorApp, viewerId?: string, params?: unknown, systemArgs?: unknown, trace?: boolean, rowCap?: number, order?: unknown, deps: import('./session').ConnectorDeps }} ConnectorCtx  What runConnector hands every kind runner.
  */

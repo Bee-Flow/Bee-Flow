@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-105 routes, 72 with a request schema. Back to the [endpoint reference](../reference.md).
+165 routes, 131 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -320,9 +320,46 @@ No request schema.
 
 **Query:** object (no other keys)
 
+### `GET /api/studio-apps/:id/builders`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+### `POST /api/studio-apps/:id/builders`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `userId` | string | yes | min length 1; max length 200 |
+
+### `DELETE /api/studio-apps/:id/builders/:userId`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `userId` | string | yes | min length 1; max length 200 |
+
 ### `POST /api/studio-apps/:id/check`
 
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateBuilder`
 
 **Body**
 
@@ -330,6 +367,228 @@ No request schema.
 |-------|------|:--------:|-------|
 | `screenId` | string or null |  |  |
 | `asRole` | string or null |  |  |
+
+### `GET /api/studio-apps/:id/code`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `build` | string |  |  |
+
+### `GET /api/studio-apps/:id/code/artifacts/:digest`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `digest` | string | yes |  |
+
+**Query:** object (no other keys)
+
+### `POST /api/studio-apps/:id/code/build`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `codeBuildBudget`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query:** object (no other keys)
+
+**Body:** object (no other keys)
+
+### `POST /api/studio-apps/:id/code/check-model`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `codeBuildBudget` · the handler also checks who the caller is
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query:** object (no other keys)
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `model` | object | yes |  |
+
+### `POST /api/studio-apps/:id/code/errors`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query:** object (no other keys)
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `errors` | array of object | yes | min items 1; max items 20 |
+| `errors[].component` | string | yes | min length 1; max length 64 |
+| `errors[].buildId` | string or null | yes |  |
+| `errors[].kind` | one of `"load"`, `"render"`, `"call"`, `"too_large"`, `"rate"`, `"busy"`, `"timeout"` | yes |  |
+
+### `GET /api/studio-apps/:id/code/file`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `path` | string | yes | min length 1; max length 200 |
+
+### `PUT /api/studio-apps/:id/code/file`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `path` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `text` | string | yes |  |
+| `expectedVersion` | integer | yes | min 0; max 9007199254740991 |
+
+### `DELETE /api/studio-apps/:id/code/file`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `path` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedVersion` | integer | yes | min 1; max 9007199254740991 |
+
+### `GET /api/studio-apps/:id/data-model/parts`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `authors` | one of `"publication"` |  |  |
+
+### `PUT /api/studio-apps/:id/data-model/parts`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `saves` | array of object | yes | min items 1; max items 50 |
+| `saves[].part` | string | yes | min length 1; max length 140 |
+| `saves[].baseRevision` | integer | yes | min 0; max 9007199254740991 |
+| `saves[].content` | any | yes |  |
+| `goLiveAcks` | array of string |  | max items 1000 |
+| `removedNameReasons` | array of object |  | max items 500 |
+| `removedNameReasons[].kind` | string | yes | max length 40 |
+| `removedNameReasons[].name` | string | yes | max length 300 |
+| `removedNameReasons[].reason` | string | yes | max length 500 |
+| `onUnconvertible` | one of `"refuse"`, `"clear"` |  |  |
+
+### `GET /api/studio-apps/:id/data-model/versions`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+### `GET /api/studio-apps/:id/data-model/versions/:version`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `version` | string | yes | pattern `^[0-9]{1,9}$` |
+
+### `POST /api/studio-apps/:id/data-model/versions/:version/restore`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `version` | string | yes | pattern `^[0-9]{1,9}$` |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `confirmDrops` | boolean |  |  |
 
 ### `POST /api/studio-apps/:id/data/attachments`
 
@@ -578,6 +837,34 @@ No request schema.
 
 No request schema.
 
+### `GET /api/studio-apps/:id/data/field-changes`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+No request schema.
+
+### `POST /api/studio-apps/:id/data/field-changes/:changeId/cancel`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body:** object (no other keys)
+
+### `POST /api/studio-apps/:id/data/field-changes/:changeId/finish`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `handled` | array of string |  | max items 100 |
+
+### `POST /api/studio-apps/:id/data/field-changes/:changeId/switch`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body:** object (no other keys)
+
 ### `POST /api/studio-apps/:id/data/query`
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `requireJson` · the handler also checks who the caller is
@@ -587,6 +874,16 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `refresh` | one of `"0"`, `"1"`, `"true"`, `"false"` |  |  |
+
+### `GET /api/studio-apps/:id/data/restore-points`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `tableId` | string |  | max length 200 |
 
 ### `GET /api/studio-apps/:id/data/tables`
 
@@ -674,6 +971,42 @@ No request schema.
 | `fields[].name` | string |  | max length 200 |
 | `destination` | object |  |  |
 
+### `POST /api/studio-apps/:id/data/tables/:tableId/fields/:fieldId/change`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `change` | object |  |  |
+| `change.type` | string |  | max length 40 |
+| `change.required` | boolean |  |  |
+| `change.unique` | boolean |  |  |
+| `change.computed` | object |  |  |
+| `change.computed.expr` | string | yes | max length 2000 |
+| `change.computed.stored` | boolean |  |  |
+| `change.key` | string |  | max length 64 |
+| `change.name` | string |  | max length 200 |
+
+### `POST /api/studio-apps/:id/data/tables/:tableId/fields/:fieldId/change/preview`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `change` | object |  |  |
+| `change.type` | string |  | max length 40 |
+| `change.required` | boolean |  |  |
+| `change.unique` | boolean |  |  |
+| `change.computed` | object |  |  |
+| `change.computed.expr` | string | yes | max length 2000 |
+| `change.computed.stored` | boolean |  |  |
+| `change.key` | string |  | max length 64 |
+| `change.name` | string |  | max length 200 |
+
 ### `GET /api/studio-apps/:id/data/tables/:tableId/records`
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate` · the handler also checks who the caller is
@@ -717,6 +1050,50 @@ No request schema.
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate` · the handler also checks who the caller is
 
 No request schema.
+
+### `POST /api/studio-apps/:id/data/tables/:tableId/removed-fields/:fieldId/restore`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedVersion` | integer or null |  |  |
+| `pointId` | string |  | min length 1; max length 80 |
+| `goLiveAcks` | array of string |  | max items 1000 |
+| `removedNameReasons` | array of object |  | max items 500 |
+| `removedNameReasons[].kind` | string | yes | max length 40 |
+| `removedNameReasons[].name` | string | yes | max length 300 |
+| `removedNameReasons[].reason` | string | yes | max length 500 |
+
+### `POST /api/studio-apps/:id/data/tables/:tableId/removed/erase`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `keys` | array of string |  | min items 1; max items 10000 |
+| `subject` | string |  | min length 1; max length 500 |
+| `fields` | array of string |  | min items 1; max items 20 |
+
+### `POST /api/studio-apps/:id/data/tables/:tableId/restore`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedVersion` | integer or null |  |  |
+| `pointId` | string |  | min length 1; max length 80 |
+| `goLiveAcks` | array of string |  | max items 1000 |
+| `removedNameReasons` | array of object |  | max items 500 |
+| `removedNameReasons[].kind` | string | yes | max length 40 |
+| `removedNameReasons[].name` | string | yes | max length 300 |
+| `removedNameReasons[].reason` | string | yes | max length 500 |
 
 ### `GET /api/studio-apps/:id/datasets`
 
@@ -840,11 +1217,122 @@ No request schema.
 | `right.documentId` | string | yes | pattern `^[A-Za-z0-9_-]{1,100}$` |
 | `right.versionId` | string or null |  |  |
 
+### `GET /api/studio-apps/:id/draft`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+### `PUT /api/studio-apps/:id/draft`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `saves` | array of object | yes | min items 1; max items 100 |
+| `saves[].part` | string | yes | min length 1; max length 140 |
+| `saves[].baseRevision` | integer | yes | min 0; max 9007199254740991 |
+| `saves[].content` | any | yes |  |
+
+### `GET /api/studio-apps/:id/draft/step-diff`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `versionId` | string | yes | min length 1; max length 120 |
+
 ### `GET /api/studio-apps/:id/export`
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
 
 No request schema.
+
+### `GET /api/studio-apps/:id/golive`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+### `POST /api/studio-apps/:id/golive/approval`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `keys` | array of string | yes | max items 500 |
+| `model` | object |  |  |
+| `versionId` | string |  | min length 1; max length 120 |
+
+### `PUT /api/studio-apps/:id/golive/policy`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `policy` | one of `"off"`, `"warn"`, `"block"` or null | yes |  |
+
+### `POST /api/studio-apps/:id/golive/run`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body:** object (no other keys)
+
+### `GET /api/studio-apps/:id/golive/waiting`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
 
 ### `GET /api/studio-apps/:id/large-datasets`
 
@@ -966,9 +1454,66 @@ No request schema.
 |-------|------|:--------:|-------|
 | `enabled` | boolean | yes |  |
 
+### `GET /api/studio-apps/:id/pending-changes`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Resource role `app_builder` or higher · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `status` | one of `"pending"`, `"confirmed"`, `"rejected"`, `"all"` |  |  |
+
+### `POST /api/studio-apps/:id/pending-changes/:changeId/confirm`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `changeId` | string | yes | min length 1; max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `goLiveAcks` | array of string |  | max items 1000 |
+| `removedNameReasons` | array of object |  | max items 500 |
+| `removedNameReasons[].kind` | string | yes | max length 40 |
+| `removedNameReasons[].name` | string | yes | max length 300 |
+| `removedNameReasons[].reason` | string | yes | max length 500 |
+| `seen` | string | yes | min length 1; max length 40 |
+| `onUnconvertible` | one of `"refuse"`, `"clear"` |  |  |
+
+### `POST /api/studio-apps/:id/pending-changes/:changeId/reject`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `changeId` | string | yes | min length 1; max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `reason` | string |  | max length 500 |
+| `seen` | string | yes | min length 1; max length 40 |
+
 ### `GET /api/studio-apps/:id/public-pages`
 
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateBuilder`
 
 No request schema.
 
@@ -994,6 +1539,11 @@ No request schema.
 |-------|------|:--------:|-------|
 | `isPublished` | boolean | yes |  |
 | `sharedGroups` | array of string |  |  |
+| `goLiveAcks` | array of string |  | max items 1000 |
+| `removedNameReasons` | array of object |  | max items 500 |
+| `removedNameReasons[].kind` | string | yes | max length 40 |
+| `removedNameReasons[].name` | string | yes | max length 300 |
+| `removedNameReasons[].reason` | string | yes | max length 500 |
 
 ### `GET /api/studio-apps/:id/ref`
 
@@ -1008,7 +1558,7 @@ No request schema.
 
 ### `GET /api/studio-apps/:id/runs`
 
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateBuilder`
 
 **Query**
 
@@ -1024,7 +1574,7 @@ No request schema.
 
 ### `GET /api/studio-apps/:id/runs/:runId`
 
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateBuilder`
 
 **Path parameters**
 
@@ -1073,12 +1623,130 @@ No request schema.
 | `expectedVersion` | integer or null |  |  |
 | `dryRun` | boolean |  |  |
 | `onUnconvertible` | one of `"refuse"`, `"clear"` |  |  |
+| `goLiveAcks` | array of string |  | max items 1000 |
+| `removedNameReasons` | array of object |  | max items 500 |
+| `removedNameReasons[].kind` | string | yes | max length 40 |
+| `removedNameReasons[].name` | string | yes | max length 300 |
+| `removedNameReasons[].reason` | string | yes | max length 500 |
 
 ### `POST /api/studio-apps/:id/template-upgrade`
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
 
 **Body:** object (no other keys)
+
+### `GET /api/studio-apps/:id/tests`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `kind` | one of `"action"` |  |  |
+| `status` | one of `"passed"`, `"failed"`, `"error"`, `"infra"`, `"not_run"` |  |  |
+
+### `POST /api/studio-apps/:id/tests`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `kind` | one of `"action"` | yes |  |
+| `target` | object | yes | no other keys |
+| `target.actionId` | string | yes | max length 80 |
+| `name` | string | yes | min length 1; max length 80 |
+| `spec` | object | yes |  |
+| `intent` | string or null |  |  |
+| `confirm` | boolean |  |  |
+
+### `GET /api/studio-apps/:id/tests/:testId`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `testId` | string | yes | min length 1; max length 80 |
+
+### `PUT /api/studio-apps/:id/tests/:testId`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `testId` | string | yes | min length 1; max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `spec` | object | yes |  |
+| `intent` | string or null |  |  |
+
+### `DELETE /api/studio-apps/:id/tests/:testId`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `testId` | string | yes | min length 1; max length 80 |
+
+### `POST /api/studio-apps/:id/tests/:testId/confirm`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `testId` | string | yes | min length 1; max length 80 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `intent` | string | yes | min length 1; max length 300 |
+
+### `POST /api/studio-apps/:id/tests/run`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateOwnedApp`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `tier` | one of `"fast"`, `"full"` |  |  |
+| `only` | array of string |  | max items 50 |
 
 ### `GET /api/studio-apps/:id/triggers`
 
@@ -1142,15 +1810,246 @@ No request schema.
 
 ### `GET /api/studio-apps/:id/versions`
 
-**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `gateBuilder`
 
 No request schema.
+
+### `POST /api/studio-apps/:id/versions/:versionId/republish`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `goLiveAcks` | array of string |  | max items 1000 |
 
 ### `POST /api/studio-apps/:id/versions/:versionId/restore`
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
 
 **Body:** object (no other keys)
+
+### `GET /api/studio-apps/:id/warehouse`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+### `GET /api/studio-apps/:id/warehouse/ai-values`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+### `POST /api/studio-apps/:id/warehouse/ai-values`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `objectId` | string | yes | min length 1; max length 200 |
+| `enabled` | boolean | yes |  |
+
+### `GET /api/studio-apps/:id/warehouse/connections`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+### `GET /api/studio-apps/:id/warehouse/integrations`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+### `GET /api/studio-apps/:id/warehouse/runs`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `sourceId` | string |  | min length 1; max length 200 |
+| `limit` | integer |  | min 1; max 200 |
+
+### `POST /api/studio-apps/:id/warehouse/sources/:sourceId/inspect`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `sourceId` | string | yes | min length 1; max length 200 |
+
+**Body:** object (no other keys)
+
+### `POST /api/studio-apps/:id/warehouse/sources/:sourceId/pause`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `sourceId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `paused` | boolean | yes |  |
+
+### `POST /api/studio-apps/:id/warehouse/sources/:sourceId/remove`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `sourceId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `reason` | string |  | max length 500 |
+
+### `POST /api/studio-apps/:id/warehouse/sources/:sourceId/run`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `sourceId` | string | yes | min length 1; max length 200 |
+
+**Body:** object (no other keys)
+
+### `POST /api/studio-apps/:id/warehouse/sources/:sourceId/settings`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `sourceId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `name` | string |  | min length 1; max length 200 |
+| `everyMinutes` | integer or null |  |  |
+| `fields` | array of object |  | max items 1000 |
+| `fields[].key` | string | yes | min length 1; max length 200 |
+| `fields[].type` | string | yes | min length 1; max length 20 |
+| `formats` | object |  |  |
+| `subjectFields` | array of string |  | max items 20 |
+
+### `POST /api/studio-apps/:id/warehouse/sources/:sourceId/trial`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `sourceId` | string | yes | min length 1; max length 200 |
+
+**Body:** object (no other keys)
+
+### `POST /api/studio-apps/:id/warehouse/sources/confirm`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `sourceIds` | array of string |  | max items 100 |
+
+### `POST /api/studio-apps/:id/warehouse/sources/plan`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `step` | one of `"inspect"`, `"trial"`, `"save"` | yes |  |
+| `source` | object | yes |  |
+
+### `POST /api/studio-apps/:id/warehouse/tables/:tableId/erase`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `tableId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `keys` | array of string |  | min items 1; max items 10000 |
+| `subject` | string |  | min length 1; max length 500 |
 
 ## `builder`
 

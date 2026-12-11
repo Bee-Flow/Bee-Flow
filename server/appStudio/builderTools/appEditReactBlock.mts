@@ -4,18 +4,28 @@
  * stylesheet, inputs and events. Each key that is passed replaces the stored one; null removes
  * it. `sourceEdits` change the source by exact find/replace pairs (utils/sourceEdits.mts).
  *
- * Every save compiles the source with the compiler the website's React block uses
- * (shared/cmsReact/compile.mjs, through stores/cms/reactBlock.mts: native esbuild, cached) and
- * stores the outcome with the stamp of the source it belongs to. The answer carries the outcome
- * (`compiled`, `compileError`, `diagnostics`) so the model can iterate until it compiles, the
- * block as stored (without the compiled code) and `_hints` for whatever the canonicalizer left out.
+ * Every save compiles the source on the server (code/reactBlockBuild.mts: the compiler the
+ * website's React block uses, shared/cmsReact/compile.mjs, native esbuild, cached) and stores the
+ * outcome with its sha256 stamp. A source that compiles is then type-checked by TypeScript 7
+ * (code/typecheck.mts) against the props its inputs, events and the app's data model give it
+ * (code/envTypes.mts). The answer carries the outcome (`compiled`, `compileError`,
+ * `diagnostics`), the type check (`typecheck: { ok, diagnostics: [{ file, line, col, code,
+ * message }] }`) with the warning `react_block.type_errors` when it found errors, the block as
+ * stored (without the compiled code) and `_hints` for whatever the canonicalizer left out. A type
+ * error does not stop the save: the block draws as compiled, the warning says what to fix.
+ *
+ * With code in apps turned off (codePolicy.mts, STUDIO_APP_CODE_ENABLED or the organisation's
+ * setting) the tool refuses and changes nothing.
  */
 
-import { compileReactSource } from '../../stores/cms/reactBlock.mts';
 import { applySourceEdits, SourceEditFailure, sourceEditsProblem, type SourceEdit } from '../../utils/sourceEdits.mts';
+import { buildBlock } from '../code/reactBlockBuild.mts';
+import { typecheckReactBlock, type TypecheckOutcome } from '../code/typecheck.mts';
+import { draftOrgId, frameCodeRefusal } from '../codePolicy.mts';
 import { reactSourceMaxChars } from '../customBlock/blockLimits.mts';
-import { sourceStamp } from '../customBlock/reactBlockShape.mts';
 import { adoptCanonical, isObject, ops, unknownAction, UNKNOWN_ACTION_HINT, type DraftWrap } from './blockToolShared.mts';
+
+type ToolWrap = DraftWrap & { orgId?: string | null; userId?: string; dataModel?: unknown };
 
 type ToolError = { error: string; _fixHint?: string };
 
@@ -56,16 +66,21 @@ function nextBlock(stored: unknown, args: Record<string, unknown>): Record<strin
 
 /** Compile `next.source` and write the outcome into `next`; the report for the answer. */
 async function compileInto(next: Record<string, unknown>): Promise<Record<string, unknown>> {
-    delete next.compiled;
-    delete next.compileError;
-    delete next.compiledFor;
-    const source = typeof next.source === 'string' ? next.source : '';
-    if (!source.trim()) return { compiled: false, compileError: 'The block has no source yet.', diagnostics: [] };
-    const outcome = await compileReactSource(source);
-    next.compiledFor = sourceStamp(source);
-    if (outcome.ok) next.compiled = outcome.code;
-    else next.compileError = outcome.error;
+    const outcome = await buildBlock(next);
     return { compiled: outcome.ok, compileError: outcome.ok ? '' : outcome.error, diagnostics: outcome.diagnostics.slice(0, DIAGNOSTICS_MAX) };
+}
+
+/** The type check of a block that compiled, for the answer, and its warning when it found errors. */
+async function typecheckReport(next: Record<string, unknown>, dataModel: unknown): Promise<Record<string, unknown>> {
+    const out: TypecheckOutcome = await typecheckReactBlock({ source: String(next.source), inputs: next.inputs, events: next.events, dataModel });
+    const typecheck: Record<string, unknown> = { ok: out.ok, diagnostics: out.diagnostics.map(({ file, line, col, code, message }) => ({ file, line, col, code, message })) };
+    if (out.error) typecheck.error = out.error;
+    if (out.ok) return { typecheck };
+    const first = out.diagnostics[0];
+    const message = out.errorCode
+        ? `The type check did not finish: ${out.error}`
+        : `TypeScript 7 found ${out.diagnostics.length} type error(s), first ${first.code} at ${first.file}:${first.line}:${first.col}: ${first.message} Type the props as BlockProps (export default function Block(props: BlockProps)) and fix the errors with sourceEdits.`;
+    return { typecheck, warnings: [{ code: 'react_block.type_errors', message }] };
 }
 
 /** The block as stored, for the answer: the compiled code and its stamp are noise to a model. */
@@ -96,8 +111,10 @@ function plannedBlock(node: Record<string, unknown>, args: Record<string, unknow
     return next;
 }
 
-export async function apply(draftWrap: DraftWrap, args: Record<string, unknown> | null | undefined): Promise<Record<string, unknown>> {
+export async function apply(draftWrap: ToolWrap, args: Record<string, unknown> | null | undefined): Promise<Record<string, unknown>> {
     const a = isObject(args) ? args : {};
+    const refusal = await frameCodeRefusal(await draftOrgId(draftWrap));
+    if (refusal) return fail(refusal, 'Build this part from catalog components instead, or ask the operator to turn code in apps back on.');
     const id = typeof a.nodeId === 'string' ? a.nodeId : '';
     const found = id ? ops.findNode(draftWrap.def, id) : null;
     if (!found || found.node.type !== 'react_block') {
@@ -107,9 +124,10 @@ export async function apply(draftWrap: DraftWrap, args: Record<string, unknown> 
     if (typeof next.error === 'string') return next;
 
     const report = await compileInto(next);
+    const checked = report.compiled === true ? await typecheckReport(next, draftWrap.dataModel) : {};
     const result = adoptCanonical(draftWrap, ops.updateNodeProps(draftWrap.def, id, { block: next }), {});
     if (result.error) return result;
     const stored = ops.findNode(draftWrap.def, id)?.node.props as Record<string, unknown> | undefined;
     const block = isObject(stored?.block) ? stored.block : { source: '' };
-    return { ...result, ...report, block: echoOf(block) };
+    return { ...result, ...report, ...checked, block: echoOf(block) };
 }

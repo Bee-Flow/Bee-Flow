@@ -18,7 +18,7 @@ module.exports = {
     },
     childSlots: [],
     retrySafe: true,
-    policy: { click: 'browser', background: 'refuse', mailboxHook: 'refuse', unattended: 'refuse', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser' },
+    policy: { click: 'browser', background: 'refuse', mailboxHook: 'refuse', unattended: 'refuse', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser', test: 'skip', egress: 'internal' },
     summary: (/** @type {Record<string, unknown>} */ s) => `set_form_field(${String(s.form || '?')}.${String(s.field || '?')})`,
     description: 'Puts a value into one field of a form on the screen. The input shows it at once and it is submitted with the form, exactly as if the person had typed it: { kind: "set_form_field", form: "order", field: "quantity", value: { kind: "formula", expr: "item.quantity" } }. `form` is the form\'s props.name (its node id when it has none), `field` the input\'s props.name. Typical use: a row click that fills a form with the row, a "Use my address" button, or a default worked out from other fields. The form must be mounted when the step runs (on the current screen or in an open dialog), otherwise nothing happens, and a field name the form has no input for is left alone. To empty the whole form use reset_form. Runs only in the browser: a background action, a mailbox hook and app_run_action do not run it.',
 };

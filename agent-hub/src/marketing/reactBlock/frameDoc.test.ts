@@ -110,6 +110,11 @@ describe('buildReactFrameDoc, sealed (App Studio react_block)', () => {
         expect(html).toContain(',null,{"mode":"public","sealed":true});</script>');
     });
 
+    it('asks the runtime for the console only when told to, and only in a sealed frame', () => {
+        expect(doc({ policy: 'sealed', log: true })).toContain(',null,{"mode":"public","sealed":true,"log":true});</script>');
+        expect(doc({ log: true, props: {} })).toContain('{},{"mode":"public"});</script>');
+    });
+
     it('leaves the website frame as it was', () => {
         const html = doc({ props: { title: 'Hi' } });
         expect(html).not.toContain('Content-Security-Policy');

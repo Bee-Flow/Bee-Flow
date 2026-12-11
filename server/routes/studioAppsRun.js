@@ -108,7 +108,7 @@ const ACTION_WAIT_MS = envInt('STUDIO_APP_ACTION_WAIT_MS', 60_000, { min: 0 });
 // ── App visibility + role gates ─────────────────────────────────────
 // Extracted to routes/studioAppRunGate.js so the streaming browse bridge shares
 // the SAME copy — a second walk is how one surface drifts wider than the other.
-const { loadVisibleApp, assertActionRoleAccess, visibleFormValues, wideScopeFor, stepDocumentContext, locateNode, assertChatAccess } = require('./studioAppRunGate');
+const { loadVisibleApp, runsDraft, pickDefinition, assertActionRoleAccess, refuseBuilderRun, visibleFormValues, wideScopeFor, stepDocumentContext, locateNode, assertChatAccess } = require('./studioAppRunGate');
 const findNodeById = (/** @type {Parameters<typeof locateNode>[0]} */ def, /** @type {unknown} */ nodeId) => locateNode(def, nodeId)?.node || null;
 
 // ── Input resolution + final output ─────────────────────────────────
@@ -175,10 +175,8 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
     if (!app) return;
 
     // Non-owners ALWAYS run the frozen published definition; the working
-    // draft is reachable only by the owner with ?draft=1.
-    const isOwner = app.userId === userId;
-    const wantDraft = ['1', 'true'].includes(String(req.query?.draft ?? ''));
-    const def = (isOwner && wantDraft) ? app.definition : app.publishedDefinition;
+    // draft is reachable only by the owner or a builder with ?draft=1.
+    const { def, isOwner, draft: wantDraft } = pickDefinition(app, req, userId, res);
 
     // Resolve the step FROM THE DEFINITION by its pre-order index — inside a
     // called action when the body carries a callPath (the URL keeps the ROOT
@@ -219,6 +217,8 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
     if (!isOwner && !role && HEAVY_STEP_KINDS.includes(step.kind)) {
         return res.status(403).json({ error: 'You do not have access to this app yet' });
     }
+    // A builder without an app role: nothing on the owner's credentials (a connection's request included).
+    if (refuseBuilderRun(res, { def, actionId, role, step })) return;
 
     // A background action with a lockKey (an older client walking it in the
     // foreground): refused while a job holds the same key. Read only, before any budget is charged.
@@ -253,7 +253,7 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
 
     const t0 = Date.now();
     // The run log (appStudio/runLog/clickRuns.mts): the steps of one click share the browser's runKey.
-    const result = /** @type {{ ok: boolean, result?: unknown, error?: string, code?: string, limit?: number, used?: number, notes?: unknown }} */ (await loggedSignedInStep({ app, actionId, userId, draft: isOwner && wantDraft, def, step, body: req.body, ownerActionId }, () => withUsageAttribution({ actorUserId: userId }, () => actionExecutor.executeDataStep(app, dataModel, step, {
+    const result = /** @type {{ ok: boolean, result?: unknown, error?: string, code?: string, limit?: number, used?: number, notes?: unknown }} */ (await loggedSignedInStep({ app, actionId, userId, draft: wantDraft, def, step, body: req.body, ownerActionId }, () => withUsageAttribution({ actorUserId: userId }, () => actionExecutor.executeDataStep(app, dataModel, step, {
         viewerId: userId,
         // Audit stamp for steps that create durable records (request_approval):
         // the action that holds the step (a called action's own id).
@@ -316,9 +316,8 @@ router.post('/:id/actions/:actionId/runs/end', requireAuth, stepLimiter, jsonBod
     const userId = sessionUser(req).id;
     const app = await loadVisibleApp(req, res);
     if (!app) return;
-    const isOwner = app.userId === userId;
-    const wantDraft = ['1', 'true'].includes(String(req.query?.draft ?? ''));
-    const def = (isOwner && wantDraft) ? app.definition : app.publishedDefinition;
+    const wantDraft = runsDraft(req, res, app);
+    const def = wantDraft ? app.definition : app.publishedDefinition;
     const actions = def && typeof def.actions === 'object' && def.actions ? def.actions : {};
     if (!Object.hasOwn(actions, req.params.actionId)) return res.status(404).json({ error: 'Action not found' });
     if (!req.body?.runKey) return res.json({ ok: true, recorded: false });
@@ -340,10 +339,8 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     if (!app) return;
 
     // Non-owners ALWAYS run the frozen published definition; the working
-    // draft is reachable only by the owner with ?draft=1.
-    const isOwner = app.userId === userId;
-    const wantDraft = ['1', 'true'].includes(String(req.query?.draft ?? ''));
-    const def = (isOwner && wantDraft) ? app.definition : app.publishedDefinition;
+    // draft is reachable only by the owner or a builder with ?draft=1.
+    const { def, isOwner, draft: wantDraft } = pickDefinition(app, req, userId, res);
 
     // Own-property lookup: a caller-controlled actionId like '__proto__'
     // must never resolve to an inherited object (belt-and-braces — the
@@ -365,6 +362,7 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
         const meta = await studioAppDataStore.getDataModel(app.id, app.userId);
         const role = await rlsGateway.resolveViewerRole(app, userId, (meta && meta.model) ? meta.model : null, { userGroups });
         if (!assertActionRoleAccess(res, def, actionId, role, { isOwner })) return;
+        if (refuseBuilderRun(res, { def, actionId, role })) return;
         formValues = visibleFormValues(def, actionId, role, formValues); // without the fields this role does not see
     }
 
@@ -427,7 +425,7 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     // real work happened under the OWNER either way (same rationale as the
     // webpage bridge's usage logging).
     // The run log: a run of one step, finished from the automation's outcome (also after a 202).
-    logAutomationRun(signedInClick(app, actionId, userId, isOwner && wantDraft, null), runPromise, t0);
+    logAutomationRun(signedInClick(app, actionId, userId, wantDraft, null), runPromise, t0);
     runPromise.then((/** @type {{ id?: string } | null} */ settledRun) => {
         // The viewer who clicked, and the automation run the click started.
         logActionUsage(app, { actorUserId: userId, runId: settledRun?.id ?? null, startedAt: t0, tag: 'routes/studioAppsRun:anon#2' });
@@ -517,9 +515,7 @@ router.post('/:id/ai/chat', requireAuth, stepLimiter, jsonBody, bodySizeGuard, v
     if (!app) return;
 
     // Non-owners always talk to the frozen published definition.
-    const isOwner = app.userId === userId;
-    const wantDraft = ['1', 'true'].includes(String(req.query?.draft ?? ''));
-    const def = (isOwner && wantDraft) ? app.definition : app.publishedDefinition;
+    const { def, isOwner, draft: wantDraft } = pickDefinition(app, req, userId, res);
 
     const node = findNodeById(def, req.body?.nodeId);
     if (!node || node.type !== 'ai_chat') {

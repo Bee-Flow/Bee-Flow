@@ -14,6 +14,7 @@ const {
 } = require('./shared');
 const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
+const { refuseInTestWorld } = require('../../utils/testWorld.mts');
 
 // ── request_approval — a durable approval request, no run behind it ──
 // Creation acts as the app OWNER (the row's owner_id, its org anchor, the
@@ -31,6 +32,8 @@ const APP_APPROVAL_MAX_ATTACHMENTS = 5;
  * @param {{ stepId?: string | null }} [opts]
  */
 async function requestApprovalStep(app, model, step, ctx, opts = {}) {
+    // A saved app test records the request and never asks anyone (utils/testWorld.mts).
+    refuseInTestWorld('approval');
     const automationStore = require('../../stores/automationStore');
     const scope = buildServerScope(ctx);
 

@@ -8,6 +8,7 @@ import useTranslation from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
 import type { AppDefinition } from '../inspector/appDefinition';
 import type { AppEditorAction } from '../state/appEditorState';
+import { flushFailureText } from '../editor/saveFailure';
 
 type Send = (textOrOpts: string | AppBuilderSendOptions, maybeOpts?: AppBuilderSendOptions) => unknown;
 
@@ -67,8 +68,8 @@ function useLockedStart({ dispatch, setStarting, beginTurn, chromeRef }: Pick<Tu
         if (gen !== startGenRef.current) return false;
         if (flushed && flushed.ok === false) {
             setStarting(false);
-            toast.error(t('studio_apps_turn.save_failed', 'Your changes could not be saved, so the AI did not start: {error} Your message is still in the box.', {
-                error: flushed.error || t('app_studio.header.save_failed', 'Saving failed'),
+            toast.error(t('studio_apps_turn.not_started', '{reason} So the AI did not start; your message is still in the box.', {
+                reason: flushFailureText(flushed, t),
             }));
             return false;
         }

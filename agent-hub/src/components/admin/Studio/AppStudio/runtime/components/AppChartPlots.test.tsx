@@ -25,6 +25,17 @@ describe('chartPlot', () => {
         expect(el.type).toBe(BarChart);
         expect(el.props.layout).toBe('vertical');
     });
+
+    it('names period categories on a horizontal bar chart and on the slices of a pie', () => {
+        const catLabel = (v: unknown) => (v === '2026-10' ? 'Oct 2026' : String(v));
+        const data = [{ label: '2026-10', v: 1 }];
+        const bars = chartPlot(args({ horizontal: true, data, catLabel }));
+        const yAxis = (bars.props.children as Array<{ props?: Record<string, unknown> }>).find((c) => c?.props?.type === 'category');
+        expect((yAxis?.props?.tickFormatter as (v: unknown) => string)('2026-10')).toBe('Oct 2026');
+        const pie = chartPlot(args({ chartType: 'pie', data, catLabel }));
+        const slices = (pie.props.children as Array<{ props?: Record<string, unknown> }>).find((c) => c?.props?.dataKey === 'v');
+        expect((slices?.props?.nameKey as (row: unknown) => string)(data[0])).toBe('Oct 2026');
+    });
 });
 
 describe('chartReferences', () => {

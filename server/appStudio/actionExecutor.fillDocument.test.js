@@ -64,49 +64,8 @@ stub('../core/documents/renderFilledDocument', {
 });
 
 // ── store / quota / storage plumbing (mirrors the generate_file suite) ──────
-const ledgerCalls = { addAttachment: [], setAttachmentScan: [] };
-let addAttachmentThrows = null;
-stub('../stores/studioAppDataStore', {
-    bumpDataVersion: async () => 1,
-    bumpRowCount: async () => ({}),
-    getRowCounts: async () => ({}),
-    getMemberRole: async () => null,
-    getAttachment: async () => null,
-    addAttachment: async (appId, ownerId, row) => {
-        if (addAttachmentThrows) throw addAttachmentThrows;
-        ledgerCalls.addAttachment.push({ appId, ownerId, row });
-        return { id: 'led-1' };
-    },
-    setAttachmentScan: async (id, appId, ownerId, patch) => { ledgerCalls.setAttachmentScan.push({ id, patch }); return { id }; },
-});
-
-let attachmentQuotaThrows = null;
-stub('./studioAppQuota', {
-    assertRowQuota: async () => {},
-    assertDbByteQuota: async () => {},
-    assertAttachmentQuota: async () => { if (attachmentQuotaThrows) throw attachmentQuotaThrows; },
-});
-
-const uploads = [];
-const deletedBlobs = [];
-let storageAvailable = true;
-stub('../stores/storageStore', {
-    isAvailable: () => storageAvailable,
-    uploadFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
-    deleteFile: async (key) => { deletedBlobs.push(key); },
-    buildStudioAppAttachmentKey: (o, a, s) => `studio-apps/${o}/${a}/attachments/${s}`,
-});
-
-stub('./mailboxAttachments', {
-    assertAttachmentTotalBytes: async () => {},
-    materializeAttachment: async () => { throw new Error('not used in these tests'); },
-});
-
-let scanClean = true;
-stub('../middleware/uploadGuard', {
-    scanBuffer: async () => ({ clean: scanClean }),
-    EICAR: 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*',
-});
+const { installAttachmentPipeline } = require('../testUtils/attachmentPipeline.testkit');
+const { ledgerCalls, uploads, deletedBlobs, pipe } = installAttachmentPipeline({ stubScan: true });
 
 const actionExecutor = require('./actionExecutor');
 
@@ -134,12 +93,12 @@ test.beforeEach(() => {
     renders.length = 0;
     ledgerCalls.addAttachment.length = 0;
     ledgerCalls.setAttachmentScan.length = 0;
-    addAttachmentThrows = null;
-    attachmentQuotaThrows = null;
+    pipe.addAttachmentThrows = null;
+    pipe.attachmentQuotaThrows = null;
     renderThrows = null;
     degraded = false;
-    scanClean = true;
-    storageAvailable = true;
+    pipe.scanClean = true;
+    pipe.storageAvailable = true;
     uploads.length = 0;
     deletedBlobs.length = 0;
 });
@@ -216,7 +175,7 @@ test('an empty design says so instead of storing a blank page', async () => {
 });
 
 test('unavailable storage refuses BEFORE the quota is spent', async () => {
-    storageAvailable = false;
+    pipe.storageAvailable = false;
     const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /storage/i);
@@ -224,7 +183,7 @@ test('unavailable storage refuses BEFORE the quota is spent', async () => {
 });
 
 test('a quota refusal costs no upload', async () => {
-    attachmentQuotaThrows = Object.assign(new Error('Storage quota exceeded'), { status: 409, code: 'quota_exceeded', limit: 10, used: 10 });
+    pipe.attachmentQuotaThrows = Object.assign(new Error('Storage quota exceeded'), { status: 409, code: 'quota_exceeded', limit: 10, used: 10 });
     const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.strictEqual(r.code, 'quota_exceeded');
@@ -232,7 +191,7 @@ test('a quota refusal costs no upload', async () => {
 });
 
 test('a dirty scan discards the blob and never writes a ledger row', async () => {
-    scanClean = false;
+    pipe.scanClean = false;
     const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /malware/i);
@@ -241,7 +200,7 @@ test('a dirty scan discards the blob and never writes a ledger row', async () =>
 });
 
 test('a failed ledger write never orphans the blob', async () => {
-    addAttachmentThrows = new Error('db down');
+    pipe.addAttachmentThrows = new Error('db down');
     await assert.rejects(
         async () => {
             const r = await actionExecutor.executeDataStep(app, model, step(), ctx());

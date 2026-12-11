@@ -30,10 +30,12 @@ const WORD: Record<Status, [key: string, english: string]> = {
 interface StatusPillProps {
     status: Status;
     detail?: string;
+    /** The word, for an item that names its own states (a test: Passed, Not run); the dot keeps the status colour. */
+    label?: string;
     className?: string;
 }
 
-export function StatusPill({ status, detail, className }: StatusPillProps) {
+export function StatusPill({ status, detail, label, className }: StatusPillProps) {
     const { t } = useTranslation();
     const [key, english] = WORD[status];
     return (
@@ -47,7 +49,7 @@ export function StatusPill({ status, detail, className }: StatusPillProps) {
         >
             <span aria-hidden="true" className={cx('size-2 shrink-0 rounded-full', DOT[status])} />
             <span className="truncate">
-                {t(key, english)}
+                {label ?? t(key, english)}
                 {detail ? <span className="font-normal text-[var(--ui-text-muted)]">{` · ${detail}`}</span> : null}
             </span>
         </span>

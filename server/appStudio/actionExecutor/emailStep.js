@@ -17,6 +17,7 @@ const { writeRecord } = require('./records');
 const log = require('../../telemetry/log');
 const { collectMailAttachments } = require('./emailAttachments');
 const { draftEmailReply } = require('./emailDraftStep.mts');
+const { refuseInTestWorld } = require('../../utils/testWorld.mts');
 const { screenOutboundEmail, htmlAttributeText, outboundScanText, logOutboundEmail } = require('./outboundEmailDlp');
 
 // ── send_email ──────────────────────────────────────────────────────
@@ -63,6 +64,8 @@ const emailSendModule = () => require('../../services/email/send');
  * answer as a record that does not exist.
  */
 async function sendEmailStep(app, model, step, ctx) {
+    // A saved app test records the mail it would send and never sends it (utils/testWorld.mts).
+    refuseInTestWorld('mail');
     const connectors = require('../connectors');
     const { resolveMailboxIdentity } = require('../mailboxIdentity');
     const emailSend = emailSendModule();

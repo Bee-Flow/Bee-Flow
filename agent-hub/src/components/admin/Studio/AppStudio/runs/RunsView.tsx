@@ -17,8 +17,10 @@ type FilterState = { actionId: string; status: string; user: string; withTests: 
  * filtered by action, status and who ran it; tests and MCP runs only with the toggle. A run opens
  * its steps (RunDetail). The api is injectable (tests).
  */
-export default function RunsView({ appId, actionIds, api = runsApi, onOpenLogic }: {
+export default function RunsView({ appId, actionIds, api = runsApi, onOpenLogic, actionWords }: {
     appId: string; actionIds: string[]; api?: RunsApi; onOpenLogic?: (actionId: string) => void;
+    /** The actions by the words a person knows them by (tests/actionWords.ts); an action without words shows its id. */
+    actionWords?: Record<string, string>;
 }) {
     const { t } = useTranslation();
     const [f, setF] = useState<FilterState>({ actionId: '', status: '', user: '', withTests: false });
@@ -29,20 +31,20 @@ export default function RunsView({ appId, actionIds, api = runsApi, onOpenLogic 
     }), [f]);
     const q = useRunList(api, appId, filters);
 
-    if (openRun) return <RunDetail api={api} appId={appId} runId={openRun} onBack={() => setOpenRun(null)} onOpenLogic={onOpenLogic} />;
+    if (openRun) return <RunDetail api={api} appId={appId} runId={openRun} onBack={() => setOpenRun(null)} onOpenLogic={onOpenLogic} actionWords={actionWords} />;
 
     const pages: RunPage[] = q.data?.pages ?? [];
     const runs = pages.flatMap((p) => p.runs);
     const first = pages[0];
     return (
         <div className="flex flex-col gap-3 p-4 text-sm" data-testid="runs-view">
-            <RunFiltersRow value={f} onChange={setF} actionIds={actionIds} actors={first?.actors} />
+            <RunFiltersRow value={f} onChange={setF} actionIds={actionIds} actors={first?.actors} actionWords={actionWords} />
             {q.isLoading ? <p className="text-[var(--text-secondary)]">{t('studio_apps_runs.loading', 'Loading runs…')}</p> : null}
             {q.isError ? <p className="text-[var(--error)]" role="alert">{t('studio_apps_runs.load_failed', 'The runs could not be loaded.')}</p> : null}
             {!q.isLoading && !q.isError && !runs.length ? (
                 <p className="text-[var(--text-tertiary)]" data-testid="runs-empty">{t('studio_apps_runs.empty', 'No runs yet. A run appears here as soon as someone uses an action that does work on the server.')}</p>
             ) : null}
-            {runs.length ? <RunsTable runs={runs} onOpen={setOpenRun} /> : null}
+            {runs.length ? <RunsTable runs={runs} onOpen={setOpenRun} actionWords={actionWords} /> : null}
             {q.hasNextPage ? (
                 <button type="button" className="self-start text-[var(--accent-primary)]" disabled={q.isFetchingNextPage} onClick={() => { void q.fetchNextPage(); }}>
                     {t('studio_apps_runs.load_more', 'Show older runs')}
@@ -59,8 +61,8 @@ function originFilter(f: FilterState): RunFilters {
     return f.withTests ? {} : { origin: PEOPLE_ORIGINS };
 }
 
-function RunFiltersRow({ value, onChange, actionIds, actors }: {
-    value: FilterState; onChange: (next: FilterState) => void; actionIds: string[]; actors: RunActors | undefined;
+function RunFiltersRow({ value, onChange, actionIds, actors, actionWords }: {
+    value: FilterState; onChange: (next: FilterState) => void; actionIds: string[]; actors: RunActors | undefined; actionWords?: Record<string, string>;
 }) {
     const { t } = useTranslation();
     const set = (patch: Partial<FilterState>) => onChange({ ...value, ...patch });
@@ -68,7 +70,7 @@ function RunFiltersRow({ value, onChange, actionIds, actors }: {
         <div className="flex flex-wrap items-center gap-2">
             <select className={selectCls} value={value.actionId} onChange={(e) => set({ actionId: e.target.value })} aria-label={t('studio_apps_runs.filter.action', 'Action')}>
                 <option value="">{t('studio_apps_runs.filter.all_actions', 'All actions')}</option>
-                {actionIds.map((id) => <option key={id} value={id}>{id}</option>)}
+                {actionIds.map((id) => <option key={id} value={id}>{actionWords?.[id] ?? id}</option>)}
             </select>
             <select className={selectCls} value={value.status} onChange={(e) => set({ status: e.target.value })} aria-label={t('studio_apps_runs.filter.status', 'Status')}>
                 <option value="">{t('studio_apps_runs.filter.all_statuses', 'Every status')}</option>
@@ -93,7 +95,7 @@ function RunFiltersRow({ value, onChange, actionIds, actors }: {
     );
 }
 
-function RunsTable({ runs, onOpen }: { runs: RunSummary[]; onOpen: (runId: string) => void }) {
+function RunsTable({ runs, onOpen, actionWords }: { runs: RunSummary[]; onOpen: (runId: string) => void; actionWords?: Record<string, string> }) {
     const { t } = useTranslation();
     return (
         <table className="w-full border-collapse text-left">
@@ -109,19 +111,19 @@ function RunsTable({ runs, onOpen }: { runs: RunSummary[]; onOpen: (runId: strin
                 </tr>
             </thead>
             <tbody>
-                {runs.map((r) => <RunRow key={r.id} run={r} onOpen={onOpen} />)}
+                {runs.map((r) => <RunRow key={r.id} run={r} onOpen={onOpen} actionWords={actionWords} />)}
             </tbody>
         </table>
     );
 }
 
-function RunRow({ run: r, onOpen }: { run: RunSummary; onOpen: (runId: string) => void }) {
+function RunRow({ run: r, onOpen, actionWords }: { run: RunSummary; onOpen: (runId: string) => void; actionWords?: Record<string, string> }) {
     const { t, locale } = useTranslation();
     return (
         <tr className="border-t border-[var(--border-subtle)] hover:bg-[var(--bg-card-hover)]" data-testid="run-row">
             <td className={tdCls}>{r.startedAt ? new Date(r.startedAt).toLocaleString(locale) : '—'}</td>
             <td className="py-1.5 pr-3">
-                <button type="button" className="text-left text-[var(--accent-primary)]" onClick={() => onOpen(r.id)}>{r.actionId}</button>
+                <button type="button" className="text-left text-[var(--accent-primary)]" onClick={() => onOpen(r.id)}>{actionWords?.[r.actionId] ?? r.actionId}</button>
             </td>
             <td className={tdCls}>{actorText(r.actor, t)} · {originText(r.origin, t)}</td>
             <td className={`py-1.5 pr-3 ${TONE_CLASS[statusTone(r.status)]}`} title={r.error ?? undefined}>

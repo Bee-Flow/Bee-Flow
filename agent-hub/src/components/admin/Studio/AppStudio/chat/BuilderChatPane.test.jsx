@@ -416,7 +416,9 @@ describe('BuilderChatPane', () => {
         for (const queryKey of families) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey });
         }
-        expect(invalidate).toHaveBeenCalledTimes(families.length * 2);
+        // Plus the tests, once when the turn ends: the AI may have written or run them.
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['studio-app-tests', 'app-1'] });
+        expect(invalidate).toHaveBeenCalledTimes(families.length * 2 + 1);
 
         // Data tool rows render in product language, with the server's line as detail.
         expect(screen.getByText('Created a table')).toBeInTheDocument();
@@ -874,7 +876,7 @@ describe('BuilderChatPane', () => {
         const user = userEvent.setup();
         mockAuthFetchStreams(sseResponse([sse('done', { appId: 'app-1', finalized: true })]));
         const toastError = vi.spyOn(toast, 'error').mockImplementation(() => undefined);
-        const flush = vi.fn().mockResolvedValue({ ok: false, error: 'This app was changed somewhere else.' });
+        const flush = vi.fn().mockResolvedValue({ ok: false, error: 'Failed to fetch', kind: 'offline' });
         const chrome = renderPane({ chrome: { flush, commitTurn: vi.fn(), markSaved: vi.fn() } });
 
         const textarea = screen.getByLabelText('Message the AI builder');
@@ -883,7 +885,8 @@ describe('BuilderChatPane', () => {
         await user.type(textarea, 'Add a ping button');
         fireEvent.keyDown(textarea, { key: 'Enter' });
 
-        await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('This app was changed somewhere else.')));
+        // The reason in plain words, never the browser's own error text.
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith('Not saved: the server cannot be reached. Your changes are kept in this tab. So the AI did not start; your message is still in the box.'));
         // Nothing was sent, nothing locked, and the composer is open with what the user wrote.
         expect(streamCalls()).toHaveLength(0);
         expect(ctxRef.current.streamLock).toBe(false);

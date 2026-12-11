@@ -94,8 +94,18 @@ test('create an app with records and import its design into another organisation
     assert.equal(exported.body.envelope.content, undefined);
     assert.doesNotMatch(exported.text, /Acme|Globex/);
 
+    // A test the file carries (the app parts of an archive) lands in the copy.
+    exported.body.envelope.template.tests = [{
+        kind: 'action', target: { actionId: 'act_missing' }, name: 'travels with the file',
+        spec: { expect: [{ path: 'vars.who', op: 'is', value: 'x' }] },
+        intent: 'It travels.', origin: 'person', revision: 1, revisions: [],
+    }];
     const imported = await outsider.call('POST', '/api/studio-apps/import', { body: { envelope: exported.body.envelope } });
     assert.equal(imported.status, 201, imported.text);
+    assert.equal(imported.body.report.installed.tests, 1, imported.text);
+    const copiedTests = await outsider.call('GET', `/api/studio-apps/${imported.body.app.id}/tests`);
+    assert.equal(copiedTests.status, 200, copiedTests.text);
+    assert.match(copiedTests.text, /travels with the file/);
     const copy = imported.body.app;
     assert.notEqual(copy.id, id);
     assert.equal(copy.name, 'Order desk');

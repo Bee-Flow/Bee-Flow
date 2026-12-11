@@ -8,10 +8,11 @@
 const { dep } = require('./deps');
 const { initDB } = require('./schema');
 const { guardOf } = require('./shared');
-const { createStudioApp, updateStudioApp, saveDefinition } = require('./apps');
+const { createStudioApp, updateStudioApp, saveDefinition, rewriteDefinitionWith } = require('./apps');
 const { setStudioAppPublished, setStudioAppAudience, publishDefinitionWith } = require('./publish');
 const { deleteStudioApp } = require('./deleteApp');
 const { restoreVersion } = require('./versions');
+const { republishVersion } = require('./republish.mts');
 const { setBuilderSession } = require('./builderSession');
 const { bestEffort } = require('../../utils/bestEffort');
 
@@ -40,6 +41,7 @@ function makeStudioAppWriters(db, { ready = async () => {}, managedParts = null 
         publishDefinitionWith: (client, id, definition, version, opts) => publishDefinitionWith(io, client, id, definition, version, opts),
         deleteStudioApp: (id, ownerId, opts) => deleteStudioApp(io, id, ownerId, opts),
         restoreVersion: (appId, versionId, ownerId, opts) => restoreVersion(io, appId, versionId, ownerId, opts),
+        republishVersion: (appId, versionId, ownerId, opts) => republishVersion(io, appId, versionId, ownerId, opts),
         setBuilderSession: (appId, userId, snapshot, opts) => setBuilderSession(io, appId, userId, snapshot, opts),
         /** null | {solutionId, stage, stageProjectId}: the stage an app belongs to (cached lookup). */
         managedInfoOfApp: (app) => guardOf(io).managedInfo(app && app.projectId ? app.projectId : null),
@@ -97,6 +99,20 @@ function reindexAutomationUsage(appId) {
     } catch (err) { bestEffort('stores/studioApp/writers:reindexAutomationUsage', err); /* An index must never bring a write down. */ }
 }
 
+/**
+ * The app's data zone (stores/lib/appTimeZone.mts) comes from its published copy, else its draft.
+ * The engine caches it for a minute; a write that may change it drops this replica's copy at once,
+ * so the next transaction computes days in the new zone. Other replicas follow within the minute.
+ * @param {string} appId
+ */
+function forgetDataZone(appId) {
+    if (!appId) return;
+    try {
+        const dbStore = dep('studioAppDbStore')();
+        if (typeof dbStore.forgetTimeZone === 'function') dbStore.forgetTimeZone(appId);
+    } catch (err) { bestEffort('stores/studioApp/writers:forgetDataZone', err); /* a cache must never bring a write down */ }
+}
+
 async function createStudioAppIndexed(args) {
     const app = await createStudioApp(args);
     reindexAutomationUsage(app && app.id);
@@ -107,13 +123,49 @@ async function saveDefinitionIndexed(id, ownerId, definition, opts) {
     const out = await writers.saveDefinition(id, ownerId, definition, opts);
     // Only after a REAL write. A CAS conflict or an app that was not found
     // changed nothing, and then a scan is just work.
-    if (out && out.ok) reindexAutomationUsage(id);
+    if (out && out.ok) {
+        reindexAutomationUsage(id);
+        forgetDataZone(id);
+    }
+    return out;
+}
+
+/**
+ * A definition rewrite inside another save's transaction (apps.js rewriteDefinitionWith). The
+ * reindex is detached and debounced, so its pass reads after that transaction commits.
+ * @param {import('pg').PoolClient} client
+ * @param {string} id
+ * @param {string} ownerId
+ * @param {Parameters<typeof rewriteDefinitionWith>[3]} rewrite
+ */
+async function rewriteDefinitionWithIndexed(client, id, ownerId, rewrite) {
+    const out = await rewriteDefinitionWith(client, id, ownerId, rewrite);
+    if (out) {
+        reindexAutomationUsage(id);
+        forgetDataZone(id);
+    }
     return out;
 }
 
 async function restoreVersionIndexed(appId, versionId, ownerId, opts) {
     const out = await writers.restoreVersion(appId, versionId, ownerId, opts);
-    if (out) reindexAutomationUsage(appId);
+    if (out) {
+        reindexAutomationUsage(appId);
+        forgetDataZone(appId);
+    }
+    return out;
+}
+
+/**
+ * An older publication made live again changes the published half of the union, like a publish.
+ * @param {string} appId @param {string} versionId @param {string} ownerId @param {{ managedWrite?: unknown }} [opts]
+ */
+async function republishVersionIndexed(appId, versionId, ownerId, opts) {
+    const out = await writers.republishVersion(appId, versionId, ownerId, opts);
+    if (out && 'ok' in out) {
+        reindexAutomationUsage(appId);
+        forgetDataZone(appId);
+    }
     return out;
 }
 
@@ -122,7 +174,10 @@ async function setStudioAppPublishedIndexed(id, ...rest) {
     // Publishing changes the PUBLISHED half of the union, unpublishing takes
     // it away. Only after a real write: `false` means the app does not exist
     // or is not this owner's, and then nothing changed.
-    if (out) reindexAutomationUsage(id);
+    if (out) {
+        reindexAutomationUsage(id);
+        forgetDataZone(id);
+    }
     return out;
 }
 
@@ -146,7 +201,9 @@ module.exports = {
     writers,
     createStudioAppIndexed,
     saveDefinitionIndexed,
+    rewriteDefinitionWithIndexed,
     restoreVersionIndexed,
+    republishVersionIndexed,
     setStudioAppPublishedIndexed,
     deleteStudioAppIndexed,
 };

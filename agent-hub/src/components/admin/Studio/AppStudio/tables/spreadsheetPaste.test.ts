@@ -92,6 +92,30 @@ describe('value conversion', () => {
     it('matches a choice on its label, whatever its case', () => {
         expect(coerceCell('closed', FIELDS[2]).value).toBe('Closed');
     });
+
+    it('with the person\'s language reads numbers their way, and refuses decimals in a whole-number column', () => {
+        expect(coerceCell('12,5', FIELDS[1], null, { locale: 'nl' }).value).toBe(12.5);
+        expect(coerceCell('12.5', FIELDS[1], null, { locale: 'nl' }).value).toBe(12.5);
+        expect(coerceCell('1.250', FIELDS[1], null, { locale: 'nl' }).value).toBe(1250);
+        expect(coerceCell('1,250.5', FIELDS[1], null, { locale: 'nl' }).error).toBe('“1,250.5” is written with the signs of another language. Write decimals with “,”, such as 1.234,5.');
+        // A spreadsheet copies the amount as it shows it: the currency sign goes, as before.
+        expect(coerceCell('€ 12,50', FIELDS[1], null, { locale: 'nl' }).value).toBe(12.5);
+        expect(coerceCell('12,50 €', FIELDS[1], null, { locale: 'nl' }).value).toBe(12.5);
+        const whole = { key: 'qty', name: 'Quantity', type: 'number', subtype: 'integer' };
+        expect(coerceCell('3,5', whole, null, { locale: 'nl' }).error).toBe('“Quantity” takes whole numbers only, without decimals.');
+        expect(coerceCell('3.5', whole).error).toBe('“Quantity” takes whole numbers only, without decimals.');
+    });
+
+    it('finds a related row by the name the rows view shows, and says when it finds none or more than one', () => {
+        const company = { key: 'company', name: 'Company', type: 'relation' };
+        const relations = { company: [{ value: 'rec_1', label: 'Globex' }, { value: 'rec_2', label: 'Initech' }, { value: 'rec_3', label: 'Initech' }] };
+        expect(coerceCell('globex', company, null, { relations }).value).toBe('rec_1');
+        expect(coerceCell('rec_2', company, null, { relations }).value).toBe('rec_2');
+        expect(coerceCell('Umbrella', company, null, { relations }).error).toBe('“Umbrella” is not a row that “Company” can point at.');
+        expect(coerceCell('Initech', company, null, { relations }).error).toBe('More than one row is called “Initech”, so “Company” cannot tell which one is meant.');
+        // Without a full list of rows the text goes to the server as it is: the server checks it.
+        expect(coerceCell('Umbrella', company, null, {})).toEqual({ value: 'Umbrella', error: null });
+    });
 });
 
 describe('buildImportRows', () => {

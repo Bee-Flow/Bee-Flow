@@ -159,6 +159,10 @@ test('the guide appends the MCP-only sections; the in-product prompt does not ca
     assert.equal(buildSystemPrompt().includes('Testing actions'), false);
     assert.match(result.guide, /app_save_test/);
     assert.match(result.guide, /app_run_tests/);
+    assert.match(result.guide, /app_upsert_test/);
+    assert.match(result.guide, /app_list_tests/);
+    assert.doesNotMatch(result.guide, /remove: true/, 'a tool never removes a test');
+    assert.match(result.guide, /A person removes a test in the Tests tab of the editor\./);
 });
 
 test('the saved-test tools are advertised as writes with appId required', () => {
@@ -208,30 +212,65 @@ test('app_set_plan over MCP succeeds as a no-op instead of failing', async () =>
     assert.match(tool.description, /no-op/);
 });
 
-test('the MCP draft loads linked tables and shows their live row counts', async () => {
+/** Replace module members for one test; `restore()` puts them back. */
+function stubber() {
+    const restore = [];
+    const stub = (mod, key, value) => { restore.push([mod, key, mod[key]]); mod[key] = value; };
+    return { stub, restore: () => { for (const [mod, key, prev] of restore.reverse()) mod[key] = prev; } };
+}
+
+/** The stores of one app the token's user may edit, with `definition` and the data `model`. */
+function stubApp(stub, { definition = {}, model = null } = {}) {
     const appStore = require('../stores/studioAppStore');
     const dataStore = require('../stores/studioAppDataStore');
     const linked = require('./linkedTables');
-    const model = { tables: [{ id: 'tbl_l1', key: 'invoices', fields: [] }] };
-    const restore = [];
-    const stub = (mod, key, value) => { restore.push([mod, key, mod[key]]); mod[key] = value; };
+    const saves = [];
     const seen = [];
+    stub(appStore, 'getStudioApp', async () => ({ id: 'app_1', name: 'A', definition, definitionVersion: 1, organizationId: null }));
+    stub(appStore, 'canWriteStudioApp', () => true);
+    stub(appStore, 'saveDefinition', async (...a) => { saves.push(a); return { version: 2 }; });
+    stub(dataStore, 'getDataModel', async () => ({ model, modelVersion: 3, rowCounts: { tbl_l1: 0 } }));
+    stub(dataStore, 'listDatasets', async () => []);
+    stub(linked, 'attachLinkedTables', async (wrap, owner) => {
+        seen.push(owner);
+        if (!model) return;
+        wrap.linkedTables = new Map([['tbl_l1', { rowCount: 57, mode: 'read' }]]);
+        wrap.rowCounts = { tbl_l1: 57 };
+    });
+    return { saves, seen };
+}
+
+test('the MCP draft loads linked tables and shows their live row counts', async () => {
+    const model = { tables: [{ id: 'tbl_l1', key: 'invoices', fields: [] }] };
+    const { stub, restore } = stubber();
     try {
-        stub(appStore, 'getStudioApp', async () => ({ id: 'app_1', name: 'A', definition: {}, definitionVersion: 1, organizationId: null }));
-        stub(appStore, 'canWriteStudioApp', () => true);
-        stub(dataStore, 'getDataModel', async () => ({ model, modelVersion: 3, rowCounts: { tbl_l1: 0 } }));
-        stub(dataStore, 'listDatasets', async () => []);
-        stub(linked, 'attachLinkedTables', async (wrap, owner) => {
-            seen.push(owner);
-            wrap.linkedTables = new Map([['tbl_l1', { rowCount: 57, mode: 'read' }]]);
-            wrap.rowCounts = { tbl_l1: 57 };
-        });
+        const { seen } = stubApp(stub, { model });
         const { draftWrap, error } = await mcpBuilder.loadDraft('app_1', 'u_1');
         assert.ok(!error, error);
         assert.deepEqual(seen, ['u_1'], 'the owner is passed through');
         assert.equal(draftWrap.rowCounts.tbl_l1, 57);
         assert.ok(draftWrap.linkedTables instanceof Map);
     } finally {
-        for (const [mod, key, prev] of restore.reverse()) mod[key] = prev;
+        restore();
+    }
+});
+
+test('over MCP a call that lets a code event send data out is refused and not saved', async () => {
+    const { timelineApp } = require('./code/code.testkit.mts');
+    const actions = {
+        act_local: { kind: 'sequence', steps: [{ kind: 'toast', message: 'ok' }] },
+        act_mail: { kind: 'sequence', steps: [{ kind: 'send_email', to: 'desk@example.test', subject: 'x', body: 'y' }] },
+    };
+    const definition = timelineApp([{ id: 'cmp_a0000001', events: { approve: 'act_local' } }], { actions });
+    const { stub, restore } = stubber();
+    try {
+        const { saves } = stubApp(stub, { definition });
+        const args = { appId: 'app_1', updates: [{ id: 'cmp_a0000001', props: { events: { approve: 'act_mail' } } }] };
+        const { result } = await mcpBuilder.callTool('app_update_component', args, { userId: 'u_1' });
+        assert.match(result.error, /A person confirms this in the App Studio editor/);
+        assert.match(result.error, /send_email/);
+        assert.equal(saves.length, 0, 'nothing is saved');
+    } finally {
+        restore();
     }
 });

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     applyDragResult,
     buildNode,
+    codePaletteId,
     computeDragEnd,
     resolveDrop,
     screenIdFromScreenTabDroppable,
@@ -176,6 +177,17 @@ describe('computeDragEnd — palette inserts', () => {
         const { def, nodeId } = applyDragResult(KITCHEN_SINK, res);
         const form = findNode(def, 'cmp_form01').node;
         expect(form.children[form.children.length - 1].id).toBe(nodeId);
+    });
+
+    it('a declared code component lands as a code_component naming it, twice with settings of its own', () => {
+        const drop = () => computeDragEnd({ active: { id: codePaletteId('OrderTable') }, over: overSection('sec_home01'), definition: BLANK_APP, screenId: 'scr_home01' });
+        const first = applyDragResult(BLANK_APP, drop());
+        const second = applyDragResult(first.def, drop());
+        const a = findNode(second.def, first.nodeId).node;
+        const b = findNode(second.def, second.nodeId).node;
+        expect([a.type, a.props.component, b.props.component]).toEqual(['code_component', 'OrderTable', 'OrderTable']);
+        a.props.values = { title: { kind: 'static', value: 'Open' } };
+        expect(b.props.values ?? {}).toEqual({});
     });
 });
 

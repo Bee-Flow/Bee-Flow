@@ -167,11 +167,6 @@
       "count": 1
     }
   },
-  "appStudio/actionTests/mcpActionTests.mts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "appStudio/aiRuntime.js": {
     "complexity": {
       "count": 4
@@ -217,6 +212,11 @@
     }
   },
   "appStudio/appRefLookup.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "appStudio/appTests/runTests.mts": {
     "complexity": {
       "count": 1
     }
@@ -415,14 +415,6 @@
   },
   "appStudio/builderTools/linkTools.js": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "appStudio/builderTools/persistence.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
       "count": 1
     }
   },
@@ -701,7 +693,7 @@
   },
   "appStudio/linkedTables.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "appStudio/mailboxAttachments.js": {

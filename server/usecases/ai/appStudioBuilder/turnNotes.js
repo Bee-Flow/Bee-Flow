@@ -88,13 +88,16 @@ function renderDraftStateNote(def, draftWrap = {}) {
 // ── Editor context — whitelisted, bounded projection of body.context ──
 
 /**
- * @typedef {{ screenId?: string, nodeId?: string, boundTableId?: string, templateId?: string, actionId?: string, event?: string, selectedNodeIds?: string[] }} EditorContext
+ * `kind` says what a drafted request points at (a node, an action, a test, a measure); `testId` names
+ * the test, `measureId` the measure, `sourceId` the source, `filePath` the code file.
+ * @typedef {{ screenId?: string, nodeId?: string, boundTableId?: string, templateId?: string, actionId?: string, event?: string, kind?: string, testId?: string, measureId?: string, sourceId?: string, filePath?: string, selectedNodeIds?: string[] }} EditorContext
  */
 
-/** @type {Array<'screenId'|'nodeId'|'boundTableId'|'templateId'|'actionId'|'event'>} */
-const CONTEXT_STRING_KEYS = ['screenId', 'nodeId', 'boundTableId', 'templateId', 'actionId', 'event'];
+/** @type {Array<'screenId'|'nodeId'|'boundTableId'|'templateId'|'actionId'|'event'|'kind'|'testId'|'measureId'|'sourceId'>} */
+const CONTEXT_STRING_KEYS = ['screenId', 'nodeId', 'boundTableId', 'templateId', 'actionId', 'event', 'kind', 'testId', 'measureId', 'sourceId'];
 const MAX_SELECTED_NODE_IDS = 20;
 const MAX_CONTEXT_ID_LEN = 64;
+const MAX_CONTEXT_PATH_LEN = 200;
 
 /**
  * Whitelist + bound the client's editor context; null when nothing usable.
@@ -109,6 +112,8 @@ function sanitizeEditorContext(raw) {
         const v = raw[key];
         if (typeof v === 'string' && v && v.length <= MAX_CONTEXT_ID_LEN) out[key] = v;
     }
+    // A code file's path is longer than an id; it is shown as text, never used as a key.
+    if (typeof raw.filePath === 'string' && raw.filePath && raw.filePath.length <= MAX_CONTEXT_PATH_LEN) out.filePath = raw.filePath;
     if (Array.isArray(raw.selectedNodeIds)) {
         const ids = raw.selectedNodeIds
             .filter((v) => typeof v === 'string' && v && v.length <= MAX_CONTEXT_ID_LEN)
@@ -130,6 +135,14 @@ function renderEditorContextNote(context) {
     // "Change with AI" in the inspector: the action behind the sentence the person wants changed, and its event slot.
     if (context.actionId) lines.push(`action to change: ${context.actionId}`);
     if (context.event) lines.push(`event slot to change: ${context.event}`);
+    // "Bewerken" in the Tests view: the test the request is about (app_list_tests reads it).
+    if (context.testId) lines.push(`test to change: ${context.testId} (read it with app_list_tests; a change of what it expects is app_propose_expectation)`);
+    // "Bewerken" on a measure in the data view: the measure the request is about.
+    if (context.measureId) lines.push(`measure to change: ${context.measureId} (app_get_data_model lists it; change it with app_upsert_measure, check it with app_query_measures)`);
+    // "Bewerken" on a code file in the Code panel: the file the request is about.
+    if (context.filePath) lines.push(`code file to change: ${context.filePath} (read it with app_code_read, change it with app_code_write, then app_code_build)`);
+    // "Bewerken" in the source panel: the source the request is about.
+    if (context.sourceId) lines.push(`source to change: ${context.sourceId} (app_get_data_model { view: "object", object } shows it; look with app_inspect_source, change it with app_upsert_source, try it with app_run_data_job { mode: "trial" })`);
     if (context.boundTableId) lines.push(`data table in view: ${context.boundTableId}`);
     if (context.templateId) lines.push(`started from template: ${context.templateId}`);
     lines.push('When the user says "this"/"here", they most likely mean the ids above.');

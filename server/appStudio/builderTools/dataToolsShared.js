@@ -77,45 +77,80 @@ function tableIdHint(model) {
 }
 
 /**
+ * The draft takes the newer data model and version a save found, so the next call works on it.
+ * @param {Record<string, any>} draftWrap
+ * @param {{ model?: Record<string, unknown>, currentVersion?: number }} newer
+ */
+function adoptNewerModel(draftWrap, newer) {
+    draftWrap.dataModel = newer.model || emptyDataModel();
+    draftWrap.dataModelVersion = newer.currentVersion;
+}
+
+/**
  * Write `nextModel` through studioAppDataStore.saveDataModel (CAS). Mirrors
  * persistDraft: creates the studio_apps row first when the draft has no appId
- * yet; on a version conflict re-applies the caller's PURE op onto the server's
- * model (`rebase(serverModel)` → next model or { error }) and retries ONCE.
- * On success adopts model/version/rowCounts onto the draftWrap. Returns:
- *   { ok:true, version, model, report }  — adopted (report: the migration report)
+ * yet; on a version conflict it REBASES: re-applies the caller's PURE op onto the
+ * server's model (`rebase(serverModel)` → next model or { error }) and retries ONCE.
+ * `rebase` is required: every data model write says how its change is applied again
+ * on a newer model (a tool without one is refused here, and the tool registry refuses
+ * a data tool that does not declare it: toolRegistry.mts REBASE_RULE). A rebase that
+ * stops, or a retry that conflicts again, saves nothing and leaves the draft on the
+ * newer model. On success adopts model/version/rowCounts onto the draftWrap. Returns:
+ *   { ok:true, version, model, report, rebased? } — adopted (report: the migration report)
  *   { invalid:true, errors }      — validateDataModel rejected (self-repair)
  *   { conversionRefused:true, conversions } / { migrationFailed:true, failure }
  *                                 — the save's own refusals (dataModelPersistError words them)
  *   { error }                     — persistent conflict / not found / store failure
  * `saveOpts` go to saveDataModel as they are (convertTypes, onUnconvertible).
+ * A save that also rewrote the definition answers `definitionVersion` (the store's
+ * definition rewrite); the draft's next definition save then finds that newer version and
+ * rebases onto it (persistence.js persistDraft).
  */
-async function persistDataModel(draftWrap, nextModel, /** @type {{ rebase?: ((serverModel: Record<string, unknown>) => Record<string, unknown> | null) | null, saveOpts?: Record<string, unknown> }} */ { rebase = null, saveOpts = {} } = {}) {
+async function persistDataModel(draftWrap, nextModel, /** @type {{ rebase: (serverModel: Record<string, unknown>) => Record<string, unknown>, saveOpts?: Record<string, unknown> }} */ { rebase, saveOpts = {} }) {
+    if (typeof rebase !== 'function') {
+        return { error: 'Could not save the data model: this change says nothing about how to apply it again when the model changed meanwhile (a data model write passes a rebase).' };
+    }
     if (!draftWrap.appId) {
         const created = await persistDraft(draftWrap);
         if (created.error) return created;
     }
     const studioAppDataStore = require('../../stores/studioAppDataStore');
+    // A builder's turn saves object by object as that builder: what only the owner may change waits
+    // for the owner, and the answer carries the model as it is stored (`storedModel`).
+    /** @type {(m: Record<string, unknown>, opts: Record<string, any>) => Promise<Record<string, any>>} */
+    // What happens to values a type change cannot convert goes with it: emptying them waits for the owner.
+    const save = draftWrap.partSaves
+        ? (m, opts) => draftWrap.partSaves.saveModel(draftWrap, m, opts.expectedVersion ?? null, { onUnconvertible: opts.onUnconvertible })
+        : (m, opts) => studioAppDataStore.saveDataModel(draftWrap.appId, draftWrap.userId, m, opts);
     try {
         let model = nextModel;
-        let res = await studioAppDataStore.saveDataModel(draftWrap.appId, draftWrap.userId, model, {
+        let res = await save(model, {
             ...saveOpts,
             expectedVersion: draftWrap.dataModelVersion ?? null,
         });
-        if (res.conflict && typeof rebase === 'function') {
-            const rebased = rebase(res.model || emptyDataModel());
-            if (rebased && rebased.error) return rebased;
-            model = rebased;
-            res = await studioAppDataStore.saveDataModel(draftWrap.appId, draftWrap.userId, model, {
+        const rebased = !!res.conflict;
+        if (res.conflict) {
+            const next = rebase(res.model || emptyDataModel());
+            if (next && next.error) {
+                adoptNewerModel(draftWrap, res);
+                return next;
+            }
+            model = next;
+            res = await save(model, {
                 ...saveOpts,
                 expectedVersion: res.currentVersion,
             });
         }
         if (res.invalid) return { invalid: true, errors: res.errors };
-        if (res.conversionRefused) return { conversionRefused: true, conversions: res.conversions || [] };
+        if (res.conversionRefused) return { conversionRefused: true, conversions: res.conversions || [], ...(draftWrap.partSaves ? { forBuilder: true } : {}) };
         if (res.migrationFailed) return { migrationFailed: true, failure: res.failure };
-        if (res.conflict) return { error: DATA_CONFLICT_ERROR };
+        if (res.conflict) {
+            adoptNewerModel(draftWrap, res);
+            return { error: DATA_CONFLICT_ERROR };
+        }
         if (res.notFound) return { error: 'This app no longer exists — it may have been deleted in another tab. Start a new app.' };
         if (!res.ok) return { error: 'Could not save the data model.' };
+        if (res.storedModel) model = res.storedModel;
         draftWrap.dataModel = model;
         draftWrap.dataModelVersion = res.version;
         // saveDataModel recounted rows authoritatively — refresh, best-effort.
@@ -127,7 +162,11 @@ async function persistDataModel(draftWrap, nextModel, /** @type {{ rebase?: ((se
             const { overlayLinkedRowCounts } = require('../linkedTables');
             draftWrap.rowCounts = overlayLinkedRowCounts(rowCountsById(model, counts), draftWrap.linkedTables);
         } catch (err) { fallback('appStudio/builderTools/dataToolsShared:persistDataModel', err); /* stale counts are advisory */ }
-        return { ok: true, version: res.version, model, report: res.report || null };
+        return {
+            ok: true, version: res.version, model, report: res.report || null,
+            ...(rebased ? { rebased: true } : {}),
+            ...(typeof res.definitionVersion === 'number' ? { definitionVersion: res.definitionVersion } : {}),
+        };
     } catch (e) {
         // A refusal the store words for the caller (409 managed part, 422 …) is passed on.
         const status = /** @type {{ status?: unknown }} */ (e).status;
@@ -198,7 +237,10 @@ function dataModelPersistError(persisted) {
         return {
             error: `Nothing was saved: ${bad.map((c) => `${c.unconvertible} value(s) in ${c.table}.${c.field} cannot convert from ${c.from} to ${c.to}`).join('; ') || 'some values cannot convert'}.`,
             conversions: persisted.conversions,
-            _fixHint: 'Fix those rows first (app_update_records), or call again with onUnconvertible:"clear" to empty them. dryRun:true lists examples.',
+            // A builder writes no rows (app_update_records is the owner's): emptying them is the way, and it waits for the owner.
+            _fixHint: persisted.forBuilder
+                ? 'Call again with onUnconvertible:"clear" to empty them; that change waits for the owner of the app to confirm it. Or keep the field as it is and add a new field.'
+                : 'Fix those rows first (app_update_records), or call again with onUnconvertible:"clear" to empty them. dryRun:true lists examples.',
         };
     }
     if (persisted.migrationFailed) {

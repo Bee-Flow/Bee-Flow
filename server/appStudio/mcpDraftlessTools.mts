@@ -5,7 +5,9 @@
  *   app_run_action                  runs an action as the owner (owner only, rate limit, report)
  *   app_list_runs / app_get_run     the run log (read-only, the app's editors, actors as references)
  *   app_list_table_jobs             the background jobs over the app's tables (read-only, as the run log)
- *   app_save_test / app_run_tests   saved action tests (save: editors, run: owner)
+ *   app_list_tests, app_upsert_test (and its older name app_save_test), app_run_tests
+ *                                   the app's tests (list and write: editors, run: owner)
+ *   app_propose_expectation         always refused: a person confirms it in the editor
  */
 
 import { createRequire } from 'node:module';
@@ -20,8 +22,11 @@ const DRAFTLESS: Readonly<Record<string, readonly [string, string]>> = Object.fr
     app_list_runs: ['./mcpRunLog.mts', 'listRuns'],
     app_get_run: ['./mcpRunLog.mts', 'getRun'],
     app_list_table_jobs: ['./mcpTableJobs.mts', 'listTableJobs'],
-    app_save_test: ['./actionTests/mcpActionTests.mts', 'saveTest'],
-    app_run_tests: ['./actionTests/mcpActionTests.mts', 'runTests'],
+    app_save_test: ['./appTests/runTests.mts', 'saveTest'],
+    app_list_tests: ['./appTests/runTests.mts', 'listTests'],
+    app_upsert_test: ['./appTests/runTests.mts', 'upsertTest'],
+    app_run_tests: ['./appTests/runTests.mts', 'runTests'],
+    app_propose_expectation: ['./appTests/proposals.mts', 'proposeOverMcp'],
 });
 
 export function isDraftlessTool(name: string): boolean {

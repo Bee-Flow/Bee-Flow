@@ -1,7 +1,7 @@
 /**
  * stores/studioApp/actionTests.mts: the saved action tests of an app
  * (studio_app_action_tests, DDL in ./schema.js), written by app_save_test and read by
- * app_run_tests (appStudio/actionTests/mcpActionTests.mts).
+ * app_run_tests (appStudio/appTests/runTests.mts).
  *
  *   upsertActionTest     insert, or replace the spec of the test with the same action + name
  *   deleteActionTest     by action + name

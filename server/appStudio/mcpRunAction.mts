@@ -39,9 +39,10 @@ import { NOOP_RECORDER, startRun, withRunLog } from './runLog/recorder.mts';
 import type { RunRecorder } from './runLog/recorder.mts';
 import type { OutcomeView } from './sequenceWalk.mts';
 import type { ReadData } from './runBindings.mts';
-import { checkMock } from './actionTests/mockStep.mts';
+import { checkMock } from './appTests/mockStep.mts';
 import { ownAction } from './actionCalls.mts';
-import { dryRunNote, hostFor } from './mcpRunHost.mts';
+import { mcpToolRefusal, roleOfApp } from './mcpOwnerOnly.mts';
+import { dryRunNote, emptyCapture, hostFor } from './mcpRunHost.mts';
 import { backgroundActionProblems, backgroundLimits, readRunOptions } from './backgroundRunPolicy.mts';
 import { lockedMessage, resolveLockKey } from './backgroundRun.mts';
 import { newRunId } from '../stores/studioAppData/runPolicy.mts';
@@ -60,16 +61,17 @@ export async function runOnce(target: RunTarget, opts: RunOnceOptions, given: Ru
     const limits = { ...runLimits(), ...deps.limits() };
     const actions = isObject(target.def.actions) ? target.def.actions : {};
     const action = (Object.hasOwn(actions, opts.actionId) && isObject(actions[opts.actionId]) ? actions[opts.actionId] : {}) as Obj;
-    const w = newWalkState({ vars: opts.scope.vars, form: opts.scope.form, item: opts.scope.item, params: opts.scope.params, trigger: opts.scope.trigger });
+    const w = newWalkState({ vars: opts.scope.vars, form: opts.scope.form, item: opts.scope.item, value: opts.scope.value, params: opts.scope.params, trigger: opts.scope.trigger });
     const budgetMs = opts.budgetMs ?? limits.budgetMs;
     const run: Run = {
         target, deps, limits, opts, reports: [], reportTruncated: false,
         charged: opts.chargeUpFront, chargedHere: false, reads: 0, mocked: 0, current: '',
         deadline: budgetMs ? deps.now() + budgetMs : 0, w,
+        ...(opts.test ? { captured: emptyCapture() } : {}),
     };
     const host = opts.recorder ? withRunLog(hostFor(run), opts.recorder) : hostFor(run);
     await walkAction(w, action, host, { actionId: opts.actionId });
-    const view = outcomeView(w);
+    const view = { ...outcomeView(w), ...(run.captured ? { captured: run.captured } : {}) };
     const truncated = w.truncated || run.reportTruncated;
     const report: RunReport = {
         ok: !w.failed && !(w.stopped && truncated),
@@ -77,7 +79,7 @@ export async function runOnce(target: RunTarget, opts: RunOnceOptions, given: Ru
         // The saved version the run read, read fresh from the store: compare it with app_set_action's `version`.
         ...(typeof target.app.definitionVersion === 'number' ? { definitionVersion: target.app.definitionVersion } : {}),
         vars: trimValue(w.vars),
-        notes: [...w.notes, ...(opts.dryRun ? [dryRunNote(run)] : [])],
+        notes: [...w.notes, ...(opts.test ? [] : (opts.dryRun ? [dryRunNote(run)] : []))],
         free: !run.chargedHere && !opts.chargeUpFront,
         mocked: run.mocked,
     };
@@ -94,9 +96,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 async function authorize(deps: RunDeps, appId: string, userId: string, tool: string): Promise<{ app: App } | { error: string; _fixHint?: string }> {
     let app: App | null = null;
     try { app = await deps.getApp(appId); } catch { app = null; }
-    if (!app || !deps.canWrite(app, userId)) {
-        return { error: `App "${appId}" not found, or this token's user cannot edit it. Call studio_list_apps for the ids you own.` };
-    }
+    if (!app || !deps.canWrite(app, userId)) return mcpToolRefusal(app, appId, userId, deps.roleOf);
     if (app.userId !== userId) {
         return {
             error: `${tool} runs as the app owner and is only available to the owner. You can edit this app, but running an action would use the owner's mailbox, connectors and AI budget without the owner acting.`,
@@ -182,7 +182,7 @@ export async function runAction(args: unknown, userId: string, given: RunDeps = 
         lockKey = await resolveLockKey({
             app, def, model: target.model, actionId, viewer: { id: userId }, role: 'owner', isOwner: true, draft: true,
             definitionVersion: app.definitionVersion ?? null,
-            scope: { formValues: scope.form, vars: scope.vars, item: scope.item, ...(scope.trigger ? { trigger: scope.trigger } : {}) },
+            scope: { formValues: scope.form, vars: scope.vars, item: scope.item, value: scope.value, ...(scope.trigger ? { trigger: scope.trigger } : {}) },
         }, action, { resolveBinding: given.resolveBinding, buildScope: given.buildScope, ...(given.readData ? { readData: given.readData } : {}) });
         if (!dryRun && lockKey) {
             const taken = await takeMcpLock(given, app, actionId, userId, lockKey);
@@ -272,6 +272,7 @@ export function defaultDeps(): RunDeps {
     return {
         getApp: (appId) => nodeRequire('../stores/studioAppStore').getStudioApp(appId),
         canWrite: (app, userId) => nodeRequire('../stores/studioAppStore').canWriteStudioApp(app, userId),
+        roleOf: roleOfApp,
         getDataModel: (appId, ownerId) => nodeRequire('../stores/studioAppDataStore').getDataModel(appId, ownerId),
         executeStep: (app, model, step, ctx) => nodeRequire('./actionExecutor').executeDataStep(app, model, step, ctx),
         evaluate: (expr, scope) => nodeRequire('../shared/expr/index.mjs').tryEvaluate(expr, scope)?.value,

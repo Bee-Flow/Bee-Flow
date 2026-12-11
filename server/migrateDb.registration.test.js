@@ -30,7 +30,7 @@ const EXEMPT = new Map([
     // Per-tenant engines: their CREATE TABLE runs per app/tenant at the moment that
     // tenant comes into being, in a schema of its own — there is no global boot DDL to await here.
     ['stores/lib/pgAppEngine.js', 'per-tenant engine — DDL per app-schema, niet bij boot'],
-    ['stores/lib/pgAppEnginePartsTx.js', 'per-tenant engine (migration part) — DDL per app-schema, niet bij boot'],
+    ['stores/lib/pgAppEnginePartsMigration.js', 'per-tenant engine (migration part) — DDL per app-schema, niet bij boot'],
     // Het schema van projectChatStore, eruit gesplitst; de store zelf staat in de ladder en draait het bij boot.
     // initSchema.js (the agentStore ladder entry) is a facade since LF-S3: it runs
     // these two parts in order, so the ladder still executes all of their DDL.
@@ -103,6 +103,7 @@ const EXEMPT = new Map([
     ['stores/ddl/cowork-2026-08.js', 'DDL-module van coworkStore, door die store zelf aangeroepen'],
     ['stores/ddl/cowork-plans-2026-11.js', 'DDL module of coworkStore (Cowork plans), applied by that store itself'],
     ['stores/ddl/cowork-templates-2026-11.js', 'DDL module of stores/coworkTemplates.mts (Cowork templates), applied by that store itself (ladder)'],
+    ['stores/ddl/studio-app-code-2026-12.js', 'DDL module of stores/studioAppCode/index.mts (the code of App Studio apps), applied by that store itself (ladder)'],
     ['stores/ddl/project-sidebar-pins-2026-11.js', 'DDL module of stores/projectSidebarPins.mts (sidebar pins of projects), applied by that store itself (ladder)'],
     ['stores/ddl/drive-connections-2026-12.js', 'DDL module of stores/driveConnections.mts (connected drive folders), applied by that store itself (ladder)'],
     ['stores/ddl/integration-connections-2026-06.js', 'DDL-module van integrationConnectionStore, door die store zelf aangeroepen'],
@@ -188,8 +189,10 @@ test('elke geregistreerde store bestaat en exporteert een awaitbare initDB', () 
 /** Per-tenant engines: their DDL builds a tenant's own schema on demand, never at boot. */
 const RAW_DDL_EXEMPT = new Map([
     ['stores/lib/pgAppEngine.js', 'per-tenant engine: DROP SCHEMA of one app, on demand'],
-    ['stores/lib/pgAppEnginePartsTx.js', 'per-tenant engine: CREATE SCHEMA/TABLE of one app, on demand'],
+    ['stores/lib/pgAppEnginePartsMigration.js', 'per-tenant engine: CREATE SCHEMA/TABLE of one app, on demand'],
     ['stores/studioApp/deleteApp.js', 'per-tenant engine: DROP SCHEMA of an app that moved to Postgres while it was being deleted'],
+    ['stores/lib/appDataMove.mts', 'per-tenant engine: DROP SCHEMA of one app after its data moved to the app database'],
+    ['stores/lib/pgSchemaCopy.mts', 'per-tenant engine: CREATE SCHEMA and tables of one app in the app database, on the move'],
 ]);
 
 // `.query(` with a literal that starts with a schema statement, or with a

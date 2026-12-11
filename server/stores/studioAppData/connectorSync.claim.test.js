@@ -90,6 +90,50 @@ test('a worker that lost its claim does not refresh it', async () => {
     assert.ok((await startedAt()) > before, 'the holder\'s beat moves the clock');
 });
 
+test('a taken-over run does not overwrite the newer run\'s watermark when it finishes late', async () => {
+    const stale = await claim();
+    await age(LEASE_MINUTES + 1);
+    const newer = await claim();
+    assert.ok(newer, 'the stopped run is taken over');
+    const done = await sync.finishSync('app-1', 'conn-1', {
+        status: 'ok', watermark: '2026-12-10T12:00:00.000Z', rowsWritten: 7, claimToken: newer.claimToken,
+    });
+    assert.ok(done, 'the holder finishes');
+    const late = await sync.finishSync('app-1', 'conn-1', {
+        status: 'ok', watermark: '2026-12-01T00:00:00.000Z', rowsWritten: 3, claimToken: stale.claimToken,
+    });
+    assert.equal(late, null, 'the late finish of the old run writes nothing');
+    const row = (await pg.query('SELECT watermark, rows_written FROM studio_app_connector_sync')).rows[0];
+    assert.equal(row.watermark, '2026-12-10T12:00:00.000Z');
+    assert.equal(Number(row.rows_written), 7);
+    assert.equal(await touch(stale.claimToken), false);
+});
+
+test('a failed run that lost its claim records no error over the holder\'s state', async () => {
+    const stale = await claim();
+    await age(LEASE_MINUTES + 1);
+    const newer = await claim();
+    const late = await sync.finishSync('app-1', 'conn-1', {
+        status: 'error', error: 'boom', errorCode: 'rate_limited', claimToken: stale.claimToken,
+    });
+    assert.equal(late, null);
+    const state = await sync.getSyncState('app-1', 'conn-1');
+    assert.equal(state.status, 'running');
+    assert.equal(state.lastErrorCode ?? null, null);
+    assert.equal(await touch(newer.claimToken), true, 'the holder still holds its claim');
+});
+
+test('a failure stores its code; an ok run stores the truncated flag', async () => {
+    const first = await claim();
+    await sync.finishSync('app-1', 'conn-1', { status: 'error', error: 'slow down', errorCode: 'rate_limited', claimToken: first.claimToken });
+    assert.equal((await sync.getSyncState('app-1', 'conn-1')).lastErrorCode, 'rate_limited');
+    const second = await claim();
+    await sync.finishSync('app-1', 'conn-1', { status: 'ok', truncated: true, claimToken: second.claimToken });
+    const state = await sync.getSyncState('app-1', 'conn-1');
+    assert.equal(state.truncated, true);
+    assert.equal(state.lastErrorCode ?? null, null);
+});
+
 test('a finished sync, or one without a token, is never refreshed', async () => {
     const mine = await claim();
     await sync.finishSync('app-1', 'conn-1', { status: 'ok' });

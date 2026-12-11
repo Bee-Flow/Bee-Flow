@@ -281,8 +281,15 @@ const TOOL_SCHEMAS_PART_2 = [
         type: 'function',
         function: {
             name: 'app_get_data_model',
-            description: 'Read the app\'s current data model: every table with its real tbl_/fld_ ids, field keys/types, row counts, datasets and roles, and for computed fields whether they are stored and their expr. Use it to re-check ids before binding; the same block (without ids and expressions) is also injected into the conversation each turn.',
-            parameters: { type: 'object', properties: {} },
+            description: 'Read the app\'s current data model: every table with its real tbl_/fld_ ids, field keys/types, row counts, datasets and roles, and for computed fields whether they are stored and their expr. Use it to re-check ids before binding; the same block (without ids and expressions) is also injected into the conversation each turn. '
+                + 'On a large model: view "overview" answers one line per object, by layer (app tables, raw tables, sources, measures, datasets); view "object" with object: <id or key> answers that one table, source or measure in full.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    view: { type: 'string', enum: ['full', 'overview', 'object'], description: 'full (default): the whole block; overview: one line per object; object: one object.' },
+                    object: { type: 'string', description: 'With view "object": the id or key of a table, source or measure.' },
+                },
+            },
         },
     },
     APP_QUERY_DATA_SCHEMA,

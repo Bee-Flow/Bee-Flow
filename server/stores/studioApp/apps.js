@@ -6,7 +6,7 @@
 
 const crypto = require('crypto');
 const { dep } = require('./deps');
-const { emptyDefinition } = require('../../appStudio/componentSpecs');
+const { emptyDefinition, assertWithinBudgets } = require('../../appStudio/componentSpecs');
 const { parseJSONObject: parseJSON } = require('../lib/json');
 const { buildUpdate } = require('../lib/sqlBuilder');
 const { changedKeysOf } = require('../lib/managedParts');
@@ -15,6 +15,7 @@ const { canReadStudioApp } = require('./access');
 const { guardOf, inTx, serializeDefinition } = require('./shared');
 const { META_COLS, mapAppMetaRow, mapAppRow } = require('./rowMappers');
 const { rollback } = require('../../utils/txRollback');
+const { newAppStorage, templateProvenance } = require('./newApp.mts');
 
 const { run, getOne, getAll } = dep('db');
 const log = dep('log');
@@ -28,29 +29,27 @@ async function createStudioApp({ userId, organizationId, name, description, icon
     templateId, templateVersion, templateInstallHash } = {}) {
     await initDB();
     if (!userId) throw new Error('userId required');
+    // An import, a template or a Solution comes in here without a validation pass: a screen over
+    // this installation's budget is refused with the sentence that names the setting.
+    if (definition) assertWithinBudgets(definition);
     // No definition supplied → start from the canonical empty app.
     const payload = serializeDefinition(definition || emptyDefinition(name || 'Untitled app'));
     const id = crypto.randomUUID();
-    // Stamp the engine this server actually runs. The column DEFAULT is
-    // 'sqlite' because it was added for apps that predate the Postgres engine —
-    // but a NEW app on a pg replica must be born marked 'pg', or the engine's
-    // interlock (pgAppEngine.assertOwnership) refuses to serve it and every
-    // fresh app answers engine_not_moved. The migrator only ever flips existing
-    // rows; nothing else would ever set this one.
-    const engine = dep('engineFlag')().getDialect() === 'pg' ? 'pg' : 'sqlite';
+    // Stamp the engine this server actually runs, and the database its data starts in: the
+    // migrator only ever flips existing rows, and the engine serves an app only from the
+    // database its row names (./newApp.mts).
+    const { engine, dataDatabase } = newAppStorage(dep('engineFlag')().getDialect(), () => dep('appDataDb')().dataLocation());
     const row = await getOne(
         `INSERT INTO studio_apps (id, user_id, organization_id, name, description, icon, accent_color, definition, engine,
-                                  template_id, template_version, template_install_hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
+                                  template_id, template_version, template_install_hash, data_database)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13)
          RETURNING *`,
         [id, userId, organizationId || null, name || 'Untitled app', description || '',
          icon || null, accentColor || null, payload, engine,
          // Template provenance: only the create-from-template route passes
          // these (with the install hash computed over the exact `definition`
          // it saves). Blank apps stay NULL/NULL/NULL.
-         templateId || null,
-         Number.isInteger(templateVersion) ? templateVersion : null,
-         templateInstallHash || null]
+         ...templateProvenance(templateId, templateVersion, templateInstallHash), dataDatabase]
     );
     log.info(`[StudioAppStore] Created app "${row.name}" for user ${userId}`);
     return mapAppRow(row);
@@ -303,6 +302,38 @@ async function saveDefinition(io, id, ownerId, definition, { expectedVersion = n
     });
 }
 
+/**
+ * Rewrite the stored definition on the caller's transaction `client`: a save of another part of
+ * the app (its data model) that changes what the definition refers to. `rewrite(definition)`
+ * answers the definition to store; when it answers the same content nothing is written. A rewrite
+ * is stored as the next definition_version, so every open editor and builder turn finds a newer
+ * version at its next save and rebases onto it. Answers the stored definition and its version, or
+ * null when nothing changed or the app is not the owner's.
+ * @param {import('pg').PoolClient} client
+ * @param {string} id
+ * @param {string} ownerId
+ * @param {(definition: Record<string, unknown>) => Record<string, unknown> | Promise<Record<string, unknown>>} rewrite
+ * @returns {Promise<{ version: number, definition: Record<string, unknown> } | null>}
+ */
+async function rewriteDefinitionWith(client, id, ownerId, rewrite) {
+    const cur = await client.query(
+        `SELECT definition, definition_version FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+        [id, ownerId]
+    );
+    if (cur.rows.length === 0) return null;
+    const before = parseJSON(cur.rows[0].definition, {});
+    const next = await rewrite(structuredClone(before));
+    const payload = serializeDefinition(next);
+    if (payload === serializeDefinition(before)) return null;
+    const version = (parseInt(cur.rows[0].definition_version) || 1) + 1;
+    await client.query(
+        `UPDATE studio_apps SET definition = $1::jsonb, definition_version = $2, updated_at = NOW()
+         WHERE id = $3 AND user_id = $4`,
+        [payload, version, id, ownerId]
+    );
+    return { version, definition: next };
+}
+
 module.exports = {
     createStudioApp,
     getStudioApp,
@@ -313,4 +344,5 @@ module.exports = {
     setTemplateStamp,
     setTemplateProvenance,
     saveDefinition,
+    rewriteDefinitionWith,
 };

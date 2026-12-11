@@ -8,6 +8,7 @@
  *   /api/org-collab                co-editing notebooks and pages (routes/orgCollab.js)
  *   /api/org-automation-image-ai   showing images to AI in automations (routes/orgAutomationImageAi.mts)
  *   /api/org-rich-visuals          HTML visuals and MCP apps in chat (routes/orgRichVisuals.mts)
+ *   /api/org-app-golive            the minimum check policy before apps are published (routes/orgAppGoLive.mts)
  *   /api/sandbox                   their sandbox proxy page, answered only on the SANDBOX_ORIGIN host, open (no
  *                                  session there; routes/sandboxFrame.mts)
  *   /api/org-integration-cache     storing integration responses at rest (routes/orgIntegrationCache.js)
@@ -34,6 +35,7 @@ function mountOrgSettingsRoutes(app, { requireAuthedUser }) {
     app.use('/api/org-collab', require('../routes/orgCollab'));
     app.use('/api/org-automation-image-ai', require('../routes/orgAutomationImageAi.mts').orgAutomationImageAiRouter);
     app.use('/api/org-rich-visuals', require('../routes/orgRichVisuals.mts').orgRichVisualsRouter);
+    app.use('/api/org-app-golive', require('../routes/orgAppGoLive.mts').orgAppGoLiveRouter);
     app.use('/api/sandbox', require('../routes/sandboxFrame.mts').sandboxFrameRouter);
     app.use('/api/org-integration-cache', require('../routes/orgIntegrationCache'));
     app.use('/api/org-azure-config', require('../routes/orgAzureConfig'));

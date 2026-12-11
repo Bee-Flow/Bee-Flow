@@ -160,7 +160,7 @@ test('studioAppStore golden behaviour', async () => {
     // Apps
     await capture('createStudioApp', () => store.createStudioApp({ userId: 'u1', organizationId: 'org1', name: 'New', templateId: 't', templateVersion: 2, templateInstallHash: 'h' }));
     await capture('createStudioApp.noUser', () => store.createStudioApp({}));
-    await capture('createStudioApp.tooLarge', () => store.createStudioApp({ userId: 'u1', definition: { x: 'y'.repeat(3 * 1024 * 1024) } }));
+    await capture('createStudioApp.tooLarge', () => store.createStudioApp({ userId: 'u1', definition: { x: 'y'.repeat(9 * 1024 * 1024) } }));
     await capture('getStudioApp', () => store.getStudioApp('app-1'));
     await capture('getStudioAppsByUser', () => store.getStudioAppsByUser('u1'));
     await capture('getAccessibleStudioApps', () => store.getAccessibleStudioApps('u1', ['g1'], ['org1']));

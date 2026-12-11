@@ -55,6 +55,35 @@ describe('installRelay (the outer frame of a sealed block)', () => {
         expect(parent.postMessage).not.toHaveBeenCalled();
     });
 
+    it('passes a console line from the inner frame outward rebuilt, cut to 500 characters and at most 50, never inward', () => {
+        const { parent, inner, send } = setup();
+        send(inner, { type: 'bf-react-log', level: 'warn', text: 'careful', extra: 1 });
+        send(inner, { type: 'bf-react-log', level: 'debug', text: 'x'.repeat(900) });
+        send(inner, { type: 'bf-react-log', level: 'error', text: { not: 'text' } });
+        send(parent, { type: 'bf-react-log', level: 'error', text: 'from the page' });
+        for (let i = 0; i < 60; i += 1) send(inner, { type: 'bf-react-log', level: 'error', text: `line ${i}` });
+        const calls = parent.postMessage.mock.calls.map((c) => c[0]);
+        expect(calls[0]).toEqual({ type: 'bf-react-log', level: 'warn', text: 'careful' });
+        expect(calls[1]).toEqual({ type: 'bf-react-log', level: 'error', text: 'x'.repeat(500) });
+        expect(calls).toHaveLength(50);
+        expect(inner.postMessage).not.toHaveBeenCalled();
+    });
+
+    it('passes a failed draw outward as its message only, cut to 500 characters, at most 50; a drawn one as itself', () => {
+        const { parent, inner, send } = setup();
+        send(inner, { type: 'bf-react-render-failed', message: 'x'.repeat(700), stack: 'at Secret (about:srcdoc:1:1)' });
+        send(inner, { type: 'bf-react-render-failed', message: { not: 'text' } });
+        send(parent, { type: 'bf-react-render-failed', message: 'from the page' });
+        send(inner, { type: 'bf-react-drawn', extra: 1 });
+        expect(parent.postMessage.mock.calls).toEqual([
+            [{ type: 'bf-react-render-failed', message: 'x'.repeat(500) }, '*'],
+            [{ type: 'bf-react-drawn' }, '*'],
+        ]);
+        for (let i = 0; i < 60; i += 1) send(inner, { type: 'bf-react-render-failed', message: `again ${i}` });
+        expect(parent.postMessage.mock.calls.filter(([m]) => (m as { type: string }).type === 'bf-react-render-failed')).toHaveLength(50);
+        expect(inner.postMessage).not.toHaveBeenCalled();
+    });
+
     it('drops every other type, and any message from the wrong side', () => {
         const { parent, inner, send } = setup();
         send(inner, { type: 'bf-react-props', props: {} });

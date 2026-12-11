@@ -106,9 +106,8 @@ router.post('/:id/package/export', blueprintPackaging, requireProjectRole('owner
     // installed copy's stamps match the right part on the next upgrade
     // however the store orders the list. A download is not a publication
     // and leaves the ledger alone.
-    const result = save
-        ? await captureWithLedger(project, exportedAt)
-        : await captureSolution({ project, exportedAt });
+    const withTests = req.body?.withTests === true; // the apps' saved tests travel only by the person's choice
+    const result = save ? await captureWithLedger(project, exportedAt, withTests) : await captureSolution({ project, exportedAt, withTests });
     if (!result.ok) return res.status(400).json({ error: result.errors.join(' ') });
 
     // `save` keeps it on the instance so another team can install it
@@ -210,13 +209,13 @@ async function galleryRefsFor(project, ENTITY_KINDS, REF_PREFIX) {
  * ref past the ones handed over (possibly a RETIRED one, never recorded). So
  * every captured ref must be an allocated one, else allocate and capture once
  * more; still changing: 409 `solution_changed`, nothing published.
- * @param {string} exportedAt
+ * @param {string} exportedAt @param {boolean} [withTests]  the apps' saved tests travel too (the person's choice)
  */
-async function captureWithLedger(project, exportedAt) {
+async function captureWithLedger(project, exportedAt, withTests = false) {
     const { ENTITY_KINDS, REF_PREFIX } = require('../../projects/packaging/manifest');
     for (let attempt = 1; ; attempt++) {
         const refs = await galleryRefsFor(project, ENTITY_KINDS, REF_PREFIX);
-        const result = await captureSolution({ project, exportedAt, refs });
+        const result = await captureSolution({ project, exportedAt, refs, withTests });
         const allocated = new Set(refs.values());
         const entities = result.manifest?.solution?.entities || {};
         const complete = ENTITY_KINDS.every(kind => (Array.isArray(entities[kind]) ? entities[kind] : [])

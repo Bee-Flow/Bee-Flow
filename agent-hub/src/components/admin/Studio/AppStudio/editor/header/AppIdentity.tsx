@@ -13,12 +13,14 @@ interface AppNameFieldProps {
     /** Renaming is off while the AI streams and on a managed app. */
     locked: boolean;
     isManaged: boolean;
+    /** A builder: renaming the app (and its icon) is the owner's; the name says so instead. */
+    ownerOnly?: boolean;
     noteRefusal: (err: unknown) => boolean;
     onAppUpdated?: (app: HeaderApp) => void;
 }
 
 /** The app's name in the header: a button that turns into an inline rename field. */
-function AppNameField({ app, locked, isManaged, noteRefusal, onAppUpdated }: AppNameFieldProps) {
+function AppNameField({ app, locked, isManaged, ownerOnly = false, noteRefusal, onAppUpdated }: AppNameFieldProps) {
     const { t } = useTranslation();
     const [editingName, setEditingName] = useState(false);
     const [nameDraft, setNameDraft] = useState(app?.name || '');
@@ -67,15 +69,19 @@ function AppNameField({ app, locked, isManaged, noteRefusal, onAppUpdated }: App
     return (
         <button
             type="button"
-            onClick={() => !locked && !isManaged && setEditingName(true)}
-            title={isManaged ? t('managed_part.read_only_hint', 'Read-only: this part is managed by a Solution stage.') : t('app_studio.header.rename', 'Rename app')}
-            className="group inline-flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
+            onClick={() => !locked && !isManaged && !ownerOnly && setEditingName(true)}
+            title={isManaged ? t('managed_part.read_only_hint', 'Read-only: this part is managed by a Solution stage.')
+                : ownerOnly ? t('studio_builders.owner_only', 'Only the owner of this app can do that.') : t('app_studio.header.rename', 'Rename app')}
+            className="group inline-flex min-w-12 shrink items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
+            data-testid="app-name"
         >
             <span className="truncate max-w-[14rem]">{app?.name || t('app_studio.header.untitled', 'Untitled app')}</span>
-            <Pencil
-                className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 text-[var(--text-tertiary)]"
-                aria-hidden="true"
-            />
+            {ownerOnly ? null : (
+                <Pencil
+                    className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 text-[var(--text-tertiary)]"
+                    aria-hidden="true"
+                />
+            )}
         </button>
     );
 }
@@ -85,8 +91,11 @@ export default function AppIdentity({ icon, ...nameProps }: AppNameFieldProps & 
     const tile = kindTileStyle('app', { size: 28, pct: 18 });
     return (
         <>
-            <span style={tile.tile} data-testid="studio-section-kind" data-kind="app" aria-hidden="true">
-                <AppIcon name={icon || nameProps.app?.icon || 'LayoutGrid'} style={tile.glyph} />
+            {/* The tile is decoration: a narrow header gives its room to the name. */}
+            <span className="flex shrink-0 @max-[44rem]/edhead:hidden">
+                <span style={tile.tile} data-testid="studio-section-kind" data-kind="app" aria-hidden="true">
+                    <AppIcon name={icon || nameProps.app?.icon || 'LayoutGrid'} style={tile.glyph} />
+                </span>
             </span>
             <AppNameField {...nameProps} />
         </>

@@ -12,6 +12,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
+const { withSyncFakes } = require('../testUtils/syncUpsertFake');
 const connectorSync = require('./connectorSync');
 
 const app = { id: 'app-1', userId: 'owner-1', organizationId: 'org-1' };
@@ -47,6 +48,7 @@ function harness() {
         adoptRecordedReplies: async () => {},
         refreshThreadLabels: async () => 0,
     };
+    withSyncFakes(_deps);
     return { log, _deps };
 }
 
@@ -77,7 +79,8 @@ test('the import gets the claim\'s token and the store\'s heartbeat, so its beat
         return { files: 0, imported: 0, rows: 0, problems: [] };
     };
     await connectorSync.syncConnector(app, MODEL, connector, { _deps: h._deps });
-    assert.deepEqual(touched, [[app.id, connector.id, 'claim-1']]);
+    assert.deepEqual(touched[0], [app.id, connector.id, 'claim-1'], 'the import beats first');
+    assert.ok(touched.length > 1 && touched.every((t) => t[2] === 'claim-1'), 'the run beats the same claim before each write');
     assert.equal(typeof connectorSync._defaultDeps().touchSync, 'function', 'wired by default');
 });
 

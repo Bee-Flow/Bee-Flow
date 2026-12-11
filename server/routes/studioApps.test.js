@@ -470,9 +470,9 @@ const MOCKS = {
     '../appStudio/nextcloudMenuSync': mockNextcloudMenuSync,
     '../appStudio/templateInstall': mockTemplateInstall,
     '../appStudio/appContentInstall': mockAppContentInstall,
-    '../appStudio/templates': mockTemplates,
-    '../appStudio/templateRegistry': mockTemplateRegistry,
-    '../stores/studioAppTemplateStore': mockStudioAppTemplateStore,
+    '../appStudio/templates': mockTemplates, '../appStudio/templateRegistry': mockTemplateRegistry,
+    '../stores/studioAppTemplateStore': mockStudioAppTemplateStore, '../appStudio/goLive/rollback.mts': { publishedHistory: async () => [] },
+    '../appStudio/goLive/gate.mts': { goLiveGate: async () => ({ ok: true, after: async () => {} }) }, // tested in appStudio/goLive/
 };
 const MOCK_IDS = {};
 for (const [request, exportsObj] of Object.entries(MOCKS)) {

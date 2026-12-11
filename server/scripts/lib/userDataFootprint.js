@@ -37,6 +37,18 @@ const USER_COLUMNS = Object.freeze([
 ]);
 
 /**
+ * Columns that hold the id of the user a row belongs to under a name USER_COLUMNS does not use, as
+ * `table.column`: named per table, because the same name means something else elsewhere.
+ */
+const TABLE_USER_COLUMNS = Object.freeze([
+    // Who confirmed a warehouse source, who accepted the warehouse declaration, who let a source's
+    // person values reach the AI (stores/studioAppData/warehouseSchema.mts).
+    'studio_app_wh_sources.confirmed_owner',
+    'studio_org_wh_consent.accepted_by',
+    'studio_app_wh_ai_values.enabled_by',
+]);
+
+/**
  * Columns with a USER_COLUMNS name that do not hold a Bee Flow user id in that
  * table: a Microsoft Entra directory tenant, or the partition key a row copies
  * from its knowledge base (the base itself is counted and erased).
@@ -59,7 +71,7 @@ const DISCOVER_SQL = `
      WHERE c.table_schema = current_schema()
        AND t.table_type = 'BASE TABLE'
        AND c.table_name <> 'users'
-       AND c.column_name = ANY($1::text[])
+       AND (c.column_name = ANY($1::text[]) OR (c.table_name || '.' || c.column_name) = ANY($2::text[]))
     UNION
     SELECT rel.relname::text AS table_name, att.attname::text AS column_name
       FROM pg_constraint con
@@ -92,7 +104,7 @@ const quoteIdent = (name) => `"${String(name).replace(/"/g, '""')}"`;
  * @returns {Promise<UserTable[]>}
  */
 async function discoverUserTables(db) {
-    const { rows } = await db.query(DISCOVER_SQL, [USER_COLUMNS]);
+    const { rows } = await db.query(DISCOVER_SQL, [USER_COLUMNS, TABLE_USER_COLUMNS]);
     /** @type {Map<string, Set<string>>} */
     const byTable = new Map();
     for (const { table_name: table, column_name: column } of rows) {
@@ -146,4 +158,4 @@ function isSafeToDelete(footprint) {
     return footprint.total === 0 && Object.keys(footprint.errors).length === 0;
 }
 
-module.exports = { USER_COLUMNS, DISCOVER_SQL, discoverUserTables, userDataFootprint, isSafeToDelete };
+module.exports = { USER_COLUMNS, TABLE_USER_COLUMNS, DISCOVER_SQL, discoverUserTables, userDataFootprint, isSafeToDelete };

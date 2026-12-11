@@ -85,11 +85,14 @@ test('added meanwhile: the stored model is returned and nothing is saved', async
 
 test('the sync writes into the column it just added, in the same run', async () => {
     const connectorSync = require('./connectorSync');
+    const { fakeUpsertRows, ownerMaySync } = require('./connectorSync.testkit');
     const flat = { id: 'conn_mb0001', kind: 'mailbox', provider: 'outlook', sync: { tableId: 'tbl_msg', mode: 'upsert', keyField: 'provider_message_id' } };
     const inserted = [];
     const s = store();
     await connectorSync.syncConnector({ id: 'app_1', userId: 'u1' }, MODEL, flat, { _deps: {
         ...s.deps,
+        ownerRefusal: ownerMaySync,
+        upsertRows: fakeUpsertRows({ onInsert: (values) => inserted.push(values) }),
         ensureLabelColumns: (app, model, conn) => ensureLabelColumns(app, model, conn, s.deps),
         runConnector: async () => ({ rows: [{ provider_message_id: 'AAMk-1', labels: 'Daniel' }] }),
         adoptRecordedReplies: async () => {},

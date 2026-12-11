@@ -325,7 +325,7 @@ router.post('/approvals/:id/decide', validate({ body: DecideBody }), async (req,
     if (!approval || !approvalService.canView(approval, viewer)) {
         return res.status(404).json({ error: 'Approval not found' });
     }
-    if (!approvalService.canDecide(approval, viewer)) {
+    if (!approvalService.canDecide(approval, viewer) || !await require('../../appStudio/goLive/secondPerson.mts').decidesSecondPerson(approval, viewer.userId)) {
         return res.status(403).json({ error: 'You cannot decide this approval.' });
     }
     const run = approval.runId ? await automationStore.getRun(approval.runId) : null; // NOT caught: decide() cancels the approval on "no run"; a failed lookup is a retryable 500

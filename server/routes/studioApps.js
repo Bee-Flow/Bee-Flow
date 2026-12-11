@@ -30,6 +30,8 @@
  *   GET    /:id/triggers                   — owner-only: the app's server triggers and their armed state
  *   PUT    /:id/triggers/:triggerId        — owner-only: switch an armed trigger off or on again
  *   GET    /:id/ai-capabilities            — owner-only: web search and browsing available to the app's AI
+ *   GET    /:id/code, /:id/code/file       — owner-only: the code files and the pinned build (read-only)
+ *   GET    /:id/code/artifacts/:digest     — owner or published audience: a build's bundle (immutable)
  *   GET    /:id/runtime                    — run-view payload (draft for owner, else published)
  *                                            + viewer { id, name, email, isOwner, roleKey }
  *
@@ -68,5 +70,17 @@ router.use('/', require('./studioApps/runLog'));
 router.use('/', require('./studioApps/triggers'));
 // GET /:id/ai-capabilities — what the app's AI can reach here (owner only).
 router.use('/', require('./studioApps/aiCapabilities'));
+// GET|POST /:id/tests, POST /:id/tests/run, GET|PUT|DELETE /:id/tests/:testId, POST …/confirm — the Tests tab.
+router.use('/', require('./studioApps/tests.mts').makeTestsRouter());
+// GET /:id/golive, POST /:id/golive/run, PUT /:id/golive/policy, POST /:id/golive/approval — the Check tab.
+router.use('/', require('./studioApps/goLive.mts').makeGoLiveRouter());
+// GET /:id/code, /:id/code/file, /:id/code/artifacts/:digest — the app's code, read-only.
+router.use('/', require('./studioApps/code.mts').codeRouter);
+// GET|POST /:id/builders, DELETE /:id/builders/:userId — the app-builder role.
+router.use('/', require('./studioApps/builders.mts').makeBuildersRouter());
+// GET|PUT /:id/draft, GET /:id/pending-changes, POST …/:changeId/confirm|reject — saving part by part.
+router.use('/', require('./studioApps/draftParts.mts').makeDraftRouter());
+// GET|PUT /:id/data-model/parts, GET /:id/data-model/versions[/:version], POST …/restore — the data model per object.
+router.use('/', require('./studioApps/modelParts.mts').makeModelPartsRouter());
 
 module.exports = router;

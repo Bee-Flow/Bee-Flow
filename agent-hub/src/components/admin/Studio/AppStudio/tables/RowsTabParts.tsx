@@ -1,9 +1,10 @@
 import { AlertTriangle, ClipboardPaste, Loader2, Plus, Trash2 } from 'lucide-react';
-import { useEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { PAGE_SIZE, listRecords, type RowRecord } from './recordsApi';
-import RowCellEditor from './RowCellEditor';
+import RowCellEditor, { relationLabel } from './RowCellEditor';
 import { cellText } from './rowValues';
+import { refusalText } from './fieldChangeText';
 import toast from '@/components/shared/Toast';
 import { logger } from '@/utils/logger';
 import type { RecordWriteError, RowsField, RowsTable } from './RowsTab.types';
@@ -17,12 +18,15 @@ import type { RecordWriteError, RowsField, RowsTable } from './RowsTab.types';
 const TOOL_BUTTON = 'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-50 border-[var(--border-default)] text-[var(--text-primary)]';
 
 // Relation cells choose a row of the table they point at, so their choices
-// are that table's rows — one capped page per target, fetched once.
+// are that table's rows — one capped page per target, fetched once. Answers the targets
+// whose page holds ALL their rows (no next page, read without failing): only there does a
+// name that matches none point at nothing.
 export function useRelationRowsLoader(
     appId: string,
     fields: RowsField[],
     setRelationRows: Dispatch<SetStateAction<Record<string, RowRecord[]>>>,
-) {
+): ReadonlySet<string> {
+    const [complete, setComplete] = useState<ReadonlySet<string>>(() => new Set());
     useEffect(() => {
         const targets = [...new Set(fields.filter((f) => f.type === 'relation' && f.relation?.table).map((f) => f.relation?.table))];
         if (!appId || targets.length === 0) return undefined;
@@ -30,14 +34,37 @@ export function useRelationRowsLoader(
         (async () => {
             for (const target of targets) {
                 if (!target) continue;
-                let page: { records: RowRecord[] } = { records: [] };
+                let page: { records: RowRecord[]; nextCursor?: string | null } | null = null;
                 try { page = await listRecords(appId, target, { limit: PAGE_SIZE }); } catch (err) { logger.debug('an unreadable target just offers nothing', err); }
                 if (cancelled) return;
-                setRelationRows((cur) => (cur[target] ? cur : { ...cur, [target]: page.records }));
+                const records = page?.records ?? [];
+                setRelationRows((cur) => (cur[target] ? cur : { ...cur, [target]: records }));
+                if (page && !page.nextCursor) setComplete((cur) => new Set([...cur, target]));
             }
         })();
         return () => { cancelled = true; };
     }, [appId, fields, setRelationRows]);
+    return complete;
+}
+
+/**
+ * Per relation field whose target is loaded in full (`complete`): the rows it can point at, by their
+ * names in the rows view. Any other field has no list: its pasted text goes to the server to check.
+ */
+export function relationChoicesOf(
+    fields: RowsField[],
+    relationRows: Record<string, RowRecord[]>,
+    tableFor: (fieldRef: string) => RowsTable | null,
+    complete: ReadonlySet<string>,
+): Record<string, Array<{ value: string; label: string }>> {
+    const out: Record<string, Array<{ value: string; label: string }>> = {};
+    for (const field of fields) {
+        const target = field.type === 'relation' ? field.relation?.table : null;
+        if (!target || !relationRows[target] || !complete.has(target)) continue;
+        const display = (field.relation as { displayField?: string } | null | undefined)?.displayField;
+        out[field.key] = relationRows[target].map((r) => ({ value: String(r.id), label: relationLabel(r, tableFor(target), display) }));
+    }
+    return out;
 }
 
 export function rowCountLabelFor(t: TranslateFn, count: number, cursor: string | null, tableName: string | undefined) {
@@ -64,7 +91,7 @@ export function reportCellSaveError(
         setRows((cur) => cur.map((r) => (r.id === rowId ? current : r)));
         toast.error(t('studio_apps_tables.rows.conflict', 'Someone else changed this row — it has been refreshed with their version.'));
     } else {
-        toast.error((err as Error)?.message || t('studio_apps_tables.rows.save_failed', 'That change could not be saved.'));
+        toast.error(refusalText(t, err, t('studio_apps_tables.rows.save_failed', 'That change could not be saved.')));
     }
 }
 
@@ -125,12 +152,26 @@ export interface RowsCellProps {
     onCancel: () => void;
 }
 
+/**
+ * What a cell shows when it is not being edited: a relation names the row it points at by that
+ * row's display value (the id while the row is not among the loaded choices), a date is written in
+ * the person's locale.
+ */
+function shownText(row: RowRecord, field: RowsField, related: { rows: RowRecord[] | null; table: RowsTable | null }, t: TranslateFn, locale: string): string {
+    const value = row[field.key];
+    if (field.type === 'relation' && value != null && value !== '') {
+        const target = (related.rows || []).find((r) => String(r.id) === String(value));
+        if (target) return relationLabel(target, related.table, (field.relation as { displayField?: string } | null | undefined)?.displayField);
+    }
+    return cellText(value, field, t, locale);
+}
+
 export function RowsCell({ row, field, isEditing, saving, relationRows, relationTable, onCommit, onEdit, onCancel }: RowsCellProps) {
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     if (field.type === 'computed') {
         return (
             <span className="text-sm text-[var(--text-tertiary)]" title={t('studio_apps_tables.rows.computed_title', 'Worked out automatically')}>
-                {cellText(row[field.key], field, t)}
+                {cellText(row[field.key], field, t, resolvedLocale)}
             </span>
         );
     }
@@ -165,7 +206,7 @@ export function RowsCell({ row, field, isEditing, saving, relationRows, relation
             className="w-full truncate rounded-md px-1 py-1 text-left text-sm hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
             aria-label={t('studio_apps_tables.rows.click_to_change', '{name} — click to change', { name: field.name || field.key })}
         >
-            {cellText(row[field.key], field, t)}
+            {shownText(row, field, { rows: relationRows, table: relationTable }, t, resolvedLocale)}
         </button>
     );
 }
@@ -236,6 +277,13 @@ export interface DraftRowProps {
 
 export function DraftRow({ columns, draft, savingDraft, relationRows, tableFor, onDraftChange, onSave, onCancel }: DraftRowProps) {
     const { t } = useTranslation();
+    // The cells whose typed value cannot be read (a number): the row is not added until they read.
+    const [problems, setProblems] = useState<Record<string, string>>({});
+    const unreadable = Object.keys(problems).length > 0;
+    const noteProblem = (field: string, problem: string | null) => setProblems((cur) => {
+        if (!problem) { const { [field]: _gone, ...rest } = cur; return rest; }
+        return cur[field] === problem ? cur : { ...cur, [field]: problem };
+    });
     return (
         <tr>
             {columns.map((f) => (
@@ -251,6 +299,7 @@ export function DraftRow({ columns, draft, savingDraft, relationRows, tableFor, 
                             relationRows={f.relation?.table ? relationRows[f.relation.table] : null}
                             relationTable={f.relation?.table ? tableFor(f.relation.table) : null}
                             onCommit={(v) => onDraftChange(f.key, v)}
+                            onProblem={(p) => noteProblem(f.key, p)}
                         />
                     )}
                 </td>
@@ -260,7 +309,7 @@ export function DraftRow({ columns, draft, savingDraft, relationRows, tableFor, 
                     <button
                         type="button"
                         onClick={onSave}
-                        disabled={savingDraft}
+                        disabled={savingDraft || unreadable}
                         className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-white disabled:opacity-50 bg-[var(--accent-primary)]"
                     >
                         {savingDraft ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : null}

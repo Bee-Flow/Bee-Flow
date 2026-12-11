@@ -155,3 +155,19 @@ test('transaction: a child that breaks a rule refuses before the batch, so no ea
     assert.equal(good.ok, true, JSON.stringify(good));
     assert.equal(rows('orders')[0].owner, OWNER, 'the transaction create fills dynamic defaults too');
 });
+
+test('a caller\'s own check of the values is asked only after the role\'s table and column rights', async () => {
+    const deals = { ...PLAIN, fields: [{ ...PLAIN.fields[0], access: { write: ['manager'] } }],
+        access: { default: 'none', roles: { member: { read: 'all', create: true, update: 'all', delete: 'none' } }, rowFilters: {} } };
+    const checked = [];
+    const check = (values) => { checked.push(values); return Object.assign(new Error('“Quantity” takes whole numbers only.'), { status: 422, code: 'invalid_value' }); };
+    // A role that may not write the column: the refusal it always got, and the check never hears of it.
+    await assert.rejects(writeRecord(app, MODEL, deals, { qty: 2.5 }, { viewer: { id: 'm1', role: 'member' }, check }), (e) => e.status === 403);
+    // A role that may not create at all: the same.
+    await assert.rejects(writeRecord(app, MODEL, deals, { qty: 2.5 }, { viewer: { id: 'g1', role: 'guest' }, check }), (e) => e.status === 403);
+    assert.deepEqual(checked, []);
+    // A role that may write it: the check's own refusal, before anything is written.
+    await assert.rejects(writeRecord(app, MODEL, deals, { qty: 2.5 }, { viewer: { id: OWNER, role: 'owner' }, check }), (e) => e.code === 'invalid_value');
+    assert.deepEqual(checked, [{ qty: 2.5 }]);
+    assert.deepEqual(rows('plain'), []);
+});

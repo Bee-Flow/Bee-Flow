@@ -377,12 +377,12 @@
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_bilf5-input">
                       "Amount"
-                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_bilf5-input" max="1000000" min="0" name="amount" step="0.01" type="number" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-valuemax="1000000" aria-valuemin="0" autocomplete="off" id="cmp_bilf5-input" inputmode="decimal" name="amount" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                 <div class="app-node app-span-1 min-w-0" data-app-type="input_number" data-node-id="cmp_bilf6" style="grid-column: span 1 / span 1">
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_bilf6-input">
                       "Qty"
-                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_bilf6-input" max="100000" min="0" name="quantity" step="1" type="number" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-valuemax="100000" aria-valuemin="0" autocomplete="off" id="cmp_bilf6-input" inputmode="decimal" name="quantity" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
               <div class="flex gap-2 items-center">
                 <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
                   <span>

@@ -28,6 +28,7 @@ const EuGptProvider = require('./eugpt');
 const LocalProvider = require('./local');
 const BaseProvider = require('./base');
 const { LOCAL_PROVIDER_TYPES, LOCAL_RUNTIMES, isLocalProviderType, isPrivateHostUrl } = require('./localModels');
+const { refuseInTestWorld, hostOf } = require('../../utils/testWorld.mts');
 // Straight from the capture module, not through outboundProbe: tests replace
 // outboundProbe with a two-function stub, and a model call must still run.
 const { outsideProbe } = require('../http/egressCapture');
@@ -131,6 +132,8 @@ const LOCAL_URL_PATTERNS = [
  * @returns {BaseProvider} Provider adapter instance
  */
 function getAdapter(providerType, url) {
+    // A saved app test never calls a model: it mocks the step (utils/testWorld.mts).
+    refuseInTestWorld('provider', hostOf(url));
     // Try by explicit type first
     if (providerType && PROVIDER_MAP[providerType]) {
         return PROVIDER_MAP[providerType];

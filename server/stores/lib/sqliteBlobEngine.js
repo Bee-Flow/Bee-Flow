@@ -55,6 +55,7 @@ const { createReadApi, createWriteApi, normalizeParams } = require('./sqliteBlob
 const { createStatementRunner } = require('./sqliteStatementRunner');
 const { createStorageOps, createCloseOps } = require('./sqliteBlobLifecycle');
 const { fallback } = require('../../utils/bestEffort');
+const { DEFAULT_STATEMENT_ROW_CAP } = require('./appEngineLimits.mts');
 
 /**
  * Build one engine instance.
@@ -63,7 +64,7 @@ const { fallback } = require('../../utils/bestEffort');
  *   workDir: string, buildKey: (ownerId: string, id: string) => string, metaTable: string, logPrefix: string,
  *   entityLabel: string, storage: Pick<typeof import('../storageStore'), 'isAvailable' | 'streamFile' | 'uploadFile' | 'deleteFile'>,
  *   runQuery: typeof import('../../db').run, assertServable?: (ownerId: string, id: string) => Promise<unknown>,
- *   statementTimeoutMs?: number,
+ *   statementTimeoutMs?: number, rowCap?: () => number,
  * }} config
  *   workDir: absolute dir for local .db materialisation (wrapper resolves its env-var fallback).
  *   buildKey: (ownerId, id) => RustFS object key. metaTable: Postgres table for the db_sha256/db_size
@@ -72,9 +73,11 @@ const { fallback } = require('../../utils/bestEffort');
  *   'Studio App DB' → `Studio App DB handle owned by another user — …`. storage: storageStore-shaped,
  *   injected — see header. runQuery: wrappers pass db.run. assertServable: optional guard run before
  *   a handle is served. statementTimeoutMs: the deadline of one statement (default from
- *   SQLITE_STATEMENT_TIMEOUT_MS, see sqliteStatementRunner.js; 0 = none, in-process).
+ *   SQLITE_STATEMENT_TIMEOUT_MS, see sqliteStatementRunner.js; 0 = none, in-process). rowCap: the most
+ *   rows one statement hands back, asked per statement (Infinity = no cap; default
+ *   DEFAULT_STATEMENT_ROW_CAP, appEngineLimits.mts).
  */
-function createSqliteBlobEngine({ workDir, buildKey, metaTable, logPrefix, entityLabel, storage, runQuery, assertServable, statementTimeoutMs } = /** @type {NonNullable<Parameters<typeof createSqliteBlobEngine>[0]>} */ ({})) {
+function createSqliteBlobEngine({ workDir, buildKey, metaTable, logPrefix, entityLabel, storage, runQuery, assertServable, statementTimeoutMs, rowCap = () => DEFAULT_STATEMENT_ROW_CAP } = /** @type {NonNullable<Parameters<typeof createSqliteBlobEngine>[0]>} */ ({})) {
     if (!workDir || typeof buildKey !== 'function' || !metaTable || !logPrefix || !entityLabel
         || !storage || typeof runQuery !== 'function') {
         throw new Error('createSqliteBlobEngine requires workDir, buildKey, metaTable, logPrefix, entityLabel, storage, runQuery');
@@ -114,8 +117,8 @@ function createSqliteBlobEngine({ workDir, buildKey, metaTable, logPrefix, entit
     });
 
     // ── Public API (module-internal — see security note at top) ─────
-    const { getReadHandle, query, schema } = createReadApi({ getHandle, runner });
-    const { getWriteHandle, exec, batch, applyMigration } = createWriteApi({ getHandle, scheduleFlush, entityLabel, runner });
+    const { getReadHandle, query, schema } = createReadApi({ getHandle, runner, rowCap });
+    const { getWriteHandle, exec, batch, applyMigration } = createWriteApi({ getHandle, scheduleFlush, entityLabel, runner, rowCap });
     const { sizeBytes, reset } = createStorageOps({ handles, localPathFor, dbKey, storage, runQuery, metaTable, entityLabel });
     const { flush, invalidate, closeAll: closeHandles } = createCloseOps({ handles, localPathFor, flushNow, logPrefix, entityLabel });
 

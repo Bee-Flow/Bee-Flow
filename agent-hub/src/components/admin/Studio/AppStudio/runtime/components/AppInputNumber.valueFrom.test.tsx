@@ -4,6 +4,8 @@ import AppForm from './AppForm';
 import AppInputNumber from './AppInputNumber';
 import { RuntimeProvider, DEFAULT_RUNTIME, buildScope } from '../RuntimeContext';
 import userEvent from '@testing-library/user-event';
+import { TranslationContext } from '@/hooks/useTranslation';
+import { dictionaryTranslation } from '@/test/i18n';
 
 /**
  * valueFrom on a number field (spec: input_number.valueFrom).
@@ -13,7 +15,7 @@ import userEvent from '@testing-library/user-event';
  * the thickness it was correcting.
  */
 
-function renderNumber(props = {}, vars = {}) {
+function renderNumber(props = {}, vars = {}, locale = 'en') {
     const node = {
         id: 'cmp_n', type: 'input_number',
         props: { name: 'dikte_mm', label: 'Dikte', ...props },
@@ -27,9 +29,11 @@ function renderNumber(props = {}, vars = {}) {
     };
     const scope = buildScope({ vars });
     return render(
-        <RuntimeProvider value={{ ...DEFAULT_RUNTIME, mode: 'run', scope }}>
-            <AppForm node={formNode}><AppInputNumber node={node} /></AppForm>
-        </RuntimeProvider>,
+        <TranslationContext.Provider value={dictionaryTranslation({}, locale)}>
+            <RuntimeProvider value={{ ...DEFAULT_RUNTIME, mode: 'run', scope }}>
+                <AppForm node={formNode}><AppInputNumber node={node} /></AppForm>
+            </RuntimeProvider>
+        </TranslationContext.Provider>,
     );
 }
 
@@ -60,5 +64,31 @@ describe('AppInputNumber — valueFrom', () => {
         await user.clear(input!);
         await user.type(input!, '8');
         expect(input!.value).toBe('8');
+    });
+
+    it('in a Dutch session shows and reads a decimal comma', async () => {
+        const user = userEvent.setup();
+        const { container, queryByRole } = renderNumber(
+            { valueFrom: { kind: 'formula', expr: 'vars.regel.dikte_mm' } },
+            { regel: { dikte_mm: 12.5 } },
+            'nl',
+        );
+        const input = container.querySelector('input')!;
+        expect(input.value).toBe('12,5');
+        await user.clear(input);
+        await user.type(input, '1.250,75');
+        expect(input.value).toBe('1.250,75');
+        expect(input.getAttribute('aria-invalid')).toBeNull();
+        // A point with other than three digits after it can only be a decimal point.
+        await user.clear(input);
+        await user.type(input, '12.5');
+        expect(input.getAttribute('aria-invalid')).toBeNull();
+        expect(input.getAttribute('aria-valuenow')).toBe('12.5');
+        await user.clear(input);
+        await user.type(input, '1,250.5');
+        await user.tab();
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(container.textContent).toContain('Write decimals with “,”, such as 1.234,5.');
+        expect(queryByRole('spinbutton')).toBe(input);
     });
 });

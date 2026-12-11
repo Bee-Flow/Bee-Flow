@@ -72,7 +72,8 @@ test('GOLDEN: the export surface of install.js', () => {
         "stampAll",
         "tablesForRebind",
         "templateFieldsOf",
-        "verifyClaimedBlueprint"
+        "verifyClaimedBlueprint",
+        "withBuiltApps"
     ]);
 });
 

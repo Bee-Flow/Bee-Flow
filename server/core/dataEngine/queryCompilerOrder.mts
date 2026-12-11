@@ -21,6 +21,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { isRawTable } from './dataModel/warehouseWords.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -135,6 +136,21 @@ export function resolveOrderBy(tableMeta: TableMeta, fm: FieldMap, orderBy: unkn
     const idAt = columns.findIndex((c) => c.fieldKey === 'id');
     if (idAt >= 0) return columns.slice(0, idAt + 1);
     return [...columns, { fieldKey: 'id', column: core.qi('id'), dir: columns[columns.length - 1].dir }];
+}
+
+/** The load column of a raw table: the row of the file a load read it from (appStudio/warehouse/fileSourceRules.mts). */
+export const LOAD_ROW = '_bf_row';
+
+/**
+ * The order of a raw table's record list when none is asked for: the order its rows were loaded
+ * in (`_bf_row`, empty last: a source that is no file writes none), then `id`. Null for any other
+ * table, and when a `sort` or an `orderBy` names a field. An empty `orderBy` asks for no order, the
+ * same as none. Raw tables live on Postgres only, as their load columns do.
+ */
+export function loadOrder(tableMeta: TableMeta, sort: unknown, dialect: string, orderBy?: unknown): OrderColumn[] | null {
+    const asksOrder = Array.isArray(orderBy) ? orderBy.length > 0 : !!orderBy;
+    if (asksOrder || dialect !== 'pg' || !isRawTable(tableMeta) || firstSortEntry(sort)) return null;
+    return [{ fieldKey: LOAD_ROW, column: core.qi(LOAD_ROW), dir: 'asc' }, { fieldKey: 'id', column: core.qi('id'), dir: 'asc' }];
 }
 
 /** `ORDER BY (a IS NULL), a DIR, …, "id" DIR`: empty values last per column. `id` is never empty. */

@@ -18,15 +18,17 @@ interface LogicViewProps {
     runsOnly?: boolean;
     /** From a run to its action: with Advanced mode off this turns it on and opens Logic. */
     onOpenLogic?: () => void;
+    /** The actions by the words a person knows them by, for the run log. */
+    actionWords?: Record<string, string>;
 }
 
-export default function LogicView({ appId, actionIds, logic, runsOnly = false, onOpenLogic }: LogicViewProps) {
+export default function LogicView({ appId, actionIds, logic, runsOnly = false, onOpenLogic, actionWords }: LogicViewProps) {
     const { t } = useTranslation();
     const [tab, setTab] = useState<Tab>('logic');
     if (runsOnly) {
         return (
             <div className="flex min-h-0 flex-1 flex-col">
-                <RunsView appId={appId} actionIds={actionIds} onOpenLogic={onOpenLogic ?? (() => {})} />
+                <RunsView appId={appId} actionIds={actionIds} onOpenLogic={onOpenLogic ?? (() => {})} actionWords={actionWords} />
             </div>
         );
     }
@@ -44,7 +46,7 @@ export default function LogicView({ appId, actionIds, logic, runsOnly = false, o
                     ]}
                 />
             </div>
-            {tab === 'logic' ? logic : <RunsView appId={appId} actionIds={actionIds} onOpenLogic={() => setTab('logic')} />}
+            {tab === 'logic' ? logic : <RunsView appId={appId} actionIds={actionIds} onOpenLogic={() => setTab('logic')} actionWords={actionWords} />}
         </div>
     );
 }

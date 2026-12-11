@@ -47,6 +47,8 @@ const MOCKS = {
     },
     './studioAppRunGate': {
         loadVisibleApp: async () => ({ ...APP }),
+        // The owner's half of the rule (studioAppRunGate.runsDraft): ?draft=1 or true runs the draft.
+        runsDraft: (req, _res, app) => ['1', 'true'].includes(String(req.query?.draft ?? '')) && app.userId === req.session?.user?.id,
         assertActionRoleAccess: () => true,
         // The viewer here is the owner, who submits every field (the real rule: formFieldGate.test.js).
         visibleFormValues: (_def, _actionId, _role, values) => values,

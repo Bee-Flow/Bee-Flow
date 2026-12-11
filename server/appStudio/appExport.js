@@ -7,6 +7,7 @@ const { isObject } = require('./portabilityClaims');
 const { envelopeVersionFor } = require('./schemaSince.mts');
 const { exportFilename } = require('./templatePortability');
 const { collectPortableAssets } = require('./portableAssetStore.mts');
+const { captureAppParts, pickParts } = require('./appParts.mts');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 
 /** @param {unknown} model */
@@ -49,23 +50,26 @@ function portableModel(model, warnings) {
 }
 
 /**
- * Read the draft, its schema, saved query descriptors and design assets. The
- * archive writer has no record, dataset cache or row attachment reader.
+ * Read the draft, its schema, saved query descriptors, design assets and the app
+ * parts of the register (appParts.mts: the tests). The archive writer has no
+ * record, dataset cache or row attachment reader.
  * @param {{ id: string, userId: string, name: string, description?: string, icon?: string | null, accentColor?: string | null, definition: unknown }} app
  */
 async function exportStudioApp(app) {
-    const [modelMeta, datasets, files] = await Promise.all([
+    const [modelMeta, datasets, files, carried] = await Promise.all([
         studioAppDataStore.getDataModel(app.id, app.userId),
         studioAppDataStore.listDatasets(app.id, app.userId),
         collectPortableAssets(app, app.definition),
+        // The app parts of the register (the tests, with their revisions).
+        captureAppParts(app.id),
     ]);
-    const warnings = files.left.map((reason) => `Uploaded file left out: ${reason}.`);
+    const warnings = [...files.left.map((reason) => `Uploaded file left out: ${reason}.`), ...carried.warnings];
     const dataModel = portableModel(modelMeta?.model, warnings);
     const captured = sanitizeAppImport({
         format: APP_FORMAT,
         schemaVersion: APP_SCHEMA_VERSION,
         app: { name: app.name, description: app.description, icon: app.icon, accentColor: app.accentColor },
-        template: { definition: app.definition, dataModel, datasets, assets: files.assets },
+        template: { definition: app.definition, dataModel, datasets, assets: files.assets, ...carried.parts },
     });
     if (!captured.template) return { ok: false, errors: captured.errors };
 
@@ -82,7 +86,7 @@ async function exportStudioApp(app) {
             format: APP_FORMAT,
             schemaVersion: envelopeVersionFor(APP_SCHEMA_VERSION, [definition]),
             app: captured.app,
-            template: { definition, dataModel: model, datasets: queries, assets },
+            template: { definition, dataModel: model, datasets: queries, assets, ...pickParts(captured.template) },
         },
         filename: exportFilename({ title: app.name }),
         warnings: [...warnings, ...captured.warnings],

@@ -28,7 +28,7 @@
 const { validate } = require('../core/http/validate');
 const { sessionUser } = require('../core/http/sessionUser');
 const R = require('./studio/appRuntimeSchemas');
-const { loadVisibleApp, assertActionRoleAccess, visibleFormValues, pickDefinition, resolveViewerRole } = require('./studioAppRunGate');
+const { loadVisibleApp, assertActionRoleAccess, refuseBuilderRun, visibleFormValues, pickDefinition, resolveViewerRole } = require('./studioAppRunGate');
 const { sanitizeBag, flattenSteps, normalizeSequence } = require('../appStudio/actionSequence');
 const { HEAVY_STEP_KINDS } = require('../appStudio/stepBudget.mts');
 const { HttpError } = require('../core/http/errors');
@@ -210,6 +210,7 @@ function mountBackgroundRoutes(router, mw) {
         if (!isOwner && !role && hasHeavyStep(action)) {
             return res.status(403).json({ error: 'You do not have access to this app yet' });
         }
+        if (refuseBuilderRun(res, { def, actionId, role })) return;
         const started = await backgroundRun().startBackgroundRun(startInput(req, app, { def, dataModel: model, actionId, role, isOwner, draft }));
         if (!started.ok) {
             const refused = /** @type {{ status: number, code: string, error: string, jobId?: string }} */ (started);

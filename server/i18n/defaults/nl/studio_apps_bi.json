@@ -1,6 +1,7 @@
 {
   "translations": {
-    "studio_apps_bi.filter.op_search": "bevat de woorden"
+    "studio_apps_bi.filter.op_search": "bevat de woorden",
+    "studio_apps_bi.query.owner_only": "De eigenaar van de app maakt nieuwe weergaven van de gegevens. Je kunt een opgeslagen weergave kiezen."
   },
   "sameAsEnglish": []
 }

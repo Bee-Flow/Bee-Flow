@@ -50,7 +50,7 @@ const rlsGateway = require('../appStudio/rlsGateway');
 const actionExecutor = require('../appStudio/actionExecutor');
 const { resolveRequestedStep, STEP_MISMATCH, sanitizeBag, sanitizeErrorScope } = require('../appStudio/actionSequence');
 const { LIMITS } = require('../appStudio/componentSpecs/limits');
-const { loadVisibleApp, assertActionRoleAccess, visibleFormValues, wideScopeFor } = require('./studioAppRunGate');
+const { loadVisibleApp, runsDraft, assertActionRoleAccess, visibleFormValues, wideScopeFor } = require('./studioAppRunGate');
 const { resolveAudienceContext } = require('../auth/audience');
 const { requireAuth } = require('../auth/permissions');
 const { browseStepLimiter, aiStepLimiter } = require('../appStudio/rateLimits');
@@ -146,8 +146,8 @@ router.post('/:id/actions/:actionId/step/stream', requireAuth, jsonBody, validat
         if (!app) return;
 
         const isOwner = app.userId === userId;
-        const wantDraft = req.query.draft === '1' || req.query.draft === 'true';
-        const def = (isOwner && wantDraft) ? app.definition : app.publishedDefinition;
+        const wantDraft = runsDraft(req, res, app);
+        const def = wantDraft ? app.definition : app.publishedDefinition;
 
         // Inside a called action when the body carries a callPath; the role gate stays on the root.
         const resolved = resolveRequestedStep(def, actionId, req.body.stepIndex, req.body.callPath, req.body.kind);
@@ -186,7 +186,7 @@ router.post('/:id/actions/:actionId/step/stream', requireAuth, jsonBody, validat
         try {
             const formValues = visibleFormValues(def, actionId, role, sanitizeBag(req.body.formValues));
             const vars = sanitizeBag(req.body.vars);
-            const result = /** @type {{ ok: boolean, result?: unknown, error?: string, code?: string, limit?: number, used?: number }} */ (await loggedSignedInStep({ app, actionId, userId, draft: isOwner && wantDraft, def, step, body: req.body, ownerActionId }, () => actionExecutor.executeDataStep(app, dataModel, step, {
+            const result = /** @type {{ ok: boolean, result?: unknown, error?: string, code?: string, limit?: number, used?: number }} */ (await loggedSignedInStep({ app, actionId, userId, draft: wantDraft, def, step, body: req.body, ownerActionId }, () => actionExecutor.executeDataStep(app, dataModel, step, {
                 viewerId: userId,
                 viewerName: sessionUser(req).name || null,
                 viewerEmail: sessionUser(req).email || null,

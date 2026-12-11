@@ -7,16 +7,16 @@
 
 import {
     MAX_ERROR_CHARS, MAX_LOOP_ITERATIONS, MAX_REPORT_STEPS, RECORD_WRITES,
-    decideStep, isObject, limitText, short, trimResult,
+    decideStep, isObject, limitText, short, testAnswerOf, trimResult,
 } from './mcpRunActionPolicy.mts';
 import type { Obj, RunLimits, RunScope, Step } from './mcpRunActionPolicy.mts';
-import type { StepEndEvent, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
+import type { Decision, StepEndEvent, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
 import { BindingRefusal, resolveRunBinding } from './runBindings.mts';
 import type { ReadData } from './runBindings.mts';
-import { defaultMockOf, mockStepResult } from './actionTests/mockStep.mts';
+import { defaultMockOf, mockStepResult } from './appTests/mockStep.mts';
 import { ownAction } from './actionCalls.mts';
 import { guardAllows } from './actionExecutor/stepGuard.mts';
-import type { MockHelpers } from './actionTests/mockStep.mts';
+import type { MockHelpers } from './appTests/mockStep.mts';
 import { webSearchOn } from './aiWebSearch.mts';
 
 export type App = { id: string; userId: string; name?: string | null; organizationId?: string | null; definition?: unknown; definitionVersion?: number | null };
@@ -47,6 +47,8 @@ export type RunOutcome = RunReport | { error: string; _fixHint?: string };
 export type RunDeps = {
     getApp: (appId: string) => Promise<App | null>;
     canWrite: (app: App, userId: string) => boolean;
+    /** How the caller builds the app: a builder hears the owner-only sentence, not "not found" (./mcpOwnerOnly.mts). */
+    roleOf?: (app: App, userId: string) => Promise<'owner' | 'builder' | null>;
     getDataModel: (appId: string, ownerId: string) => Promise<unknown>;
     executeStep: (app: App, model: unknown, step: Step, ctx: Obj) => Promise<StepResult>;
     evaluate: (expr: string, scope: unknown) => unknown;
@@ -87,12 +89,29 @@ export type RunOnceOptions = {
     tool?: string;
     /** The run log of this walk (runLog/recorder.mts). */
     recorder?: import('./runLog/recorder.mts').RunRecorder | null;
+    /**
+     * A saved app test (appTests/): every step follows its `test` answer (componentSpecs/stepMeta.js)
+     * instead of the dry-run rules: `mock` without a mock fails with needs_mock, `capture` is
+     * recorded in `captured` and never run. Implies dryRun.
+     */
+    test?: boolean;
 };
+
+/** What a saved test recorded instead of doing it: mails, writes (records and files) and other effects. */
+export type CaptureList = { count: number; items: Obj[] };
+export type Capture = { sent: CaptureList; effects: CaptureList; wouldWrite: CaptureList };
+/** Items kept per list; the count goes on. */
+export const MAX_CAPTURED = 200;
+
+export function emptyCapture(): Capture {
+    return { sent: { count: 0, items: [] }, effects: { count: 0, items: [] }, wouldWrite: { count: 0, items: [] } };
+}
 
 export type Run = {
     target: RunTarget; deps: Deps; limits: RunLimits; opts: RunOnceOptions;
     reports: StepReport[]; reportTruncated: boolean; charged: boolean; chargedHere: boolean;
     reads: number; mocked: number; current: string; deadline: number; w: WalkState;
+    captured?: Capture;
 };
 
 function ctxFor(run: Run, w: WalkState): Obj {
@@ -106,7 +125,7 @@ function ctxFor(run: Run, w: WalkState): Obj {
         ...(w.trigger ? { trigger: w.trigger } : {}),
         variables: Array.isArray(def.variables) ? def.variables : null,
         aiWebSearch: webSearchOn(def),
-        item: w.item, index: w.index,
+        item: w.item, index: w.index, value: w.value,
         viewer: { id: app.userId, role: 'owner', organizationId: app.organizationId || null },
     };
 }
@@ -185,6 +204,56 @@ function noteReplaceWhere(run: Run, step: Step): void {
     }
 }
 
+/** Steps that make a file: recorded as wouldWrite in a test, like a record write. */
+const FILE_KINDS: readonly string[] = ['generate_file', 'fill_document', 'generate_presentation', 'redact_pdf', 'file_intake', 'generate_document', 'copy_document'];
+
+function captureInto(list: CaptureList, item: Obj): void {
+    list.count += 1;
+    if (list.items.length < MAX_CAPTURED) list.items.push(item);
+}
+
+/** A `capture` step in a saved test: what it would send, write or start is recorded; it never runs. */
+async function captureStep(run: Run, step: Step, f: StepEvent, ctx: Obj): Promise<Decision> {
+    const kind = String(step.kind);
+    const captured = run.captured ?? (run.captured = emptyCapture());
+    if (kind === 'send_email') {
+        const item = { path: f.path, ...wouldSendOf(run, step, ctx) };
+        captureInto(captured.sent, item);
+        return { run: false, status: 'skipped', reason: 'test: recorded in sent, never sent', code: 'skip_test_send', result: { wouldSend: item } };
+    }
+    if (RECORD_WRITES.includes(kind) || FILE_KINDS.includes(kind) || kind === 'transaction') {
+        const children = kind === 'transaction' && Array.isArray(step.steps) ? step.steps : null;
+        const item: Obj = {
+            path: f.path, kind, tableId: short(step.tableId),
+            ...(RECORD_WRITES.includes(kind) ? await wouldWriteFor(run, step, ctx) : {}),
+            ...(children ? { steps: children.slice(0, 50).map((c) => ({ kind: isObject(c) ? short(c.kind, 40) : null, tableId: isObject(c) ? short(c.tableId) : null })) } : {}),
+        };
+        captureInto(captured.wouldWrite, item);
+        return { run: false, status: 'skipped', reason: 'test: recorded in wouldWrite, nothing written', code: 'skip_test_write', result: { wouldWrite: item } };
+    }
+    const item: Obj = { path: f.path, kind, ...(typeof step.automationId === 'string' ? { automationId: step.automationId } : {}) };
+    captureInto(captured.effects, item);
+    return { run: false, status: 'skipped', reason: `test: recorded in effects; ${kind} is never run by a test`, code: 'skip_test_effect', result: { effect: item } };
+}
+
+/** The decision of a saved test: the step's `test` answer, never the dry-run rules. */
+async function decideTest(run: Run, step: Step, f: StepEvent, ctx: Obj): Promise<Decision> {
+    const answer = testAnswerOf(step.kind);
+    if (answer === 'skip') return decideStep(step, true, f.loop !== null);
+    if (answer === 'capture') return captureStep(run, step, f, ctx);
+    // run (the code sandbox) and mock (the walker asks mockFor first; executeFor refuses an unmocked one).
+    if (step.writeTo === undefined) return { run: true, step };
+    const { writeTo: _dropped, ...rest } = step;
+    return { run: true, step: rest, note: 'test: writeTo not applied, no rows written' };
+}
+
+function needsMock(f: StepEvent): StepResult {
+    return {
+        ok: false, code: 'needs_mock', retryable: false,
+        error: `${f.path} (${f.kind}) needs a mocked answer: a test never reaches outside Bee Flow. Add mock["${f.path}"] to the test.`,
+    };
+}
+
 function rateLimitedStep(run: Run, f: StepEvent): StepResult {
     const { limits, opts } = run;
     return {
@@ -195,6 +264,8 @@ function rateLimitedStep(run: Run, f: StepEvent): StepResult {
 
 async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
     const { dryRun, userId } = run.opts;
+    // A saved test runs only what its `test` answer lets it: an unmocked `mock` step never reaches the executor.
+    if (run.opts.test && testAnswerOf(step.kind) !== 'run') return needsMock(f);
     if (step.kind === 'send_email' && (dryRun || f.loop !== null || step.mode !== 'draft')) {
         return { ok: false, error: 'send_email is not allowed here', retryable: false };
     }
@@ -228,7 +299,8 @@ export function hostFor(run: Run): WalkHost {
             const kind = String(step.kind);
             const ctx = ctxFor(run, w);
             // since 3: a guard the server would check first (actionExecutor/stepGuard.mts). False: reported as skipped, never simulated or run.
-            if (step.guard !== undefined && !guardAllows(step, deps.buildScope(ctx))) return { run: false, status: 'skipped', reason: 'guard: its formula is false here, so the server skips this step' };
+            if (step.guard !== undefined && !guardAllows(step, deps.buildScope(ctx))) return { run: false, status: 'skipped', reason: 'guard: its formula is false here, so the server skips this step', code: 'skip_guard' };
+            if (opts.test) return decideTest(run, step, f, ctx);
             const wouldSend = kind === 'send_email' ? wouldSendOf(run, step, ctx) : undefined;
             const wouldWrite = opts.dryRun && RECORD_WRITES.includes(kind) ? await wouldWriteFor(run, step, ctx) : undefined;
             if (opts.dryRun) noteReplaceWhere(run, step);

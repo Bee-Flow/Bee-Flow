@@ -142,14 +142,29 @@ export function modeLabel(t: TranslateFn, source: TableSource | null): string | 
         : t('app_studio.tables.source_mode_read', 'Read only');
 }
 
+/** The raw table a source loads into (`load.target`, the Sources tab), or null for a connector that is no source. */
+function loadTargetOf(c: ModelConnector): string | null {
+    const load = c.load as { target?: unknown } | null | undefined;
+    return typeof load?.target === 'string' && load.target ? load.target : null;
+}
+
+/** Whether the connector is a source of the app: it loads into a raw table, and is removed on the Sources tab. */
+export function isSourceConnector(c: ModelConnector): boolean {
+    return loadTargetOf(c) !== null;
+}
+
 /**
- * The connectors that fill a table. Deleting it would leave them pointing at
+ * The connectors that fill a table, of every kind: a sync (its table and the
+ * tables of its children), a source that loads into it (`load.target`) and a
+ * mailbox's file import. Deleting the table would leave them pointing at
  * nothing, which the model validator rejects — so the screen names them.
  */
 export function fillersOf(model: DataModel | null, tableId: string): ModelConnector[] {
-    return (model?.connectors || []).filter((c) => c?.sync
-        && (c.sync.tableId === tableId
-            || (c.sync.children || []).some((child) => child?.tableId === tableId)));
+    return (model?.connectors || []).filter((c) => !!c && (
+        c.sync?.tableId === tableId
+        || (c.sync?.children || []).some((child) => child?.tableId === tableId)
+        || loadTargetOf(c) === tableId
+        || c.fileImport?.tableId === tableId));
 }
 
 /**

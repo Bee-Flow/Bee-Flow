@@ -45,7 +45,7 @@ import type { SectionModel } from './sectionModel';
  * kitchen-sink) never touches the network.
  */
 
-const DATA_BINDING_KINDS = new Set(['record', 'records', 'aggregate', 'dataset', 'connector']);
+const DATA_BINDING_KINDS = new Set(['record', 'records', 'aggregate', 'dataset', 'connector', 'measures']);
 
 /** Anything the deep scan walks: a node, a binding, a list of either, or a leaf value. */
 type Visitable = ScreenNodeLike | Visitable[] | string | number | boolean | null | undefined;

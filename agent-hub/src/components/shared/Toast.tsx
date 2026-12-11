@@ -146,9 +146,9 @@ export function Toaster({ capture = false }: ToasterProps = {}) {
     // the working copy; `commit` keeps the two in step.
     const itemsRef = useRef<ToastItem[]>([]);
     const timers = useRef<Map<number, number>>(new Map());
-    // Bottom right, above the chat's message box when that reaches into the corner (toastPlace.ts).
+    // Bottom right, above the chat's message box and an open dialog's buttons when they reach into the corner (toastPlace.ts).
     const stack = useRef<HTMLDivElement>(null);
-    useToastLift(stack, items.length > 0);
+    useToastLift(stack, items.length);
 
     useEffect(() => {
         const timerMap = timers.current;

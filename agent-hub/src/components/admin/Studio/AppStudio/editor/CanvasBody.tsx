@@ -16,6 +16,7 @@ import StreamLockShield from './StreamLockShield';
 import EditCanvasFrame from './EditCanvasFrame';
 import SectionChips from './SectionChips';
 import AddSectionButton from './AddSectionButton';
+import { componentTypeLabel } from './componentTypeText';
 import toast from '@/components/shared/Toast';
 import AppRenderer from '../runtime/AppRenderer';
 import AppShell from '../runtime/AppShell';
@@ -65,7 +66,7 @@ function SectionDropZone({ sectionId, container, onAddStarter, disabled }: Secti
                         onClick={() => onAddStarter(sectionId, type)}
                         className="rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-50 border-[var(--border-default)] text-[var(--text-secondary)]"
                     >
-                        {t('studio_apps_edit.canvas.add_type', 'Add {type}', { type: APP_COMPONENT_TYPES[type]?.label.toLowerCase() })}
+                        {t('studio_apps_edit.canvas.add_type', 'Add {type}', { type: componentTypeLabel(type, t).toLowerCase() })}
                     </button>
                 ))}
             </span>

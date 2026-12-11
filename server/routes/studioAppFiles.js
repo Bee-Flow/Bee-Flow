@@ -138,7 +138,7 @@ async function audienceFor(req) {
     return { orgIdArr: [...(memberOrgIds ?? orgIds ?? [])], userGroups: Array.isArray(userGroups) ? userGroups : [] };
 }
 
-// Owner always; else published + org/group/project audience
+// Owner always; a builder in the preview; else published + org/group/project audience
 // (canReadStudioAppAsync). Failure answers 404.
 /**
  * @param {import('express').Request<{ id: string }>} req
@@ -148,14 +148,13 @@ async function loadVisibleApp(req, res) {
     const userId = sessionUser(req).id;
     const app = await studioAppStore.getStudioApp(req.params.id);
     if (!app) { res.status(404).json({ error: 'App not found' }); return null; }
-    if (app.userId !== userId) {
-        const { orgIdArr, userGroups } = await audienceFor(req);
-        if (!await studioAppStore.canReadStudioAppAsync(app, userId, userGroups, orgIdArr, req.session)) {
-            res.status(404).json({ error: 'App not found' });
-            return null;
-        }
-    }
-    return app;
+    if (app.userId === userId) return app;
+    const { orgIdArr, userGroups } = await audienceFor(req);
+    if (await studioAppStore.canReadStudioAppAsync(app, userId, userGroups, orgIdArr, req.session)) return app;
+    // A builder, published app or not, as a person of the app by their own role (appStudio/buildRights.mts).
+    if (await require('./studioApps/access').buildAccessOf(req, app) === 'builder') return app;
+    res.status(404).json({ error: 'App not found' });
+    return null;
 }
 
 // The app's data model + the viewer's RLS role in it (null when the app has no

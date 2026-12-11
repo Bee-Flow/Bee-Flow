@@ -40,6 +40,8 @@ const { DATA_LIMITS } = require('./dataModel');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 const studioAppDbStore = require('../stores/studioAppDbStore');
 const db = require('../db');
+/** @returns {typeof import('./warehouse/quota.mts')} */
+const warehouseQuota = () => require('./warehouse/quota.mts');
 
 /**
  * @param {string} code
@@ -92,7 +94,13 @@ async function assertRowQuota(app, tableKey, adding = 1, appAdding = adding) {
             message: `Table row limit reached (${DATA_LIMITS.MAX_ROWS_PER_TABLE})`,
         });
     }
-    const appTotal = Object.values(counts).reduce((sum, v) => sum + (Math.max(0, parseInt(v, 10) || 0)), 0);
+    let appTotal = Object.values(counts).reduce((sum, v) => sum + (Math.max(0, parseInt(v, 10) || 0)), 0);
+    // The warehouse's tables count in STUDIO_WH_MAX_* (warehouse/quota.mts), not here. Asked only
+    // when the total would refuse, so an app without them pays nothing for the question.
+    if (over(appTotal + appAdding, DATA_LIMITS.MAX_ROWS_PER_APP)) {
+        const layered = await warehouseQuota().warehouseTableKeys(app);
+        appTotal = Object.entries(counts).reduce((sum, [k, v]) => sum + (layered.has(k) ? 0 : Math.max(0, parseInt(v, 10) || 0)), 0);
+    }
     if (over(appTotal + appAdding, DATA_LIMITS.MAX_ROWS_PER_APP)) {
         throw quotaError('quota_exceeded', {
             limit: DATA_LIMITS.MAX_ROWS_PER_APP, used: appTotal,
@@ -108,7 +116,10 @@ async function assertRowQuota(app, tableKey, adding = 1, appAdding = adding) {
  */
 async function assertDbByteQuota(app) {
     assertOwnedApp(app);
-    const size = await studioAppDbStore.sizeBytes(app.userId, app.id);
+    let size = await studioAppDbStore.sizeBytes(app.userId, app.id);
+    // The whole schema, less the warehouse's tables (they count in STUDIO_WH_MAX_DB_BYTES): asked
+    // only at the ceiling, so an app without them pays nothing for the question.
+    if (DATA_LIMITS.MAX_DB_BYTES > 0 && size >= DATA_LIMITS.MAX_DB_BYTES) size -= await warehouseQuota().warehouseBytesOf(app);
     if (DATA_LIMITS.MAX_DB_BYTES > 0 && size >= DATA_LIMITS.MAX_DB_BYTES) {
         throw quotaError('quota_exceeded', {
             limit: DATA_LIMITS.MAX_DB_BYTES, used: size,
@@ -205,8 +216,8 @@ function toRowCounts(raw) {
 /**
  * Per-app storage breakdown for an org, ordered biggest-first — the read side
  * of the org-admin usage view (GET /api/studio-apps/usage). One Postgres query
- * joins each app's db_size (studio_apps) with its row_counts (studio_app_data_meta,
- * owner-scoped) so no per-app store fan-out is needed. Read-only; never mutates.
+ * joins each app's db_size (studio_apps) with its row counts (studio_app_table_stats, only when
+ * the owner has a data model row) so no per-app store fan-out is needed. Read-only; never mutates.
  *
  * → [{ id, name, ownerUserId, isPublished, dbBytes, rowTotal, updatedAt }]
  * @param {string | undefined} orgId
@@ -214,7 +225,10 @@ function toRowCounts(raw) {
 async function orgAppBreakdown(orgId) {
     if (!orgId) return [];
     const rows = await db.getAll(
-        `SELECT s.id, s.name, s.user_id, s.is_published, s.db_size, s.updated_at, m.row_counts
+        `SELECT s.id, s.name, s.user_id, s.is_published, s.db_size, s.updated_at,
+                CASE WHEN m.app_id IS NULL THEN NULL ELSE
+                    (SELECT jsonb_object_agg(t.table_key, t.row_count) FROM studio_app_table_stats t
+                      WHERE t.app_id = s.id AND t.row_count IS NOT NULL) END AS row_counts
            FROM studio_apps s
            LEFT JOIN studio_app_data_meta m
              ON m.app_id = s.id AND m.owner_user_id = s.user_id

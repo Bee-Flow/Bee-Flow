@@ -83,13 +83,25 @@ async function eraseWebpages(userId) {
 
 /**
  * App Studio apps: through the store's delete, which purges the per-app
- * database and the attachment objects before the rows.
+ * database and the attachment objects before the rows. An app whose delete is
+ * refused (its data is in an app database that does not answer) keeps its row;
+ * the other apps still go, and the step then fails, so the erasure is reported
+ * incomplete and running it again finishes the job.
  * @param {string} userId
  */
 async function eraseStudioApps(userId) {
     const rows = await getAll('SELECT id FROM studio_apps WHERE user_id = $1', [userId]);
     const studioAppStore = require('../stores/studioAppStore');
-    for (const r of rows) await studioAppStore.deleteStudioApp(r.id, userId);
+    /** @type {unknown} */
+    let firstFailure = null;
+    for (const r of rows) {
+        try {
+            await studioAppStore.deleteStudioApp(r.id, userId);
+        } catch (e) {
+            firstFailure ??= e;
+        }
+    }
+    if (firstFailure) throw firstFailure;
     return rows.length;
 }
 

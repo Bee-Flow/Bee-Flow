@@ -19,6 +19,8 @@ const TRAINING_GATES_CONFIG_KEY_PREFIX = 'org_training_gates_';
 const AI_PARTICIPATION_CONFIG_KEY_PREFIX = 'org_ai_participation_';
 const AUTOMATION_IMAGE_AI_CONFIG_KEY_PREFIX = 'org_automation_image_ai_';
 const RICH_VISUALS_CONFIG_KEY_PREFIX = 'org_rich_visuals_';
+// The minimum check policy before an app of the organisation goes live (appStudio/goLive/policy.mts).
+const APP_GOLIVE_CONFIG_KEY_PREFIX = 'org_studio_golive_';
 const USER_AI_PARTICIPATION_KEY_PREFIX = 'user_ai_participation_'; // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_username -- a config key prefix, not a username
 
 module.exports = {
@@ -29,5 +31,6 @@ module.exports = {
     AI_PARTICIPATION_CONFIG_KEY_PREFIX,
     AUTOMATION_IMAGE_AI_CONFIG_KEY_PREFIX,
     RICH_VISUALS_CONFIG_KEY_PREFIX,
+    APP_GOLIVE_CONFIG_KEY_PREFIX,
     USER_AI_PARTICIPATION_KEY_PREFIX,
 };

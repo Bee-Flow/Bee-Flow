@@ -1,10 +1,11 @@
 /**
  * App Studio connector sync job — what one tick does.
  *
- * The job is thin (advisory lock → list due → sync each), so the tests are about
- * the two things that would otherwise rot silently: a connector whose owner
- * removed it must stop being scheduled forever, and one sync failing must not
- * stop the rest of the tick.
+ * The job is thin (advisory lock → list due → claim each → release the lock →
+ * sync each), so the tests are about the things that would otherwise rot
+ * silently: a connector whose owner removed it must stop being scheduled
+ * forever, one sync failing must not stop the rest of the tick, and the syncs
+ * run after the lock and its connection are released, each with its own claim.
  *
  * Stubs the stores via the require-cache trick (same pattern as
  * routes/studioAppConnectors.test.js) — no Postgres, no SQLite, no network.
@@ -25,25 +26,35 @@ const apps = new Map();
 const models = new Map();
 const deleted = [];
 
-stub('../db', { pool: { connect: async () => ({ query: async () => ({ rows: [{ locked: true }] }), release() {} }) } });
+/** What happened, in order: the lock's connection and every claim and sync. */
+const order = [];
+stub('../db', { pool: { connect: async () => ({ query: async () => ({ rows: [{ locked: true }] }), release() { order.push('release'); } }) } });
 stub('../telemetry/metrics', { recordJobRun: () => {} });
 stub('../stores/studioAppStore', { getStudioApp: async (id) => apps.get(id) || null });
 stub('../stores/studioAppDataStore', {
     getDataModel: async (appId) => (models.has(appId) ? { model: models.get(appId) } : null),
     deleteSyncState: async (appId, connectorId) => { deleted.push(`${appId}:${connectorId}`); },
     listDueSyncs: async () => dueSyncs,
+    claimSync: async (appId, connectorId) => {
+        order.push(`claim:${connectorId}`);
+        return takenByAnother.has(connectorId) ? null : { claimToken: `tok-${connectorId}`, watermark: null };
+    },
 });
+const takenByAnother = new Set();
 
 const syncCalls = [];
 let syncImpl = async () => ({ inserted: 1, updated: 0 });
 stub('../appStudio/connectorSync', {
     syncConnector: async (app, model, connector, opts) => {
+        order.push(`sync:${connector.id}`);
         syncCalls.push({ appId: app.id, connectorId: connector.id, reason: opts.reason });
+        claimsSeen.push(opts.claim ? opts.claim.claimToken : null);
         return syncImpl(connector);
     },
 });
 
 let dueSyncs = [];
+const claimsSeen = [];
 const job = require('./studioAppConnectorSync');
 
 const OWNER = 'owner-1';
@@ -55,6 +66,9 @@ function seed(appId, connectors) {
 test.beforeEach(() => {
     syncCalls.length = 0;
     deleted.length = 0;
+    order.length = 0;
+    claimsSeen.length = 0;
+    takenByAnother.clear();
     dueSyncs = [];
     syncImpl = async () => ({ inserted: 1, updated: 0 });
 });
@@ -109,6 +123,31 @@ test('one failing sync does not stop the rest of the tick', async () => {
 
     await job.processDueSyncs();
     assert.deepStrictEqual(syncCalls.map((c) => c.connectorId), ['conn_ddd444', 'conn_eee555']);
+});
+
+test('every due sync is claimed under the lock, and runs after the lock and its connection are released, with that claim', async () => {
+    seed('app-8', [
+        { id: 'conn_hhh888', kind: 'integration_tool', tool: 'a', sync: { tableId: 'tbl_a' } },
+        { id: 'conn_iii999', kind: 'integration_tool', tool: 'b', sync: { tableId: 'tbl_a' } },
+    ]);
+    dueSyncs = [{ appId: 'app-8', connectorId: 'conn_hhh888' }, { appId: 'app-8', connectorId: 'conn_iii999' }];
+
+    await job.processDueSyncs();
+    assert.deepStrictEqual(order.slice(0, 3), ['claim:conn_hhh888', 'claim:conn_iii999', 'release'], 'claims first, then the connection goes back');
+    assert.deepStrictEqual(order.slice(3).sort(), ['sync:conn_hhh888', 'sync:conn_iii999']);
+    assert.deepStrictEqual(claimsSeen.sort(), ['tok-conn_hhh888', 'tok-conn_iii999'], 'each sync runs on the claim the tick made');
+});
+
+test('a due sync another replica claimed in between is left to that replica', async () => {
+    seed('app-9', [
+        { id: 'conn_jjj000', kind: 'integration_tool', tool: 'a', sync: { tableId: 'tbl_a' } },
+        { id: 'conn_kkk111', kind: 'integration_tool', tool: 'b', sync: { tableId: 'tbl_a' } },
+    ]);
+    dueSyncs = [{ appId: 'app-9', connectorId: 'conn_jjj000' }, { appId: 'app-9', connectorId: 'conn_kkk111' }];
+    takenByAnother.add('conn_jjj000');
+
+    await job.processDueSyncs();
+    assert.deepStrictEqual(syncCalls.map((c) => c.connectorId), ['conn_kkk111']);
 });
 
 test('syncOne is reusable on its own and reports the engine result', async () => {

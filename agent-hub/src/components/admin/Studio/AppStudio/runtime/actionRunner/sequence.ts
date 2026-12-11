@@ -381,6 +381,7 @@ export async function runSequence(ctx: RunnerContext, actionId: string, action: 
         end('success');
         // A return with a value leaves it as the action's result, also when no step reached the server.
         if (hasServer || (returned && state.lastResult !== undefined)) ctx.setEntry(actionId, { status: 'success', result: state.lastResult, error: null });
+        opts.onResult?.(state.lastResult); // this run's own result, for the caller that asked (RunOpts.onSettled)
         await ctx.applyEffects(mergeAppEffects(action.onSuccess, state.appEffects), { formId: opts.formId, formName: opts.formName, effectsUnknown: !!state.effectsUnknown });
         return true;
     } catch (e) {

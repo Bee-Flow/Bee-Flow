@@ -39,45 +39,8 @@ stub('../services/presentationRenderer', {
     makeUserImageResolver: () => async () => null,
 });
 
-const ledgerCalls = { addAttachment: [], setAttachmentScan: [] };
-let addAttachmentThrows = null;
-stub('../stores/studioAppDataStore', {
-    bumpDataVersion: async () => 1,
-    bumpRowCount: async () => ({}),
-    getRowCounts: async () => ({}),
-    getMemberRole: async () => null,
-    getAttachment: async () => null,
-    addAttachment: async (appId, ownerId, row) => {
-        if (addAttachmentThrows) throw addAttachmentThrows;
-        ledgerCalls.addAttachment.push({ appId, ownerId, row });
-        return { id: 'led-1' };
-    },
-    setAttachmentScan: async (id, appId, ownerId, patch) => { ledgerCalls.setAttachmentScan.push({ id, patch }); return { id }; },
-});
-let attachmentQuotaThrows = null;
-stub('./studioAppQuota', {
-    assertRowQuota: async () => {},
-    assertDbByteQuota: async () => {},
-    assertAttachmentQuota: async () => { if (attachmentQuotaThrows) throw attachmentQuotaThrows; },
-});
-const uploads = [];
-const deletedBlobs = [];
-let storageAvailable = true;
-stub('../stores/storageStore', {
-    isAvailable: () => storageAvailable,
-    uploadFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
-    deleteFile: async (key) => { deletedBlobs.push(key); },
-    buildStudioAppAttachmentKey: (o, a, s) => `studio-apps/${o}/${a}/attachments/${s}`,
-});
-stub('./mailboxAttachments', {
-    assertAttachmentTotalBytes: async () => {},
-    materializeAttachment: async () => { throw new Error('not used in these tests'); },
-});
-let scanClean = true;
-stub('../middleware/uploadGuard', {
-    scanBuffer: async () => ({ clean: scanClean }),
-    EICAR: 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*',
-});
+const { installAttachmentPipeline } = require('../testUtils/attachmentPipeline.testkit');
+const { ledgerCalls, uploads, deletedBlobs, pipe } = installAttachmentPipeline({ stubScan: true });
 stub('../stores/configStore', { getConfig: async () => null, setConfig: async () => {} });
 
 const actionExecutor = require('./actionExecutor');
@@ -97,7 +60,7 @@ const step = (extra = {}) => ({ kind: 'generate_presentation', slides: { kind: '
 
 test.beforeEach(() => {
     renders.length = 0; ledgerCalls.addAttachment.length = 0; ledgerCalls.setAttachmentScan.length = 0;
-    addAttachmentThrows = null; attachmentQuotaThrows = null; renderThrows = null; degraded = false; scanClean = true; storageAvailable = true;
+    pipe.addAttachmentThrows = null; pipe.attachmentQuotaThrows = null; renderThrows = null; degraded = false; pipe.scanClean = true; pipe.storageAvailable = true;
     uploads.length = 0; deletedBlobs.length = 0;
 });
 
@@ -158,20 +121,20 @@ test('attachTo links the ledger row to the record + file column; a half link is 
 });
 
 test('the pipeline tail is the shared one: a dirty scan discards the blob, a failed ledger write never orphans it', async () => {
-    scanClean = false;
+    pipe.scanClean = false;
     let r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /malware/);
     assert.strictEqual(deletedBlobs.length, 1);
     assert.strictEqual(ledgerCalls.addAttachment.length, 0);
 
-    scanClean = true; deletedBlobs.length = 0;
-    addAttachmentThrows = new Error('ledger down');
+    pipe.scanClean = true; deletedBlobs.length = 0;
+    pipe.addAttachmentThrows = new Error('ledger down');
     r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false, 'an infrastructure fault is a failed step');
     assert.strictEqual(deletedBlobs.length, 1, 'the uploaded blob was removed');
 
-    addAttachmentThrows = null; storageAvailable = false;
+    pipe.addAttachmentThrows = null; pipe.storageAvailable = false;
     r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /storage/i);

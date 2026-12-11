@@ -21,6 +21,8 @@ module.exports = {
     apply: (/** @type {Record<string, unknown>} */ draftWrap, /** @type {Record<string, unknown>} */ args) => require('../mailboxImportTool.mts').applySetMailboxImport(draftWrap, args),
     mutating: true,
     dataModel: true,
+    // Its save passes rebaseFor(plan) to persistDataModel (mailboxImportTool.mts).
+    rebase: true,
     core: false,
     mcp: true,
     verb: { key: 'studio_mail_import.act_set_mailbox_import', en: 'Set up a mail file import' },

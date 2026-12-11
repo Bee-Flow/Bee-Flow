@@ -37,7 +37,8 @@ module.exports = {
     retrySafe: true,
     budget: 'heavy',
     handler: 'file',
-    policy: { click: 'step', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'refuse' },
+    // A test never calls the web service, a GET included: it gives the answer as a mock ({ status?, body }).
+    policy: { click: 'step', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'refuse', test: 'mock', egress: 'outbound' },
     /** @param {Record<string, unknown>} s */
     summary: (s) => `http_request(${typeof s.method === 'string' ? s.method : 'GET'} ${typeof s.path === 'string' && s.path ? s.path.slice(0, 60) : '/'})`,
     description: 'Calls a web service through a REST connection of this app. '

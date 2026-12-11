@@ -23,7 +23,8 @@
  * import log of every mailbox file import that writes into an emptied table goes with it (in the
  * same transaction as the reset; the rows themselves live in the app's own database, so not in the
  * transaction of the DELETEs): without it a later import would find the file "in the table
- * already" and add nothing.
+ * already" and add nothing. The rows a restore point keeps of an emptied table (the values of a
+ * removed field, Postgres only) go too, so emptying leaves no copy of the erased rows behind.
  */
 
 import { createRequire } from 'node:module';

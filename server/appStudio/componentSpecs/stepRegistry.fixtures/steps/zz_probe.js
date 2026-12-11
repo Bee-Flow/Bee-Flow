@@ -18,7 +18,7 @@ module.exports = {
     },
     childSlots: [],
     retrySafe: false,
-    policy: { click: 'step', background: 'refuse', mailboxHook: 'run', unattended: 'refuse', mcpRun: 'run', mcpDryRun: 'mock', public: 'refuse' },
+    policy: { click: 'step', background: 'refuse', mailboxHook: 'run', unattended: 'refuse', mcpRun: 'run', mcpDryRun: 'mock', public: 'refuse', test: 'mock', egress: 'internal' },
     budget: 'ai',
     handler: 'file',
     writesRecords: true,

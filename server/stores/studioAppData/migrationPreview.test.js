@@ -79,6 +79,17 @@ test('spec: text → select with two unknown values is reported in the dry run, 
     assert.match(res.report.summary, /2 value\(s\) cannot convert/);
 });
 
+test('a raw table\'s dry run counts the values that cannot convert and quotes none of them', async (t) => {
+    if (skip(t)) return;
+    const raw = (fields) => ({ ...model(fields), modelVersion: 2, tables: [{ ...model(fields).tables[0], layer: 'raw', access: { default: 'owner', roles: {}, rowFilters: {} } }] });
+    const before = raw([STATUS, SCORE]);
+    setup(t, before, [{ status: 'open', score: 1 }, { status: 'p@example.test', score: 2 }]);
+    const res = await previewAgainst('app1', 'owner1', raw([{ ...STATUS, type: 'select', options: ['open'] }, SCORE]), { model: before, modelVersion: 1 });
+    const [conv] = res.report.converted;
+    assert.deepStrictEqual([conv.unconvertible, conv.samples], [1, undefined]);
+    assert.ok(!JSON.stringify(res).includes('@example.test'));
+});
+
 test('recompute counts: a new expression and a new stored field on a populated table', async (t) => {
     if (skip(t)) return;
     const before = model([STATUS, SCORE, DUE]);
@@ -199,4 +210,34 @@ test('the report: an index build with its row count, a VIRTUAL column said to be
     assert.match(saved.summary, /… \+\d+ more/, 'a save keeps the short line');
     assert.strictEqual(saved.recomputed[0].storage, 'trigger');
     assert.strictEqual(saved.recomputed[0].note, undefined);
+});
+
+test('the pre-check counts the rows a new NOT NULL, unique rule or check would break, and the values a removal keeps, never a value', async (t) => {
+    if (skip(t)) return;
+    const before = model([STATUS, SCORE]);
+    setup(t, before, [
+        { status: 'secret-a', score: 1 }, { status: 'secret-a', score: 50 }, { status: null, score: 200 }, { status: 'secret-b', score: null },
+    ]);
+    const after = model([{ ...STATUS, required: true, unique: true }, { ...SCORE, validation: { min: 0, max: 100 } }]);
+    const res = await previewAgainst('app1', 'owner1', after, { model: before, modelVersion: 1 });
+    assert.strictEqual(res.ok, true, JSON.stringify(res.errors));
+    const counts = res.report.constraints.map((c) => [c.kind, c.field, c.rows]);
+    assert.deepStrictEqual(counts, [['not_null', 'status', 1], ['unique', 'status', 2], ['check', 'score', 1]]);
+    assert.match(res.report.summary, /tasks\.status required: 1 row\(s\) empty/);
+    assert.match(res.report.summary, /tasks\.status unique: 2 row\(s\) share a value/);
+    assert.match(res.report.summary, /tasks\.score min\/max: 1 row\(s\) break the rule/);
+    assert.ok(!JSON.stringify(res.report).includes('secret-'), 'no value of a row in the answer');
+
+    // The dry run reads the rows through the fake engine either way; the words follow the server's engine.
+    const engineFlag = require('../../utils/engineFlag');
+    t.after(() => engineFlag._setForTests(null));
+    engineFlag._setForTests('pg');
+    const dropped = await previewAgainst('app1', 'owner1', model([SCORE]), { model: before, modelVersion: 1 });
+    assert.deepStrictEqual(dropped.report.constraints.map((c) => [c.kind, c.field, c.rows]), [['drop', 'status', 3]]);
+    assert.match(dropped.report.summary, /tasks\.status: 3 row\(s\) with a value go into a restore point/, 'the Postgres engine keeps them');
+    // On the SQLite engine no restore point is made: the dry run says the values go for good.
+    engineFlag._setForTests('sqlite');
+    const onSqlite = await previewAgainst('app1', 'owner1', model([SCORE]), { model: before, modelVersion: 1 });
+    assert.match(onSqlite.report.summary, /tasks\.status: 3 row\(s\) with a value are removed for good/);
+    assert.doesNotMatch(onSqlite.report.summary, /restore point/);
 });

@@ -276,3 +276,21 @@ test('expand and fields read through a relation: the related row lands on the pa
         assert.match((await applyQueryData({ ...wrap(), dataModel: related }, { datasetId: 'ds_1', fields: ['title'] })).error, /apply to raw table rows/);
     });
 });
+
+test('a builder\'s turn reads a linked table and a dataset as the builder (their own grade), in the owner\'s app', async () => {
+    const linkedModel = { ...model, tables: [{ ...model.tables[0], source: { kind: 'datatable', datatableId: 'dt_synthetic1', mode: 'read' } }] };
+    const builderWrap = { ...wrap(), dataModel: linkedModel, buildRole: 'builder', actorId: 'user-builder' };
+    const seen = [];
+    const patches = [
+        [studioAppStore, 'getStudioApp', async () => APP],
+        [dataReadRunner, 'runRecordList', async (ctx) => { seen.push(ctx); return { records: [row(1)] }; }],
+        [studioAppDataStore, 'getDataset', async () => ({ id: 'ds_1', tableId: 'tbl_task01', descriptor: {} })],
+        [datasetCache, 'runDataset', async (_app, _model, _ds, viewer) => { seen.push({ viewer }); return { rows: [] }; }],
+    ];
+    await withPatches(patches, async () => {
+        await applyQueryData(builderWrap, { tableId: 'tbl_task01', limit: 1 });
+        await applyQueryData(builderWrap, { datasetId: 'ds_1' });
+    });
+    assert.deepStrictEqual([seen[0].ownerScope, seen[0].viewerId, seen[0].viewer.id], [USER, 'user-builder', 'user-builder']);
+    assert.strictEqual(seen[1].viewer.id, 'user-builder');
+});

@@ -632,10 +632,10 @@ function cutTokensOf(members, refs) {
  *
  * Returns `{ ok, manifest, slots, rawIds, findings, steeringNames, cutTokens }`.
  * A gallery capture's manifest carries no slots, and its slots no Dev values.
- * @param {{ project?: Record<string, any>, exportedAt?: any, version?: number, refs?: any, connSlots?: any, pipeline?: boolean }} [opts]
+ * @param {{ project?: Record<string, any>, exportedAt?: any, version?: number, refs?: any, connSlots?: any, pipeline?: boolean, withTests?: boolean }} [opts]  `withTests`: the apps' saved tests travel too (the person's choice; they can hold values of the apps' rows)
  */
 async function captureSolution({
-    project, exportedAt = null, version = 1, refs: ledger = null, connSlots = null, pipeline = false,
+    project, exportedAt = null, version = 1, refs: ledger = null, connSlots = null, pipeline = false, withTests = false,
 } = {}) {
     if (!project?.id) return { ok: false, errors: ['That project could not be read.'] };
 
@@ -644,9 +644,9 @@ async function captureSolution({
     const warnings = [];
     const required = { integrations: new Set() };
     const opts = { pipeline: !!pipeline, connSlots, slots: [], findings: [] };
-
     const automations = members.automations.map(a => captureAutomation(a, refs, warnings, opts));
     const apps = members.apps.map(a => captureApp(a, refs, warnings, opts, members.appDataModels?.get(a.id) || null));
+    await require('./appPartsCapture.mts').addAppParts(members.apps, apps, warnings, { tests: withTests === true }); // the tests only by choice
     for (const a of members.apps) {
         if (!members.unreadableDataModels?.has(a.id)) continue;
         warnings.push(`Could not read the data model of "${a.name}". Its tables are not included, so whoever installs it starts without them.`);

@@ -9,6 +9,8 @@ import { groupByColumnName } from '@/components/admin/Studio/AppStudio/bi/aggreg
 import type { BindingDraft, DatasetBindingProps } from '../BindingField.types';
 import { PickValueField } from './AggregateBinding';
 import { ConnectorParamField } from './ConnectorBinding';
+import { useMayDo } from '@/components/admin/Studio/AppStudio/collab/buildRights';
+import OwnerPart from '@/components/admin/Studio/AppStudio/collab/OwnerPart';
 
 /**
  * The column names a saved view produces — its numbers first, then its
@@ -74,6 +76,8 @@ export function DatasetBinding({ binding, onChange, onBuild, appId, componentTyp
     const { t } = useTranslation();
     const { datasets, isLoading } = useDatasets(appId);
     const [building, setBuilding] = useState(false);
+    // A new view is a saved dataset, which the owner makes (collab/buildRights.ts `data_manage`); a builder picks one.
+    const mayBuild = useMayDo('data_manage');
     const autoPicked = useRef<BindingDraft | null>(null);
 
     const selected = useMemo(
@@ -127,14 +131,14 @@ export function DatasetBinding({ binding, onChange, onBuild, appId, componentTyp
                     disabled={disabled}
                 />
             ) : null}
-            <button
+            {mayBuild ? <button
                 type="button"
                 onClick={() => setBuilding(true)}
                 disabled={disabled}
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium border border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:border-[var(--accent-primary)] disabled:opacity-50 transition-colors"
             >
                 <Database className="w-4 h-4" aria-hidden="true" /> {t('studio_apps_panels.binding.build_view', 'Build a new view…')}
-            </button>
+            </button> : <OwnerPart text={t('studio_apps_bi.query.owner_only', 'The owner of the app builds new views of its data. You can pick a saved one.')} />}
             {building ? (
                 <QueryBuilder
                     open={building}

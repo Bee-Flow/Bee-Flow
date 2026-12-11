@@ -145,7 +145,7 @@ async function loadOwnedConnector(req, res) {
     const app = await loadOwnedApp(req, res);
     if (!app) return null;
     const model = await loadOwnerModel(app);
-    const connector = connectors.findConnector(model, req.params.connectorId);
+    const connector = connectors.findConnector(model, req.params.connectorId, { sources: true });
     if (!connector) { res.status(404).json({ error: 'Connector not found' }); return null; }
     return { app, model, connector };
 }
@@ -159,9 +159,14 @@ function appRef(app) {
 // are answered here. Anything else is rethrown to the terminal error handler,
 // which logs it and answers a generic 500.
 // `owner`: the folder names of a mailbox go only to its owner (mailboxErrors.mts).
+// A source that throttles or is down said how long to wait (err.retryAfterMs): passed on as
+// Retry-After, in whole seconds and at most an hour.
 function sendConnectorError(res, err, owner = true) {
     const status = Number.isInteger(err.status) ? err.status : 500;
     if (status >= 400 && status < 600 && status !== 500) {
+        if ((status === 429 || status === 503) && Number.isFinite(err.retryAfterMs) && err.retryAfterMs >= 0) {
+            res.set('Retry-After', String(Math.min(3600, Math.ceil(err.retryAfterMs / 1000))));
+        }
         return res.status(status).json(connectorErrorBody(err, { owner }));
     }
     throw err;
@@ -172,7 +177,8 @@ router.get('/:id/data/connectors', requireAuth, async (req, res) => {
     const app = await loadVisibleApp(req, res);
     if (!app) return;
     const model = await loadOwnerModel(app);
-    res.json({ connectors: connectors.listConnectors(model) });
+    // A source of the warehouse is the owner's: nobody else sees it here.
+    res.json({ connectors: connectors.listConnectors(model, { sources: app.userId === req.session.user.id }) });
 });
 
 // ── POST /:id/data/connectors/:connectorId/run ──────────────────────
@@ -187,7 +193,8 @@ router.post('/:id/data/connectors/:connectorId/run', requireAuth, connectorRunLi
         const model = await loadOwnerModel(app);
         // Resolve the connector FROM THE OWNER's MODEL by id (own-property, no
         // proto walk) — the request never names a url/tool/credential.
-        const connector = connectors.findConnector(model, req.params.connectorId);
+        // A source of the warehouse runs for its owner alone: for anyone else it is not there.
+        const connector = connectors.findConnector(model, req.params.connectorId, { sources: owner });
         if (!connector) return res.status(404).json({ error: 'Connector not found' });
 
         const rawParams = (req.body && typeof req.body.params === 'object' && !Array.isArray(req.body.params))

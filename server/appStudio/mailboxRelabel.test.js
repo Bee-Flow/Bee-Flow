@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 
 const dm = require('./dataModel');
+const { fakeUpsertRows, ownerMaySync } = require('./connectorSync.testkit');
 const qc = require('./queryCompiler');
 const connectorSync = require('./connectorSync');
 const { planRetention } = require('./dataModel/retentionPlan');
@@ -152,6 +153,7 @@ test('the purge deletes expired messages on received_at (real SQLite); the conve
         deleteAttachment: async () => true,
         deleteFile: async () => {},
         buildAttachmentKey: (o, a, sha) => `${o}/${a}/${sha}`,
+        ownerRefusal: ownerMaySync,
     };
     await connectorSync.syncConnector(app, MODEL, threadConnector({ retentionDays: 30 }), { _deps: deps });
     assert.deepEqual(db.prepare('SELECT id FROM threads ORDER BY id').all().map((r) => r.id), ['c_new', 'c_old'], 'the conversation is an app record');
@@ -170,6 +172,8 @@ function harness(rows, { existing = {}, watermark = '2026-08-01T00:00:00.000Z' }
     const log = { inserts: [], updates: [] };
     const store = new Map(Object.entries(existing));
     const _deps = {
+        ownerRefusal: ownerMaySync,
+        upsertRows: fakeUpsertRows({ existing: store, onInsert: (values) => log.inserts.push(values), onUpdate: (recordId, values) => log.updates.push({ values, recordId }) }),
         runConnector: async () => ({ rows }),
         claimSync: async () => ({ watermark }),
         finishSync: async () => {},

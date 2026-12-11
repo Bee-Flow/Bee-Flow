@@ -21,7 +21,13 @@ const { applyToolCall, persistDraft } = require('../../../appStudio/builderTools
 const { briefForSnapshot } = require('../../../appStudio/builderTools/appNaming');
 const { summariseApp } = require('../../../appStudio/builderPrompt');
 const { HISTORY_EVICT_BLOCK } = require('./turnMessages');
+const { draftEvent } = require('./draftEvent.mts');
 const { bestEffort } = require('../../../utils/bestEffort');
+const { renderTestReport } = require('./testReport.mts');
+const { assistantEntry } = require('./turnRecord.mts');
+const { sendTurnLine } = require('./turnLine.mts');
+const { isBuilderTurn } = require('../../../appStudio/builderTools/builderTurnRights.mts');
+const { reportHeldForOwner } = require('./builderSaves.mts');
 
 /**
  * The loop's live state object (built in ./chatStream.js, written by ./buildLoop.js).
@@ -36,10 +42,12 @@ const { bestEffort } = require('../../../utils/bestEffort');
  *   proposedPlan: { planId?: string, plan?: unknown }|null,
  *   reviewQuestions: Array<{ id: string, prompt: string, options: string[], header?: string }>|null,
  *   heldChange: import('./heldChanges.mts').HeldChange|null,
+ *   testRun?: import('./testReport.mts').TurnTestRun|null,
  *   lastPhaseIndex: number|null,
  *   lastValidation: { ok?: boolean, errors?: unknown[], warnings?: unknown[] }|null,
  *   persistBroken: boolean,
  *   clientGone: boolean,
+ *   steps?: import('./turnRecord.mts').SavedStep[],
  * }} BuilderTurn
  * @typedef {import('../../../appStudio/builderTools').BuilderDraft & { _todos?: unknown[], _designBrief?: string|null }} TurnDraft
  * @typedef {{ phases?: Array<{ label?: string|null }> }} ApprovedPlan
@@ -71,10 +79,10 @@ async function handleProposedPlan(turn, { draftWrap, send }) {
 /**
  * The auto-finalize net — see the note inside for the two exits it runs on.
  * @param {BuilderTurn} turn
- * @param {{ draftWrap: TurnDraft, iterationBudget: number, approvedPlanForTurn: ApprovedPlan|null, send: import('../builderShared').BuilderSend, sendError: (code: string, userMessage: string) => void, workMode?: string|null }} opts
+ * @param {{ draftWrap: TurnDraft, iterationBudget: number, approvedPlanForTurn: ApprovedPlan|null, send: import('../builderShared').BuilderSend, sendError: (code: string, userMessage: string) => void, workMode?: string|null, locale?: string|null, proseParts?: string[] }} opts
  * @returns {Promise<{ continuation: Continuation|null, budgetExhausted: boolean }>}
  */
-async function runAutoFinalizeNet(turn, { draftWrap, iterationBudget, approvedPlanForTurn, send, sendError, workMode = null }) {
+async function runAutoFinalizeNet(turn, { draftWrap, iterationBudget, approvedPlanForTurn, send, sendError, workMode = null, locale = null, proseParts }) {
     // The auto-finalize net. It runs on exactly two exits:
     //  • the BUDGET ran out (iter reached iterationBudget) — the original
     //    net: a small model that produced a valid app and never got to
@@ -122,18 +130,19 @@ async function runAutoFinalizeNet(turn, { draftWrap, iterationBudget, approvedPl
                 ? { index: nextIdx, label: phases[nextIdx].label ?? null }
                 : { index: nextIdx, label: null };
             continuation = { token, nextPhase };
-            send('message', { content: 'I paused between phases to stay within the build budget — continue to build the next phase.' });
+            // In the person's language, and kept in the saved reply (./turnLine.mts).
+            await sendTurnLine(send, proseParts, locale, { key: 'studio_builder_lines.phase_pause' });
         } else if (finalCheck.ok) {
             const finalized = await applyToolCall('app_finalize', {}, draftWrap);
+            // A builder's finalize saves as that builder: what it held for the owner is said too (./builderSaves.mts).
+            await reportHeldForOwner(draftWrap, finalized, { send, proseParts, locale });
             if (finalized && finalized.finalized) {
                 turn.lastFinalized = true;
-                send('draft', { appId: draftWrap.appId, definition: draftWrap.def, version: draftWrap.version });
+                send('draft', await draftEvent(draftWrap));
                 // Say WHY, truthfully: on a turn the model closed itself
                 // nothing ran out, so the budget wording would be a lie
                 // printed right under the model's own closing sentence.
-                send('message', { content: budgetOut
-                    ? 'I ran out of build turns but the app validates — saved as-is. Tell me what to adjust next.'
-                    : 'The app validates — saved as it stands. Tell me what to adjust next.' });
+                await sendTurnLine(send, proseParts, locale, { key: budgetOut ? 'studio_builder_lines.saved_budget' : 'studio_builder_lines.saved' });
             }
         } else if (budgetOut) {
             // Budget exhausted, the draft still has validation errors, and
@@ -154,32 +163,35 @@ async function runAutoFinalizeNet(turn, { draftWrap, iterationBudget, approvedPl
  * The session snapshot the client rehydrates from. Non-fatal by design.
  * @param {BuilderTurn} turn
  * @param {{
- *   draftWrap: TurnDraft, userId: string, history: Array<{ role: string, content: string }>,
+ *   draftWrap: TurnDraft, userId: string, history: Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown }>,
  *   inboundImages: unknown[], effectiveMessage: string, proseParts: string[], resolvedTier: string,
  *   approvedPlanForTurn: ApprovedPlan|null, isApproval: boolean,
  *   priorSnapshot?: { pendingPlan?: unknown, questionsMeta?: unknown }|null, continuation: Continuation|null,
+ *   start?: { startJson: string }|null,
  * }} opts
  */
 async function persistTurnSnapshot(turn, {
     draftWrap, userId, history, inboundImages, effectiveMessage, proseParts,
-    resolvedTier, approvedPlanForTurn, isApproval, priorSnapshot, continuation,
+    resolvedTier, approvedPlanForTurn, isApproval, priorSnapshot, continuation, start = null,
 }) {
-    // Session snapshot for rehydration (owner-scoped; store trims >64KB but
-    // never the pinned plan-first keys). approvedPlan/pendingPlan/continueToken
-    // are cleared once the build finalizes ("until phases complete").
+    // Session snapshot for rehydration (the owner's on the app, a builder's
+    // their own; store trims >64KB but never the pinned plan-first keys).
+    // approvedPlan/pendingPlan/continueToken are cleared once the build
+    // finalizes ("until phases complete"). `history` is the saved conversation
+    // as kept (./turnLoop.js keptHistory), step rows of every turn included.
+    // Images never enter the snapshot (they'd blow the 64KB trim) — but leave
+    // a one-line trace so a later turn knows a picture was shown.
     if (draftWrap.appId) {
         try {
             const conversationTail = [
                 ...history,
-                // Images never enter the snapshot (they'd blow the 64KB trim
-                // and sanitizeHistory keeps string content only) — but leave
-                // a one-line trace so a later turn knows a picture was shown.
                 { role: 'user', content: inboundImages.length
                     ? `${String(effectiveMessage)}\n(the user attached ${inboundImages.length} image${inboundImages.length === 1 ? '' : 's'} on this turn)`
                     : String(effectiveMessage) },
-                ...(proseParts.length ? [{ role: 'assistant', content: proseParts.join('') }] : []),
+                // The reply with its step rows and what it changed, so a reload shows them (./turnRecord.mts).
+                ...[assistantEntry(proseParts, turn, start, draftWrap.def)].filter((e) => e !== null),
             ];
-            /** @type {{ sessionId: string | null | undefined, appId: string, messages: Array<{ role: string, content: string }>, lastValidation: unknown, summary: string, updatedAt: string, lastTier: string, todos?: unknown, brief?: string, designBrief?: string, approvedPlan?: unknown, pendingPlan?: unknown, continueToken?: string, reviewQuestions?: unknown, questionsMeta?: unknown, heldChange?: unknown }} */
+            /** @type {{ sessionId: string | null | undefined, appId: string, messages: Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown }>, lastValidation: unknown, summary: string, updatedAt: string, lastTier: string, todos?: unknown, brief?: string, designBrief?: string, approvedPlan?: unknown, pendingPlan?: unknown, continueToken?: string, reviewQuestions?: unknown, questionsMeta?: unknown, heldChange?: unknown, testReport?: string }} */
             const snapshotBody = {
                 sessionId: draftWrap.builderSessionId,
                 appId: draftWrap.appId,
@@ -214,11 +226,15 @@ async function persistTurnSnapshot(turn, {
             }
             // A change held for the user's confirmation: the next turn applies it on their "apply" (./heldChanges.mts).
             if (turn.heldChange) snapshotBody.heldChange = turn.heldChange;
+            // The [TEST REPORT] of this turn: the next turn reads it as a machine note (./testReport.mts).
+            const testReport = renderTestReport(turn);
+            if (testReport) snapshotBody.testReport = testReport;
             // Uncapped here; the store evicts from the HEAD in whole
             // blocks when the snapshot is over size, so the prefix the
             // model saw survives between evictions (the automation builder's
             // builderSessions pattern).
-            await studioAppStore.setBuilderSession(draftWrap.appId, userId, snapshotBody, { trimBlock: HISTORY_EVICT_BLOCK });
+            if (isBuilderTurn(draftWrap)) await studioAppStore.setBuilderSessionOf(draftWrap.appId, userId, snapshotBody, { trimBlock: HISTORY_EVICT_BLOCK });
+            else await studioAppStore.setBuilderSession(draftWrap.appId, userId, snapshotBody, { trimBlock: HISTORY_EVICT_BLOCK });
         } catch (err) { bestEffort('usecases/ai/appStudioBuilder/turnClosing:persistTurnSnapshot', err); /* non-fatal */ }
     }
 }

@@ -95,12 +95,13 @@ function withFieldRules(table, values, viewer, recordId) {
  * @param {import('./shared').DataModel} model
  * @param {import('./shared').DataTable} table
  * @param {Record<string, any>} values
- * @param {{ viewer?: any, recordId?: string, expectedUpdatedAt?: any, source?: unknown, derive?: boolean | 'details' }} [opts]  `source`: where the write
+ * @param {{ viewer?: any, recordId?: string, expectedUpdatedAt?: any, source?: unknown, derive?: boolean | 'details', check?: (values: Record<string, any>) => Error | null }} [opts]  `source`: where the write
  *   comes from; only a write that names one can start a record trigger (recordWriteExec.mts, triggers/recordTriggerRule.mts).
+ *   `check`: the caller's refusal of the values, asked AFTER the role's rights (a role never hears of a field it may not write).
  *   `derive: false`: the values already hold what the table's derive rules make of them; `'details'`: so do the
  *   fields of the row, only the details tables are to be written (the mailbox file import)
  */
-async function writeRecord(app, model, table, values, { viewer, recordId, expectedUpdatedAt = null, source, derive = true } = {}) {
+async function writeRecord(app, model, table, values, { viewer, recordId, expectedUpdatedAt = null, source, derive = true, check } = {}) {
     values = withFieldRules(table, values, viewer, recordId);
     if (datatableSource.isDatatableBacked(table)) {
         return writeDatatableRecord(app, table, values, { viewer, recordId, expectedUpdatedAt });
@@ -112,6 +113,7 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
         // 403 if this role may not create in this table at all — before quotas
         // so a forbidden write never reads usage.
         rlsGateway.assertCanWrite(table, role, 'create');
+        const refused = check?.(values); if (refused) throw refused;
         await assertRowQuota(app, table.key);  // 409 at per-table/app row caps
         await assertDbByteQuota(app);          // 409 at the DB byte ceiling
         // The table's derive rules fill their fields in the same insert; a details row follows it.
@@ -125,6 +127,7 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
 
     // 403 if this role has no update scope; else 'own'/'all'.
     rlsGateway.assertCanWrite(table, role, 'update');
+    const refused = check?.(values); if (refused) throw refused;
     await assertDbByteQuota(app); // updates only need headroom, not row budget
     const accessFilter = rlsGateway.compileAccessFilter(table, role, v, 'update');
     const derived = await deriveUpdate({ app, model, table }, String(recordId), values, derive);
@@ -136,6 +139,11 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
         await derived.after();
     }
     return { id: recordId, updated: changes > 0, changes };
+}
+
+/** A linked table lives in a datatable: statements on the app's own storage cannot share its transaction. @param {unknown[] | undefined} before */
+function refuseBeforeOnLinked(before) {
+    if (before && before.length) throw Object.assign(new Error('A linked table cannot be replaced in one write.'), { status: 422, code: 'replace_on_linked' });
 }
 
 /**
@@ -150,12 +158,14 @@ async function writeRecord(app, model, table, values, { viewer, recordId, expect
  * @param {import('./shared').DataModel} model
  * @param {import('./shared').DataTable} table
  * @param {Record<string, any>[]} rows
- * @param {{ viewer?: any, source?: unknown, multiRow?: boolean, derive?: boolean | 'details' }} [opts]  `source`: as in writeRecord (each created row is one change); `multiRow`: recordWriteExec.mts execCreates;
- *   `derive`: as in writeRecord
+ * @param {{ viewer?: any, source?: unknown, multiRow?: boolean, derive?: boolean | 'details', before?: Array<{ sql: string, params: unknown[] }> }} [opts]  `source`: as in writeRecord (each created row is one change); `multiRow`: recordWriteExec.mts execCreates;
+ *   `derive`: as in writeRecord; `before`: statements on the app's own storage that run first in the same
+ *   transaction (a sync that replaces a table's rows empties it there, so a failed insert keeps the old rows)
  */
-async function writeRecordBatch(app, model, table, rows, { viewer, source, multiRow, derive = true } = {}) {
+async function writeRecordBatch(app, model, table, rows, { viewer, source, multiRow, derive = true, before } = {}) {
     rows = applyFieldRulesToRows(table, rows, { op: 'create', viewerId: viewer && typeof viewer === 'object' ? viewer.id : undefined, role: viewer && typeof viewer === 'object' ? viewer.role ?? null : null });
     if (datatableSource.isDatatableBacked(table)) {
+        refuseBeforeOnLinked(before);
         // The permission is ALSO asked for an empty batch, exactly like
         // the own-storage branch below: "you were not allowed to do this" and "there was
         // nothing" are different answers, and only the first is a refusal.
@@ -173,7 +183,7 @@ async function writeRecordBatch(app, model, table, rows, { viewer, source, multi
     // The table's derive rules fill their fields in the same inserts; the details rows follow them.
     const derived = await deriveCreates({ app, model, table }, rows, derive);
     const { statements, ids } = await insertsWithLinks(app, { model, table, viewer: v }, derived.rows, (list) => compileInserts(table, list, { createdBy: v.id ?? null, orgId: app.organizationId || null }));
-    await execCreates(studioAppDbStore, app, table, statements, ids, { source, viewer: v, multiRow });
+    await execCreates(studioAppDbStore, app, table, statements, ids, { source, viewer: v, multiRow, before });
     await bumpVersion(app, table.key);
     await bumpCount(app, table.key, ids.length);
     await derived.after(ids);
@@ -224,6 +234,7 @@ async function eraseRecord(app, model, table, recordId, { viewer, source } = {})
         return { id: recordId, deleted: changes > 0, changes };
     }
     const v = (viewer && typeof viewer === 'object') ? viewer : {};
+    // A deleted record leaves the restore points of its table in the same statement (goLive/restorePointRows.mts forgetTriggerDdl).
     if (hasDeleteRules(model, table)) return refusingLinks(() => eraseWithRules(app, model, table, recordId, v, source)); // onDelete rules: one transaction
     const role = v.role ?? null;
     rlsGateway.assertCanWrite(table, role, 'delete'); // 403 if this role may not
@@ -268,18 +279,21 @@ async function updateRecord(app, model, step, ctx) {
     const { changes } = await writeRecord(app, model, table, values, {
         viewer: writeViewer(ctx), recordId, expectedUpdatedAt, source: ctx.writeSource,
     });
-    if (!changes) {
-        // With a token, "no rows" most often means somebody else got there
-        // first — say so, because "not found" would send the person looking
-        // for a row that is right in front of them.
-        if (expectedUpdatedAt) {
-            return { ok: false, error: 'This record was changed by someone else — refresh and try again.', code: 'record_conflict' };
-        }
-        // 0 rows changed = the row is missing OR outside the viewer's scope; a
-        // uniform "not found" so we never reveal which.
-        return { ok: false, error: 'Record not found' };
-    }
+    if (!changes) return updateMissed(expectedUpdatedAt);
     return { ok: true, result: { id: recordId, updated: true, changes } };
+}
+
+/**
+ * The answer of an update that changed no rows. With a token, "no rows" most often means somebody
+ * else got there first — say so, because "not found" would send the person looking for a row that is
+ * right in front of them. Otherwise the row is missing OR outside the viewer's scope: one uniform
+ * "not found", so we never reveal which.
+ */
+function updateMissed(expectedUpdatedAt) {
+    if (expectedUpdatedAt) {
+        return { ok: false, error: 'This record was changed by someone else — refresh and try again.', code: 'record_conflict' };
+    }
+    return { ok: false, error: 'Record not found' };
 }
 
 async function deleteRecord(app, model, step, ctx) {
@@ -507,14 +521,7 @@ async function updateDatatableRecord(app, table, step, ctx) {
     try {
         changes = await datatableUpdate(bound, recordId, values, expectedUpdatedAt);
     } catch (e) { const r = managedRefusal(e); if (r) return r; throw e; }
-    if (!changes) {
-        if (expectedUpdatedAt) {
-            return { ok: false, error: 'This record was changed by someone else — refresh and try again.', code: 'record_conflict' };
-        }
-        // 0 rows = the row does not exist OR falls outside the viewer's scope;
-        // one uniform answer, so the existence of a row never leaks.
-        return { ok: false, error: 'Record not found' };
-    }
+    if (!changes) return updateMissed(expectedUpdatedAt);
     return { ok: true, result: { id: recordId, updated: true, changes } };
 }
 

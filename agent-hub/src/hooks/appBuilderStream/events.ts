@@ -50,6 +50,7 @@ function onRoundStart(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
     }));
     ctx.setEngine((e) => ({ ...(e || {}), modelId: data.modelId || (e && e.modelId) || null, local: local ?? (e && e.local) ?? null, providerType: data.providerType || (e && e.providerType) || null, at: Date.now() }));
     ctx.setToolDraft(null);
+    markTextBoundary(ctx);
 }
 
 // llama-server reading the prompt: { total, cache, processed, timeMs }. `cache`
@@ -83,9 +84,32 @@ function onToolDraft(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
     ctx.markFirstEvent();
 }
 
+const endsBlank = (s: string): boolean => s.length === 0 || s.trimEnd().length < s.length;
+
+/**
+ * The text a `message` adds to the answer. Within one model reply the pieces are glued as they
+ * come (a word may arrive in two); a piece after a boundary (the reply of the next round, or a
+ * line of the server after the reply) starts a new paragraph, else "Say the word." and the
+ * server's "The app validates…" read as one word.
+ */
+function joinAnswerText(before: string, piece: string, boundary: boolean): string {
+    if (!boundary || !before || !piece || endsBlank(before) || piece.trimStart().length < piece.length) return before + piece;
+    return `${before}\n\n${piece}`;
+}
+
 function onMessage(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
-    ctx.patchAssistant((m) => ({ ...m, content: (m.content || '') + (data.content || '') }));
+    const piece = typeof data.content === 'string' ? data.content : '';
+    ctx.patchAssistant((m) => ({
+        ...m,
+        content: joinAnswerText(m.content || '', piece, m.textBoundary === true),
+        textBoundary: piece ? false : m.textBoundary,
+    }));
     if (data.content) ctx.markFirstEvent();
+}
+
+/** A model reply ended (its usage, a tool call, a new round): the next text is a new paragraph. */
+function markTextBoundary(ctx: AppBuilderEventCtx): void {
+    ctx.patchAssistant((m) => (m.textBoundary === true ? m : { ...m, textBoundary: true }));
 }
 
 // One short phrase about what the model is thinking about, written by a small
@@ -160,6 +184,7 @@ function onToolCall(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
             result: data.result,
             at: Date.now(),
         }],
+        textBoundary: true,
     }));
     ctx.setToolDraft(null);
     ctx.markFirstEvent();
@@ -168,6 +193,7 @@ function onToolCall(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
 // The 4th argument is the call that produced this draft — its `added` list is
 // the order the canvas deals the cards in.
 function onDraft(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
+    markTextBoundary(ctx);
     ctx.cb.onDraft.current?.(data.definition, data.version, data.appId, { lastCall: ctx.lastToolCallRef.current });
 }
 
@@ -240,6 +266,7 @@ function onUsage(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
             inputTokens: Number.isFinite(data.inputTokens) ? data.inputTokens : (data.totals && data.totals.prompt) || 0,
             outputTokens: Number.isFinite(data.outputTokens) ? data.outputTokens : (data.totals && data.totals.completion) || 0,
         },
+        textBoundary: true,
     }));
     const t = data.timings && typeof data.timings === 'object' ? data.timings : null;
     const readTokPerSec = t ? rateOf(t.prompt_n, t.prompt_ms) : null;

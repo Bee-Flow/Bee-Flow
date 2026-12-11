@@ -1,7 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { BuilderMessage, BuilderTodo, BuilderTurn, BuilderValidation } from '../builderStream';
 import { finalizeStreaming, openTurn } from '../builderStream';
-import type { AppBuilderSendOptions, BuilderToolDraft, ReviewQuestion } from './types';
+import type { AppBuilderSendOptions, BuilderToolDraft, ReviewQuestion, ReviewQuestionChange } from './types';
 
 /** The saved-session snapshot GET /builder/session/:appId hands back. */
 interface RestoredSnapshot {
@@ -14,12 +14,23 @@ interface RestoredSnapshot {
     reviewQuestions?: unknown;
 }
 
+const isChange = (c: unknown): c is ReviewQuestionChange => !!c && typeof c === 'object'
+    && (['test', 'path', 'before', 'after'] as const).every((k) => typeof (c as Record<string, unknown>)[k] === 'string');
+
+/** A question with only its well-formed changes (a card of a test change lists them, before and after). */
+function withCleanChanges(q: ReviewQuestion): ReviewQuestion {
+    const { changes, ...rest } = q;
+    if (!Array.isArray(changes)) return rest;
+    const clean = changes.filter(isChange).map(({ test, path, before, after }) => ({ test, path, before, after }));
+    return clean.length ? { ...rest, changes: clean } : rest;
+}
+
 /** The questions as the shared card wants them; anything malformed drops out, an empty list is null. */
 export function cleanReviewQuestions(raw: unknown): ReviewQuestion[] | null {
     if (!Array.isArray(raw)) return null;
     const list = raw.filter((q): q is ReviewQuestion => !!q && typeof q === 'object'
         && typeof (q as ReviewQuestion).id === 'string' && typeof (q as ReviewQuestion).prompt === 'string'
-        && Array.isArray((q as ReviewQuestion).options));
+        && Array.isArray((q as ReviewQuestion).options)).map(withCleanChanges);
     return list.length ? list : null;
 }
 

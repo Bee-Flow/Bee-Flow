@@ -120,7 +120,8 @@ function makeAppDocumentsRouter(deps = {}) {
         if (!app) return null;
         const userId = sessionUser(req).id;
         const isOwner = app.userId === userId;
-        const wantDraft = isOwner && (draftFlag === '1' || draftFlag === 'true');
+        // The owner, or a builder in the preview, with ?draft=1 (studioAppRunGate.runsDraft).
+        const wantDraft = (draftFlag === '1' || draftFlag === 'true') && (isOwner || (res.locals?.buildRole === 'builder' && res.locals.buildAppId === app.id));
         const raw = wantDraft ? app.definition : app.publishedDefinition;
         if (!raw || typeof raw !== 'object') throw new HttpError(404, 'app_not_published', 'This app has no published version yet.');
         const def = /** @type {Definition} */ (raw);

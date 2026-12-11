@@ -1,29 +1,35 @@
-import { Loader2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { ComponentType, Dispatch } from 'react';
 import EmptyTablesDialog from './EmptyTablesDialog';
 import EngineMoveNotice from './EngineMoveNotice';
-import MigrationPreviewDialog from './MigrationPreviewDialog';
+import MigrationPreviewDialog, { CodeCheckDialog, GoLiveSaveDialog } from './MigrationPreviewDialog';
 import type { EmptyTablesResult } from './recordsApi';
+import RemovedTablesSection from './RemovedTablesSection';
 import RowsTabJs from './RowsTab';
 import TableDetail, { NoTableSelected } from './TableDetail';
 import { useDeriveWiring } from './derive/useDeriveWiring';
-import { ManagerTabBar, PeopleTab, TableList } from './TablesManagerParts';
+import { ManagerFooter, ManagerTabBar, PeopleTab, Spinner, TableList } from './TablesManagerParts';
 import { roleKeysOf } from './fieldAccess';
 import { tableSourceOf } from './tablesManagerModel';
 import type { DataModelState } from './useDataModel';
 import type { ModelTable } from './tablesManagerModel';
+import { fieldsUnsavedOf } from './savedSnapshot';
 import { useDataModel } from './useDataModel';
+import { HeldConnectorsNote, HeldTableNote, useSavedTables } from './useHeldTables';
+import { changedInPlace, useFieldChangeWiring, useSafeRoute } from './useFieldChangeWiring';
+import { deleteTableText } from './restorePointText';
+import { askAboutSave } from './askSecondPerson';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import Modal from '@/components/shared/Modal';
 import toast from '@/components/shared/Toast';
 import ConnectorsManagerJs from '../bi/ConnectorsManager';
-import useAppTables from '../bi/useAppTables';
 import type { HookAction } from '../bi/connectors/mailboxHook';
 import type { AppAction, AppDefinition, AppNode } from '../inspector/appDefinition';
 import type { AppEditorAction } from '../state/appEditorState';
+import { useEditorChrome } from '../editor/EditorChromeContext';
+import SourcesLink from '../warehouse/SourcesLink';
 import { collectIds, findScreen, insertNode } from '../state/definitionOps';
 import { buildFormForTable as buildFormJs, buildGridForTable as buildGridJs } from '../state/generators';
 
@@ -49,6 +55,7 @@ import { buildFormForTable as buildFormJs, buildGridForTable as buildGridJs } fr
 // the modal can paint. Loaded when the tab is actually opened.
 const RelationshipsTab = lazy(() => import('./RelationshipsTab'));
 const SplitColumnWizard = lazy(() => import('./derive/SplitColumnWizard'));
+const SafeFieldChangeWizard = lazy(() => import('./SafeFieldChangeWizard'));
 
 // Typed views of .js siblings whose branch-shaped returns would otherwise
 // mistype what this module passes.
@@ -64,6 +71,8 @@ export interface TablesManagerProps {
     inline?: boolean;
     onClose?: () => void;
     appId: string;
+    /** The app is published: a save of its data model is live at once. */
+    isPublished?: boolean | null;
     /** The app's name: what the owner types to confirm "empty tables". */
     appName?: string;
     /** May this viewer delete all rows (owner/editor)? Defaults to yes: the data model itself is owner-only. */
@@ -72,6 +81,8 @@ export interface TablesManagerProps {
     screenId: string | null;
     onCommit?: (definition: AppDefinition) => void;
     dispatch?: Dispatch<AppEditorAction>;
+    /** Opens the Sources subtab of the Data view: the Connectors tab links there. */
+    onOpenSources?: () => void;
 }
 
 interface GenerateInputs extends TablesManagerProps {
@@ -84,19 +95,23 @@ interface GenerateInputs extends TablesManagerProps {
 /**
  * Drop a generated form/grid onto the current screen (one history commit).
  * The modal closes afterwards, so any unsaved table edits are persisted FIRST
- * — and the form/grid is then built from what was actually saved.
+ * — and the form/grid is then built from what was actually saved. A save that
+ * rewrote the app definition had the editor adopt it: the form/grid goes onto
+ * that one, or committing it would put back what the save rewrote.
  */
 async function generateOnScreen(kind: 'form' | 'grid', { t, data, selected, savedById, definition, screenId, onCommit, dispatch, onClose }: GenerateInputs) {
     if (!definition || !selected) return;
     const wasDirty = data.dirty;
-    if (wasDirty && !(await data.save())) return;
+    const saved = wasDirty ? await data.saveModel() : null;
+    if (saved && !saved.ok) return;
+    const base = saved?.definition || definition;
     const tableMeta = wasDirty ? selected : (savedById.get(selected.id) || selected);
-    const taken = collectIds(definition);
+    const taken = collectIds(base);
     const built = kind === 'form'
         ? buildFormForTable(tableMeta, { taken })
         : buildGridForTable(tableMeta, { taken });
 
-    let def = definition;
+    let def = base;
     if (built.actions) def = { ...def, actions: { ...(def.actions || {}), ...built.actions } };
     const screen = findScreen(def, screenId) || def.screens?.[0] || null;
     const sectionId = screen?.sections?.[0]?.id;
@@ -111,40 +126,6 @@ async function generateOnScreen(kind: 'form' | 'grid', { t, data, selected, save
     onClose?.();
 }
 
-function ManagerFooter({ saving, dirty, onClose, onSave }: { saving: boolean; dirty: boolean; onClose?: () => void; onSave: () => void }) {
-    const { t } = useTranslation();
-    return (
-        <>
-            <button
-                type="button"
-                onClick={() => onClose?.()}
-                disabled={saving}
-                className="rounded-lg bg-white/5 px-4 py-2 text-sm hover:bg-[var(--bg-card-hover)] disabled:opacity-50 text-[var(--text-primary)]"
-            >
-                {t('studio_apps_tables.manager.close', 'Close')}
-            </button>
-            <button
-                type="button"
-                onClick={onSave}
-                disabled={saving || !dirty}
-                className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 bg-[var(--accent-primary)]"
-            >
-                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
-                {t('studio_apps_tables.manager.save_changes', 'Save changes')}
-            </button>
-        </>
-    );
-}
-
-function Spinner({ label }: { label: string }) {
-    return (
-        <div className="flex items-center gap-2 py-10 text-sm justify-center text-[var(--text-tertiary)]">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            {label}
-        </div>
-    );
-}
-
 function emptiedMessage(t: TranslateFn, r: EmptyTablesResult): string {
     const rows = r.emptied.reduce((sum, e) => sum + (e.rows || 0), 0);
     return t('studio_apps_tables.empty.done', 'Tables emptied: {rows} rows and {files} files deleted, {connectors} connectors reset.', { rows, files: r.files, connectors: r.connectorsReset });
@@ -157,17 +138,21 @@ export default function TablesManager(props: TablesManagerProps) {
     const [emptyTarget, setEmptyTarget] = useState<{ ids: string[] | null } | null>(null);
     // Bumped after rows were deleted so an open Rows tab reloads.
     const [rowsEpoch, setRowsEpoch] = useState(0);
-    const { tables: savedTables, refetch: refetchSaved } = useAppTables(appId) as { tables: ModelTable[]; refetch: () => unknown };
-    const data = useDataModel(appId, open, t, refetchSaved);
+    const { savedTables, refetchSaved, held, afterSave } = useSavedTables(appId);
+    // Inside the editor, a model save first saves the definition and adopts one the server rewrote.
+    const data = useDataModel(appId, open, t, afterSave, useEditorChrome());
     const { model, tables, loading, saving, dirty, selectedId, setSelectedId, activeTab, setActiveTab } = data;
     // Derived fields: the split wizard, and the save that notes which tables' rules changed.
     const derive = useDeriveWiring(data, appId);
     const { save } = derive;
+    // The safe change of a field the live version reads, and the app's go-live policy it depends on.
+    const change = useFieldChangeWiring(appId, data, refetchSaved, props.isPublished);
     const { engineMove } = data;
     // An app whose data is not on the new database yet moves when its data model is saved, changed or not.
     const canSave = dirty || engineMove.state.moveOnSave;
 
     const savedIds = useMemo(() => new Set((savedTables || []).map((tbl) => tbl.id)), [savedTables]);
+    const savedTableIds = useMemo(() => [...savedIds], [savedIds]);
     const savedById = useMemo(() => {
         const m = new Map<string, ModelTable>();
         for (const tbl of savedTables || []) m.set(tbl.id, tbl);
@@ -184,8 +169,8 @@ export default function TablesManager(props: TablesManagerProps) {
     // Rows live in the table the SERVER has; a draft table has none yet, and a
     // draft field is not a column until the model is saved.
     const selectedSaved = selected ? (savedById.get(selected.id) || null) : null;
-    const fieldsUnsaved = !!selectedSaved
-        && JSON.stringify(selected?.fields || []) !== JSON.stringify(selectedSaved.fields || []);
+    // Where values a save takes away go and until when, and the safe route from the designer.
+    const { kept, changeSafely, saveLive, confirmDialog } = useSafeRoute(appId, data, change, savedTables, () => save());
 
     // Deleting (or never having saved) the table behind the Rows tab leaves it
     // pointing at nothing — fall back to the designer rather than a blank pane.
@@ -200,12 +185,24 @@ export default function TablesManager(props: TablesManagerProps) {
     const generate = (kind: 'form' | 'grid') => generateOnScreen(kind, { ...props, t, data, selected, savedById });
 
     const designer = activeTab === 'rows' && selectedSaved ? (
-        <RowsTab key={`${selectedSaved.id}:${rowsEpoch}`} appId={appId} table={selectedSaved} tables={savedTables} fieldsUnsaved={fieldsUnsaved} />
+        <RowsTab key={`${selectedSaved.id}:${rowsEpoch}`} appId={appId} table={selectedSaved} tables={savedTables}
+            // Compared with the model as the server last accepted it, in the draft's own shape: the table
+            // list of the rows endpoint carries other members, and differed from the draft even unchanged.
+            fieldsUnsaved={fieldsUnsavedOf(selected, data.savedModelTables)} />
     ) : selected ? (
+        <>{held.ids.has(selected.id) ? <HeldTableNote /> : null}
         <TableDetail table={selected} tables={tables} savedTable={savedById.get(selected.id) || null} onChange={data.renameSelected} roles={roleKeys}
-            isSaved={savedIds.has(selected.id)} source={selectedSource} onGenerate={generate} onSave={save} saving={saving} dirty={dirty}
+            isSaved={savedIds.has(selected.id)} source={selectedSource} onGenerate={generate} onSave={() => void saveLive()} saving={saving} dirty={dirty}
             focusField={engineMove.focus}
-            derive={{ appId, onSplit: () => derive.openSplit({ tableId: selected.id }), offerBackfill: derive.offersBackfill(selected.id) }} />
+            live={change.live ? { kept, onChangeSafely: (fieldId, toType) => changeSafely(selected.id, fieldId, toType) } : null}
+            changing={change.running}
+            derive={{ appId, onSplit: () => derive.openSplit({ tableId: selected.id }), offerBackfill: derive.offersBackfill(selected.id) }}
+            fieldChanges={{
+                appId, onChangeSafely: () => change.open(selected.id, null), onModelChanged: change.reloaded,
+                // Without a route (`off`): a saved field changed in place is live at once, and the panel says so.
+                inPlaceNotice: change.policy === 'off' && changedInPlace(selected, selectedSaved),
+            }} />
+        </>
     ) : <NoTableSelected onAdd={data.addTable} />;
 
     return (
@@ -219,7 +216,11 @@ export default function TablesManager(props: TablesManagerProps) {
             // max-w-4xl gave the designer about 616px of usable width, so every
             // one of those was scrolling inside a column.
             size="full"
-            footer={<ManagerFooter saving={saving} dirty={canSave} onClose={onClose} onSave={save} />}
+            // One height, whatever is inside: a centred dialog sized by its content opened small around the
+            // loading spinner, then jumped up when the tables arrived and again with every table picked.
+            className="h-[90vh]"
+            data-testid="tables-manager"
+            footer={<ManagerFooter saving={saving} dirty={canSave} onClose={onClose} onSave={() => void saveLive()} />}
         >
             {loading || !model ? <Spinner label={t('studio_apps_tables.manager.loading', 'Loading tables…')} /> : (
               <>
@@ -237,9 +238,14 @@ export default function TablesManager(props: TablesManagerProps) {
                             onChange={data.patchModel}
                             onOpenTable={(id: string) => { setSelectedId(id); setActiveTab('tables'); }}
                             disabled={saving}
+                            savedTables={savedTables}
+                            kept={change.live ? kept : undefined}
                         />
                     </Suspense>
                 ) : activeTab === 'connectors' ? (
+                  <>
+                    {props.onOpenSources ? <SourcesLink onOpen={props.onOpenSources} /> : null}
+                    <HeldConnectorsNote connectors={model.connectors} held={held.connectorIds} />
                     <ConnectorsManager
                         connectors={model.connectors}
                         onChange={data.patchConnectors}
@@ -256,16 +262,22 @@ export default function TablesManager(props: TablesManagerProps) {
                         // hence onSave alongside `saved`.
                         saved={!dirty}
                         onSave={save}
+                        onOpenSources={props.onOpenSources}
                     />
+                  </>
                 ) : (
+                <>
                 <div className="flex gap-4 min-h-[22rem]">
                     <TableList tables={tables} selectedId={selectedId} savedIds={savedIds} onSelect={setSelectedId}
-                        onDelete={data.setConfirmDeleteId} onAdd={data.addTable}
+                        // With unsaved changes only the sentence: opening Sources closes the designer and would drop them.
+                        onDelete={(id: string) => data.askDelete(id, dirty ? undefined : props.onOpenSources)} onAdd={data.addTable} heldIds={held.ids}
                         onEmpty={canEmpty ? (id) => setEmptyTarget({ ids: [id] }) : undefined}
                         onEmptyAll={canEmpty ? () => setEmptyTarget({ ids: null }) : undefined} />
                     {/* Designer + generators, or the selected table's rows */}
                     <div className="min-w-0 flex-1">{designer}</div>
                 </div>
+                <RemovedTablesSection appId={appId} dirty={dirty} onModelChanged={change.reloaded} savedTableIds={savedTableIds} />
+                </>
                 )}
               </>
             )}
@@ -294,22 +306,53 @@ export default function TablesManager(props: TablesManagerProps) {
                 </Suspense>
             ) : null}
 
+            {change.target ? (
+                <Suspense fallback={null}>
+                    <SafeFieldChangeWizard appId={appId} table={change.target.table} fieldId={change.target.fieldId} toType={change.target.toType} policy={change.policy} dirty={dirty}
+                        onInPlace={change.inPlace} onStarted={change.reloaded} onClose={change.close} />
+                </Suspense>
+            ) : null}
+
             <MigrationPreviewDialog
                 conversions={data.refusal}
                 saving={saving}
+                policy={change.policy}
+                tables={tables}
+                live={change.live === true}
+                kept={kept}
+                onChangeSafely={(entry) => { data.dismissRefusal(); if (entry.tableId && entry.fieldId) changeSafely(entry.tableId, entry.fieldId, entry.to); }}
                 onCancel={data.dismissRefusal}
                 onClearAndSave={() => void save({ onUnconvertible: 'clear' })}
+            />
+            <GoLiveSaveDialog
+                key={data.goLiveRefusalKey}
+                refusal={data.goLiveRefusal}
+                kept={kept}
+                saving={saving}
+                onCancel={data.dismissRefusal}
+                onSave={(answers) => void save(answers)}
+                onAskSecondPerson={appId ? (keys) => void askAboutSave(appId, keys, data.goLiveRefusal?.model, t) : undefined}
+                onChangeSafely={(route) => { data.dismissRefusal(); change.open(route.tableId || '', route.fieldId || null); }}
+            />
+            <CodeCheckDialog
+                errors={data.codeErrors}
+                saving={saving}
+                onCancel={data.dismissCodeErrors}
+                onSaveAnyway={() => void save({ acceptCodeErrors: true })}
             />
 
             <ConfirmDialog
                 open={!!data.confirmDeleteId}
                 title={t('studio_apps_tables.manager.delete_title', 'Delete “{name}”?', { name: deletingTable?.name || t('studio_apps_tables.manager.this_table', 'this table') })}
-                description={t('studio_apps_tables.manager.delete_desc', 'Removing the table deletes it (and its records) when you save. This can\'t be undone.')}
+                // A saved table goes into a restore point with its rows; a linked one keeps its rows where they are; a draft table has nothing to keep.
+                description={deleteTableText(t, { saved: !!deletingTable && savedIds.has(deletingTable.id), linked: !!tableSourceOf(deletingTable) }, kept)}
                 confirmLabel={t('studio_apps_tables.manager.delete_confirm', 'Delete table')}
+                cancelLabel={t('common.cancel', 'Cancel')}
                 destructive
                 onConfirm={data.deleteTable}
                 onCancel={() => data.setConfirmDeleteId(null)}
             />
+            {confirmDialog}
         </Modal>
     );
 }

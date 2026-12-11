@@ -67,6 +67,8 @@ describe('AppInputNumber — bounds and bad input', () => {
         const user = userEvent.setup();
         const node = numberNode({ min: 1, max: 10 });
         const { runAction, getByLabelText, getByText } = renderForm([node], <AppInputNumber node={node} />);
+        // Nothing below zero: the phone's decimal keypad fits.
+        expect(getByLabelText('Amount').getAttribute('inputmode')).toBe('decimal');
         await user.clear(getByLabelText('Amount'));
         await user.type(getByLabelText('Amount'), '7');
         await user.click(getByText('Send'));
@@ -75,21 +77,64 @@ describe('AppInputNumber — bounds and bad input', () => {
         }));
     });
 
-    // A number input reports '' for anything the browser calls bad input, while
-    // the box still visibly holds the typed text. jsdom does not run that
-    // machinery, so the validity flag is stubbed onto the event target.
-    it('says what is wrong instead of silently storing nothing', async () => {
+    // A text that is no number stays in the box as typed, and the field says why once the
+    // person leaves it, instead of silently storing nothing; never at each key.
+    it('says what is wrong when the field is left, instead of silently storing nothing', async () => {
         const user = userEvent.setup();
         const node = numberNode({});
-        const { getByLabelText, getByText } = renderForm([node], <AppInputNumber node={node} />);
+        const { getByLabelText, getByText, queryByText } = renderForm([node], <AppInputNumber node={node} />);
         const input = getByLabelText('Amount');
         await user.clear(input);
-        await user.type(input, '3');
-        // Now the browser refuses the next keystroke: it reports '' and flags
-        // badInput, while the box on screen still reads "3,".
-        Object.defineProperty(input, 'validity', { value: { badInput: true }, configurable: true });
+        await user.type(input, '3x');
+        expect(input.value).toBe('3x');
+        expect(queryByText('Enter a number, such as 1,234.5.')).toBeNull();
+        await user.tab();
+        expect(getByText('Enter a number, such as 1,234.5.')).toBeTruthy();
+    });
+
+    // "12,5" in English is twelve and a half (a lone comma, not three digits after it); a
+    // text wholly in another language's signs is refused with how to write decimals.
+    it('reads a lone decimal comma, and refuses another language\'s signs with how to write decimals', async () => {
+        const user = userEvent.setup();
+        const node = numberNode({});
+        const { runAction, getByLabelText, getByText } = renderForm([node], <AppInputNumber node={node} />);
+        await user.clear(getByLabelText('Amount'));
+        await user.type(getByLabelText('Amount'), '1.250,5');
+        await user.click(getByText('Send'));
+        expect(runAction).not.toHaveBeenCalled();
+        expect(getByText('This is written with the signs of another language. Write decimals with “.”, such as 1,234.5.')).toBeTruthy();
+        await user.clear(getByLabelText('Amount'));
+        await user.type(getByLabelText('Amount'), '12,5');
+        await user.click(getByText('Send'));
+        expect(runAction).toHaveBeenCalledWith('act_submit', expect.objectContaining({ formValues: expect.objectContaining({ amount: 12.5 }) }));
+    });
+
+    // The box is text now, so the browser checks nothing: an empty required number is the form's refusal.
+    it('refuses an empty required number on submit', async () => {
+        const user = userEvent.setup();
+        const node = numberNode({ required: true });
+        const { runAction, getByLabelText, getByText } = renderForm([node], <AppInputNumber node={node} />);
+        await user.clear(getByLabelText(/Amount/));
+        await user.click(getByText('Send'));
+        expect(runAction).not.toHaveBeenCalled();
+        expect(getByText('This field is required.')).toBeTruthy();
+    });
+
+    // A phone's decimal keypad has no minus key: a field that may go below zero gets the full
+    // keyboard; a screen reader hears a number box with its bounds; "-" on its way is no error.
+    it('takes a negative number, says its bounds to a screen reader, and sends a number', async () => {
+        const user = userEvent.setup();
+        const node = numberNode({ min: -10, max: 10 });
+        const { runAction, getByRole, getByText, queryByText } = renderForm([node], <AppInputNumber node={node} />);
+        const input = getByRole('spinbutton', { name: 'Amount' });
+        expect([input.getAttribute('inputmode'), input.getAttribute('aria-valuemin'), input.getAttribute('aria-valuemax')]).toEqual(['text', '-10', '10']);
         await user.clear(input);
-        expect(getByText('Enter a number — use a dot as the decimal separator.')).toBeTruthy();
+        await user.type(input, '-');
+        expect(queryByText(/Enter a number/)).toBeNull();
+        await user.type(input, '5');
+        expect(input.getAttribute('aria-valuenow')).toBe('-5');
+        await user.click(getByText('Send'));
+        expect(runAction).toHaveBeenCalledWith('act_submit', expect.objectContaining({ formValues: expect.objectContaining({ amount: -5 }) }));
     });
 });
 
@@ -433,10 +478,9 @@ describe('AppForm — a required checkbox must actually be ticked', () => {
 });
 
 /**
- * A number box holding "12e" reports '' to JS while still showing the text. The
- * input knew that and said "Enter a number" — but the message was local to it,
- * so the FORM never saw it and an optional field submitted empty under a
- * visible error.
+ * A number box holding "3," that cannot be read as a number: the input knows
+ * and says "Enter a number", and the FORM must know too, or an optional field
+ * submits empty under a visible error.
  */
 describe('AppForm — the browser refusing what was typed blocks the submit', () => {
     const optionalNumber = () => ({
@@ -444,18 +488,13 @@ describe('AppForm — the browser refusing what was typed blocks the submit', ()
         props: { ...numberNode({}).props, name: 'amount', label: 'Amount' },
     });
 
-    it('refuses to submit an optional field the browser called bad input', async () => {
+    it('refuses to submit an optional field whose text is no number', async () => {
         const user = userEvent.setup();
         const node = optionalNumber();
         const { runAction, getByLabelText, getByText } = renderForm([node], <AppInputNumber node={node} />);
         const input = getByLabelText('Amount');
         await user.clear(input);
-        await user.type(input, '3');
-        // Now the browser refuses the next keystroke: it reports '' and flags
-        // badInput, while the box on screen still reads "3,". jsdom does not
-        // run that machinery, so the flag is stubbed as the case above does.
-        Object.defineProperty(input, 'validity', { value: { badInput: true }, configurable: true });
-        await user.clear(input);
+        await user.type(input, '3,');
         await user.click(getByText('Send'));
 
         expect(runAction).not.toHaveBeenCalled();
@@ -468,10 +507,7 @@ describe('AppForm — the browser refusing what was typed blocks the submit', ()
         const { runAction, getByLabelText, getByText } = renderForm([node], <AppInputNumber node={node} />);
         const input = getByLabelText('Amount');
         await user.clear(input);
-        await user.type(input, '3');
-        Object.defineProperty(input, 'validity', { value: { badInput: true }, configurable: true });
-        await user.clear(input);
-        Object.defineProperty(input, 'validity', { value: { badInput: false }, configurable: true });
+        await user.type(input, '3,');
         await user.clear(input);
         await user.type(input, '7');
         await user.click(getByText('Send'));

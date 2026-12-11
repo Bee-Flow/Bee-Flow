@@ -45,6 +45,8 @@ function coerceModelShape(model) {
             // `source` survives the coercion, or the planner sees every table
             // as own storage and the question above is 'yes' by definition.
             source: t.source ?? null,
+            // The layer survives too: a raw table is made with its load columns (ddl.js, warehouseWords.mts).
+            layer: typeof t.layer === 'string' && t.layer ? t.layer : null,
             fields: (Array.isArray(t.fields) ? t.fields : [])
                 .filter(f => isPlainObject(f) && typeof f.id === 'string' && typeof f.key === 'string'),
             // A stage table's retired columns (retainRetired). Ignored otherwise.
@@ -73,7 +75,7 @@ module.exports = { isPhysical, coerceModelShape };
  */
 
 /**
- * @typedef {{ id: string, key: string, source: unknown, fields: ModelField[], retired: RetiredEntry[], indexes?: Array<{ fields?: unknown[] }> }} ModelTable
+ * @typedef {{ id: string, key: string, source: unknown, layer?: string | null, fields: ModelField[], retired: RetiredEntry[], indexes?: Array<{ fields?: unknown[] }> }} ModelTable
  * @typedef {{ tables: ModelTable[] }} ModelShape
  */
 

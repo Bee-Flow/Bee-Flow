@@ -12,6 +12,9 @@ import { createRequire } from 'node:module';
 import { listPage, readRunQuery, toMcpRun, toMcpStep } from './runLog/readRuns.mts';
 import type { RunLogStore } from '../stores/studioAppData/runLogStore.mts';
 
+import { mcpToolRefusal, roleOfApp } from './mcpOwnerOnly.mts';
+import type { RoleOf } from './mcpOwnerOnly.mts';
+
 const nodeRequire = createRequire(import.meta.url);
 
 type Obj = Record<string, unknown>;
@@ -20,6 +23,8 @@ type App = { id: string; userId: string };
 export type RunLogDeps = {
     getApp: (appId: string) => Promise<App | null>;
     canWrite: (app: App, userId: string) => boolean;
+    /** How the caller builds the app: a builder hears the owner-only sentence, not "not found" (./mcpOwnerOnly.mts). */
+    roleOf?: RoleOf;
     store: () => RunLogStore;
     policy: { idleMs: number; staleMs: number; retentionDays: number };
 };
@@ -34,18 +39,17 @@ function defaultDeps(): RunLogDeps {
     return {
         getApp: (appId) => nodeRequire('../stores/studioAppStore').getStudioApp(appId),
         canWrite: (app, userId) => nodeRequire('../stores/studioAppStore').canWriteStudioApp(app, userId),
+        roleOf: roleOfApp,
         store: () => (nodeRequire('../stores/studioAppData/runLogStore.mts') as { runLogStore: () => RunLogStore }).runLogStore(),
         policy: { idleMs: policy.idleCloseMs(), staleMs: policy.staleStepMs(), retentionDays: policy.retentionDays() },
     };
 }
 
 /** The access check of the MCP read tools of an app: the app exists and the caller may edit it, else "not found". */
-export async function authorize(deps: Pick<RunLogDeps, 'getApp' | 'canWrite'>, appId: string, userId: string): Promise<App | { error: string }> {
+export async function authorize(deps: Pick<RunLogDeps, 'getApp' | 'canWrite' | 'roleOf'>, appId: string, userId: string): Promise<App | { error: string }> {
     let app: App | null = null;
     try { app = await deps.getApp(appId); } catch { app = null; }
-    if (!app || !deps.canWrite(app, userId)) {
-        return { error: `App "${appId}" not found, or this token's user cannot edit it. Call studio_list_apps for the ids you own.` };
-    }
+    if (!app || !deps.canWrite(app, userId)) return mcpToolRefusal(app, appId, userId, deps.roleOf);
     return app;
 }
 

@@ -10,6 +10,9 @@
 const { isPlainObject } = require('./shared');
 const { hex6, newTableId, newFieldId, newConnectorId } = require('../../core/dataEngine/dataModel/ids');
 const { canonicalTableIndexes } = require('../../core/dataEngine/dataModel/indexRefs.mts');
+const { isDataModelNewer } = require('../../core/dataEngine/dataModel/modelVersion.mts');
+const { isRawTable, modelVersionNeeded } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
+const { canonicalMeasures, canonicalCalendar, measuresModelVersion, indexMeasureFields } = require('./measureCanonical.mts');
 const {
     FIELD_TYPES,
     DATA_LIMITS,
@@ -59,9 +62,11 @@ function canonicalizeDataModel(model) {
     /** @type {string[]} */
     const repairs = [];
     const src = isPlainObject(model) ? model : {};
-    const out = { modelVersion: 1, tables: [], roles: [], roleMapping: { default: 'app', byGroup: {} } };
-
-    if (src.modelVersion !== 1) repairs.push('set modelVersion=1');
+    // A model a newer installation wrote keeps its version: lowering it would store words this
+    // installation does not know as if it did. Every save refuses it (dataModel/modelVersion.mts).
+    const newer = isDataModelNewer(src);
+    // Set below from the words the model uses: the lowest version they need.
+    const out = { modelVersion: newer ? src.modelVersion : 1, tables: [], roles: [], roleMapping: { default: 'app', byGroup: {} } };
 
     const usedTableKeys = new Set();
     const tables = Array.isArray(src.tables) ? src.tables : [];
@@ -163,6 +168,7 @@ function canonicalizeDataModel(model) {
         if (!isPlainObject(access.roles)) access.roles = {};
         if (!isPlainObject(access.rowFilters)) access.rowFilters = {};
         table.access = access;
+        canonicalWarehouseTable(table, repairs);
 
         out.tables.push(table);
     }
@@ -213,7 +219,41 @@ function canonicalizeDataModel(model) {
         out.directory = { orgMembers: src.directory.orgMembers === true };
     }
 
+    // Measures (additive: a model without them canonicalizes byte-identically), and the indexes
+    // a save puts under them (measureCanonical.mts).
+    const measures = canonicalMeasures(src, repairs);
+    if (measures) {
+        out.measures = measures;
+        indexMeasureFields(out, repairs);
+    }
+    const calendar = canonicalCalendar(src, repairs);
+    if (calendar) out.calendar = calendar;
+
+    // The lowest version the model's words need (warehouseWords.mts, measureCanonical.mts): a model
+    // without warehouse words or measures stays 1, so an older installation still reads it.
+    if (!newer) {
+        out.modelVersion = Math.max(modelVersionNeeded(out), measuresModelVersion(out));
+        if (src.modelVersion !== out.modelVersion) repairs.push(`set modelVersion=${out.modelVersion}`);
+    }
+
     return { model: out, repairs };
+}
+
+/**
+ * The warehouse words of one table. A raw table is the owner's alone: its access block says
+ * so explicitly (`default: 'owner'`, no role, no row rule), so even an installation that does
+ * not know `layer` gives nobody else its rows. `subjectFields: null` means none.
+ * @param {Record<string, any>} table
+ * @param {string[]} repairs
+ */
+function canonicalWarehouseTable(table, repairs) {
+    if (table.layer === null) delete table.layer;
+    if (table.subjectFields === null) delete table.subjectFields;
+    if (!isRawTable(table)) return;
+    const a = table.access;
+    const locked = a.default === 'owner' && Object.keys(a.roles).length === 0 && Object.keys(a.rowFilters).length === 0;
+    if (!locked) repairs.push(`table "${table.key}" is a raw table: its access is the owner's alone`);
+    table.access = { default: 'owner', roles: {}, rowFilters: {} };
 }
 
 /**
@@ -297,5 +337,5 @@ module.exports = { canonicalizeDataModel, emptyDataModel };
  * @typedef {{ id?: string, key?: string, name?: string, icon?: string | null, source?: { kind?: string, datatableId?: string, mode?: string } | null, fields?: CanonField[], access?: { default?: string, roles?: Record<string, unknown>, rowFilters?: Record<string, unknown> }, [k: string]: unknown }} CanonTable
  * @typedef {{ mode?: string, keyField?: string, retentionDays?: number, incremental?: { field?: string, format?: string }, children?: Array<{ relationField?: string, retentionField?: string, retentionCascade?: boolean, [k: string]: unknown }>, [k: string]: unknown }} CanonSync
  * @typedef {{ id?: string, kind?: string, name?: string, params?: unknown, provider?: string, mode?: string, folder?: string, address?: string, lookbackDays?: number, maxPerRun?: number, includeBody?: boolean, includeAttachmentMeta?: boolean, groupIntoThreads?: boolean, runAs?: string, integrationId?: string, sharedMode?: string, sync?: CanonSync, [k: string]: unknown }} CanonConnector
- * @typedef {{ modelVersion?: number, tables?: CanonTable[], roles?: Array<{ key?: string, label?: unknown }>, roleMapping?: { default?: string | null, byGroup?: Record<string, string> }, connectors?: CanonConnector[], directory?: { orgMembers?: boolean } }} CanonModel
+ * @typedef {{ modelVersion?: number, tables?: CanonTable[], roles?: Array<{ key?: string, label?: unknown }>, roleMapping?: { default?: string | null, byGroup?: Record<string, string> }, connectors?: CanonConnector[], directory?: { orgMembers?: boolean }, measures?: Record<string, unknown>[] }} CanonModel
  */

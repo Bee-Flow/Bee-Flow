@@ -7,6 +7,7 @@ import type { StyleKnobHandler } from '../styleKnobHandlers';
 import { applyPlacement } from '../styleResolver/layout';
 
 const placement: StyleKnobHandler = {
+    title: ['studio_apps_layout.section.title', 'Layout'],
     labels: {
         spanMd: ['studio_apps_layout.knobs.span_md', 'Width on tablet'],
         spanSm: ['studio_apps_layout.knobs.span_sm', 'Width on phone'],

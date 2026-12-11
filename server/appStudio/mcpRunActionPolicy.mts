@@ -22,9 +22,21 @@ export type RunLimits = {
 };
 
 
-const { STEP_POLICY_LISTS: lists } = nodeRequire('./componentSpecs/stepRegistry.js') as {
-    STEP_POLICY_LISTS: { mcpLiveKinds: readonly string[]; mcpDryRunKinds: readonly string[]; mcpMockableKinds: readonly string[]; recordWriteKinds: readonly string[] };
+const { STEP_POLICY_LISTS: lists, stepPolicy } = nodeRequire('./componentSpecs/stepRegistry.js') as {
+    STEP_POLICY_LISTS: {
+        mcpLiveKinds: readonly string[]; mcpDryRunKinds: readonly string[]; mcpMockableKinds: readonly string[]; recordWriteKinds: readonly string[];
+        testMockKinds: readonly string[];
+    };
+    stepPolicy: (kind: unknown, form: string) => string;
 };
+
+/** What a saved app test does with a step (componentSpecs/stepMeta.js, the `test` column). */
+export type TestAnswer = 'run' | 'mock' | 'capture' | 'skip';
+export function testAnswerOf(kind: unknown): TestAnswer {
+    return stepPolicy(kind, 'test') as TestAnswer;
+}
+/** Steps a saved test gives a fixed answer: `test: 'mock'` (without one the test is an error needs_mock). */
+export const TEST_MOCK_KINDS: readonly string[] = lists.testMockKinds;
 const specs = nodeRequire('./componentSpecs/actionSpecsActionKinds.js') as { DATA_MUTATING_STEP_KINDS: string[] };
 const SERVER_KINDS: readonly string[] = specs.DATA_MUTATING_STEP_KINDS;
 /** The kinds the walker evaluates itself (the base three and the registry's control kinds): never a host decision. */
@@ -86,10 +98,10 @@ export function short(v: unknown, max = 200): string | null {
  */
 export function decideStep(step: Step, dryRun: boolean, inLoop: boolean, wouldSend?: Obj, wouldWrite?: Obj): Decision {
     const kind = String(step.kind);
-    if (kind === 'wait') return { run: false, status: 'skipped', reason: 'wait: a test run does not wait; a real run waits here (on the server it may go on hold and continue later)' };
-    if (!SERVER_KINDS.includes(kind)) return { run: false, status: 'skipped', reason: 'client step (runs in the browser; skipped here)' };
+    if (kind === 'wait') return { run: false, status: 'skipped', reason: 'wait: a test run does not wait; a real run waits here (on the server it may go on hold and continue later)', code: 'skip_wait' };
+    if (!SERVER_KINDS.includes(kind)) return { run: false, status: 'skipped', reason: 'client step (runs in the browser; skipped here)', code: 'skip_client_step' };
     if (kind === 'send_email') {
-        if (dryRun) return { run: false, status: 'skipped', reason: 'dryRun: send_email is never executed', result: { wouldSend: wouldSend ?? {} } };
+        if (dryRun) return { run: false, status: 'skipped', reason: 'dryRun: send_email is never executed', code: 'skip_dry_run', result: { wouldSend: wouldSend ?? {} } };
         if (inLoop) return { run: false, status: 'refused', reason: 'send_email inside a loop is never run by app_run_action' };
         if (step.mode !== 'draft') return { run: false, status: 'refused', reason: 'send_email runs here only with mode "draft" (a draft in the mailbox); this step would send' };
         return { run: true, step: { ...step, mode: 'draft' } };
@@ -103,10 +115,10 @@ export function decideStep(step: Step, dryRun: boolean, inLoop: boolean, wouldSe
         if (kind === 'transaction') {
             const children = Array.isArray(step.steps) ? step.steps : [];
             const would = children.slice(0, 50).map((c) => ({ kind: isObject(c) ? short(c.kind, 40) : null, tableId: isObject(c) ? short(c.tableId) : null }));
-            return { run: false, status: 'skipped', reason: `dryRun: would write ${children.length} record step(s) in one transaction; nothing is executed`, result: { wouldWrite: would } };
+            return { run: false, status: 'skipped', reason: `dryRun: would write ${children.length} record step(s) in one transaction; nothing is executed`, code: 'skip_dry_run', result: { wouldWrite: would } };
         }
         const verb = RECORD_WRITES.includes(kind) ? 'would write' : 'would run';
-        return { run: false, status: 'skipped', reason: `dryRun: ${verb} (${kind}); nothing is executed`, result: RECORD_WRITES.includes(kind) ? { wouldWrite: { kind, tableId: short(step.tableId), ...(wouldWrite ?? {}) } } : undefined };
+        return { run: false, status: 'skipped', reason: `dryRun: ${verb} (${kind}); nothing is executed`, code: 'skip_dry_run', result: RECORD_WRITES.includes(kind) ? { wouldWrite: { kind, tableId: short(step.tableId), ...(wouldWrite ?? {}) } } : undefined };
     }
     if (!LIVE_KINDS.includes(kind)) {
         return { run: false, status: 'refused', reason: `${kind} is not run by app_run_action (it reaches people or needs a viewer session); test it with a button click` };
@@ -164,43 +176,78 @@ export const LIMIT_ENV: Readonly<Record<keyof RunLimits, string>> = Object.freez
     freePerMinute: 'STUDIO_MCP_RUN_ACTION_FREE_PER_MINUTE',
     maxReads: 'STUDIO_MCP_RUN_ACTION_MAX_READS',
     testsPerCall: 'STUDIO_MCP_RUN_TESTS_MAX',
-    testsBudgetMs: 'STUDIO_MCP_RUN_TESTS_BUDGET_MS',
+    testsBudgetMs: 'STUDIO_APP_GOLIVE_FAST_BUDGET_MS',
     testsPerApp: 'STUDIO_APP_TESTS_MAX',
 });
 
+/**
+ * Older names a cap is still read from when its own variable is not set. The budget of a run
+ * of tests was STUDIO_MCP_RUN_TESTS_BUDGET_MS before it became the budget of the fast round.
+ */
+export const LIMIT_ALIASES: Readonly<Partial<Record<keyof RunLimits, string>>> = Object.freeze({
+    testsBudgetMs: 'STUDIO_MCP_RUN_TESTS_BUDGET_MS',
+});
+
+const isSet = (name: string): boolean => process.env[name] !== undefined && process.env[name] !== '';
+
+/** The variable a cap is read from right now: its own, or its alias when only that one is set. */
+export function limitEnvName(key: keyof RunLimits): string {
+    const alias = LIMIT_ALIASES[key];
+    return alias && !isSet(LIMIT_ENV[key]) && isSet(alias) ? alias : LIMIT_ENV[key];
+}
+
 const LIMIT_DEFAULTS: Readonly<RunLimits> = Object.freeze({
     perMinute: 10, budgetMs: 120_000, maxExecuted: 500,
-    freePerMinute: 120, maxReads: 500, testsPerCall: 100, testsBudgetMs: 300_000, testsPerApp: 500,
+    freePerMinute: 120, maxReads: 500, testsPerCall: 100, testsBudgetMs: 60_000, testsPerApp: 500,
 });
 
 /**
  * Caps, read on every call (0 = unlimited): STUDIO_MCP_RUN_ACTION_PER_MINUTE 10, _BUDGET_MS 120000,
  * _MAX_STEPS 500, _FREE_PER_MINUTE 120, _MAX_READS 500; STUDIO_MCP_RUN_TESTS_MAX 100,
- * STUDIO_MCP_RUN_TESTS_BUDGET_MS 300000; STUDIO_APP_TESTS_MAX 500.
+ * STUDIO_APP_GOLIVE_FAST_BUDGET_MS 60000 (alias STUDIO_MCP_RUN_TESTS_BUDGET_MS); STUDIO_APP_TESTS_MAX 500.
  */
 export function runLimits(): RunLimits {
     const out = { ...LIMIT_DEFAULTS };
-    for (const key of Object.keys(LIMIT_ENV) as Array<keyof RunLimits>) out[key] = intFromEnv(LIMIT_ENV[key], LIMIT_DEFAULTS[key]);
+    for (const key of Object.keys(LIMIT_ENV) as Array<keyof RunLimits>) out[key] = intFromEnv(limitEnvName(key), LIMIT_DEFAULTS[key]);
     return out;
 }
 
 /** "limit 10 (STUDIO_MCP_RUN_ACTION_PER_MINUTE=10)": the words every limit message uses. */
 export function limitText(limits: RunLimits, key: keyof RunLimits): string {
-    return `${LIMIT_ENV[key]}=${limits[key]}`;
+    return `${limitEnvName(key)}=${limits[key]}`;
 }
 
 // ── Scope ───────────────────────────────────────────────────────────────────
 
 /**
  * `params` tests a called action on its own (what call_action would pass as params.<name>);
- * `trigger` a mocked trigger root for an action a trigger starts (triggers/mockTriggerScope.mts).
+ * `trigger` a mocked trigger root for an action a trigger starts (triggers/mockTriggerScope.mts);
+ * `value` the value a click hands its action (the column a card is dropped on, a field's new value).
  */
-export type RunScope = { vars: Obj; form: Obj; item: unknown; params?: Obj; trigger?: Obj };
+export type RunScope = { vars: Obj; form: Obj; item: unknown; params?: Obj; trigger?: Obj; value?: unknown };
 
-/** What a click would have in scope: { vars?, form?, item?, params?, trigger? }, at most what a click may send (runBodyLimit.mts). */
-export function readScope(raw: unknown): RunScope | { error: string } {
+/** The keys a scope holds; any other key is refused by name, never dropped. */
+export const SCOPE_KEYS: readonly string[] = Object.freeze(['vars', 'form', 'item', 'params', 'trigger', 'value']);
+
+/** A refusal a person reads: English, plus the key and values the editor shows in their language. */
+export type ScopeProblem = { error: string; key?: string; values?: Record<string, string | number> };
+
+/**
+ * What a click would have in scope: { vars?, form?, item?, params?, trigger?, value? }, at most what a click
+ * may send (runBodyLimit.mts). A key it does not know is refused with its name: a dropped key would
+ * leave a run (or a saved test) checking less than it seems.
+ */
+export function readScope(raw: unknown): RunScope | ScopeProblem {
     if (raw === undefined || raw === null) return { vars: {}, form: {}, item: undefined };
     if (!isObject(raw)) return { error: 'scope must be an object { vars?, form?, item?, params? }.' };
+    const unknownKeys = Object.keys(raw).filter((k) => !SCOPE_KEYS.includes(k));
+    if (unknownKeys.length) {
+        const names = unknownKeys.slice(0, 5).join(', ');
+        return {
+            error: `scope.${unknownKeys[0]} is not something a run can start with: a scope holds only ${SCOPE_KEYS.join(', ')} (found ${names}).`,
+            key: 'studio_tests.err_scope_key', values: { key: unknownKeys[0], known: SCOPE_KEYS.join(', ') },
+        };
+    }
     const bag = (v: unknown, name: string): Obj | string => {
         if (v === undefined || v === null) return {};
         if (!isObject(v)) return `scope.${name} must be an object.`;
@@ -217,11 +264,12 @@ export function readScope(raw: unknown): RunScope | { error: string } {
     const size = Buffer.byteLength(JSON.stringify(raw), 'utf8');
     const max = scopeBodyLimit();
     if (size > max) return { error: `scope is ${formatBytes(size)}; a click can send at most ${formatBytes(max)} (STUDIO_APP_RUN_BODY_BYTES).` };
-    // params and trigger only when given: a saved test without them keeps its stored shape.
+    // params, trigger and value only when given: a saved test without them keeps its stored shape.
     return {
         vars: { ...vars }, form: { ...form }, item: raw.item,
         ...(raw.params !== undefined && raw.params !== null ? { params: { ...params } } : {}),
         ...(trigger ? { trigger } : {}),
+        ...(raw.value !== undefined ? { value: raw.value } : {}),
     };
 }
 

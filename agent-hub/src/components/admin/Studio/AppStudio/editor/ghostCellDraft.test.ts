@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { projectGhostCell } from './ghostCellDraft';
 import { partial } from '@/test/mocks';
+import { dictionaryTranslation } from '@/test/i18n';
 
 const DEF = {
     screens: [
@@ -15,6 +16,12 @@ describe('projectGhostCell', () => {
         const g = projectGhostCell(draft, DEF, 'scr_a');
         expect(g).toMatchObject({ kind: 'component', type: 'data_grid', typeLabel: 'Data grid', label: 'Factu', partial: true, index: 2, count: 3, sectionId: 'sec_a1', caption: 'Factu' });
         expect(g!.span).toBe(12);
+    });
+
+    it('names the type being added in the person\'s language', () => {
+        const { t } = dictionaryTranslation({ 'studio_editor.components.data_grid.label': 'Gegevenstabel', 'app_studio.builder.draft.typing': '{type} toevoegen…' }, 'nl');
+        const draft = { name: 'app_add_components', parentId: 'sec_a1', count: 1, items: [{ kind: 'component', type: 'data_grid', partial: true }] };
+        expect(projectGhostCell(draft, DEF, 'scr_a', t)).toMatchObject({ typeLabel: 'Gegevenstabel', caption: 'Gegevenstabel toevoegen…' });
     });
 
     it('no type yet → generic caption; a container parent resolves to its section; a parent on ANOTHER screen draws nothing; an unknown parent falls back to the last section', () => {

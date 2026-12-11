@@ -43,6 +43,9 @@ const { db, api } = h.routeUnderTest(test, '/api/studio-apps', () => require('..
     },
 });
 test.beforeEach(() => { stored = newerDefinition(); });
+// The app store makes its tables on its first query (the owner gate of a save reads the app now,
+// to tell a builder the part is the owner's). That is the store starting, not a route writing.
+test.before(async () => { await api.call('GET', BASE); });
 
 const writes = () => db.all.filter((q) => isWrite(typeof q === 'string' ? q : q.sql || ''));
 const assertSchemaNewer = (res) => {

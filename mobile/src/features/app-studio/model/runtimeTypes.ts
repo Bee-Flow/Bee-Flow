@@ -205,7 +205,7 @@ export type RecordUpdateResult =
 /** One read of a `POST /:id/data/batch`. */
 export interface BatchRead {
     id: string;
-    kind: 'records' | 'aggregate' | 'dataset';
+    kind: 'records' | 'aggregate' | 'dataset' | 'measures';
     [key: string]: unknown;
 }
 

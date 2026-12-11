@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import { withQueryClient } from '@/test/queryWrapper';
+import { asBuilder } from '../../collab/buildRights.testkit';
 import MailboxFileImportFields from './MailboxFileImportFields';
 import type { Connector } from './connectorModel';
 
@@ -308,9 +309,13 @@ describe('MailboxFileImportFields', () => {
         expect(onSplitColumn).toHaveBeenCalledWith({ tableId: 'tbl_orders', from: 'quantity', rows: null });
     });
 
-    it('offers no "Split…" when nothing can open the wizard', () => {
+    it.each([
+        ['nothing can open the wizard', false],
+        ['a builder reads it: splitting runs the owner\'s derive routes', true],
+    ])('offers no "Split…" when %s', (_why, builder) => {
         const connector = { ...base, fileImport: { tableId: 'tbl_orders' } } as Connector;
-        render(<MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" />);
+        const ui = <MailboxFileImportFields connector={connector} tables={TABLES} patch={vi.fn()} appId="app1" {...(builder ? { onSplitColumn: vi.fn() } : {})} />;
+        render(builder ? asBuilder(ui) : ui);
         expect(screen.queryByRole('button', { name: /^Split/ })).toBeNull();
     });
 

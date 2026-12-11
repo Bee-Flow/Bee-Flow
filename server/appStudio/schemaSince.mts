@@ -37,6 +37,7 @@
  * props and design keys that took only an https URL before (appAssets.mts ASSET_REF_SINCE).
  * So does a list of action ids in a component event slot (shared/appDefinition/
  * clientTriggers.mjs ACTION_LIST_SINCE): a slot held one id before schema 3.
+ * And `sid`, the stable id of a sequence step (stepIds.mts STEP_ID_SINCE, schema 4).
  *
  * An entry without `since` belongs to the base. The walk itself is the pure
  * shared/appDefinition/schemaVersion.mjs; this module builds its index from the
@@ -57,6 +58,7 @@ import { ASSET_REF_SINCE, hasAssetRef } from './appAssets.mts';
 import { ACTION_LIST_SINCE, hasActionListSlot } from '../shared/appDefinition/clientTriggers.mjs';
 import { mappingKindSince } from './schemaSinceMappings.mts';
 import { hasStyleTokenRef } from './designTokens.mts';
+import { STEP_ID_SINCE, hasStepIds } from './stepIds.mts';
 import type { DefinitionKeyEntry } from './definitionKeyRegistry.mts';
 
 type SinceMap = Record<string, number>;
@@ -282,6 +284,8 @@ export function requiredSchemaVersion(definition: unknown): number {
     if (required < ACTION_LIST_SINCE && hasActionListSlot(definition, specs.EVENT_NAMES)) required = ACTION_LIST_SINCE;
     // A colour knob holding token:<name> of design.tokens (designTokens.mts) is read by schema 3 only.
     if (required < TOKEN_REF_SINCE && hasStyleTokenRef(definition)) required = TOKEN_REF_SINCE;
+    // A stable step id (`sid`, stepIds.mts) on a sequence step is read by schema 4 only.
+    if (required < STEP_ID_SINCE && hasStepIds(definition)) required = STEP_ID_SINCE;
     return required >= ASSET_REF_SINCE || !hasAssetRef(definition) ? required : ASSET_REF_SINCE;
 }
 

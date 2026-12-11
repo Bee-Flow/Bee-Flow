@@ -1,5 +1,6 @@
 import useTranslation from '@/hooks/useTranslation';
-import { NumberField, SelectField, TextField } from '../inspector/panels/kit';
+import { SelectField, TextField } from '../inspector/panels/kit';
+import LocaleNumberField from './LocaleNumberField';
 import { COMMON_CURRENCIES, DATE_STYLES, DISPLAY_BY_TYPE, TEXT_FORMATS, displayOf, withDisplay, withFormat } from './fieldDisplay';
 import type { ModelField } from './tablesManagerModel';
 
@@ -52,7 +53,7 @@ function NumberDisplay({ field, update, disabled }: Props) {
                 options={[{ value: '', label: t('studio_apps_fieldtypes.currency_none', 'None') }, ...currencies.map((c) => ({ value: c, label: c }))]}
                 disabled={disabled}
             />
-            <NumberField label={t('studio_apps_fieldtypes.decimals', 'Decimals')} value={d.decimals ?? null} step={1}
+            <LocaleNumberField label={t('studio_apps_fieldtypes.decimals', 'Decimals')} value={d.decimals ?? null} integer
                 onChange={(n) => update(withDisplay(field, 'decimals', n === null ? null : Math.max(0, Math.min(10, Math.round(n)))))} disabled={disabled} />
             <TextField label={t('studio_apps_fieldtypes.unit', 'Unit')} value={d.unit ?? ''} placeholder={t('studio_apps_fieldtypes.unit_placeholder', 'kg')}
                 onChange={(v) => update(withDisplay(field, 'unit', v.slice(0, 16) || null))} disabled={disabled} />

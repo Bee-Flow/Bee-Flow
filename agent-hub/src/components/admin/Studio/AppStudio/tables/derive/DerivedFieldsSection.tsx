@@ -12,6 +12,8 @@ import type { DeriveRule } from './deriveModel';
 import { detailsSetsOf } from './detailsTable';
 import type { DetailsSet } from './detailsTable';
 import type { ModelTable } from '../tablesManagerModel';
+import { useMayDo } from '../../collab/buildRights';
+import OwnerPart from '../../collab/OwnerPart';
 
 const BTN = 'inline-flex items-center gap-1.5 self-start rounded-md border px-2.5 py-1.5 text-xs font-medium border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50';
 const BAR = 'h-1 w-40 appearance-none overflow-hidden rounded-full bg-[var(--border-default)] [&::-moz-progress-bar]:bg-[var(--text-secondary)] [&::-webkit-progress-bar]:bg-[var(--border-default)] [&::-webkit-progress-value]:bg-[var(--text-secondary)]';
@@ -150,18 +152,23 @@ export interface DerivedFieldsSectionProps {
     disabled?: boolean;
 }
 
-/** The table's derived fields as compact cards, the wizard that adds them, and the backfill. */
+/**
+ * The table's derived fields as compact cards, the wizard that adds them, and the backfill. The
+ * wizard and the backfill run the owner's derive routes (`data_manage`): a builder edits the rules,
+ * and one line says who splits a column and fills the stored rows.
+ */
 export default function DerivedFieldsSection({ table, tables = [], onChange, onSplit, appId, isSaved, savedTable, offerBackfill, disabled }: DerivedFieldsSectionProps) {
     const { t } = useTranslation();
     const rules = deriveOf(table);
     const sets = detailsSetsOf(table);
     const setRules = (next: typeof rules) => onChange(withDerive(table, next));
     const hasRules = rules.length > 0 || sets.length > 0;
+    const manages = useMayDo('data_manage');
     return (
         <section className="flex flex-col gap-2" aria-label={t('studio_derive.section', 'Derived fields')}>
             <div className="flex items-center justify-between gap-2">
                 <span className={LABEL}>{t('studio_derive.section', 'Derived fields')}</span>
-                {onSplit ? (
+                {onSplit && manages ? (
                     <button type="button" className={BTN} onClick={onSplit} disabled={disabled}>
                         <Scissors className="h-3.5 w-3.5" aria-hidden="true" /> {t('studio_derive.split', 'Split a column…')}
                     </button>
@@ -181,7 +188,8 @@ export default function DerivedFieldsSection({ table, tables = [], onChange, onS
             ))}
             {sets.map((set) => <DetailsSetRules key={set.id} table={table} tables={tables} set={set} disabled={disabled} onSet={(next) => onChange(withDetailsRules(table, set.id, next))} />)}
             {/* Keyed per table: the start's state (done, failed) belongs to the table it ran on. */}
-            {isSaved ? <Backfill key={table.id} appId={appId} tableId={table.id} offer={offerBackfill} watch={hasRules || deriveOf(savedTable).length > 0 || detailsSetsOf(savedTable).length > 0} /> : null}
+            {!manages ? <OwnerPart text={t('studio_derive.owner_only', 'The owner of the app splits a column into new fields and fills the stored rows with the rules.')} /> : null}
+            {isSaved && manages ? <Backfill key={table.id} appId={appId} tableId={table.id} offer={offerBackfill} watch={hasRules || deriveOf(savedTable).length > 0 || detailsSetsOf(savedTable).length > 0} /> : null}
         </section>
     );
 }

@@ -1,7 +1,7 @@
 /**
  * App Studio builder: the in-product run and test tools (app_run_action, app_save_test,
  * app_run_tests, app_list_runs, app_get_run in builderTools/tools/). They are the Studio MCP
- * tools of the same name, reused as they are (mcpRunAction.mts, actionTests/mcpActionTests.mts,
+ * tools of the same name, reused as they are (mcpRunAction.mts, appTests/runTests.mts,
  * mcpRunLog.mts), with three differences:
  *
  *   - DRY RUN ONLY. app_run_action refuses any dryRun but true before it reads anything, and
@@ -23,8 +23,9 @@
 import { createRequire } from 'node:module';
 import { defaultDeps, runAction } from '../mcpRunAction.mts';
 import type { App, RunDeps } from '../mcpRunAction.mts';
-import { defaultTestDeps, runTests, saveTest } from '../actionTests/mcpActionTests.mts';
-import type { TestDeps } from '../actionTests/mcpActionTests.mts';
+import { defaultTestDeps, listTests, runTests, saveTest, upsertTest } from '../appTests/runTests.mts';
+import type { TestDeps } from '../appTests/runTests.mts';
+import { applyProposal, prepareProposal } from '../appTests/proposals.mts';
 import { getRun, listRuns } from '../mcpRunLog.mts';
 import type { RunLogDeps } from '../mcpRunLog.mts';
 import { fitToolResult } from './resultFit.mts';
@@ -53,7 +54,7 @@ async function builderAudit(event: string, entry: Obj, app: App, userId: string)
 /** The MCP deps with the builder's audit names. */
 export function builderRunDeps(): BuilderRunDeps {
     const run: RunDeps = { ...defaultDeps(), audit: (entry, app, userId) => builderAudit(`studio_app_builder_run_action_${entry.dryRun ? 'dry' : 'live'}`, entry, app, userId) };
-    const tests: TestDeps = { ...defaultTestDeps(), run, audit: (event, entry, app, userId) => builderAudit(event.replace('studio_app_mcp_', 'studio_app_builder_'), entry, app, userId) };
+    const tests: TestDeps = { ...defaultTestDeps(), run, audit: (event, entry, app, userId) => builderAudit(event.replace('studio_app_', 'studio_app_builder_'), entry, app, userId) };
     return { run, tests };
 }
 
@@ -90,6 +91,14 @@ function mcpArgs(args: unknown, appId: string, keys: readonly string[]): Obj {
     return out;
 }
 
+/**
+ * The arguments of a test write, every one passed on so the write refuses one it does not know by
+ * name (a dropped part would make the test check less than it seems); the app is the draft's.
+ */
+function writeArgs(args: unknown, appId: string): Obj {
+    return { ...(isObject(args) ? args : {}), appId };
+}
+
 /** dryRun may be left out or be true; anything else is refused before anything is read. */
 export function liveRunRefusal(args: unknown): Obj | null {
     const a = isObject(args) ? args : {};
@@ -117,7 +126,7 @@ export async function builderSaveTest(draftWrap: unknown, args: unknown, deps: B
     if ('error' in target) return target;
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_save_test');
     if (denied) return denied;
-    return fitToolResult(await saveTest(mcpArgs(args, String(target.appId), ['actionId', 'name', 'scope', 'mock', 'expect', 'remove']), String(target.userId), deps.tests));
+    return fitToolResult(await saveTest(writeArgs(args, String(target.appId)), String(target.userId), deps.tests));
 }
 
 export async function builderRunTests(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
@@ -125,7 +134,43 @@ export async function builderRunTests(draftWrap: unknown, args: unknown, deps: B
     if ('error' in target) return target;
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'owner', 'app_run_tests');
     if (denied) return denied;
-    return fitToolResult(await runTests(mcpArgs(args, String(target.appId), ['actionIds', 'names']), String(target.userId), deps.tests));
+    return fitToolResult(await runTests(mcpArgs(args, String(target.appId), ['tier', 'only', 'actionIds', 'names']), String(target.userId), deps.tests));
+}
+
+export async function builderListTests(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
+    const target = draftTarget(draftWrap);
+    if ('error' in target) return target;
+    const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_list_tests');
+    if (denied) return denied;
+    return fitToolResult(await listTests(mcpArgs(args, String(target.appId), ['kind', 'status']), String(target.userId), deps.tests));
+}
+
+/** app_upsert_test in the builder: written by the AI, so it adds to a saved test and never takes away. */
+export async function builderUpsertTest(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
+    const target = draftTarget(draftWrap);
+    if ('error' in target) return target;
+    const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_upsert_test');
+    if (denied) return denied;
+    return fitToolResult(await upsertTest(writeArgs(args, String(target.appId)), String(target.userId), deps.tests, 'ai'));
+}
+
+/**
+ * app_propose_expectation in the builder: checks the proposal and gives it back with its card
+ * question. Nothing changes here: the build loop holds it for the person (heldChanges.mts).
+ */
+export async function builderProposeExpectation(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
+    const target = draftTarget(draftWrap);
+    if ('error' in target) return target;
+    const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_propose_expectation');
+    if (denied) return denied;
+    return prepareProposal(mcpArgs(args, String(target.appId), ['cause', 'changes']), String(target.userId), deps.tests);
+}
+
+/** The person confirmed a held proposal: apply it as their save. */
+export async function applyHeldProposal(draftWrap: unknown, held: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
+    const target = draftTarget(draftWrap);
+    if ('error' in target) return target;
+    return applyProposal(String(target.appId), held, String(target.userId), deps.tests);
 }
 
 export async function builderListRuns(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {

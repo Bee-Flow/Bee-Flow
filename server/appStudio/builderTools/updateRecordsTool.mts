@@ -22,6 +22,7 @@
 
 import { createRequire } from 'node:module';
 import { countFilterLeaves, isAnyGroup } from '../../shared/expr/filterGroups.mjs';
+import { layerRowsRefusal } from '../warehouse/aiRowGate.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -247,6 +248,19 @@ async function updateByIds(app: App, model: Model, table: Table, viewer: Viewer,
     return { updated, tableId: table.id, results };
 }
 
+/**
+ * A table whose rows this tool does not change: a raw table (its rows never go to the model, its
+ * dry run would list them: warehouse/aiRowGate.mts), or a linked one (its rows live elsewhere).
+ */
+function notOwnRowsRefusal(table: Table): Result | null {
+    const layer = layerRowsRefusal(table);
+    if (layer) return fail(layer.error, layer._fixHint);
+    if (isDatatableBacked(table)) {
+        return fail(`"${table.name || table.key}" is a LINKED table: its rows live in a Studio table and are not changed from this app.`, 'Change the rows in the Studio table itself (or through an automation); this tool only updates the app\'s own tables.');
+    }
+    return null;
+}
+
 export async function applyUpdateRecords(draftWrap: Draft, args: Args = {}): Promise<Result> {
     const hasUpdates = args?.updates !== undefined && args.updates !== null;
     const hasFilter = args?.filter !== undefined && args.filter !== null;
@@ -258,9 +272,8 @@ export async function applyUpdateRecords(draftWrap: Draft, args: Args = {}): Pro
     if (!model || !table) {
         return fail(`Unknown tableId ${JSON.stringify(args.tableId)}.`, tableIdHint(model));
     }
-    if (isDatatableBacked(table)) {
-        return fail(`"${table.name || table.key}" is a LINKED table: its rows live in a Studio table and are not changed from this app.`, 'Change the rows in the Studio table itself (or through an automation); this tool only updates the app\'s own tables.');
-    }
+    const notOwn = notOwnRowsRefusal(table);
+    if (notOwn) return notOwn;
     const app = await loadApp(draftWrap);
     if ('error' in app) return app;
     const viewer = await viewerFor(app as App, draftWrap, model);

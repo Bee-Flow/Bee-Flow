@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TranslationContext } from '@/hooks/useTranslation';
+import { dictionaryTranslation } from '@/test/i18n';
 import EditorNodeWrapper from './EditorNodeWrapper';
 import { RuntimeProvider } from '../runtime/RuntimeContext';
 import resolveNodeStyle from '../runtime/styleResolver';
@@ -74,7 +76,7 @@ function CaptureDnd() {
     return null;
 }
 
-function renderWrapper(node, { selectedNodeId = node.id } = {}) {
+function renderWrapper(node, { selectedNodeId = node.id, wrapper = undefined } = {}) {
     const onCommit = vi.fn();
     const onSelectNode = vi.fn();
     const utils = render(
@@ -97,6 +99,7 @@ function renderWrapper(node, { selectedNodeId = node.id } = {}) {
                 </DndContext>
             </RuntimeProvider>
         </AppEditorProvider>,
+        { wrapper },
     );
     return { ...utils, onCommit, onSelectNode };
 }
@@ -496,5 +499,33 @@ describe('EditorNodeWrapper — bulk actions act on the selection ROOTS', () => 
         const { onCommit } = renderSelected(node, ['cmp_btn1', 'cmp_btn2']);
         await user.click(screen.getByRole('button', { name: 'Duplicate selected' }));
         expect(childIdsOf(onCommit.mock.calls.at(-1)[0], 'cmp_card1')).toHaveLength(4);
+    });
+});
+
+describe('EditorNodeWrapper in the person\'s language', () => {
+    it('the toolbar and the delete question name the type as the palette does', async () => {
+        const dutch = dictionaryTranslation({
+            'studio_editor.components.button.label': 'Knop',
+            'app_studio.canvas.delete': 'Verwijderen',
+            'app_studio.canvas.delete_one_title': '{label} verwijderen?',
+        }, 'nl');
+        const wrapper = ({ children }) => <TranslationContext.Provider value={dutch}>{children}</TranslationContext.Provider>;
+        renderWrapper(buttonNode(), { wrapper });
+        expect(screen.getByText('Knop')).toBeInTheDocument();
+        expect(screen.queryByText('Button')).toBeNull();
+    });
+
+    it('the delete question of a container names its type as the palette does', async () => {
+        const user = userEvent.setup();
+        const dutch = dictionaryTranslation({
+            'studio_editor.components.card.label': 'Kaart',
+            'app_studio.canvas.delete': 'Verwijderen',
+            'app_studio.canvas.delete_one_title': '{label} verwijderen?',
+        }, 'nl');
+        const wrapper = ({ children }) => <TranslationContext.Provider value={dutch}>{children}</TranslationContext.Provider>;
+        const card = { id: 'cmp_card1', type: 'card', visible: true, props: { title: '' }, style: { span: 6 }, children: [buttonNode()] };
+        renderWrapper(card, { wrapper });
+        await user.click(screen.getAllByRole('button', { name: 'Verwijderen' })[0]);
+        expect(await screen.findByText('kaart verwijderen?')).toBeInTheDocument();
     });
 });

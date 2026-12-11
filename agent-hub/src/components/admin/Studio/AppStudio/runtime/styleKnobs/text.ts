@@ -90,6 +90,7 @@ export function textPartClasses(style: StyleKnobs | null | undefined): string {
 }
 
 const text: StyleKnobHandler = {
+    title: ['studio_editor.inspector.group_text', 'Text style'],
     labels: {
         font: ['studio_apps_text.knobs.font', 'Font'],
         textSize: ['studio_apps_text.knobs.text_size', 'Text size'],

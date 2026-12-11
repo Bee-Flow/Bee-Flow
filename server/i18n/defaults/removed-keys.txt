@@ -4184,3 +4184,8 @@ studio_derive.samples
 studio_derive.section_hint
 studio_derive.summary
 studio_derive.summary_from
+studio_apps_turn.save_failed
+
+# The number input of a running app reads numbers the way the reader's language writes
+# them now: "use a dot" is no longer true.
+studio_apps_runtime.inputs.bad_number

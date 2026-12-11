@@ -273,6 +273,7 @@ const FIXTURES = [
     },
     ...require('./tenantFixtures/projects').FIXTURES,
     ...require('./tenantFixtures/studioApps').FIXTURES,
+    ...require('./tenantFixtures/studioAppsPlatform').FIXTURES,
     ...require('./tenantFixtures/studioDocuments').FIXTURES,
     {
         // A knowledge base of org B (unpublished, owned by B) and the routes that look it up by id,

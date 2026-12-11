@@ -29,6 +29,7 @@ const sources = require('../core/dataEngine/sources');
 const { keyFromTitle } = require('../core/dataEngine/sources/mirror/keys');
 const { TABLE_SOURCE_MODES, WRITABLE_TABLE_SOURCE_MODE, DATATABLE_ID_RE } = require('../core/dataEngine/dataModel/vocabulary');
 const { projectFieldsForModel, isDatatableBacked } = require('./datatableSource');
+const { listGradedDatatables } = require('./datatableGrades.mts');
 const { KEY_RE, newTableId } = require('./dataModel');
 
 function loadDeps(deps = {}) {
@@ -50,16 +51,25 @@ async function ownerPrincipal(ownerId, { access }) {
     }
 }
 
-/** Every datatable the owner can address, with the scope it lives in. */
+/**
+ * Every datatable the owner holds a grade on, with the scope it lives in and that grade
+ * (datatableGrades.mts: the rule of Studio > Datatables). A store that cannot be
+ * read gives no tables.
+ */
 async function listOwnerDatatables(principal, { datatableStore, access }) {
-    const out = [];
-    for (const scope of access.datatableScopesFor(principal)) {
-        let list = [];
-        try { list = await datatableStore.listDatatablesForScope(scope); } catch (_) { list = []; }
-        for (const dt of list || []) if (dt && typeof dt.id === 'string') out.push({ dt, scope });
+    try {
+        return await listGradedDatatables(principal, { datatableStore, access });
+    } catch (_) {
+        return [];
     }
-    return out;
 }
+
+/**
+ * The sync state of a mirror table (empty for an ordinary one).
+ * @param {Record<string, unknown>} dt
+ * @returns {{ lastSyncAt?: string | null, status?: string | null }}
+ */
+const syncOf = (dt) => (dt.syncState && typeof dt.syncState === 'object' ? /** @type {{ lastSyncAt?: string | null, status?: string | null }} */ (dt.syncState) : {});
 
 /**
  * @param {string} s
@@ -116,13 +126,8 @@ async function resolveLinkableDatatable({ ownerId, datatableId, key, name, mode 
             candidates: hits.map(({ dt }) => ({ id: dt.id, name: dt.name, key: dt.key, rowCount: dt.rowCount ?? 0 })),
         };
     }
-    const { dt, scope } = hits[0];
-    let grants = [];
-    try { grants = await d.datatableStore.listGrants(dt.id); } catch (_) { grants = []; }
-    const grade = d.access.gradeForPrincipal(dt, grants, principal);
-    if (!grade) {
-        return { error: `The app owner has no access to the Studio table "${dt.name}" (${dt.id}).`, _fixHint: 'Ask the user to share the table with the app owner, or pick another table.' };
-    }
+    // Only tables the owner holds a grade on are listed (listOwnerDatatables), so every hit has one.
+    const { dt, scope, grade } = hits[0];
     if (mode === WRITABLE_TABLE_SOURCE_MODE && !d.access.gradeAtLeast(grade, 'editor')) {
         return { error: `The app owner may only READ the Studio table "${dt.name}" — a readwrite link needs editor access.`, _fixHint: 'Link it read-only (omit mode), or ask for editor access.' };
     }
@@ -164,14 +169,35 @@ function projectLinkedTable({ model, datatable, tableMeta, mode, tableKey, acces
 }
 
 /**
+ * The datatables the owner holds a grade on, by id; for a reader other than the owner, only those
+ * the reader holds a grade on too.
+ * @param {NonNullable<Awaited<ReturnType<typeof ownerPrincipal>>>} principal the owner's
+ * @param {string} ownerId
+ * @param {string | null | undefined} readerId
+ * @param {ReturnType<typeof loadDeps>} d
+ */
+async function gradedForBoth(principal, ownerId, readerId, d) {
+    const graded = new Map((await listOwnerDatatables(principal, d)).map(({ dt }) => [dt.id, dt]));
+    if (!readerId || readerId === ownerId) return graded;
+    const reader = await ownerPrincipal(readerId, d);
+    const theirs = new Set(reader ? (await listOwnerDatatables(reader, d)).map(({ dt }) => dt.id) : []);
+    for (const id of [...graded.keys()]) if (!theirs.has(id)) graded.delete(id);
+    return graded;
+}
+
+/**
  * What the builder tells the model about each linked table of a model —
  * keyed by MODEL table id. Never throws; a table whose datatable is gone is
  * reported `missing`, a store that cannot be read yields an empty Map (the
  * data block then prints the table like its own, exactly as before).
+ * `readerId` is the person the turn runs for when that is not the owner (a builder of the app):
+ * a table is then described only when they hold a grade on it too.
  * @param {DataModel | null | undefined} model
  * @param {string} ownerId
+ * @param {Record<string, unknown>} [deps]
+ * @param {string | null} [readerId]
  */
-async function describeLinkedTables(model, ownerId, deps = {}) {
+async function describeLinkedTables(model, ownerId, deps = {}, readerId) {
     const out = new Map();
     const tables = (model && Array.isArray(model.tables)) ? model.tables : [];
     const linked = tables.filter((t) => isDatatableBacked(t));
@@ -179,13 +205,12 @@ async function describeLinkedTables(model, ownerId, deps = {}) {
     const d = loadDeps(deps);
     const principal = await ownerPrincipal(ownerId, d);
     if (!principal) return out;
-    const scopes = d.access.datatableScopesFor(principal);
+    // Only a table the owner (and a reader other than the owner) holds a grade on is described; any
+    // other link reads as a missing one (no row count, no kind): a link never tells what a table
+    // the reader may not see holds.
+    const graded = await gradedForBoth(principal, ownerId, readerId, d);
     for (const t of linked) {
-        let dt = null;
-        for (const scope of scopes) {
-            try { dt = await d.datatableStore.getDatatable(t.source.datatableId, scope); } catch (_) { dt = null; }
-            if (dt) break;
-        }
+        const dt = graded.get(t.source.datatableId) || null;
         const mode = TABLE_SOURCE_MODES.includes(t.source.mode) ? t.source.mode : 'read';
         if (!dt) {
             out.set(t.id, { datatableId: t.source.datatableId, mode, name: t.name || t.key, key: t.key, rowCount: null, managedKind: null, lastSyncAt: null, status: null, missing: true });
@@ -198,8 +223,8 @@ async function describeLinkedTables(model, ownerId, deps = {}) {
             key: dt.key,
             rowCount: Number.isFinite(Number(dt.rowCount)) ? Number(dt.rowCount) : 0,
             managedKind: dt.managedKind || null,
-            lastSyncAt: (dt.syncState && dt.syncState.lastSyncAt) || null,
-            status: (dt.syncState && dt.syncState.status) || null,
+            lastSyncAt: syncOf(dt).lastSyncAt || null,
+            status: syncOf(dt).status || null,
             missing: false,
         });
     }
@@ -222,11 +247,63 @@ function overlayLinkedRowCounts(rowCounts, linked) {
 
 /** Load the linked tables of the draft's model and lay their live counts over `draftWrap.rowCounts`. */
 async function attachLinkedTables(draftWrap, ownerId) {
-    draftWrap.linkedTables = await describeLinkedTables(draftWrap.dataModel, ownerId);
+    draftWrap.linkedTables = await describeLinkedTables(draftWrap.dataModel, ownerId, {}, draftWrap.actorId ?? null);
     draftWrap.rowCounts = overlayLinkedRowCounts(draftWrap.rowCounts, draftWrap.linkedTables);
 }
 
+/**
+ * The names of the linked tables of `model` whose Studio table is not among `gradedIds` (the tables
+ * the saver holds a grade on), leaving out a link that `before` already had to the same table: a
+ * kept link stays (it then reads as missing), a new or changed one needs the saver's grade. PURE.
+ * @param {DataModel | null | undefined} model
+ * @param {DataModel | null | undefined} before
+ * @param {ReadonlySet<string>} gradedIds
+ * @returns {string[]}
+ */
+function linksWithoutGrade(model, before, gradedIds) {
+    const tables = (model && Array.isArray(model.tables)) ? model.tables : [];
+    const old = new Map(((before && Array.isArray(before.tables)) ? before.tables : []).map((t) => [t && t.id, t]));
+    return tables.filter((t) => isDatatableBacked(t))
+        .filter((t) => {
+            const was = old.get(t.id);
+            const kept = was && isDatatableBacked(was) && was.source.datatableId === t.source.datatableId;
+            return !kept && !gradedIds.has(t.source.datatableId);
+        })
+        .map((t) => String(t.name || t.key));
+}
+
+/**
+ * A data-model save that links a Studio table its saver may not open is refused (routes/studio
+ * appDataAdmin.js putSchema): the answer names the tables of the model by their names, never an id.
+ * Null when the save may go on.
+ * @param {{ model: DataModel, appId: string, ownerId: string, saverId: string }} save
+ * @param {{ getDataModel?: (appId: string, ownerId: string) => Promise<{ model?: DataModel } | null>, listIds?: (userId: string) => Promise<string[] | null> }} [deps]
+ * @returns {Promise<{ status: number, body: Record<string, unknown> } | null>}
+ */
+async function linkRefusal({ model, appId, ownerId, saverId }, deps = {}) {
+    const tables = (model && Array.isArray(model.tables)) ? model.tables : [];
+    if (!tables.some((t) => isDatatableBacked(t))) return null;
+    const getDataModel = deps.getDataModel || require('../stores/studioAppDataStore').getDataModel;
+    const listIds = deps.listIds || require('./datatableSource').listOwnerDatatableIds;
+    const [meta, ids] = await Promise.all([getDataModel(appId, ownerId), listIds(saverId)]);
+    if (ids === null) {
+        return { status: 503, body: { error: 'Who may open the linked Studio tables could not be checked right now. Nothing was saved; try again.', code: 'datatable_check_unavailable' } };
+    }
+    const names = linksWithoutGrade(model, meta && meta.model, new Set(ids));
+    if (!names.length) return null;
+    return {
+        status: 422,
+        body: {
+            error: 'Data model failed validation', code: 'datatable_not_yours',
+            errors: names.map((n) => `table "${n}" links a Studio table you cannot open: link one of your own Studio tables instead.`),
+        },
+    };
+}
+
 module.exports = {
+    linksWithoutGrade,
+    linkRefusal,
+    listOwnerDatatables,
     attachLinkedTables,
     resolveLinkableDatatable,
     projectLinkedTable,

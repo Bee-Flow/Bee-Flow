@@ -1,5 +1,7 @@
 import { APP_DESIGN_PRESETS } from '../runtime/appDesignPresets';
 import { FONT_STACKS } from '../runtime/appDesign';
+import useTranslation from '@/hooks/useTranslation';
+import { presetDescription } from './designPresetText';
 
 /**
  * The one-click path to a designed app.
@@ -48,6 +50,7 @@ export interface DesignPresetGalleryProps {
 }
 
 export default function DesignPresetGallery({ activePreset, onApply, disabled = false }: DesignPresetGalleryProps) {
+    const { t } = useTranslation();
     return (
         <div className="grid grid-cols-2 gap-2" data-testid="design-preset-gallery">
             {APP_DESIGN_PRESETS.map((preset) => {
@@ -59,7 +62,7 @@ export default function DesignPresetGallery({ activePreset, onApply, disabled = 
                         onClick={() => onApply(preset)}
                         disabled={disabled}
                         aria-pressed={isActive}
-                        title={preset.description}
+                        title={presetDescription(preset, t)}
                         className="flex flex-col gap-1.5 border px-2.5 py-2 text-left transition-colors disabled:opacity-50"
                         style={{
                             borderColor: isActive ? 'var(--app-primary, #0F766E)' : 'var(--border-default)',

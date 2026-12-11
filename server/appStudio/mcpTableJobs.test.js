@@ -43,6 +43,14 @@ test('an editor reads the jobs per table with their counts, error and duration, 
     assert.deepEqual(out.behind, [{ tableId: 'tbl_parts', table: 'Parts', reason: 'no_sandbox', markedAt: '2026-12-09T09:00:00.000Z' }]);
 });
 
+test('the load runs beside the jobs say what went wrong as the sentence the owner reads, not only the code', async () => {
+    const d = { ...deps(), dataRuns: async () => [{ jobId: '9', status: 'failed', errorCode: 'connector_failed', error: 'connector fetch failed (401)' }, { jobId: '8', status: 'done', errorCode: null, error: null }] };
+    const out = await listTableJobs({ appId: 'app_1' }, 'owner', d);
+    assert.match(out.runs[0].problem, /refused access/);
+    assert.equal(out.runs[0].errorCode, 'connector_failed', 'the code stays beside it');
+    assert.equal('problem' in out.runs[1], false, 'a run that went well has none');
+});
+
 test('anyone who cannot edit the app gets "not found"; bad arguments are refused before a read', async () => {
     assert.match((await listTableJobs({ appId: 'app_1' }, 'stranger', deps())).error, /not found/);
     assert.match((await listTableJobs({ appId: 'app_other' }, 'owner', deps())).error, /not found/);

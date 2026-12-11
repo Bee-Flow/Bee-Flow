@@ -56,7 +56,7 @@
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_rafamt-input">
                       "Amount (EUR)"
-                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_rafamt-input" max="100000" min="0" name="amount" step="10" type="number" value="0" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-valuemax="100000" aria-valuemin="0" aria-valuenow="0" autocomplete="off" id="cmp_rafamt-input" inputmode="decimal" name="amount" role="spinbutton" spellcheck="false" type="text" value="0" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                 <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_date" data-node-id="cmp_rafneed" style="grid-column: span 6 / span 6">
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_rafneed-input">

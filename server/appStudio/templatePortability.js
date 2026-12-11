@@ -89,9 +89,10 @@ const EXPORT_SUPPORTED_VERSIONS = supportedEnvelopeVersions([1], EXPORT_SCHEMA_V
  * What a template is allowed to carry across the wire. Nothing else does.
  * `assets` (the uploaded files the definition refers to, portableAssets.mts) is
  * written only when the template has some, so a file without them is the same
- * bytes as before (templatePortability.golden.test.js).
+ * bytes as before (templatePortability.golden.test.js). The same holds for the
+ * app parts of the register (appParts.mts PART_KEYS: the tests).
  */
-const TEMPLATE_PAYLOAD_FIELDS = ['definition', 'dataModel', 'seed', 'seedPeople', 'datasets', 'assets'];
+const TEMPLATE_PAYLOAD_FIELDS = ['definition', 'dataModel', 'seed', 'seedPeople', 'datasets', 'assets', ...require('./appParts.mts').PART_KEYS];
 const TEMPLATE_META_FIELDS = ['version', 'title', 'description', 'category', 'icon', 'tags'];
 
 /** How long a claim out of a file may be before it is cut. */
@@ -249,6 +250,8 @@ function sanitizeImport(envelope) {
         datasets: Array.isArray(incoming.datasets) ? incoming.datasets : [],
         // Every file decided again from its bytes (portableAssets.readPortableAssets).
         ...(incoming.assets !== undefined ? { assets: Array.isArray(incoming.assets) ? incoming.assets : [] } : {}),
+        // The app parts (the tests), decided again inside the gate (appParts.sanitizeAppParts).
+        parts: require('./appParts.mts').pickParts(incoming),
         meta: {
             // No `id`: see the header. Version restarts at 1 in its new home for
             // the same reason — version is a statement about a line of edits,

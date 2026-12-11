@@ -31,7 +31,7 @@ describe('ServerLicensePanel', () => {
         expect(await screen.findByRole('heading', { name: 'Server-wide licence active' })).toBeInTheDocument();
         expect(screen.getByText('Enterprise')).toBeInTheDocument();
         expect(screen.getByText('licence.beeflow')).toBeInTheDocument();
-        expect(screen.getByText('yearly')).toBeInTheDocument();
+        expect(screen.getByText('Yearly')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Replace licence/ })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
         expect(screen.getByText(/does not cover organisations on this deployment/)).toBeInTheDocument();

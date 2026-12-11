@@ -10,6 +10,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { refuseInTestWorld } from '../../utils/testWorld.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../../telemetry/log') as { warn: (msg: string) => void };
@@ -46,6 +47,8 @@ export type DraftStepInput<I extends Identity = Identity> = {
  * first-response times, the replied state and the reply de-duplication read.
  */
 export async function draftEmailReply<I extends Identity>(p: DraftStepInput<I>) {
+    // A saved app test never reaches the mailbox, not even for a draft (utils/testWorld.mts).
+    refuseInTestWorld('mail');
     const { identity, reply } = p;
     let draft: Draft;
     try {

@@ -59,6 +59,11 @@ export type LookupTarget = {
     profile?: (mode: 'cached' | 'describe', view: ProfileView) => Promise<ProfileAnswer>;
     /** The schema pg_trgm lives in, or null when the database has none. */
     trigram?: () => Promise<string | null>;
+    /**
+     * The measures of the data model the table belongs to (an App Studio app table): their keys,
+     * and the read of a measure query as the same person (appStudio/measureRead.mts).
+     */
+    measures?: { keys: string[]; read(query: Obj): Promise<Obj> };
 };
 export type LookupCaps = {
     defaultLimit: number; maxLimit: number;
@@ -266,8 +271,25 @@ export function columnField(target: Pick<LookupTarget, 'tableMeta' | 'details'>,
 
 // ── The tool's parameters ───────────────────────────────────────────
 
-/** One JSON schema for both lookup tools. The operators are FILTER_OPS, so a new one appears by itself. */
-export function lookupToolParameters(o: { idParam: string; ids: string[]; maxLookups: number; maxLimit: number; lookupMaxLimit: number; idRequired?: boolean; idDescription?: string }): Obj {
+const MEASURES_PARAMETER = Object.freeze({
+    type: 'object',
+    description: 'Instead of rows: the numbers of the app\'s measures (the table line lists the keys this table offers), '
+        + 'the same numbers its screens show: { measures: [keys], by?: [{ path } | { date, level }], filters?: [{ field | path, op, value }], params? }.',
+    properties: {
+        measures: { type: 'array', items: { type: 'string' } },
+        by: { type: 'array', items: { type: 'object' } },
+        filters: { type: 'array', items: { type: 'object' } },
+        params: { type: 'object' },
+    },
+    required: ['measures'],
+});
+
+/**
+ * One JSON schema for both lookup tools. The operators are FILTER_OPS, so a new one appears by
+ * itself. `measures` adds the measures option: only for a tool whose targets read measures (an AI
+ * step's lookup_table over tables with measures it may read), never for a tool that would ignore it.
+ */
+export function lookupToolParameters(o: { idParam: string; ids: string[]; maxLookups: number; maxLimit: number; lookupMaxLimit: number; idRequired?: boolean; idDescription?: string; measures?: boolean }): Obj {
     const filterItems = {
         type: 'object',
         properties: {
@@ -317,6 +339,7 @@ export function lookupToolParameters(o: { idParam: string; ids: string[]; maxLoo
                 },
                 required: ['terms'],
             },
+            ...(o.measures === true ? { measures: MEASURES_PARAMETER } : {}),
             aggregate: {
                 type: 'object',
                 description: 'Count or total rows in the database instead of reading them (under the same search and filters): '

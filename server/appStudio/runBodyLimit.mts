@@ -2,7 +2,7 @@
  * The body limit of the action routes of an App Studio app: what a click, a server step, a
  * background start or a browse step may send (routes/studioAppsRun.js, routes/studioAppBackground.js,
  * routes/studioAppBrowse.js, the public /step in routes/studioAppPublic.js), and what an MCP test run
- * or a saved test may carry as its scope (mcpRunActionPolicy.mts, actionTests/mockStep.mts), so a
+ * or a saved test may carry as its scope (mcpRunActionPolicy.mts, appTests/mockStep.mts), so a
  * test accepts what the app accepts.
  *
  *   STUDIO_APP_RUN_BODY_BYTES         signed-in routes and MCP/test scopes, default 1 MB

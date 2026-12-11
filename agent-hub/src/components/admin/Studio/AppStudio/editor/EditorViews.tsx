@@ -3,15 +3,24 @@ import Tabs from '@/components/shared/Tabs';
 import AccessMatrix from '../rbac/AccessMatrix';
 import RolesManager from '../rbac/RolesManager';
 import RowRuleEditor from '../rbac/RowRuleEditor';
+import BuildersTab from '../collab/BuildersTab';
+import useWaitingCount, { takeBuildersAsk } from '../collab/useWaitingCount';
+import { useMayDo } from '../collab/buildRights';
 import { listVariables } from '../state/definitionOps';
 import TablesManager from '../tables/TablesManager';
 import VariablesManager from '../variables/VariablesManager';
+import SourcesTab from '../warehouse/SourcesTab';
+import MeasuresView from '../measures/MeasuresView';
 import useTranslation from '@/hooks/useTranslation';
+import { nOf } from '@/utils/plural';
 import type { Dispatch } from 'react';
 import type { AppDefinition } from '../inspector/appDefinition';
 import type { AppEditorAction } from '../state/appEditorState';
 import type { HeaderApp } from './header/headerModel';
 import type { RolesDirty } from './header/useHeaderView';
+
+// The Tests view (tests/TestsView) rides in the same chunk as Data and Roles: it opens from a segment too.
+export { default as TestsView } from '../tests/TestsView';
 
 /**
  * App Studio editor — the VIEWS the header's segments open in place of the
@@ -23,10 +32,15 @@ import type { RolesDirty } from './header/useHeaderView';
  * (editor/LogicaTab.jsx) — it fetches, so it does not belong beside two views
  * that read nothing but the definition.
  *
- *   DataView   Tables | Variables. Tables is TablesManager — it runs
+ *   DataView   Tables | Sources | Models | Variables. Models (measures/MeasuresView)
+ *              reads the data model, so like Sources it is mounted only while shown.
+ *              Tables is TablesManager — it runs
  *              react-query (useAppTables), so it is mounted only while the
  *              view is open and the QueryClient stays optional for the rest of
- *              the editor chrome. Variables is a SUBTAB here — a deviation
+ *              the editor chrome. Sources (warehouse/SourcesTab) lists the
+ *              sources that load raw tables with every run of them; it reads,
+ *              so it is mounted only while it is the shown subtab, and the
+ *              Connectors tab of the table designer links to it. Variables is a SUBTAB here — a deviation
  *              from the artboard, which dropped it from the bar: the named
  *              values exist and formulas read them as vars.<name>. It stages
  *              nothing (every edit commits through definitionOps), so it
@@ -48,7 +62,7 @@ interface DataViewProps {
     dispatch: Dispatch<AppEditorAction>;
     disabled?: boolean;
     onLeave?: () => void;
-    /** 'tables' or 'variables'. */
+    /** 'tables', 'sources', 'models' or 'variables'. */
     initialTab?: string;
 }
 
@@ -59,6 +73,8 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
     // closing it must not close the view — see the comment at its mount.
     const [designerOpen, setDesignerOpen] = useState(initialTab === 'tables');
     const variableCount = listVariables(definition).length;
+    // Emptying tables is the owner's (collab/buildRights.ts `data_manage`): a builder gets no such button.
+    const mayEmpty = useMayDo('data_manage');
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-editor-view="data">
             <div className="border-b px-3 border-[var(--border-default)]">
@@ -69,6 +85,8 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
                     ariaLabel={t('app_studio.views.data_tabs_aria', 'Data')}
                     items={[
                         { id: 'tables', label: t('app_studio.views.tables', 'Tables') },
+                        { id: 'sources', label: t('studio_warehouse.tab', 'Sources') },
+                        { id: 'models', label: t('studio_measures.models', 'Models') },
                         { id: 'variables', label: t('app_studio.views.variables', 'Variables'), badge: variableCount || null },
                     ]}
                 />
@@ -99,14 +117,22 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
                             open={designerOpen}
                             onClose={() => setDesignerOpen(false)}
                             appId={app?.id}
+                            isPublished={app.isPublished}
                             appName={app?.name}
-                            canEmpty={!disabled}
+                            canEmpty={!disabled && mayEmpty}
                             definition={definition}
                             screenId={screenId}
                             onCommit={onCommit}
                             dispatch={dispatch}
+                            onOpenSources={() => { setDesignerOpen(false); setTab('sources'); }}
                         />
                     ) : null}
+                </div>
+                <div hidden={tab !== 'sources'} className="p-4">
+                    {tab === 'sources' ? <SourcesTab appId={app?.id} disabled={disabled} /> : null}
+                </div>
+                <div hidden={tab !== 'models'} className="flex min-h-0 flex-1 flex-col">
+                    {tab === 'models' ? <MeasuresView appId={app?.id ?? null} definition={definition} disabled={disabled} /> : null}
                 </div>
                 <div hidden={tab !== 'variables'} className="p-4">
                     <p className="mb-3 text-xs text-[var(--text-tertiary)]">
@@ -137,7 +163,9 @@ interface RolesViewProps {
 
 export function RolesView({ app, definition, onCommit, onDirtyChange }: RolesViewProps) {
     const { t } = useTranslation();
-    const [tab, setTab] = useState('roles');
+    // A link to the app's builders (a notice that changes wait) opens the Builders tab.
+    const [tab, setTab] = useState(() => (takeBuildersAsk(app?.id) ? 'builders' : 'roles'));
+    const waiting = useWaitingCount(app?.id);
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-editor-view="roles">
             <div className="border-b px-3 border-[var(--border-default)]">
@@ -150,6 +178,7 @@ export function RolesView({ app, definition, onCommit, onDirtyChange }: RolesVie
                         { id: 'roles', label: t('app_studio.views.roles', 'Roles') },
                         { id: 'access', label: t('app_studio.views.screen_access', 'Screen access') },
                         { id: 'rules', label: t('app_studio.views.row_rules', 'Row rules') },
+                        { id: 'builders', label: t('studio_builders.title', 'Builders'), badge: waiting ? <span data-testid="builders-tab-badge" aria-label={nOf(t, 'studio_builders.waiting_badge', waiting, '{count} waiting for you', '{count} waiting for you')}>{waiting}</span> : null },
                     ]}
                 />
             </div>
@@ -174,6 +203,7 @@ export function RolesView({ app, definition, onCommit, onDirtyChange }: RolesVie
                         onDirtyChange={(d) => onDirtyChange?.('rules', d)}
                     />
                 </div>
+                {tab === 'builders' && app?.id ? <BuildersTab appId={app.id} definition={definition} /> : null}
             </div>
         </div>
     );

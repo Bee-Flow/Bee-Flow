@@ -4,6 +4,8 @@ import { fireEvent, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import './index'; // side effect: registers every bespoke panel
+import { TranslationContext } from '@/hooks/useTranslation';
+import { dictionaryTranslation } from '@/test/i18n';
 import SpecPanel from './SpecPanel';
 import { findNode } from '../../state/definitionOps';
 import REGISTRY, { getInspectorForType } from '../registry';
@@ -43,7 +45,7 @@ function nodeFor(type) {
 }
 
 /** Render SpecPanel with the catalog pre-seeded in the react-query cache. */
-function renderSpecPanel(node, { seedCatalog = true } = {}) {
+function renderSpecPanel(node, { seedCatalog = true, wrapper = undefined } = {}) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (seedCatalog) client.setQueryData(['studio-apps', 'catalog'], CATALOG);
     const onCommit = vi.fn();
@@ -52,10 +54,20 @@ function renderSpecPanel(node, { seedCatalog = true } = {}) {
         <QueryClientProvider client={client}>
             <SpecPanel node={node} definition={definition} onCommit={onCommit} disabled={false} />
         </QueryClientProvider>,
+        { wrapper },
     );
     const committedProps = () => findNode(onCommit.mock.calls.at(-1)[0], node.id).node.props;
     return { onCommit, committedProps, definition, ...utils };
 }
+
+describe('in the person\'s language', () => {
+    it('names every field by its keyed name, not by the property\'s code', () => {
+        const dutch = dictionaryTranslation({ 'studio_spec_props.orientation': 'Richting' }, 'nl');
+        const wrapper = ({ children }) => <TranslationContext.Provider value={dutch}>{children}</TranslationContext.Provider>;
+        const { getByLabelText } = renderSpecPanel(nodeFor('divider'), { wrapper });
+        expect(getByLabelText('Richting')).toBeInTheDocument();
+    });
+});
 
 describe('registry fallback', () => {
     it('falls back to SpecPanel for every catalog type without a bespoke panel (prop-less types get none)', () => {
@@ -176,7 +188,7 @@ describe('SpecPanel — emits usePatch updates with spec-correct shapes', () => 
     it('list prop (badge_list.colorMap) adds an itemShape-complete row', async () => {
         const user = userEvent.setup();
         const { getByText, committedProps } = renderSpecPanel(nodeFor('badge_list'));
-        await user.click(getByText(/Add color map/));
+        await user.click(getByText(/Add colour per value/));
         // `label` joined the itemShape so a pill grouped by a status column can
         // read "Waiting on customer" instead of the stored "awaiting_user".
         expect(committedProps().colorMap).toEqual([{ value: '', label: '', color: 'neutral' }]);

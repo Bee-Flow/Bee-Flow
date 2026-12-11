@@ -82,7 +82,8 @@ export type UpsertOpts = {
     /** false: write the rows as given; 'details': only the details tables' rules (see the header). */
     derive?: boolean | 'details';
 };
-export type UpsertResult = { inserted: string[]; updated: number; unchanged: number; matchedIds: string[]; emptyKeys: number; folded: number; wouldInsert: number };
+/** `keyIds` (not in a dry run): the row id of every key written, by its key text (keyText; a composite key as JSON of its parts). */
+export type UpsertResult = { inserted: string[]; updated: number; unchanged: number; matchedIds: string[]; emptyKeys: number; folded: number; wouldInsert: number; keyIds?: Map<string, string> };
 
 /** Key values per lookup query. */
 export const LOOKUP_CHUNK = 500;
@@ -277,7 +278,8 @@ export async function upsertRowsByKey(app: App, model: unknown, table: UpsertTab
         result.updated = written.updated;
         result.unchanged = plan.unchanged + written.unchanged;
         result.inserted = plan.news.length ? await d.insertRows(app, model, table, plan.news, opts.viewer) : [];
-        if (after) await after(idsByKey(folding.byKey, found, plan.news, result.inserted));
+        result.keyIds = idsByKey(folding.byKey, found, plan.news, result.inserted);
+        if (after) await after(result.keyIds);
         return result;
     } finally {
         derive?.close();

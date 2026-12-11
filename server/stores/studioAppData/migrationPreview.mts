@@ -17,6 +17,7 @@
 
 import { createRequire } from 'node:module';
 import { FAILURE_REASONS, migrationFailureFor, migrationFailureReason, type MigrationFailure } from './migrationFailure.mts';
+import { withChecks, type ConstraintEntry } from './migrationChecks.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { deps } = nodeRequire('./cycleDeps.js') as { deps: { dataModel: DataModelDeps; studioAppDbStore: DbStoreDeps } };
@@ -98,7 +99,10 @@ export interface MigrationReport {
     converted: ConvertEntry[];
     unsupported: UnsupportedEntry[];
     indexed: IndexEntry[];
+    /** The dry run only: rows that break a rule the change adds, and values a removal keeps (./migrationChecks.mts). Counts only. */
+    constraints?: ConstraintEntry[];
 }
+export type { ConstraintEntry };
 
 export const MAX_SAMPLES = 5;
 export const MAX_SAMPLE_CHARS = 60;
@@ -208,11 +212,19 @@ function cut(v: unknown): string {
     return s.length > MAX_SAMPLE_CHARS ? `${s.slice(0, MAX_SAMPLE_CHARS)}…` : s;
 }
 
+/** The table of the new model an op changes, or undefined. */
+function tableOfOp(op: PlanOp, newModel: unknown): { id?: string; layer?: unknown; fields?: Array<Record<string, unknown>> } | undefined {
+    const tables = (newModel && typeof newModel === 'object' && Array.isArray((newModel as { tables?: unknown }).tables))
+        ? (newModel as { tables: Array<{ id?: string; layer?: unknown; fields?: Array<Record<string, unknown>> }> }).tables : [];
+    return tables.find((t) => t && t.id === op.tableId);
+}
+
+/** A table in a warehouse layer (`layer` set: core/dataEngine/dataModel/warehouseWords.mts isLayerTable). */
+const inLayer = (t: { layer?: unknown } | undefined): boolean => typeof t?.layer === 'string' && t.layer !== '';
+
 /** The bad-value predicate of a conversion against the CURRENT column (old key). */
 function oldColumnPredicate(op: PlanOp, newModel: unknown): string | null {
-    const tables = (newModel && typeof newModel === 'object' && Array.isArray((newModel as { tables?: unknown }).tables))
-        ? (newModel as { tables: Array<{ id?: string; fields?: Array<Record<string, unknown>> }> }).tables : [];
-    const nf = (tables.find((t) => t && t.id === op.tableId)?.fields || []).find((f) => f && f.id === op.fieldId);
+    const nf = (tableOfOp(op, newModel)?.fields || []).find((f) => f && f.id === op.fieldId);
     if (!nf || !op.from || !op.to) return null;
     return deps.dataModel.unconvertibleWhere({ from: op.from, to: op.to, safe: true }, op.oldFieldKey, nf as unknown as ConvField);
 }
@@ -225,7 +237,8 @@ async function countOp(appId: string, ownerId: string, op: PlanOp, newModel: unk
     try {
         const { rows } = await db.query(ownerId, appId, `SELECT COUNT(*) AS n, ${badSql} AS bad FROM ${t}`);
         const out: ProbeCount = { opIndex: -1, n: Number(rows?.[0]?.n) || 0, bad: Number(rows?.[0]?.bad) || 0 };
-        if (bad && out.bad > 0) {
+        // A raw table's values are never quoted back (this preview reaches the AI builder too): its count only.
+        if (bad && out.bad > 0 && !inLayer(tableOfOp(op, newModel))) {
             const s = await db.query(ownerId, appId, `SELECT DISTINCT ${q(op.oldFieldKey)} AS v FROM ${t} WHERE ${bad} LIMIT ${MAX_SAMPLES}`);
             out.samples = (s.rows || []).map((r) => cut(r.v));
         }
@@ -268,7 +281,14 @@ export async function previewAgainst(
         const c = await countOp(appId, ownerId, op, model);
         if (c) probed.push({ ...c, opIndex: i });
     }
-    return { ok: true, dryRun: true, currentVersion: current?.modelVersion ?? 0, report: buildMigrationReport(plan, probed, { full: true }) };
+    // NOT NULL, unique, check and drop against the rows as they are: counts only (migrationChecks.mts).
+    // Only the Postgres engine keeps a removal's values in a restore point (appStudio/goLive/migrationGuard.mts).
+    const { isPg } = nodeRequire('../../utils/engineFlag') as { isPg: () => boolean };
+    const report = await withChecks(buildMigrationReport(plan, probed, { full: true }), currentModel, model, async (sql) => {
+        const { rows } = await deps.studioAppDbStore.query(ownerId, appId, sql);
+        return Number(rows?.[0]?.n) || 0;
+    }, isPg());
+    return { ok: true, dryRun: true, currentVersion: current?.modelVersion ?? 0, report };
 }
 
 // ── Running a planned migration (saveDataModelIn) ───────────────────

@@ -105,9 +105,11 @@ interface SortLevelsProps {
     fields: FilterField[];
     onPatch: (patch: { sort: unknown; orderBy: unknown }) => void;
     disabled?: boolean;
+    /** At most this many levels (default MAX_SORT_LEVELS); 1 offers no "then by". */
+    maxLevels?: number;
 }
 
-export function SortLevels({ binding, fields, onPatch, disabled }: SortLevelsProps) {
+export function SortLevels({ binding, fields, onPatch, disabled, maxLevels = MAX_SORT_LEVELS }: SortLevelsProps) {
     const { t } = useTranslation();
     const levels = sortLevelsOf(binding);
     const first = levels[0] || null;
@@ -116,7 +118,7 @@ export function SortLevels({ binding, fields, onPatch, disabled }: SortLevelsPro
     // A column sorts once: each level offers what the others did not take.
     const freeFor = (i: number) => fields.filter((option) => !levels.some((l, j) => j !== i && l.field === option.key));
     const nextFree = freeFor(levels.length)[0];
-    const canAdd = !!first && levels.length < MAX_SORT_LEVELS && !!nextFree;
+    const canAdd = !!first && levels.length < Math.min(maxLevels, MAX_SORT_LEVELS) && !!nextFree;
 
     return (
         <div className="flex flex-col gap-2">

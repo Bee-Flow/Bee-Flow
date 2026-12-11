@@ -36,8 +36,9 @@ test('validate: rejects a non-object model', () => {
 });
 
 test('validate: rejects a bad modelVersion', () => {
-    const { errors } = dm.validateDataModel({ modelVersion: 2, tables: [] });
-    assert.ok(errors.some(e => /modelVersion/.test(e)));
+    assert.ok(dm.validateDataModel({ modelVersion: 0, tables: [] }).errors.some(e => /modelVersion/.test(e)));
+    // A version above the one this installation reads: a newer installation wrote it (dataModel/modelVersion.test.js).
+    assert.ok(dm.validateDataModel({ modelVersion: 3, tables: [] }).errors.some(e => /newer version of Bee Flow/.test(e)));
 });
 
 test('validate: tables must be an array', () => {

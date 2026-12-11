@@ -68,6 +68,7 @@ const log = require('../../../telemetry/log');
  *   usageTotals: Parameters<typeof trackUsageTotals>[0],
  *   proseParts: string[],
  *   clientAbort: AbortController,
+ *   locale?: string|null,
  * }} BuildCtx
  */
 

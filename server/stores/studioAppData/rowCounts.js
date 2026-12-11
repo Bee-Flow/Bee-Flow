@@ -1,74 +1,61 @@
 // @typecheck
 /**
  * Per-table data versions (cache-invalidation tokens) and row counts of an
- * app: one FOR-UPDATE read-modify-write over each JSONB map, and the
- * authoritative recount against the per-app engine.
+ * app, one row per table in studio_app_table_stats, and the authoritative
+ * recount against the per-app engine.
+ *
+ * NOT ON THE MODEL ROW. These change on every write, sync and import; a
+ * read-modify-write of a map on studio_app_data_meta held that row's lock for
+ * each of them, so a model save waited for a running load. Each bump here is
+ * one statement on the table's own row and never touches the model row: a
+ * save and a load do not wait for each other.
+ *
+ * OWNER-SCOPED, as before: a call for an app the owner has no data model row
+ * for (not owned, or no model saved yet) changes nothing and answers null
+ * (getRowCounts: {}).
  */
 
-const { getOne, withTransaction } = require('../../db');
-const { rollback } = require('../../utils/txRollback');
+const { getOne, getAll, withTransaction } = require('../../db');
 const queryCompiler = require('../../appStudio/queryCompiler');
 const { deps } = require('./cycleDeps');
-const { parseJSON } = require('../lib/json');
 const { initDB } = require('./schema');
+
+/** The owner's model row exists: the scope every statement here carries ($1 app, $ownerParam owner). */
+const OWNED = (ownerParam) => `EXISTS (SELECT 1 FROM studio_app_data_meta m WHERE m.app_id = $1 AND m.owner_user_id = ${ownerParam})`;
+
+/** @param {unknown} v */
+const whole = (v) => Math.max(0, parseInt(String(v), 10) || 0);
 
 /**
  * Bump a table's data version (a monotonically-increasing cache-invalidation
- * token). Read-modify-write of the whole data_versions JSONB under a row lock
- * so we don't depend on jsonb_set. Owner-scoped. Returns the new value, or null
- * when the app isn't owned / has no meta row yet.
+ * token). Owner-scoped. Returns the new value, or null when the app isn't
+ * owned / has no meta row yet.
  */
 async function bumpDataVersion(appId, tableKey, ownerId) {
     await initDB();
-    return withTransaction(async (client) => {
-        const cur = await client.query(
-            `SELECT data_versions FROM studio_app_data_meta WHERE app_id = $1 AND owner_user_id = $2 FOR UPDATE`,
-            [appId, ownerId]
-        );
-        if (cur.rows.length === 0) { return rollback(null); }
-        const versions = parseJSON(cur.rows[0].data_versions, {});
-        const next = (parseInt(versions[tableKey]) || 0) + 1;
-        versions[tableKey] = next;
-        await client.query(
-            `UPDATE studio_app_data_meta SET data_versions = $1::jsonb, updated_at = NOW()
-             WHERE app_id = $2 AND owner_user_id = $3`,
-            [JSON.stringify(versions), appId, ownerId]
-        );
-        return next;
-    });
+    const r = await getOne(
+        `INSERT INTO studio_app_table_stats (app_id, table_key, data_version)
+         SELECT $1, $2, 1 WHERE ${OWNED('$3')}
+         ON CONFLICT (app_id, table_key) DO UPDATE
+            SET data_version = studio_app_table_stats.data_version + 1, updated_at = NOW()
+         RETURNING data_version`,
+        [appId, tableKey, ownerId],
+    );
+    return r ? whole(r.data_version) : null;
 }
 
-/** row_counts map for the app (owner-scoped). {} when no meta row. */
+/** Row counts of the app's tables, by table key (owner-scoped). {} when no meta row. */
 async function getRowCounts(appId, ownerId) {
     await initDB();
-    const r = await getOne(
-        `SELECT row_counts FROM studio_app_data_meta WHERE app_id = $1 AND owner_user_id = $2`,
-        [appId, ownerId]
+    const rows = await getAll(
+        `SELECT s.table_key, s.row_count FROM studio_app_table_stats s
+          WHERE s.app_id = $1 AND s.row_count IS NOT NULL AND ${OWNED('$2')}`,
+        [appId, ownerId],
     );
-    return r ? parseJSON(r.row_counts, {}) : {};
-}
-
-// Shared FOR-UPDATE read-modify-write over the row_counts JSONB (the ONE place
-// that locks it — setRowCount / bumpRowCount / recountRows all go through here).
-// `mutate` receives the parsed counts map and edits it in place. Returns the
-// full map, or null when the app isn't owned / has no meta row yet.
-async function withRowCounts(appId, ownerId, mutate) {
-    await initDB();
-    return withTransaction(async (client) => {
-        const cur = await client.query(
-            `SELECT row_counts FROM studio_app_data_meta WHERE app_id = $1 AND owner_user_id = $2 FOR UPDATE`,
-            [appId, ownerId]
-        );
-        if (cur.rows.length === 0) { return rollback(null); }
-        const counts = parseJSON(cur.rows[0].row_counts, {});
-        mutate(counts);
-        await client.query(
-            `UPDATE studio_app_data_meta SET row_counts = $1::jsonb, updated_at = NOW()
-             WHERE app_id = $2 AND owner_user_id = $3`,
-            [JSON.stringify(counts), appId, ownerId]
-        );
-        return counts;
-    });
+    /** @type {Record<string, number>} */
+    const out = {};
+    for (const r of rows || []) out[r.table_key] = whole(r.row_count);
+    return out;
 }
 
 /**
@@ -76,32 +63,48 @@ async function withRowCounts(appId, ownerId, mutate) {
  * @param {string | number} count
  */
 async function setRowCount(appId, tableKey, count, ownerId) {
-    return withRowCounts(appId, ownerId, (/** @type {{ [x: string]: number; }} */ counts) => {
-        counts[tableKey] = Math.max(0, parseInt(count) || 0);
-    });
+    await initDB();
+    const r = await getOne(
+        `INSERT INTO studio_app_table_stats (app_id, table_key, row_count)
+         SELECT $1, $2, $3 WHERE ${OWNED('$4')}
+         ON CONFLICT (app_id, table_key) DO UPDATE SET row_count = EXCLUDED.row_count, updated_at = NOW()
+         RETURNING table_key`,
+        [appId, tableKey, whole(count), ownerId],
+    );
+    return r ? getRowCounts(appId, ownerId) : null;
 }
 
 /**
  * Delta-bump one table's cached row count (+1 create, -1 delete), clamped ≥ 0.
- * Same lock as setRowCount. Returns the full map, or null when not owned.
+ * Returns the full map, or null when not owned.
  * @param {string | number} delta
  */
 async function bumpRowCount(appId, tableKey, delta, ownerId) {
-    const d = parseInt(delta, 10) || 0;
-    return withRowCounts(appId, ownerId, (/** @type {{ [x: string]: string | number; }} */ counts) => {
-        counts[tableKey] = Math.max(0, (parseInt(counts[tableKey], 10) || 0) + d);
-    });
+    await initDB();
+    const d = parseInt(String(delta), 10) || 0;
+    const r = await getOne(
+        `INSERT INTO studio_app_table_stats (app_id, table_key, row_count)
+         SELECT $1, $2, GREATEST(0, $3::bigint) WHERE ${OWNED('$4')}
+         ON CONFLICT (app_id, table_key) DO UPDATE
+            SET row_count = GREATEST(0, COALESCE(studio_app_table_stats.row_count, 0) + $3::bigint), updated_at = NOW()
+         RETURNING table_key`,
+        [appId, tableKey, d, ownerId],
+    );
+    return r ? getRowCounts(appId, ownerId) : null;
 }
 
 /**
  * Authoritative recount: COUNT(*) every given model table in the per-app
- * SQLite DB (owner-scoped) and REWRITE row_counts wholesale — dropped tables
- * fall out of the map. Called best-effort after a successful saveDataModel;
- * a table whose physical relation is missing counts as 0. Returns the new
- * map, or null when the app isn't owned.
+ * database (owner-scoped) and write those counts; a table that is not given
+ * (dropped) has no count from now on. Its row stays, so its data version keeps
+ * counting up if a table of that key comes back (a cached read of the old
+ * table never matches). Called best-effort after a successful saveDataModel;
+ * a table whose physical relation is missing counts as 0. Returns the counts
+ * of the given tables, or null when the app isn't owned.
  */
 async function recountRows(appId, ownerId, tables) {
     await initDB();
+    /** @type {Record<string, number>} */
     const fresh = {};
     for (const t of (Array.isArray(tables) ? tables : [])) {
         if (!t || typeof t.key !== 'string' || !t.key) continue;
@@ -111,14 +114,29 @@ async function recountRows(appId, ownerId, tables) {
                 t, { aggregates: [{ fn: 'count', as: 'n' }] }, queryCompiler.OWNER_ACCESS
             );
             const { rows } = await deps.studioAppDbStore.query(ownerId, appId, sql, params);
-            fresh[t.key] = rows && rows[0] ? Math.max(0, parseInt(rows[0].n, 10) || 0) : 0;
+            fresh[t.key] = rows && rows[0] ? whole(rows[0].n) : 0;
         } catch (_) {
             fresh[t.key] = 0; // physical table missing/mid-migration — authoritative 0
         }
     }
-    return withRowCounts(appId, ownerId, (counts) => {
-        for (const k of Object.keys(counts)) delete counts[k];
-        Object.assign(counts, fresh);
+    const keys = Object.keys(fresh);
+    return withTransaction(async (/** @type {{ query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }> }} */ client) => {
+        const owned = await client.query(`SELECT 1 AS ok WHERE ${OWNED('$2')}`, [appId, ownerId]);
+        if (!owned.rows.length) return null;
+        await client.query(
+            `UPDATE studio_app_table_stats SET row_count = NULL, updated_at = NOW()
+              WHERE app_id = $1 AND row_count IS NOT NULL AND NOT (table_key = ANY($2::text[]))`,
+            [appId, keys],
+        );
+        if (keys.length) {
+            await client.query(
+                `INSERT INTO studio_app_table_stats (app_id, table_key, row_count)
+                 SELECT $1, k, n FROM unnest($2::text[], $3::bigint[]) AS u(k, n)
+                 ON CONFLICT (app_id, table_key) DO UPDATE SET row_count = EXCLUDED.row_count, updated_at = NOW()`,
+                [appId, keys, keys.map((k) => fresh[k])],
+            );
+        }
+        return fresh;
     });
 }
 

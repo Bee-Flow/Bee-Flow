@@ -22,12 +22,23 @@
  *   mcpDryRun    app_run_action with dryRun: true: 'mock' (runs, a test may give it a fixed answer),
  *                'run' (runs, never mocked), 'skip'
  *   public       an anonymous visitor of a public page: 'browser', 'step', 'stream', 'refuse'
+ *   test         a saved app test (appTests/): 'run' (runs; nothing in it leaves Bee Flow),
+ *                'mock' (never runs: the test gives its answer, and without one the test is an
+ *                error `needs_mock`), 'capture' (never runs: what it would send, start or write is
+ *                recorded as `sent`, `effects` or `wouldWrite`), 'skip' (a browser step; a screen
+ *                test runs it in the page). Every kind answers: the catalogue test fails on one
+ *                without an answer, and nothing a test runs reaches outside (utils/testWorld.mts).
+ *   egress       whether the step can carry data out of Bee Flow: 'outbound' (mail, an HTTP call,
+ *                an automation, a model provider, a browsed page, an address the browser opens)
+ *                or 'internal'. Not an execution form but the same kind of answer, under the same
+ *                catalogue test: read by codeReachPolicy.mts, so an event from app code never
+ *                reaches an outbound step unnoticed (refused on a public page, confirmed elsewhere).
  */
 
 'use strict';
 
 /** @typedef {'client' | 'server' | 'control'} StepSide */
-/** @typedef {{ click: string, background: string, mailboxHook: string, unattended: string, mcpRun: string, mcpDryRun: string, public: string }} StepPolicy */
+/** @typedef {{ click: string, background: string, mailboxHook: string, unattended: string, mcpRun: string, mcpDryRun: string, public: string, test: string, egress: string }} StepPolicy */
 /** @typedef {{ severity: 'error' | 'warning', code: string, message: string, hint: string }} InLoopFinding */
 /** @typedef {{ field: string, as?: string, where?: string, loop?: boolean }} VarWrite */
 /**
@@ -67,23 +78,28 @@ const POLICY_FORMS = Object.freeze({
     mcpRun: Object.freeze(['run', 'draft', 'skip', 'refuse']),
     mcpDryRun: Object.freeze(['mock', 'run', 'skip']),
     public: Object.freeze(['browser', 'step', 'stream', 'refuse']),
+    test: Object.freeze(['run', 'mock', 'capture', 'skip']),
+    egress: Object.freeze(['outbound', 'internal']),
 });
 
 /** @param {StepPolicy} p */
 const row = (p) => Object.freeze(p);
 
 // Browser chrome: needs the visitor's page.
-const CHROME = row({ click: 'browser', background: 'refuse', mailboxHook: 'refuse', unattended: 'refuse', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser' });
+const CHROME = row({ click: 'browser', background: 'refuse', mailboxHook: 'refuse', unattended: 'refuse', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser', test: 'skip', egress: 'internal' });
 // Browser effects a background job records and the browser replays.
 const DEFERRED = row({ ...CHROME, background: 'defer' });
 // Flow the server walkers evaluate themselves.
-const WALKED = row({ click: 'browser', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'browser' });
+const WALKED = row({ click: 'browser', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'browser', test: 'run', egress: 'internal' });
 // The branches an arriving mail may take as well.
 const BRANCH = row({ ...WALKED, mailboxHook: 'run' });
-// Server work that stays inside Bee Flow: runs wherever a server step runs.
-const INTERNAL = row({ click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'skip', public: 'step' });
-// Reads and model calls: a dry run executes them (and a test may mock them).
-const READS = row({ ...INTERNAL, mcpDryRun: 'mock' });
+// Server work that stays inside Bee Flow: runs wherever a server step runs. A test records what it
+// would write or make and never runs it (until tests run in a copy of the app of their own).
+const INTERNAL = row({ click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'skip', public: 'step', test: 'capture', egress: 'internal' });
+// Reads and model calls: a dry run executes them; a test needs a mocked answer.
+const READS = row({ ...INTERNAL, mcpDryRun: 'mock', test: 'mock' });
+// A model call: what it is given goes to the model provider.
+const MODEL = row({ ...READS, egress: 'outbound' });
 // Reaches people or needs a viewer's session: only a click (or a background job a click started).
 const PERSON = row({ ...INTERNAL, mailboxHook: 'refuse', unattended: 'refuse', mcpRun: 'refuse' });
 // Reaches people, and the owner may also let a trigger do it: the step then acts exactly as when
@@ -104,7 +120,8 @@ const RECORD_WRITE = Object.freeze({ ...SERVER, budget: 'light', writesRecords: 
 const BASE_STEP_META = /** @type {Readonly<Record<string, StepMeta>>} */ (Object.freeze({
     navigate: { ...CLIENT, policy: CHROME, summary: (/** @type {Record<string, unknown>} */ s) => `navigate→${String(s.screenId)}` },
     toast: { ...CLIENT, policy: DEFERRED },
-    open_url: { ...CLIENT, policy: CHROME },
+    // The address it opens can carry data to any host.
+    open_url: { ...CLIENT, policy: row({ ...CHROME, egress: 'outbound' }) },
     open_modal: { ...CLIENT, policy: CHROME },
     close_modal: { ...CLIENT, policy: CHROME },
     reset_form: { ...CLIENT, policy: CHROME },
@@ -112,17 +129,17 @@ const BASE_STEP_META = /** @type {Readonly<Record<string, StepMeta>>} */ (Object
     confirm: { ...CLIENT, policy: row({ ...CHROME, background: 'lead' }) },
     set_variable: { ...CLIENT, policy: WALKED, writesVars: Object.freeze([{ field: 'name', as: 'set_variable', where: '' }]) },
     refresh: { ...CLIENT, policy: DEFERRED },
-    run_automation: { ...SERVER, retrySafe: false, policy: OWNER_REACH, budget: 'heavy', summary: (/** @type {Record<string, unknown>} */ s) => `run_automation(${String(s.automationId ?? 'null')})` },
+    run_automation: { ...SERVER, retrySafe: false, policy: row({ ...OWNER_REACH, egress: 'outbound' }), budget: 'heavy', summary: (/** @type {Record<string, unknown>} */ s) => `run_automation(${String(s.automationId ?? 'null')})` },
     create_record: { ...RECORD_WRITE, policy: INTERNAL },
     update_record: { ...RECORD_WRITE, policy: INTERNAL },
     // Nothing erases data on an arriving mail; an owner's app_run_action may.
     delete_record: { ...RECORD_WRITE, policy: row({ ...INTERNAL, mailboxHook: 'refuse' }) },
     request_approval: { ...SERVER, retrySafe: false, policy: OWNER_REACH, budget: 'light' },
-    ai_extract: { ...SERVER, policy: READS, budget: 'ai' },
-    ai_generate: { ...SERVER, policy: READS, budget: 'ai' },
-    kb_query: { ...SERVER, policy: READS, budget: 'ai' },
+    ai_extract: { ...SERVER, policy: MODEL, budget: 'ai' },
+    ai_generate: { ...SERVER, policy: MODEL, budget: 'ai' },
+    kb_query: { ...SERVER, policy: MODEL, budget: 'ai' },
     // app_run_action only ever saves a draft, and never inside a loop (mcpRunActionPolicy.decideStep).
-    send_email: { ...SERVER, retrySafe: false, policy: row({ ...OWNER_REACH, mcpRun: 'draft' }), budget: 'heavy', noLoop: true },
+    send_email: { ...SERVER, retrySafe: false, policy: row({ ...OWNER_REACH, mcpRun: 'draft', egress: 'outbound' }), budget: 'heavy', noLoop: true },
     generate_file: {
         ...SERVER, policy: INTERNAL, budget: 'heavy',
         // Legal (one file per order is a real shape) but easy to reach by accident: each iteration
@@ -152,14 +169,15 @@ const BASE_STEP_META = /** @type {Readonly<Record<string, StepMeta>>} */ (Object
             hint: 'Usually one deck over all rows is wanted; bind `slides` to the whole set instead of looping.',
         },
     },
-    redact_pdf: { ...SERVER, policy: INTERNAL, budget: 'ai' },
+    // useAi lets the owner's model read the document.
+    redact_pdf: { ...SERVER, policy: row({ ...INTERNAL, egress: 'outbound' }), budget: 'ai' },
     file_intake: { ...SERVER, policy: INTERNAL, budget: 'heavy' },
     dataset_query: { ...SERVER, policy: READS, budget: 'light' },
-    // Streams into the visitor's page: the streaming endpoint only.
-    ai_browse: { ...SERVER, retrySafe: false, policy: row({ ...PERSON, click: 'stream', background: 'refuse', public: 'stream' }), budget: 'light' },
+    // Streams into the visitor's page: the streaming endpoint only. It drives a browser on the web: a test mocks it.
+    ai_browse: { ...SERVER, retrySafe: false, policy: row({ ...PERSON, click: 'stream', background: 'refuse', public: 'stream', test: 'mock', egress: 'outbound' }), budget: 'light' },
     copy_document: { ...SERVER, retrySafe: false, policy: PERSON, budget: 'heavy' },
-    // The KB query log holds what people asked: never for an anonymous visitor.
-    kb_log_query: { ...SERVER, policy: row({ ...PERSON, mcpDryRun: 'run', public: 'refuse' }), budget: 'light' },
+    // The KB query log holds what people asked: never for an anonymous visitor, and a test mocks the read.
+    kb_log_query: { ...SERVER, policy: row({ ...PERSON, mcpDryRun: 'run', public: 'refuse', test: 'mock' }), budget: 'light' },
     kb_log_review: { ...SERVER, policy: row({ ...PERSON, public: 'refuse' }), budget: 'light' },
     condition: { ...CONTROL, policy: BRANCH, summary: branchSummary },
     loop: {

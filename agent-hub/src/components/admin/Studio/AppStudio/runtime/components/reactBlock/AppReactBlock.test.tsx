@@ -2,6 +2,7 @@ import { act, render } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadReactRuntime } from '@/marketing/reactBlock/loadRuntime';
 import { SEALED_FRAME_CSP, SEALED_OUTER_CSP } from '@/marketing/reactBlock/frameDoc';
+import { setFrameLogSink } from '@/marketing/reactBlock/frameLog';
 import { renderScreen, screenApp } from '@/test/appScreenRender';
 import { withQueryClient } from '@/test/queryWrapper';
 import type { AppDefinition } from '@/components/admin/Studio/AppStudio/inspector/appDefinition';
@@ -75,6 +76,20 @@ describe('AppReactBlock', () => {
         await fromFrame(frame, { type: 'bf-react-event', event: 'pick', value: 1 }, window);
         await fromFrame(frame, { type: 'bf-react-event', event: 'pick', value: 1 }, null);
         expect(runAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands its frame\'s console lines to the sink with its node id, only when a sink is set (the headless render)', async () => {
+        const lines: unknown[] = [];
+        setFrameLogSink((entry) => { lines.push(entry); });
+        try {
+            const { container } = renderScreen([node()], {}, ACTIONS);
+            await fromFrame(frameOf(container), { type: 'bf-react-log', level: 'error', text: 'boom' });
+            expect(lines).toEqual([{ nodeId: 'cmp_rb0000001', level: 'error', text: 'boom' }]);
+        } finally {
+            setFrameLogSink(null);
+        }
+        const { container } = renderScreen([node()], {}, ACTIONS);
+        expect(frameOf(container).getAttribute('srcdoc')).not.toContain('&quot;log&quot;');
     });
 
     it('runs nothing in the editor, and says what is missing there', async () => {
@@ -165,8 +180,9 @@ describe('AppReactBlock', () => {
         try {
             const definition = withUploadedBodyFont();
             const { container } = render(withQueryClient(<DataProvider appId="app_1"><AppRenderer definition={definition} screenId="scr_case" mode="run" /></DataProvider>));
+            // The document with the font comes later and goes into a frame element of its own.
+            await vi.waitFor(() => expect(frameOf(container).getAttribute('srcdoc')).toContain('data:font/woff2;base64,d09GMg'));
             const frame = frameOf(container);
-            await vi.waitFor(() => expect(frame.getAttribute('srcdoc')).toContain('data:font/woff2;base64,d09GMg'));
             expect(String(fetchSpy.mock.calls[0][0])).toContain('/api/studio-apps/app_1/assets/font_1');
             const inner = new DOMParser().parseFromString(frame.getAttribute('srcdoc') || '', 'text/html').getElementById('bf-inner')?.getAttribute('srcdoc') || '';
             expect(inner).toContain('@font-face{font-family:"app-font-font_1";src:url(data:font/woff2;base64,');

@@ -1,5 +1,5 @@
 // The read behind the organisation's single-setting editors (conversation
-// memory, integration answers kept between runs, the encryption tier): GET the org's row; a refusal
+// memory, integration answers kept between runs, the minimum check of apps, the encryption tier): GET the org's row; a refusal
 // is an error carrying the server's text. After a failed load `server` is null,
 // so Save stays disabled — saving on top of a failed load would write a guess.
 
@@ -8,7 +8,7 @@ import { errorMessage } from '@/utils/caughtError';
 import { errorBody, RefusedError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
 
-type OrgSettingKey = 'GET /api/org-ai-context/{orgId}' | 'GET /api/org-integration-cache/{orgId}' | 'GET /auth/organizations/{id}/encryption';
+type OrgSettingKey = 'GET /api/org-ai-context/{orgId}' | 'GET /api/org-integration-cache/{orgId}' | 'GET /api/org-app-golive/{orgId}' | 'GET /auth/organizations/{id}/encryption';
 
 function send(key: OrgSettingKey, orgId: string): Promise<Response> {
     return key === 'GET /auth/organizations/{id}/encryption'

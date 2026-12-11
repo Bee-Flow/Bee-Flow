@@ -38,7 +38,7 @@ module.exports = {
     handler: 'file',
     // As generate_file: one attachment of the app, nothing leaves Bee Flow. mcpDryRun 'skip': a
     // dry run does not store a file.
-    policy: { click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'skip', public: 'step' },
+    policy: { click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'skip', public: 'step', test: 'capture', egress: 'internal' },
     inLoop: {
         severity: 'warning', code: 'action.generate_document_in_loop',
         message: 'A "generate document" step runs inside a loop — one stored file per iteration.',

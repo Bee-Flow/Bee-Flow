@@ -34,3 +34,10 @@ declare module 'virtual:cms-react-runtime' {
     const runtime: string;
     export default runtime;
 }
+
+// The frame runtime of App Studio's code components, as text
+// (vite.appCodeRuntime.mjs bundles src/appCode/runtime/entry.ts).
+declare module 'virtual:app-code-runtime' {
+    const runtime: string;
+    export default runtime;
+}

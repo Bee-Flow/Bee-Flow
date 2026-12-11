@@ -9,7 +9,8 @@
  *
  * Record writes and read descriptors stay open (their keys are the app's own
  * columns; the compilers refuse what the table does not have). No refused
- * request reaches the database; the session is checked first.
+ * request reaches a store (the build gate's builders lookup comes before the
+ * body); the session is checked first.
  *
  * Run: cd server && node --test routes/studioAppData.validation.test.js
  */
@@ -21,8 +22,10 @@ process.env.NODE_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert');
 const h = require('../testUtils/routeHarness');
+// The build gate's builders lookup runs before the body is read; it is the gate, not the request.
+const { storeQueries, warmStudioStore } = require('../testUtils/studioGateQueries');
 
-const { db, api } = h.routeUnderTest(test, '/api/studio-apps', () => require('./studioAppData'));
+const { db, api } = h.routeUnderTest(test, '/api/studio-apps', warmStudioStore(() => require('./studioAppData')));
 
 const records = (qs, user) => api.call('GET', `/api/studio-apps/app1/data/tables/t1/records${qs}`, { user });
 
@@ -30,7 +33,7 @@ test('a list filter that is not JSON is refused, not dropped', async () => {
     h.assertRefused(assert, await records('?filter=status%3Dopen'), 'query.filter', /filter is JSON/);
     h.assertRefused(assert, await records('?limit=0'), 'query.limit', /1 or more/);
     h.assertRefused(assert, await records('?page=2'), 'query', /"page"/);
-    assert.deepStrictEqual(db.queries, []);
+    assert.deepStrictEqual(storeQueries(db), []);
 });
 
 test('datasets, members, the schema and the cache switch are closed', async () => {
@@ -40,7 +43,7 @@ test('datasets, members, the schema and the cache switch are closed', async () =
     h.assertRefused(assert, await api.call('PUT', '/api/studio-apps/app1/schema', { body: { tables: [] } }), 'body', /model \(object\) is required/);
     h.assertRefused(assert, await post('/data/query?refresh=yes', { datasetId: 'd1' }), 'query.refresh', /refresh is 1/);
     h.assertRefused(assert, await post('/data/batch', { reads: [], parallel: true }), 'body', /"parallel"/);
-    assert.deepStrictEqual(db.queries, []);
+    assert.deepStrictEqual(storeQueries(db), []);
 });
 
 test('the session is checked before the query', async () => {

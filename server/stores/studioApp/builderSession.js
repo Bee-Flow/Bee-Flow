@@ -1,7 +1,10 @@
 // @typecheck
 /**
  * stores/studioApp/builderSession.js — the AI builder's session snapshot on
- * studio_apps.builder_session: trimming, read, optimistic write, clear.
+ * studio_apps.builder_session: trimming, read, optimistic write, clear. That
+ * column is the owner's conversation; a builder of the app (not its owner)
+ * keeps their own in studio_app_builder_sessions, one row per app and builder
+ * (getBuilderSessionOf / setBuilderSessionOf), trimmed the same way.
  */
 
 const { dep } = require('./deps');
@@ -132,6 +135,40 @@ async function clearBuilderSession(appId, userId) {
     }
 }
 
+/**
+ * The conversation of a builder of the app (not its owner) with the AI builder; null when there is none.
+ * @param {string} appId
+ * @param {string} userId
+ * @returns {Promise<BuilderSnapshot | null>}
+ */
+async function getBuilderSessionOf(appId, userId) {
+    await initDB();
+    const r = await getOne(`SELECT snapshot FROM studio_app_builder_sessions WHERE app_id = $1 AND user_id = $2`, [appId, userId]);
+    if (!r) return null;
+    return typeof r.snapshot === 'string' ? parseJSON(r.snapshot, null) : (r.snapshot ?? null);
+}
+
+/**
+ * Keep a builder's conversation: trimmed like the owner's (trimSnapshot), its version one higher
+ * than the stored one. Last write wins: a builder's turns are one at a time per person.
+ * @param {string} appId
+ * @param {string} userId
+ * @param {BuilderSnapshot} snapshot
+ * @param {{ trimBlock?: number }} [opts]
+ */
+async function setBuilderSessionOf(appId, userId, snapshot, { trimBlock = 1 } = {}) {
+    await initDB();
+    const trimmed = trimSnapshot(snapshot, { block: trimBlock }) || {};
+    const prior = await getBuilderSessionOf(appId, userId);
+    const next = { ...trimmed, version: (Number.isFinite(prior?.version) ? Number(prior?.version) : 0) + 1 };
+    await run(
+        `INSERT INTO studio_app_builder_sessions (app_id, user_id, snapshot, updated_at) VALUES ($1, $2, $3::jsonb, NOW())
+         ON CONFLICT (app_id, user_id) DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = NOW()`,
+        [appId, userId, JSON.stringify(next)],
+    );
+    return { ok: true, snapshot: next };
+}
+
 module.exports = {
     SNAPSHOT_MAX_BYTES,
     PINNED_SNAPSHOT_KEYS,
@@ -139,6 +176,8 @@ module.exports = {
     getBuilderSession,
     setBuilderSession,
     clearBuilderSession,
+    getBuilderSessionOf,
+    setBuilderSessionOf,
 };
 
 /** @typedef {{ messages?: unknown[], summary?: string, version?: number, [key: string]: unknown }} BuilderSnapshot */

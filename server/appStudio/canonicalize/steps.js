@@ -245,7 +245,9 @@ function cleanStep(raw, path, depth, push) {
         const value = clean ? clean(v, { raw, field, fs, path: `${path}.${field}`, depth, push }) : NO_VALUE;
         if (value !== NO_VALUE) out[field] = value;
     }
-    const unknown = Object.keys(raw).filter((k) => k !== 'kind' && !(k in spec.fields));
+    // The stable step id (stepIds.mts), last: kept as given here, checked and filled in after the walk.
+    if (typeof raw.sid === 'string') out.sid = raw.sid;
+    const unknown = Object.keys(raw).filter((k) => k !== 'kind' && k !== 'sid' && !(k in spec.fields));
     if (unknown.length) push('step.unknown_field', path, `Dropped unknown fields for step "${raw.kind}": ${unknown.join(', ')}. Legal: ${Object.keys(spec.fields).join(', ')}.`);
     return out;
 }

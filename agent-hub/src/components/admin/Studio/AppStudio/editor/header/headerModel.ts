@@ -8,6 +8,11 @@ import type { AppDefinition } from '../../inspector/appDefinition';
 /** The app row as the header reads it (studioAppsApi.getApp, plus legacy snake_case). */
 export interface HeaderApp {
     id: string;
+    /**
+     * The caller's part in building the app (server: GET /api/studio-apps/:id). A builder does not
+     * publish: the header says the owner does.
+     */
+    buildRole?: 'owner' | 'builder';
     name?: string;
     icon?: string;
     definition?: AppDefinition | null;
@@ -25,7 +30,7 @@ export interface HeaderApp {
 }
 
 /** The views a header segment can open in place of the canvas. */
-export const PANEL_VIEWS = Object.freeze(['data', 'logic', 'roles'] as const);
+export const PANEL_VIEWS = Object.freeze(['data', 'logic', 'roles', 'tests'] as const);
 export type PanelView = typeof PANEL_VIEWS[number];
 /** Edit/Preview are the canvas's two modes; the rest replace the canvas. */
 export type HeaderView = 'edit' | 'preview' | PanelView;

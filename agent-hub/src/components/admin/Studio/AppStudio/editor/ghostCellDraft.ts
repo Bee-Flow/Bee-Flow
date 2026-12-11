@@ -20,6 +20,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { APP_COMPONENT_TYPES } from '../runtime/componentRegistry';
 import { findNode, findScreen, findSection } from '../state/definitionOps';
+import { componentTypeLabel } from './componentTypeText';
 
 const KINDS_ON_CANVAS = new Set(['component']);
 
@@ -96,7 +97,7 @@ export function projectGhostCell(toolDraft: ToolDraft | null | undefined, defini
     const last = items[items.length - 1];
     const type = typeof last.type === 'string' && (APP_COMPONENT_TYPES as Record<string, ComponentEntry | undefined>)[last.type] ? last.type : null;
     const entry = type ? (APP_COMPONENT_TYPES as Record<string, ComponentEntry | undefined>)[type] : null;
-    const typeLabel = entry ? (entry.label || type) : (t ? t('app_studio.builder.draft.component', 'Component') : 'Component');
+    const typeLabel = entry ? componentTypeLabel(type, t) : (t ? t('app_studio.builder.draft.component', 'Component') : 'Component');
     const span = entry && entry.defaultStyle && Number.isFinite(entry.defaultStyle.span) ? entry.defaultStyle.span : 12;
     const index = items.length;
     const count = Number.isFinite(toolDraft.count) && toolDraft.count >= index ? toolDraft.count : index;

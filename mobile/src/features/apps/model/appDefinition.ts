@@ -133,6 +133,20 @@ const buildPageHeader: BlockBuilder = (node, props, ctx) => {
     ctx.walk(node.children);
 };
 
+/**
+ * A code component never runs on the phone: it is a bundle for a sealed browser frame. What the
+ * phone does instead is its component's choice (`codeComponents.<Name>.phone`): 'notice', the
+ * default, names it in the "open this on the web" banner; 'hide' leaves it out without a word.
+ * An instance turned off is not there at all, as in the browser.
+ */
+const buildCodeComponent: BlockBuilder = (node, props, ctx) => {
+    if (props.enabled === false) return;
+    const name = str(props.component);
+    const decl = name ? ctx.definition.codeComponents?.[name] : undefined;
+    if (decl?.phone === 'hide') return;
+    ctx.noteUnsupported(node.type);
+};
+
 /** Containers are walked THROUGH: their job is 12-column layout, and a phone is one column. */
 const walkThrough: BlockBuilder = (node, _props, ctx) => ctx.walk(node.children);
 
@@ -165,6 +179,7 @@ const BLOCK_BUILDERS: Readonly<Record<string, BlockBuilder>> = {
     card: walkThrough,
     container: walkThrough,
     modal: (node, _props, ctx) => ctx.noteUnsupported(node.type),
+    code_component: buildCodeComponent,
 };
 
 /**

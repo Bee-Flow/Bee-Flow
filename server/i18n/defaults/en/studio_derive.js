@@ -237,4 +237,5 @@ module.exports = {
     'studio_derive.formula_ai_after_save': 'The AI can write the formula once this table is saved.',
     'studio_derive.formula_ai': 'Let the AI write it',
     'studio_derive.formula_functions': 'Functions for splitting text',
+    'studio_derive.owner_only': 'The owner of the app splits a column into new fields and fills the stored rows with the rules.',
 };
