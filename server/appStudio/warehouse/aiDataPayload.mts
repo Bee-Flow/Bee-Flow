@@ -275,6 +275,18 @@ export async function shapeToolResult<T>(name: string, args: unknown, draft: unk
     return (await shapeObject(name, args, draft, result, deps)) as T;
 }
 
+/**
+ * The builder's dispatcher: shapeToolResult, and when it cannot run, a refusal in place of the
+ * answer, so no rows go out unshaped.
+ */
+export async function shapedForModel<T>(name: string, args: unknown, draft: unknown, result: T): Promise<T | { error: string }> {
+    try {
+        return await shapeToolResult(name, args, draft, result);
+    } catch (e) {
+        return { error: `The rows of ${name} could not be prepared for the AI model: ${e instanceof Error ? e.message : String(e)}` };
+    }
+}
+
 async function shapeObject(name: string, args: unknown, draft: unknown, result: unknown, deps: PayloadDeps): Promise<unknown> {
     if (!isObject(result) || result.error || !isObject(draft)) return result;
     const d = draft as Draft;

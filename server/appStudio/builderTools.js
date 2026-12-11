@@ -154,50 +154,6 @@ const FRAME_CODE_GUARD_EXEMPT = new Set(['app_edit_react_block', 'app_apply_temp
 
 const ID_LOOKUP_ERROR_RE = /\bunknown\b[^.]*\b(id|parentId|screenId|sectionId|actionId|nodeId|tableId|datasetId|automationId)\b|does not exist|did you mean/i;
 
-/**
- * A call that changes the definition is logged until the next save lands: a save that finds a
- * newer version applies the logged calls again on it (builderTools/definitionRebase.mts). What
- * the definition was before a mutating call, or null for a call that does not change it.
- * @param {string} name
- * @param {any} draftWrap
- */
-function definitionBefore(name, draftWrap) {
-    if (!MUTATING_TOOLS.has(name) || !draftWrap || typeof draftWrap !== 'object') return null;
-    const def = draftWrap.def;
-    if (def === undefined) return null;
-    return { def, key: definitionRebase.definitionKey(def), state: definitionRebase.replayState(draftWrap) };
-}
-
-/**
- * Log the call when it went through and changed the definition.
- * @param {{ def: unknown, key: string, state: unknown }} before
- * @param {string} name
- * @param {any} callArgs
- * @param {any} draftWrap
- * @param {any} result
- */
-function noteIfChanged(before, name, callArgs, draftWrap, result) {
-    if (result && typeof result === 'object' && result.error) return;
-    if (definitionRebase.definitionKey(draftWrap.def) === before.key) return;
-    definitionRebase.noteUnsavedOp(draftWrap, name, callArgs, before.def, before.state);
-}
-
-/**
- * The rows of the measure query and of a dataset's preview reach the model through the one helper
- * for app data (warehouse/aiDataPayload.mts); nothing goes out when it cannot run.
- * @param {string} name
- * @param {any} callArgs
- * @param {any} draftWrap
- * @param {any} result
- */
-async function shapedForModel(name, callArgs, draftWrap, result) {
-    try {
-        return await require('./warehouse/aiDataPayload.mts').shapeToolResult(name, callArgs, draftWrap, result);
-    } catch (e) {
-        return { error: `The rows of ${name} could not be prepared for the AI model: ${e instanceof Error ? e.message : String(e)}` };
-    }
-}
-
 async function applyToolCall(name, args, draftWrap) {
     if (['app_search_documents','app_read_document'].includes(name)) return require('../core/documents/documentDiscovery').execute(name,args || {},draftWrap);
     if (MUTATING_TOOLS.has(name)) {
@@ -221,7 +177,9 @@ async function applyToolCall(name, args, draftWrap) {
     // back (codePolicy.mts). A template keeps its blocks: they are stored, not drawn.
     const codeGuard = MUTATING_TOOLS.has(name) && !FRAME_CODE_GUARD_EXEMPT.has(name) && draftWrap && typeof draftWrap === 'object'
         ? await require('./codePolicy.mts').frameCodeWriteGuard(draftWrap) : null;
-    const before = definitionBefore(name, draftWrap);
+    // A call that changes the definition is logged until the next save lands: a save that finds a
+    // newer version applies the logged calls again on it (builderTools/definitionRebase.mts).
+    const before = MUTATING_TOOLS.has(name) ? definitionRebase.definitionBefore(draftWrap) : null;
     let result;
     try {
         result = await _applyToolCallRaw(name, callArgs, draftWrap);
@@ -229,8 +187,10 @@ async function applyToolCall(name, args, draftWrap) {
         result = { error: e.message };
     }
     if (codeGuard) result = codeGuard.settle(draftWrap, result);
-    result = await shapedForModel(name, callArgs, draftWrap, result);
-    if (before) noteIfChanged(before, name, callArgs, draftWrap, result);
+    // The rows of the measure query and of a dataset's preview reach the model through the one
+    // helper for app data (warehouse/aiDataPayload.mts); nothing goes out when it cannot run.
+    result = await require('./warehouse/aiDataPayload.mts').shapedForModel(name, callArgs, draftWrap, result);
+    if (before) definitionRebase.noteIfChanged(before, draftWrap, name, callArgs, result);
     if (repaired && result && typeof result === 'object' && !result.error) {
         result._autoRepaired = repaired;
         result._hints = [`Your resend was identical, so the fix the error named was applied: ${repaired.join('; ')}. It is built now — do NOT resend it; continue with the next step.`, ...(Array.isArray(result._hints) ? result._hints : [])];

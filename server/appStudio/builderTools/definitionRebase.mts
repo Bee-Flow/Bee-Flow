@@ -87,6 +87,25 @@ export function noteUnsavedOp(draftWrap: Obj, name: string, args: unknown, befor
     draftWrap._unsavedOps = [...unsavedOps(draftWrap), entry];
 }
 
+/** What the definition was before a call that may change it: the definition, its key and the state the call reads. */
+export type DefinitionBefore = { def: unknown; key: string; state: ReplayState };
+
+/**
+ * The dispatcher, before a mutating call: what the definition is now, or null when the draft
+ * carries none (nothing to log then).
+ */
+export function definitionBefore(draftWrap: unknown): DefinitionBefore | null {
+    if (!isObject(draftWrap) || draftWrap.def === undefined) return null;
+    return { def: draftWrap.def, key: definitionKey(draftWrap.def), state: replayState(draftWrap) };
+}
+
+/** The dispatcher, after the call: log it when it went through and changed the definition. */
+export function noteIfChanged(before: DefinitionBefore, draftWrap: Obj, name: string, args: unknown, result: unknown): void {
+    if (isObject(result) && result.error) return;
+    if (definitionKey(draftWrap.def) === before.key) return;
+    noteUnsavedOp(draftWrap, name, args, before.def, before.state);
+}
+
 /** Every save that landed, and every adopted newer version, starts a new log. */
 export function clearUnsavedOps(draftWrap: Obj): void {
     draftWrap._unsavedOps = [];

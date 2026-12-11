@@ -9,7 +9,7 @@
 
 const { MAX_SEED_RECORDS } = require('./schemas');
 const { AGG_FNS } = require('../dataModel');
-const { parseQueryArgs, shapeTableRow, pageDatasetRows, maskedDatasetPage, pageMeta, queryFailure, MAX_QUERY_LIMIT } = require('./queryDataArgs');
+const { parseQueryArgs, shapeTableRow, pageMeta, queryFailure, MAX_QUERY_LIMIT } = require('./queryDataArgs');
 const { expandAlias } = require('../validate/relationReadChecks.mts');
 const { persistDraft } = require('./persistence');
 const { isDatatableBacked } = require('../datatableSource');
@@ -147,10 +147,10 @@ function descriptorRefusal(descriptor) {
  * Why a dataset may not be saved over `table` with `descriptor`, or null: a linked table, a raw
  * table (its rows would reach the model without the person mask), a bad descriptor, or one that
  * reads what the person may not read unmasked.
- * @param {any} draftWrap
- * @param {any} model
- * @param {any} table
- * @param {any} descriptor
+ * @param {import('../builderTools').BuilderDraft} draftWrap
+ * @param {unknown} model
+ * @param {NonNullable<ReturnType<typeof findModelTable>>} table
+ * @param {unknown} descriptor
  */
 async function datasetTableRefusal(draftWrap, model, table, descriptor) {
     if (isDatatableBacked(table)) return linkedTableRefusal(table, 'dataset');
@@ -274,52 +274,6 @@ const aiRowGate = () => require('../warehouse/aiRowGate.mts');
 /** @returns {typeof import('../warehouse/maskedReadGuard.mts')} */
 const maskedGuard = () => require('../warehouse/maskedReadGuard.mts');
 
-/**
- * app_query_data on a saved dataset: a page of its own aggregation, masked as its table's rows
- * are. Filter, sort and the other row options belong to a table read.
- * @param {any} draftWrap
- * @param {any} app
- * @param {any} model
- * @param {any} parsed  parseQueryArgs' answer
- */
-async function queryDataset(draftWrap, app, model, parsed) {
-    const { filter, sort, orderBy, match, search, expand, fields } = parsed;
-    if (filter || sort || orderBy || match || search || expand || fields) {
-        return { error: 'filter and sort apply to raw table rows (tableId); a saved dataset returns its own aggregation.', _fixHint: 'Page through a dataset with cursor, or query its source table with tableId.' };
-    }
-    const studioAppDataStore = require('../../stores/studioAppDataStore');
-    const ds = await studioAppDataStore.getDataset(parsed.datasetId, draftWrap.appId, draftWrap.userId);
-    if (!ds) return unknownDataset(draftWrap, parsed.datasetId);
-    const { dsTable, descriptor } = datasetTableOf(model, ds);
-    const refused = aiRowGate().layerRowsRefusal(dsTable) || await maskedGuard().descriptorReadRefusal(draftWrap, model, dsTable, descriptor);
-    if (refused) return refused;
-    const datasetCache = require('../datasetCache');
-    const out = await datasetCache.runDataset(app, readModelOf(draftWrap), ds, { id: readerOf(draftWrap), role: 'owner' }, { params: parsed.params });
-    const page = pageDatasetRows(Array.isArray(out.rows) ? out.rows : [], parsed.cursor, parsed.limit);
-    return { ...await maskedDatasetPage(draftWrap, dsTable, descriptor ?? null, page), ...pageMeta({}, parsed) };
-}
-
-/**
- * The refusal for a datasetId the app does not have, with the ones it does.
- * @param {any} draftWrap
- * @param {unknown} datasetId
- */
-function unknownDataset(draftWrap, datasetId) {
-    const known = (draftWrap.datasetIds || []).map((d) => (d && d.id) || d).filter(Boolean);
-    return { error: `Unknown datasetId ${JSON.stringify(datasetId)}.`, _fixHint: `Known datasets: ${known.join(', ') || '(none)'}.` };
-}
-
-/**
- * The model table a saved dataset reads, and its descriptor.
- * @param {any} model
- * @param {unknown} ds
- */
-function datasetTableOf(model, ds) {
-    const dsRef = /** @type {{ tableId?: string, tableKey?: string, descriptor?: { tableId?: string, tableKey?: string } }} */ (ds);
-    const dsTable = aiRowGate().modelTableOf(model, dsRef.tableId || dsRef.tableKey || dsRef.descriptor?.tableId || dsRef.descriptor?.tableKey);
-    return { dsTable, descriptor: dsRef.descriptor };
-}
-
 async function applyQueryData(draftWrap, args) {
     const model = draftWrap.dataModel;
     if (!draftWrap.appId || !model || !Array.isArray(model.tables) || !model.tables.length) {
@@ -335,7 +289,8 @@ async function applyQueryData(draftWrap, args) {
 
     let linked = false;
     try {
-        if (datasetId) return await queryDataset(draftWrap, app, model, parsed);
+        // A saved dataset: a page of its own aggregation (./datasetQuery.mts).
+        if (datasetId) return await require('./datasetQuery.mts').queryDataset(draftWrap, app, model, parsed);
         const table = findModelTable(model, tableId);
         if (!table) {
             return { error: `Unknown tableId ${JSON.stringify(tableId)}.`, _fixHint: tableIdHint(model) };
