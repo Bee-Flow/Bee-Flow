@@ -2,7 +2,7 @@ import { Database } from 'lucide-react';
 import { useContext } from 'react';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import useTranslation from '@/hooks/useTranslation';
-import { apiJson } from '@/api/typedRequest';
+import { goLiveApi, useGoLivePreview } from '../tests/goLiveApi';
 import { collabApi } from './collabApi';
 import type { BuildPerson, PartRevisions } from './collabApi';
 import { sayMsg } from '../tests/sayMsg';
@@ -19,7 +19,6 @@ import type { Msg } from '../tests/sayMsg';
 
 /** `msg`: the line as a key with values, said in the person's language; `text` is its English. */
 interface ModelChange { area: string; id: string; change: string; text: string; msg?: Msg }
-interface PreviewWithSections { impact?: { sections?: Record<string, ModelChange[]> } }
 
 /**
  * The lines of the section, each with the names of who changed its object since the publication
@@ -43,11 +42,9 @@ export default function ModelChangesByWhom({ appId }: { appId: string }) {
 
 function ModelChangesList({ appId }: { appId: string }) {
     const { t } = useTranslation();
-    const preview = useQuery({
-        queryKey: ['studio-app-golive-sections', appId],
-        queryFn: () => apiJson<'GET /api/studio-apps/{id}/golive', PreviewWithSections>('GET /api/studio-apps/{id}/golive', { params: { id: appId } }),
-        retry: false, staleTime: 10_000,
-    });
+    // The same query as the dialog's check: one read of the check, and the lines are those of the
+    // check the dialog shows (it is read again before a publication), never of an older answer.
+    const preview = useGoLivePreview(goLiveApi, appId);
     const parts = useQuery({ queryKey: ['studio-app-model-parts', appId, 'authors'], queryFn: () => collabApi.getModelParts(appId, { authors: 'publication' }), retry: false, staleTime: 10_000 });
     const builders = useQuery({ queryKey: ['studio-app-builders', appId], queryFn: () => collabApi.listBuilders(appId), retry: false, staleTime: 30_000 });
     const lines = preview.data?.impact?.sections?.dataModel ?? [];

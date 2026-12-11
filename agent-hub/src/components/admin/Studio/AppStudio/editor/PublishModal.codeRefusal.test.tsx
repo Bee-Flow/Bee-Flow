@@ -70,6 +70,15 @@ function afterBuild(log: string[]): string[] {
     return ['POST build', ...rest.filter((step, i) => step !== rest[i - 1])];
 }
 
+/**
+ * The dialog's check section is loaded on demand, and the lines it holds read the check when they
+ * mount: wait for it before pressing anything, so its first read is part of the dialog opening and
+ * not of the steps after the build.
+ */
+async function checkSectionShown(): Promise<void> {
+    await screen.findByTestId('publish-check');
+}
+
 afterEach(stopServing);
 
 describe('PublishModal: a refusal for the app\'s code', () => {
@@ -79,6 +88,7 @@ describe('PublishModal: a refusal for the app\'s code', () => {
         render(inCodeEditor(<PublishModal open app={APP} onFlush={onFlush} onClose={() => {}} onPublished={onPublished} />));
         expect(await screen.findByRole('alert')).toHaveTextContent(SENTENCE);
         expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+        await checkSectionShown();
         await userEvent.click(screen.getByRole('button', { name: 'Build the code and publish again' }));
         await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1));
         expect(afterBuild(log)).toEqual(['POST build', 'save', 'GET golive', 'save', 'PATCH publish']);
@@ -88,6 +98,7 @@ describe('PublishModal: a refusal for the app\'s code', () => {
         const { log, onFlush } = server({ after: [ASKS_ACK] });
         const onPublished = vi.fn();
         render(inCodeEditor(<PublishModal open app={APP} onFlush={onFlush} onClose={() => {}} onPublished={onPublished} />));
+        await checkSectionShown();
         await userEvent.click(await screen.findByRole('button', { name: 'Build the code and publish again' }));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
         expect(afterBuild(log)).toEqual(['POST build', 'save', 'GET golive']);
@@ -100,6 +111,7 @@ describe('PublishModal: a refusal for the app\'s code', () => {
         const onPublished = vi.fn();
         render(inCodeEditor(<PublishModal open app={APP} onFlush={onFlush} onClose={() => {}} onPublished={onPublished} />));
         await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled());
+        await checkSectionShown();
         await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
         expect(await screen.findByRole('alert')).toHaveTextContent(SENTENCE);
         expect(onPublished).not.toHaveBeenCalled();
@@ -115,6 +127,7 @@ describe('PublishModal: a refusal for the app\'s code', () => {
         render(inCodeEditor(<PublishModal open app={APP} pending={ENDED} onFlush={onFlush} onPendingSeen={onPendingSeen} onClose={() => {}} onPublished={onPublished} />));
         expect(screen.getAllByRole('alert')[0]).toHaveTextContent(SENTENCE);
         expect(screen.queryByTestId('publish-pending-end')).not.toBeInTheDocument();
+        await checkSectionShown();
         await userEvent.click(screen.getByRole('button', { name: 'Build the code and publish again' }));
         await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1));
         expect(afterBuild(log)).toEqual(['POST build', 'save', 'GET golive', 'save', 'PATCH publish']);
