@@ -983,6 +983,7 @@ export interface ApiOperations {
         afasMemberNumber?: string | null;
         afasToken?: string | null;
         coworkView?: 'orb' | 'chat' | 'advanced';
+        disabledApps?: Array<string> | null;
         enabledApps?: Array<string> | null;
         firebirdCharset?: string | null;
         firebirdDatabase?: string | null;

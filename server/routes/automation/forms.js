@@ -18,6 +18,16 @@ const { orgOf, automationAccess } = require('./crudContext');
 const { registerFormTestLinkRoutes, editorFormFacts } = require('./formTestLink');
 const { StyleAssistBody } = require('./formStyleAssistBody.mts');
 const { DraftBody } = require('./formDraftBody.mts');
+const { requirePermission } = require('../../auth/permissions');
+
+/**
+ * The role leg of the Forms directory: "Use Forms" on the organisation's Roles
+ * screen ("see the forms published in the organisation and their public
+ * links"). Only the two directory reads carry it; the owner-only routes below
+ * (audience, answers table, test link) are part of building the automation,
+ * and the public form itself (formPublic.js) is anonymous by design.
+ */
+const canBrowseForms = requirePermission('use_forms');
 
 /**
  * `row → may this caller fill it in`, for a batch of page rows: the
@@ -110,7 +120,7 @@ function registerFormRoutes(router) {
      * rows whose trigger is no longer a form are dropped here, exactly as
      * formPublic.js's loadForm drops them.
      */
-    router.get('/forms', async (req, res) => {
+    router.get('/forms', canBrowseForms, async (req, res) => {
         const rows = await automationStore.listFormPagesForOrg(await orgOf(req), req.session.user.id);
         // One entry per form, not per row. The old builder panel looked its
         // page up by trigger and created one when the lookup missed, which on
@@ -207,7 +217,7 @@ function registerFormRoutes(router) {
      * PUT /:id, and a colleague who may read the answers may not read the
      * automation. Registered before `/:id` like GET /forms.
      */
-    router.get('/forms/:automationId', async (req, res) => {
+    router.get('/forms/:automationId', canBrowseForms, async (req, res) => {
         const rows = await automationStore.listFormPagesForOrg(await orgOf(req), req.session.user.id);
         const mine = rows.filter(r => r.automationId === req.params.automationId);
         if (!mine.length) return res.status(404).json({ error: 'Not found' });

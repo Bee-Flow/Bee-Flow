@@ -293,6 +293,20 @@ test('enabledApps is a list: one app as text is refused, not stored for substrin
     assert.deepStrictEqual(written('enabled_apps_user_u1').value, ['gmail', 'google-drive']);
 });
 
+test('disabledApps (the apps switched off in the picker) is stored next to enabledApps, and is a list', async () => {
+    const res = await post({ disabledApps: 'outlook' });
+    assert.strictEqual(res.statusCode, 400);
+    assert.deepStrictEqual(touched, []);
+    const ok = await post({ enabledApps: ['gmail'], disabledApps: ['outlook'] });
+    assert.strictEqual(ok.statusCode, 200);
+    assert.deepStrictEqual(written('enabled_apps_user_u1').value, ['gmail']);
+    assert.deepStrictEqual(written('disabled_apps_user_u1').value, ['outlook']);
+    touched.length = 0;
+    const cleared = await post({ disabledApps: null });
+    assert.strictEqual(cleared.statusCode, 200);
+    assert.strictEqual(written('disabled_apps_user_u1').value, null);
+});
+
 test('the YouTrack URL has to be an http(s) address', async () => {
     const res = await post({ youtrackUrl: 'yourcompany.youtrack.cloud' });
     assert.strictEqual(res.statusCode, 400);

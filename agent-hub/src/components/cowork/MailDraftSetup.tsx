@@ -8,13 +8,14 @@
  */
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMicrosoft365Status } from '@/api/queries/microsoft365';
 import { createCowork } from '@/api/coworkApi';
 import { useCoworkAgents } from '@/api/queries/coworkReads';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
 import MailTriggerPanel from './MailTriggerPanel';
 import { saveErrorMessage } from './mailTrigger';
-import { canDraft, isSetupReady, knowsAccess, labelOverlaps, setupPayload, type MailDraftSetup as Setup, type SetupAgent } from './mailDraftSetupModel';
+import { canDraft, draftGrantMissing, isSetupReady, knowsAccess, labelOverlaps, setupPayload, type MailDraftSetup as Setup, type SetupAgent } from './mailDraftSetupModel';
 import { BTN_PRIMARY, BTN_QUIET, FIELD, META, ROW_ACTIONS } from './task/taskUi';
 
 const LABEL = 'block text-[12px] mb-1 text-[var(--text-secondary)]';
@@ -33,6 +34,7 @@ export default function MailDraftSetup({ initial, items, onCreated, onCancel }: 
     const agents = useCoworkAgents() as SetupAgent[];
     const [setup, setSetup] = useState<Setup>(initial);
     const [mixOk, setMixOk] = useState(false);
+    const msStatus = useMicrosoft365Status();
     const agent = agents.find(a => a.id === setup.agentId);
     const overlaps = labelOverlaps(setup, items, agents);
     const create = useMutation({
@@ -67,6 +69,13 @@ export default function MailDraftSetup({ initial, items, onCreated, onCancel }: 
                     </p>
                 )}
             </div>
+            {draftGrantMissing(msStatus.data) && (
+                <p className="text-[13px] text-[var(--warning-ink)]" role="status" data-testid="mail-draft-no-grant">
+                    {t('cowork.mail_drafts.no_draft_grant', 'Your Microsoft 365 connection cannot write to your mailbox, so drafts cannot be saved. Reconnect Microsoft 365 in Settings → Connections; your Microsoft administrator may need to approve it.')}
+                    {' '}
+                    <a className="underline" href="/app/settings/integrations" target="_blank" rel="noopener noreferrer">{t('cowork.mail_drafts.no_draft_grant_link', 'Open Connections')}</a>
+                </p>
+            )}
             <div className="rounded-lg border border-[var(--border-subtle)]">
                 <MailTriggerPanel value={setup.trigger} onChange={(trigger) => { set({ trigger }); setMixOk(false); }} />
             </div>

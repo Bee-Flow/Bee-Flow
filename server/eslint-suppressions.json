@@ -3669,7 +3669,7 @@
   },
   "core/cowork/agentScheduleRun.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "core/cowork/coworkShield.js": {

@@ -92,25 +92,36 @@ function scopeSet(scope: string): Set<string> {
     return new Set(scope.split(/[\s,]+/).filter(Boolean).map((s) => s.toLowerCase().replace(/^https:\/\/graph\.microsoft\.com\//, '')));
 }
 
+/** The shared mailbox refused a write although the connection has the permission: Full Access is missing. */
+export const SHARED_MAILBOX_DRAFT_DENIED_CODE = 'shared_mailbox_denied';
+const SHARED_MAILBOX_DRAFT_DENIED_TEXT = 'No access to the shared mailbox: your Microsoft administrator must grant you Full Access to it before a draft can be saved there. Reconnecting Microsoft does not change this.';
+
+/**
+ * Does the granted scope allow a draft? true / false when the scope is known,
+ * null when it is empty or unknown (an older credential stored without one).
+ */
+export function draftScopeGranted(provider: string, scope: string | null | undefined, mailbox?: { mode?: string }): boolean | null {
+    const text = typeof scope === 'string' ? scope.trim() : '';
+    if (!text) return null;
+    const granted = scopeSet(text);
+    if (provider === 'outlook') {
+        // The shared mailbox has its own permission; Mail.ReadWrite covers only the signed-in user's own.
+        return granted.has(mailbox?.mode === 'shared' ? 'mail.readwrite.shared' : 'mail.readwrite');
+    }
+    if (provider === 'gmail') {
+        return ['gmail.compose', 'gmail.modify'].some((s) => granted.has(`https://www.googleapis.com/auth/${s}`) || granted.has(s))
+            || granted.has('https://mail.google.com/');
+    }
+    return null;
+}
+
 /**
  * Throw a clear 403 when the connection is KNOWN to lack what a draft needs.
  * An empty or unknown scope passes (the provider then answers for itself).
  */
 export function assertDraftScope(provider: string, scope: string | null | undefined, mailbox?: { mode?: string }): void {
-    const text = typeof scope === 'string' ? scope.trim() : '';
-    if (!text) return;
-    const granted = scopeSet(text);
-    if (provider === 'outlook') {
-        const needed = mailbox?.mode === 'shared' ? 'mail.readwrite.shared' : 'mail.readwrite';
-        // The shared mailbox has its own permission; Mail.ReadWrite covers only the signed-in user's own.
-        if (!granted.has(needed)) throw new HttpError(403, DRAFT_SCOPE_MISSING_CODE, OUTLOOK_DRAFT_SCOPE_TEXT);
-        return;
-    }
-    if (provider === 'gmail') {
-        const ok = ['gmail.compose', 'gmail.modify'].some((s) => granted.has(`https://www.googleapis.com/auth/${s}`) || granted.has(s))
-            || granted.has('https://mail.google.com/');
-        if (!ok) throw new HttpError(403, DRAFT_SCOPE_MISSING_CODE, GMAIL_DRAFT_SCOPE_TEXT);
-    }
+    if (draftScopeGranted(provider, scope, mailbox) !== false) return;
+    throw new HttpError(403, DRAFT_SCOPE_MISSING_CODE, provider === 'outlook' ? OUTLOOK_DRAFT_SCOPE_TEXT : GMAIL_DRAFT_SCOPE_TEXT);
 }
 
 const addressesOf = (list: GraphMessage['toRecipients']): string[] =>
@@ -203,10 +214,18 @@ async function draftViaGmail(p: DraftInput, send: typeof import('./send.js'), gm
     };
 }
 
-/** Graph/Gmail refused the write: say what to do instead of showing a raw 403. */
-function explainRefusal(err: unknown, provider: string): unknown {
-    const status = (err as { status?: number; code?: number })?.status ?? (err as { code?: number })?.code;
+/**
+ * Graph/Gmail refused the write: say what to do instead of showing a raw 403.
+ * A shared mailbox refusing a connection that HAS Mail.ReadWrite.Shared lacks
+ * Full Access, which only the administrator grants: reconnecting would not help.
+ */
+export function explainDraftRefusal(err: unknown, provider: string, scope?: string | null, mailbox?: { mode?: string }): unknown {
+    const e = err as { status?: unknown; code?: unknown; graphStatus?: unknown } | null | undefined;
+    const status = e?.graphStatus ?? e?.status ?? e?.code;
     if (status !== 403) return err;
+    if (provider === 'outlook' && mailbox?.mode === 'shared' && draftScopeGranted(provider, scope, mailbox) === true) {
+        return new HttpError(403, SHARED_MAILBOX_DRAFT_DENIED_CODE, SHARED_MAILBOX_DRAFT_DENIED_TEXT);
+    }
     return new HttpError(403, DRAFT_SCOPE_MISSING_CODE, provider === 'outlook' ? OUTLOOK_DRAFT_SCOPE_TEXT : GMAIL_DRAFT_SCOPE_TEXT);
 }
 
@@ -227,6 +246,6 @@ export async function createMailDraft(p: DraftInput): Promise<DraftResult> {
             ? await draftViaOutlook(p, send, clients.graphFetchFromTokens)
             : await draftViaGmail(p, send, clients.gmailClientFromTokens);
     } catch (err) {
-        throw explainRefusal(err, p.provider);
+        throw explainDraftRefusal(err, p.provider, p.tokens.scope, p.mailbox);
     }
 }

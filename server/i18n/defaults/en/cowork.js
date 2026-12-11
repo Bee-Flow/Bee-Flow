@@ -260,6 +260,8 @@ module.exports = {
     "cowork.mail_drafts.heading": "Mail drafts",
     "cowork.mail_drafts.instructions": "Instructions for every draft",
     "cowork.mail_drafts.never_sends": "Bee only saves a draft in Outlook. A colleague reads it, changes it and sends it.",
+    "cowork.mail_drafts.no_draft_grant": "Your Microsoft 365 connection cannot write to your mailbox, so drafts cannot be saved. Reconnect Microsoft 365 in Settings → Connections; your Microsoft administrator may need to approve it.",
+    "cowork.mail_drafts.no_draft_grant_link": "Open Connections",
     "cowork.mail_drafts.no_draft_access": "This agent may not save drafts in Outlook yet: in the agent, set Outlook to \"Draft\".",
     "cowork.mail_drafts.overlap": "This agent reads a knowledge base that {tasks} also reads, for another mailbox. Facts of one label could end up in the other label’s mail.",
     "cowork.mail_drafts.overlap_ok": "That is intended: the knowledge is shared by both labels",

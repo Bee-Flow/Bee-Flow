@@ -17,6 +17,7 @@
 const { featureModule } = require('../featureModules');
 const { ORG_EXEMPT_APPS, AUTO_ENABLED_APPS } = require('./integrationAppPolicy');
 const { canonicalIntegrationId, listHasIntegration } = require('./integrationIdAliases.mts');
+const { disabledAppsKey, parseDisabledApps, isSwitchedOffByUser } = require('./userDisabledApps.mts');
 const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 
@@ -64,6 +65,11 @@ function createUserAppGate({ configStore, resolveOrgAllowList, webpageToolsAllow
         let userEnabledApps = null;
         try { userEnabledApps = await configStore.getConfig(`enabled_apps_user_${userId}`); }
         catch (err) { fallback('core/integrations/userAppGate:buildUserAppGate', err); /* fail open at this layer only — org/group gates below still enforce */ }
+        // The apps the person switched off in the picker (userDisabledApps.mts); same fail-open posture.
+        /** @type {string[] | null} */
+        let userDisabledApps = null;
+        try { userDisabledApps = parseDisabledApps(await configStore.getConfig(disabledAppsKey(String(userId)))); }
+        catch (err) { fallback('core/integrations/userAppGate:disabledApps', err); }
         let orgEnabledIntegrations = null;
         let userGroupDisableLists = null;
         // ENTITLEMENT — the same unified resolver getIntegrationTools() gates on.
@@ -148,19 +154,23 @@ function createUserAppGate({ configStore, resolveOrgAllowList, webpageToolsAllow
         }
 
         /**
+         * The person's own preference: an app switched off in the picker is off; otherwise an auto-enabled app
+         * bypasses the saved enabled list, and every other app has to be in it.
+         * @param {string} appId
+         */
+        const userPreferenceAllows = (appId) => {
+            if (isSwitchedOffByUser(userDisabledApps, userEnabledApps, appId)) return false;
+            return !userEnabledApps || AUTO_ENABLED_APPS.includes(appId) || listHasIntegration(userEnabledApps, appId);
+        };
+
+        /**
          * Lists are looked up under each alias of the id, as in runtimeAppGate.js.
          * @param {string} requestedId
          */
         const isAppOn = (requestedId) => {
             if (identityUnknown) return false;
             const appId = canonicalIntegrationId(requestedId);
-            if (userEnabledApps) {
-                if (AUTO_ENABLED_APPS.includes(appId)) {
-                    // auto-enabled — bypass user list
-                } else if (!listHasIntegration(userEnabledApps, appId)) {
-                    return false;
-                }
-            }
+            if (!userPreferenceAllows(appId)) return false;
             if (appId === 'webpages') return webpagesOn;
             if (effectiveIntegrations && isKnownIntegration(appId)) {
                 if (!listHasIntegration(effectiveIntegrations, appId)) return false;

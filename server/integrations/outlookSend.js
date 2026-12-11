@@ -16,6 +16,7 @@ const {
     parseMailbox, mailboxBase, assertSharedScopes, mapGraphMailboxError, sharedMailboxDeniedText,
 } = require('../core/integrations/outlookMailbox.mts');
 const { HttpError } = require('../core/http/errors');
+const { assertOutlookDraftScope, explainDraftError } = require('./outlookDraftScope.mts');
 
 /**
  * Split a comma-separated address list into Graph recipient objects.
@@ -153,19 +154,29 @@ async function executeOutlookSaveDraft(draft, session) {
     if (!isMicrosoftConnected(session)) {
         throw new Error('Not connected to Outlook');
     }
-    // Writing a draft INTO a shared mailbox needs Mail.ReadWrite.Shared, which
-    // Bee Flow deliberately does not ask for (see routes/integrations/microsoft365.js).
+    // The card saves drafts in the own mailbox only; a draft in a shared mailbox
+    // (Mail.ReadWrite.Shared) goes through outlook_create_draft.
     if (parseMailbox(draft?.mailbox).shared) {
         throw new HttpError(400, 'shared_mailbox_draft_unsupported',
             'A draft cannot be saved in a shared mailbox. Send the email, or remove the shared mailbox to save the draft in your own mailbox.');
     }
 
+    // A draft is a write (Mail.ReadWrite), which the Microsoft login does not grant: say so before the call,
+    // and explain Graph's 403 the same way when the scope was unknown.
+    /** @type {import('../core/integrations/outlookMailbox.mts').Mailbox} */
+    const own = { shared: false };
+    assertOutlookDraftScope(session, own);
     const message = buildOutlookMessage(draft);
 
-    const result = await graphFetch('/me/messages', session, {
-        method: 'POST',
-        body: JSON.stringify(message),
-    });
+    let result;
+    try {
+        result = await graphFetch('/me/messages', session, {
+            method: 'POST',
+            body: JSON.stringify(message),
+        });
+    } catch (err) {
+        throw explainDraftError(err, session, own);
+    }
 
     return { success: true, draftId: result.id, message: 'Email saved as draft in Outlook' };
 }

@@ -38,7 +38,7 @@
     "cowork_panels.org.not_admin": "Alleen beheerders van je organisatie kunnen deze regels zien en wijzigen.",
     "cowork_panels.org.proof_heading": "Bewijs van elke run",
     "cowork_panels.org.read_only": "Alleen-lezen-modus",
-    "cowork_panels.org.read_only_sub": "Taken lezen en schrijven concepten, maar wijzigen en versturen niets.",
+    "cowork_panels.org.read_only_paused": "Zolang dit aan staat draait er geen enkele taak: elke run wordt geweigerd tot je het uitzet.",
     "cowork_panels.org.rules_title": "Beheerdersregels",
     "cowork_panels.org.spend_unknown": "De uitgaven van deze maand konden niet worden gelezen.",
     "cowork_panels.org.suggest": "“Stel een taak voor als ik een vraag herhaal” toestaan",

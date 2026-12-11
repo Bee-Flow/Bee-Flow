@@ -91,6 +91,8 @@
     "cowork.mail_drafts.heading": "Mailconcepten",
     "cowork.mail_drafts.instructions": "Instructies voor elk concept",
     "cowork.mail_drafts.never_sends": "Bee slaat alleen een concept op in Outlook. Een collega leest het, past het aan en verstuurt het.",
+    "cowork.mail_drafts.no_draft_grant": "Je Microsoft 365-koppeling mag niet naar je mailbox schrijven, dus concepten kunnen niet worden opgeslagen. Koppel Microsoft 365 opnieuw in Instellingen → Koppelingen; je Microsoft-beheerder moet dit mogelijk goedkeuren.",
+    "cowork.mail_drafts.no_draft_grant_link": "Koppelingen openen",
     "cowork.mail_drafts.no_draft_access": "Deze agent mag nog geen concepten opslaan in Outlook: zet Outlook in de agent op \"Concept\".",
     "cowork.mail_drafts.overlap": "Deze agent leest een kennisbank die {tasks} ook leest, voor een andere mailbox. Feiten van het ene label kunnen zo in de mail van het andere label terechtkomen.",
     "cowork.mail_drafts.overlap_ok": "Dat is de bedoeling: beide labels delen deze kennis",

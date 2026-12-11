@@ -320,7 +320,7 @@ async function executeKbSearch(toolName, toolArgs, context) {
  * @param {ToolCtx} context
  */
 async function executeOutlook(toolName, toolArgs, context) {
-    const msSession = await outlookSessionFor(toolArgs, context);
+    const msSession = await outlookSessionFor(toolArgs, context, toolName);
     return await executeOutlookTool(toolName, toolArgs, msSession, { autoSend: !!context.autoSend, mailTrigger: context.mailTrigger || null });
 }
 

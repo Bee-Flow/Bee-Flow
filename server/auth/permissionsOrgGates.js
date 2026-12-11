@@ -130,8 +130,8 @@ function requireActiveOrgForMutations(opts = {}) {
  *   - direct: the user's own org is orgId AND their orgRole is an admin role
  *     (strictOrgRole → only the exact ORG_ADMIN; default → any admin variant,
  *     including the legacy 'admin' orgRole via isOrgAdminRole);
- *   - group: the user belongs to a group in orgId that itself carries an
- *     admin permission ('all'/'admin') or admin role ('admin'/'org_admin').
+ *   - group: the user belongs to a group in orgId that carries an admin
+ *     permission ('all'/'admin'), role ('admin'/'org_admin') or orgRole.
  *
  * This is the ONE answer to "does this user administer orgId". The org-admin
  * gates use it: isOrgAdminForOrg, requireOrgAdmin and requirePrimaryOrgAdmin
@@ -146,10 +146,9 @@ function requireActiveOrgForMutations(opts = {}) {
  */
 function _evalOrgAdmin(user, allGroups, orgId, { strictOrgRole = false } = {}) {
     if (!user) return false;
-    const directAdmin = strictOrgRole
-        ? user.orgRole === OrgRoles.ORG_ADMIN
-        : isOrgAdminRole(user.orgRole);
-    if (user.organizationId === orgId && directAdmin) return true;
+    // An admin orgRole, the user's own or a group's (every member acts as it in the group's org).
+    const adminOrgRole = (role) => (strictOrgRole ? role === OrgRoles.ORG_ADMIN : isOrgAdminRole(role));
+    if (user.organizationId === orgId && adminOrgRole(user.orgRole)) return true;
 
     let groupIds = [];
     if (Array.isArray(user.groups)) groupIds = user.groups;
@@ -161,7 +160,7 @@ function _evalOrgAdmin(user, allGroups, orgId, { strictOrgRole = false } = {}) {
             const perms = Array.isArray(group.permissions) ? group.permissions : [];
             const roles = Array.isArray(group.roles) ? group.roles : [];
             if (perms.includes(Permissions.ALL) || perms.includes(SystemRoles.SUPER_ADMIN) ||
-                roles.includes(SystemRoles.SUPER_ADMIN) || roles.includes(OrgRoles.ORG_ADMIN)) {
+                roles.includes(SystemRoles.SUPER_ADMIN) || roles.includes(OrgRoles.ORG_ADMIN) || adminOrgRole(group.orgRole)) {
                 return true;
             }
         }

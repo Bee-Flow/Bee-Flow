@@ -21,9 +21,39 @@ const N8N_WRITE_TOOLS = ['n8n_workflow_create', 'n8n_workflow_update', 'n8n_work
 /** The Nextcloud families with their own line; any other nextcloud_ tool is Nextcloud Files. */
 const NEXTCLOUD_SUB_PREFIXES = ['nextcloud_calendar_', 'nextcloud_contacts_', 'nextcloud_deck_', 'nextcloud_notifications_', 'nextcloud_talk_', 'nextcloud_tasks_', 'nextcloud_notes_', 'nextcloud_activity_', 'nextcloud_status_'];
 
+/** The Gmail tools that organise a mailbox (labels, read state, archive, trash). */
+const GMAIL_ORGANISE_TOOLS = ['gmail_modify_labels', 'gmail_mark_read', 'gmail_mark_unread', 'gmail_archive', 'gmail_trash', 'gmail_bulk_modify'];
+
+/**
+ * The line of a mailbox family, built from the tools the list actually holds. An agent whose owner chose
+ * "prepare drafts" or "reply in the thread" has those tools and no compose: a line that promised sending, or one
+ * that called the mailbox read-only, made the model tell the person the wrong thing. With compose present the
+ * mailbox is the full app and `full` is its line.
+ * @param {{ label: string, prefix: string, reads: string, organise?: string[], full: string }} mail
+ * @param {HintTool[]} tools
+ */
+function mailLine({ label, prefix, reads, organise = [], full }, tools) {
+    const present = new Set(tools.map(t => t.function.name));
+    if (present.has(`${prefix}compose`)) return full;
+    const draft = present.has(`${prefix}create_draft`);
+    const reply = present.has(`${prefix}reply_in_thread`);
+    const parts = [reads];
+    if (organise.some(n => present.has(n))) parts.push('label, mark, archive and trash emails');
+    if (!draft && !reply) return `${label} (${parts.join(', ')} — read-only access, no sending capability)`;
+    if (draft) parts.push(`save a draft with ${prefix}create_draft (a person sends it later)`);
+    if (reply) parts.push(`reply in an existing thread with ${prefix}reply_in_thread (in a chat the user approves it first)`);
+    return `${label} (${parts.join(', ')} — a new email cannot be sent from here)`;
+}
+
 /** @type {ReadonlyArray<FamilyLine>} */
 const FAMILY_LINES = [
-    { prefix: 'gmail_', line: 'Gmail (search, read, compose, send, and reply to emails — in a chat the user approves before anything is sent; in an unattended run a composed email is sent directly, use gmail_create_draft for a draft)' },
+    {
+        prefix: 'gmail_',
+        line: (tools) => mailLine({
+            label: 'Gmail', prefix: 'gmail_', reads: 'search and read emails', organise: GMAIL_ORGANISE_TOOLS,
+            full: 'Gmail (search, read, compose, send, and reply to emails — in a chat the user approves before anything is sent; in an unattended run a composed email is sent directly, use gmail_create_draft for a draft)',
+        }, tools),
+    },
     { prefix: 'calendar_', line: 'Google Calendar (list, search, create, update, delete events)' },
     { prefix: 'drive_', line: 'Google Drive (search, list, manage files and folders)' },
     { prefix: 'docs_', line: 'Google Docs (create, read, append, replace text in documents)' },
@@ -79,11 +109,11 @@ const FAMILY_LINES = [
     { prefix: 'linkedin_', line: 'LinkedIn (create posts — user approves before publishing)' },
     { prefix: 'github_', line: 'GitHub (list repos, view code, create repos, manage branches)' },
     {
-        // Without outlook_compose the mailbox is read-only.
         prefix: 'outlook_',
-        line: (tools) => (tools.some(t => t.function.name === 'outlook_compose')
-            ? 'Outlook Mail (search, list recent, read, compose, send, and reply to emails — in a chat the user approves before anything is sent; in an unattended run a composed email is sent directly)'
-            : 'Outlook Mail (search, list recent, and read emails only — read-only access, no sending capability)'),
+        line: (tools) => mailLine({
+            label: 'Outlook Mail', prefix: 'outlook_', reads: 'search, list recent and read emails',
+            full: 'Outlook Mail (search, list recent, read, compose, send, and reply to emails — in a chat the user approves before anything is sent; in an unattended run a composed email is sent directly)',
+        }, tools),
     },
     { prefix: 'ms_calendar_', line: 'Microsoft Calendar (list, search, create, update, delete events — create/update/delete require user approval)' },
     { prefix: 'onedrive_', line: 'OneDrive (search, list, manage files and folders)' },

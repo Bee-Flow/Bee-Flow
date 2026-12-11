@@ -342,6 +342,7 @@
     "n8nOrgId": "o1",
     "configKeys": [
       "config:enabled_apps_user_u1",
+      "config:disabled_apps_user_u1",
       "config:default_org_integrations",
       "secret:google_api_key",
       "secret:openai_api_key",
@@ -453,6 +454,7 @@
     "n8nOrgId": "o1",
     "configKeys": [
       "config:enabled_apps_user_u1",
+      "config:disabled_apps_user_u1",
       "config:default_org_integrations",
       "secret:google_api_key",
       "secret:openai_api_key",

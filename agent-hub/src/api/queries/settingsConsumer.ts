@@ -48,16 +48,22 @@ export function useConsumerBetaFeatures<F>() {
     });
 }
 
-/** GET /ai/user-settings: `enabledApps` (null = all enabled), or null when it cannot be read. */
+/**
+ * GET /ai/user-settings: `enabledApps` (null = all enabled) and `disabledApps` (the apps switched off, which the
+ * server needs to switch off an auto-enabled app), or null when it cannot be read.
+ */
 export function useConsumerEnabledApps() {
-    return useQuery<{ enabledApps: string[] | null } | null, Error>({
+    return useQuery<{ enabledApps: string[] | null; disabledApps: string[] } | null, Error>({
         queryKey: consumerKeys.userSettings,
         queryFn: async () => {
             try {
                 const res = await authFetch(`${API_BASE}/ai/user-settings`);
                 if (res.ok) {
                     const data = await res.json();
-                    return { enabledApps: Array.isArray(data.enabledApps) ? data.enabledApps : null };
+                    return {
+                        enabledApps: Array.isArray(data.enabledApps) ? data.enabledApps : null,
+                        disabledApps: Array.isArray(data.disabledApps) ? data.disabledApps : [],
+                    };
                 }
             } catch (e) {
                 console.error('[ConsumerIntegrations] load error:', e);

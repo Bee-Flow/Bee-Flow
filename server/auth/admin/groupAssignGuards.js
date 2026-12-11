@@ -2,7 +2,8 @@
 /**
  * Admin Routes: which organisations a user administers, and which groups a
  * caller may assign (to a user, or as an organisation's default groups).
- * Split out of orgAdminGuards.js, which re-exports every name here.
+ * Split out of orgAdminGuards.js, which re-exports the assignment guards
+ * here (groupGrants is used by ./grantableRoleGuards.js).
  */
 
 const userStore = require('../../stores/userStore');
@@ -220,6 +221,7 @@ module.exports = {
     normaliseOrgId,
     groupsOutsideCallerOrg,
     globalGroupWithinCaller,
+    groupGrants,
     defaultGroupsRefused,
     defaultGroupsUpdateRefusal,
 };

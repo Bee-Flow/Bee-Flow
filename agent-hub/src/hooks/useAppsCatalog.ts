@@ -11,6 +11,11 @@
  * stored server-side and nothing is sent along at submit time. That is why
  * this hook returns no "selected" value — a cowork brief and a chat message
  * draw on the same list, which is also how the backend sees it.
+ *
+ * A switch turned off is also saved as `disabledApps`. The server keeps an
+ * auto-enabled app (Outlook, OneDrive, maps, ...) on whatever the enabled
+ * list says, because an old list never named it; only that second list tells
+ * it the person switched one off (server/core/integrations/userDisabledApps.mts).
  */
 import { useCallback, useState } from 'react';
 import { useAppsCatalogSources } from '../api/queries/coreAppsCatalog';
@@ -31,6 +36,12 @@ export interface UseAppsCatalogOptions {
     agentIntegrations?: string[] | null;
 }
 
+/** The saved preference: the apps switched on (null = all) and the ones switched off. */
+interface AppPrefs {
+    enabled: string[] | null;
+    disabled: string[];
+}
+
 export interface UseAppsCatalogReturn {
     availableApps: CatalogApp[];
     isAppEnabled: (appId: string) => boolean;
@@ -46,27 +57,33 @@ export default function useAppsCatalog(
 
     // Three best-effort reads: a source that fails contributes no apps.
     const { n8nWorkflows, mcpServers, exposedSteps } = useAppsCatalogSources();
-    // null = every app enabled. Seeded from the cached settings payload and
-    // then owned locally, so toggling never has to invalidate that cache.
-    const [enabledApps, setEnabledApps] = useState<string[] | null>(null);
+    // enabled: null = every app enabled. Seeded from the cached settings
+    // payload and then owned locally, so toggling never has to invalidate
+    // that cache.
+    const [prefs, setPrefs] = useState<AppPrefs>({ enabled: null, disabled: [] });
     const [seeded, setSeeded] = useState(false);
+    const enabledApps = prefs.enabled;
 
     if (!seeded && integrationStatus) {
-        if (integrationStatus.enabledApps) setEnabledApps(integrationStatus.enabledApps as string[]);
+        setPrefs({
+            enabled: Array.isArray(integrationStatus.enabledApps) ? integrationStatus.enabledApps as string[] : null,
+            disabled: Array.isArray(integrationStatus.disabledApps) ? integrationStatus.disabledApps as string[] : [],
+        });
         setSeeded(true);
     }
 
     const toggleApp = useCallback((appId: string) => {
-        setEnabledApps(prev => {
+        setPrefs(prev => {
             const defaults: string[] = APP_DEFS.filter(a => !a.requiresNone).map(a => a.id);
-            const current = prev || defaults;
-            const next = current.includes(appId)
-                ? current.filter(id => id !== appId)
-                : [...current, appId];
+            const current = prev.enabled || defaults;
+            const switchingOff = current.includes(appId);
+            const enabled = switchingOff ? current.filter(id => id !== appId) : [...current, appId];
+            const others = prev.disabled.filter(id => id !== appId);
+            const disabled = switchingOff ? [...others, appId] : others;
             // Persist to the server, fire-and-forget: the switch flipping
             // instantly matters more than confirming the write.
-            apiRequest('POST /ai/user-settings', { body: { enabledApps: next } }).catch(() => { });
-            return next;
+            apiRequest('POST /ai/user-settings', { body: { enabledApps: enabled, disabledApps: disabled } }).catch(() => { });
+            return { enabled, disabled };
         });
     }, []);
 

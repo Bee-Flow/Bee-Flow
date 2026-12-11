@@ -14,7 +14,7 @@
 
 const { graphFetch } = require('./msGraphClient');
 const { MESSAGE_ID_TEXT, assertGraphId } = require('./graphIds');
-const { mailboxBase, MAILBOX_PARAM } = require('../core/integrations/outlookMailbox.mts');
+const { mailboxBase, MAILBOX_PARAM, grantedScopeOf } = require('../core/integrations/outlookMailbox.mts');
 const { featureModule } = require('../core/featureModules');
 const { isAutomaticMail, assertReplyAllowed, recordOutcome, replyRecipients, replyDelivery } = require('./mailReplyGuard');
 const { unverifiedFigures, unverifiedNote } = require('../core/cowork/draftFacts.mts');
@@ -22,8 +22,8 @@ const { fingerprintOf } = require('../core/cowork/mailDrafts.mts');
 
 const MAX_BODY_CHARS = 20_000;
 
-/** The reconnect hint for a connection without write access to the mailbox. */
-const RECONNECT_TEXT = 'Saving a draft needs Microsoft 365 mail write access (Mail.ReadWrite). Reconnect Microsoft 365 in Settings -> Connections and approve the mail write access.';
+// The write scope a draft needs, and what a refused one says (./outlookDraftScope.mts).
+const { RECONNECT_TEXT, draftToolError, assertOutlookDraftScope, explainDraftError } = require('./outlookDraftScope.mts');
 
 /** Plain text as the HTML body of a draft (the draft service sanitises it again). @param {string} text */
 function toHtml(text) {
@@ -104,6 +104,7 @@ async function createOutlookDraft(rawArgs, session, mailbox, opts) {
     const args = threadDraftArgs(rawArgs, opts?.mailTrigger);
     const inThread = !!opts?.mailTrigger && args.replyToMessageId === opts.mailTrigger.messageId;
     const { cc, subject, body, replyToMessageId } = draftArgs(args);
+    try { assertOutlookDraftScope(session, mailbox); } catch (err) { throw draftToolError(err); }
     const { toList, draftSubject } = await draftAddressing(args, session, mailboxBase(mailbox));
 
     const ownAddress = mailbox.shared ? mailbox.address : await ownMailboxAddress(session);
@@ -112,7 +113,7 @@ async function createOutlookDraft(rawArgs, session, mailbox, opts) {
     try {
         draft = await createMailDraft({
             provider: 'outlook',
-            tokens: { accessToken: session.accessToken, refreshToken: session.refreshToken, scope: session.oauthScope },
+            tokens: { accessToken: session.accessToken, refreshToken: session.refreshToken, scope: grantedScopeOf(session) },
             onRefresh: () => undefined,
             mailbox: { address: ownAddress, mode: mailbox.shared ? 'shared' : 'own' },
             to: toList,
@@ -124,8 +125,7 @@ async function createOutlookDraft(rawArgs, session, mailbox, opts) {
             sourceProviderMessageId: replyToMessageId || null,
         });
     } catch (err) {
-        if (/** @type {{ code?: string }} */ (err)?.code === 'draft_scope_missing') throw new Error(RECONNECT_TEXT);
-        throw err;
+        throw draftToolError(err);
     }
     return savedDraft(draft, { toList, draftSubject, body, inThread }, opts?.mailTrigger);
 }
@@ -246,7 +246,14 @@ async function replyInOutlookThread(args, session, mailbox, opts) {
     const { to, cc } = await outlookReplyRecipients(original, mailbox, mailTrigger, session);
     const delivery = replyDelivery(mailTrigger, to.length + cc.length);
     if (!delivery.send) {
-        const draft = await postReply(`${base}/messages/${messageId}/createReply`, session, { to, cc, comment: body, autoReply: false });
+        // A reply draft is a write to the mailbox (Mail.ReadWrite), unlike the reply itself (Mail.Send).
+        try { assertOutlookDraftScope(session, mailbox); } catch (err) { throw draftToolError(err); }
+        let draft;
+        try {
+            draft = await postReply(`${base}/messages/${messageId}/createReply`, session, { to, cc, comment: body, autoReply: false });
+        } catch (err) {
+            throw draftToolError(explainDraftError(err, session, mailbox));
+        }
         const unverified = unverifiedOf(body, mailTrigger);
         recordOutcome(mailTrigger, 'draft_saved', { draftId: draft?.id || null, webLink: draft?.webLink || null, inThread: true, unverified, fingerprint: fingerprintOf(body) });
         return { sent: false, draftId: draft?.id || null, threadId: original.conversationId, message: unverified.length ? `${delivery.note} ${unverifiedNote(unverified)}` : delivery.note };

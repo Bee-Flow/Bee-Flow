@@ -66,7 +66,11 @@ const log = require('../telemetry/log');
 const router = express.Router();
 router.use(require('../stores/lib/documentCrypto').withDocumentEncryptionSession);
 
-const { requireAuth, requirePermission, hasPermission } = require('../auth/permissions');
+const { requireAuth, requirePermission, hasPermission, hasPermissionInOrg } = require('../auth/permissions');
+// org_admin held IN the organisation concerned (./studioDocuments/orgAdmin.mts).
+const { isOrgAdminIn, isTeamAdmin } = require('./studioDocuments/orgAdmin.mts').createDocumentOrgAdmin({
+    hasPermission, hasPermissionInOrg, getUser: (id) => require('../stores/userStore').getUser(id),
+});
 const documentStore = require('../stores/documentStore');
 const { composeDocument } = require('../services/documentCompose'), { withDocumentPictures } = require('../core/documents/pictures/inlinePictures.mts');
 const houseStyle = require('../core/documents/documentHouseStyle');
@@ -283,8 +287,7 @@ router.get('/house-style', requireAuth, async (req, res) => {
         // asks, answered here so the UI does not have to guess — but the PUT
         // still asks it for itself, because a client-side flag is a courtesy,
         // not a gate.
-        const editable = !!orgId
-            && await hasPermission(req.session.user.id, 'org_admin', req.session);
+        const editable = await isOrgAdminIn(req, orgId);
         res.json({
             style: orgId ? await houseStyle.getHouseStyle(orgId) : { ...houseStyle.DEFAULT_STYLE },
             hasOrg: !!orgId,
@@ -354,6 +357,7 @@ router.put('/house-style', requireAuth, requirePermission('org_admin'), async (r
                 code: 'no_org',
             });
         }
+        if (!(await isOrgAdminIn(req, orgId))) return res.status(403).json({ error: 'Organization admin access required' });
         const style = await houseStyle.setHouseStyle(orgId, req.body || {});
         res.json({ style });
     } catch (err) {
@@ -543,7 +547,7 @@ router.post('/:id/insert-section', requireAuth, validate({ body: bodies.insertSe
         const id = 'section-' + require('crypto').randomUUID();
         if (source.archived) return res.status(404).json({ error:'Reusable section is archived' });
         const patch = insertSection(doc, source, id);
-        const context = { userId:req.session.user.id,isAdmin:await hasPermission(req.session.user.id,'org_admin',req.session) };
+        const context = { userId:req.session.user.id,isAdmin:await isTeamAdmin(req) };
         const updated = await documentStore.updateDocument(doc.id,context,{ ...patch,
             expectedVersionId:req.body?.expectedVersionId, summary:'Inserted reusable section' });
         if (!updated) return res.status(404).json({ error:'Document is read-only' });
@@ -573,7 +577,7 @@ router.get('/:id', requireAuth, async (req, res) => {
         if (!doc) return res.status(404).json({ error: 'Document not found' });
         // Archiving is the owner's (or an org admin's, for a team template or
         // section); editing is also open to a project's editors and owner.
-        const deletable = doc.userId === userId || (doc.visibility === 'team' && await hasPermission(userId, 'org_admin', req.session));
+        const deletable = doc.userId === userId || (doc.visibility === 'team' && await isTeamAdmin(req));
         const managed = await require('../stores/document/solutionTemplates').managedOf(doc.id);
         const editable = !managed && (deletable || doc.projectRole === 'editor' || doc.projectRole === 'owner' || doc.sharingRole === 'editor');
         const people = await describePeople([doc.userId, doc.updatedBy], await readerOrgId(req.session));
@@ -598,7 +602,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
         const body = { ...(req.body || {}) };
         const wantsMerge = body.merge === true;
         for (const key of INTERNAL_KEYS) delete body[key];
-        const context = { userId, isAdmin: await hasPermission(userId, 'org_admin', req.session) };
+        const context = { userId, isAdmin: await isTeamAdmin(req) };
         // The page is edited live (checked here, or found by the store's own
         // write, when it went live since): its body is the live state's. The
         // text is kept as a 'conflict' version the page offers once joined.
@@ -636,7 +640,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
 router.post('/:id/unarchive', requireAuth, validate({ body: bodyOf({}, 'Restoring a document') }), async (req, res) => {
     try {
         const userId = req.session.user.id;
-        const ok = await documentStore.unarchiveDocument(req.params.id, { userId, isAdmin: await hasPermission(userId, 'org_admin', req.session) });
+        const ok = await documentStore.unarchiveDocument(req.params.id, { userId, isAdmin: await isTeamAdmin(req) });
         if (!ok) return res.status(404).json({ error: 'Document not found' });
         const document = await documentStore.getDocument(req.params.id, userId);
         res.json({ document });
@@ -652,7 +656,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
         // archived it is no longer project content, and edits still only in
         // the co-editing state would not be written back.
         await require('../core/projectContent/itemLifecycle').beforeDelete('document', req.params.id, userId);
-        const ok = await documentStore.deleteDocument(req.params.id, { userId, isAdmin: await hasPermission(userId, 'org_admin', req.session) });
+        const ok = await documentStore.deleteDocument(req.params.id, { userId, isAdmin: await isTeamAdmin(req) });
         if (!ok) {
             // A project member reading a colleague's document may not archive
             // it; say so rather than pretend it does not exist.

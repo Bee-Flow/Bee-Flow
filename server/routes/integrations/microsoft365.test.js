@@ -328,6 +328,21 @@ test('status: reports the shared-mailbox grant separately from being connected',
     assert.strictEqual(wide.body.sharedMailboxGranted, true);
 });
 
+test('status: draftGranted says whether the grant carries Mail.ReadWrite (the login set does not)', async () => {
+    resetFx();
+    fx.cred = { status: 'active', scope: 'openid Mail.Read Mail.Send Mail.Read.Shared Mail.Send.Shared offline_access' };
+    const narrow = await dispatch({ url: '/status', session: makeSession() });
+    assert.strictEqual(narrow.body.draftGranted, false);
+
+    fx.cred = { status: 'active', scope: 'openid Mail.Read Mail.Send https://graph.microsoft.com/Mail.ReadWrite offline_access' };
+    const wide = await dispatch({ url: '/status', session: makeSession() });
+    assert.strictEqual(wide.body.draftGranted, true);
+
+    fx.cred = { status: 'active', scope: 'Mail.ReadWrite.Shared' };
+    const sharedOnly = await dispatch({ url: '/status', session: makeSession() });
+    assert.strictEqual(sharedOnly.body.draftGranted, false, 'the shared write scope does not cover the own mailbox');
+});
+
 test('status: falls back to a live Microsoft SSO session with no vault row', async () => {
     resetFx();
     fx.cred = null;

@@ -303,8 +303,9 @@ router.get('/status', requireAuth, async (req, res) => {
     const needsReauth = !connected && cred?.status === 'needs_reauth';
 
     // Drives the "connect a shared mailbox" affordance: an SSO-only grant
-    // can read /me but will 403 on /users/{address}.
+    // can read /me but will 403 on /users/{address}. Likewise a draft needs Mail.ReadWrite, which only connecting asks for.
     const sharedMailboxGranted = hasSharedMailboxScopes(cred?.scope || req.session?.oauthScope);
+    const draftGranted = require('../../services/email/draft.mts').draftScopeGranted('outlook', cred?.scope || req.session?.oauthScope || null, { mode: 'own' }) === true;
 
     let email = await configStore.getConfig(`microsoft365_email_user_${userId}`).catch((e) => fallback('routes/integrations/microsoft365:anon#3', e, null));
     if (!email && sessionConnected) email = req.session.user?.email || null;
@@ -313,7 +314,7 @@ router.get('/status', requireAuth, async (req, res) => {
         configured,
         connected,
         needsReauth,
-        sharedMailboxGranted,
+        sharedMailboxGranted, draftGranted,
         email: connected || needsReauth ? email : null,
         // Connected only through the Microsoft login, no vault row: the
         // tile then hides Disconnect, which would clear the SSO tokens from

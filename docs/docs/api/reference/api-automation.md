@@ -1369,13 +1369,13 @@ No request schema.
 
 ### `GET /api/automation/forms`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_forms` · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
 
 No request schema.
 
 ### `GET /api/automation/forms/:automationId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_forms` · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
 
 No request schema.
 

@@ -36,7 +36,7 @@ function installCrudRouteStubs({ store, orgId = 'org1' }) {
         },
         [at('core/integrations/integrationTools')]: { getUserPermittedApps: async () => new Set() },
         [at('stores/userStore')]: { getUser: async (/** @type {string} */ id) => ({ id, organizationId: orgId, groups: /** @type {string[]} */ ([]) }) },
-        [at('auth/permissions')]: { hasPermission: async () => false, validateSharedGroupsForOrg: async (/** @type {string} */ _o, /** @type {string[]} */ ids) => ids },
+        [at('auth/permissions')]: { hasPermission: async () => false, requirePermission: () => (/** @type {import('express').Request} */ _req, /** @type {import('express').Response} */ _res, /** @type {import('express').NextFunction} */ next) => next(), validateSharedGroupsForOrg: async (/** @type {string} */ _o, /** @type {string[]} */ ids) => ids },
         [at('auth/audience')]: {
             resolveAudienceContext: async (/** @type {import('express').Request} */ req) => ({ userId: sessionUser(req).id, orgIds: new Set([orgId]), userGroups: /** @type {string[]} */ ([]) }),
             resolveUserGroups: async () => /** @type {string[]} */ ([]),

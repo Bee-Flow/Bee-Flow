@@ -114,3 +114,58 @@ test('a group update is audited with what changed, and not at all when nothing d
     assert.equal((await api.call('PUT', '/groups/a-team', { body: { description: 'not an audited field' } })).status, 200);
     assert.equal((await audits()).length, before + 1, 'the same value again, or a field outside the audit, adds no row');
 });
+
+// A member of A who manages users in A through a group of A, and holds every
+// permission through a group of B (a role carrying the wildcard).
+const MANAGER_A = mk('grp-manager-a', ORG_A, { groups: ['a-managers', 'b-everything'] });
+const PLAIN_A = mk('grp-plain-a', ORG_A);
+const SECURITY_A = mk('grp-security-a', ORG_A, { groups: ['a-security'] });
+
+async function seedGrantLadder() {
+    if (await userStore.getGroup('a-managers')) return;
+    await userStore.createRole({ id: 'grp-everything', name: 'Everything', description: '', permissions: ['all'] });
+    await userStore.createGroup({ id: 'b-everything', name: 'B everything', organizationId: ORG_B, permissions: [], roles: ['grp-everything'] });
+    await userStore.createGroup({ id: 'a-managers', name: 'A managers', organizationId: ORG_A, permissions: ['manage_users'] });
+    await userStore.createGroup({ id: 'a-security', name: 'A security', organizationId: ORG_A, permissions: ['admin_security'] });
+    await userStore.createGroup({ id: 'a-org-admins', name: 'A org admins', organizationId: ORG_A, permissions: [] });
+    await userStore.updateGroup('a-org-admins', { orgRole: 'org_admin' });
+    await userStore.createGroup({ id: 'a-wildcard', name: 'A wildcard', organizationId: ORG_A, permissions: [], roles: ['grp-everything'] });
+    await userStore.createGroup({ id: 'a-plain', name: 'A plain', organizationId: ORG_A, permissions: [] });
+    for (const u of [MANAGER_A, PLAIN_A, SECURITY_A]) await userStore.createUser({ ...u, passwordHash: 'x' });
+}
+
+test('membership of a group that grants more than the caller holds in its organisation needs an organisation admin', async () => {
+    await seedGrantLadder();
+    const as = { user: MANAGER_A };
+    for (const gid of ['a-security', 'a-org-admins', 'a-wildcard']) {
+        const res = await api.call('POST', `/groups/${gid}/members`, { ...as, body: { userId: PLAIN_A.id } });
+        assert.equal(res.status, 403, `${gid}: ${res.status} ${res.text}`);
+    }
+    assert.deepEqual((await userStore.getUser(PLAIN_A.id)).groups, []);
+    const removal = await api.call('DELETE', `/groups/a-security/members/${SECURITY_A.id}`, as);
+    assert.equal(removal.status, 403, removal.text);
+    assert.deepEqual((await userStore.getUser(SECURITY_A.id)).groups, ['a-security']);
+});
+
+test('a caller who holds what a group grants manages its members; the organisation admin manages any group of A', async () => {
+    await seedGrantLadder();
+    const plain = await api.call('POST', '/groups/a-plain/members', { user: MANAGER_A, body: { userId: PLAIN_A.id } });
+    assert.equal(plain.status, 200, plain.text);
+    const byAdmin = await api.call('POST', '/groups/a-security/members', { body: { userId: PLAIN_A.id } });
+    assert.equal(byAdmin.status, 200, byAdmin.text);
+    assert.deepEqual((await userStore.getUser(PLAIN_A.id)).groups, ['a-plain', 'a-security']);
+    const removed = await api.call('DELETE', `/groups/a-security/members/${PLAIN_A.id}`, {});
+    assert.equal(removed.status, 200, removed.text);
+});
+
+test('roles and an orgRole put on a group of A are checked against what the caller holds in A, not in other organisations', async () => {
+    await seedGrantLadder();
+    const as = { user: MANAGER_A };
+    const role = await api.call('PUT', '/groups/a-plain', { ...as, body: { roles: ['grp-everything'] } });
+    assert.equal(role.status, 403, role.text);
+    const orgRole = await api.call('PUT', '/groups/a-plain', { ...as, body: { orgRole: 'org_admin' } });
+    assert.equal(orgRole.status, 403, orgRole.text);
+    const stored = await userStore.getGroup('a-plain');
+    assert.deepEqual(stored.roles || [], []);
+    assert.equal(stored.orgRole, 'member', 'a new group\'s default orgRole stays');
+});

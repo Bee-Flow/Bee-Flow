@@ -236,9 +236,7 @@ async function _applyUserCreated(org, ncUid, state) {
             && shouldMirrorUser(org, ncGroups)) {
             updates.status = 'active';
         }
-        if (Object.keys(updates).length > 0) {
-            await userStore.updateUser(existing.id, updates);
-        }
+        if (Object.keys(updates).length > 0) await writeUser(existing.id, updates);
         return { action: 'update', userId: existing.id, changed: Object.keys(updates) };
     }
     let ncUser, ncGroups;
@@ -338,13 +336,13 @@ async function _applyGroupMemberChange(org, ncUid /* , groupId */) {
     // Manual mode: a group event updates a linked user's groups, never the status.
     if (org.nc_sync_mode === 'manual') return user ? _writeGroups(user, expectedGroups) : { action: 'noop' };
     if (!shouldExist && user && user.status === 'active') {
-        await userStore.updateUser(user.id, { status: 'inactive', groups: expectedGroups });
+        await writeUser(user.id, { status: 'inactive', groups: expectedGroups });
         return { action: 'deactivate', userId: user.id };
     }
     if (shouldExist && user && user.status === 'inactive') {
         // Only an account that Nextcloud reports as enabled comes back.
         if (await fetchAccountState(org, ncUid, ncProxyFetch) !== 'enabled') return { action: 'noop' };
-        await userStore.updateUser(user.id, { status: 'active', groups: expectedGroups });
+        await writeUser(user.id, { status: 'active', groups: expectedGroups });
         return { action: 'reactivate', userId: user.id };
     }
     return shouldExist && user ? _writeGroups(user, expectedGroups) : { action: 'noop' };
@@ -356,9 +354,11 @@ const groupsOf = (user) => user?.groups;
 /** @type {(user: { id: string, groups?: string[] }, expectedGroups: string[]) => Promise<object>} Store the groups when they differ. */
 async function _writeGroups(user, expectedGroups) {
     if (sameGroups(user.groups, expectedGroups)) return { action: 'noop' };
-    await userStore.updateUser(user.id, { groups: expectedGroups });
+    await writeUser(user.id, { groups: expectedGroups });
     return { action: 'groups_updated', userId: user.id, groups: expectedGroups };
 }
+/** @type {(id: string, updates: { groups?: string[], [k: string]: unknown }) => Promise<void>} Write a user; new groups drop their cached permissions (auth/permissionsCache.js, a leaf). */
+const writeUser = async (id, updates) => { await userStore.updateUser(id, updates); if (updates.groups) await require('../auth/permissionsCache').invalidatePermissionCache(id); };
 
 /**
  * @param {string} orgId
