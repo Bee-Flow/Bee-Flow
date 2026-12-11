@@ -21,13 +21,15 @@
 //
 // A DRAFT of what is not yet saved is kept in sessionStorage with its base, so
 // a closed tab or a failed save can be restored into this document (and merged
-// like any late save), compared, or discarded.
+// like any late save), compared, or discarded. It is kept under the signed-in
+// account's scoped key (./draftStorage): another account on the tab never gets it.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDocument, updateDocument } from './documentsApi';
 import type { StudioDocument } from './documentQueries';
 import { resolveParts, type MergePart } from './canvasBridge';
 import { logger } from '../../utils/logger';
+import { readDraftItem, writeDraftItem } from './draftStorage';
 
 export const AUTOSAVE_MS = 1500;
 
@@ -77,27 +79,18 @@ interface Ctx {
     set: { state: (s: SaveState | ((prev: SaveState) => SaveState)) => void; error: (e: Error | null) => void; conflict: (c: Conflict | null) => void; savedAt: (d: Date) => void };
 }
 
-const draftKey = (id: string) => `document-draft:${id}`;
-
 export function readDraft(documentId: string): Draft | null {
+    const raw = readDraftItem('document-draft', documentId);
+    if (!raw) return null;
     try {
-        const raw = sessionStorage.getItem(draftKey(documentId));
-        if (!raw) return null;
-        try {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed.html === 'string') return { html: parsed.html, base: parsed.base || null, at: Number(parsed.at) || 0 };
-        } catch (err) { logger.debug('an older, plain-text draft', err); }
-        return { html: raw, base: null, at: 0 };
-    } catch {
-        return null;
-    }
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.html === 'string') return { html: parsed.html, base: parsed.base || null, at: Number(parsed.at) || 0 };
+    } catch (err) { logger.debug('an older, plain-text draft', err); }
+    return { html: raw, base: null, at: 0 };
 }
 
 function writeDraft(documentId: string, draft: Draft | null) {
-    try {
-        if (draft) sessionStorage.setItem(draftKey(documentId), JSON.stringify(draft));
-        else sessionStorage.removeItem(draftKey(documentId));
-    } catch (err) { logger.debug('storage unavailable: the pending copy in memory remains', err); }
+    writeDraftItem('document-draft', documentId, draft ? JSON.stringify(draft) : null);
 }
 
 /** The revision the frame's text grew from. */

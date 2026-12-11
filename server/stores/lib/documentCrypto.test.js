@@ -62,13 +62,14 @@ test('zk tier with the session key: seals and opens inside that session', async 
     }));
 });
 
-test('which key a write uses: the organisation key for anything shared, the owner key otherwise', async () => {
+test('which key a write uses: the project key for a project\'s own, the organisation key for anything else shared, the owner key otherwise', async () => {
     withPolicy({ enabled: true, tier: 'managed' });
     const scopeOf = async (extra) => (await content.writeContext({ ...resource, ...extra })).scope;
     assert.strictEqual(await scopeOf({}), 'user');
     // Each sign of sharing on its own is enough.
     assert.strictEqual(await scopeOf({ cryptoContext: { scope: 'organisation' } }), 'organisation');
-    assert.strictEqual(await scopeOf({ projectId: 'p1' }), 'organisation');
+    assert.strictEqual(await scopeOf({ projectId: 'p1' }), 'project');
+    assert.strictEqual(await scopeOf({ projectId: 'p1', sharingAudience: 'organisation' }), 'organisation', 'shared past the project');
     assert.strictEqual(await scopeOf({ visibility: 'team' }), 'organisation');
     assert.strictEqual(await scopeOf({ sharingAudience: 'organisation' }), 'organisation');
     assert.strictEqual(await scopeOf({ sharingAudience: 'restricted' }), 'organisation');

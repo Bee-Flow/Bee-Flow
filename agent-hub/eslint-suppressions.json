@@ -9035,11 +9035,6 @@
       "count": 1
     }
   },
-  "src/lib/opaque.ts": {
-    "no-restricted-syntax": {
-      "count": 9
-    }
-  },
   "src/marketing/HomePage.tsx": {
     "max-lines": {
       "count": 1
@@ -9762,9 +9757,6 @@
   },
   "src/pages/login/useLoginActions.ts": {
     "complexity": {
-      "count": 1
-    },
-    "max-depth": {
       "count": 1
     },
     "max-lines-per-function": {

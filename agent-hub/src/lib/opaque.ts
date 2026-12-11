@@ -1,161 +1,24 @@
 /**
- * OPAQUE Client Library
+ * OPAQUE v2 in the browser: password sign-in, the move of a legacy account, and the encryption
+ * PIN, without the server ever seeing the password or the PIN.
  *
- * Wraps @serenity-kit/opaque for the Beeflow authentication flow.
- * Handles registration, login, KEK derivation, and DEK wrapping — all client-side.
- *
- * The server NEVER sees the password/PIN through this flow.
+ * The protocol is @serenity-kit/opaque; the DEK is wrapped with shared/opaqueKeys, the code the
+ * server and the phone run too. Every call goes through the transport seal. At a sign-in or an
+ * unlock the DEK goes to the server's session inside the sealed finish request, under one more
+ * layer keyed by the OPAQUE session key; the session key itself never leaves the browser.
  */
 
 import * as opaque from '@serenity-kit/opaque';
+import {
+    PURPOSES, DEK_BYTES, RECOVERY_SALT_BYTES, generateRecoveryKey, sealDekForSession, toHex, unwrapDek, wipe,
+    wrapDek, wrapKeyFromExport, recoveryWrapKey,
+} from '@shared/opaqueKeys/index.mjs';
+import { apiFetch } from '../api/typedRequest';
+import { logger } from '../utils/logger';
 
-const API_BASE = '/auth/opaque';
-
-// ============================================================
-// HELPERS — Client-side crypto using WebCrypto
-// ============================================================
-
-/**
- * Derive KEK from OPAQUE exportKey using HKDF.
- * @param {string} exportKey - Base64 exportKey from OPAQUE finishLogin/finishRegistration
- * @returns {Promise<CryptoKey>} AES-256-GCM key for DEK wrapping
- */
-async function deriveKEK(exportKey: string) {
-    const keyMaterial = Uint8Array.from(atob(exportKey), c => c.charCodeAt(0));
-    const imported = await crypto.subtle.importKey(
-        'raw', keyMaterial, { name: 'HKDF' }, false, ['deriveKey']
-    );
-    return crypto.subtle.deriveKey(
-        {
-            name: 'HKDF',
-            hash: 'SHA-256',
-            salt: new TextEncoder().encode('beeflow:opaque:kek:v1'),
-            info: new TextEncoder().encode('beeflow:opaque:kek-derive')
-        },
-        imported,
-        { name: 'AES-GCM', length: 256 },
-        true, // extractable — needed for export
-        ['encrypt', 'decrypt']
-    );
-}
-
-/**
- * Generate a random 32-byte DEK.
- * @returns {Uint8Array}
- */
-function generateDEK() {
-    return crypto.getRandomValues(new Uint8Array(32));
-}
-
-/**
- * Generate a random recovery key (32 bytes, hex-formatted in 8-char groups).
- * @returns {{ raw: Uint8Array, formatted: string }}
- */
-function generateRecoveryKey() {
-    const raw = crypto.getRandomValues(new Uint8Array(32));
-    const hex = Array.from(raw).map(b => b.toString(16).padStart(2, '0')).join('');
-    const formatted = (hex.match(/.{8}/g) as RegExpMatchArray).join('-').toUpperCase();
-    return { raw, formatted };
-}
-
-/**
- * Wrap (encrypt) a DEK with a CryptoKey (KEK or recovery key).
- * @param {Uint8Array} dek - 32-byte DEK
- * @param {CryptoKey} key - AES-256-GCM wrapping key
- * @param {string} context - AAD context string
- * @returns {Promise<{ iv: string, authTag: string, data: string }>}
- */
-async function wrapDEK(dek: Uint8Array<ArrayBuffer>, key: CryptoKey, context: string = 'dek-wrap') {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const aad = new TextEncoder().encode(context);
-    const ciphertext = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
-        key,
-        dek
-    );
-    // WebCrypto appends the 16-byte auth tag to the ciphertext
-    const ct = new Uint8Array(ciphertext);
-    const data = ct.slice(0, ct.length - 16);
-    const authTag = ct.slice(ct.length - 16);
-    return {
-        iv: bufToHex(iv),
-        authTag: bufToHex(authTag),
-        data: bufToHex(data)
-    };
-}
-
-/**
- * Unwrap (decrypt) a DEK with a CryptoKey.
- * @param {{ iv: string, authTag: string, data: string }} wrapped
- * @param {CryptoKey} key - AES-256-GCM unwrapping key
- * @param {string} context - AAD context (must match wrap)
- * @returns {Promise<Uint8Array>} 32-byte DEK
- */
-async function unwrapDEK(wrapped: { iv: string; authTag: string; data: string }, key: CryptoKey, context: string = 'dek-wrap') {
-    const iv = hexToBuf(wrapped.iv);
-    const data = hexToBuf(wrapped.data);
-    const authTag = hexToBuf(wrapped.authTag);
-    const aad = new TextEncoder().encode(context);
-    // WebCrypto expects tag appended to ciphertext
-    const combined = new Uint8Array(data.length + authTag.length);
-    combined.set(data);
-    combined.set(authTag, data.length);
-    const decrypted = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
-        key,
-        combined
-    );
-    return new Uint8Array(decrypted);
-}
-
-/**
- * Import a raw key buffer as an AES-256-GCM CryptoKey.
- * @param {Uint8Array} raw - 32-byte raw key
- * @returns {Promise<CryptoKey>}
- */
-async function importAESKey(raw: Uint8Array<ArrayBuffer>) {
-    return crypto.subtle.importKey(
-        'raw', raw, { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']
-    );
-}
-
-/**
- * Encrypt the DEK with the OPAQUE session key for sending to server (Option B).
- * @param {Uint8Array} dek - 32-byte DEK
- * @param {string} sessionKey - Base64 session key from OPAQUE
- * @returns {Promise<{ iv: string, authTag: string, data: string }>}
- */
-async function encryptDEKForServer(dek: Uint8Array<ArrayBuffer>, sessionKey: string) {
-    const keyBytes = Uint8Array.from(atob(sessionKey), c => c.charCodeAt(0));
-    const aesKey = await crypto.subtle.importKey(
-        'raw', keyBytes.slice(0, 32), { name: 'AES-GCM' }, false, ['encrypt']
-    );
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const dekB64 = btoa(String.fromCharCode(...dek));
-    const ciphertext = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, tagLength: 128 },
-        aesKey,
-        new TextEncoder().encode(dekB64)
-    );
-    const ct = new Uint8Array(ciphertext);
-    return {
-        iv: bufToHex(iv),
-        authTag: bufToHex(ct.slice(ct.length - 16)),
-        data: bufToHex(ct.slice(0, ct.length - 16))
-    };
-}
-
-// Hex helpers
-function bufToHex(buf: Uint8Array<ArrayBuffer>) {
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-function hexToBuf(hex: string) {
-    return new Uint8Array((hex.match(/.{2}/g) as RegExpMatchArray).map((b: string): number => parseInt(b, 16)));
-}
-
-// ============================================================
-// OPAQUE FLOWS
-// ============================================================
+const random = (n: number): Uint8Array => crypto.getRandomValues(new Uint8Array(n));
+const toB64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
+const fromB64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 /** The server's refusal as an Error carrying its `code` (e.g. reauth_required). */
 async function refusal(res: Response, fallback: string): Promise<Error & { code?: string }> {
@@ -163,238 +26,201 @@ async function refusal(res: Response, fallback: string): Promise<Error & { code?
     return Object.assign(new Error(body.error || fallback), { code: body.code });
 }
 
-/**
- * Register a new user with OPAQUE.
- * Client generates DEK, wraps it with KEK derived from exportKey.
- *
- * @param {string} username
- * @param {string} password
- * @returns {Promise<{ success: boolean, recoveryKey: string, user: object }>}
- */
-async function opaqueRegister(username: string, password: string) {
-    await opaque.ready;
+// ============================================================
+// Which way an account signs in, remembered per name on this device
+// ============================================================
 
-    // Step 1: Start registration
-    const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password });
+const SCHEME_KEY = 'bf.signInScheme';
+export type SignInScheme = 'opaque' | 'legacy';
 
-    const startRes = await fetch(`${API_BASE}/register/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ username, registrationRequest })
-    });
-    if (!startRes.ok) throw await refusal(startRes, 'Registration start failed');
-    const { registrationResponse } = await startRes.json();
-
-    // Step 2: Finish registration — get exportKey
-    const { exportKey, registrationRecord } = opaque.client.finishRegistration({
-        clientRegistrationState,
-        registrationResponse,
-        password
-    });
-
-    // Step 3: Client-side key generation
-    const kek = await deriveKEK(exportKey);
-    const dek = generateDEK();
-    const { raw: recoveryRaw, formatted: recoveryKey } = generateRecoveryKey();
-
-    // Wrap DEK with KEK
-    const wrappedDEK = await wrapDEK(dek, kek, `dek-wrap:${username}`);
-
-    // Wrap DEK with recovery key
-    const recoveryAESKey = await importAESKey(recoveryRaw);
-    const recoveryWrappedDEK = await wrapDEK(dek, recoveryAESKey, `recovery-wrap:${username}`);
-
-    // Step 4: Send to server
-    const finishRes = await fetch(`${API_BASE}/register/finish`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-            username,
-            registrationRecord,
-            wrappedDEK,
-            recoveryWrappedDEK
-        })
-    });
-    if (!finishRes.ok) throw await refusal(finishRes, 'Registration finish failed');
-    const result = await finishRes.json();
-
-    return { ...result, recoveryKey, dek: btoa(String.fromCharCode(...dek)) };
+/** The name as a key: a digest, so the list of names typed here is not kept in clear. */
+async function nameKey(username: string): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(username.trim().toLowerCase()));
+    return toHex(new Uint8Array(digest)).slice(0, 32);
 }
 
+function readSchemes(): Record<string, SignInScheme> {
+    try {
+        const parsed: unknown = JSON.parse(localStorage.getItem(SCHEME_KEY) || '{}');
+        return parsed && typeof parsed === 'object' ? parsed as Record<string, SignInScheme> : {};
+    } catch {
+        return {};
+    }
+}
+
+/** What this device last saw the account sign in with, or null. */
+export async function rememberedScheme(username: string): Promise<SignInScheme | null> {
+    return readSchemes()[await nameKey(username)] ?? null;
+}
+
+export async function rememberScheme(username: string, scheme: SignInScheme): Promise<void> {
+    try {
+        const schemes = readSchemes();
+        schemes[await nameKey(username)] = scheme;
+        localStorage.setItem(SCHEME_KEY, JSON.stringify(schemes));
+    } catch (err) {
+        // A private window without storage: OPAQUE is simply tried first again.
+        logger.debug('[opaque] could not remember the sign-in scheme', err);
+    }
+}
+
+// ============================================================
+// Password
+// ============================================================
+
+/** A sign-in over OPAQUE: the server's answer to the finish, or `no-match` when the password did not open. */
+export type OpaqueLoginResult =
+    | { kind: 'no-match' }
+    | { kind: 'answer'; ok: boolean; status: number; body: Record<string, unknown> };
+
 /**
- * Login with OPAQUE.
- * Unwraps DEK client-side, optionally sends encrypted DEK to server.
- *
- * @param {string} username
- * @param {string} password
- * @returns {Promise<{ success: boolean, user: object, dek: string }>}
+ * Sign in over OPAQUE. `no-match` means the password did not verify here: a wrong password, or an
+ * account that is not on OPAQUE yet (the caller then tries the password route with the same
+ * `loginAttemptId`, so the attempt counts once).
  */
-export async function opaqueLogin(username: string, password: string) {
+export async function opaqueLogin(username: string, password: string, loginAttemptId: string): Promise<OpaqueLoginResult> {
     await opaque.ready;
-
-    // Step 1: Start login
     const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password });
-
-    const startRes = await fetch(`${API_BASE}/login/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ username, startLoginRequest })
+    const startRes = await apiFetch('POST /auth/opaque/v2/login/start', {
+        body: { username, startLoginRequest, loginAttemptId }, sealed: 'opaque.login.start',
     });
     if (!startRes.ok) {
-        const err = await startRes.json();
-        if (err.useLegacy) return { useLegacy: true };
-        throw new Error(err.error || 'Login start failed');
+        return { kind: 'answer', ok: false, status: startRes.status, body: await startRes.json().catch(() => ({})) };
     }
-    const { loginResponse, loginId, wrappedDEK } = await startRes.json();
+    const { loginResponse, loginId, wrappedDEK } = await startRes.json() as { loginResponse: string; loginId: string; wrappedDEK: unknown };
 
-    // Step 2: Finish login — get exportKey, sessionKey
-    const loginResult = opaque.client.finishLogin({
-        clientLoginState,
-        loginResponse,
-        password
+    const done = opaque.client.finishLogin({ clientLoginState, loginResponse, password });
+    if (!done) return { kind: 'no-match' };
+
+    const dek = unwrapDek(wrappedDEK, wrapKeyFromExport(done.exportKey, PURPOSES.password), PURPOSES.password);
+    const sealedDEK = dek ? sealDekForSession(dek, done.sessionKey, loginId, random) : null;
+    wipe(dek);
+    const finishRes = await apiFetch('POST /auth/opaque/v2/login/finish', {
+        body: { loginId, finishLoginRequest: done.finishLoginRequest, sealedDEK }, sealed: 'opaque.login.finish',
     });
-    if (!loginResult) throw new Error('Invalid password');
-    const { exportKey, finishLoginRequest, sessionKey } = loginResult;
-
-    // Step 3: Derive KEK, unwrap DEK
-    const kek = await deriveKEK(exportKey);
-    let dek = null;
-    if (wrappedDEK) {
-        dek = await unwrapDEK(wrappedDEK, kek, `dek-wrap:${username}`);
-    }
-
-    // Step 4: Encrypt DEK for server (Option B — server needs it for AI)
-    let encryptedDEK = null;
-    if (dek) {
-        encryptedDEK = await encryptDEKForServer(dek, sessionKey);
-    }
-
-    // Step 5: Finish with server
-    const finishRes = await fetch(`${API_BASE}/login/finish`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ loginId, finishLoginRequest, encryptedDEK })
-    });
-    if (!finishRes.ok) throw new Error((await finishRes.json()).error || 'Login finish failed');
-    const result = await finishRes.json();
-
-    return {
-        ...result,
-        dek: dek ? btoa(String.fromCharCode(...dek)) : null
-    };
+    return { kind: 'answer', ok: finishRes.ok, status: finishRes.status, body: await finishRes.json().catch(() => ({})) };
 }
 
 /**
- * Register SSO encryption PIN with OPAQUE.
- * @param {string} pin
- * @param {Uint8Array} [existingDEK] - Optional existing DEK to re-wrap
- * @returns {Promise<{ success: boolean, recoveryKey: string }>}
+ * Register the password over OPAQUE with `dekB64` wrapped under it: the move a legacy sign-in
+ * offered (same password, same DEK), or a password change right after an OPAQUE sign-in.
  */
-export async function opaquePinRegister(pin: string, existingDEK = null) {
+export async function registerOpaquePassword(password: string, dekB64: string | null): Promise<void> {
     await opaque.ready;
+    const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password });
+    const startRes = await apiFetch('POST /auth/opaque/v2/register/start', { body: { registrationRequest }, sealed: 'opaque.register.start' });
+    if (!startRes.ok) throw await refusal(startRes, 'Registration start failed');
+    const { registrationResponse } = await startRes.json() as { registrationResponse: string };
+    const { registrationRecord, exportKey } = opaque.client.finishRegistration({ clientRegistrationState, registrationResponse, password });
 
+    const dek = dekB64 ? fromB64(dekB64) : null;
+    const wrappedDEK = dek ? wrapDek(dek, wrapKeyFromExport(exportKey, PURPOSES.password), PURPOSES.password, random) : null;
+    wipe(dek);
+    const finishRes = await apiFetch('POST /auth/opaque/v2/register/finish', {
+        body: { registrationRecord, wrappedDEK }, sealed: 'opaque.register.finish',
+    });
+    if (!finishRes.ok) throw await refusal(finishRes, 'Registration finish failed');
+}
+
+/** What a password change over OPAQUE came to. `legacy`: the account is not on OPAQUE; use the password route. */
+export type OpaqueChangeResult = 'changed' | 'legacy' | 'wrong-password';
+
+/**
+ * Change the password of an account on OPAQUE, from inside its session: prove the current password
+ * over OPAQUE (a `reauth` finish: no new session, no second factor again), open the key with it,
+ * and register the new password with the same key. The new password's rules are checked by the
+ * caller: the server never sees it.
+ */
+export async function changeOpaquePassword(oldPassword: string, newPassword: string): Promise<OpaqueChangeResult> {
+    // Only an answer that says OPAQUE takes this way; anything else leaves it to the password route.
+    const statusRes = await apiFetch('GET /auth/opaque/status');
+    const status = statusRes.ok ? await statusRes.json().catch(() => ({})) as { kdfMode?: string } : {};
+    if (status.kdfMode !== 'opaque_v2') return 'legacy';
+    const me = await (await apiFetch('GET /auth/user')).json() as { user?: { id?: string } };
+    const userId = me.user?.id;
+    if (!userId) throw new Error('Not signed in');
+
+    await opaque.ready;
+    const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password: oldPassword });
+    const startRes = await apiFetch('POST /auth/opaque/v2/login/start', { body: { username: userId, startLoginRequest }, sealed: 'opaque.login.start' });
+    if (!startRes.ok) throw await refusal(startRes, 'Password check failed');
+    const { loginResponse, loginId, wrappedDEK } = await startRes.json() as { loginResponse: string; loginId: string; wrappedDEK: unknown };
+    const done = opaque.client.finishLogin({ clientLoginState, loginResponse, password: oldPassword });
+    if (!done) return 'wrong-password';
+
+    const finishRes = await apiFetch('POST /auth/opaque/v2/login/finish', {
+        body: { loginId, finishLoginRequest: done.finishLoginRequest, reauth: true }, sealed: 'opaque.login.finish',
+    });
+    if (!finishRes.ok) throw await refusal(finishRes, 'Password check failed');
+    const dek = unwrapDek(wrappedDEK, wrapKeyFromExport(done.exportKey, PURPOSES.password), PURPOSES.password);
+    const dekB64 = dek ? toB64(dek) : null;
+    wipe(dek);
+    await registerOpaquePassword(newPassword, dekB64);
+    return 'changed';
+}
+
+// ============================================================
+// The encryption PIN
+// ============================================================
+
+/**
+ * Register the PIN over OPAQUE. Without `existingDekB64` this is a first PIN: the DEK, the
+ * recovery key and its salt are made here, and the recovery key comes back to show once. With
+ * it, the PIN a legacy unlock just opened moves (same DEK, the recovery key stays as it is).
+ */
+export async function opaquePinRegister(pin: string, existingDekB64: string | null = null, confirmReplace = false): Promise<{ recoveryKey: string | null; dek: string }> {
+    await opaque.ready;
     const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password: pin });
-
-    const startRes = await fetch(`${API_BASE}/pin/register/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ registrationRequest })
-    });
+    const startRes = await apiFetch('POST /auth/opaque/v2/pin/register/start', { body: { registrationRequest }, sealed: 'opaque.pin.register.start' });
     if (!startRes.ok) throw await refusal(startRes, 'PIN registration start failed');
-    const { registrationResponse } = await startRes.json();
+    const { registrationResponse } = await startRes.json() as { registrationResponse: string };
+    const { registrationRecord, exportKey } = opaque.client.finishRegistration({ clientRegistrationState, registrationResponse, password: pin });
 
-    const { exportKey, registrationRecord } = opaque.client.finishRegistration({
-        clientRegistrationState,
-        registrationResponse,
-        password: pin
-    });
-
-    const kek = await deriveKEK(exportKey);
-    const dek = existingDEK || generateDEK();
-    const { raw: recoveryRaw, formatted: recoveryKey } = generateRecoveryKey();
-
-    const wrappedDEK = await wrapDEK(dek, kek, 'dek-wrap:sso-pin');
-    const recoveryAESKey = await importAESKey(recoveryRaw);
-    const recoveryWrappedDEK = await wrapDEK(dek, recoveryAESKey, 'recovery-wrap:sso-pin');
-
-    const finishRes = await fetch(`${API_BASE}/pin/register/finish`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ registrationRecord, wrappedDEK, recoveryWrappedDEK })
+    const dek = existingDekB64 ? fromB64(existingDekB64) : random(DEK_BYTES);
+    const wrappedDEK = wrapDek(dek, wrapKeyFromExport(exportKey, PURPOSES.pin), PURPOSES.pin, random);
+    let recoveryKey: string | null = null;
+    let recovery: { recoveryWrappedDEK: ReturnType<typeof wrapDek>; recoverySalt: string; sessionDek: string } | Record<string, never> = {};
+    if (!existingDekB64) {
+        const fresh = generateRecoveryKey(random);
+        const salt = random(RECOVERY_SALT_BYTES);
+        recovery = {
+            recoveryWrappedDEK: wrapDek(dek, recoveryWrapKey(fresh.raw, salt), PURPOSES.recovery, random),
+            recoverySalt: toHex(salt),
+            sessionDek: toB64(dek),
+        };
+        recoveryKey = fresh.formatted;
+        wipe(fresh.raw);
+    }
+    const finishRes = await apiFetch('POST /auth/opaque/v2/pin/register/finish', {
+        body: { registrationRecord, wrappedDEK, ...recovery, ...(confirmReplace ? { confirmReplace: true } : {}) },
+        sealed: 'opaque.pin.register.finish',
     });
     if (!finishRes.ok) throw await refusal(finishRes, 'PIN registration finish failed');
-
-    return { success: true, recoveryKey, dek: btoa(String.fromCharCode(...dek)) };
+    const dekB64 = toB64(dek);
+    wipe(dek);
+    return { recoveryKey, dek: dekB64 };
 }
 
-/**
- * Login with SSO encryption PIN via OPAQUE.
- * @param {string} pin
- * @returns {Promise<{ success: boolean, dek: string }>}
- */
-export async function opaquePinLogin(pin: string) {
+/** A PIN unlock: the key is in the session after `success`; `legacy` and `needsSetup` send the caller elsewhere. */
+export type PinLoginResult = { success: true } | { legacy: true } | { needsSetup: true };
+
+export async function opaquePinLogin(pin: string): Promise<PinLoginResult> {
     await opaque.ready;
-
     const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password: pin });
+    const startRes = await apiFetch('POST /auth/opaque/v2/pin/login/start', { body: { startLoginRequest }, sealed: 'opaque.pin.login.start' });
+    if (!startRes.ok) throw await refusal(startRes, 'PIN login start failed');
+    const start = await startRes.json() as { legacy?: true; needsSetup?: true; loginResponse?: string; loginId?: string; wrappedDEK?: unknown };
+    if (start.legacy) return { legacy: true };
+    if (start.needsSetup || !start.loginResponse || !start.loginId) return { needsSetup: true };
 
-    const startRes = await fetch(`${API_BASE}/pin/login/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ startLoginRequest })
+    const done = opaque.client.finishLogin({ clientLoginState, loginResponse: start.loginResponse, password: pin });
+    if (!done) throw Object.assign(new Error('Invalid PIN'), { code: 'invalid_pin' });
+    const dek = unwrapDek(start.wrappedDEK, wrapKeyFromExport(done.exportKey, PURPOSES.pin), PURPOSES.pin);
+    const sealedDEK = dek ? sealDekForSession(dek, done.sessionKey, start.loginId, random) : null;
+    wipe(dek);
+    const finishRes = await apiFetch('POST /auth/opaque/v2/pin/login/finish', {
+        body: { loginId: start.loginId, finishLoginRequest: done.finishLoginRequest, sealedDEK }, sealed: 'opaque.pin.login.finish',
     });
-    if (!startRes.ok) throw new Error((await startRes.json()).error || 'PIN login start failed');
-    const startData = await startRes.json();
-
-    if (startData.needsSetup) return { needsSetup: true };
-
-    const { loginResponse, loginId, wrappedDEK } = startData;
-
-    const loginResult = opaque.client.finishLogin({
-        clientLoginState,
-        loginResponse,
-        password: pin
-    });
-    if (!loginResult) throw new Error('Invalid PIN');
-    const { exportKey, finishLoginRequest, sessionKey } = loginResult;
-
-    const kek = await deriveKEK(exportKey);
-    let dek = null;
-    if (wrappedDEK) {
-        dek = await unwrapDEK(wrappedDEK, kek, 'dek-wrap:sso-pin');
-    }
-
-    let encryptedDEK = null;
-    if (dek) {
-        encryptedDEK = await encryptDEKForServer(dek, sessionKey);
-    }
-
-    const finishRes = await fetch(`${API_BASE}/pin/login/finish`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ loginId, finishLoginRequest, encryptedDEK })
-    });
-    if (!finishRes.ok) throw new Error((await finishRes.json()).error || 'PIN login finish failed');
-
-    return {
-        success: true,
-        dek: dek ? btoa(String.fromCharCode(...dek)) : null
-    };
-}
-
-/**
- * Check the user's OPAQUE status.
- * @returns {Promise<{ kdfMode: string, hasOpaqueRecord: boolean }>}
- */
-async function getOpaqueStatus() {
-    const res = await fetch(`${API_BASE}/status`, { credentials: 'include' });
-    if (!res.ok) return { kdfMode: 'legacy_argon2', hasOpaqueRecord: false };
-    return res.json();
+    if (!finishRes.ok) throw await refusal(finishRes, 'PIN login finish failed');
+    return { success: true };
 }

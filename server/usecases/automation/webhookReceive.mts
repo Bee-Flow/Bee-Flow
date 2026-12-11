@@ -10,7 +10,10 @@
  *   2. the nonce is new                                     seen: 401 "Replayed nonce"
  *   3. the automation is active, and the webhook's trigger is live
  *                                                           no: 409
- *   4. the run starts                                       202 { accepted, automationId }
+ *   4. its owner's data may be reached without them (zero-knowledge encryption with
+ *      "allow automations" off, security/automationsGate.mts)
+ *                                                           no: 423 scope_automations_off
+ *   5. the run starts                                       202 { accepted, automationId }
  *
  * Step 1 is ONE answer: an address that does not accept a delivery says the same whatever the
  * reason (no such address, a missing or different signature, a timestamp outside the window).
@@ -74,6 +77,8 @@ export type ReceiveDeps = {
     checkToken: (input: { tokenHash: string | null; token: string }) => Check;
     liveHasTrigger: (automation: Automation, triggerStepId: string) => boolean;
     execute: (automation: Automation, options: Obj) => Promise<unknown>;
+    /** Step 4: the refusal when the run may not reach its owner's data unattended, else null. Absent: no check. */
+    automationsOff?: (automation: Automation) => Promise<{ status: number; code: string; message: string } | null>;
     /** Write one delivery to the log (the store's logWebhookDelivery). */
     logDelivery: (d: { webhookId: string; status: DeliveryStatus; bodyBytes: number; bodySha256?: string | null }) => Promise<unknown>;
     /** Deliveries that started no run written per webhook per minute (0 = all of them). */
@@ -82,7 +87,7 @@ export type ReceiveDeps = {
     log: { error: (...a: unknown[]) => void; warn: (...a: unknown[]) => void };
 };
 
-export type DeliveryStatus = 'accepted' | 'bad_signature' | 'bad_token' | 'stale_timestamp' | 'replay' | 'inactive' | 'trigger_not_live';
+export type DeliveryStatus = 'accepted' | 'bad_signature' | 'bad_token' | 'stale_timestamp' | 'replay' | 'inactive' | 'trigger_not_live' | 'automations_off';
 
 const refusedLog = new Map<string, { minute: number; count: number }>();
 /** Test-only: forget how many deliveries were written this minute. */
@@ -113,7 +118,7 @@ async function record(webhook: Webhook, status: DeliveryStatus, d: Delivery, dep
     }
 }
 
-export type Answer = { status: 202 | 401 | 409; body: Obj };
+export type Answer = { status: 202 | 401 | 409 | 423; body: Obj };
 
 /** The one answer of an address that does not accept a delivery. */
 export const NOT_ACCEPTED: Answer = Object.freeze({ status: 401, body: Object.freeze({ error: 'Delivery not accepted' }) });
@@ -187,6 +192,11 @@ export async function startSignedDelivery(webhook: Webhook, d: Delivery, deps: R
     if (automation.liveVersion != null && webhook.triggerStepId && !deps.liveHasTrigger(automation, webhook.triggerStepId)) {
         await record(webhook, 'trigger_not_live', d, deps, signed);
         return { status: 409, body: { error: 'This webhook\'s trigger is not live yet. Publish the automation first.', code: 'trigger_not_live' } };
+    }
+    const off = deps.automationsOff ? await deps.automationsOff(automation) : null;
+    if (off) {
+        await record(webhook, 'automations_off', d, deps, signed);
+        return { status: 423, body: { error: off.message, code: off.code } };
     }
     await record(webhook, 'accepted', d, deps, signed);
     // The run goes on after the answer.

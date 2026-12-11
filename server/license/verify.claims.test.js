@@ -8,9 +8,8 @@
  *     `exp` is now is expired, one second later it is not.
  *   - `nbf` is honoured with 60 seconds of clock leeway: a token that starts
  *     further ahead than that is refused, one that starts within it is not.
- *   - the bundled development key is refused in production unless
- *     LICENSE_ALLOW_BUNDLED_KEY=true, so a deployment that forgot its key
- *     cannot validate development-signed tokens.
+ *   - the bundled development key is a development key: a production server
+ *     never takes it, whatever LICENSE_ALLOW_BUNDLED_KEY says.
  *
  * The key pair is generated per run. The bundled key file is not in a fresh
  * clone, so the test answers for that one path on the shared `fs` object
@@ -23,7 +22,10 @@ const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const verify = require('./verify');
+const trustKeys = require('./trustKeys.mts');
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -93,21 +95,26 @@ test('nbf: a token without the claim is valid', async () => {
     assert.equal(r.valid, true, r.error);
 });
 
-// ── The bundled key in production ───────────────────────────────────────
+// ── Which key answers, per environment ──────────────────────────────────
+// What a production server trusts (the keys built into its image, and no
+// setting) is trustKeys.test.js. Here: the development key file next to the
+// module is a development key.
 
 const BUNDLED = /bundled-public-key\.pem$/;
 const realExists = fs.existsSync;
 const realRead = fs.readFileSync;
 const ENV_KEYS = ['NODE_ENV', 'LICENSE_PUBLIC_KEY', 'LICENSE_PUBLIC_KEY_FILE', 'LICENSE_ALLOW_BUNDLED_KEY'];
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+const emptyTrustDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-trust-'));
 
-/** A server whose only key is the bundled one, in the given environment. */
+/** A server whose only key is the bundled one, in the given environment, with no key built in. */
 function serverWithOnlyTheBundledKey(env) {
     for (const k of ENV_KEYS) delete process.env[k];
     Object.assign(process.env, env);
     fs.existsSync = (p) => (BUNDLED.test(String(p)) ? true : realExists(p));
     fs.readFileSync = (p, ...rest) => (BUNDLED.test(String(p)) ? publicKey : realRead(p, ...rest));
     verify._setPublicKeyForTesting(null);
+    trustKeys.__resetForTests({ trustDir: emptyTrustDir });
 }
 
 function restoreServer() {
@@ -118,10 +125,11 @@ function restoreServer() {
         else process.env[k] = savedEnv[k];
     }
     verify._setPublicKeyForTesting(null);
+    trustKeys.__resetForTests({ trustDir: null });
 }
 
 beforeEach(restoreServer);
-after(restoreServer);
+after(() => { restoreServer(); fs.rmSync(emptyTrustDir, { recursive: true, force: true }); });
 
 test('production: the bundled key is refused, so a token it signed has no key to verify against', async () => {
     serverWithOnlyTheBundledKey({ NODE_ENV: 'production' });
@@ -129,26 +137,21 @@ test('production: the bundled key is refused, so a token it signed has no key to
     assert.deepEqual(await verify.verifyToken(sign(claims({})), { now: NOW }), { valid: false, error: 'no_public_key_configured' });
 });
 
-test('production: any value of LICENSE_ALLOW_BUNDLED_KEY other than "true" still refuses it', () => {
-    for (const value of ['1', 'yes', 'TRUE', '']) {
+test('production: no value of LICENSE_ALLOW_BUNDLED_KEY lets the bundled key in', () => {
+    for (const value of ['true', '1', 'yes', 'TRUE', '']) {
         serverWithOnlyTheBundledKey({ NODE_ENV: 'production', LICENSE_ALLOW_BUNDLED_KEY: value });
         assert.deepEqual(verify.loadPublicKey(), { key: null, source: null }, `LICENSE_ALLOW_BUNDLED_KEY=${JSON.stringify(value)}`);
     }
 });
 
-test('production with LICENSE_ALLOW_BUNDLED_KEY=true: the bundled key is taken', async () => {
-    serverWithOnlyTheBundledKey({ NODE_ENV: 'production', LICENSE_ALLOW_BUNDLED_KEY: 'true' });
+test('outside production the bundled key is taken without the switch', async () => {
+    serverWithOnlyTheBundledKey({ NODE_ENV: 'development' });
     assert.deepEqual(verify.loadPublicKey(), { key: publicKey, source: 'bundled' });
     const r = await verify.verifyToken(sign(claims({})), { now: NOW });
     assert.equal(r.valid, true, r.error);
 });
 
-test('outside production the bundled key is taken without the switch', () => {
-    serverWithOnlyTheBundledKey({ NODE_ENV: 'development' });
-    assert.deepEqual(verify.loadPublicKey(), { key: publicKey, source: 'bundled' });
-});
-
-test('production: a configured key is used and the bundled one is never consulted', () => {
-    serverWithOnlyTheBundledKey({ NODE_ENV: 'production', LICENSE_PUBLIC_KEY: publicKey });
+test('outside production a configured key is used and the bundled one is never consulted', () => {
+    serverWithOnlyTheBundledKey({ NODE_ENV: 'development', LICENSE_PUBLIC_KEY: publicKey });
     assert.deepEqual(verify.loadPublicKey(), { key: publicKey, source: 'env' });
 });

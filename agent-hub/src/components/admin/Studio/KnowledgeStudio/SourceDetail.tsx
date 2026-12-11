@@ -8,6 +8,7 @@ import { DownloadOriginalButton, OpenInCloudLink } from './OriginalActions';
 import { sourceKind } from './sourceKinds';
 import { docPill, failureDetail, takenFrom } from './docText';
 import CloudFolderSummary from './CloudFolderSummary';
+import EncryptedSourceNotice from './EncryptedSourceNotice';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
@@ -117,6 +118,7 @@ export default function SourceDetail({ kbId, kbName, source, canManage = false, 
 
             <div className="flex-1 overflow-y-auto px-7 py-5 flex flex-col gap-3 text-[12px]">
                 {source?.kind === 'cloud_folder' && <CloudFolderSummary t={t} source={source} />}
+                <EncryptedSourceNotice t={t} source={source} />
                 <div className="flex items-center gap-2.5">
                     <FilterChips t={t} value={filter} onChange={(v) => { setFilter(v); setOffset(0); }} source={source} />
                     <label className="relative block shrink-0 ml-auto w-[220px]">

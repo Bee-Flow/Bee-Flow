@@ -276,4 +276,6 @@ module.exports = {
     "cowork.mail_selection.label": "Which mails",
     "cowork.mail_selection.summary_category": "category \"{name}\"",
     "cowork.mail_selection.summary_folder": "folder \"{name}\"",
+    // The bell of a finished run: a fixed sentence, never the answer (it is sealed under the owner's key).
+    'cowork.notification.done': 'Your Cowork task is done. Open it in Cowork to see the result.',
 };

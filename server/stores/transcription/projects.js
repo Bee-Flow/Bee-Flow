@@ -86,16 +86,21 @@ async function listProjectMeetings(projectId, { limit = 100, offset = 0 } = {}) 
     if (!projectId) return [];
     const rows = await getAll(
         `SELECT id, title, user_id, project_id, status, duration_seconds, created_at, updated_at,
-                COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(action_items) = 'array' THEN action_items ELSE '[]'::jsonb END), 0)::int AS action_item_count
+                organization_id,
+                COALESCE(action_items_total, jsonb_array_length(CASE WHEN jsonb_typeof(action_items) = 'array' THEN action_items ELSE '[]'::jsonb END), 0)::int AS action_item_count
            FROM transcriptions
           WHERE project_id = $1
           ORDER BY created_at DESC, id
           LIMIT $2 OFFSET $3`,
         [projectId, Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0)]
     );
+    // The title is sealed under the note's organisation's key; the count is the clear counter written with the
+    // (sealed) action items, or the array counted in SQL for a row from before the counters.
+    const transcriptCrypto = require('../transcriptCrypto');
+    const byOrg = await require('./cryptoContexts').resolveForRows(rows);
     return rows.map(r => ({
         id: r.id,
-        title: r.title,
+        title: transcriptCrypto.decryptListColumns({ id: r.id, title: r.title }, byOrg.get(r.organization_id || '') || transcriptCrypto.PLAINTEXT_CONTEXT).title,
         userId: r.user_id,
         projectId: r.project_id || null,
         status: r.status || 'completed',

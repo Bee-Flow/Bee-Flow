@@ -8,12 +8,12 @@ import type { StudioDocument } from './documentQueries';
 import type { AnyValue, ParameterDef, Condition, Contract, DocSettings, DraftState, WorkspaceResult, Proposal, LibraryEntry, UpdateEntry } from './DocumentWorkspacePanel.types';
 import type { MegaItem } from '../../components/admin/product-website/blockEditors/HeaderEditor.types';
 import type { FeatureOption } from '../../shared/featureCatalog';
-import { logger } from '../../utils/logger';
 import { contractSavable, keyProblems, ruleIncomplete, type KeyProblem } from './editor/contractCheck';
 import DocumentFillPanel from '@/components/documents/fill/DocumentFillPanel';
 import { adoptFillState } from './editor/fillState';
 import type { PanelPlacement } from './editor/ui';
 import ImageFieldInput from '@/components/shared/ImageFieldInput';
+import { readDraftItem, writeDraftItem } from './draftStorage';
 
 const input = 'w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2 py-1.5 text-sm';
 const button = 'rounded border border-[var(--border-subtle)] px-2.5 py-1.5 text-sm hover:bg-[var(--bg-tertiary)] disabled:opacity-50';
@@ -36,7 +36,7 @@ function designValue(design: DocSettings['design'], key: string, fallback: strin
 }
 interface HouseLook { enabled?: boolean; accent?: string; ink?: string; font?: string; logoWidthMm?: number }
 function readDraft(id: string): DraftState | null {
-    try { return JSON.parse(sessionStorage.getItem(`document-settings-draft:${id}`) || 'null'); }
+    try { return JSON.parse(readDraftItem('document-settings-draft', id) || 'null'); }
     catch { return null; }
 }
 interface ParameterProps {
@@ -223,7 +223,7 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
     const acceptSettings=(next: DocSettings)=>{
         latestState.current={settings:next,kind,visibility};
         savedState.current=JSON.stringify({settings:next,kind,visibility});setSettings(next);setRecovered(null);
-        try{sessionStorage.removeItem(`document-settings-draft:${doc.id}`);}catch (err) { logger.debug('memory copy remains', err); }
+        writeDraftItem('document-settings-draft', doc.id, null);
     };
     const save=async()=>{
         if(saving.current) await saving.current;
@@ -237,7 +237,7 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
                 result=await onSave({...snapshot,...(expectedVersionId?{expectedVersionId}:{})});
                 savedState.current=JSON.stringify(snapshot);expectedVersionId=undefined;setRecovered(null);
             }
-            try {sessionStorage.removeItem(`document-settings-draft:${doc.id}`);}catch (err) { logger.debug('memory draft remains', err); }
+            writeDraftItem('document-settings-draft', doc.id, null);
             return result;
         };
         saving.current=run();
@@ -249,7 +249,7 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
     const copyAsTemplate=<button className={button} onClick={()=>action(async()=>{if(!readOnly)await saveAll();const r=await documentRequest(`/${doc.id}/duplicate`,{kind:'template'});setResult({message:t('documents.workspace.template_saved', 'Template saved')+': '+r.document.name});})}>{t('documents.workspace.save_a_copy_as_template', 'Save a copy as template')}</button>;
     useEffect(()=>{
         if (JSON.stringify({settings,kind,visibility})!==savedState.current) {
-            try {sessionStorage.setItem(`document-settings-draft:${doc.id}`,JSON.stringify({settings,kind,visibility,versionId:recovered?.versionId || doc.versionId,bodyHtml:doc.bodyHtml,css:doc.css}));}catch (err) { logger.debug('memory draft remains', err); }
+            writeDraftItem('document-settings-draft', doc.id, JSON.stringify({settings,kind,visibility,versionId:recovered?.versionId || doc.versionId,bodyHtml:doc.bodyHtml,css:doc.css}));
         }
         const warn=(e: BeforeUnloadEvent)=>{if(JSON.stringify({settings,kind,visibility})!==savedState.current){e.preventDefault();e.returnValue='';}};
         window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
@@ -276,7 +276,7 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
         {error && <p role="alert" className="text-sm bg-red-500/10 p-2 rounded">{error}</p>}
         {recovered && <div className="text-xs bg-[var(--warning)]/10 p-3 rounded space-y-2"><p>{t('documents.workspace.unsaved_settings_recovered_review', 'Unsaved settings recovered. Review them before saving.')}</p>
             <button className={button} onClick={()=>action(async()=>{const r=await documentRequest('',{name:t('doc_editor.recovered_name', '{name} (recovered)', {name:doc.name}),kind:'document',docType:doc.docType,bodyHtml:recovered.bodyHtml || doc.bodyHtml,css:recovered.css || doc.css,settings});setResult({message:t('documents.workspace.recovered_copy_saved', 'Recovered copy saved')+': '+r.document.name});})}>{t('documents.workspace.save_recovered_copy', 'Save recovered copy')}</button>
-            <button className={button} onClick={()=>{const next=currentSettings();setSettings(next);setKind(doc.kind || 'document');setVisibility(doc.visibility || 'private');savedState.current=JSON.stringify({settings:next,kind:doc.kind || 'document',visibility:doc.visibility || 'private'});setRecovered(null);try{sessionStorage.removeItem(`document-settings-draft:${doc.id}`);}catch (err) { logger.debug('unavailable', err); }}}>{t('documents.workspace.discard_recovered_changes', 'Discard recovered changes')}</button>
+            <button className={button} onClick={()=>{const next=currentSettings();setSettings(next);setKind(doc.kind || 'document');setVisibility(doc.visibility || 'private');savedState.current=JSON.stringify({settings:next,kind:doc.kind || 'document',visibility:doc.visibility || 'private'});setRecovered(null);writeDraftItem('document-settings-draft', doc.id, null);}}>{t('documents.workspace.discard_recovered_changes', 'Discard recovered changes')}</button>
         </div>}
         <fieldset disabled={busy || readOnly} className="space-y-4 min-w-0">
         {tab==='parameters' && <>

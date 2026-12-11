@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 import { pack } from '../scripts/pack.mjs';
-import { signBuffer, kidForPem, signJws, sha256hex, parseSignArgs } from '../scripts/sign.mjs';
+import { signBuffer, kidForPem, signJws, sha256hex, parseSignArgs, canonicalJson, pqKid } from '../scripts/sign.mjs';
 
 const require = createRequire(import.meta.url);
 const JSZip = require('jszip');
@@ -35,6 +35,9 @@ try {
     Module._resolveFilename = origResolve;
 }
 const { verifyPackage, PACKAGE_ISS } = packageVerify;
+// The second signature's contract, as the server reads it, and the vectors both sides share.
+const serverPqs = require('../../server/license/pqs.mts');
+const pqsVectors = require('../../server/license/pqs.vectors.json');
 
 const MANIFEST = {
     manifestVersion: 2,
@@ -186,15 +189,71 @@ test('the command line keeps both paths when no option is given', () => {
     // `--pub` absent used to drop argument 0 (the slot after indexOf's -1), so
     // the documented `sign.mjs <file.bfmod> <key>` printed the usage and exited.
     assert.deepEqual(parseSignArgs(['m.bfmod', 'private']), {
-        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: null, licenseClass: null,
+        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: null, licenseClass: null, pqKeyPath: null,
     });
     assert.deepEqual(parseSignArgs(['m.bfmod', 'private', '--license-class', 'free']), {
-        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: null, licenseClass: 'free',
+        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: null, licenseClass: 'free', pqKeyPath: null,
     });
     assert.deepEqual(parseSignArgs(['--pub', 'public', 'm.bfmod', 'private']), {
-        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: 'public', licenseClass: null,
+        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: 'public', licenseClass: null, pqKeyPath: null,
     });
     assert.deepEqual(parseSignArgs(['m.bfmod', '--license-class', 'paid', 'private', '--pub', 'public']), {
-        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: 'public', licenseClass: 'paid',
+        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: 'public', licenseClass: 'paid', pqKeyPath: null,
     });
+    assert.deepEqual(parseSignArgs(['m.bfmod', '--pq-key', 'second', 'private']), {
+        bfmodPath: 'm.bfmod', keyPath: 'private', pubPath: null, licenseClass: null, pqKeyPath: 'second',
+    });
+});
+
+// ── The second signature (--pq-key, bf-pqs-v1) ───────────────────────────────
+
+function pqKeypair() {
+    const pair = crypto.generateKeyPairSync('ml-dsa-87');
+    return {
+        privatePem: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+        publicPem: pair.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+        kid: pqKid(pair.publicKey),
+    };
+}
+
+test('the canonical JSON and the kid agree with the vectors the server and the licence server share', () => {
+    for (const c of pqsVectors.canonical_json_cases) assert.equal(canonicalJson(c.input), c.output);
+    assert.equal(canonicalJson(pqsVectors.valid_detail.payload_without_pqs), pqsVectors.valid_detail.canonical_json);
+    assert.equal(pqKid(crypto.createPublicKey(pqsVectors.pq.spki_pem)), pqsVectors.pq.kid);
+    assert.equal(kidForPem(pqsVectors.rsa.spki_pem), pqsVectors.rsa.kid);
+});
+
+test('a package signed with --pq-key carries both signatures, and the server verifier accepts both', async () => {
+    const { privateKey, publicKey } = keypair();
+    const second = pqKeypair();
+    const { buf, jws, pqKid: kid } = await signBuffer(await packedModule(), privateKey, publicKey, { pqPrivatePem: second.privatePem, licenseClass: 'free' });
+    assert.equal(kid, second.kid);
+
+    const [h, p] = jws.split('.');
+    const payload = JSON.parse(Buffer.from(p, 'base64url').toString());
+    assert.deepEqual(Object.keys(payload.pqs), ['v', 'alg', 'kid', 'sig']);
+    assert.deepEqual({ ...payload.pqs, sig: '' }, { v: 1, alg: 'ML-DSA-87', kid: second.kid, sig: '' });
+    assert.deepEqual(await serverPqs.checkPqs(h, payload, () => second.publicPem), { status: 'valid', kid: second.kid });
+
+    const res = await verifyPackage(buf, { publicKeyResolver: resolverFor(publicKey), pqKeyResolver: (k) => (k === second.kid ? second.publicPem : null) });
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.pqs, 'valid');
+    assert.equal(res.signature.payload.license_class, 'free');
+
+    // Under another ML-DSA-87 key the second signature is wrong, and the package is refused.
+    const other = pqKeypair();
+    const refused = await verifyPackage(buf, { publicKeyResolver: resolverFor(publicKey), pqKeyResolver: () => other.publicPem });
+    assert.deepEqual(refused, { ok: false, error: 'bad_pq_signature' });
+});
+
+test('without --pq-key there is no second signature; a key of another kind is refused as --pq-key', async () => {
+    const { privateKey, publicKey } = keypair();
+    const plain = await signBuffer(await packedModule(), privateKey, publicKey);
+    assert.equal(plain.pqKid, null);
+    assert.equal('pqs' in JSON.parse(Buffer.from(plain.jws.split('.')[1], 'base64url').toString()), false);
+    const res = await verifyPackage(plain.buf, { publicKeyResolver: resolverFor(publicKey) });
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.pqs, 'missing');
+
+    await assert.rejects(async () => signBuffer(await packedModule(), privateKey, publicKey, { pqPrivatePem: privateKey }), /--pq-key must be an ML-DSA-87 private key/);
 });

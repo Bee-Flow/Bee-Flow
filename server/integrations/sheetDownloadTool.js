@@ -96,7 +96,7 @@ async function downloadSheetDocument(doc, args, ctx, deps = {}) {
     }
     const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const key = storage.buildKey(ctx.userId, 'documents', `${stamp}_${file.filename}`);
-    await storage.uploadFile(key, file.buffer, file.contentType);
+    await storage.uploadSealedFile(key, file.buffer, file.contentType, { type: 'ud', id: ctx.userId });
     const downloadUrl = storage.buildProxyUrl(key);
     return {
         success: true,

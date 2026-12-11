@@ -37,6 +37,7 @@ export type ResetUser = {
     id: string;
     organizationId?: string | null;
     wrappedDEK?: unknown;
+    opaqueWrappedDEK?: unknown;
     orgWrappedDEK?: string | null;
 };
 
@@ -75,7 +76,9 @@ const DROPPED: ResetKeyMaterial = Object.freeze({ kekSalt: null, wrappedDEK: nul
  * (orgEscrow: a root key that no longer decrypts), not a new password.
  */
 export async function keyMaterialForReset(user: ResetUser, newPassword: string, deps: ResetKeyDeps): Promise<ResetKeyMaterial | null> {
-    if (!user.wrappedDEK) return null;
+    // An account on OPAQUE holds its key under the export key (users."opaqueWrappedDEK"), and
+    // maybe no password wrap any more: the same decision, as for any password-wrapped key.
+    if (!user.wrappedDEK && !user.opaqueWrappedDEK) return null;
     const { tier } = await deps.resolvePolicy(user.organizationId);
     if (tier !== MANAGED) return DROPPED;
     if (!user.orgWrappedDEK) return { kekSalt: null, wrappedDEK: null, contentKept: true };

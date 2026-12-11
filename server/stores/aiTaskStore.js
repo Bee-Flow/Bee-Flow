@@ -15,6 +15,8 @@ const { makeStoreInit } = require('./lib/storeInit');
 const { buildUpdate } = require('./lib/sqlBuilder');
 const log = require('../telemetry/log');
 const { bestEffort } = require('../utils/bestEffort');
+// prompt and last_result are sealed under the owner's key, as for Cowork items (./cowork/coworkSeal.mts).
+const coworkSeal = require('./cowork/coworkSeal.mts');
 
 const initDB = makeStoreInit('AITaskStore', _initDB);
 
@@ -100,12 +102,13 @@ function safeParseJSON(str, fallback = []) {
 async function createTask({ userId, title, prompt, repeatInterval, nextRunAt, modelTier, timezone, toolsEnabled, agentId, daysOfWeek, timeOfDay }) {
     await initDB();
     const id = crypto.randomUUID();
+    const sealedPrompt = await coworkSeal.sealColumn('task', id, userId, 'prompt', prompt);
     const daysJson = Array.isArray(daysOfWeek) && daysOfWeek.length > 0 ? JSON.stringify(daysOfWeek) : null;
     await run(
         `INSERT INTO ai_tasks (id, user_id, title, prompt, repeat_interval, next_run_at, model_tier, timezone, tools_enabled, agent_id, days_of_week, time_of_day)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
-            id, userId, title, prompt,
+            id, userId, title, sealedPrompt,
             repeatInterval || null,
             nextRunAt,
             modelTier || 'fast',
@@ -137,7 +140,7 @@ async function createTask({ userId, title, prompt, repeatInterval, nextRunAt, mo
 async function getTask(id) {
     await initDB();
     const r = await getOne('SELECT * FROM ai_tasks WHERE id = $1', [id]);
-    return rowToTask(r);
+    return rowToTask(await coworkSeal.openRow('task', r));
 }
 
 async function getTasks(userId) {
@@ -146,7 +149,7 @@ async function getTasks(userId) {
         'SELECT * FROM ai_tasks WHERE user_id = $1 ORDER BY created_at DESC',
         [userId]
     );
-    return rows.map(rowToTask);
+    return (await coworkSeal.openRows('task', rows)).map(rowToTask);
 }
 
 async function getTasksByAgent(userId, agentId) {
@@ -155,7 +158,7 @@ async function getTasksByAgent(userId, agentId) {
         'SELECT * FROM ai_tasks WHERE user_id = $1 AND agent_id = $2 ORDER BY created_at DESC',
         [userId, agentId]
     );
-    return rows.map(rowToTask);
+    return (await coworkSeal.openRows('task', rows)).map(rowToTask);
 }
 
 const TASK_COLUMNS = {
@@ -181,7 +184,7 @@ async function updateTask(id, updates) {
     await initDB();
     const built = buildUpdate({
         table: 'ai_tasks',
-        updates,
+        updates: await coworkSeal.sealPromptUpdate('task', id, updates),
         columnMap: TASK_COLUMNS,
         where: [{ col: 'id', value: id }],
         quoteCols: true,
@@ -209,7 +212,7 @@ async function getDueTasks() {
          ORDER BY next_run_at ASC
          LIMIT 20`
     );
-    return rows.map(rowToTask);
+    return (await coworkSeal.openRows('task', rows)).map(rowToTask);
 }
 
 async function markRunning(id) {
@@ -226,7 +229,7 @@ async function markCompleted(id, result) {
              last_run_at = NOW(),
              run_count = run_count + 1
          WHERE id = $2`,
-        [result, id]
+        [await coworkSeal.sealForRow('task', id, 'last_result', result), id]
     );
 }
 
@@ -244,7 +247,7 @@ async function markError(id, error) {
              last_run_at = NOW(),
              run_count = run_count + 1
          WHERE id = $3`,
-        [isReauth ? 'needs_reauth' : 'error', msg, id]
+        [isReauth ? 'needs_reauth' : 'error', await coworkSeal.sealForRow('task', id, 'last_result', msg), id]
     );
 }
 

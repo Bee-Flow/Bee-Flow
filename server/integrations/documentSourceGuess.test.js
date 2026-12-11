@@ -51,7 +51,7 @@ function world(recognised) {
         documentText: () => DOC_TEXT,
         fingerprint: async (doc) => `fp-${JSON.stringify(doc.settings || {}).length}`,
         fileName: (raw) => `${String(raw)}.pdf`,
-        storage: { isAvailable: () => true, buildKey: (u, f, n) => `users/${u}/${f}/${n}`, uploadFile: async () => {}, buildProxyUrl: (k) => `/api/storage/file/${k}` },
+        storage: { isAvailable: () => true, buildKey: (u, f, n) => `users/${u}/${f}/${n}`, uploadFile: async () => {}, uploadSealedFile: async () => {}, buildProxyUrl: (k) => `/api/storage/file/${k}` },
         limits: () => ({ maxRenders: 3, maxFactChars: 100_000 }),
         stamp: () => 's',
     };
@@ -86,6 +86,7 @@ test('a document that names no source but holds a PDF of the chat is no second P
     const w = world(SOURCE);
     const uploads = [];
     w.deps.storage.uploadFile = async (k) => { uploads.push(k); };
+    w.deps.storage.uploadSealedFile = async (k) => { uploads.push(k); };
     const out = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
     assert.equal(out.steer, 'own_file', 'the chat shows one calm line, not a failed step');
     assert.match(out.error, /office_edit file "Offerte\.pdf" replace_pages \{pages:\[n\], source:\{documentId:"doc1"\}\}/);

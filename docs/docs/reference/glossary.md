@@ -34,7 +34,7 @@ title: Glossary
 | **Integration** | A connector to an external service (Gmail, Outlook, GitHub, …). Each exposes one or more tools. |
 | **JWT** | JSON Web Token. Used for sessions, NC handshakes, and licence keys. |
 | **Knowledge Base (KB)** | A document collection the agent can search. Local (Postgres) or vector (pgvector / Qdrant). |
-| **Licence key** | A signed JWT (`RS256`) that unlocks premium tiers. Verified against Bee Flow's public key, which the operator sets with `LICENSE_PUBLIC_KEY`, `LICENSE_PUBLIC_KEY_FILE` or `LICENSE_JWKS_URL`. |
+| **Licence key** | A signed JWT (`RS256`, with a second post-quantum signature, `ML-DSA-87`) that unlocks premium tiers. Verified against Bee Flow's public keys, which are built into the server image. |
 | **Memory** | Per-user (or per-agent) facts the **Memory Extractor** system agent populates over time. |
 | **Moderation** | Post-generation safety check via Azure Content Safety. |
 | **NC** | Nextcloud. |

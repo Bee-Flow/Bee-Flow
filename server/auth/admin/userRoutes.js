@@ -19,7 +19,8 @@ const router = express.Router();
 
 const userStore = require('../../stores/userStore');
 const { loadConfig, requireAuth, getUserPermissions, invalidatePermissionCache, resolveUserOrgIds, resolveAdminOrgId } = require('../permissions');
-const { rewrapUserDEKCompat, adminResetUser } = require('../encryption');
+const { rewrapUserDEKCompat } = require('../encryption');
+const { needsOpaquePasswordClient, legacyResetFor, CLIENT_UPDATE_REQUIRED } = require('../opaqueAccount.mts');
 // One password policy for every write path. Without it /change-password would
 // accept 4 characters and the admin create / update paths would hash whatever
 // they were handed — so an account provisioned or "reset" through the admin
@@ -28,6 +29,7 @@ const { rewrapUserDEKCompat, adminResetUser } = require('../encryption');
 const { validatePassword } = require('../passwordPolicy');
 const { checkResourceLimits } = require('../../core/entitlements/limits');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { bodyOf } = require('../../core/http/schemaParts');
 const {
     repairIfOrphaned,
@@ -37,52 +39,8 @@ const {
     credentialResetRefusal,
 } = require('./orgAdminGuards');
 const { LAST_PLATFORM_ADMIN_REFUSAL } = require('./platformAdminCount.mts');
-const { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate } = require('./userUpdateSupportRoutes');
+const { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate, refusedPassword } = require('./userUpdateSupportRoutes');
 const { passwordSignInFieldRefusal, passwordSignInPlan, passwordRemovalAfterFactorReset, factorResetAudit, isSsoAccount } = require('./passwordSignInAccess.mts');
-
-/**
- * A new password on PUT /users/:id. Same policy as signup and password reset:
- * the e-mail/username context lets the validator reject passwords derived from
- * the account itself, and the target's post-update reach decides which minimum
- * length applies. On success its hash is put on `updates`. With `oldPassword`
- * (the person changing their own) the encryption key is re-wrapped; without
- * it (an admin reset) the zero-knowledge key is reset. Answers 400 and returns
- * true when it refuses.
- * @param {import('express').Response} res
- * @param {{ id: string, password: string, oldPassword?: string, prevUser: Record<string, any> | null, updates: Record<string, any> }} change
- */
-async function refusedPassword(res, { id, password, oldPassword, prevUser, updates }) {
-    const pwCheck = validatePassword(password, {
-        username: prevUser?.username || id,
-        email: updates.email ?? prevUser?.email,
-        isAdmin: needsAdminPasswordFloor({
-            role: updates.role ?? prevUser?.role,
-            orgRole: updates.orgRole ?? prevUser?.orgRole,
-        }),
-    });
-    if (!pwCheck.ok) {
-        res.status(400).json({ error: pwCheck.error, ...(pwCheck.code ? { code: pwCheck.code } : {}) });
-        return true;
-    }
-
-    updates.passwordHash = await passwords.hash(password);
-
-    if (!oldPassword) {
-        // Admin-initiated password reset — destructive (zero-knowledge)
-        await adminResetUser(id);
-        log.warn(`[Auth] Admin reset user ${id} — encrypted data requires recovery key`);
-        return false;
-    }
-    // User-initiated password change — rewrap DEK
-    try {
-        const result = await rewrapUserDEKCompat(id, oldPassword, password);
-        if (result.success) return false;
-    } catch (err) {
-        log.error('[Auth] DEK rewrap failed:', /** @type {Error} */ (err).message);
-    }
-    res.status(400).json({ error: 'Failed to verify old password' });
-    return true;
-}
 
 // Who may list users, and the admin dashboard's `?scope=admin` list (auth/admin/userListScope.mts).
 /** @type {ReturnType<typeof import('./userListScope.mts').createUserListScope<import('express').Request, Record<string, any>>>} */
@@ -156,7 +114,8 @@ router.get('/users', requireAuth, async (req, res) => {
 });
 
 // Create user
-router.post('/users', requireOrgAdminForUser, validate({ body: CreateUserBody }), async (req, res) => {
+// The seal opens first on both user writes: the gate reads the role, the organisation and the groups from the body.
+router.post('/users', pqSeal('auth.user-create'), requireOrgAdminForUser, validate({ body: CreateUserBody }), async (req, res) => {
     const { username, displayName, firstName, lastName, email, phone, avatar, avatarType, password, role, groups, orgRole, organizationId } = req.body;
 
     if (isPlatformOperator(username)) {
@@ -284,7 +243,7 @@ router.post('/users', requireOrgAdminForUser, validate({ body: CreateUserBody })
 
 // Update user. The steps are in userUpdateSupportRoutes.js; this is their order, and
 // every refusal is answered before anything is written.
-router.put('/users/:id', requireOrgAdminForUser, async (req, res) => {
+router.put('/users/:id', pqSeal('auth.user-update'), requireOrgAdminForUser, async (req, res) => {
     const { id } = req.params;
     const body = req.body || {};
 
@@ -442,7 +401,7 @@ router.delete('/users/:id/avatar', requireOrgAdminForUser, async (req, res) => {
 });
 
 // Change own password (user-facing, requires old password for DEK re-wrap)
-router.post('/change-password', requireAuth, validate({ body: ChangePasswordBody }), async (req, res) => {
+router.post('/change-password', requireAuth, pqSeal('auth.change-password'), validate({ body: ChangePasswordBody }), async (req, res) => {
     const { oldPassword, newPassword } = req.body;
     const userId = req.session.user?.id;
 
@@ -451,6 +410,9 @@ router.post('/change-password', requireAuth, validate({ body: ChangePasswordBody
     }
 
     const user = await userStore.getUser(userId);
+    // On OPAQUE the client changes the password itself (auth/opaqueRoutes.js /v2/register); this
+    // route still serves an old client while the account's old password wrap is kept.
+    if (needsOpaquePasswordClient(user)) return res.status(CLIENT_UPDATE_REQUIRED.status).json(CLIENT_UPDATE_REQUIRED.body);
     if (!user || !user.passwordHash) {
         return res.status(404).json({ error: 'User not found' });
     }
@@ -484,7 +446,8 @@ router.post('/change-password', requireAuth, validate({ body: ChangePasswordBody
     }
 
     const passwordHash = await passwords.hash(newPassword);
-    await userStore.updateUser(userId, { passwordHash });
+    // The new password has no OPAQUE record: back to the old scheme until the next sign-in moves it.
+    await userStore.updateUser(userId, { passwordHash, ...legacyResetFor(user) });
 
     // Every other session of this account ends with the old password.
     await endSessionsFor(userId, { keepSid: req.sessionID });

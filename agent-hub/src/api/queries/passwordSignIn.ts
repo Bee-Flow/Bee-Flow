@@ -5,6 +5,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, errorBody, mutate, RefusedError } from '../mutate';
+import { apiJson } from '../typedRequest';
 
 export interface PasswordSignInStatus {
     /** An account an identity provider created: the card exists at all. */
@@ -29,10 +30,15 @@ async function send(init?: Parameters<typeof mutate>[1]): Promise<Response> {
     try {
         return await mutate(ENDPOINT, init);
     } catch (err) {
-        if (!(err instanceof RefusedError)) throw err;
-        const body = (errorBody(err) ?? {}) as { error?: string; code?: string };
-        throw Object.assign(new Error(body.error || 'Request failed'), { code: body.code });
+        throw refusal(err);
     }
+}
+
+/** A refusal as an Error with the server's `code`; anything else as it came. */
+function refusal(err: unknown): unknown {
+    if (!(err instanceof RefusedError)) return err;
+    const body = (errorBody(err) ?? {}) as { error?: string; code?: string };
+    return Object.assign(new Error(body.error || 'Request failed'), { code: body.code });
 }
 
 export function usePasswordSignInStatus() {
@@ -50,8 +56,12 @@ export function usePasswordSignInRefresh() {
 }
 
 export async function choosePassword(body: { password: string; code?: string }): Promise<{ signInName?: string }> {
-    const res = await send({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    return (await res.json()) as { signInName?: string };
+    // The password goes through the transport seal; a refusal reads as it does from send().
+    try {
+        return await apiJson<'PUT /auth/password-signin', { signInName?: string }>('PUT /auth/password-signin', { body, sealed: 'auth.password-signin' });
+    } catch (err) {
+        throw refusal(err);
+    }
 }
 
 export async function removePassword(): Promise<void> {

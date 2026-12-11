@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ok, fail } from '@/test/http';
 import { renderWithClient } from '@/test/render';
 import LoginPage from './LoginPage';
-import { opaqueLogin } from '../lib/opaque';
+import { opaqueLogin, registerOpaquePassword, rememberScheme, rememberedScheme } from '../lib/opaque';
 import { authFetch } from '../utils/helpers';
 
 /**
@@ -25,12 +25,13 @@ import { authFetch } from '../utils/helpers';
  *    source passes none. The dictionaries are owned by another track and are
  *    being rewritten; asserting on keys pins WHICH message is shown without
  *    tying this net to this week's copy.
- *  - `opaqueLogin` is stubbed: the real one loads a wasm OPAQUE client and
- *    talks to /auth/opaque/* outside authFetch.
+ *  - lib/opaque is stubbed (test/opaqueMock.ts): the real one loads a wasm
+ *    OPAQUE client. By default the password does not open over OPAQUE, so a
+ *    sign-in goes on to /auth/admin-login as an account not moved yet.
  */
 vi.mock('../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn(), setSessionToken: vi.fn() }));
 vi.mock('../hooks/useTranslation', () => import('@/test/useTranslationMock'));
-vi.mock('../lib/opaque', () => ({ opaqueLogin: vi.fn() }));
+vi.mock('../lib/opaque', () => import('@/test/opaqueMock'));
 // jsdom has no authenticator: the browser half of a security-key sign-in is
 // stubbed, the requests around it are real calls into the mocked authFetch.
 vi.mock('@simplewebauthn/browser', () => ({
@@ -66,7 +67,7 @@ beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     window.history.replaceState({}, '', '/');
     authFetch.mockReset();
-    opaqueLogin.mockReset();
+    for (const fn of [opaqueLogin, registerOpaquePassword, rememberScheme, rememberedScheme]) fn.mockReset();
     routes = [
         ['/auth/setup-status', () => ok({ ...SETUP_STATUS })],
         ['/auth/organizations/public', () => ok([])],
@@ -205,7 +206,8 @@ describe('signing in with a password', () => {
         const [, options] = callTo('/auth/admin-login');
         expect(options.method).toBe('POST');
         expect(options.headers['Content-Type']).toBe('application/json');
-        expect(bodyOf(callTo('/auth/admin-login'))).toEqual({ username: 'ada@example.com', password: 'hunter2' });
+        // The attempt id of the OPAQUE try before it, so the attempt counts once.
+        expect(bodyOf(callTo('/auth/admin-login'))).toEqual({ username: 'ada@example.com', password: 'hunter2', loginAttemptId: expect.any(String) });
     });
 
     it('hands the user and any recovery key straight to the app', async () => {
@@ -306,75 +308,88 @@ describe('signing in with a password', () => {
     });
 });
 
-describe('the transparent hand-off to OPAQUE', () => {
-    it('runs the OPAQUE handshake with the same credentials when the server asks for it', async () => {
-        route('/auth/admin-login', () => ok({ useOpaque: true }));
-        opaqueLogin.mockResolvedValue({ success: true, user: { id: 'u1' } });
+describe('OPAQUE first, the password route after', () => {
+    const opaqueAnswer = (body, status = 200) => ({ kind: 'answer', ok: status < 300, status, body });
+
+    it('signs in over OPAQUE without calling the password route, and remembers the account is on it', async () => {
+        opaqueLogin.mockResolvedValue(opaqueAnswer({ success: true, user: { id: 'u1' } }));
         const { onLogin } = await renderLogin();
         await signIn('ada@example.com', 'hunter2');
-        await waitFor(() => expect(opaqueLogin).toHaveBeenCalledWith('ada@example.com', 'hunter2'));
-        expect(onLogin).toHaveBeenCalledWith({ id: 'u1' });
+        await waitFor(() => expect(onLogin).toHaveBeenCalledWith({ id: 'u1' }, undefined));
+        expect(opaqueLogin).toHaveBeenCalledWith('ada@example.com', 'hunter2', expect.any(String));
+        expect(callTo('/auth/admin-login')).toBeUndefined();
+        expect(rememberScheme).toHaveBeenCalledWith('ada@example.com', 'opaque');
     });
 
-    // wrat: the bcrypt path calls onLogin(user, recoveryKey); the OPAQUE path
-    // calls onLogin(user) and drops whatever the finish response carried, so a
-    // freshly-minted recovery key is never shown on this path. Hoort in stage
-    // L16 te veranderen.
-    it('never forwards a recovery key from the OPAQUE finish response', async () => {
-        route('/auth/admin-login', () => ok({ useOpaque: true }));
-        opaqueLogin.mockResolvedValue({ success: true, user: { id: 'u1' }, recoveryKey: 'RK-1234' });
+    it('goes on to the password route with the same attempt id when the password does not open over OPAQUE', async () => {
+        route('/auth/admin-login', () => ok({ success: true, user: { id: 'u1' } }));
         const { onLogin } = await renderLogin();
         await signIn();
         await waitFor(() => expect(onLogin).toHaveBeenCalled());
-        expect(onLogin.mock.calls[0]).toHaveLength(1);
+        const attemptId = opaqueLogin.mock.calls[0][2];
+        expect(bodyOf(callTo('/auth/admin-login')).loginAttemptId).toBe(attemptId);
+        expect(rememberScheme).toHaveBeenCalledWith('ada@example.com', 'legacy');
     });
 
-    it('asks the user to contact an admin when OPAQUE reports a legacy account', async () => {
-        route('/auth/admin-login', () => ok({ useOpaque: true }));
-        opaqueLogin.mockResolvedValue({ useLegacy: true });
+    it('makes the move the password route offers, with the password and key, before entering the app', async () => {
+        route('/auth/admin-login', () => ok({ success: true, user: { id: 'u1' }, opaqueMigration: { dek: 'REVL' } }));
+        const { onLogin } = await renderLogin();
+        await signIn('ada@example.com', 'hunter2');
+        await waitFor(() => expect(onLogin).toHaveBeenCalledWith({ id: 'u1' }, undefined));
+        expect(registerOpaquePassword).toHaveBeenCalledWith('hunter2', 'REVL');
+        expect(rememberScheme).toHaveBeenCalledWith('ada@example.com', 'opaque');
+    });
+
+    it('still signs in when the move fails, and leaves the account to move next time', async () => {
+        route('/auth/admin-login', () => ok({ success: true, user: { id: 'u1' }, opaqueMigration: { dek: 'REVL' } }));
+        registerOpaquePassword.mockRejectedValue(new Error('network'));
         const { onLogin } = await renderLogin();
         await signIn();
-        expect(await screen.findByText('login.auth_error_contact_admin')).toBeInTheDocument();
-        expect(onLogin).not.toHaveBeenCalled();
+        await waitFor(() => expect(onLogin).toHaveBeenCalledWith({ id: 'u1' }, undefined));
+        expect(rememberScheme).toHaveBeenCalledWith('ada@example.com', 'legacy');
     });
 
-    it('falls back to the generic failure when OPAQUE returns neither', async () => {
-        route('/auth/admin-login', () => ok({ useOpaque: true }));
-        opaqueLogin.mockResolvedValue({ success: false });
-        await renderLogin();
+    it('skips OPAQUE for an account this device saw sign in the old way', async () => {
+        rememberedScheme.mockResolvedValue('legacy');
+        route('/auth/admin-login', () => ok({ success: true, user: { id: 'u1' } }));
+        const { onLogin } = await renderLogin();
         await signIn();
-        expect(await screen.findByText('login.login_failed')).toBeInTheDocument();
+        await waitFor(() => expect(onLogin).toHaveBeenCalled());
+        expect(opaqueLogin).not.toHaveBeenCalled();
     });
 
-    // wrat: the raw exception message is put on screen. Whatever the OPAQUE
-    // client or the server happens to throw — including internal wording — is
-    // shown to an anonymous visitor. Hoort in stage L16 te veranderen.
-    it('prints the raw exception text from the OPAQUE client to the user', async () => {
-        route('/auth/admin-login', () => ok({ useOpaque: true }));
+    it('tries OPAQUE after a refusal when the account moved since (on another device)', async () => {
+        rememberedScheme.mockResolvedValue('legacy');
+        route('/auth/admin-login', () => fail(401, { error: 'Invalid credentials' }));
+        opaqueLogin.mockResolvedValue(opaqueAnswer({ success: true, user: { id: 'u1' } }));
+        const { onLogin } = await renderLogin();
+        await signIn();
+        await waitFor(() => expect(onLogin).toHaveBeenCalledWith({ id: 'u1' }, undefined));
+        expect(opaqueLogin.mock.calls[0][2]).toBe(bodyOf(callTo('/auth/admin-login')).loginAttemptId);
+    });
+
+    it('falls back to the password route when the OPAQUE client fails, without showing its text', async () => {
         opaqueLogin.mockRejectedValue(new Error('Login start failed: envelope corrupt'));
+        route('/auth/admin-login', () => fail(401, { error: 'Invalid credentials' }));
         await renderLogin();
         await signIn();
-        expect(await screen.findByText('Login start failed: envelope corrupt')).toBeInTheDocument();
+        expect(await screen.findByText('Invalid credentials')).toBeInTheDocument();
+        expect(screen.queryByText('Login start failed: envelope corrupt')).toBeNull();
     });
 
-    // wrat: `data.useOpaque` is read BEFORE `res.ok`, so a refusal that happens
-    // to carry the flag starts a full OPAQUE handshake anyway instead of
-    // showing the refusal. Hoort in stage L16 te veranderen.
-    it('starts the OPAQUE handshake even when the response was a 401', async () => {
-        route('/auth/admin-login', () => fail(401, { useOpaque: true, error: 'Invalid credentials' }));
-        opaqueLogin.mockResolvedValue({ success: false });
+    it('shows the refusal of an OPAQUE finish as the password route would', async () => {
+        opaqueLogin.mockResolvedValue(opaqueAnswer({ error: 'Invalid credentials' }, 401));
         await renderLogin();
         await signIn();
-        await waitFor(() => expect(opaqueLogin).toHaveBeenCalled());
-        expect(screen.queryByText('Invalid credentials')).toBeNull();
+        expect(await screen.findByText('Invalid credentials')).toBeInTheDocument();
+        expect(callTo('/auth/admin-login')).toBeUndefined();
     });
 
     // The OPAQUE finish answers `mfaRequired` when the account has a second
-    // factor (auth/opaqueRoutes.js /login/finish): the same code step as the
+    // factor (auth/opaqueRoutes.js /v2/login/finish): the same code step as the
     // password path, completed by the same /auth/mfa/verify-login.
     it('asks for the second factor when the OPAQUE finish says one is owed', async () => {
-        route('/auth/admin-login', () => ok({ useOpaque: true }));
-        opaqueLogin.mockResolvedValue({ mfaRequired: true, mfaMethods: ['totp'] });
+        opaqueLogin.mockResolvedValue(opaqueAnswer({ mfaRequired: true, mfaMethods: ['totp'] }));
         route('/auth/mfa/verify-login', () => ok({ success: true, user: { id: 'u1' } }));
         const { onLogin } = await renderLogin();
         await signIn();
@@ -384,15 +399,6 @@ describe('the transparent hand-off to OPAQUE', () => {
         await user.type(screen.getByTestId('mfa-code-input'), '123456');
         await user.click(screen.getByTestId('mfa-verify-button'));
         await waitFor(() => expect(onLogin).toHaveBeenCalledWith({ id: 'u1' }, undefined));
-    });
-
-    it('signs in straight away when the OPAQUE finish owes no second factor', async () => {
-        route('/auth/admin-login', () => ok({ useOpaque: true }));
-        opaqueLogin.mockResolvedValue({ success: true, user: { id: 'u1' } });
-        const { onLogin } = await renderLogin();
-        await signIn();
-        await waitFor(() => expect(onLogin).toHaveBeenCalled());
-        expect(screen.queryByTestId('mfa-code-input')).toBeNull();
     });
 });
 

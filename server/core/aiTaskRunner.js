@@ -8,7 +8,8 @@
  * through that agent's full runtime.
  *
  * Runs use the owner's connected integrations (Gmail, Calendar, Drive, etc.)
- * by resolving their active session from the DB.
+ * through the credential vault, the same session the automation runner builds
+ * (automationRunner/sessionResolution.js); never a signed-in browser session.
  *
  * The old `ai_tasks` table (prompt tasks and agent schedules) has no poller of
  * its own any more: both moved to Cowork (migrations/prompt-tasks-to-cowork-
@@ -20,7 +21,6 @@ const { utcOffsetString } = require('./llm/clock');
 const { resolveModelForTier, resolveEffectiveOrgId, getTierConfig, TIER_DEFAULTS } = require('./llm/modelResolver');
 const { getProviderForModel } = require('./aiAgent');
 const { getAdapter } = require('./providers');
-const { pool } = require('../db');
 const terminationStore = require('../stores/terminationStore');
 const { sanitizeError } = require('./privacy/errorSanitizer');
 const log = require('../telemetry/log');
@@ -141,31 +141,6 @@ Now: ${nowStr}`;
 }
 
 /**
- * Resolve the user's active session from the PostgreSQL session store.
- * Returns a session-like object with oauthProvider, accessToken, refreshToken.
- */
-async function resolveUserSession(userId) {
-    try {
-        const { rows } = await pool.query(
-            `SELECT sess FROM user_sessions 
-             WHERE sess::jsonb -> 'user' ->> 'id' = $1
-             AND expire > NOW()
-             ORDER BY expire DESC LIMIT 1`,
-            [userId]
-        );
-        if (rows.length === 0) {
-            log.info(`[AITaskRunner] No active session found for user ${userId}`);
-            return null;
-        }
-        const sess = typeof rows[0].sess === 'string' ? JSON.parse(rows[0].sess) : rows[0].sess;
-        return sess;
-    } catch (err) {
-        log.error(`[AITaskRunner] Session lookup error for user ${userId}:`, /** @type {Error} */ (err).message);
-        return null;
-    }
-}
-
-/**
  * Execute one Cowork schedule.
  *
  * Three execution modes:
@@ -235,7 +210,7 @@ async function executeTask(task, { manual = false, store = require('../stores/co
         // that doesn't know the repeat is already in place tends to close
         // every run by advising the user to set one up.
         return executeAgentRun(task, { manual, store, trigger, due, maxMs, claimed, lease }, {
-            scheduleText: describeTaskSchedule(task) + await require('./cowork/sinceLastTime.mts').sinceLine(task), resolveUserSession, isRepeating, failRun, NOTIFICATION,
+            scheduleText: describeTaskSchedule(task) + await require('./cowork/sinceLastTime.mts').sinceLine(task), isRepeating, failRun, NOTIFICATION,
         });
     }
     const startTime = Date.now();
@@ -327,7 +302,8 @@ async function finishTaskRun(task, run, finalResponse, { manual, store, startTim
         taskId: task.id,
         category: NOTIFICATION.category,
         title: `${NOTIFICATION.prefix}${task.title}`,
-        message: finalResponse,
+        // A fixed sentence: the answer is sealed under the owner's key and read in Cowork (stores/cowork/coworkSeal.mts).
+        message: await require('./cowork/agentRunRecord.mts').doneSentence(task.userId),
         link: NOTIFICATION.link,
     });
 }
@@ -389,7 +365,9 @@ async function prepareTaskRun(task, run) {
     }
 
     // ── Resolve user session & integrations ─────────────────
-    const session = await resolveUserSession(task.userId);
+    // The vault-backed session (or the connector identity); null when the
+    // owner has connected nothing, and the OAuth tools then say so.
+    const session = await require('./automationRunner/sessionResolution').resolveUserSession(task.userId);
     const { tools, toolHint } = await loadTaskTools(task, session);
     const hasWebSearch = tools.some((/** @type {{ function?: { name?: string } }} */ t) => t.function?.name === 'agent_search');
     const messages = [

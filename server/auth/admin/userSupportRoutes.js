@@ -19,7 +19,7 @@ const ORG_ROLE_DEFS = require('../../config/orgRoles.json');
  * where any org_admin could collect them and attack a member's password offline.
  * Keep this list in sync with the comment on getAllUsers (stores/user/users.js).
  */
-const USER_KEY_MATERIAL = ['masterWrappedDEK', 'wrappedDEK', 'kekSalt', 'recoverySalt', 'recoveryWrappedDEK'];
+const USER_KEY_MATERIAL = ['masterWrappedDEK', 'wrappedDEK', 'kekSalt', 'recoverySalt', 'recoveryWrappedDEK', 'opaqueRecord', 'opaquePinRecord', 'opaqueWrappedDEK', 'ssoRecoverySalt'];
 
 function stripKeyMaterial(user) {
     const safe = { ...user };

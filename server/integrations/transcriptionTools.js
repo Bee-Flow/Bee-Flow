@@ -34,6 +34,7 @@ const {
 const { fallback, bestEffort, ignoreGone } = require('../utils/bestEffort');
 const { resolveAudioAttachment, tempSafeName } = require('./transcription/audioAttachment.mts');
 const { fetchConfiguredEndpoint } = require('../core/http/configuredEndpointFetch');
+const { resolveWhisperxEndpoint } = require('../core/meetingNotes/whisperxEndpoint.mts');
 
 // ─── Tool Definitions ──────────────────────────────────────────────────────────
 
@@ -373,36 +374,21 @@ async function handleAzureWhisperTranscription(args, context) {
  * Also compatible with the OpenAI-compatible /v1/audio/transcriptions endpoint
  * when running locally (e.g. Faster Whisper Server).
  *
- * URL and credential resolution match the meeting-notes transport
- * (core/meetingNotes/transcribeWhisperX.js): the deployment's WHISPERX_URL
- * wins over the admin secret, and SERVICES_API_KEY goes out as `X-API-Key`
- * (the shared gate of the Bee Flow services). An optional admin bearer token
- * is still sent for third-party WhisperX servers.
+ * URL and credential resolution are the meeting-notes transport's
+ * (core/meetingNotes/whisperxEndpoint.mts): the deployment's WHISPERX_URL wins
+ * over the admin secret, the address is https (plain http only on this
+ * server's own network), and WhisperX's own token (WHISPERX_API_KEY, else the
+ * admin's `whisperx_token`) goes out as `X-API-Key` and as a bearer token.
  */
 async function handleWhisperXTranscription(args, context) {
-    const whisperUrl = process.env.WHISPERX_URL || await configStore.getSecret('whisperx_url');
-    if (!whisperUrl || !whisperUrl.trim()) {
-        return {
-            error:
-                'WhisperX URL not configured. Add the self-hosted URL in ' +
-                'Admin → Integrations → Meeting Transcription.',
-        };
-    }
-
-    // Validate URL format — must be http(s):// to prevent SSRF to arbitrary schemes
-    /** @type {URL} */
-    let parsedUrl;
+    /** @type {{ url: string, headers: Record<string, string> }} */
+    let endpoint;
     try {
-        parsedUrl = new URL(whisperUrl.trim());
-        if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-            throw new Error('Invalid protocol');
-        }
-    } catch (_) {
-        return { error: 'WhisperX URL must be a valid http:// or https:// address.' };
+        endpoint = await resolveWhisperxEndpoint({ store: configStore });
+    } catch (err) {
+        return { error: /** @type {Error} */ (err).message };
     }
-
-    // Optional bearer token for secured deployments
-    const whisperToken = await configStore.getSecret('whisperx_token');
+    const parsedUrl = new URL(endpoint.url);
 
     let audioData, audioFileName;
     try {
@@ -428,12 +414,7 @@ async function handleWhisperXTranscription(args, context) {
         form.append('file', audioData, { filename: audioFileName, contentType: 'application/octet-stream' });
         form.append('model', 'whisper-1');
 
-        const headers = { ...form.getHeaders() };
-        const servicesApiKey = process.env.SERVICES_API_KEY;
-        if (servicesApiKey) headers['X-API-Key'] = servicesApiKey;
-        if (whisperToken) {
-            headers['Authorization'] = `Bearer ${whisperToken}`;
-        }
+        const headers = { ...form.getHeaders(), ...endpoint.headers };
 
         // Try /transcribe first; fall back to /v1/audio/transcriptions
         const baseUrl = parsedUrl.origin + parsedUrl.pathname.replace(/\/+$/, '');

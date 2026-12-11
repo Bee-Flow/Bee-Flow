@@ -174,11 +174,11 @@ export async function executeExtractFileImages(raw: unknown, ctx: ExtractContext
 
 /** Store under users/<owner>/images/ and register as an "extracted" asset of the owner. */
 async function storeExtracted(bytes: Buffer, mimeType: string, filename: string, owner: Owner): Promise<string | null> {
-    const storage = nodeRequire('../../stores/storageStore') as { isAvailable(): boolean; buildKey(u: string, c: string, f: string): string; uploadFile(k: string, b: Buffer, t: string): Promise<unknown> };
+    const storage = nodeRequire('../../stores/storageStore') as { isAvailable(): boolean; buildKey(u: string, c: string, f: string): string; uploadFile(k: string, b: Buffer, t: string): Promise<unknown>; uploadSealedFile(k: string, b: Buffer, t: string, s: { type: 'ud'; id: string }): Promise<unknown> };
     if (!storage.isAvailable()) return null;
     const safe = filename.split('/').join('-').split('\\').join('-');
     const key = storage.buildKey(owner.userId, 'images', `${randomBytes(8).toString('hex')}--${safe}`);
-    await storage.uploadFile(key, bytes, mimeType);
+    await storage.uploadSealedFile(key, bytes, mimeType, { type: 'ud', id: owner.userId });
     const assets = (nodeRequire('../../stores/imageAssets.mts') as typeof import('../../stores/imageAssets.mts')).imageAssetStore();
     const asset = await assets.register({ userId: owner.userId, organizationId: owner.orgId, conversationId: owner.conversationId, origin: 'extracted', storageKey: key, mimeType });
     return asset ? asset.ref : null;

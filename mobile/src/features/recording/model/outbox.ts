@@ -18,6 +18,12 @@
  * state: nothing here can be refetched, and a stale-time of any length would
  * be a lie. The store is a singleton so an upload survives navigating away
  * from the Meeting Notes tab.
+ *
+ * The queue belongs to one account on one server (`owner`, see accountScope):
+ * it is stored under that owner, another account signed in on the phone gets
+ * its own (empty) queue, and an upload only ever goes out under the session it
+ * was recorded in. Signing out and choosing another server clear it, files
+ * included (clearOutbox, run by the account-data clean-up in core/auth).
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -31,7 +37,12 @@ import { deleteQuietly, fileExists } from './files';
 import type { CaptureSettings, PendingRecording, TranscriptionAccepted } from './types';
 import { uploadRecording } from '../api/upload';
 
-const STORAGE_KEY = 'beeflow.recordings.outbox.v1';
+/** The queue before it was kept per account: adopted once by the first owner that opens it. */
+const LEGACY_STORAGE_KEY = 'beeflow.recordings.outbox.v1';
+const STORAGE_PREFIX = 'beeflow.recordings.outbox.v2:';
+
+/** Where `owner`'s queue is stored. */
+export const outboxStorageKey = (owner: string): string => `${STORAGE_PREFIX}${owner}`;
 
 /** What actually gets written to disk — the transient bits are recomputed. */
 type PersistedEntry = Omit<PendingRecording, 'progress' | 'status'> & {
@@ -52,7 +63,10 @@ interface OutboxState {
     items: PendingRecording[];
     /** False until the persisted queue has been read back. */
     hydrated: boolean;
-    hydrate: () => Promise<void>;
+    /** The account and server the queue belongs to (accountScope); null before hydrate. */
+    owner: string | null;
+    /** Read `owner`'s queue back; a different owner than before starts from that owner's own queue. */
+    hydrate: (owner: string | null) => Promise<void>;
     enqueue: (input: NewPendingRecording) => Promise<PendingRecording>;
     updateSettings: (id: string, patch: Partial<CaptureSettings>) => void;
     upload: (id: string, onAccepted?: (note: TranscriptionAccepted) => void) => Promise<void>;
@@ -83,8 +97,9 @@ type GetState = () => OutboxState;
 export const useOutbox = create<OutboxState>()((set, get) => ({
     items: [],
     hydrated: false,
+    owner: null,
 
-    hydrate: () => hydrateOutbox(set, get),
+    hydrate: (owner) => hydrateOutbox(set, get, owner),
 
     enqueue: async (input) => {
         // One file, one entry. Two rows on one uri means the first upload's
@@ -103,7 +118,7 @@ export const useOutbox = create<OutboxState>()((set, get) => ({
         };
         const items = [entry, ...get().items];
         set({ items });
-        await persist(items);
+        await persist(get().owner, items);
         return entry;
     },
 
@@ -112,14 +127,14 @@ export const useOutbox = create<OutboxState>()((set, get) => ({
             item.id === id ? { ...item, settings: { ...item.settings, ...patch } } : item,
         );
         set({ items });
-        void persist(items);
+        void persist(get().owner, items);
     },
 
     upload: (id, onAccepted) => {
         // An explicit request: from now on a reconnect may retry it. Persisted
         // now, so an app killed mid-upload still retries it after a restart.
         patchItem(set, get, id, { autoUpload: true });
-        void persist(get().items);
+        void persist(get().owner, get().items);
         return uploadEntry(set, get, id, onAccepted);
     },
 
@@ -136,7 +151,7 @@ export const useOutbox = create<OutboxState>()((set, get) => ({
         if (entry) deleteQuietly(entry.uri); // nothing left to delete is fine
         const items = get().items.filter((item) => item.id !== id);
         set({ items });
-        await persist(items);
+        await persist(get().owner, items);
     },
 
     uploadAll: async (onAccepted) => {
@@ -155,33 +170,74 @@ export const useOutbox = create<OutboxState>()((set, get) => ({
     },
 }));
 
-/** Read the persisted queue back, once per process. */
-async function hydrateOutbox(set: SetState, get: GetState): Promise<void> {
-    if (get().hydrated) return;
-    let restored: PendingRecording[] = [];
+/** The entries stored under `key`, or none (missing or unreadable). */
+async function readStored(key: string): Promise<PersistedEntry[]> {
     try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        const raw = await AsyncStorage.getItem(key);
         const parsed: unknown = raw ? JSON.parse(raw) : [];
-        const entries = Array.isArray(parsed) ? (parsed as PersistedEntry[]) : [];
-        restored = entries
-            // A file that is no longer on disk cannot be uploaded and its row
-            // would be a permanent, un-actionable failure. This happens when
-            // the user clears app storage — rare, but a ghost row that can
-            // never succeed is worse than no row.
-            .filter((entry) => fileExists(entry.uri))
-            .map((entry) => ({
-                ...entry,
-                // Anything that claimed to be uploading was killed with the
-                // process. It is queued again, not failed: nothing went wrong,
-                // the app just stopped existing.
-                status: entry.status === 'failed' ? 'failed' : 'queued',
-                progress: 0,
-            }));
+        return Array.isArray(parsed) ? (parsed as PersistedEntry[]) : [];
     } catch {
-        restored = [];
+        return [];
     }
-    set({ items: restored, hydrated: true });
-    if (restored.length) void persist(restored);
+}
+
+/** Read `owner`'s persisted queue back, once per owner. */
+async function hydrateOutbox(set: SetState, get: GetState, owner: string | null): Promise<void> {
+    if (get().hydrated && get().owner === owner) return;
+    if (get().owner !== null && get().owner !== owner) {
+        // Another account or server: what was in memory is not this owner's.
+        for (const controller of inFlight.values()) controller.abort();
+        set({ items: [] });
+    }
+    if (!owner) {
+        set({ owner: null, hydrated: true });
+        return;
+    }
+    const entries = await readStored(outboxStorageKey(owner));
+    // The queue from before it was kept per account: it was recorded on this
+    // phone, and the account that opens the queue first after the update is
+    // the one it was recorded under. Adopted once, then the old key goes.
+    const legacy = await readStored(LEGACY_STORAGE_KEY);
+    if (legacy.length) entries.push(...legacy.filter((old) => !entries.some((entry) => entry.id === old.id)));
+    const restored: PendingRecording[] = entries
+        // A file that is no longer on disk cannot be uploaded and its row
+        // would be a permanent, un-actionable failure. This happens when
+        // the user clears app storage — rare, but a ghost row that can
+        // never succeed is worse than no row.
+        .filter((entry) => fileExists(entry.uri))
+        .map((entry) => ({
+            ...entry,
+            // Anything that claimed to be uploading was killed with the
+            // process. It is queued again, not failed: nothing went wrong,
+            // the app just stopped existing.
+            status: entry.status === 'failed' ? 'failed' : 'queued',
+            progress: 0,
+        }));
+    // Queued in this run before the queue was read: kept, not overwritten.
+    const pending = get().items.filter((item) => !restored.some((entry) => entry.id === item.id));
+    const items = [...pending, ...restored];
+    set({ items, owner, hydrated: true });
+    if (items.length) await persist(owner, items);
+    if (legacy.length) await AsyncStorage.removeItem(LEGACY_STORAGE_KEY).catch(() => undefined);
+}
+
+/**
+ * Forget every queued recording on this phone, for every account, with its
+ * audio file: sign-out and a server change call this. Uploads in flight stop.
+ */
+export async function clearOutbox(): Promise<void> {
+    for (const controller of inFlight.values()) controller.abort();
+    const uris = new Set(useOutbox.getState().items.map((item) => item.uri));
+    useOutbox.setState({ items: [], hydrated: false, owner: null });
+    let keys: string[] = [];
+    try {
+        keys = (await AsyncStorage.getAllKeys()).filter((key) => key === LEGACY_STORAGE_KEY || key.startsWith(STORAGE_PREFIX));
+    } catch {
+        keys = [];
+    }
+    for (const key of keys) for (const entry of await readStored(key)) uris.add(entry.uri);
+    for (const uri of uris) deleteQuietly(uri);
+    if (keys.length) await AsyncStorage.multiRemove(keys).catch(() => undefined);
 }
 
 async function uploadEntry(
@@ -222,7 +278,7 @@ async function uploadEntry(
         deleteQuietly(entry.uri);
         const items = get().items.filter((item) => item.id !== id);
         set({ items });
-        await persist(items);
+        await persist(get().owner, items);
         onAccepted?.(note);
     } catch (err) {
         const cancelled = controller.signal.aborted;
@@ -236,7 +292,7 @@ async function uploadEntry(
             // "HTTP 402" — this row is where the user reads it.
             error: cancelled ? null : describeError(err).message,
         });
-        await persist(get().items);
+        await persist(get().owner, get().items);
     } finally {
         inFlight.delete(id);
     }
@@ -261,16 +317,18 @@ function patchItem(
     set({ items: get().items.map((item) => (item.id === id ? { ...item, ...patch } : item)) });
 }
 
-async function persist(items: PendingRecording[]): Promise<void> {
+async function persist(owner: string | null, items: PendingRecording[]): Promise<void> {
+    // Before hydrate there is no owner: the queue lives in memory until it is
+    // known whose it is (hydrate then stores it).
+    if (!owner) return;
     try {
         const persisted: PersistedEntry[] = items.map(({ progress: _progress, status, ...rest }) => ({
             ...rest,
             status: status === 'failed' ? 'failed' : 'queued',
         }));
-        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
+        await AsyncStorage.setItem(outboxStorageKey(owner), JSON.stringify(persisted));
     } catch {
         // The in-memory queue is still correct and the files are still on disk;
         // only the survive-a-force-quit guarantee is lost. Not worth an alert.
     }
 }
-

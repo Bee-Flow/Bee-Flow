@@ -23,6 +23,7 @@ const storage = {
     buildKey: (userId, category, filename) => `users/${userId}/${category}/${filename}`,
     buildProxyUrl: (key) => `/api/storage/file/${key.split('/').map(encodeURIComponent).join('/')}`,
     uploadFile: async (key, buffer, contentType) => { uploads.push({ key, size: buffer.length, contentType }); },
+    uploadSealedFile: async (key, buffer, contentType) => { uploads.push({ key, size: buffer.length, contentType }); },
 };
 const library = [];
 /** @type {Record<string, string>} */
@@ -195,8 +196,8 @@ test('speaker notes: the cover takes `coverNotes`, every slide its own, into the
     const JSZip = require('jszip');
     uploads.length = 0; library.length = 0;
     const bytes = [];
-    const upload = storage.uploadFile;
-    storage.uploadFile = async (key, buffer, contentType) => { bytes.push(buffer); return upload(key, buffer, contentType); };
+    const upload = storage.uploadSealedFile;
+    storage.uploadSealedFile = async (key, buffer, contentType, scope) => { bytes.push(buffer); return upload(key, buffer, contentType, scope); };
     try {
         const res = await executePresentationTool({
             title: 'Nova Logistics', coverNotes: 'Welcome everyone.',
@@ -213,7 +214,7 @@ test('speaker notes: the cover takes `coverNotes`, every slide its own, into the
         const missing = await executePresentationTool({ title: 'Nova Logistics', slides: [{ title: 'Q3', bullets: ['a'], notes: 'Say a.' }, { title: 'Next', bullets: ['b'] }] }, { userId: 'u1' });
         assert.match(missing.message, /Speaker notes on slide 2; none on slides 1, 3 \(1 is the cover\)\. If the user asked for speaker notes, build the deck again/);
     } finally {
-        storage.uploadFile = upload;
+        storage.uploadSealedFile = upload;
     }
 });
 

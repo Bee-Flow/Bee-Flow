@@ -68,5 +68,7 @@ router.use('/', require('./studioApps/runLog'));
 router.use('/', require('./studioApps/triggers'));
 // GET /:id/ai-capabilities — what the app's AI can reach here (owner only).
 router.use('/', require('./studioApps/aiCapabilities'));
+// GET|PUT /:id/encryption — "allow automations" for the app's key (owner only).
+router.use('/', require('./studioApps/encryption.mts').studioAppEncryptionRouter);
 
 module.exports = router;

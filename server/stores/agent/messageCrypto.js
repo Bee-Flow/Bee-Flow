@@ -36,16 +36,12 @@
  *
  * ── PROJECT_SHARED_MESSAGES: the second stated weakening of `zk` ────────────
  *
- * A conversation SHARED INTO A PROJECT is encrypted with a key derived from the
- * org root key (auth/projectEscrow.js), not with any user's key — on `zk` too.
- * It is therefore readable by the server operator.
- *
- * There is no version of this that is both shared and zero-knowledge under the
- * current key hierarchy. A per-member wrapped project DEK would keep the
- * property, at the cost of: no background job or automation can ever read a
- * shared thread, and every invite requires the inviter to be online. The
- * product needs shared threads that automations can act on, so the trade was
- * made deliberately.
+ * A conversation SHARED INTO A PROJECT is encrypted with the project's stored
+ * key (security/scopeKeys.mts, through auth/projectEscrow.projectKeyRing), not
+ * with any user's key. Every member holds it through their own grant. Whether
+ * the server can open it too (escrow, "allow automations") is a switch per
+ * project: always on for `managed`, a member's choice on `zk`. A project that
+ * existed before keys were stored keeps escrow on until a member turns it off.
  *
  * The scope is narrow and user-controlled:
  *   - PRIVATE conversations are untouched. Still the session DEK, still zk.
@@ -70,6 +66,21 @@
  * key by design (the background surfaces are still sealed), and it is loud
  * about it.
  *
+ * ── Which organisation ──────────────────────────────────────────────────────
+ *
+ * The policy and the escrow are the organisation the user acts in
+ * (auth/orgScope.js `orgId`): the org on the account, else the first org a
+ * group grants. A member who belongs only through a group is encrypted like
+ * every other member. A shared conversation's key is the project's own, never
+ * the asker's org.
+ *
+ * ── A write without a content key ──────────────────────────────────────────
+ *
+ * `wantsMessages` says the policy asks for message content to be sealed. When
+ * it does and no content key resolved (`zk` without a session key), a write of
+ * message content is refused with ENCRYPTION_KEY_UNAVAILABLE (503) by
+ * conversationMessages, never stored in the clear.
+ *
  * ── AAD binds to the conversation, NOT the reader ───────────────────────────
  *
  * The older message envelope used `v2:user:{userId}:conv:{id}`, which meant a
@@ -84,7 +95,7 @@ const crypto = require('crypto');
 const log = require('../../telemetry/log');
 
 const HKDF_SALT = Buffer.from('beeflow:msg:hkdf-salt:v1');
-
+const { mapRing } = require('../../security/keyRing.mts');
 const { SURFACES, resolvePolicy, shouldEncrypt } = require('../encryptionPolicy');
 const { PROJECT_KEY_UNAVAILABLE, ENCRYPTION_KEY_UNAVAILABLE, keyUnavailable, warnNoKey } = require('./messageCryptoErrors');
 
@@ -95,7 +106,8 @@ const { PROJECT_KEY_UNAVAILABLE, ENCRYPTION_KEY_UNAVAILABLE, keyUnavailable, war
  * @returns {Buffer} 32-byte key
  */
 function conversationKey(dek, conversationId) {
-    return Buffer.from(crypto.hkdfSync('sha256', dek, HKDF_SALT, `beeflow:msg:v3:conv:${conversationId}`, 32));
+    // A project's key ring (security/keyRing.mts) derives every version, so a value names the version it was sealed under.
+    return mapRing(dek, (key) => Buffer.from(crypto.hkdfSync('sha256', key, HKDF_SALT, `beeflow:msg:v3:conv:${conversationId}`, 32)));
 }
 
 /**
@@ -134,6 +146,7 @@ function _toKeyBuffer(encryptionKey) {
  * @property {boolean} encryptNotebookMessages
  * @property {boolean} encryptMemories        user_memories (a background surface: uses backgroundKey)
  * @property {string} tier
+ * @property {boolean} [wantsMessages]     the policy asks for message content to be sealed
  * @property {boolean} [sharedProject]
  */
 
@@ -199,6 +212,19 @@ async function _escrowKey(userId, orgId, seedDek = null, { strict = false } = {}
 }
 
 /**
+ * The organisation a user acts in: the org on the account, else the first org
+ * a group grants (auth/orgScope.js). Null for a user in no organisation.
+ * @param {string} userId
+ * @param {{ strict?: boolean }} [opts] strict: a failed read throws instead of narrowing to null
+ * @returns {Promise<string|null>}
+ */
+async function effectiveOrgId(userId, { strict = false } = {}) {
+    const { orgScope } = require('../../auth/orgScope');
+    const scope = await orgScope({ session: { user: { id: userId } } }, { strict });
+    return scope.orgId || null;
+}
+
+/**
  * Resolve the crypto context for a conversation operation.
  *
  * For a read any failure resolves to PLAINTEXT_CONTEXT, because reads stay
@@ -224,11 +250,7 @@ async function resolveCrypto({ userId = null, orgId = undefined, encryptionKey =
     const strict = purpose === 'write';
     try {
         let resolvedOrgId = orgId;
-        if (resolvedOrgId === undefined && userId) {
-            const userStore = require('../userStore');
-            const user = await userStore.getUser(userId);
-            resolvedOrgId = user?.organizationId || null;
-        }
+        if (resolvedOrgId === undefined && userId) resolvedOrgId = await effectiveOrgId(userId, { strict });
 
         const policy = await resolvePolicy(resolvedOrgId, { strict });
         if (!policy.enabled) return PLAINTEXT_CONTEXT;
@@ -241,20 +263,21 @@ async function resolveCrypto({ userId = null, orgId = undefined, encryptionKey =
         //
         // This is where `zk` is knowingly weakened, for shared threads only.
         if (projectKeyFor && projectKeyFor.projectId) {
-            const { getProjectKey } = require('../../auth/projectEscrow');
+            const { projectKeyRing } = require('../../auth/projectEscrow');
             // This must NOT degrade to plaintext. Unlike a fresh write, a shared
             // write rewrites rows that are already encrypted, so falling back
             // would strip protection from existing data. The outer catch below
             // exists to keep a policy hiccup from failing a chat request — it
             // must not apply here, so the failure is tagged and rethrown past it.
+            //
+            // The key is the project's stored key ring: its organisation is the
+            // project's own (`projects.organization_id`), never the asker's.
             let key;
             try {
-                key = await getProjectKey(
-                    projectKeyFor.projectId,
-                    projectKeyFor.orgId !== undefined ? projectKeyFor.orgId : resolvedOrgId
-                );
+                key = await projectKeyRing(projectKeyFor.projectId, { purpose });
             } catch (err) {
-                err.code = PROJECT_KEY_UNAVAILABLE;
+                // No grant or automations off: the caller can act on that, so it keeps its code.
+                if (!require('../../security/scopeKeyRing.mts').isScopeKeyRefusal(err)) err.code = PROJECT_KEY_UNAVAILABLE;
                 throw err;
             }
             const on = (/** @type {string} */ surface) => shouldEncrypt(policy, surface);
@@ -268,6 +291,7 @@ async function resolveCrypto({ userId = null, orgId = undefined, encryptionKey =
                 encryptNotebookMessages: on(SURFACES.NOTEBOOK_MESSAGES),
                 encryptMemories: on(SURFACES.MEMORIES),
                 tier: policy.tier,
+                wantsMessages: on(SURFACES.MESSAGES),
                 sharedProject: true,
             };
         }
@@ -289,10 +313,15 @@ async function resolveCrypto({ userId = null, orgId = undefined, encryptionKey =
             // under instead of minting an unrelated one. After that first write
             // the seed is ignored — the stored escrow is authoritative forever.
             key = await _escrowKey(userId, resolvedOrgId, encryptionKey, { strict });
+            // Rows from a `zk` period (session key) stay readable until stores/privateContentConversion.mts moved them.
+            const sessionKey = _toKeyBuffer(encryptionKey);
+            if (key && sessionKey) key = await require('../../auth/connectorLegacyKey.mts').withConnectorLegacyKey(key, null, sessionKey);
             backgroundKey = key;
         } else {
-            key = _toKeyBuffer(encryptionKey);
             backgroundKey = await _escrowKey(userId, resolvedOrgId, null, { strict });
+            // Rows from the Nextcloud embed (derived key) and a `managed` period (escrowed key) stay readable likewise.
+            key = _toKeyBuffer(encryptionKey);
+            if (key) key = await require('../../auth/connectorLegacyKey.mts').withConnectorLegacyKey(key, userId, backgroundKey);
         }
 
         if (!key && !backgroundKey) {
@@ -337,6 +366,7 @@ async function resolveCrypto({ userId = null, orgId = undefined, encryptionKey =
             encryptNotebookMessages: on(SURFACES.NOTEBOOK_MESSAGES, key),
             encryptMemories: on(SURFACES.MEMORIES, backgroundKey),
             tier: policy.tier,
+            wantsMessages: shouldEncrypt(policy, SURFACES.MESSAGES),
         };
     } catch (err) {
         // A key that cannot be produced is never a "write plaintext and carry
@@ -346,6 +376,7 @@ async function resolveCrypto({ userId = null, orgId = undefined, encryptionKey =
         // detected on the value), and a policy lookup must not be able to fail
         // a request that only shows data.
         if (err.code === PROJECT_KEY_UNAVAILABLE || err.code === ENCRYPTION_KEY_UNAVAILABLE) throw err;
+        if (require('../../security/scopeKeyRing.mts').isScopeKeyRefusal(err)) throw err;
         if (strict) {
             log.error('[MessageCrypto] crypto context unavailable, refusing the write:', err.message);
             throw keyUnavailable(err);
@@ -359,6 +390,7 @@ module.exports = {
     conversationKey,
     messageAad,
     resolveCrypto,
+    effectiveOrgId,
     PLAINTEXT_CONTEXT,
     ZK_ESCROW_SURFACES,
     PROJECT_KEY_UNAVAILABLE,

@@ -45,8 +45,9 @@ async function fetchContent(ref, link) {
         if (!isDriveContentUrl(url)) {
             throw new SpreadsheetSourceError(502, 'spreadsheet_unavailable', 'OneDrive gave a download link outside its own content hosts; the file was not fetched.', { ref });
         }
-        // Read off the module at call time, so a test can stand in for it.
-        const res = /** @type {Response} */ (await ssrfGuard.safeFetch(url, { redirect: 'manual', timeoutMs: DOWNLOAD_TIMEOUT_MS }));
+        // Read off the module at call time, so a test can stand in for it. safeFetch answers with
+        // undici's own Response, whose header iterator lacks the [Symbol.dispose] of the global type.
+        const res = /** @type {Response} */ (/** @type {unknown} */ (await ssrfGuard.safeFetch(url, { redirect: 'manual', timeoutMs: DOWNLOAD_TIMEOUT_MS })));
         if (res.status < 300 || res.status > 399) return res;
         await discard(res, 'fetchContent');
         const location = res.headers.get('location');
@@ -100,7 +101,8 @@ async function uploadChunks(ref, uploadUrl, buffer) {
         let res;
         try {
             // Read off the module at call time, so a test can stand in for it.
-            res = /** @type {Response} */ (await ssrfGuard.safeFetch(uploadUrl, {
+            // undici's Response, read as the global one (see fetchContent).
+            res = /** @type {Response} */ (/** @type {unknown} */ (await ssrfGuard.safeFetch(uploadUrl, {
                 method: 'PUT',
                 headers: {
                     'Content-Length': String(chunk.length),
@@ -110,7 +112,7 @@ async function uploadChunks(ref, uploadUrl, buffer) {
                 body: /** @type {Uint8Array<ArrayBuffer>} */ (chunk),
                 redirect: 'manual',
                 timeoutMs: DOWNLOAD_TIMEOUT_MS,
-            }));
+            })));
         } catch (e) {
             throw new SpreadsheetSourceError(503, 'spreadsheet_unavailable', `OneDrive dropped the upload (${failureKind(e)}).`, { ref });
         }

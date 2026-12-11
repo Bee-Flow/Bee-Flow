@@ -67,6 +67,7 @@ async function ensureUserRow(userId) {
 
 // Current MFA state for the security settings UI.
 const { validate } = require('../core/http/validate');
+const { pqSeal } = require('./pqSeal/middleware.mts');
 const { z, typeError } = require('../utils/zod');
 const { worded } = require('../core/http/schemaParts');
 const { sessionUser, actAsEnrollingUser } = require('../core/http/sessionUser');
@@ -165,7 +166,7 @@ function readSetupSecret(session) {
 // explicitly mints a fresh secret ("start over"). Returns serverTime so the
 // client can warn about device clock drift (a ±30s-window TOTP rejects
 // otherwise-valid codes when the phone clock is off).
-router.post('/setup', requireAuthOrEnrolment, validate({ body: SetupBody }), async (req, res, next) => {
+router.post('/setup', requireAuthOrEnrolment, pqSeal('auth.mfa-setup'), validate({ body: SetupBody }), async (req, res, next) => {
     const existing = readSetupSecret(req.session);
     const fresh = req.body.force !== true
         && existing
@@ -186,7 +187,7 @@ router.post('/setup', requireAuthOrEnrolment, validate({ body: SetupBody }), asy
 // While two-factor authentication is already on (an account that signs in
 // with security keys adding an app, or replacing its app), the caller must
 // also prove a factor it already has; see auth/securityKeys/proof.js.
-router.post('/enable', requireAuthOrEnrolment, mfaCodeLimiter, validate({ body: EnableBody }), async (req, res) => {
+router.post('/enable', requireAuthOrEnrolment, mfaCodeLimiter, pqSeal('auth.mfa-enable'), validate({ body: EnableBody }), async (req, res) => {
     const pendingSetup = readSetupSecret(req.session);
     const pending = pendingSetup?.secret;
     if (!pending) return res.status(400).json({ error: 'Start MFA setup first', code: 'setup_required' });
@@ -293,7 +294,7 @@ router.post('/disable', requireAuth, mfaCodeLimiter, validate({ body: ProofBody 
 // remaining codes. A recovery code spent as proof is replaced by the new set in
 // the same write, so a failure midway never costs the user a code without
 // giving new ones.
-router.post('/recovery-codes/regenerate', requireAuth, mfaCodeLimiter, validate({ body: ProofBody }), async (req, res) => {
+router.post('/recovery-codes/regenerate', requireAuth, mfaCodeLimiter, pqSeal('auth.mfa-recovery-codes'), validate({ body: ProofBody }), async (req, res) => {
     const userId = sessionUser(req).id;
     const row = await userStore.getUser(userId);
     if (!row?.mfa_enabled) return res.status(400).json({ error: 'MFA not enabled', code: 'mfa_not_enabled' });

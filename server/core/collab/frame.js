@@ -41,9 +41,12 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const log = require('../../telemetry/log');
 const { HttpError } = require('../http/errors');
+const { mapRing, ringKid, ringKeyFor, ringCandidates } = require('../../security/keyRing.mts');
 
 const FRAME_PLAIN = 0x00;
 const FRAME_AES_GCM_V1 = 0x01;
+/** 0x02 | kidLen (1) | kid | iv | tag | ct: sealed under a project key version, which the frame names. */
+const FRAME_AES_GCM_V2 = 0x02;
 const IV_LEN = 12;
 const TAG_LEN = 16;
 const COLLAB_HKDF_SALT = Buffer.from('beeflow:collab-doc:hkdf-salt:v1');
@@ -72,7 +75,7 @@ class CollabFrameError extends Error {
 function docKey(projectKey, docId) {
     if (!Buffer.isBuffer(projectKey) || projectKey.length !== 32) throw new Error('[CollabFrame] project key must be 32 bytes');
     if (!docId) throw new Error('[CollabFrame] docId is required');
-    return Buffer.from(crypto.hkdfSync('sha256', projectKey, COLLAB_HKDF_SALT, `beeflow:collab-doc:v1:${docId}`, 32));
+    return mapRing(projectKey, (key) => Buffer.from(crypto.hkdfSync('sha256', key, COLLAB_HKDF_SALT, `beeflow:collab-doc:v1:${docId}`, 32)));
 }
 
 const updateAad = (/** @type {string} */ docId, /** @type {number} */ seq) => `${docId}:${seq}`;
@@ -85,11 +88,27 @@ const checkpointAad = (/** @type {string} */ docId, /** @type {number} */ seq) =
  * @returns {Buffer}
  */
 function sealFrame(plain, key, aad) {
+    const kid = ringKid(key);
     const iv = crypto.randomBytes(IV_LEN);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LEN });
-    cipher.setAAD(Buffer.from(aad, 'utf8'));
+    cipher.setAAD(Buffer.from(kid ? `${aad}|kid:${kid}` : aad, 'utf8'));
     const ct = Buffer.concat([cipher.update(plain), cipher.final()]);
-    return Buffer.concat([Buffer.from([FRAME_AES_GCM_V1]), iv, cipher.getAuthTag(), ct]);
+    if (!kid) return Buffer.concat([Buffer.from([FRAME_AES_GCM_V1]), iv, cipher.getAuthTag(), ct]);
+    const kidBytes = Buffer.from(kid, 'utf8');
+    return Buffer.concat([Buffer.from([FRAME_AES_GCM_V2, kidBytes.length]), kidBytes, iv, cipher.getAuthTag(), ct]);
+}
+
+/**
+ * @param {Buffer} body iv | tag | ct  @param {Buffer|null} key  @param {string} aad
+ */
+function decipherFrame(body, key, aad) {
+    if (!key) throw new Error('no key for this version');
+    const iv = body.subarray(0, IV_LEN);
+    const tag = body.subarray(IV_LEN, IV_LEN + TAG_LEN);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LEN });
+    decipher.setAAD(Buffer.from(aad, 'utf8'));
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(body.subarray(IV_LEN + TAG_LEN)), decipher.final()]);
 }
 
 /**
@@ -108,27 +127,38 @@ function openFrame(frame, { key, aad, allowPlain = false }) {
         if (!allowPlain) throw new CollabFrameError('A plaintext frame is not accepted for a sealed document');
         return buf.subarray(1);
     }
-    if (header !== FRAME_AES_GCM_V1) throw new CollabFrameError(`Unknown frame format ${header}`);
-    if (buf.length < 1 + IV_LEN + TAG_LEN) throw new CollabFrameError('Frame is too short');
-    try {
-        const iv = buf.subarray(1, 1 + IV_LEN);
-        const tag = buf.subarray(1 + IV_LEN, 1 + IV_LEN + TAG_LEN);
-        const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LEN });
-        decipher.setAAD(Buffer.from(aad, 'utf8'));
-        decipher.setAuthTag(tag);
-        return Buffer.concat([decipher.update(buf.subarray(1 + IV_LEN + TAG_LEN)), decipher.final()]);
-    } catch (err) {
-        // Wrong key, wrong binding or tampered bytes are indistinguishable,
-        // and all three must be loud.
-        throw new CollabFrameError('Frame could not be opened (wrong key, wrong binding, or corrupt data)', err);
+    /** @type {Array<{ body: Buffer, k: Buffer|null, aad: string }>} */
+    let attempts;
+    if (header === FRAME_AES_GCM_V1) {
+        if (buf.length < 1 + IV_LEN + TAG_LEN) throw new CollabFrameError('Frame is too short');
+        attempts = ringCandidates(key).map((k) => ({ body: buf.subarray(1), k, aad }));
+    } else if (header === FRAME_AES_GCM_V2) {
+        const kidLen = buf.length > 1 ? buf[1] : 0;
+        if (!kidLen || buf.length < 2 + kidLen + IV_LEN + TAG_LEN) throw new CollabFrameError('Frame is too short');
+        const kid = buf.subarray(2, 2 + kidLen).toString('utf8');
+        attempts = [{ body: buf.subarray(2 + kidLen), k: ringKeyFor(key, kid), aad: `${aad}|kid:${kid}` }];
+    } else {
+        throw new CollabFrameError(`Unknown frame format ${header}`);
     }
+    let lastErr = null;
+    for (const one of attempts) {
+        try {
+            return decipherFrame(one.body, one.k, one.aad);
+        } catch (err) {
+            lastErr = err;
+        }
+    }
+    // Wrong key, wrong binding or tampered bytes are indistinguishable,
+    // and all three must be loud.
+    throw new CollabFrameError('Frame could not be opened (wrong key, wrong binding, or corrupt data)', lastErr);
 }
 
-/** @param {Uint8Array} frame @returns {'plain'|'aes-gcm-v1'|'unknown'} */
+/** @param {Uint8Array} frame @returns {'plain'|'aes-gcm-v1'|'aes-gcm-v2'|'unknown'} */
 function frameFormat(frame) {
     if (!frame || frame.length < 1) return 'unknown';
     if (frame[0] === FRAME_PLAIN) return 'plain';
     if (frame[0] === FRAME_AES_GCM_V1) return 'aes-gcm-v1';
+    if (frame[0] === FRAME_AES_GCM_V2) return 'aes-gcm-v2';
     return 'unknown';
 }
 
@@ -153,7 +183,7 @@ function keyUnavailable() {
  */
 function makeCollabCrypto(deps = {}) {
     const getProjectKey = deps.getProjectKey
-        || ((projectId, orgId) => require('../../auth/projectEscrow').getProjectKey(projectId, orgId));
+        || ((projectId) => require('../../auth/projectEscrow').projectKeyRing(projectId));
 
     /**
      * Seal and open for one document. Throws a 503 HttpError when the key
@@ -172,6 +202,7 @@ function makeCollabCrypto(deps = {}) {
         try {
             projectKey = await getProjectKey(doc.projectId, doc.orgId ?? null);
         } catch (err) {
+            if (require('../../security/scopeKeyRing.mts').isScopeKeyRefusal(err)) throw err;
             log.error(`[CollabFrame] project key unavailable for ${doc.projectId}: ${err && /** @type {Error} */ (err).message}`);
             throw keyUnavailable();
         }
@@ -204,6 +235,7 @@ function makeCollabCrypto(deps = {}) {
 module.exports = {
     FRAME_PLAIN,
     FRAME_AES_GCM_V1,
+    FRAME_AES_GCM_V2,
     COLLAB_HKDF_SALT,
     KEY_UNAVAILABLE_CODE,
     KEY_UNAVAILABLE_TEXT,

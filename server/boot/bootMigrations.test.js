@@ -153,6 +153,11 @@ const COLUMN_LADDERS = [
     // existing app. This tracking table makes the two separable and is at the same time
     // the work list of the backfill. Same store, same ladder, same tag: one runDdl block.
     { table: 'automation_usage_indexed', kind: 'table', into: 'stores/automationUsageStore.js', tag: 'automationUsageStore' },
+
+    // The receipt keyring (core/cowork/receipts/receiptKey.mts): which key kind signed a Cowork receipt, and the
+    // ML-DSA-87 half of a hybrid signature. Signed rows from before the column get 'Ed25519' in a one-time step.
+    { column: 'alg', table: 'cowork_receipts', into: 'stores/coworkReceipts.mts', tag: 'coworkReceiptsStore' },
+    { column: 'pq_signature', table: 'cowork_receipts', into: 'stores/coworkReceipts.mts', tag: 'coworkReceiptsStore' },
 ];
 
 function migrationNames() {
@@ -413,7 +418,8 @@ function ladderProblems(entry) {
     const problems = [];
     const needle = claimNeedle(entry);
     if (!needle.test(src)) problems.push(`${label}: staat niet meer in ${into}`);
-    if (!/require\(['"][^'"]*_ddl['"]\)/.test(raw)) {
+    // A `.mts` store loads it through createRequire, as `nodeRequire('./lib/_ddl')` (decision record 0026).
+    if (!/\b(?:require|nodeRequire)\(['"][^'"]*_ddl['"]\)/.test(raw)) {
         problems.push(`${into}: importeert stores/lib/_ddl.js niet meer`);
     }
 

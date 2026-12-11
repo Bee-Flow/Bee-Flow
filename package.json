@@ -3,9 +3,9 @@
   "private": true,
   "description": "Root workspace for the Bee Flow AI monorepo: dev orchestration, image builds, and secret-scan scripts. The deployable services live in their own directories (see REPO-STRUCTURE.md).",
   "engines": {
-    "node": ">=22.15.0 <23.0.0"
+    "node": ">=24 <25"
   },
-  "packageManager": "npm@10.9.0",
+  "packageManager": "npm@11.19.1",
   "scripts": {
     "dev:server": "cd server && npm run start",
     "dev:frontend": "cd agent-hub && npm run dev",
@@ -116,7 +116,7 @@
     "lint:vendor-name-ratchet": "node scripts/vendor-name-ratchet.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.20.5",
+    "@types/node": "^24.19.4",
     "concurrently": "^10.0.6",
     "jscpd": "^5.4.2",
     "typescript-api": "npm:typescript@^6.0.3",

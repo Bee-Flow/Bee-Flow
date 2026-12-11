@@ -13,6 +13,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { openRow, ownerOf, sealColumn } from './cowork/coworkSeal.mts';
 import { randomUUID } from 'node:crypto';
 
 import { keepBriefBefore, storedBriefIn, type StoredBrief } from './coworkBrief.mts';
@@ -123,8 +124,9 @@ const DETACH_SQL = `
            setup_state = CASE WHEN setup_state IN ('wanted', 'failed') THEN 'ai' ELSE setup_state END
      WHERE id = $1`;
 
-/** The item's plan is this one from now on, with the instructions that come with it. */
-async function pointAt(client: Client, input: ApproveInput, planId: string): Promise<void> {
+/** The item's plan is this one from now on, with the instructions that come with it (sealed for its owner). */
+async function pointAt(client: Client, input: ApproveInput, planId: string, owner: string): Promise<void> {
+    const prompt = await sealColumn('item', input.scheduleId, owner, 'prompt', input.instructions?.prompt ?? input.brief ?? null);
     await client.query(
         `UPDATE cowork_schedules SET plan_id = $2, plan_automation_id = $3, prompt = COALESCE($4, prompt),
                 enabled_apps = CASE WHEN $6::boolean THEN $7 ELSE enabled_apps END, model_tier = CASE WHEN $6::boolean THEN COALESCE($8, model_tier) ELSE model_tier END,
@@ -132,7 +134,7 @@ async function pointAt(client: Client, input: ApproveInput, planId: string): Pro
                 last_status = CASE WHEN $5::boolean AND last_status IN ('error', 'failed', 'timeout', 'incomplete') THEN 'pending' ELSE last_status END
           WHERE id = $1`,
         // A person approved these steps after a run that failed: that failure is of the steps before them.
-        [input.scheduleId, planId, input.automationId, input.instructions?.prompt ?? input.brief ?? null, !input.approvedBy.startsWith('cowork:'),
+        [input.scheduleId, planId, input.automationId, prompt ?? null, !input.approvedBy.startsWith('cowork:'),
             !!input.instructions, input.instructions?.enabledApps ? JSON.stringify(input.instructions.enabledApps) : null, input.instructions?.modelTier ?? null],
     );
 }
@@ -167,8 +169,9 @@ export function makeCoworkPlans({ db = nodeRequire('../db.js') as Db, ready = as
         await ready();
         return db.withTransaction(async (client) => {
             // The item's row is the lock: two approvals of one item take their version numbers one after the other.
-            const { rows: [item] } = await client.query('SELECT * FROM cowork_schedules WHERE id = $1 FOR UPDATE', [input.scheduleId]);
-            if (!item) throw new Error(`Cowork item ${input.scheduleId} does not exist`);
+            const { rows: [held] } = await client.query('SELECT * FROM cowork_schedules WHERE id = $1 FOR UPDATE', [input.scheduleId]);
+            if (!held) throw new Error(`Cowork item ${input.scheduleId} does not exist`);
+            const item = await openRow('item', held);
             if (input.instructions ?? input.brief) await keepBriefBefore(client, item, input.instructions ? { ...input.instructions } : { prompt: input.brief });
             const last = await client.query('SELECT COALESCE(MAX(version), 0)::int AS v FROM cowork_plans WHERE schedule_id = $1', [input.scheduleId]);
             const version = (Number(last.rows[0]?.v) || 0) + 1;
@@ -182,7 +185,7 @@ export function makeCoworkPlans({ db = nodeRequire('../db.js') as Db, ready = as
                     input.briefHash !== undefined, input.briefHash ?? null, input.keptBrief ? JSON.stringify(input.keptBrief) : null],
             );
             const plan = rowToPlan(inserted.rows[0]) as ApprovedPlan;
-            await pointAt(client, input, plan.id);
+            await pointAt(client, input, plan.id, String(item.user_id));
             return plan;
         });
     }
@@ -296,6 +299,8 @@ export function makeCoworkPlanJourneys({ db = nodeRequire('../db.js') as Db, rea
      */
     async function closeWaitingRun(runId: string, end: { status: 'success' | 'error' | 'incomplete' | 'stopped'; result: string | null; error: string | null; outcome?: { kind: string } | null }): Promise<boolean> {
         await ready();
+        const runOwner = await ownerOf('run', runId, db.getOne);
+        if (!runOwner) return false;
         const closed = await db.getOne(
             `UPDATE cowork_runs
                 SET status = $2, result = COALESCE($3, result), error = $4, produced_output = $5, decided_at = NOW(),
@@ -303,15 +308,16 @@ export function makeCoworkPlanJourneys({ db = nodeRequire('../db.js') as Db, rea
                     duration_ms = GREATEST(0, EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000)::int, finished_at = NOW()
               WHERE id = $1 AND status = 'waiting'
           RETURNING id, schedule_id`,
-            [runId, end.status, end.result, end.error, end.status === 'success' && !!end.result, end.outcome ? JSON.stringify(end.outcome) : null],
+            [runId, end.status, await sealColumn('run', runId, runOwner, 'result', end.result), end.error, end.status === 'success' && !!end.result, end.outcome ? JSON.stringify(end.outcome) : null],
         );
         if (!closed) return false;
-        // The item says how its latest run went: this one, unless a newer run has started since.
+        // The item says how its latest run went: this one, unless a newer run has started since. Sealed for its owner.
+        const lastResult = await sealColumn('item', String(closed.schedule_id), runOwner, 'last_result', end.result ?? end.error ?? null);
         await db.run(
-            `UPDATE cowork_schedules SET last_status = $2, last_result = COALESCE($3, $4, last_result)
+            `UPDATE cowork_schedules SET last_status = $2, last_result = COALESCE($3, last_result)
               WHERE id = $1 AND NOT EXISTS (
-                  SELECT 1 FROM cowork_runs n WHERE n.schedule_id = $1 AND n.started_at > (SELECT started_at FROM cowork_runs WHERE id = $5))`,
-            [closed.schedule_id, end.status, end.result, end.error, runId],
+                  SELECT 1 FROM cowork_runs n WHERE n.schedule_id = $1 AND n.started_at > (SELECT started_at FROM cowork_runs WHERE id = $4))`,
+            [closed.schedule_id, end.status, lastResult, runId],
         );
         return true;
     }

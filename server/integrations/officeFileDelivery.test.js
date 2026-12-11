@@ -24,6 +24,7 @@ const storage = {
     buildKey: (userId, category, filename) => `users/${userId}/${category}/${filename}`,
     buildProxyUrl: (key) => `/api/storage/file/${key}`,
     uploadFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
+    uploadSealedFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
 };
 
 const graphCalls = [];

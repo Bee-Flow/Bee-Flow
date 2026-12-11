@@ -44,6 +44,9 @@
  *                                           organizations.org_root_key,
  *                                           voiceprints.voiceprint_enc
  *     'appcred-v1'        userStore       — users."appPassword"
+ *     'routine-vault-v1'  supportInbox    — support_inboxes.encrypted_tokens
+ *     (cache)             integrationCache — integration_response_cache is emptied,
+ *                                           not rotated (its keys are master-derived too)
  *
  *   organizations.org_root_key is the one on this list that is not a
  *   credential. It is the Org Root Key that WRAPS every user DEK in the org
@@ -53,6 +56,14 @@
  *   since it was written; it was never added. voiceprints.voiceprint_enc is
  *   biometric data under GDPR Art. 9, and a lost template cannot be re-derived
  *   from anything the product still holds — the person has to re-enrol.
+ *
+ *   Keyed on the master but not rotated here: pii_vault_entries.norm_key, the
+ *   PII vault's search key (HMAC-SHA384 under a per-user key from the master).
+ *   The values themselves are sealed under the user's DEK and keep opening;
+ *   after a rotation a lookup by value misses an existing entry, so a
+ *   new sighting gets a new token (the conversation maps, which restore stored
+ *   messages, are not affected). Clearing pii_vault_entries after promoting NEW
+ *   makes that explicit; the counters stay.
  *
  *   NOT on this list, and deliberately so: organizations.org_transcript_dek
  *   (auth/transcriptEscrow.js). It is wrapped by the ORG ROOT KEY, not by the
@@ -77,8 +88,9 @@
  *
  *   NOTE: import-store envelopes (if any deployment uses them) are not yet
  *   covered — check server/stores/importStore.js before promoting NEW.
- *   secretBox (support-inbox) derives from SESSION_SECRET,
- *   not the master, so it is deliberately out of scope here.
+ *   secretBox values sealed under SESSION_SECRET (support-inbox tokens and
+ *   integration-cache payloads written before 2026-12) are not on the master
+ *   chain; the support-inbox ones are moved onto it by a boot migration.
  *
  * Don't run this on more than one node at a time — the UPDATE batches
  * are serialised but a concurrent run on a different node would re-rotate
@@ -90,7 +102,6 @@
 const { bestEffort } = require('../utils/bestEffort');
 
 const {
-    inferOrgIdFromKey,
     deriveKey,
     ORG_VAULT_TAG,
     DEFAULT_ORG_SENTINEL,
@@ -105,6 +116,7 @@ const {
     isMissingSchemaError,
     createPassRunner,
 } = require('./lib/masterKeyEnvelopes');
+const { rotateConfigTable } = require('./lib/rotateConfigTable');
 
 // 32-bit advisory-lock key — `crc32('beeflow:master-key-rotation')`. Any
 // constant will do; what matters is that every node uses the same one so
@@ -139,61 +151,7 @@ async function main() {
     }
     console.log('[rotate] acquired advisory lock');
 
-    const { rows } = await client.query('SELECT key, value FROM config');
-    let rotated = 0;
-    let alreadyNew = 0;
-    let plaintext = 0;
-    let unreadable = 0;
-    for (const row of rows) {
-        if (!row.value) continue;
-        let envelope;
-        try { envelope = JSON.parse(row.value); } catch (_) { envelope = null; }
-
-        // Pick the right HKDF context for both decrypt and the re-seal.
-        // envelope.keyContext is authoritative when present (set by post-M3
-        // writes); fall back to inferring from the key name for legacy rows
-        // that pre-date the field.
-        const envCtx = envelope && typeof envelope.keyContext === 'string' ? envelope.keyContext : null;
-        const inferredCtx = inferOrgIdFromKey(row.key);
-        const targetCtx = envCtx || inferredCtx || null;
-
-        const oldKeyDerived = deriveKey(oldMaster, targetCtx);
-        const newKeyDerived = deriveKey(newMaster, targetCtx);
-
-        if (envelope && envelope._encrypted === 'config-v1') {
-            const oldPt = tryDecrypt(envelope, oldKeyDerived);
-            if (oldPt !== null) {
-                const reSealed = encrypt(oldPt, newKeyDerived, targetCtx);
-                await client.query('UPDATE config SET value = $1, updated_at = NOW() WHERE key = $2', [reSealed, row.key]);
-                rotated++;
-                continue;
-            }
-            // OLD key didn't work — maybe already rotated to NEW.
-            const newPt = tryDecrypt(envelope, newKeyDerived);
-            if (newPt !== null) {
-                alreadyNew++;
-                continue;
-            }
-            // Last resort: try the legacy single-tenant key (older rows that
-            // weren't yet migrated under the per-org context).
-            const oldKeyLegacy = deriveKey(oldMaster, null);
-            const legacyPt = tryDecrypt(envelope, oldKeyLegacy);
-            if (legacyPt !== null) {
-                const reSealed = encrypt(legacyPt, newKeyDerived, targetCtx);
-                await client.query('UPDATE config SET value = $1, updated_at = NOW() WHERE key = $2', [reSealed, row.key]);
-                rotated++;
-                continue;
-            }
-            console.error(`[rotate] UNREADABLE key="${row.key}" — neither OLD nor NEW master can decrypt it.`);
-            unreadable++;
-        } else {
-            // Plaintext (legacy) row. Seal with NEW key + the right context.
-            const reSealed = encrypt(String(row.value), newKeyDerived, targetCtx);
-            await client.query('UPDATE config SET value = $1, updated_at = NOW() WHERE key = $2', [reSealed, row.key]);
-            plaintext++;
-        }
-    }
-    console.log(`[rotate] config done — rotated=${rotated} already_new=${alreadyNew} plaintext_sealed=${plaintext} unreadable=${unreadable}`);
+    const { unreadable } = await rotateConfigTable(client, oldMaster, newMaster);
 
     // ── Sibling tables sealed with the DEFAULT-context configStore envelope ──
     // These use configStore.encryptValue/decryptValue (no org context), so the
@@ -303,6 +261,23 @@ async function main() {
             table: 'organizations', idCol: 'id', orgCol: 'id',
             valueCols: ['org_root_key'], label: 'organizations',
         });
+    });
+    await runPass('support_inboxes.encrypted_tokens', async () => {
+        // Mailbox OAuth tokens of the tenant support inboxes. Tokens still in the
+        // old SESSION_SECRET format (`iv:tag:hex`) are not JSON and are skipped
+        // as not sealed; the boot migration support-inbox-tokens-vault-2026-12
+        // moves them to the vault.
+        await rotateOrgVaultColumns({
+            table: 'support_inboxes', idCol: 'id', orgCol: 'organization_id',
+            valueCols: ['encrypted_tokens'], label: 'support_inboxes',
+        });
+    });
+    await runPass('integration_response_cache', async () => {
+        // A cache, not data: its keys are an HMAC under a master-derived key as
+        // well, so after the switch no row would be found again. Emptied, and the
+        // next run of each step makes its call for real.
+        const { rowCount } = await client.query("DELETE FROM integration_response_cache");
+        console.log(`[rotate] integration_response_cache emptied — ${rowCount || 0} cached answer(s) dropped`);
     });
     await runPass('voiceprints.voiceprint_enc', async () => {
         // upsertVoiceprint refuses a row without an organization, so the

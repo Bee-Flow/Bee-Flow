@@ -18,6 +18,7 @@ const {
     forgotPasswordIpLimiter, resetPasswordIpLimiter, forgotPasswordTargetLimiter,
 } = require('../authRateLimits');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const { keyMaterialForReset } = require('./passwordResetKey.mts');
@@ -104,7 +105,7 @@ function resetTokenUsable(user) {
 }
 
 // Complete a reset with a valid token + a new password.
-router.post('/reset-password', resetPasswordIpLimiter, validate({ body: ResetBody }), async (req, res) => {
+router.post('/reset-password', resetPasswordIpLimiter, pqSeal('auth.reset-password'), validate({ body: ResetBody }), async (req, res) => {
     const { token, newPassword } = req.body;
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const user = await userStore.getUserByPasswordResetToken(tokenHash);

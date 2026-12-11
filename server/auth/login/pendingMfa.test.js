@@ -173,13 +173,13 @@ test('a parked OPAQUE login without a key carries no key field, and a non-admin 
     assert.equal(req.session.mfaPending.user.role, 'user');
 });
 
-test('without a second factor, an OPAQUE proof finishes at once and hands the client its session key', async () => {
+test('without a second factor, an OPAQUE proof finishes at once and never echoes a session key', async () => {
     const { req } = fakeReq();
     const res = fakeRes();
-    await settleOpaqueFirstFactor(req, res, { user: { id: 'u5', mfa_enabled: false }, encryptionKey: 'dek5', sessionKey: 'sk5', userStore: keysStore(0) });
+    await settleOpaqueFirstFactor(req, res, { user: { id: 'u5', mfa_enabled: false }, encryptionKey: 'dek5', userStore: keysStore(0) });
     assert.equal(finalized.length, 1);
     assert.equal(finalized[0].args.encryptionKey, 'dek5');
-    assert.deepEqual(finalized[0].args.response, { sessionKey: 'sk5' });
+    assert.equal(finalized[0].args.response?.sessionKey, undefined);
     assert.equal(typeof finalized[0].args.sessionExtra.opaqueLoginAt, 'number');
     assert.equal(req.session.mfaPending, undefined);
 });

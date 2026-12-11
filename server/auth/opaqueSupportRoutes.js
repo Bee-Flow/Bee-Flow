@@ -1,197 +1,110 @@
 // @typecheck
-const log = require('../telemetry/log');
-const crypto = require('crypto');
-const opaque = require('@serenity-kit/opaque');
+/**
+ * The support of the OPAQUE v2 routes (./opaqueRoutes.js): the pending sign-ins between the start
+ * and the finish step, the stand-ins for accounts that do not exist, and the request bodies.
+ */
+
 const { getRedis } = require('../db');
 const { z, typeError } = require('../utils/zod');
-const { worded } = require('../core/http/schemaParts');
+const { worded, orEmpty } = require('../core/http/schemaParts');
+const { fakeDigest, fakeIdentifier } = require('./opaqueServerSetup.mts');
 
-/**
- * Get or create the OPAQUE server setup.
- * Stored in OPAQUE_SERVER_SETUP env var.
- * If not set, generates one and logs a warning.
- */
-function getServerSetup() {
-    if (process.env.OPAQUE_SERVER_SETUP) {
-        return process.env.OPAQUE_SERVER_SETUP;
-    }
-    // Auto-generate for development — MUST be persisted in production
-    if (!global._opaqueServerSetup) {
-        global._opaqueServerSetup = opaque.server.createSetup();
-        log.warn('[OPAQUE] ⚠️  No OPAQUE_SERVER_SETUP env var found — generated ephemeral setup.');
-        log.warn('[OPAQUE] ⚠️  Set OPAQUE_SERVER_SETUP in .env for production. Changing it invalidates all registrations.');
-        // The setup IS the server's long-term OPAQUE secret. Printing it
-        // here would ship it to the log pipeline (OpenObserve) in
-        // cleartext. Write it to stdout only when explicitly asked for during
-        // local bootstrap, never by default.
-        if (process.env.OPAQUE_PRINT_GENERATED_SETUP === '1') {
-            log.warn('[OPAQUE] Generated setup (OPAQUE_PRINT_GENERATED_SETUP=1):', global._opaqueServerSetup);
-        } else {
-            log.warn('[OPAQUE] Re-run with OPAQUE_PRINT_GENERATED_SETUP=1 to print the generated value for persisting.');
-        }
-        // A per-replica ephemeral setup also means logins succeed or fail
-        // depending on which pod answers, and every restart invalidates all
-        // registrations. Make that loud in production rather than a warning
-        // buried in startup noise.
-        if (process.env.NODE_ENV === 'production') {
-            log.error('[OPAQUE] ⚠️  CRITICAL: running with an ephemeral per-replica OPAQUE setup in production. OPAQUE logins will be non-deterministic across replicas and will break on restart. Set OPAQUE_SERVER_SETUP.');
-        }
-    }
-    return global._opaqueServerSetup;
-}
+// ── Pending sign-ins: Redis, or this process when there is no Redis ─────────────────────────────
 
-// Pending login state — Redis-backed with in-memory fallback
 const _pendingFallback = new Map();
 
 const PENDING_TTL = 120; // seconds
 
-async function getPendingLogin(loginId) {
+/** @param {string} key */
+async function getPendingLogin(key) {
     const r = getRedis();
     if (r) {
-        const val = await r.get(`bf:opaque:${loginId}`);
+        const val = await r.get(`bf:opaque:${key}`);
         return val ? JSON.parse(val) : null;
     }
-    const entry = _pendingFallback.get(loginId);
+    const entry = _pendingFallback.get(key);
     if (entry && Date.now() - entry.created > PENDING_TTL * 1000) {
-        _pendingFallback.delete(loginId);
+        _pendingFallback.delete(key);
         return null;
     }
     return entry || null;
 }
 
-async function setPendingLogin(loginId, data) {
+/** @param {string} key @param {Record<string, unknown>} data */
+async function setPendingLogin(key, data) {
     const r = getRedis();
     if (r) {
-        await r.set(`bf:opaque:${loginId}`, JSON.stringify(data), 'EX', PENDING_TTL);
+        await r.set(`bf:opaque:${key}`, JSON.stringify(data), 'EX', PENDING_TTL);
     } else {
-        _pendingFallback.set(loginId, { ...data, created: Date.now() });
+        _pendingFallback.set(key, { ...data, created: Date.now() });
     }
 }
 
-async function deletePendingLogin(loginId) {
+/** @param {string} key */
+async function deletePendingLogin(key) {
     const r = getRedis();
     if (r) {
-        await r.del(`bf:opaque:${loginId}`);
+        await r.del(`bf:opaque:${key}`);
     } else {
-        _pendingFallback.delete(loginId);
+        _pendingFallback.delete(key);
     }
-}
-
-// ============================================================
-// FAKE CREDENTIALS — the "dummy response" login/start always promised
-// ============================================================
-//
-// An unknown-user branch answering 401 while a registered account gets 200
-// with a loginResponse, and a legacy account 400 {useLegacy:true}, makes three
-// distinguishable outcomes, one request each: an account-existence oracle that
-// needs no timing measurement at all. OPAQUE supports a dummy response via fake
-// credentials, which is what the unknown-user branch builds.
-//
-// OPAQUE is designed for exactly this. server.startLogin masks the envelope with
-// a fresh nonce per call, so a response computed from a record the caller cannot
-// decrypt is indistinguishable from a real one. Authentication then fails at
-// login/finish, which is where a wrong password is supposed to fail.
-//
-// Synthesising a record costs ~215 ms, far too much to do per request — that
-// would trade an oracle for a CPU-exhaustion lever. So a small pool is built
-// once and a username is mapped onto it with an HMAC keyed by a process secret:
-// the same absent name always yields the same record, and the mapping cannot be
-// predicted from outside.
-const FAKE_RECORD_POOL_SIZE = 4;
-
-/** @type {Promise<string[]> | null} */
-let _fakeRecordsPromise = null;
-
-/** @type {NonSharedBuffer | null} */
-let _fakeKey = null;
-
-function fakeKey() {
-    if (!_fakeKey) _fakeKey = crypto.randomBytes(32);
-    return _fakeKey;
-}
-
-function buildFakeRecords() {
-    if (!_fakeRecordsPromise) {
-        _fakeRecordsPromise = (async () => {
-            await opaque.ready;
-            const serverSetup = getServerSetup();
-            /** @type {string[]} */
-            const records = [];
-            for (let i = 0; i < FAKE_RECORD_POOL_SIZE; i++) {
-                // A password nobody holds. Never stored, never reachable.
-                const password = crypto.randomBytes(32).toString('hex');
-                const { clientRegistrationState, registrationRequest } =
-                    opaque.client.startRegistration({ password });
-                const { registrationResponse } = opaque.server.createRegistrationResponse({
-                    serverSetup,
-                    userIdentifier: `bf:absent:${i}`,
-                    registrationRequest,
-                });
-                const { registrationRecord } = opaque.client.finishRegistration({
-                    clientRegistrationState, registrationResponse, password,
-                });
-                records.push(registrationRecord);
-            }
-            return records;
-        })().catch((err) => {
-            // Let a later request retry rather than caching a rejected promise.
-            _fakeRecordsPromise = null;
-            throw err;
-        });
-    }
-    return _fakeRecordsPromise;
-}
-
-async function fakeRecordFor(username) {
-    const pool = await buildFakeRecords();
-    const digest = crypto.createHmac('sha256', fakeKey()).update(String(username)).digest();
-    return pool[digest[0] % pool.length];
 }
 
 /**
- * A wrapped-DEK blob of the right shape for an account that does not exist.
- * Returning null here instead would re-open the oracle one field further in:
- * the client reads {iv, authTag, data} hex (see agent-hub/src/lib/opaque.ts
- * wrapDEK), so absence has to look like presence at this level too.
+ * One sign-in attempt, counted once. A client that tries OPAQUE and then the password route (or
+ * the other way round) sends the same `loginAttemptId` to both; whichever counts the failure first
+ * marks it, and the other leaves the counter alone for that identifier. An id marks only the
+ * identifier it was first used with.
+ * @param {string | undefined} attemptId
+ * @param {string} identifier
+ * @returns {Promise<boolean>} true when this attempt was already counted
  */
-function fakeWrappedDEK(username, context) {
-    /**
-     * @param {string} label
-     * @param {number} bytes
-     */
-    const stretch = (label, bytes) => crypto
-        .createHmac('sha256', fakeKey())
-        .update(`${context}:${label}:${username}`)
-        .digest()
-        .subarray(0, bytes)
-        .toString('hex');
+async function attemptAlreadyCounted(attemptId, identifier) {
+    if (!attemptId) return false;
+    const seen = await getPendingLogin(`attempt:${attemptId}`);
+    return !!seen && seen.identifier === identifier;
+}
+
+/** @param {string | undefined} attemptId @param {string} identifier */
+async function markAttemptCounted(attemptId, identifier) {
+    if (!attemptId) return;
+    const seen = await getPendingLogin(`attempt:${attemptId}`);
+    if (!seen) await setPendingLogin(`attempt:${attemptId}`, { identifier });
+}
+
+// ── Stand-ins for accounts that do not exist ────────────────────────────────────────────────────
+//
+// An unknown identifier is answered as a real account is: a login response from the library's
+// own dummy record (`registrationRecord: null`, built from the server setup's fake key pair),
+// under an OPAQUE identifier and with a wrapped DEK that are HMACs of the name under a key derived
+// from the setup (auth/opaqueServerSetup.mts). The same name gets the same identifier and the same
+// envelope on every replica and after every restart, as a real account does; the client cannot
+// open either, so it fails where a wrong password fails.
+
+/**
+ * @param {string} identifier the name as typed
+ * @returns {{ v: 2, iv: string, authTag: string, data: string }}
+ */
+function fakeWrappedDEK(identifier) {
+    const bytes = fakeDigest('dek', identifier);
+    const more = fakeDigest('dek-data', identifier);
     return {
-        iv: stretch('iv', 12),
-        authTag: stretch('tag', 16),
-        data: stretch('data', 32),
+        v: 2,
+        iv: bytes.subarray(0, 12).toString('hex'),
+        authTag: bytes.subarray(12, 28).toString('hex'),
+        data: more.subarray(0, 32).toString('hex'),
     };
 }
 
 /**
- * Read an envelope column (wrappedDEK / recoveryWrappedDEK) off a user row.
- *
- * userStore.getUser()/getUserByEmail() ALREADY run these columns through
- * parseJSON, so a real row carries an OBJECT `{iv, authTag, data}` — never a
- * JSON string. Calling JSON.parse() on that object stringifies it to
- * "[object Object]" and throws, and the bare empty catch around it turned
- * every genuine account's envelope into `null`: the client then never unwrapped
- * its DEK, and a real OPAQUE account answered `wrappedDEK: null` where an
- * absent username answers a well-formed fake blob — the very oracle the fake
- * record pool above exists to close.
- *
- * Accept both shapes, because parseJSON falls back to the RAW value when the
- * column holds something unparseable, and older/hand-written rows may still be
- * strings.
- * @param {string} value
+ * Read an envelope column off a user row: the stores parse JSON columns already, older rows may
+ * still hold a string.
+ * @param {unknown} value
+ * @returns {Record<string, unknown> | null}
  */
 function readEnvelope(value) {
     if (!value) return null;
-    if (typeof value === 'object') return value;
+    if (typeof value === 'object') return /** @type {Record<string, unknown>} */ (value);
     if (typeof value !== 'string') return null;
     try {
         const parsed = JSON.parse(value);
@@ -201,43 +114,40 @@ function readEnvelope(value) {
     }
 }
 
-/**
- * The OPAQUE protocol messages, and the key envelopes that ride with them.
- *
- * Every field here is either an opaque-ke blob the library parses itself or an
- * envelope the client built, so the schema pins the TYPE and the presence and
- * leaves the contents to the crypto — a shape this route does not own.
- *
- * `confirmReplace` already had to be literally `true` before an existing
- * wrapped DEK could be overwritten, which is the right way round: everything
- * else fails closed. What was open is the KEY, and on these routes a key the
- * server drops is a key envelope the client believes it stored.
- * @param {string} name
- */
+// ── Request bodies ──────────────────────────────────────────────────────────────────────────────
+//
+// The protocol messages are library blobs: the schema pins type, presence and size and leaves the
+// contents to the library. A key envelope is the shared format (shared/opaqueKeys): version 2,
+// three hex fields.
+
+/** @param {string} name */
 const blob = (name) => worded(`${name} must be text.`).min(1, `${name} required`).max(8192, `That ${name} is too long.`);
 
-/**
- * @param {string} name
- */
-const envelope = (name) => z.record(z.string(), z.unknown(), { error: typeError({ invalid: `${name} must be an encryption envelope.` }) });
+/** @param {string} name @param {number} max */
+const hexText = (name, max) => worded(`${name} must be hex text.`).min(2, `${name} required`).max(max, `That ${name} is too long.`);
 
-// `username` is ACCEPTED AND IGNORED. The shipped web client sends it on both
-// registration steps, and the server deliberately takes the account from the
-// session instead — that substitution is the fix for the takeover this route
-// would otherwise allow. Refusing the key would break that client for no gain; the
-// client should stop sending it, and then it can come out of here.
+/** @param {string} name */
+const keyEnvelope = (name) => z.object({
+    v: z.literal(2, { error: typeError({ invalid: `${name} must be a version 2 key envelope.` }) }),
+    iv: hexText(`${name}.iv`, 64),
+    authTag: hexText(`${name}.authTag`, 64),
+    data: hexText(`${name}.data`, 256),
+}, { error: typeError({ invalid: `${name} must be a key envelope.` }) }).strict();
+
+const ATTEMPT_TEXT = 'loginAttemptId must be a short id.';
+/** One sign-in attempt across the OPAQUE and the password route (attemptAlreadyCounted). */
+const loginAttemptId = worded(ATTEMPT_TEXT).min(8, ATTEMPT_TEXT).max(64, ATTEMPT_TEXT).optional();
+
 const RegisterStartBody = z.object({
-    username: worded('A username must be text.').max(200, 'That username is too long.').optional(),
     registrationRequest: blob('registrationRequest'),
 }).strict();
 
+// The account and what it becomes come from the session and the account's state: a legacy
+// account moves to OPAQUE (same password, same DEK), an OPAQUE account changes its password.
 const RegisterFinishBody = z.object({
-    username: worded('A username must be text.').max(200, 'That username is too long.').optional(),
     registrationRecord: blob('registrationRecord'),
-    wrappedDEK: envelope('wrappedDEK'),
-    recoveryWrappedDEK: envelope('recoveryWrappedDEK').optional(),
-    kekSalt: worded('kekSalt must be text.').max(512, 'That kekSalt is too long.').optional(),
-    confirmReplace: z.boolean({ error: typeError({ invalid: 'confirmReplace must be true or false.' }) }).optional(),
+    // The DEK under the new export key; null for an account without a key.
+    wrappedDEK: keyEnvelope('wrappedDEK').nullable(),
 }).strict();
 
 const LOGIN_START_TEXT = 'username and startLoginRequest required';
@@ -245,6 +155,7 @@ const LOGIN_START_TEXT = 'username and startLoginRequest required';
 const LoginStartBody = z.object({
     username: worded(LOGIN_START_TEXT).min(1, LOGIN_START_TEXT).max(200, LOGIN_START_TEXT),
     startLoginRequest: blob('startLoginRequest'),
+    loginAttemptId,
 }).strict();
 
 const LOGIN_FINISH_TEXT = 'loginId and finishLoginRequest required';
@@ -252,16 +163,23 @@ const LOGIN_FINISH_TEXT = 'loginId and finishLoginRequest required';
 const LoginFinishBody = z.object({
     loginId: worded(LOGIN_FINISH_TEXT).min(1, LOGIN_FINISH_TEXT).max(200, LOGIN_FINISH_TEXT),
     finishLoginRequest: blob('finishLoginRequest'),
-    // The AES envelope the client built for the server's own session copy of
-    // the DEK, read field by field below; `null` is how a login with no DEK to
-    // hand over says so.
-    encryptedDEK: envelope('encryptedDEK').nullable().optional(),
+    // The DEK for the server's session, under the session-key layer (shared/opaqueKeys
+    // sealDekForSession); null when the account has no key.
+    sealedDEK: keyEnvelope('sealedDEK').nullable().optional(),
+    // A proof of the current password inside a signed-in session (before a password change):
+    // marks the session as proven and starts no new one (auth/opaqueRoutes.js).
+    reauth: z.boolean().optional(),
 }).strict();
 
 const PinRegisterFinishBody = z.object({
     registrationRecord: blob('registrationRecord'),
-    wrappedDEK: envelope('wrappedDEK'),
-    recoveryWrappedDEK: envelope('recoveryWrappedDEK').optional(),
+    wrappedDEK: keyEnvelope('wrappedDEK'),
+    // A first set-up brings the recovery wrap and its salt; a move or a PIN change keeps the one
+    // the account has.
+    recoveryWrappedDEK: keyEnvelope('recoveryWrappedDEK').optional(),
+    recoverySalt: hexText('recoverySalt', 64).optional(),
+    // A first set-up's new DEK for the server's session (base64). Read only from a sealed request.
+    sessionDek: worded('sessionDek must be text.').min(40, 'sessionDek required').max(64, 'That sessionDek is too long.').optional(),
     confirmReplace: z.boolean({ error: typeError({ invalid: 'confirmReplace must be true or false.' }) }).optional(),
 }).strict();
 
@@ -269,4 +187,14 @@ const PinLoginStartBody = z.object({
     startLoginRequest: blob('startLoginRequest'),
 }).strict();
 
-module.exports = { getServerSetup, _pendingFallback, PENDING_TTL, getPendingLogin, setPendingLogin, deletePendingLogin, fakeKey, buildFakeRecords, fakeRecordFor, fakeWrappedDEK, readEnvelope, RegisterStartBody, RegisterFinishBody, LoginStartBody, LoginFinishBody, PinRegisterFinishBody, PinLoginStartBody };
+/**
+ * A first-version route takes whatever an old app sends: every body, and none, gets the same 410,
+ * so the answer tells the app to update instead of a 400 about keys it cannot change.
+ */
+const RetiredV1Body = orEmpty(z.object({}).passthrough());
+
+module.exports = {
+    _pendingFallback, PENDING_TTL, getPendingLogin, setPendingLogin, deletePendingLogin,
+    attemptAlreadyCounted, markAttemptCounted, fakeIdentifier, fakeWrappedDEK, readEnvelope,
+    RegisterStartBody, RegisterFinishBody, LoginStartBody, LoginFinishBody, PinRegisterFinishBody, PinLoginStartBody, RetiredV1Body,
+};

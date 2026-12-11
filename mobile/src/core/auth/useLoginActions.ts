@@ -1,12 +1,13 @@
 /**
- * Password, OPAQUE and MFA sign-in, with the busy flag, the OPAQUE progress
+ * Password sign-in (OPAQUE first, the move to it at the next sign-in) and MFA, with the busy flag, the OPAQUE progress
  * and the error message the sign-in screens render. Split out of AuthProvider;
  * which stage a login answer leads to is decided in session.ts.
  */
 
 import { useCallback, useRef, useState } from 'react';
 
-import { InvalidCredentialsError, opaqueLogin, passwordLogin, verifyMfaLogin } from './api';
+import { InvalidCredentialsError, verifyMfaLogin } from './api';
+import { afterPasswordAnswer, signInWithPassword } from './passwordSignIn';
 import { stageForLoginResult } from './session';
 import type { AuthStage, LoginResponse } from './types';
 import * as vault from './vault';
@@ -35,6 +36,8 @@ export function useLoginActions({ setStage, setPendingRecoveryKey, onSignedIn }:
     const [error, setError] = useState<string | null>(null);
     /** The DEK of an OPAQUE sign-in that still owes its second factor. */
     const pendingDek = useRef<string | null>(null);
+    /** The credentials of a sign-in that still owes its second factor, for the move after it. */
+    const pendingCredentials = useRef<{ username: string; password: string } | null>(null);
 
     const enter = useCallback(
         (next: AuthStage) => {
@@ -57,23 +60,19 @@ export function useLoginActions({ setStage, setPendingRecoveryKey, onSignedIn }:
             setBusy(true);
             setError(null);
             try {
-                const first = await passwordLogin(username, password);
-                if (first.useOpaque) {
-                    // The account moved to OPAQUE. The password above was never
-                    // checked — run the real protocol now.
-                    const result = await opaqueLogin(username, password, setKeyProgress);
-                    if (result.mfaRequired) {
-                        // Held back until the code is accepted: a key in the
-                        // vault with no session behind it is a key for nobody.
-                        pendingDek.current = result.dek;
-                        enter({ kind: 'mfa-required', username, methods: result.mfaMethods });
-                        return;
-                    }
-                    if (result.dek) vault.setDek(result.dek);
-                    if (result.user) enter({ kind: 'signed-in', user: result.user });
+                // OPAQUE first, the password route after (passwordSignIn.ts).
+                const { answer, dek } = await signInWithPassword(username, password, setKeyProgress);
+                if (answer.mfaRequired) {
+                    // Held back until the code is accepted: a key in the vault with no session
+                    // behind it is a key for nobody. The password waits too: a legacy sign-in
+                    // finished by its code may still offer the move to OPAQUE.
+                    pendingDek.current = dek;
+                    pendingCredentials.current = { username, password };
+                    enter({ kind: 'mfa-required', username, methods: answer.mfaMethods });
                     return;
                 }
-                applyLoginResult(first, username);
+                if (dek) vault.setDek(dek);
+                applyLoginResult(answer, username);
             } catch (err) {
                 setError(
                     err instanceof InvalidCredentialsError
@@ -101,6 +100,9 @@ export function useLoginActions({ setStage, setPendingRecoveryKey, onSignedIn }:
                     // session exists.
                     if (pendingDek.current) vault.setDek(pendingDek.current);
                     pendingDek.current = null;
+                    const pending = pendingCredentials.current;
+                    pendingCredentials.current = null;
+                    if (pending) await afterPasswordAnswer(pending.username, pending.password, result);
                     enter({ kind: 'signed-in', user: result.user });
                     return;
                 }

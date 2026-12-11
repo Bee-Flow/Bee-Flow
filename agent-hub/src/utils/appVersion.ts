@@ -17,6 +17,15 @@ export const APP_BUILD_SHA = typeof __APP_BUILD_SHA__ !== 'undefined' ? __APP_BU
 const APP_BUILD_DATE = typeof __APP_BUILD_DATE__ !== 'undefined' ? __APP_BUILD_DATE__ : '';
 
 /**
+ * The build as one plain token, for the `X-Beeflow-Client-Version` header a sealed call names
+ * itself with (api/pqSeal.ts): "1.0.0+a1b2c3d", or "1.0.0" without a build SHA. The server
+ * counts by it and reads at most 24 characters of letters, digits and `.-+_`.
+ */
+export const CLIENT_VERSION = (!APP_BUILD_SHA || APP_BUILD_SHA === 'dev' ? APP_VERSION : `${APP_VERSION}+${APP_BUILD_SHA}`)
+    .replace(/[^A-Za-z0-9.+_-]/g, '')
+    .slice(0, 24);
+
+/**
  * Short, single-line version string intended for footers — "v1.0.0 · a1b2c3d".
  * When the SHA is "dev" (local, no git) we drop the dot so it reads "v1.0.0".
  */

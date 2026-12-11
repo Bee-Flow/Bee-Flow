@@ -274,6 +274,7 @@ function publicTable(t, role) {
             subtype: f.subtype ?? null,
             required: !!f.required,
             unique: !!f.unique,
+            ...(f.sensitive === true ? { sensitive: true } : {}), // stored encrypted: exact filters only, no sort
             ...(Array.isArray(f.options) ? { options: f.options } : {}),
             // The relation's display field rides along when the model names one: the editor offers it,
             // and an expansion of the relation carries its value as the label.

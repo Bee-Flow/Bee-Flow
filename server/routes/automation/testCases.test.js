@@ -22,7 +22,7 @@ const { test, before, after, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
 const { pgliteDb } = require('../../testUtils/pgliteDb');
 const { serve } = require('../../testUtils/routeHarness');
-const { makeAutomationTestingStore, DDL } = require('../../stores/automationTestingStore');
+const { makeAutomationTestingStore, DDL, plainFixtureSeal } = require('../../stores/automationTestingStore');
 const { makeRunDataAccess } = require('../../automation/testing/runDataAccess');
 const { roleSatisfies } = require('../../automation/access');
 const { accessByRole } = require('./testing/accessByRole');
@@ -88,7 +88,7 @@ const sandbox = {
 };
 
 const { pg, db } = pgliteDb();
-const testingStore = makeAutomationTestingStore(db);
+const testingStore = makeAutomationTestingStore(db, { fixtureSeal: plainFixtureSeal });
 let api;
 
 before(async () => {

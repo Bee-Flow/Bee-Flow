@@ -126,6 +126,19 @@ const FIXTURES = [
         routes: ['GET /api/studio-apps/:id/ai-capabilities'],
     },
     {
+        // The "allow automations" switch of an App Studio app (routes/studioApps/encryption.mts): owner only, so a
+        // member of org A gets 404 on reading and on switching, and the owner the setting.
+        kind: 'studioAppEncryption',
+        mount: '/api/studio-apps',
+        router: () => require('../../routes/studioApps/encryption.mts').studioAppEncryptionRouter,
+        create: async ({ orgId, userId, index }) => {
+            const studioAppStore = require('../../stores/studioAppStore');
+            const app = await studioAppStore.createStudioApp({ userId, organizationId: orgId, name: `Encryption app ${index}` });
+            return app.id;
+        },
+        routes: ['GET /api/studio-apps/:id/encryption', 'PUT /api/studio-apps/:id/encryption'],
+    },
+    {
         // The address of a webhook trigger (routes/studioAppWebhook.mts), served beside the owner's
         // trigger list so the kind has a route its owner reads. The address is not an organisation's
         // id: a session of org A (of anyone) is no credential there, and without a signature every

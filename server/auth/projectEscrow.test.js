@@ -11,8 +11,9 @@
  *     orgEscrow and orgVault. A divergent sentinel would derive a different key
  *     per code path — the failure stores/keyRotationEnvelopes.test.js exists to
  *     pin for wrapped envelopes, and derived keys have the same exposure.
- *   - Rotation is REFUSED while shared conversations exist, because project keys
- *     are derived from the ORK and rotating it orphans their ciphertext.
+ *   - Project content no longer blocks a root key rotation: every project's
+ *     key is stored and wrapped (security/scopeKeys.mts). Only the sealed
+ *     knowledge-base query log, still under a derived key, does.
  *
  * The rotation guard counts real rows: the boot ladder's schema on PGlite
  * (testUtils/pgliteTemplate.js) behind db.js's pool.
@@ -29,7 +30,7 @@ const Module = require('module');
 const { usePglitePool } = require('../testUtils/pglitePool');
 const { ladderPglite } = require('../testUtils/pgliteTemplate');
 const { insertRow } = require('../testUtils/pgliteSeed');
-const { hideTable, failReads } = require('../testUtils/pgliteFaults');
+const { hideTable } = require('../testUtils/pgliteFaults');
 
 const { pg, close } = usePglitePool(ladderPglite());
 
@@ -119,24 +120,24 @@ test('derivation rejects a malformed root key', () => {
     assert.throws(() => projectEscrow.deriveProjectKey(crypto.randomBytes(32), 'org1', ''), /projectId/);
 });
 
-// ═══ getProjectKey: reader-independent ═══════════════════════════════
+// ═══ getDerivedProjectKey: reader-independent ═══════════════════════════════
 
 test('two different members resolve the identical key', async () => {
     resetFx();
     // Nothing about the call identifies a user — that IS the property.
-    const alice = await projectEscrow.getProjectKey('p1', 'org1');
-    const bob = await projectEscrow.getProjectKey('p1', 'org1');
+    const alice = await projectEscrow.getDerivedProjectKey('p1', 'org1');
+    const bob = await projectEscrow.getDerivedProjectKey('p1', 'org1');
 
     assert.ok(alice.equals(bob));
 });
 
 test('an org-less project uses the shared sentinel, not a per-call value', async () => {
     resetFx();
-    const a = await projectEscrow.getProjectKey('p1', '');
+    const a = await projectEscrow.getDerivedProjectKey('p1', '');
     projectEscrow.invalidateProjectKeyCache();
-    const b = await projectEscrow.getProjectKey('p1', null);
+    const b = await projectEscrow.getDerivedProjectKey('p1', null);
     projectEscrow.invalidateProjectKeyCache();
-    const c = await projectEscrow.getProjectKey('p1', undefined);
+    const c = await projectEscrow.getDerivedProjectKey('p1', undefined);
 
     assert.ok(a.equals(b), "'' and null must resolve identically");
     assert.ok(a.equals(c), "'' and undefined must resolve identically");
@@ -146,23 +147,23 @@ test('an org-less project uses the shared sentinel, not a per-call value', async
 
 test('an org-less project does not share a key with a named org', async () => {
     resetFx();
-    const orgless = await projectEscrow.getProjectKey('p1', '');
-    const named = await projectEscrow.getProjectKey('p1', 'org1');
+    const orgless = await projectEscrow.getDerivedProjectKey('p1', '');
+    const named = await projectEscrow.getDerivedProjectKey('p1', 'org1');
 
     assert.ok(!orgless.equals(named));
 });
 
-test('getProjectKey requires a project id', async () => {
+test('getDerivedProjectKey requires a project id', async () => {
     resetFx();
-    await assert.rejects(() => projectEscrow.getProjectKey('', 'org1'), /projectId/);
-    await assert.rejects(() => projectEscrow.getProjectKey(null, 'org1'), /projectId/);
+    await assert.rejects(() => projectEscrow.getDerivedProjectKey('', 'org1'), /projectId/);
+    await assert.rejects(() => projectEscrow.getDerivedProjectKey(null, 'org1'), /projectId/);
 });
 
 test('a failure to reach the org root key PROPAGATES — it never degrades', async () => {
     resetFx();
     MOCKS['./orgEscrow'].getOrgRootKey = async () => { throw new Error('MASTER_ENCRYPTION_KEY missing'); };
     try {
-        await assert.rejects(() => projectEscrow.getProjectKey('p1', 'org1'), /MASTER_ENCRYPTION_KEY/);
+        await assert.rejects(() => projectEscrow.getDerivedProjectKey('p1', 'org1'), /MASTER_ENCRYPTION_KEY/);
     } finally {
         MOCKS['./orgEscrow'].getOrgRootKey = async (orgId) => {
             fx.orkCalls.push(orgId);
@@ -176,33 +177,33 @@ test('a failure to reach the org root key PROPAGATES — it never degrades', asy
 
 test('the key is cached — the ORK is not re-read per message', async () => {
     resetFx();
-    await projectEscrow.getProjectKey('p1', 'org1');
-    await projectEscrow.getProjectKey('p1', 'org1');
-    await projectEscrow.getProjectKey('p1', 'org1');
+    await projectEscrow.getDerivedProjectKey('p1', 'org1');
+    await projectEscrow.getDerivedProjectKey('p1', 'org1');
+    await projectEscrow.getDerivedProjectKey('p1', 'org1');
 
     assert.strictEqual(fx.orkCalls.length, 1);
 });
 
 test('invalidation is scoped to one org', async () => {
     resetFx();
-    await projectEscrow.getProjectKey('p1', 'org1');
-    await projectEscrow.getProjectKey('p1', 'org2');
+    await projectEscrow.getDerivedProjectKey('p1', 'org1');
+    await projectEscrow.getDerivedProjectKey('p1', 'org2');
     assert.strictEqual(fx.orkCalls.length, 2);
 
     projectEscrow.invalidateProjectKeyCache('org1');
-    await projectEscrow.getProjectKey('p1', 'org1');   // re-derives
-    await projectEscrow.getProjectKey('p1', 'org2');   // still cached
+    await projectEscrow.getDerivedProjectKey('p1', 'org1');   // re-derives
+    await projectEscrow.getDerivedProjectKey('p1', 'org2');   // still cached
 
     assert.strictEqual(fx.orkCalls.length, 3);
 });
 
 test('a rotated ORK yields a new key once the cache is dropped', async () => {
     resetFx();
-    const before = await projectEscrow.getProjectKey('p1', 'org1');
+    const before = await projectEscrow.getDerivedProjectKey('p1', 'org1');
 
     fx.orks.org1 = crypto.randomBytes(32);            // "rotation"
     projectEscrow.invalidateProjectKeyCache('org1');
-    const after = await projectEscrow.getProjectKey('p1', 'org1');
+    const after = await projectEscrow.getDerivedProjectKey('p1', 'org1');
 
     assert.ok(!before.equals(after),
         'proves rotation changes project keys — hence the rotation guard below');
@@ -212,13 +213,13 @@ test('a key handed out survives the cache entry expiring (every caller gets its 
     resetFx();
     const realNow = Date.now;
     try {
-        const fresh = await projectEscrow.getProjectKey('p1', 'org1');
-        const first = await projectEscrow.getProjectKey('p1', 'org1');   // a cache hit
+        const fresh = await projectEscrow.getDerivedProjectKey('p1', 'org1');
+        const first = await projectEscrow.getDerivedProjectKey('p1', 'org1');   // a cache hit
         const expected = projectEscrow.deriveProjectKey(fx.orks.org1, 'org1', 'p1');
         const t0 = realNow();
         Date.now = () => t0 + 5 * 60_000 + 1;
         // Request B after the TTL: the cache clears its entry and re-derives.
-        const second = await projectEscrow.getProjectKey('p1', 'org1');
+        const second = await projectEscrow.getDerivedProjectKey('p1', 'org1');
         assert.ok(fresh.equals(expected) && first.equals(expected), 'request A still holds the real key, not 32 zero bytes');
         assert.ok(second.equals(expected));
         assert.notStrictEqual(first, second, 'never the same Buffer object');
@@ -233,12 +234,12 @@ test('a cached key answers up to and including five minutes, and is derived agai
     const t0 = realNow();
     try {
         Date.now = () => t0;
-        await projectEscrow.getProjectKey('p1', 'org1');
+        await projectEscrow.getDerivedProjectKey('p1', 'org1');
         Date.now = () => t0 + 5 * 60_000;
-        await projectEscrow.getProjectKey('p1', 'org1');
+        await projectEscrow.getDerivedProjectKey('p1', 'org1');
         assert.strictEqual(fx.orkCalls.length, 1, 'at five minutes exactly: still the cached key');
         Date.now = () => t0 + 5 * 60_000 + 1;
-        await projectEscrow.getProjectKey('p1', 'org1');
+        await projectEscrow.getDerivedProjectKey('p1', 'org1');
         assert.strictEqual(fx.orkCalls.length, 2, 'one millisecond later: derived again');
     } finally {
         Date.now = realNow;
@@ -247,10 +248,10 @@ test('a cached key answers up to and including five minutes, and is derived agai
 
 test('a key handed out survives invalidation and FIFO eviction', async () => {
     resetFx();
-    const fresh = await projectEscrow.getProjectKey('p1', 'org1');
-    const held = await projectEscrow.getProjectKey('p1', 'org1');   // a cache hit
+    const fresh = await projectEscrow.getDerivedProjectKey('p1', 'org1');
+    const held = await projectEscrow.getDerivedProjectKey('p1', 'org1');   // a cache hit
     const expected = projectEscrow.deriveProjectKey(fx.orks.org1, 'org1', 'p1');
-    for (let i = 0; i < 501; i++) await projectEscrow.getProjectKey(`evict-${i}`, 'org1');
+    for (let i = 0; i < 501; i++) await projectEscrow.getDerivedProjectKey(`evict-${i}`, 'org1');
     projectEscrow.invalidateProjectKeyCache();
     assert.ok(fresh.equals(expected) && held.equals(expected));
     assert.ok(held.some((b) => b !== 0));
@@ -258,124 +259,42 @@ test('a key handed out survives invalidation and FIFO eviction', async () => {
 
 // ═══ Rotation guard ══════════════════════════════════════════════════
 
-const SEALED_TABLES = ['direct_conversations', 'agent_conversations', 'project_chats', 'collab_docs', 'project_comment_threads', 'kb_query_log'];
-const guard = (org = 'org1') => projectEscrow.assertNoSharedConversations(org);
-const refused = (re) => (err) => { assert.match(err.message, /Refusing to rotate/); assert.match(err.message, re); return true; };
+const guard = (org = 'org1') => projectEscrow.assertNoRootDerivedContent(org);
 
-/** org1 owns p1, org2 owns p2, an org-less project is p0. */
+/** org1 owns p1, org2 owns p2. */
 async function resetDb() {
     resetFx();
-    await pg.exec(`TRUNCATE ${SEALED_TABLES.join(', ')}, projects, agents CASCADE`);
+    await pg.exec('TRUNCATE direct_conversations, project_chats, project_comment_threads, collab_docs, kb_query_log, projects CASCADE');
     await insertRow(pg, 'projects', { id: 'p1', name: 'P1', owner_id: 'u1', organization_id: 'org1' });
     await insertRow(pg, 'projects', { id: 'p2', name: 'P2', owner_id: 'u2', organization_id: 'org2' });
-    await insertRow(pg, 'projects', { id: 'p0', name: 'P0', owner_id: 'u3', organization_id: '' });
-    await insertRow(pg, 'agents', { id: 'ag', name: 'A', owner_id: 'u1' });
 }
-let seq = 0;
-const sharedConversation = (projectId, table = 'direct_conversations') => insertRow(pg, table, {
-    id: `c${++seq}`, user_id: 'u1', project_id: projectId, crypto_scope: 'project', shared_scope: 'project',
-    ...(table === 'agent_conversations' ? { agent_id: 'ag' } : {}),
-});
 
-test('rotation is refused while shared conversations exist, counted for THIS org only', async () => {
+test('project content no longer blocks a rotation: its keys are stored and wrapped', async () => {
     await resetDb();
-    await sharedConversation('p1');
-    await sharedConversation('p1', 'agent_conversations');
-    await sharedConversation('p1');
-    await sharedConversation('p2');
-    await assert.rejects(() => guard('org1'), refused(/3 shared project conversation/));
-    await assert.rejects(() => guard('org2'), refused(/1 shared project conversation/));
-    await assert.doesNotReject(() => guard('org3'));
-});
-
-test('an org-less install counts the org-less projects under the shared sentinel', async () => {
-    await resetDb();
-    await sharedConversation('p0');
-    await assert.rejects(() => guard(null), refused(/1 shared project conversation/));
-    await assert.rejects(() => guard(''), refused(/1 shared project conversation/));
+    await insertRow(pg, 'direct_conversations', { id: 'c1', user_id: 'u1', project_id: 'p1', crypto_scope: 'project', shared_scope: 'project' });
+    await insertRow(pg, 'project_chats', { id: 'pc1', project_id: 'p1', created_by: 'u1', title: 'x' });
+    await insertRow(pg, 'project_comment_threads', { id: 'ct1', project_id: 'p1', created_by: 'u1', target_type: 'notebook', target_id: 'n1' });
+    await insertRow(pg, 'collab_docs', { id: 'cd1', project_id: 'p1', key_scope: 'project', resource_kind: 'notebook', resource_id: 'r1' });
     await assert.doesNotReject(() => guard('org1'));
 });
 
-test('rotation is allowed when no shared conversations exist', async () => {
+test('a sealed knowledge-base query log still blocks a rotation, counted for THIS org only', async () => {
     await resetDb();
-    // A private conversation inside a project is the owner's, not the project's.
-    await insertRow(pg, 'direct_conversations', { id: 'own', user_id: 'u1', project_id: 'p1', crypto_scope: 'user' });
-    await assert.doesNotReject(() => guard('org1'));
-});
-
-test('a pre-migration schema does not block rotation', async () => {
-    await resetDb();
-    // An install that never ran the Phase-1 migration has no crypto_scope column
-    // and therefore cannot have shared conversations to strand.
-    await pg.exec('ALTER TABLE direct_conversations RENAME COLUMN crypto_scope TO crypto_scope_aside');
+    const restore = await hideTable(pg, 'kb_query_log');
     try {
-        await assert.doesNotReject(() => guard('org1'));
+        await pg.exec(`CREATE TABLE kb_query_log (id TEXT PRIMARY KEY, organization_id TEXT, query_enc TEXT);
+            INSERT INTO kb_query_log VALUES ('q1', 'org1', '{"_bfenc":1,"ct":"00"}'), ('q2', 'org2', 'plain text')`);
+        await assert.rejects(() => guard('org1'), /1 knowledge-base query log row/);
+        await assert.doesNotReject(() => guard('org2'), 'a row in the clear is not under a derived key');
     } finally {
-        await pg.exec('ALTER TABLE direct_conversations RENAME COLUMN crypto_scope_aside TO crypto_scope');
+        await pg.exec('DROP TABLE kb_query_log');
+        await restore();
     }
 });
 
-test('an unrelated DB failure is NOT swallowed', async () => {
+test('an install without the query log table is not asked to count it', async () => {
     await resetDb();
-    const restore = await failReads(pg, 'direct_conversations', '08006', 'connection terminated unexpectedly');
-    try {
-        await assert.rejects(() => guard('org1'), /connection terminated/, 'only a missing column or table means "nothing to protect"');
-    } finally { await restore(); }
-});
-
-/** Rows of `table` under project `projectId`. */
-async function sealed(table, projectId, n, over = {}) {
-    const base = {
-        project_chats: () => ({ created_by: 'u1', title: 'x' }),
-        collab_docs: () => ({ key_scope: 'project', resource_kind: 'notebook', resource_id: `r${seq}` }),
-        project_comment_threads: () => ({ created_by: 'u1', target_type: 'notebook', target_id: 'n1' }),
-    }[table];
-    for (let i = 0; i < n; i++) await insertRow(pg, table, { id: `${table}-${++seq}`, project_id: projectId, ...base(), ...over });
-}
-
-test('team chats block a rotation too, counted for THIS org only', async () => {
-    await resetDb();
-    await sealed('project_chats', 'p1', 2);
-    await sealed('project_chats', 'p2', 5);
-    await assert.rejects(() => guard('org1'), refused(/2 project team chat/));
-});
-
-test('an install without the team chat table is not asked to count it', async () => {
-    await resetDb();
-    const restore = await hideTable(pg, 'project_chats');
-    try {
-        await assert.doesNotReject(() => guard('org1'));
-    } finally { await restore(); }
-});
-
-test('co-edited documents block a rotation too, but only the project-keyed ones', async () => {
-    await resetDb();
-    await sealed('collab_docs', 'p1', 2, { key_scope: 'none' });
-    await assert.doesNotReject(() => guard('org1'), 'a document under no project key is not counted');
-    await sealed('collab_docs', 'p1', 3);
-    await sealed('collab_docs', 'p2', 1);
-    await assert.rejects(() => guard('org1'), refused(/3 co-edited project document/));
-});
-
-test('an install without the co-editing table is not asked to count it', async () => {
-    await resetDb();
-    const restore = await hideTable(pg, 'collab_docs');
-    try {
-        await assert.doesNotReject(() => guard('org1'));
-    } finally { await restore(); }
-});
-
-test('comment threads block a rotation too, counted for THIS org only', async () => {
-    await resetDb();
-    await sealed('project_comment_threads', 'p1', 4);
-    await sealed('project_comment_threads', 'p2', 1);
-    await assert.rejects(() => guard('org1'), refused(/4 project comment thread/));
-    await assert.rejects(() => guard('org2'), refused(/1 project comment thread/));
-});
-
-test('an install without the comment table is not asked to count it', async () => {
-    await resetDb();
-    const restore = await hideTable(pg, 'project_comment_threads');
+    const restore = await hideTable(pg, 'kb_query_log');
     try {
         await assert.doesNotReject(() => guard('org1'));
     } finally { await restore(); }

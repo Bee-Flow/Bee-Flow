@@ -91,48 +91,27 @@ async function resolveUploadProvider(req) {
 
 /**
  * Save the audio up front (so a crashed/timed-out job can still be
- * reprocessed): a local copy and, when object storage exists, a durable one.
+ * reprocessed): a sealed local copy and, when object storage exists, the same
+ * sealed bytes as the durable copy (core/meetingNotes/savedAudioStore
+ * persistSealedRecording). The upload itself stays where it is: the
+ * pipeline transcribes from it and deletes it when it is done.
  * @param {{ path: string, originalname?: string }} file
  * @param {string} userId
  * @param {string} fileName
+ * @param {string | null} [orgId]  whose key seals it
  * @returns {Promise<{ savedAudioPath: string, audioStorageKey: string|null }>}
  */
-async function persistUploadAudio(file, userId, fileName) {
-    const audioDir = path.resolve(__dirname, '../../data/uploads/saved-recordings');
-    if (!fs.existsSync(audioDir)) fs.mkdirSync(audioDir, { recursive: true });
+async function persistUploadAudio(file, userId, fileName, orgId = null) {
     const savedExt = path.extname(file.originalname || '.webm') || '.webm';
-    // Same hazard as ingestRecordingCore's copy, same directory: two uploads
-    // by one user in the same millisecond used to overwrite each other, so
-    // one note's row pointed at the other note's audio.
+    // Two uploads by one user in the same millisecond used to overwrite each
+    // other, so one note's row pointed at the other note's audio.
     const savedBase = `${Date.now()}-${crypto.randomUUID()}-${userId}${savedExt}`;
-    let savedAudioPath = path.join(audioDir, savedBase);
-    try {
-        await fs.promises.copyFile(file.path, savedAudioPath);
-    } catch (copyErr) {
-        log.error('[Transcriptions] Could not persist audio up front:', /** @type {Error} */ (copyErr).message);
-        savedAudioPath = '';
+    const { persistSealedRecording } = require('../../core/meetingNotes/savedAudioStore');
+    const { audioPath, audioStorageKey } = await persistSealedRecording({ src: file.path, savedBase, orgId, userId });
+    if (!audioPath && !audioStorageKey) {
+        log.error(`[Transcriptions] Could not persist audio up front for upload "${log.nameForLog(fileName)}"`);
     }
-    // Durable copy in object storage (RustFS/S3) when available, so a later
-    // "Re-transcribe" survives pod restarts / lands on any replica. Self-host
-    // without object storage keeps only the local copy on its persistent disk.
-    const { savedAudioKey, persistSavedAudioToStorage } = require('../../core/meetingNotes/savedAudioStore');
-    // Streams from the copy we just made in bounded parts, instead of holding
-    // the whole upload in memory.
-    const persisted = await persistSavedAudioToStorage(
-        savedAudioKey(savedBase),
-        savedAudioPath || file.path,
-        savedExt,
-    );
-    const audioStorageKey = persisted.ok ? persisted.key : null;
-    if (!persisted.ok && persisted.reason !== 'not_configured') {
-        // Deliberately not fatal: the note and its transcript are still
-        // worth having, and the backfill job will retry from the local file
-        // while this pod still holds it. But it must be loud — on a deploy
-        // with no persistent volume this is the window in which a recording
-        // can be lost for good.
-        log.error(`[Transcriptions] No durable audio copy for upload "${log.nameForLog(fileName)}" (${persisted.reason}) — queued for repair`);
-    }
-    return { savedAudioPath, audioStorageKey };
+    return { savedAudioPath: audioPath, audioStorageKey };
 }
 
 module.exports = { resolveProjectFiling, resolveUploadProvider, persistUploadAudio, resolveAllowedProviders, KNOWN_PROVIDERS };

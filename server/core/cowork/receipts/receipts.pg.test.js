@@ -12,23 +12,17 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert');
 const { pg, store } = require('../../../stores/coworkStore.testkit').coworkStoreOnPglite();
-const { makeCoworkReceipts, COWORK_RECEIPTS_DDL } = require('../../../stores/coworkReceipts.mts');
+const { makeCoworkReceipts, initDB } = require('../../../stores/coworkReceipts.mts');
 const { issueReceipts } = require('./issueReceipts.mts');
 const { verifyReceipts } = require('./verifyReceipts.mts');
 const { hashPayload, linkHash } = require('./receiptHash.mts');
-const { receiptKey, _forgetReceiptKey } = require('./receiptKey.mts');
+const { receiptKeyring, _forgetReceiptKey } = require('./receiptKey.mts');
 
 const MARKER = 'MARKER-7f3a-secret-content';
-const receipts = makeCoworkReceipts({ ready: async () => { await store.initDB(); for (const sql of COWORK_RECEIPTS_DDL) await pg.exec(sql); } });
+// The store's own init: its runDdl ladder and the one-time alg backfill, on PGlite.
+const receipts = makeCoworkReceipts({ ready: initDB });
 
-/** A secret store in memory, as the config store would hold the key. */
-const secrets = () => {
-    const kept = new Map();
-    return {
-        getSecret: async (/** @type {string} */ k) => kept.get(k) ?? null,
-        setSecretIfAbsent: async (/** @type {string} */ k, /** @type {string} */ v) => { if (!kept.has(k)) kept.set(k, v); return kept.get(k); },
-    };
-};
+const { memorySecrets: secrets } = require('./receipts.testkit');
 const keyStore = secrets();
 /** @type {import('../plan/planTypes.mts').ToolLookups} */
 const lookups = {
@@ -38,8 +32,10 @@ const lookups = {
 };
 const deps = {
     withChain: receipts.withChain, planOf: receipts.planOf, stepsOf: receipts.stepsOf, itemsWithPending: receipts.itemsWithPending,
-    signingKey: () => receiptKey(keyStore), lookups,
+    signingKey: async () => (await receiptKeyring(keyStore)).signing, lookups,
 };
+/** The installation's public keys, as the verdict reads them. */
+const keysOf = async () => (await receiptKeyring(keyStore)).keys;
 
 before(async () => {
     _forgetReceiptKey();
@@ -69,8 +65,7 @@ test('three closed runs give three receipts, in order, linked and signed; issuin
     assert.strictEqual(await issueReceipts(id, deps), 0, 'each run has its receipt once');
     const chain = await receipts.listReceipts(id);
     assert.deepStrictEqual(chain.map((r) => [r.seq, r.runId]), runs.map((r, i) => [i + 1, r]));
-    const key = /** @type {NonNullable<Awaited<ReturnType<typeof receiptKey>>>} */ (await receiptKey(keyStore));
-    const verdict = verifyReceipts(chain, key);
+    const verdict = verifyReceipts(chain, await keysOf());
     assert.deepStrictEqual([verdict.ok, verdict.count, verdict.unsigned, verdict.problem], [true, 3, 0, null]);
     assert.deepStrictEqual(chain[0].payload.did, [
         { app: 'outlook', tool: 'outlook_create_draft', effect: 'writes', count: 1 },
@@ -83,7 +78,7 @@ test('a receipt taken out shows as a gap; an edited one as changed content; a fo
     const id = await item();
     for (let i = 0; i < 3; i += 1) await promptRun(id);
     await issueReceipts(id, deps);
-    const key = /** @type {NonNullable<Awaited<ReturnType<typeof receiptKey>>>} */ (await receiptKey(keyStore));
+    const key = await keysOf();
     const chain = await receipts.listReceipts(id);
 
     assert.deepStrictEqual(verifyReceipts([chain[0], chain[2]], key).problem, { seq: 3, kind: 'gap' });

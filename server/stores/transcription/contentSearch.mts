@@ -46,6 +46,7 @@ interface CryptoDeps {
     resolveForRows: (rows: Row[]) => Promise<unknown>;
     ctxForRow: (byOrg: unknown, row: Row) => unknown;
     decryptRow: (row: Row, ctx: unknown) => Row;
+    decryptListColumns: (row: Row, ctx: unknown) => Row;
 }
 
 export interface ContentSearchDeps {
@@ -89,7 +90,7 @@ export function createContentSearch({ initDB, getAll, readAclClauses, transcript
         // A plaintext note only when the term is in it; an encrypted one ('{"…' envelope) always.
         where.push(`(title ILIKE $1 ESCAPE '\\' OR file_name ILIKE $1 ESCAPE '\\'
             OR COALESCE(summary, '') ILIKE $1 ESCAPE '\\' OR COALESCE(full_text, '') ILIKE $1 ESCAPE '\\'
-            OR LEFT(COALESCE(summary, ''), 1) = '{' OR LEFT(COALESCE(full_text, ''), 1) = '{')`);
+            OR LEFT(COALESCE(summary, ''), 1) = '{' OR LEFT(COALESCE(full_text, ''), 1) = '{' OR LEFT(title, 1) = '{')`);
         params.push(SEARCH_WINDOW + 1);
         const rows = await getAll(
             `SELECT id, user_id, organization_id, title, file_name, summary, full_text, project_id, created_at, updated_at
@@ -107,8 +108,8 @@ export function createContentSearch({ initDB, getAll, readAclClauses, transcript
             try {
                 row = transcriptCrypto.decryptRow(raw, transcriptCrypto.ctxForRow(byOrg, raw));
             } catch {
-                // A note whose content will not open is searched by its title only.
-                row = { ...raw, summary: null, full_text: null };
+                // A note whose content will not open is searched by its title only (opened if it can be).
+                row = { ...transcriptCrypto.decryptListColumns(raw, transcriptCrypto.ctxForRow(byOrg, raw)), summary: null, full_text: null };
             }
             const found = matchNote(row, q);
             if (!found) continue;

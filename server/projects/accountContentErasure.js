@@ -17,12 +17,24 @@ const { getAll } = require('../db');
 const { isMissingTable } = require('../utils/isMissingTable');
 
 /**
+ * The tags of meeting notes are sealed under the note's organisation's key: opened (and read as a list) before the
+ * notes go, so the sources watching them can be armed.
+ * @param {Array<Record<string, any>>} rows
+ * @returns {Promise<Array<Record<string, any>>>}
+ */
+async function openTags(rows) {
+    const { parseJsonArray } = require('../stores/transcription/jsonArrays');
+    const opened = await require('../stores/transcription/cryptoContexts').openListRows(rows);
+    return opened.map((r) => ({ ...r, tags: parseJsonArray(r.tags) }));
+}
+
+/**
  * Meeting notes: through the store, which also removes the recording (the
  * local file and the durable object).
  * @param {string} userId
  */
 async function eraseTranscriptions(userId) {
-    const rows = await getAll('SELECT id, tags FROM transcriptions WHERE user_id = $1', [userId]);
+    const rows = await openTags(await getAll('SELECT id, organization_id, tags FROM transcriptions WHERE user_id = $1', [userId]));
     const { deleteTranscription } = require('../stores/transcriptionStore');
     for (const r of rows) await deleteTranscription(r.id, userId);
     await rearmMeetingSourcesFor(rows);
@@ -35,7 +47,7 @@ async function eraseTranscriptions(userId) {
  * @param {string} orgId
  */
 async function eraseOrgTranscriptions(orgId) {
-    const rows = await getAll('SELECT id, user_id, tags FROM transcriptions WHERE organization_id = $1', [orgId]);
+    const rows = await openTags(await getAll('SELECT id, user_id, organization_id, tags FROM transcriptions WHERE organization_id = $1', [orgId]));
     const { deleteTranscription } = require('../stores/transcriptionStore');
     for (const r of rows) await deleteTranscription(r.id, r.user_id);
     await rearmMeetingSourcesFor(rows);

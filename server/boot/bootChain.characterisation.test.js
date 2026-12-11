@@ -155,7 +155,7 @@ function sessionFakes() {
     return { deps, seen, sessionMw };
 }
 
-test('cookie session: pg store, Redis read-through cache, then session → client tag → document-crypto session', () => {
+test('cookie session: pg store, Redis read-through cache, then session → client tag → document-crypto session → scope-key session', () => {
     const { deps, seen, sessionMw } = sessionFakes();
     const app = recordingApp();
     withEnv({ MASTER_ENCRYPTION_KEY: MASTER, SESSION_SECRET: SECRET, COOKIE_NAME: undefined, COOKIE_SECURE: undefined,
@@ -170,7 +170,8 @@ test('cookie session: pg store, Redis read-through cache, then session → clien
     assert.deepEqual(seen.cache[3], { sealer: 'the-sealer' }, 'the seal on the session rows goes in with the cache');
 
     const { withRequestClient } = require('../telemetry/requestClient');
-    assert.deepEqual(app.calls.map(c => c[1]), [sessionMw, withRequestClient, deps.documentCrypto.withDocumentEncryptionSession]);
+    const { withScopeSession } = require('../security/scopeSession.mts');
+    assert.deepEqual(app.calls.map(c => c[1]), [sessionMw, withRequestClient, deps.documentCrypto.withDocumentEncryptionSession, withScopeSession]);
 
     const o = seen.sessionOpts;
     assert.equal(o.name, 'connect.sid');

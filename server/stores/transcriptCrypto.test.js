@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const {
     SNIPPET_CHARS, ALL_COLUMNS, PLAINTEXT_CONTEXT, columnAad,
     resolveTranscriptCrypto, keyFor, encryptRow, buildSnippet, actionCounts,
-    decryptRow, readSnippet, looksLikeEnvelopeHead,
+    decryptRow, readSnippet, looksLikeEnvelopeHead, decryptListColumns,
 } = require('./transcriptCrypto');
 const { isEnvelope } = require('./lib/fieldEnvelope');
 const { SURFACES } = require('./encryptionPolicy');
@@ -23,6 +23,11 @@ const ROW = () => ({
     speakers: JSON.stringify([{ id: 1, name: 'Anna Bakker' }]),
     attendees: JSON.stringify(['anna@example.com']),
     chapters: JSON.stringify([{ title: 'Contract Jansen' }]),
+    title: 'Anna and the contract',
+    tags: JSON.stringify(['Anna']),
+    action_items: JSON.stringify([{ id: 'a', text: 'Call Anna' }]),
+    decisions: JSON.stringify([{ id: 'd', text: 'Anna signs' }]),
+    questions: JSON.stringify([{ id: 'q', text: 'Does Anna agree?' }]),
 });
 
 test('every content column round-trips', () => {
@@ -136,17 +141,21 @@ test('an unopenable preview yields an empty string, not a thrown list', () => {
     assert.strictEqual(readSnippet({ id: 't-1', full_text_snippet_enc: snip }, wrong), '');
 });
 
-test('the SQL-merged columns are deliberately NOT in the encrypted set', () => {
-    // action_items, decisions and questions are merged in SQL on write
-    // (artifactColumnSql), and jsonb_array_elements cannot walk an envelope.
-    // If someone adds one here without moving that merge into Node, the write
-    // succeeds and the merge silently starts keeping nothing.
-    for (const col of ['action_items', 'decisions', 'questions']) {
-        assert.ok(!ALL_COLUMNS.includes(col),
-            `${col} is merged in SQL — encrypting it breaks that merge silently`);
+test('the artifact lists, tags and title are sealed, and list rows open them leniently', () => {
+    // These were merged in SQL once; the merge now runs in Node under a row
+    // lock (transcription/conditionalWrites.js), so they can be envelopes.
+    for (const col of ['title', 'tags', 'action_items', 'decisions', 'questions']) {
+        assert.ok(ALL_COLUMNS.includes(col), `${col} must be in the encrypted set`);
     }
-    const out = encryptRow('t-1', { action_items: '[{"id":"a"}]' }, ON);
-    assert.strictEqual(out.action_items, '[{"id":"a"}]', 'it must pass through untouched');
+    const enc = encryptRow('t-1', { title: 'Anna', action_items: '[{"id":"a"}]' }, ON);
+    assert.ok(isEnvelope(enc.title) && isEnvelope(enc.action_items));
+    const open = decryptListColumns({ ...enc, id: 't-1' }, ON);
+    assert.strictEqual(open.title, 'Anna');
+    assert.strictEqual(open.action_items, '[{"id":"a"}]');
+    const wrong = { key: crypto.randomBytes(32), encrypt: true, tier: 'managed' };
+    const blind = decryptListColumns({ ...enc, id: 't-1' }, wrong);
+    assert.strictEqual(blind.title, '', 'an unopenable title is empty, not a thrown list');
+    assert.strictEqual(blind.action_items, '[]');
 });
 
 test('action counts are computed from plaintext', () => {
@@ -197,17 +206,28 @@ test('does not encrypt when this surface is switched off', async () => {
     assert.strictEqual(ctx.tier, 'managed');
 });
 
-test('falls back to plaintext — loudly — when the org wants encryption but has no key', async () => {
+test('refuses the write when the org wants encryption but has no key: nothing is stored in the clear', async () => {
     const ctx = await resolveTranscriptCrypto('acme', policyDeps({ dek: null }));
     assert.strictEqual(ctx.encrypt, false);
     assert.strictEqual(ctx.key, null);
+    const refused = { status: 503, code: 'ENCRYPTION_KEY_UNAVAILABLE' };
+    assert.throws(() => encryptRow('t-1', { full_text: 'secret' }, ctx), refused);
+    assert.throws(() => buildSnippet('t-1', 'secret', ctx), refused);
+    assert.throws(() => buildSummarySnippet('t-1', 'secret', ctx), refused);
+    // Nothing to write is nothing to refuse.
+    assert.deepStrictEqual(encryptRow('t-1', { full_text: null }, ctx), { full_text: null });
+    assert.strictEqual(buildSnippet('t-1', '', ctx), null);
 });
 
-test('a policy failure does not fail the request', async () => {
+test('a policy failure refuses the write rather than storing it in the clear; reads go on', async () => {
     const ctx = await resolveTranscriptCrypto('acme', {
         resolvePolicy: async () => { throw new Error('db down'); },
     });
-    assert.deepStrictEqual(ctx, PLAINTEXT_CONTEXT);
+    assert.strictEqual(ctx.key, null);
+    assert.strictEqual(ctx.encrypt, false);
+    assert.throws(() => encryptRow('t-1', { summary: 'secret' }, ctx), { status: 503, code: 'ENCRYPTION_KEY_UNAVAILABLE' });
+    const plain = decryptRow({ id: 't-1', summary: 'old plaintext' }, ctx);
+    assert.strictEqual(plain.summary, 'old plaintext');
 });
 
 test('the AAD names both the transcription and the column', () => {

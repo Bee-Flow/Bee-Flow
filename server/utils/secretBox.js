@@ -38,7 +38,7 @@ function createSecretBox(secretSource, salt, opts = {}) {
 
     function encrypt(obj) {
         const iv = crypto.randomBytes(16);
-        const cipher = crypto.createCipheriv('aes-256-gcm', key(), iv);
+        const cipher = crypto.createCipheriv('aes-256-gcm', key(), iv, { authTagLength: 16 });
         let encrypted = cipher.update(JSON.stringify(obj), 'utf8', 'hex');
         encrypted += cipher.final('hex');
         const tag = cipher.getAuthTag().toString('hex');
@@ -49,7 +49,7 @@ function createSecretBox(secretSource, salt, opts = {}) {
         try {
             if (!blob) return null;
             const [ivHex, tagHex, data] = String(blob).split(':');
-            const decipher = crypto.createDecipheriv('aes-256-gcm', key(), Buffer.from(ivHex, 'hex'));
+            const decipher = crypto.createDecipheriv('aes-256-gcm', key(), Buffer.from(ivHex, 'hex'), { authTagLength: 16 });
             decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
             let decrypted = decipher.update(data, 'hex', 'utf8');
             decrypted += decipher.final('utf8');

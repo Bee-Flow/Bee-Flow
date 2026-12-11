@@ -65,7 +65,7 @@ function encrypt(plaintext, orgId) {
     if (plaintext === null || plaintext === undefined || plaintext === '') return null;
     const key = orgVaultKey(orgId);
     const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
     const data = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()]);
     return JSON.stringify({
         _encrypted: ENVELOPE_TAG,

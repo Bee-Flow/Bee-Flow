@@ -27,7 +27,7 @@ const engine = createSqliteBlobEngine({
     metaTable: 'things',
     logPrefix: 'TxTest',
     entityLabel: 'Tx test DB',
-    storage: { isAvailable: () => false, streamFile: async () => { throw Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' }); }, uploadFile: async () => ({}), deleteFile: async () => {} },
+    storage: { isAvailable: () => false, streamFile: async () => { throw Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' }); }, uploadFile: async () => ({}), uploadSealedFile: async () => ({}), deleteFile: async () => {} },
     runQuery: createRecordingDb({ tables: { things: [] } }).db.run,
     statementTimeoutMs: 0,
 });

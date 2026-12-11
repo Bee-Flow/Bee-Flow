@@ -26,6 +26,7 @@ const storage = {
     buildKey: (userId, category, filename) => `users/${userId}/${category}/${filename}`,
     buildProxyUrl: (key) => `/api/storage/file/${key.split('/').map(encodeURIComponent).join('/')}`,
     uploadFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
+    uploadSealedFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
 };
 
 const HOUSE_STYLE = {

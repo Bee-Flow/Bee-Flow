@@ -20,6 +20,8 @@
  *             recording, a Cowork run): the drill-down names no owner then.
  *   evidenceSees   the audiences the evidence can observe at all (null: every
  *             audience); "unused" only lists objects it could have seen used.
+ *   sealedNames    the name is sealed under the organisation's key (a meeting
+ *             title, stores/transcriptCrypto.js): opened before it is shown.
  *
  * Kinds without a usage signal (datatables, knowledge bases, documents,
  * playbooks) have no evidence: the report says "no signal" rather than
@@ -40,6 +42,7 @@ const { personFacingSql } = require('../automationStore/personFacing.mts');
  *   itemCost: boolean,
  *   personIsOwner?: boolean,
  *   evidenceSees?: string[],
+ *   sealedNames?: boolean,
  * }} KindDef
  */
 
@@ -217,6 +220,7 @@ const KINDS = [
         label: 'recordings', peopleKnown: true, itemCost: false,
         // The use IS the owner's recording: an item names no owner next to it.
         personIsOwner: true,
+        sealedNames: true,
     },
     {
         kind: 'playbook',

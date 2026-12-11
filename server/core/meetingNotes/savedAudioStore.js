@@ -20,9 +20,12 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { pipeline: streamPipeline } = require('stream/promises');
 const log = require('../../telemetry/log');
-const { bestEffort, ignoreGone } = require('../../utils/bestEffort');
+const { ignoreGone } = require('../../utils/bestEffort');
+const { openLocalCopy, fetchToLocal } = require('./savedAudioFetch');
+
+/** @returns {typeof import('./sealedAudio.mts')} */
+const sealedAudio = () => require('./sealedAudio.mts');
 
 /** @type {Record<string, string>} */
 const MIME_BY_EXT = {
@@ -158,18 +161,14 @@ const LOCAL_CACHE_ENABLED = process.env.SAVED_AUDIO_LOCAL_CACHE !== 'false';
  * to tell every user to upload the file again — impossible advice for a meeting
  * recorded in the browser, where those bytes existed nowhere else.
  *
- * @param {{audioPath?: string, audioStorageKey?: string}} note
+ * @param {{audioPath?: string, audioStorageKey?: string, organizationId?: string | null, ownerId?: string | null}} note  the owner and organisation: whose key seals a durable copy found in clear
  * @returns {Promise<{path: string|null, cleanup?: () => void, fromStorage?: boolean, cached?: boolean, reason?: string}>}
  *   reason ∈ 'never_durable' (terminal) | 'storage_unavailable' (retryable) | 'fetch_failed' (terminal)
  *     | 'local_write_failed' (this pod's disk took neither the note's slot nor a temp file)
  */
-async function resolveSavedAudio({ audioPath, audioStorageKey } = {}) {
-    if (audioPath) {
-        try {
-            await fs.promises.access(audioPath);
-            return { path: audioPath, cleanup: () => {}, fromStorage: false, cached: false };
-        } catch (err) { bestEffort('core/meetingNotes/savedAudioStore:resolveSavedAudio', err); /* local copy gone — try object storage */ }
-    }
+async function resolveSavedAudio({ audioPath, audioStorageKey, organizationId, ownerId } = {}) {
+    const local = audioPath ? await openLocalCopy(audioPath, AUDIO_SCRATCH_DIR) : null;
+    if (local) return local;
     if (!audioStorageKey) {
         return { path: null, reason: 'never_durable' };
     }
@@ -183,99 +182,17 @@ async function resolveSavedAudio({ audioPath, audioStorageKey } = {}) {
     // served from disk with full Range support.
     const cacheable = LOCAL_CACHE_ENABLED && insideSavedDir(audioPath);
     const ext = path.extname(audioStorageKey) || '.audio';
+    const where = { organizationId, ownerId, scratchDir: AUDIO_SCRATCH_DIR };
     if (cacheable) {
-        const cached = await fetchToLocal(storageStore, audioStorageKey, /** @type {string} */ (audioPath), ext);
+        const cached = await fetchToLocal(storageStore, audioStorageKey, /** @type {string} */ (audioPath), ext, where);
         // A local disk that will not take the file (a fresh pod, a full or
         // read-only volume) says nothing about object storage: the temp file
         // below still gets the meeting reprocessed.
         if (cached.result || !cached.localError) return cached.result || cached.failure;
         log.warn('[SavedAudio] Cannot cache the restored recording locally, using a temp file:', cached.localError);
     }
-    const tmp = await fetchToLocal(storageStore, audioStorageKey, null, ext);
+    const tmp = await fetchToLocal(storageStore, audioStorageKey, null, ext, where);
     return tmp.result || (tmp.localError ? { path: null, reason: 'local_write_failed' } : tmp.failure);
-}
-
-/**
- * Errors of THIS pod's filesystem (no such directory, no permission, disk
- * full), as opposed to errors of object storage. Reporting them as
- * `storage_unavailable` told the user to wait a minute for an outage that did
- * not exist, and every retry on the same pod failed the same way.
- * @param {unknown} e
- */
-function isLocalFsError(e) {
-    const err = /** @type {{ syscall?: unknown, code?: unknown } | null} */ (e);
-    if (!err) return false;
-    return typeof err.syscall === 'string' || ['ENOENT', 'EACCES', 'EPERM', 'ENOSPC', 'EROFS', 'EDQUOT'].includes(String(err.code));
-}
-
-/**
- * Stream one object to local disk: into `audioPath` (the note's own slot,
- * atomically through a `.part` file) or, with `audioPath` null, into a temp
- * file that cleanup() removes.
- * @param {{ streamFile(key: string): Promise<{ stream: NodeJS.ReadableStream }> }} storageStore
- * @param {string} audioStorageKey
- * @param {string | null} audioPath
- * @param {string} ext
- * @returns {Promise<{ result?: {path: string, cleanup: () => void, fromStorage: boolean, cached: boolean}, failure?: {path: null, reason: string}, localError?: string }>}
- */
-async function fetchToLocal(storageStore, audioStorageKey, audioPath, ext) {
-    // Millisecond-only entropy collides: two replicas resolving the same note in
-    // the same tick wrote to one path and each unlinked it from under the other.
-    const dest = audioPath
-        ? `${audioPath}.${crypto.randomUUID()}.part`
-        : path.join(os.tmpdir(), `saved-audio-${crypto.randomUUID()}${ext}`);
-    // Which side failed decides the answer: our disk, or object storage.
-    let localStep = true;
-    /** @type {'storage' | 'disk' | null} */
-    let failedSide = null;
-    try {
-        // The directory FIRST: on a pod that just started, saved-recordings/
-        // does not exist yet, and the write of the `.part` file next to the
-        // note's slot failed with ENOENT before the mkdir that came after it.
-        await fs.promises.mkdir(path.dirname(dest), { recursive: true });
-        localStep = false;
-        const { stream } = await storageStore.streamFile(audioStorageKey);
-        const out = fs.createWriteStream(dest);
-        // pipeline() destroys BOTH ends with the first error, so only the
-        // side that errs first tells us where it came from.
-        stream.once('error', () => { failedSide ??= 'storage'; });
-        out.once('error', () => { failedSide ??= 'disk'; });
-        // `pipeline` destroys both ends on error; the hand-rolled promise left
-        // the write stream open and, more importantly, left a partial file
-        // behind — a failed fetch leaked a multi-megabyte temp file on every
-        // attempt, and reprocess retries in a loop.
-        await streamPipeline(stream, out);
-        localStep = true;
-
-        if (audioPath) {
-            // Atomic: a concurrent reader never sees a half-written file.
-            await fs.promises.rename(dest, audioPath);
-            // 🔴 cleanup MUST be a no-op here. Reprocess calls it unconditionally
-            // in its `finally`; deleting would throw away the copy we just
-            // restored and put the note straight back into the broken state.
-            return { result: { path: audioPath, cleanup: () => {}, fromStorage: true, cached: true } };
-        }
-        return {
-            result: {
-                path: dest,
-                cleanup: () => { try { fs.unlinkSync(dest); } catch (err) { ignoreGone('meetingNotes/savedAudioStore:cleanup', err); } },
-                fromStorage: true,
-                cached: false,
-            },
-        };
-    } catch (e) {
-        try { await fs.promises.unlink(dest); } catch (err) { bestEffort('core/meetingNotes/savedAudioStore:resolveSavedAudio#2', err); /* never created */ }
-        const message = /** @type {Error} */ (e).message;
-        // The mkdir, the write or the rename: our disk, not object storage.
-        if ((localStep || failedSide === 'disk') && isLocalFsError(e)) {
-            return { localError: message };
-        }
-        log.error('[SavedAudio] Object-storage fetch failed:', message);
-        // A key that exists but will not fetch means RustFS lost the object —
-        // terminal, and worth noticing separately from an outage.
-        const notFound = e && (/** @type {Error} */ (e).name === 'NoSuchKey' || /** @type {{ $metadata?: { httpStatusCode?: number } }} */ (e).$metadata?.httpStatusCode === 404);
-        return { failure: { path: null, reason: notFound ? 'fetch_failed' : 'storage_unavailable' } };
-    }
 }
 
 // One repair per basename at a time: twenty Range requests for one recording
@@ -287,15 +204,17 @@ const repairsInFlight = new Set();
  * `audio_storage_key` is NULL. Fire-and-forget; never blocks a response.
  *
  * @returns {Promise<string|null>} the key when it was stored, else null.
- * @param {{ id?: string, ownerId?: string, audioPath?: string, audioStorageKey?: string }} [opts]
+ * @param {{ id?: string, ownerId?: string, organizationId?: string | null, audioPath?: string, audioStorageKey?: string }} [opts]
  */
-async function repairSavedAudio({ id, ownerId, audioPath, audioStorageKey } = {}) {
+async function repairSavedAudio({ id, ownerId, organizationId = null, audioPath, audioStorageKey } = {}) {
     if (!id || !ownerId || !audioPath || audioStorageKey) return null;
     const basename = path.basename(audioPath);
     if (repairsInFlight.has(basename)) return null;
     repairsInFlight.add(basename);
     try {
         await fs.promises.access(audioPath);
+        // A local copy from before recordings were sealed is sealed first: the durable copy is never stored in clear.
+        await sealedAudio().sealFileInPlace(audioPath, sealedAudio().audioScope({ orgId: organizationId, userId: ownerId }), basename);
         const key = savedAudioKey(basename);
         const res = await persistSavedAudioToStorage(key, audioPath, path.extname(basename));
         if (!res.ok) return null;
@@ -339,48 +258,77 @@ async function discardSavedAudio({ audioPath = null, audioStorageKey = null } = 
 }
 
 /**
- * Copy the recording to saved-recordings (playback) and, when configured, to
- * object storage, then delete the scratch file. Returns where it landed.
- * @param {string} filePath
- * @param {string} userId
+ * Seal a recording into saved-recordings/<savedBase> (playback, reprocess) and, when object storage is configured,
+ * upload those sealed bytes as the durable copy. A pod whose disk will not take the local copy seals into a scratch
+ * file for the upload and deletes it after. Nothing is stored in clear: a recording that cannot be sealed (no key
+ * for its scope) gets no copy, and that is logged.
+ * @param {{ src: string, savedBase: string, orgId?: string | null, userId: string }} input
  * @returns {Promise<{ audioPath: string, audioStorageKey: string | null }>}
  */
-async function persistRecordingCopy(filePath, userId) {
-    const ext = path.extname(filePath).toLowerCase();
-    if (!fs.existsSync(SAVED_RECORDINGS_DIR)) fs.mkdirSync(SAVED_RECORDINGS_DIR, { recursive: true });
-    // randomUUID for the same reason as the scratch names upstream, but the
-    // stakes here are higher: a collision in saved-recordings does not fail
-    // loudly, it silently re-points one note's playback at another meeting's
-    // audio (and, via savedAudioKey, at the other note's object-storage copy).
-    // Nothing parses this basename — savedAudioBackfill matches on the full
-    // path — so the extra segment is safe for existing rows.
-    const savedBase = `${Date.now()}-${crypto.randomUUID()}-${userId}${ext}`;
-    const audioPath = path.join(SAVED_RECORDINGS_DIR, savedBase);
-    try { fs.copyFileSync(filePath, audioPath); }
-    catch (e) {
+async function persistSealedRecording({ src, savedBase, orgId = null, userId }) {
+    const ext = path.extname(savedBase).toLowerCase();
+    const scope = sealedAudio().audioScope({ orgId, userId });
+    let audioPath = path.join(SAVED_RECORDINGS_DIR, savedBase);
+    /** @type {string | null} */
+    let uploadFrom = audioPath;
+    let scratch = false;
+    try {
+        await sealedAudio().sealFileTo(src, audioPath, scope, savedBase);
+    } catch (e) {
         // Logged: the note gets an empty audio_path, unnoticed until a replay fails.
-        log.error(`[SavedAudio] local audio copy failed (${audioPath}): ${e.message}`);
+        log.error(`[SavedAudio] local audio copy failed (${audioPath}): ${/** @type {Error} */ (e).message}`);
+        audioPath = '';
+        uploadFrom = path.join(AUDIO_SCRATCH_DIR, `sealed-${crypto.randomUUID()}${ext}`);
+        scratch = true;
+        try { await sealedAudio().sealFileTo(src, uploadFrom, scope, savedBase); }
+        catch (err) {
+            log.error(`[SavedAudio] the recording could not be sealed, so it is not kept: ${/** @type {Error} */ (err).message}`);
+            uploadFrom = null;
+        }
     }
     // Durable object-storage copy (when configured) so replay + reprocess
     // survive pod restarts / replicas — same backstop as the upload route.
+    /** @type {string | null} */
     let audioStorageKey = null;
     try {
-        const src = fs.existsSync(audioPath) ? audioPath : filePath;
-        const persisted = await persistSavedAudioToStorage(savedAudioKey(savedBase), src, ext);
-        audioStorageKey = persisted.ok ? persisted.key : null;
-        // A `{ok:false}` must not slip through this
-        // try/catch silently.
-        if (!persisted.ok && persisted.reason !== 'not_configured') {
-            log.error(`[SavedAudio] No durable audio copy for ${savedBase} (${persisted.reason}) — queued for repair`);
+        if (uploadFrom) {
+            const { ok, key: storedAt, reason } = await persistSavedAudioToStorage(savedAudioKey(savedBase), uploadFrom, ext);
+            audioStorageKey = ok ? storedAt : null;
+            // A `{ok:false}` must not slip through this try/catch silently.
+            if (!ok && reason !== 'not_configured') {
+                log.error(`[SavedAudio] No durable audio copy for ${savedBase} (${reason}) — queued for repair`);
+            }
         }
-    } catch (e) { log.error('[SavedAudio] durable audio copy failed:', e.message); }
-    try { fs.unlinkSync(filePath); } catch (e) { ignoreGone('meetingNotes/savedAudioStore:unlinkScratch', e); }
+    } catch (e) { log.error('[SavedAudio] durable audio copy failed:', /** @type {Error} */ (e).message); }
+    finally {
+        if (scratch && uploadFrom) { try { fs.unlinkSync(uploadFrom); } catch (e) { ignoreGone('meetingNotes/savedAudioStore:unlinkSealedScratch', e); } }
+    }
     return { audioPath, audioStorageKey };
+}
+
+/**
+ * Seal the recording into saved-recordings (playback) and, when configured, object storage, then delete the scratch
+ * file. Returns where it landed.
+ * @param {string} filePath
+ * @param {string} userId
+ * @param {string | null} [orgId]  whose key seals it (the owner's when there is no organisation)
+ * @returns {Promise<{ audioPath: string, audioStorageKey: string | null }>}
+ */
+async function persistRecordingCopy(filePath, userId, orgId = null) {
+    const ext = path.extname(filePath).toLowerCase();
+    // randomUUID: a collision in saved-recordings does not fail loudly, it silently re-points one note's playback at
+    // another meeting's audio (and, via savedAudioKey, at the other note's object-storage copy). Nothing parses this
+    // basename — savedAudioBackfill matches on the full path — so the extra segment is safe for existing rows.
+    const savedBase = `${Date.now()}-${crypto.randomUUID()}-${userId}${ext}`;
+    const saved = await persistSealedRecording({ src: filePath, savedBase, orgId, userId });
+    try { fs.unlinkSync(filePath); } catch (e) { ignoreGone('meetingNotes/savedAudioStore:unlinkScratch', e); }
+    return saved;
 }
 
 module.exports = {
     savedAudioKey,
     persistRecordingCopy,
+    persistSealedRecording,
     persistSavedAudioToStorage,
     resolveSavedAudio,
     discardSavedAudio,

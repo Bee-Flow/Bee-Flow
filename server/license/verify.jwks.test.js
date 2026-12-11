@@ -39,7 +39,12 @@ let clock = Date.now();
 
 const { swap, restore } = makeSwaps();
 before(() => {
-    swap(globalThis, 'fetch', async () => { fetches++; return new Response(JSON.stringify(keySet), { status: 200 }); });
+    // Outside production the unsigned key set still counts. Only its own address is counted:
+    // the signed key set and the post-quantum one are asked next to it (trustKeys.mts).
+    swap(globalThis, 'fetch', async (/** @type {string} */ url) => {
+        if (String(url) === process.env.LICENSE_JWKS_URL) fetches++;
+        return new Response(JSON.stringify(keySet), { status: 200 });
+    });
     swap(configStore, 'getConfig', async (/** @type {string} */ key) => config.get(key) ?? null);
     swap(configStore, 'setConfig', async (/** @type {string} */ key, /** @type {any} */ value) => { config.set(key, value); });
     swap(Date, 'now', () => clock);

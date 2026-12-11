@@ -214,7 +214,28 @@ function parseToolCall(params) {
 }
 
 /**
- * @param {{ toolsForUser?: typeof toolsForUser, datatableTools?: ReturnType<typeof datatableTools.makeDatatableTools> }} [deps]  test seam. The real one needs
+ * The refusal for a tool call made with this user's token, or null.
+ * @param {string} userId
+ * @returns {Promise<{ message: string } | null>}
+ */
+function mcpAutomationsOff(userId) {
+    return require('../security/automationsGate.mts').userAutomationsOff(userId);
+}
+
+/**
+ * A token acts without its owner's key: on zero-knowledge encryption it reaches their data only when they allowed
+ * automations on it (security/automationsGate.mts). The tool result that says so, or null.
+ * @param {string | number} id  the JSON-RPC id
+ * @param {string} userId
+ * @param {{ automationsOff?: typeof mcpAutomationsOff }} deps
+ */
+async function automationsRefusal(id, userId, deps) {
+    const off = await (deps.automationsOff || mcpAutomationsOff)(userId);
+    return off ? rpcResult(id, { content: [{ type: 'text', text: off.message }], isError: true }) : null;
+}
+
+/**
+ * @param {{ toolsForUser?: typeof toolsForUser, datatableTools?: ReturnType<typeof datatableTools.makeDatatableTools>, automationsOff?: typeof mcpAutomationsOff }} [deps]  test seam. The real one needs
  *                         Postgres, and this router's tests run without it.
  * @param {{ token?: { id?: string|null, name?: string, legacy?: boolean, scopes?: any } }|null} [access]  what the access gate
  *                         resolved for this request. Its token's scopes narrow
@@ -245,10 +266,7 @@ async function handleRpc(message, userId, deps = {}, access = null) {
 
         case 'tools/list': {
             const { tools } = await listTools(userId);
-            const listed = tools
-                .map(t => t.function)
-                .filter(Boolean)
-                .map(toMcpTool);
+            const listed = tools.map(t => t.function).filter(Boolean).map(toMcpTool);
             const all = [...listed, ...datatableTools.DATATABLE_TOOLS];
             return rpcResult(id, {
                 tools: scopes ? filterToolsByScope(scopes, 'integrations', all) : all,
@@ -257,7 +275,8 @@ async function handleRpc(message, userId, deps = {}, access = null) {
 
         case 'tools/call': {
             const toolCall = parseToolCall(params);
-            if (toolCall.error) return rpcError(id, -32602, toolCall.error);
+            const refused = toolCall.error ? rpcError(id, -32602, toolCall.error) : await automationsRefusal(id, userId, deps);
+            if (refused) return refused;
             const { name, args } = toolCall;
 
             // Datatable rows: their own tools, the token's scope first, the table's

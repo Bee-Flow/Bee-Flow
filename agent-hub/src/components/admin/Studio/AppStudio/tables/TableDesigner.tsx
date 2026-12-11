@@ -9,6 +9,9 @@ import FieldDisplayEditor from './FieldDisplayEditor';
 import { withTypeShape } from './fieldDisplay';
 import FieldRulesEditor from './FieldRulesEditor';
 import FieldAccessEditor from './FieldAccessEditor';
+import SensitiveSwitch from './SensitiveSwitch';
+import { statusOfField } from './sensitiveColumns';
+import type { SensitiveStatus } from './sensitiveColumns';
 import FieldIndexToggles, { FieldIndexHelp } from './FieldIndexToggles';
 import { withIndexingForType } from './fieldIndexing';
 import { withAccessForType } from './fieldAccess';
@@ -121,6 +124,8 @@ interface FieldEditorProps {
     /** False for a linked table: its columns (and their indexes) live in the Studio table. */
     ownStorage?: boolean;
     disabled: boolean;
+    /** Where the conversion of the table's sensitive fields stands (the tables answer). */
+    sensitiveStatus?: SensitiveStatus[] | null;
 }
 
 /** The type options a field may take: all of them for a new field, the safe conversions for a saved one. */
@@ -131,7 +136,7 @@ function typeOptions(t: TranslateFn, field: ModelField, saved: boolean, savedTyp
     return all.filter((ft) => allowed.has(ft.value));
 }
 
-function FieldEditor({ field, update: updateField, tables, currentTableId, table, saved, savedType, roles, ownStorage = true, disabled }: FieldEditorProps) {
+function FieldEditor({ field, update: updateField, tables, currentTableId, table, saved, savedType, roles, ownStorage = true, disabled, sensitiveStatus = null }: FieldEditorProps) {
     const { t } = useTranslation();
     // Every change drops the index options the field can no longer carry (a computed field
     // made read-time, a relation made many): their toggles are gone and the server refuses them.
@@ -313,6 +318,8 @@ function FieldEditor({ field, update: updateField, tables, currentTableId, table
             ) : null}
 
             <FieldDisplayEditor field={field} update={update} disabled={disabled} />
+            <SensitiveSwitch type={field.type} sensitive={field.sensitive === true} disabled={disabled || !!field.unique}
+                status={statusOfField(sensitiveStatus, field.id)} onChange={(on) => set({ sensitive: on })} />
             <FieldRulesEditor field={field} update={update} disabled={disabled} />
             {roles ? <FieldAccessEditor field={field} update={update} roles={roles} disabled={disabled} /> : null}
         </div>
@@ -327,11 +334,12 @@ interface TableDesignerProps {
     /** The app's role keys, for the column rights of a field. Left out for a linked table (its rights live on the Studio table). */
     roles?: string[] | null;
     disabled?: boolean;
+    sensitiveStatus?: SensitiveStatus[] | null;
     /** Open this field and put the cursor in it (the data model's "Edit field"). */
     focusField?: FieldFocus | null;
 }
 
-export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false, focusField = null }: TableDesignerProps) {
+export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false, focusField = null, sensitiveStatus = null }: TableDesignerProps) {
     const { t } = useTranslation();
     if (!table) return null;
     const set = (patch: Partial<ModelTable>) => onChange({ ...table, ...patch });
@@ -371,6 +379,7 @@ export default function TableDesigner({ table, tables, savedTable = null, onChan
                         roles={table.source ? null : roles}
                         ownStorage={!table.source}
                         disabled={disabled}
+                        sensitiveStatus={sensitiveStatus}
                     />
                 )}
             />

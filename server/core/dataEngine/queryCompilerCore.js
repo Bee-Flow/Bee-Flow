@@ -136,10 +136,13 @@ function fieldMap(tableMeta) {
  * other unknown name throws — the client string never becomes an identifier.
  * @param {TableMeta} tableMeta
  * @param {unknown} fieldName  validated here
+ * A sensitive field (./sensitiveFields.mts) holds ciphertext: it is never sorted, grouped or aggregated on, so it is
+ * refused here unless `allowSensitive` (selecting its value; its filters go through compileSensitiveFilter).
  * @param {Map<string, CompilerField>} [fm]
+ * @param {{ allowSensitive?: boolean }} [opts]
  * @returns {string}
  */
-function resolveColumn(tableMeta, fieldName, fm) {
+function resolveColumn(tableMeta, fieldName, fm, { allowSensitive = false } = {}) {
     if (typeof fieldName !== 'string' || !fieldName) throw new CompileError('field must be a non-empty string');
     if (SYSTEM_COLUMNS.includes(fieldName)) return qi(fieldName);
     const map = fm || fieldMap(tableMeta);
@@ -151,6 +154,9 @@ function resolveColumn(tableMeta, fieldName, fm) {
     // No column either: filter a lookup through "<relation>.<field>", a many relation with contains.
     if (isColumnlessLinkField(f)) {
         throw new CompileError(`field "${fieldName}" is a ${f.type === 'relation' ? 'many relation' : f.type} field: it has no column to filter, sort or group on`);
+    }
+    if (/** @type {{ sensitive?: unknown }} */ (f).sensitive === true && !allowSensitive) {
+        throw new CompileError(`field "${fieldName}" is sensitive: it is stored encrypted, so it cannot be sorted, grouped, aggregated or compared. Filter it with eq, neq, in, notIn, isNull or isNotNull`);
     }
     return qi(/** @type {string} */ (f.key));
 }

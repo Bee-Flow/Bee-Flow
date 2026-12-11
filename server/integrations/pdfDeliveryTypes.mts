@@ -42,7 +42,7 @@ export interface PdfDeliveryCtx {
 export interface PdfDeliveryStorage {
     isAvailable(): boolean;
     buildKey(userId: string, folder: string, name: string): string;
-    uploadFile(key: string, bytes: Buffer, contentType: string): Promise<unknown>;
+    uploadSealedFile(key: string, bytes: Buffer, contentType: string, scope: { type: 'ud'; id: string }): Promise<unknown>;
     buildProxyUrl(key: string): string;
 }
 

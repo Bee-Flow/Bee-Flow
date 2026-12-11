@@ -20,7 +20,7 @@
 #                  --build-arg HIVE_REF=feature/foo .
 
 # ── Stage 1a: fetch the hive source at the pinned ref ────────────
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS hive-src
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS hive-src
 
 # git is enough — no SSH client, no credentials. Anonymous HTTPS fetch
 # works once Bee-Flow/hive is public. While the repo is still private
@@ -51,7 +51,7 @@ RUN --mount=type=secret,id=gh_token,required=false \
     && rm -rf .git
 
 # ── Stage 1b: build the React SPA from the fetched source ────────
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS spa-build
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS spa-build
 WORKDIR /spa
 
 # Lockfile-only layer first: `npm ci` re-runs ONLY when hive's dependencies
@@ -102,7 +102,7 @@ RUN git init -q . \
     && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/frpc ./cmd/frpc
 
 # ── Stage 2: connector runtime ────────────────────────────────
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS runtime
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
 # OS_PATCH_DATE (YYYY-MM-DD) is the cache key of the OS upgrade: the pinned base digest
 # and this instruction never change, so without it a cached layer would keep serving
 # packages with fixed CVEs. CI passes the build date, so the layer is refreshed daily.

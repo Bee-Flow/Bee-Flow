@@ -211,6 +211,8 @@ require.cache['mock-dbstore'] = { id: 'mock-dbstore', exports: mockDbStore };
 
 require('../appStudio/dataModel');
 const store = require('./studioAppDataStore');
+// The database here is a stub without scope keys: dataset cache results stay as they are (sealing: datasets.cacheSeal.pg.test.js).
+require('./studioAppData/datasetCacheSeal.mts').__setCacheCodecForTests('clear');
 
 // A valid, canonical single-table model.
 function validModel(fieldKey = 'title') {

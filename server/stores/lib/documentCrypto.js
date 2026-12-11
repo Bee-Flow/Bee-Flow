@@ -20,42 +20,74 @@ const keySources = {
     },
     userKey: (userId, orgId) => require('../../auth/orgEscrow').getOrCreateUserDek(userId, orgId),
     orgKey: (orgId) => require('../../auth/transcriptEscrow').getTranscriptDek(orgId),
+    // A project's stored key ring (security/scopeKeyRing.mts): a member through their grant, background work through escrow.
+    projectKey: (projectId) => require('../../auth/projectEscrow').projectKeyRing(projectId),
 };
 
 function metadata(resource) {
     return { type: resource.type, id: resource.id, userId: resource.userId, orgId: resource.organizationId || null,
-        shared: resource.cryptoContext?.scope === 'organisation' || !!resource.projectId || resource.visibility === 'team' || ['organisation', 'restricted'].includes(resource.sharingAudience) };
+        shared: ['organisation', 'project'].includes(resource.cryptoContext?.scope) || !!resource.projectId || resource.visibility === 'team' || ['organisation', 'restricted'].includes(resource.sharingAudience) };
+}
+
+/**
+ * Whose key seals a resource: its owner's ('user'), its project's ('project', the project's stored key, so every
+ * member opens it through their own grant) or its organisation's ('organisation'). A value names the scope it was
+ * sealed under (`documentContext`), so content sealed under the organisation's key before projects had their own stays
+ * readable, and is sealed under the project's key at its next write.
+ */
+function scopeOf(resource, shared) {
+    if (!shared) return 'user';
+    // Shared with the organisation or with chosen people reaches past the project's members: the organisation's key.
+    const beyondProject = resource.visibility === 'team' || ['organisation', 'restricted'].includes(resource.sharingAudience);
+    return resource.projectId && !beyondProject ? 'project' : 'organisation';
 }
 
 async function writeContext(resource, forceShared) {
     const meta = metadata(resource);
+    const scope = scopeOf(resource, forceShared ?? meta.shared);
     const policy = await keySources.policy(meta.orgId);
-    if (!policy.enabled) return resource.cryptoContext ? { ...resource.cryptoContext, scope: (forceShared ?? meta.shared) ? 'organisation' : 'user' } : null;
-    return { scope: (forceShared ?? meta.shared) ? 'organisation' : 'user', tier: policy.tier,
-        orgId: meta.orgId, userId: meta.userId };
+    const project = scope === 'project' ? { projectId: resource.projectId } : {};
+    if (!policy.enabled) return resource.cryptoContext ? { ...resource.cryptoContext, scope, ...project } : null;
+    return { scope, tier: policy.tier, orgId: meta.orgId, userId: meta.userId, ...project };
+}
+
+/** The root key of a user or organisation context: the organisation's, the user's escrowed one, or the session's. */
+async function rootKeyFor(context) {
+    if (context.scope === 'organisation') return keySources.orgKey(context.orgId);
+    if (context.tier === 'managed') return keySources.userKey(context.userId, context.orgId);
+    const session = sessions.getStore()?.session;
+    return session?.user?.id === context.userId && session.encryptionKey ? Buffer.from(session.encryptionKey, 'base64') : null;
 }
 
 async function keyFor(context, type, id) {
-    let root;
     try {
-        if (context.scope === 'organisation') root = await keySources.orgKey(context.orgId);
-        else if (context.tier === 'managed') root = await keySources.userKey(context.userId, context.orgId);
-        else {
-            const session = sessions.getStore()?.session;
-            if (session?.user?.id === context.userId && session.encryptionKey) root = Buffer.from(session.encryptionKey, 'base64');
-        }
+        if (context.scope === 'project') return projectDocumentKey(await keySources.projectKey(context.projectId), context, type, id);
+        const root = await rootKeyFor(context);
         if (!Buffer.isBuffer(root) || root.length !== 32) throw new Error('Missing key');
         return Buffer.from(crypto.hkdfSync('sha256', root, Buffer.from('beeflow:document:v1'),
             JSON.stringify([context.scope, context.orgId || '', context.userId || '', type, id]), 32));
     } catch (e) {
+        // No grant for this project, or automations off for it: the refusal says so itself.
+        if (require('../../security/scopeKeyRing.mts').isScopeKeyRefusal(e)) throw e;
         // The user sees "not unlocked"; the log says why (a broken org escrow key looks the same to them).
         require('../../telemetry/log').warn(`[DocumentCrypto] no ${context.scope}/${context.tier} key for org ${context.orgId || '-'}: ${e.message}`);
         throw new HttpError(423, 'document_encryption_key_unavailable', 'Your encryption key is not loaded in this session. Sign in again (or enter your encryption PIN) to unlock it, then try again.');
     }
 }
 
+/**
+ * The key of one document under its project's key ring: every version derived the same way (security/keyRing.mts
+ * mapRing), so a value names the version it was sealed under and stays readable after the key rotates.
+ */
+function projectDocumentKey(ring, context, type, id) {
+    if (!Buffer.isBuffer(ring) || ring.length !== 32) throw new Error('Missing key');
+    const info = JSON.stringify([context.scope, context.projectId || '', type, id]);
+    return require('../../security/keyRing.mts').mapRing(ring, (key) => Buffer.from(crypto.hkdfSync('sha256', key, Buffer.from('beeflow:document:v1'), info, 32)));
+}
+
 function aad(type, id, field, context) {
-    return JSON.stringify(['bfdoc:v1', type, id, field, context.scope, context.tier, context.orgId, context.userId]);
+    const base = ['bfdoc:v1', type, id, field, context.scope, context.tier, context.orgId, context.userId];
+    return JSON.stringify(context.scope === 'project' ? [...base, context.projectId || ''] : base);
 }
 
 function envelopeOf(value) {
@@ -155,11 +187,11 @@ async function sealFields(row, resource, fields, context) {
     return out;
 }
 
-module.exports = { keySources, sessions, withDocumentEncryptionSession, writeContext, resourceOf,
+module.exports = { keySources, sessions, withDocumentEncryptionSession, writeContext, scopeOf, resourceOf,
     resourceOfDocument, readingDb, readingClient, keyFor, openRow, open, seal, openFields, sealFields, DOCUMENT_FIELDS, NOTEBOOK_FIELDS, envelopeOf };
 
 /**
- * @typedef {{ scope: string, tier?: string, orgId?: string | null, userId?: string }} CryptoContext
+ * @typedef {{ scope: string, tier?: string, orgId?: string | null, userId?: string, projectId?: string | null }} CryptoContext
  * @typedef {{ type: string, id: string, userId?: string, organizationId?: string | null, projectId?: string | null,
  *   visibility?: string, sharingAudience?: string, cryptoContext?: CryptoContext | null }} DocumentResource
  * @typedef {{ documentContext?: CryptoContext, documentResource?: { type: string, id: string, field: string, json?: boolean },

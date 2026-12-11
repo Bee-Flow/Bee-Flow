@@ -29,7 +29,8 @@ async function uploadOriginal({ userId, filename, buffer, contentType, label }) 
     try {
         if (storageStore.isAvailable()) {
             const key = storageStore.buildKey(userId, 'uploads', filename());
-            await storageStore.uploadFile(key, buffer(), contentType);
+            // Sealed under the person's own key: the bucket never holds the original in clear.
+            await storageStore.uploadSealedFile(key, buffer(), contentType, { type: 'ud', id: userId });
             const url = storageStore.buildProxyUrl(key);
             log.info(`[DirectChat] Uploaded ${label} to RustFS: ${key}`);
             return { key, url };

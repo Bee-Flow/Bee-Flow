@@ -69,7 +69,7 @@ const FIXTURES = [
             'DELETE /api/projects/:id/document-folders/:folderId', 'POST /api/projects/:id/docs', 'POST /api/projects/:id/docs/:docId/awareness',
             'POST /api/projects/:id/docs/:docId/sync', 'POST /api/projects/:id/docs/:docId/updates', 'POST /api/projects/:id/documents',
             'GET /api/projects/:id/files', 'POST /api/projects/:id/files', 'DELETE /api/projects/:id/files/:fileId',
-            'GET /api/projects/:id/files/:fileId/content', 'GET /api/projects/:id/graph', 'POST /api/projects/:id/items/:type/:itemId/seen',
+            'GET /api/projects/:id/files/:fileId/content', 'GET /api/projects/:id/encryption', 'PUT /api/projects/:id/encryption', 'GET /api/projects/:id/graph', 'POST /api/projects/:id/items/:type/:itemId/seen',
             'PUT /api/projects/:id/kind', 'GET /api/projects/:id/meetings/:meetingId/task-suggestions',
             'POST /api/projects/:id/meetings/:meetingId/task-suggestions/improve', 'GET /api/projects/:id/members',
             'PUT /api/projects/:id/members/:memberId', 'PUT /api/projects/:id/members/:userId/color', 'DELETE /api/projects/:id/mute',

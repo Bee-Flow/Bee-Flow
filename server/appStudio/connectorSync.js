@@ -43,7 +43,6 @@
 const connectors = require('./connectors');
 const connectorSchema = require('./connectorSchema');
 const { renderWatermark, highWatermark } = require('./connectorWatermark.mts');
-const dataModel = require('./dataModel');
 const { planRetention } = require('./dataModel/retentionPlan');
 const { runRetention, purgeAttachments } = require('./connectorRetention.mts');
 const log = require('../telemetry/log');
@@ -56,9 +55,6 @@ const MAX_SYNC_ROWS = connectors._MAX_CONNECTOR_ROWS;
 // id), so a pathological "everything changed" run is bounded separately from
 // the insert batch.
 const MAX_SYNC_UPDATES = 500;
-// Fallback cadence when a sync block carries no schedule: often enough to feel
-// live, rare enough that an idle app costs nothing.
-const DEFAULT_SYNC_MINUTES = 60;
 
 function isPlainObject(v) {
     return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -73,69 +69,10 @@ function syncError(status, message, code) {
 
 // ── scheduling ──────────────────────────────────────────────────────
 
-/**
- * When should this connector run again? The scheduling rules now live in `core/scheduling/nextRun.js`, because a
- * second scheduler needs them: knowledge-base source refresh
- * (`core/kb/sources`), and `core/` may not require a product feature.
- *
- * `nextRunFor` below stays as an adapter — it holds the two things only this
- * feature knows, the connector's `sync.schedule` shape and the per-kind
- * cadence floor from the app data model — so every caller and every pinned
- * test here is untouched, and there is ONE definition of what a backoff is
- * rather than two that drift.
- */
-const { nextRunFor: coreNextRunFor } = require('../core/scheduling/nextRun');
 const { bestEffort, fallback } = require('../utils/bestEffort');
 const { existingKeyMap, OWNER_FILTER } = require('./connectorSyncKeys');
 const { sinceParams, systemArgsFor, grainsOf, primaryRowsOf, newerRowsOnly, failureState, syncSummary } = require('./connectorSyncSteps');
-
-/**
- * The cadence floor for a connector kind. A mailbox may poll every 2 minutes;
- * everything else keeps the 15-minute floor.
- */
-function floorFor(kind) {
-    return typeof dataModel.minSyncMinutes === 'function'
-        ? dataModel.minSyncMinutes(kind)
-        : dataModel.MIN_SYNC_MINUTES;
-}
-
-function intervalMinutes(sync, kind) {
-    const schedule = isPlainObject(sync?.schedule) ? sync.schedule : null;
-    return Number.isInteger(schedule?.everyMinutes)
-        ? Math.max(floorFor(kind), schedule.everyMinutes)
-        : DEFAULT_SYNC_MINUTES;
-}
-
-function nextRunFor(sync, fromTs = Date.now(), kind = null, { consecutiveErrors = 0, retryAfterMs = 0 } = {}) {
-    // The connector's own shape (`sync.schedule` + a per-kind cadence floor
-    // that only the app data model knows) adapted onto the shared rules.
-    const schedule = isPlainObject(sync?.schedule) ? sync.schedule : null;
-    return coreNextRunFor(schedule, fromTs, {
-        consecutiveErrors,
-        retryAfterMs,
-        defaultMinutes: DEFAULT_SYNC_MINUTES,
-        floorMinutes: floorFor(kind),
-    });
-}
-
-/** How old may the data be before a view should kick a refresh? */
-function stalenessMs(sync, kind = null) {
-    const schedule = isPlainObject(sync?.schedule) ? sync.schedule : null;
-    if (schedule && typeof schedule.cron === 'string' && schedule.cron) {
-        // A cron schedule has no single interval; treat the minimum cadence as
-        // the staleness bound so an on-view refresh can't outpace it.
-        return floorFor(kind) * 60_000;
-    }
-    return intervalMinutes(sync, kind) * 60_000;
-}
-
-/** Is this table's data old enough that opening the app should refresh it? @param {string | null} [kind] */
-function isStale(state, sync, now = Date.now(), kind = null) {
-    if (!sync || sync.refreshOnView === false) return false;
-    if (!state || !state.lastRunAt) return true;              // never synced
-    if (state.status === 'running') return false;             // already in flight
-    return (now - new Date(state.lastRunAt).getTime()) >= stalenessMs(sync, kind);
-}
+const { DEFAULT_SYNC_MINUTES, nextRunFor, stalenessMs, isStale } = require('./connectorSyncSchedule');
 
 // ── row → column mapping ────────────────────────────────────────────
 
@@ -238,6 +175,8 @@ function defaultDeps() {
         deleteFile: (/** @type {Parameters<typeof import('../stores/storageStore').deleteFile>} */ ...a) => require('../stores/storageStore').deleteFile(...a),
         buildAttachmentKey: (/** @type {Parameters<typeof import('../stores/storageStore').buildStudioAppAttachmentKey>} */ ...a) => require('../stores/storageStore').buildStudioAppAttachmentKey(...a),
         runNewRecordHook: (/** @type {Parameters<typeof import('./mailboxNewRecordHook.mts').runNewRecordHook>} */ ...a) => require('./mailboxNewRecordHook.mts').runNewRecordHook(...a),
+        // Zero-knowledge: a sync writes the app's data, so it needs "allow automations" (security/automationsGate.mts).
+        automationsOff: (/** @type {{ id: string, organizationId?: string | null }} */ app) => require('../security/automationsGate.mts').automationsOffFor({ type: 'a', id: app.id, orgId: app.organizationId || null }, { memberMayAsk: true }),
         adoptRecordedReplies: (/** @type {Parameters<typeof import('./mailboxRecordedReplies.mts').adoptRecordedReplies>} */ ...a) => require('./mailboxRecordedReplies.mts').adoptRecordedReplies(...a),
         ensureLabelColumns: (/** @type {Parameters<typeof import('./mailboxLabelColumn.mts').ensureLabelColumns>} */ ...a) => require('./mailboxLabelColumn.mts').ensureLabelColumns(...a),
         refreshThreadLabels: (/** @type {Parameters<typeof import('./mailboxThreadLabels.mts').refreshThreadLabels>} */ ...a) => require('./mailboxThreadLabels.mts').refreshThreadLabels(...a),
@@ -560,6 +499,8 @@ async function syncConnector(app, model, connector, { reason = 'manual', force =
 
     const started = Date.now();
     try {
+        const off = await deps.automationsOff(app);
+        if (off) throw off;
         return await runClaimedSync({ app, model, connector, sync, table, claim, deps }, reason, started);
     } catch (err) {
         // A failure still schedules the next attempt — a connector that is down

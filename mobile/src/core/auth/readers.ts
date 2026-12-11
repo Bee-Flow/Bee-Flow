@@ -128,11 +128,12 @@ export const readPermissions: (raw: unknown) => PermissionsResponse | null = nul
     }),
 );
 
-/** POST /auth/admin-login and /auth/mfa/verify-login, and the 400 that says "use OPAQUE". */
+/** POST /auth/admin-login and /auth/mfa/verify-login (and the OPAQUE finish, which answers the same). */
 export const readLoginResponse: (raw: unknown) => LoginResponse = shapeOf({
     success: field.optBool,
     user: optShape(readUser),
-    useOpaque: field.optBool,
+    opaqueAccount: field.optBool,
+    opaqueMigration: optShape(shapeOf({ dek: field.strOrNull })),
     kdfMode: field.optStr,
     mfaRequired: field.optBool,
     mfaMethods: field.optStrArray,
@@ -152,8 +153,8 @@ export const readOpaqueLoginStart: (raw: unknown) => OpaqueLoginStartResponse | 
     shapeOf({
         loginResponse: field.str(''),
         loginId: field.str(''),
-        wrappedDEK: readWrappedKey,
-        recoveryWrappedDEK: readWrappedKey,
+        // Checked where it is opened (shared/opaqueKeys unwrapDek refuses anything else).
+        wrappedDEK: (value: unknown) => value,
     }),
 );
 
@@ -161,7 +162,6 @@ export const readOpaqueLoginFinish: (raw: unknown) => OpaqueLoginFinishResponse 
     shapeOf({
         success: field.bool(false),
         user: optShape(readUser),
-        sessionKey: field.str(''),
         mfaRequired: field.optBool,
         mfaMethods: field.optStrArray,
     }),

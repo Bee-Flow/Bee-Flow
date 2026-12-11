@@ -12,6 +12,7 @@ const { FormData: UndiciFormData } = require('undici');
 const { fetchConfiguredEndpoint } = require('../http/configuredEndpointFetch');
 const { assignSpeakersByOverlap } = require('./transcriptArtifacts');
 const log = require('../../telemetry/log');
+const { resolveWhisperxEndpoint } = require('./whisperxEndpoint.mts');
 const { buildAudioArgs, runFfmpeg } = require('../media/ffmpeg');
 const { bestEffort } = require('../../utils/bestEffort');
 const { envInt, envNumber } = require('../../utils/envNumber.mts');
@@ -291,19 +292,24 @@ async function transcribeWithScaleway(filePath, fileName, language, contextTerms
 
     // 2. Local diarization + overlap merge (best-effort — transcript still
     // returns if the diarizer is down; speakers just collapse to speaker_0).
-    const diarizerUrl = process.env.WHISPERX_URL || await configStore.getSecret('whisperx_url');
+    const diarizer = await resolveWhisperxEndpoint().catch((err) => {
+        // Not set is the normal case; a URL that cannot be used is worth a line.
+        if (err?.code !== 'not_configured') log.warn(`[Transcriptions] Diarization skipped: ${err.message}`);
+        return null;
+    });
+    const diarizerUrl = diarizer?.url;
     const canDiarize = diarizerUrl && segments.length && segments.some(s => (s.end || 0) > 0);
     if (canDiarize) {
         try {
             const timeout = envInt('WHISPERX_DIARIZE_TIMEOUT_MS', 1800000, { min: 1 }); // 30 min: CPU diarization of long meetings
             const form = new FormData();
             form.append('file', await fs.openAsBlob(filePath), fileName); // original file; /diarize decodes any format
-            const apiSvcKey = process.env.SERVICES_API_KEY;
             log.info(`[Transcriptions] Diarizing via ${diarizerUrl}/diarize ...`);
+            // nosemgrep: semgrep.beeflow-bare-fetch -- the diarizer the operator configured, checked by resolveWhisperxEndpoint (https, or a loopback or internal host)
             const resp = await fetch(`${diarizerUrl}/diarize`, {
                 method: 'POST',
                 body: form,
-                headers: apiSvcKey ? { 'X-API-Key': apiSvcKey } : {},
+                headers: diarizer?.headers || {},
                 signal: AbortSignal.timeout(timeout),
             });
             if (!resp.ok) throw new Error(`diarizer ${resp.status}: ${await resp.text().catch(() => resp.statusText)}`);

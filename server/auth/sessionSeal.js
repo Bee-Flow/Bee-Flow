@@ -29,8 +29,8 @@ const SALT = 'beeflow-session-seal-v1';
 /** GCM's full tag; a shorter one is refused before it is even compared. */
 const TAG_BYTES = 16;
 
-/** The session fields that are sealed. `mfaPending` is an object: sealed whole. */
-const SEALED_FIELDS = Object.freeze(['encryptionKey', 'accessToken', 'refreshToken', 'mfaPending']);
+/** The session fields that are sealed. `mfaPending` and `mfaSetupSecret` are objects: sealed whole. */
+const SEALED_FIELDS = Object.freeze(['encryptionKey', 'accessToken', 'refreshToken', 'mfaPending', 'mfaSetupSecret']);
 
 /**
  * @typedef {{

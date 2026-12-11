@@ -70,7 +70,7 @@ The detection backend is configurable independently of the level (Azure AI Text 
 
 Stay on the free **Community** tier or paste a JWT licence key from [https://beeflow.nl/pricing](https://beeflow.nl/pricing) to unlock voice, meeting notes, sharing automations with a team, the compliance hub and other premium features. Automations for personal use and multi-user are part of Community.
 
-The server verifies the JWT signature against Bee Flow's licence public key, which a self-hosted server gets from `LICENSE_PUBLIC_KEY`, `LICENSE_PUBLIC_KEY_FILE` or `LICENSE_JWKS_URL` in `.env` (see [Applying a licence key](../licensing/apply.md#public-key)). If valid, the active tier updates immediately — no restart needed. Premium navigation entries appear, and gated endpoints become reachable.
+The server verifies the JWT signature against Bee Flow's licence public keys, which are built into the server image (see [Applying a licence key](../licensing/apply.md#public-key)). If valid, the active tier updates immediately — no restart needed. Premium navigation entries appear, and gated endpoints become reachable.
 
 You can paste, rotate, or remove a key any time later under **Admin → Organisation → Licence & usage**. See [Applying a licence key](../licensing/apply.md).
 

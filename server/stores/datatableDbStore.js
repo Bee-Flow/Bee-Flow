@@ -334,10 +334,18 @@ async function sizeBytes(ownerId, entityId) {
     return engine.sizeBytes(ownerId, entityId);
 }
 
+// Sensitive columns (core/dataEngine/sensitiveFields.mts): a person's tables under their own key, an organisation's
+// under the organisation's.
+const sealed = require('./lib/sensitiveEngine.mts').withSensitiveValues(
+    { query: engine.query, exec: engine.exec, batch: engine.batch },
+    require('./lib/sensitiveEngine.mts').datatableScopeOf,
+);
+
 module.exports = {
-    query: engine.query,
-    exec: engine.exec,
-    batch: engine.batch,
+    query: sealed.query,
+    exec: sealed.exec,
+    batch: sealed.batch,
+    raw: sealed.raw,
     applyMigration: engine.applyMigration,
     getSchemaStamp: engine.getSchemaStamp,
     schema,

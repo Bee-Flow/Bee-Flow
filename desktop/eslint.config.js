@@ -9,7 +9,8 @@ const tseslint = require('typescript-eslint');
 
 module.exports = [
     {
-        ignores: ['dist/**', 'release/**', 'node_modules/**'],
+        // The transport seal is a generated copy of server/shared/pqSeal (shared-mirror manifest).
+        ignores: ['dist/**', 'release/**', 'node_modules/**', 'src/main/security/pqSeal/**'],
     },
     js.configs.recommended,
     ...tseslint.configs.recommended,

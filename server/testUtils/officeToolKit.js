@@ -46,6 +46,8 @@ function officeKit(opts = {}) {
         },
         /** @param {string} key @param {Buffer} buffer */
         uploadFile: async (key, buffer) => { files.set(key, Buffer.from(buffer)); return undefined; },
+        /** @param {string} key @param {Buffer} buffer */
+        uploadSealedFile: async (key, buffer) => { files.set(key, Buffer.from(buffer)); return undefined; },
         /** @param {string} uid @param {string} category @param {string} name */
         buildKey: (uid, category, name) => `users/${uid}/${category}/${name}`,
         /** @param {string} key */

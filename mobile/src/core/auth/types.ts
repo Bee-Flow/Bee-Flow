@@ -107,8 +107,10 @@ export interface CurrentUserResponse {
 export interface LoginResponse {
     success?: boolean;
     user?: User;
-    /** The account moved to OPAQUE; retry the whole login over that protocol. */
-    useOpaque?: boolean;
+    /** The account is on OPAQUE already (this was the password-route fallback): remember it. */
+    opaqueAccount?: boolean;
+    /** A sealed legacy sign-in offers the move to OPAQUE: the key to wrap under the new registration. */
+    opaqueMigration?: { dek: string | null };
     kdfMode?: string;
     /** Password verified, second factor still owed. */
     mfaRequired?: boolean;
@@ -144,20 +146,18 @@ export interface PermissionsResponse {
     orgRole?: string;
 }
 
-/** /auth/opaque/login/start */
+/** /auth/opaque/v2/login/start */
 export interface OpaqueLoginStartResponse {
     loginResponse: string;
     loginId: string;
-    wrappedDEK: { iv: string; authTag: string; data: string } | null;
-    recoveryWrappedDEK: { iv: string; authTag: string; data: string } | null;
+    /** The DEK under the export key (shared/opaqueKeys, v2 envelope), or a stand-in; opened on the phone. */
+    wrappedDEK: unknown;
 }
 
-/** /auth/opaque/login/finish */
+/** /auth/opaque/v2/login/finish. The OPAQUE session key never comes back. */
 export interface OpaqueLoginFinishResponse {
     success: boolean;
     user?: User;
-    /** Needed to encrypt the DEK back to the server for the session's AI work. */
-    sessionKey: string;
     /** Password verified over OPAQUE, second factor still owed → /auth/mfa/verify-login. */
     mfaRequired?: boolean;
     mfaMethods?: string[];

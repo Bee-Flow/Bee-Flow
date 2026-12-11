@@ -6,7 +6,9 @@
  * sign-in (through the index), where a null answer is an error instead.
  */
 
-import { api, type RequestOptions } from '@/core/api/client';
+import { api, ApiError, type RequestOptions } from '@/core/api/client';
+import { changeOpaquePassword } from '@/core/auth/api';
+import { translate } from '@/core/i18n';
 
 import {
     readMfaSetup,
@@ -34,7 +36,7 @@ export async function startMfaSetup(
     force = false,
     { retry }: Pick<RequestOptions, 'retry'> = {},
 ): Promise<MfaSetup | null> {
-    return readMfaSetup(await api.post<unknown>('/auth/mfa/setup', { force }, { retry }));
+    return readMfaSetup(await api.post<unknown>('/auth/mfa/setup', { force }, { retry, sealed: 'auth.mfa-setup' }));
 }
 
 /** Verify a code against the pending secret and only then persist it. The
@@ -43,7 +45,7 @@ export async function enableMfa(
     code: string,
     { retry }: Pick<RequestOptions, 'retry'> = {},
 ): Promise<RecoveryCodesResponse | null> {
-    return readRecoveryCodes(await api.post<unknown>('/auth/mfa/enable', { code }, { retry }));
+    return readRecoveryCodes(await api.post<unknown>('/auth/mfa/enable', { code }, { retry, sealed: 'auth.mfa-enable' }));
 }
 
 export async function disableMfa(code: string): Promise<void> {
@@ -54,12 +56,19 @@ export async function disableMfa(code: string): Promise<void> {
  *  this resolves, so the caller MUST show them before navigating away. */
 export async function regenerateRecoveryCodes(code: string): Promise<RecoveryCodesResponse | null> {
     return readRecoveryCodes(
-        await api.post<unknown>('/auth/mfa/recovery-codes/regenerate', { code }),
+        await api.post<unknown>('/auth/mfa/recovery-codes/regenerate', { code }, { sealed: 'auth.mfa-recovery-codes' }),
     );
 }
 
 /** Re-wraps the data key under the new password — which is why the old one is
- *  required, and why this cannot be done from a reset link alone. */
+ *  required, and why this cannot be done from a reset link alone. An account on
+ *  OPAQUE changes it on the phone (neither password reaches the server); any
+ *  other goes through the password route, both passwords in the transport seal. */
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
-    await api.post('/auth/change-password', { oldPassword, newPassword });
+    const viaOpaque = await changeOpaquePassword(oldPassword, newPassword);
+    if (viaOpaque === 'changed') return;
+    if (viaOpaque === 'wrong-password') {
+        throw new ApiError(translate('login.current_password_incorrect', 'Current password is incorrect'), { status: 401 });
+    }
+    await api.post('/auth/change-password', { oldPassword, newPassword }, { sealed: 'auth.change-password' });
 }

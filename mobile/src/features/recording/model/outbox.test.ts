@@ -5,6 +5,11 @@
  * cancel is not a failure, the queue survives a restart (minus rows whose
  * file is gone), and "upload all" goes one at a time, oldest first.
  *
+ * The queue is one account's on one server: another account on the phone gets
+ * its own, sign-out and a server change clear it with its files, and the queue
+ * from before this (one for the whole phone) is adopted once by the first
+ * account that opens it.
+ *
  * The file moves that feed it (files.ts) are pinned at the bottom: two
  * recordings stopped in the same clock minute get the same readable name, and
  * moving the second one over the first destroyed a meeting that existed only
@@ -17,7 +22,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError } from '@/core/api/client';
 
 import { deleteQuietly, moveIntoLibrary, moveIntoOutbox } from './files';
-import { useOutbox, type NewPendingRecording } from './outbox';
+import { clearOutbox, outboxStorageKey, useOutbox, type NewPendingRecording } from './outbox';
 import { uploadRecording } from '../api/upload';
 
 jest.mock('../api/upload', () => ({ uploadRecording: jest.fn() }));
@@ -63,7 +68,10 @@ jest.mock('expo-file-system', () => {
 });
 
 const upload = uploadRecording as jest.Mock;
-const STORAGE_KEY = 'beeflow.recordings.outbox.v1';
+const OWNER = 'https://bee.example|u1';
+const OTHER = 'https://bee.example|u2';
+const STORAGE_KEY = outboxStorageKey(OWNER);
+const LEGACY_KEY = 'beeflow.recordings.outbox.v1';
 
 function recording(name: string): NewPendingRecording {
     const uri = `file:///doc/recordings/${name}.m4a`;
@@ -88,7 +96,7 @@ beforeEach(async () => {
     upload.mockReset();
     mockDisk.clear();
     await AsyncStorage.clear();
-    useOutbox.setState({ items: [], hydrated: false });
+    useOutbox.setState({ items: [], hydrated: false, owner: OWNER });
 });
 
 describe('the outbox', () => {
@@ -263,7 +271,7 @@ describe('the outbox', () => {
 
         // A fresh start reads the persisted copy and drains it.
         useOutbox.setState({ items: [], hydrated: false });
-        await useOutbox.getState().hydrate();
+        await useOutbox.getState().hydrate(OWNER);
         upload.mockResolvedValueOnce({ id: 'm1', status: 'processing', title: 'killed' });
         await useOutbox.getState().uploadAll();
         expect(upload).toHaveBeenCalledTimes(2);
@@ -282,7 +290,7 @@ describe('the outbox', () => {
                 { ...base, id: 'gone', uri: 'file:///doc/recordings/gone.m4a', status: 'queued' },
             ]),
         );
-        await useOutbox.getState().hydrate();
+        await useOutbox.getState().hydrate(OWNER);
         expect(useOutbox.getState().hydrated).toBe(true);
         expect(useOutbox.getState().items.map((i) => [i.id, i.status, i.progress])).toEqual([
             ['kept', 'queued', 0],
@@ -291,14 +299,59 @@ describe('the outbox', () => {
 
         // A second hydrate is a no-op: the queue in memory is the truth now.
         useOutbox.setState({ items: [] });
-        await useOutbox.getState().hydrate();
+        await useOutbox.getState().hydrate(OWNER);
         expect(useOutbox.getState().items).toEqual([]);
     });
 
     it('starts empty when the stored queue is unreadable', async () => {
         await AsyncStorage.setItem(STORAGE_KEY, '{not json');
-        await useOutbox.getState().hydrate();
+        await useOutbox.getState().hydrate(OWNER);
         expect(useOutbox.getState()).toMatchObject({ items: [], hydrated: true });
+    });
+});
+
+describe('the outbox per account and server', () => {
+    it('another account on the phone gets its own queue, and the first one gets its recording back', async () => {
+        const entry = await useOutbox.getState().enqueue(recording('mine'));
+        await useOutbox.getState().hydrate(OTHER);
+        expect(useOutbox.getState().items).toEqual([]);
+        await useOutbox.getState().enqueue(recording('theirs'));
+        expect(useOutbox.getState().items.map((i) => i.settings.title)).toEqual(['theirs']);
+
+        await useOutbox.getState().hydrate(OWNER);
+        expect(useOutbox.getState().items.map((i) => i.id)).toEqual([entry.id]);
+    });
+
+    it('the same account on another server does not see it either', async () => {
+        await useOutbox.getState().enqueue(recording('mine'));
+        await useOutbox.getState().hydrate('https://other.example|u1');
+        expect(useOutbox.getState().items).toEqual([]);
+    });
+
+    it('clearing it (sign-out, another server) removes every queue and its audio', async () => {
+        const mine = await useOutbox.getState().enqueue(recording('mine'));
+        await useOutbox.getState().hydrate(OTHER);
+        const theirs = await useOutbox.getState().enqueue(recording('theirs'));
+        await clearOutbox();
+        expect(useOutbox.getState()).toMatchObject({ items: [], hydrated: false, owner: null });
+        expect(mockDisk.has(mine.uri)).toBe(false);
+        expect(mockDisk.has(theirs.uri)).toBe(false);
+        expect(await AsyncStorage.getItem(outboxStorageKey(OWNER))).toBeNull();
+        expect(await AsyncStorage.getItem(outboxStorageKey(OTHER))).toBeNull();
+    });
+
+    it('the queue from before is adopted once by the first account that opens it', async () => {
+        mockDisk.set('file:///doc/recordings/old.m4a', '');
+        const base = { fileName: 'old.m4a', mimeType: 'audio/mp4', sizeBytes: 1, durationSeconds: 1, createdAt: '2026-01-01T00:00:00.000Z', captureMode: 'recording', settings: {}, attempts: 0, error: null };
+        await AsyncStorage.setItem(LEGACY_KEY, JSON.stringify([{ ...base, id: 'old', uri: 'file:///doc/recordings/old.m4a', status: 'queued' }]));
+        useOutbox.setState({ owner: null });
+        await useOutbox.getState().hydrate(OWNER);
+        expect(useOutbox.getState().items.map((i) => i.id)).toEqual(['old']);
+        expect(await AsyncStorage.getItem(LEGACY_KEY)).toBeNull();
+        expect((await stored()).map((e) => (e as { id: string }).id)).toEqual(['old']);
+
+        await useOutbox.getState().hydrate(OTHER);
+        expect(useOutbox.getState().items).toEqual([]);
     });
 });
 

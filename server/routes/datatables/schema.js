@@ -25,6 +25,27 @@ const { quota, answerDatatableError, confirmedBreaking, breakingColumnUsage } = 
 const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
 const { bodyOf, flag, CONFIRM_TEXT } = require('./schemas');
+const { sensitiveSwitches } = require('../../core/dataEngine/sensitiveFields.mts');
+const { startSensitiveConversions, tableConversionStatus } = require('../../stores/sensitiveColumnConversion.mts');
+
+/**
+ * @param {string} scopeKey
+ * @param {{ key?: unknown, fields?: unknown }} table
+ */
+function sensitiveStatus(scopeKey, table) {
+    return tableConversionStatus({ kind: 'datatable', entityId: scopeKey, ownerId: scopeKey }, table);
+}
+
+/**
+ * A column switched to or from sensitive: its rows are converted in the background, as this person.
+ * @param {string} scopeKey
+ * @param {{ fields?: unknown }} saved  the table as saved now
+ * @param {unknown[]} storedFields  its columns before the save
+ */
+function convertSwitchedColumns(scopeKey, saved, storedFields) {
+    const switches = sensitiveSwitches({ tables: [{ ...saved, fields: storedFields }] }, { tables: [saved] });
+    if (switches.length) void startSensitiveConversions({ kind: 'datatable', entityId: scopeKey, ownerId: scopeKey, switches });
+}
 
 // ── What a save may carry ───────────────────────────────────────────
 //
@@ -58,7 +79,9 @@ function register(router) {
     router.get('/:id/schema', requireDatatableGrade('viewer'), async (/** @type {{ datatableScope: { kind: string; id: string; }; datatable: { id: string; }; }} */ req, /** @type {import('express').Response} */ res) => {
         const meta = await datatableStore.getTableMeta(req.datatableScope, req.datatable.id);
         const { modelVersion } = await datatableStore.getModel(req.datatableScope);
-        res.json({ fields: meta?.fields || [], modelVersion });
+        // Sensitive columns still being converted (asking resumes a stopped conversion, as this person).
+        const sensitive = meta ? await sensitiveStatus(datatableDbStore.scopeKey(req.datatableScope), meta) : [];
+        res.json({ fields: meta?.fields || [], modelVersion, sensitive });
     });
 
     router.put('/:id/schema',
@@ -179,6 +202,7 @@ function register(router) {
                         currentVersion: saved.currentVersion,
                     });
                 }
+                convertSwitchedColumns(scopeKey, t, storedFields);
                 res.json({ fields: norm.fields, modelVersion: saved.modelVersion });
             } catch (e) {
                 if (answerDatatableError(res, e, req.datatableScope)) return;

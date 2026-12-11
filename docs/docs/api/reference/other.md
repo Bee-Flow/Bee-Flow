@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-242 routes, 132 with a request schema. Back to the [endpoint reference](../reference.md).
+244 routes, 133 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -702,6 +702,22 @@ No request schema.
 
 ## `api/me`
 
+### `GET /api/me/encryption/automations`
+
+**Access:** Signed-in user
+
+No request schema.
+
+### `PUT /api/me/encryption/automations`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `allowAutomations` | boolean | yes |  |
+
 ### `GET /api/me/files`
 
 **Access:** Signed-in user
@@ -1370,7 +1386,7 @@ No request schema.
 
 ### `POST /api/search/embed`
 
-**Access:** middleware `apiKeyAuth`
+**Access:** middleware `searchApiKeyGate`
 
 **Body**
 
@@ -1381,13 +1397,13 @@ No request schema.
 
 ### `GET /api/search/health`
 
-**Access:** middleware `apiKeyAuth`
+**Access:** middleware `searchApiKeyGate`
 
 No request schema.
 
 ### `GET /api/search/kb/:kbId/documents/:documentId/content`
 
-**Access:** middleware `apiKeyAuth`
+**Access:** middleware `searchApiKeyGate`
 
 **Query**
 
@@ -1397,7 +1413,7 @@ No request schema.
 
 ### `DELETE /api/search/kb/documents/:documentId`
 
-**Access:** middleware `apiKeyAuth`
+**Access:** middleware `searchApiKeyGate`
 
 **Query**
 
@@ -1415,7 +1431,7 @@ No request schema.
 
 ### `POST /api/search/kb/ingest/json`
 
-**Access:** middleware `apiKeyAuth`
+**Access:** middleware `searchApiKeyGate`
 
 **Body**
 
@@ -1435,7 +1451,7 @@ No request schema.
 
 ### `POST /api/search/rerank`
 
-**Access:** middleware `apiKeyAuth`
+**Access:** middleware `searchApiKeyGate`
 
 **Body**
 
@@ -1447,7 +1463,7 @@ No request schema.
 
 ### `POST /api/search/tools/kb-search`
 
-**Access:** middleware `apiKeyAuth`
+**Access:** middleware `searchApiKeyGate`
 
 **Body**
 
@@ -1466,7 +1482,7 @@ No request schema.
 
 ### `POST /api/search/tools/search`
 
-**Access:** middleware `apiKeyAuth` · the handler also checks who the caller is
+**Access:** middleware `searchApiKeyGate` · the handler also checks who the caller is
 
 **Body**
 

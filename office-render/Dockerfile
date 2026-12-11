@@ -13,7 +13,7 @@
 # security fixes there that trixie does not ship, and Trivy has advisory data for it (Debian testing has none, so a
 # scan of it would pass blind). Node comes from the pinned Node image (one static binary that
 # needs only glibc and libstdc++), so the Node version stays the one every other service runs.
-FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS node
+FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS node
 
 # raptor2 parses the RDF metadata of every ODF file (META-INF/manifest.rdf), and librdf is linked into soffice
 # itself, so it cannot be left out. No Ubuntu or Debian release fixes CVE-2025-71436 yet: this stage rebuilds the

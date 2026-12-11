@@ -72,6 +72,7 @@ let storageAvailable = true;
 stub('../stores/storageStore', {
     isAvailable: () => storageAvailable,
     uploadFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
+    uploadSealedFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
     deleteFile: async (key) => { deletedBlobs.push(key); },
     buildStudioAppAttachmentKey: (o, a, s) => `studio-apps/${o}/${a}/attachments/${s}`,
 });

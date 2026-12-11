@@ -1,239 +1,201 @@
+// @typecheck
 /**
- * Shared project conversations — the property that makes them possible, and the
- * boundary that keeps private ones private.
+ * Shared project conversations on the project's STORED key (security/scopeKeys.mts), on a real Postgres (PGlite)
+ * with the real user store, encryption policy and organisation root keys.
  *
- * A shared thread is encrypted with a key derived from the ORG ROOT KEY and the
- * PROJECT id, not from whoever is holding the request. Everything here is a
- * restatement of that one fact:
+ *   - Alice writes, Bob reads, a 3am job with no session reads: on `managed` and on `zk` for a project whose key the
+ *     server holds (escrow on, as every project that existed before keys were stored).
+ *   - The key is the project's, from the project's own organisation, never the asker's.
+ *   - Removing a member rotates the key: new messages name the new version, older ones keep opening.
+ *   - A project with escrow off on `zk`: a job without a session gets `scope_automations_off`, never a key.
+ *   - Private conversations stay private; a member who belongs through a group only is encrypted too; a zk write
+ *     without a content key is refused (503), never stored in the clear.
  *
- *   - Alice writes, Bob reads. On `managed` AND on `zk`.
- *   - A 3am automation with no session reads it too — that is why the key is
- *     derived from the ORK rather than wrapped per member.
- *   - Bob still cannot read Alice's PRIVATE conversation. The weakening is
- *     scoped to what a user explicitly shared.
- *   - Two projects do not share a key, so a member of one cannot open the
- *     other's ciphertext even inside the same org.
- *
- * See the PROJECT_SHARED_MESSAGES note in messageCrypto.js for why this trade
- * was made on `zk` at all.
- *
- * Run: cd server && node --test stores/agent/messageCrypto.shared.test.js
+ * Run: cd server && node --require ./testUtils/registerFeatures.js --test stores/agent/messageCrypto.shared.test.js
  */
 
-const test = require('node:test');
-const assert = require('node:assert');
-const path = require('path');
-const crypto = require('crypto');
+'use strict';
 
 process.env.NODE_ENV = 'test';
-process.env.MASTER_ENCRYPTION_KEY = 'msgcrypto-shared-test-master-key-32b!';
+process.env.MASTER_ENCRYPTION_KEY = 'msgcrypto-shared-test-master-key-0123456789abcdef';
 
-const SERVER = path.join(__dirname, '..', '..');
+const { test, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
+const { usePglitePool } = require('../../testUtils/pglitePool');
 
-const orgs = new Map();
-const users = new Map();
-
-function mockModule(absPath, exports) {
-    require.cache[require.resolve(absPath)] = { id: absPath, filename: absPath, loaded: true, exports };
-}
-
-mockModule(path.join(SERVER, 'db'), {
-    async getOne(sql, params) {
-        if (/FROM organizations/i.test(sql)) {
-            const o = orgs.get(params[0]);
-            return o ? { ...o } : null;
-        }
-        // projectEscrow.assertNoSharedConversations
-        if (/crypto_scope/i.test(sql)) return { n: 0 };
-        return null;
-    },
-    async getAll() { return []; },
-    async run(sql, params) {
-        if (/UPDATE organizations/i.test(sql)) {
-            const o = orgs.get(params[1]);
-            if (!o) return { rowCount: 0 };
-            if (/org_root_key" IS NULL/i.test(sql) && o.org_root_key) return { rowCount: 0 };
-            o.org_root_key = params[0];
-            return { rowCount: 1 };
-        }
-        if (/UPDATE users/i.test(sql) && /"orgWrappedDEK"/i.test(sql)) {
-            const u = users.get(params[1]);
-            if (!u) return { rowCount: 0 };
-            if (/orgWrappedDEK" IS NULL/i.test(sql) && u.orgWrappedDEK) return { rowCount: 0 };
-            u.orgWrappedDEK = params[0];
-            return { rowCount: 1 };
-        }
-        return { rowCount: 0 };
-    },
-});
-
-mockModule(path.join(SERVER, 'stores', 'userStore'), {
-    async getUser(id) { const u = users.get(id); return u ? { ...u } : null; },
-    async updateUser(id, updates) {
-        const u = users.get(id);
-        if (!u) return false;
-        Object.assign(u, updates);
-        return true;
-    },
-});
-
+const { pg, close } = usePglitePool();
+const userStore = require('../userStore');
 const { resolveCrypto } = require('./messageCrypto');
-const { messagesToRows, rowToMessage } = require('./conversationMessages');
+const { messagesToRows, rowToMessage, _refuseSilentDowngrade } = require('./conversationMessages');
 const { invalidatePolicyCache } = require('../encryptionPolicy');
 const { invalidateOrgKeyCache } = require('../../auth/orgEscrow');
-const { invalidateProjectKeyCache } = require('../../auth/projectEscrow');
+const { scopeKeys } = require('../../security/scopeKeys.mts');
+const { runWithoutScopeSession, runWithScopeSession } = require('../../security/scopeSession.mts');
 
 const ALICE_DEK = crypto.randomBytes(32).toString('base64');
 const BOB_DEK = crypto.randomBytes(32).toString('base64');
+const MSG = [{ role: 'user', content: 'Q3 severance figures' }];
+const keys = scopeKeys();
 
-function reset(tier) {
-    orgs.clear();
-    users.clear();
-    orgs.set('org-a', { id: 'org-a', encryption_tier: tier, encryption_scope: null, org_root_key: null });
-    orgs.set('org-b', { id: 'org-b', encryption_tier: tier, encryption_scope: null, org_root_key: null });
-    users.set('alice', { id: 'alice', organizationId: 'org-a' });
-    users.set('bob', { id: 'bob', organizationId: 'org-a' });
-    invalidatePolicyCache();
-    invalidateOrgKeyCache();
-    invalidateProjectKeyCache();
+/** @param {string} org @param {string} tier */
+async function setTier(org, tier) {
+    await pg.query('UPDATE organizations SET encryption_tier = $1 WHERE id = $2', [tier, org]);
+    invalidatePolicyCache(undefined);
 }
 
-const SHARED = { projectId: 'proj-1', orgId: 'org-a' };
-const MSG = [{ role: 'user', content: 'Q3 severance figures' }];
+before(async () => {
+    await userStore.initDB();
+    for (const id of ['org-a', 'org-b']) await userStore.createOrganization({ id, name: id }, { autoGrantTrial: false });
+    await userStore.createGroup({ id: 'grp-a', organizationId: 'org-a', name: 'Team A' });
+    for (const [id, org, groups] of [['alice', 'org-a', []], ['bob', 'org-a', []], ['carol', '', ['grp-a']], ['dave', 'org-b', []]]) {
+        await userStore.createUser({ id, username: id, email: `${id}@shared.test`, passwordHash: 'x', role: 'user', organizationId: org, groups });
+    }
+    await pg.exec(`CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, organization_id TEXT DEFAULT '');
+        INSERT INTO projects (id, organization_id) VALUES ('proj-1', 'org-a'), ('proj-2', 'org-a'), ('proj-zk', 'org-a')`);
+    await require('../scopeKeyStore.mts').initDB();
+}, { timeout: 120_000 });
+after(close);
+beforeEach(() => { invalidatePolicyCache(undefined); invalidateOrgKeyCache(); keys.forgetKeys(); });
 
-// ═══ The core property, on both tiers ════════════════════════════════
+const SHARED = { projectId: 'proj-1' };
 
 for (const tier of ['managed', 'zk']) {
-    test(`${tier}: Alice writes a shared thread and Bob reads it`, async () => {
-        reset(tier);
-
+    test(`${tier}: Alice writes a shared thread, Bob and a keyless job read it`, async () => {
+        await setTier('org-a', tier);
         const aliceCtx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK, projectKeyFor: SHARED });
-        assert.strictEqual(aliceCtx.encryptMessages, true, 'the thread really is encrypted');
+        assert.strictEqual(aliceCtx.encryptMessages, true);
         assert.strictEqual(aliceCtx.sharedProject, true);
-
         const rows = messagesToRows('conv-1', 'direct', MSG, aliceCtx);
-        assert.notStrictEqual(rows[0].content, 'Q3 severance figures', 'not stored in the clear');
+        assert.ok(!String(rows[0].content).includes('severance'), 'not stored in the clear');
+        assert.match(String(rows[0].content), /"kid":"p:proj-1:1"/, 'the value names the project key version');
 
         const bobCtx = await resolveCrypto({ userId: 'bob', encryptionKey: BOB_DEK, projectKeyFor: SHARED });
         assert.strictEqual(rowToMessage(rows[0], bobCtx).content, 'Q3 severance figures');
-    });
-
-    test(`${tier}: a keyless background job can read a shared thread`, async () => {
-        reset(tier);
-
-        const writeCtx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK, projectKeyFor: SHARED });
-        const rows = messagesToRows('conv-1', 'direct', MSG, writeCtx);
-
-        // A 3am automation: no user, no session, just the project.
-        const jobCtx = await resolveCrypto({ userId: null, orgId: 'org-a', projectKeyFor: SHARED });
-        assert.strictEqual(rowToMessage(rows[0], jobCtx).content, 'Q3 severance figures',
-            'unattended automations must be able to act on shared threads');
-    });
-
-    test(`${tier}: the key does not depend on who asks`, async () => {
-        reset(tier);
-        const a = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK, projectKeyFor: SHARED });
-        const b = await resolveCrypto({ userId: 'bob', encryptionKey: BOB_DEK, projectKeyFor: SHARED });
-
-        assert.ok(a.key.equals(b.key));
-        assert.ok(a.backgroundKey.equals(a.key), 'shared threads use one key for both surfaces');
+        const jobCtx = await runWithoutScopeSession(() => resolveCrypto({ userId: null, orgId: 'org-a', projectKeyFor: SHARED }));
+        assert.strictEqual(rowToMessage(rows[0], jobCtx).content, 'Q3 severance figures');
     });
 }
 
-// ═══ The boundary: private stays private ═════════════════════════════
-
-test('zk: Bob CANNOT read Alice\'s private conversation', async () => {
-    reset('zk');
-
-    const aliceCtx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK });
-    assert.strictEqual(aliceCtx.encryptMessages, true);
-    assert.ok(!aliceCtx.sharedProject, 'a private conversation is not flagged shared');
-
-    const rows = messagesToRows('conv-private', 'direct', MSG, aliceCtx);
-
-    const bobCtx = await resolveCrypto({ userId: 'bob', encryptionKey: BOB_DEK });
-    assert.throws(() => rowToMessage(rows[0], bobCtx),
-        'the zk guarantee holds for anything the user did not share');
+test('the stored key of a project is the key its content was sealed under before keys were stored', async () => {
+    await setTier('org-a', 'managed');
+    const { getDerivedProjectKey } = require('../../auth/projectEscrow');
+    const { conversationKey, messageAad } = require('./messageCrypto');
+    const { encryptField } = require('../lib/fieldEnvelope');
+    const derived = await getDerivedProjectKey('proj-2', 'org-a');
+    // A row as the old code wrote it: no key id.
+    const legacy = { conversation_id: 'conv-old', conversation_type: 'direct', seq: 0, role: 'user', meta_json: null,
+        content: encryptField('old text', { key: conversationKey(derived, 'conv-old'), aad: messageAad('conv-old', 'direct', 'content'), encrypt: true }) };
+    const ctx = await resolveCrypto({ userId: 'bob', projectKeyFor: { projectId: 'proj-2' } });
+    assert.strictEqual(rowToMessage(legacy, ctx).content, 'old text');
 });
 
-test('zk: a shared-project key does NOT open a private conversation', async () => {
-    reset('zk');
+test('the key of a project is the project\'s own, whatever organisation the asker is in', async () => {
+    await setTier('org-a', 'managed');
+    await setTier('org-b', 'managed');
+    const a = await resolveCrypto({ userId: 'alice', projectKeyFor: SHARED });
+    const d = await resolveCrypto({ userId: 'dave', projectKeyFor: { projectId: 'proj-1', orgId: 'org-b' } });
+    assert.ok(a.key && d.key && a.key.equals(d.key), 'one project, one key');
+    const rows = messagesToRows('conv-x', 'direct', MSG, a);
+    assert.strictEqual(rowToMessage(rows[0], d).content, 'Q3 severance figures');
+});
 
-    const privateCtx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK });
-    const rows = messagesToRows('conv-private', 'direct', MSG, privateCtx);
+test('removing a member rotates the key: new messages name version 2, older ones keep opening', async () => {
+    await setTier('org-a', 'managed');
+    const before1 = messagesToRows('conv-r', 'direct', MSG, await resolveCrypto({ userId: 'alice', projectKeyFor: SHARED }));
+    await keys.addMember({ type: 'p', id: 'proj-1', userId: 'bob' });
+    const out = await keys.removeMember({ type: 'p', id: 'proj-1', userId: 'bob' });
+    assert.strictEqual(out.kid, 'p:proj-1:2');
+    keys.forgetKeys();
+    const ctx = await resolveCrypto({ userId: 'alice', projectKeyFor: SHARED });
+    const after2 = messagesToRows('conv-r', 'direct', [{ role: 'assistant', content: 'new' }], ctx, 1);
+    assert.match(String(after2[0].content), /"kid":"p:proj-1:2"/);
+    assert.strictEqual(rowToMessage(before1[0], ctx).content, 'Q3 severance figures');
+    assert.strictEqual(rowToMessage(after2[0], ctx).content, 'new');
+});
 
+test('zk, escrow off: a job without a session is told automations are off; a member with a grant reads', async () => {
+    await setTier('org-a', 'zk');
+    const alice = { userId: 'alice', encryptionKey: Buffer.from(ALICE_DEK, 'base64') };
+    await keys.ensureUserKemKey('alice', alice.encryptionKey);
+    const created = await keys.createScope({ type: 'p', id: 'proj-zk', orgId: 'org-a', members: ['alice'], creatorSession: alice });
+    assert.strictEqual(created.escrow, false);
+    const job = runWithoutScopeSession(() => resolveCrypto({ userId: null, orgId: 'org-a', projectKeyFor: { projectId: 'proj-zk' } }));
+    await assert.rejects(job, (err) => /** @type {any} */ (err).code === 'scope_automations_off' && /** @type {any} */ (err).status === 423);
+    const mine = await runWithScopeSession({ user: { id: 'alice' }, encryptionKey: ALICE_DEK },
+        () => resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK, projectKeyFor: { projectId: 'proj-zk' } }));
+    const rows = messagesToRows('conv-zk', 'direct', MSG, mine);
+    assert.strictEqual(rowToMessage(rows[0], mine).content, 'Q3 severance figures');
+});
+
+test('zk: Bob cannot read Alice\'s private conversation, and the project key does not open it', async () => {
+    await setTier('org-a', 'zk');
+    const aliceCtx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK });
+    assert.ok(!aliceCtx.sharedProject);
+    const rows = messagesToRows('conv-private', 'direct', MSG, aliceCtx);
+    const bobCtx = await resolveCrypto({ userId: 'bob', encryptionKey: BOB_DEK });
+    assert.throws(() => rowToMessage(rows[0], bobCtx));
     const projectCtx = await resolveCrypto({ userId: 'bob', projectKeyFor: SHARED });
     assert.throws(() => rowToMessage(rows[0], projectCtx));
 });
 
-test('a shared thread is NOT readable with the author\'s personal key', async () => {
-    reset('managed');
-
-    const sharedCtx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK, projectKeyFor: SHARED });
-    const rows = messagesToRows('conv-1', 'direct', MSG, sharedCtx);
-
-    // This is why crypto_scope is stored on the row: a reader must know which
-    // key applies rather than guessing and catching the failure.
-    const personalCtx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK });
-    assert.throws(() => rowToMessage(rows[0], personalCtx));
-});
-
-// ═══ Project and tenant isolation ════════════════════════════════════
-
-test('two projects in one org do not share a key', async () => {
-    reset('managed');
-
-    const p1 = await resolveCrypto({ userId: 'alice', projectKeyFor: { projectId: 'proj-1', orgId: 'org-a' } });
-    const p2 = await resolveCrypto({ userId: 'alice', projectKeyFor: { projectId: 'proj-2', orgId: 'org-a' } });
-
-    assert.ok(!p1.key.equals(p2.key));
-
+test('two projects in one organisation do not share a key', async () => {
+    await setTier('org-a', 'managed');
+    const p1 = await resolveCrypto({ userId: 'alice', projectKeyFor: { projectId: 'proj-1' } });
+    const p2 = await resolveCrypto({ userId: 'alice', projectKeyFor: { projectId: 'proj-2' } });
+    assert.ok(p1.key && p2.key && !p1.key.equals(p2.key));
     const rows = messagesToRows('conv-1', 'direct', MSG, p1);
-    assert.throws(() => rowToMessage(rows[0], p2),
-        'membership of one project must not open another');
+    assert.throws(() => rowToMessage(rows[0], p2));
 });
 
-test('the same project id in two orgs does not share a key', async () => {
-    reset('managed');
-
-    const a = await resolveCrypto({ userId: 'alice', orgId: 'org-a', projectKeyFor: { projectId: 'same-uuid', orgId: 'org-a' } });
-    const b = await resolveCrypto({ userId: 'alice', orgId: 'org-b', projectKeyFor: { projectId: 'same-uuid', orgId: 'org-b' } });
-
-    assert.ok(!a.key.equals(b.key));
-});
-
-// ═══ Failure modes ═══════════════════════════════════════════════════
-
-test('encryption off: a shared thread is plaintext, like everything else', async () => {
-    reset('none');
-
-    const ctx = await resolveCrypto({ userId: 'alice', projectKeyFor: SHARED });
-    assert.strictEqual(ctx.encryptMessages, false);
-
-    const rows = messagesToRows('conv-1', 'direct', MSG, ctx);
+test('a member who belongs only through a group gets ciphertext, under their group\'s organisation', async () => {
+    await setTier('org-a', 'managed');
+    const ctx = await resolveCrypto({ userId: 'carol' });
+    assert.strictEqual(ctx.encryptMessages, true, 'the policy of the group\'s organisation applies');
+    const rows = messagesToRows('conv-carol', 'direct', MSG, ctx);
+    assert.ok(!String(rows[0].content).includes('severance'));
     assert.strictEqual(rowToMessage(rows[0], ctx).content, 'Q3 severance figures');
 });
 
-test('a project key that cannot be produced THROWS — it never degrades to plaintext', async () => {
-    reset('managed');
-    // Corrupt the stored ORK envelope so getOrgRootKey refuses.
-    orgs.get('org-a').org_root_key = 'not-a-valid-envelope';
-    invalidateOrgKeyCache();
-    invalidateProjectKeyCache();
-
-    await assert.rejects(
-        () => resolveCrypto({ userId: 'alice', projectKeyFor: SHARED }),
-        'a shared write rewrites already-encrypted rows, so silent plaintext here would strip protection'
-    );
+test('zk: writing message content without a content key is refused with 503, never stored in the clear', async () => {
+    await setTier('org-a', 'zk');
+    const ctx = await resolveCrypto({ userId: 'alice', purpose: 'write' });
+    assert.strictEqual(ctx.encryptMessages, false, 'no session key, no content key');
+    await assert.rejects(() => _refuseSilentDowngrade('conv-new', ctx), (err) => {
+        assert.strictEqual(/** @type {any} */ (err).status, 503);
+        assert.strictEqual(/** @type {any} */ (err).code, 'ENCRYPTION_KEY_UNAVAILABLE');
+        return true;
+    });
 });
 
-test('resolveCrypto without projectKeyFor is byte-for-byte the old behaviour', async () => {
-    reset('managed');
+test('encryption off: a shared thread is plaintext, like everything else', async () => {
+    await setTier('org-a', 'none');
+    const ctx = await resolveCrypto({ userId: 'alice', projectKeyFor: SHARED });
+    assert.strictEqual(ctx.encryptMessages, false);
+    const rows = messagesToRows('conv-1', 'direct', MSG, ctx);
+    assert.strictEqual(rowToMessage(rows[0], ctx).content, 'Q3 severance figures');
+    await assert.doesNotReject(() => _refuseSilentDowngrade('conv-none', ctx));
+});
 
-    const a = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK });
-    const b = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK, projectKeyFor: null });
+test('zk: a message written in the Nextcloud embed under the server-derived key opens with the member\'s own key, and is counted', async () => {
+    await setTier('org-a', 'zk');
+    await pg.query(`UPDATE users SET nc_uid = 'alice-nc' WHERE id = 'alice'`);
+    const { getFallbackEncryptionKey } = require('../../auth/encryptionCompat');
+    const { conversationKey, messageAad } = require('./messageCrypto');
+    const { encryptField } = require('../lib/fieldEnvelope');
+    const derived = Buffer.from(getFallbackEncryptionKey('alice'), 'base64');
+    const embedRow = { conversation_id: 'conv-nc', conversation_type: 'direct', seq: 0, role: 'user', meta_json: null,
+        content: encryptField('written in the embed', { key: conversationKey(derived, 'conv-nc'), aad: messageAad('conv-nc', 'direct', 'content'), encrypt: true }) };
+    const transition = require('../../security/cryptoTransition.mts');
+    const before1 = (await transition.counters()).fallback_key_read.total;
 
-    assert.ok(a.key.equals(b.key));
-    assert.strictEqual(a.sharedProject, undefined);
-    assert.strictEqual(b.sharedProject, undefined);
+    const ctx = await resolveCrypto({ userId: 'alice', encryptionKey: ALICE_DEK });
+    assert.strictEqual(rowToMessage(embedRow, ctx).content, 'written in the embed');
+    assert.strictEqual((await transition.counters()).fallback_key_read.total, before1 + 1);
+    // New content goes under her own key only.
+    const fresh = messagesToRows('conv-nc', 'direct', MSG, ctx);
+    const own = { ...fresh[0], conversation_id: 'conv-nc' };
+    assert.ok(!String(own.content).includes('"kid"'), 'no key id: her own key, as before');
+    const derivedOnly = await resolveCrypto({ userId: 'bob', encryptionKey: derived.toString('base64') });
+    assert.throws(() => rowToMessage(own, derivedOnly), 'the derived key does not open what she writes now');
 });

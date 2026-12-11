@@ -44,7 +44,7 @@
  *   pii_vault_entries.value_enc / .norm_key      vault keys derived from ctx.backgroundKey
  *       (piiVaultStore.vaultKeysFromDek). Not a policy surface: sealed on every
  *       tier whenever the org has encryption on. norm_key is re-derived as the
- *       keyed blind index, otherwise the runtime would never find the old entry.
+ *       search key (piiVaultStore.searchKey) the runtime looks entries up by.
  *   user_memories.*                              memoryCrypto.memoryKeys(ctx.backgroundKey).enc;
  *       a project-pool row follows the PROJECT key, a personal row the owner's.
  *   drive_connections.label / .target_path / .target_key   the owner's document key (stores/driveConnectionCrypto.mts);
@@ -274,7 +274,7 @@ async function backfillTranscripts(env) {
 
     await paged({ ...env, batch: env.deps.batch || TRANSCRIPT_BATCH, stats: env.stats }, (cursor, batch) => env.deps.getAll(`
         SELECT id, full_text, transcript, summary, segments, speakers, attendees, chapters,
-               full_text_snippet_enc, summary_snippet_enc
+               title, tags, action_items, decisions, questions, full_text_snippet_enc, summary_snippet_enc
         FROM transcriptions
         WHERE id > $1 AND organization_id = $2
         ORDER BY id ASC LIMIT $3
@@ -355,8 +355,8 @@ async function backfillPiiVault(env) {
         const keys = vault.vaultKeysFromDek(ctx.backgroundKey);
         const sealed = seal(row.value_enc, { key: keys.value, aad: vault.vaultAad(row.user_id, row.category) });
         // The plaintext-era index is an unkeyed digest; the runtime looks values
-        // up by the keyed one, so the entry would otherwise be unfindable.
-        const normKey = vault.blindIndex(row.category, row.value_enc, keys);
+        // up by the keyed search key, so the entry would otherwise be unfindable.
+        const normKey = vault.searchKey(row.user_id, row.category, row.value_enc);
         await commit(env,
             `UPDATE pii_vault_entries SET value_enc = $1, norm_key = $2
              WHERE id = $3 AND value_enc IS NOT DISTINCT FROM $4 AND norm_key IS NOT DISTINCT FROM $5`,

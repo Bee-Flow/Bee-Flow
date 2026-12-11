@@ -23,6 +23,15 @@
  * encryption on or off (or on for only some surfaces) without stranding data
  * written under the previous setting.
  *
+ * ── Key ids ─────────────────────────────────────────────────────────────────
+ *
+ * Sealed with a key ring (security/keyRing.mts) the envelope also carries
+ * `"kid": "<key id>"`, and the AAD becomes `<aad>|kid:<key id>`, so a value
+ * names the version of its scope key and cannot be passed off under another.
+ * Opening such a value takes exactly that version from the ring. A value
+ * without a key id is tried with every key of the ring, the legacy version
+ * first. A plain key works as before: no key id written, one key tried.
+ *
  * ── Failure is loud ─────────────────────────────────────────────────────────
  *
  * If a value IS an envelope and we cannot open it, decryptField throws. It must
@@ -34,6 +43,7 @@
  */
 
 const crypto = require('crypto');
+const { ringKid, ringKeyFor, ringCandidates, noteCandidateUsed } = require('../../security/keyRing.mts');
 
 const ALG = 'aes-256-gcm';
 const ALG_LABEL = 'A256GCM';
@@ -88,20 +98,42 @@ function _toObject(value) {
  * @param {string} plaintext
  * @param {Buffer} key    32-byte key
  * @param {string|Buffer} aad    context string, bound into the tag (a Buffer is read as its String())
- * @returns {{ _bfenc: number, alg: string, iv: string, tag: string, ct: string }}  the envelope (caller decides object vs JSON string)
+ * @returns {{ _bfenc: number, alg: string, iv: string, tag: string, ct: string, kid?: string }}  the envelope (caller decides object vs JSON string)
  */
 function buildEnvelope(plaintext, key, aad) {
+    const kid = ringKid(key);
     const iv = crypto.randomBytes(IV_LEN);
-    const cipher = crypto.createCipheriv(ALG, key, iv);
-    cipher.setAAD(Buffer.from(String(aad), 'utf8'));
+    const cipher = crypto.createCipheriv(ALG, key, iv, { authTagLength: 16 });
+    cipher.setAAD(Buffer.from(aadWithKid(aad, kid), 'utf8'));
     const ct = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()]);
-    return {
+    /** @type {{ _bfenc: number, alg: string, iv: string, tag: string, ct: string, kid?: string }} */
+    const env = {
         [MARKER]: VERSION,
         alg: ALG_LABEL,
         iv: iv.toString('hex'),
         tag: cipher.getAuthTag().toString('hex'),
         ct: ct.toString('hex'),
     };
+    if (kid) env.kid = kid;
+    return env;
+}
+
+/**
+ * The AAD of a value: the caller's, plus the key id when the value names one.
+ * @param {string|Buffer} aad @param {string|null|undefined} kid
+ */
+function aadWithKid(aad, kid) {
+    return kid ? `${String(aad)}|kid:${kid}` : String(aad);
+}
+
+/**
+ * @param {{ iv: string, tag: string, ct: string }} env @param {Buffer} key @param {string} aad
+ */
+function decipherWith(env, key, aad) {
+    const decipher = crypto.createDecipheriv(ALG, key, Buffer.from(env.iv, 'hex'), { authTagLength: 16 });
+    decipher.setAAD(Buffer.from(aad, 'utf8'));
+    decipher.setAuthTag(Buffer.from(env.tag, 'hex'));
+    return decipher.update(Buffer.from(env.ct, 'hex'), undefined, 'utf8') + decipher.final('utf8');
 }
 
 /**
@@ -122,16 +154,22 @@ function openEnvelope(envelope, key, aad) {
     if (!env || env[MARKER] !== VERSION) throw new FieldDecryptError('Not a field envelope');
     if (env.alg && env.alg !== ALG_LABEL) throw new FieldDecryptError(`Unsupported envelope alg: ${env.alg}`);
     if (!key) throw new FieldDecryptError('No key available to open envelope');
-    try {
-        const decipher = crypto.createDecipheriv(ALG, key, Buffer.from(env.iv, 'hex'));
-        decipher.setAAD(Buffer.from(String(aad), 'utf8'));
-        decipher.setAuthTag(Buffer.from(env.tag, 'hex'));
-        return decipher.update(Buffer.from(env.ct, 'hex'), undefined, 'utf8') + decipher.final('utf8');
-    } catch (err) {
-        // Wrong key, wrong AAD, or tampered bytes — indistinguishable, and all
-        // three must be loud.
-        throw new FieldDecryptError('Field decryption failed (wrong key, wrong context, or corrupt data)', err);
+    const kid = typeof env.kid === 'string' && env.kid ? env.kid : null;
+    const candidates = kid ? [ringKeyFor(key, kid)] : ringCandidates(key);
+    let lastErr = null;
+    for (const [index, candidate] of candidates.entries()) {
+        if (!candidate) continue;
+        try {
+            const plain = decipherWith(env, candidate, aadWithKid(aad, kid));
+            if (!kid) noteCandidateUsed(key, index);
+            return plain;
+        } catch (err) {
+            lastErr = err;
+        }
     }
+    // Wrong key, wrong AAD, or tampered bytes — indistinguishable, and all
+    // three must be loud. A key id the ring does not hold is the same failure.
+    throw new FieldDecryptError('Field decryption failed (wrong key, wrong context, or corrupt data)', lastErr || undefined);
 }
 
 /**

@@ -235,13 +235,4 @@ export function conversionDdl({ table, oldF, newF, conv, onUnconvertible = 'refu
     return out;
 }
 
-/**
- * Does a computed expression read the column `key`? String literals are
- * stripped first; an over-approximation only costs an extra recompute.
- */
-export function exprMentions(expr: unknown, key: string): boolean {
-    if (typeof expr !== 'string' || !key) return false;
-    const stripped = expr.replace(/'(?:[^']|'')*'/g, "''");
-    const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(^|[^A-Za-z0-9_])"?${esc}"?($|[^A-Za-z0-9_])`).test(stripped);
-}
+export { exprMentions } from '../../../stores/lib/sensitiveFieldModel.mts';

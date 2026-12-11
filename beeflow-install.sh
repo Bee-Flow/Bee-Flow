@@ -29,6 +29,7 @@ API_BASE="${BEEFLOW_API_BASE:-https://api.github.com}"
 DOWNLOAD_BASE="${BEEFLOW_DOWNLOAD_BASE:-$RELEASES_URL/download}"
 RAW_BASE="${BEEFLOW_RAW_BASE:-https://raw.githubusercontent.com}"
 DOCS_UPGRADES='https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/upgrades.md'
+DOCS_REVERSE_PROXY='https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/docker-compose.md#reverse-proxy--tls'
 MULTI_STACK_DOCS='https://github.com/Bee-Flow/Bee-Flow/blob/main/docs/docs/self-hosting/multi-stack.md'
 RELEASE_FILES='selfhost.sh docker-compose.from-registry.yml .env.selfhost.example'
 # The first release published with SHA256SUMS. From it on, a release whose
@@ -481,16 +482,30 @@ pairing_request() { # organisation  server port  web app address
         printf 'const BF_PASSWORD = "%s";\n' "$pw"
         cat <<'EOJS'
 const { BF_ORGANISATION, BF_BASE, BF_ORIGIN } = process.env;
+const BF_SEAL = process.env.BF_SEAL || 'file:///app/shared/pqSeal/index.mjs';
 const fail = (what, code) => { console.error(what); process.exit(code || 1); };
 const refused = (status) => (status === 401 || status === 403 ? 3 : 1);
 (async () => {
-    const login = await fetch(BF_BASE + '/auth/admin-login', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', origin: BF_ORIGIN },
-        body: JSON.stringify({ username: 'admin', password: BF_PASSWORD }),
+    // The sign-in is sealed with the server's own copy of the transport seal, so the first
+    // password never leaves the container in the clear. A server that predates the seal has no
+    // key endpoint, and the client then sends the request as it is.
+    const { createSealedClient } = await import(BF_SEAL);
+    let cookie = '';
+    const exchange = async (r) => ({ status: r.status, body: await r.json().catch(() => null) });
+    const sealed = createSealedClient({
+        fetchKey: async () => exchange(await fetch(BF_BASE + '/auth/pq/key')),
+        send: async (method, url, body) => {
+            const r = await fetch(url, {
+                method,
+                headers: { 'content-type': 'application/json', origin: BF_ORIGIN },
+                body: JSON.stringify(body),
+            });
+            cookie = (r.headers.getSetCookie() || []).map(c => c.split(';')[0]).join('; ');
+            return exchange(r);
+        },
     });
-    if (!login.ok) fail('sign-in as admin answered ' + login.status, 3);
-    const cookie = (login.headers.getSetCookie() || []).map(c => c.split(';')[0]).join('; ');
+    const login = await sealed.sealedRequest('auth.admin-login', 'POST', BF_BASE + '/auth/admin-login', { username: 'admin', password: BF_PASSWORD });
+    if (login.status < 200 || login.status > 299) fail('sign-in as admin answered ' + login.status, 3);
     const call = async (method, path, body) => {
         const r = await fetch(BF_BASE + path, {
             method,
@@ -724,7 +739,7 @@ install_report() {
     note "They are in $(pwd)/$ENV_FILE (readable by you only). Keep a copy somewhere safe:"
     note "without MASTER_ENCRYPTION_KEY the stored data cannot be read again."
     local key
-    for key in INIT_ADMIN_PASSWORD MASTER_ENCRYPTION_KEY SESSION_SECRET DB_PASSWORD RUSTFS_SECRET_KEY SERVICES_API_KEY; do
+    for key in INIT_ADMIN_PASSWORD MASTER_ENCRYPTION_KEY SESSION_SECRET DB_PASSWORD RUSTFS_SECRET_KEY SERVICES_API_KEY SEARCH_API_KEY; do
         printf '  %-22s %s\n' "$key" "$(value "$key")"
     done
 
@@ -738,6 +753,8 @@ install_report() {
     note "http. Docker publishes them past a host firewall such as ufw. Over plain http the sign-in, the"
     note "connector's key and every request can be read by anyone on the network path."
     note "1. Put a reverse proxy with HTTPS (Caddy, nginx, Traefik) in front of both ports."
+    note "   Let it offer the hybrid post-quantum groups X25519MLKEM768 and SecP384r1MLKEM1024, with a"
+    note "   P-384 or RSA-3072 certificate. Examples and a check: $DOCS_REVERSE_PROXY"
     note "2. In $(pwd)/$ENV_FILE set SERVER_PROTOCOL=https and CLIENT_PROTOCOL=https, and"
     note "   SERVER_PUBLIC_HOST / CLIENT_PUBLIC_HOST to the names the proxy answers on."
     note "3. Once the proxy runs on this machine, set SERVER_BIND_HOST=127.0.0.1 and CLIENT_BIND_HOST=127.0.0.1"

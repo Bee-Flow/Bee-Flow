@@ -4,6 +4,7 @@ const { resolveDialect } = require('../engineFlag');
 const { ddlForTable, isCreatePhysical } = require('./ddl');
 const { addForeignKeyDdl } = require('./retainedColumns');
 const { createTableTrigger } = require('./migrationTriggerSteps.mts');
+const { hasBlindIndex, siblingIndexDdl } = require('../sensitiveFields.mts');
 
 /** @typedef {import('./migrationShape').ModelTable} ModelTable */
 
@@ -39,6 +40,7 @@ function createTables(p) {
         pending.delete(table.id);
         tableKeyById.set(table.id, table.key);
         p.plan.push(ddlForTable(table, { tableKeyById, dialect, storedComputedTrigger: false }));
+        for (const f of table.fields.filter(hasBlindIndex)) p.plan.push(siblingIndexDdl(table.key, f)); // a sensitive field's blind index
         createTableTrigger(p, table); // Postgres: the trigger of its stored computed fields, with a check per field
         const keys = forwardKeysOf(table, pending);
         if (keys.length) p.newTableForeignKeys.add(keys.join('; '));

@@ -223,7 +223,7 @@ router.post('/', requireAuth, uploadLimiter, upload.single('audio'), validate({ 
         // still be reprocessed), create a 'processing' note, and respond 202
         // immediately. The heavy pipeline below keeps running after the response
         // and writes its result to this note (or marks it 'failed' in the catch). ──
-        const { savedAudioPath, audioStorageKey } = await persistUploadAudio(/** @type {{ path: string, originalname?: string }} */ (req.file), userId, fileName);
+        const { savedAudioPath, audioStorageKey } = await persistUploadAudio(/** @type {{ path: string, originalname?: string }} */ (req.file), userId, fileName, userOrgId || null);
 
         // No note for the copies (failed INSERT, or a repeat that lost the race): they go.
         const processingNote = await createProcessingNote({

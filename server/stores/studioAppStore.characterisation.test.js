@@ -111,6 +111,7 @@ preloadStubs(require, {
     },
     './projectStore': { listUserProjects: async (...a) => { note('listUserProjects')(...a); return [{ id: 'p1' }]; } },
     '../auth/projectAccess': { getProjectRole: async (...a) => { note('getProjectRole')(...a); return projectRole; } },
+    './scopeMembershipPort': { createScopeFor: async (...a) => { note('createScopeFor')(...a); } },
 });
 installResolveStub({ '../db': db });
 

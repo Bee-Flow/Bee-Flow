@@ -219,7 +219,7 @@ async function deliver(made: Made, turn: Turn, more: { args: { fileName?: unknow
     const name = nameOf(doc, made.basedOn, more.args, language, deps);
     if (ctx.incognito === true) return deliverIncognito(made, doc, ctx, name);
     const storageKey = deps.storage.buildKey(ctx.userId, 'documents', `${deps.stamp()}_${name}`);
-    await deps.storage.uploadFile(storageKey, made.buffer, PDF_MIME);
+    await deps.storage.uploadSealedFile(storageKey, made.buffer, PDF_MIME, { type: 'ud', id: ctx.userId });
     const version = versionFor(ctx, name);
     const known = filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId);
     const file = cardOf(made, doc, { name, storageKey, url: deps.storage.buildProxyUrl(storageKey), version, ...(more.builtVersion ? { builtVersion: more.builtVersion } : {}) });

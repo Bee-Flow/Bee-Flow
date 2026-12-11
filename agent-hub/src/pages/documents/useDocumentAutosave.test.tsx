@@ -13,6 +13,7 @@ const { api } = vi.hoisted(() => ({ api: { updateDocument: vi.fn(), getDocument:
 vi.mock('./documentsApi', () => api);
 
 const { default: useDocumentAutosave, AUTOSAVE_MS, readDraft } = await import('./useDocumentAutosave');
+const { setCurrentUser } = await import('../../utils/scopedStorage');
 
 const DOC = { id: 'd1', userId: 'u1', name: 'Offer', docType: 'report', bodyHtml: '<p>a</p>', versionId: 'v1', editable: true };
 const conflictError = (extra: Record<string, unknown> = {}) => Object.assign(new Error('This document changed while you were editing.'), { status: 409, code: 'document_conflict', ...extra });
@@ -30,6 +31,7 @@ beforeEach(() => {
     api.updateDocument.mockReset();
     api.getDocument.mockReset();
     sessionStorage.clear();
+    setCurrentUser('u1');
 });
 afterEach(() => { vi.useRealTimers(); });
 

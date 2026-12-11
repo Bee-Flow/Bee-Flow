@@ -16,6 +16,7 @@ const { auditLoginFailure } = require('../loginAudit');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { completePendingLogin, isPendingLoginExpired, PENDING_EXPIRED } = require('./pendingMfa');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 
@@ -44,7 +45,7 @@ const mfaLoginLimiter = perUserRateLimit({
     max: 10,
     keyFn: (req) => req.session?.mfaPending?.userId || null, // IP fallback inside
 });
-router.post('/mfa/verify-login', mfaLoginLimiter, validate({ body: VerifyLoginBody }), async (req, res) => {
+router.post('/mfa/verify-login', mfaLoginLimiter, pqSeal('auth.mfa-verify-login'), validate({ body: VerifyLoginBody }), async (req, res) => {
     // Taken before any work, so every failure exit pads to the same floor —
     // the same contract as /admin-login (padFailureResponse in finalizeLogin).
     //

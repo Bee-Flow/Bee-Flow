@@ -148,6 +148,26 @@ async function _initDB() {
     `);
 }
 
+// The `ai` record keeps a reference per secret, the values in sealed rows (stores/configAiRecord.js).
+const aiRecord = require('./configAiRecord').createAiRecord({
+    getAll, getOne, withTransaction, decryptValue, initDB: () => initDB(),
+    seal: (ref, value) => encryptValue(value, _inferOrgIdFromKey(ref)),
+    afterWrite: (keys) => _afterWrite(keys),
+});
+const sealInlineAiSecrets = () => aiRecord.sealInline();
+
+/**
+ * Drop the caches of keys a transaction wrote, here and on every replica.
+ * @param {string[]} keys
+ */
+function _afterWrite(keys) {
+    for (const k of keys) {
+        _cacheInvalidate(k);
+        _cacheInvalidate(`__secret__${k}`);
+        _notifyInvalidate(k);
+    }
+}
+
 async function getConfig(key) {
     // Check in-memory cache first
     const cached = _cacheGet(key);
@@ -165,6 +185,7 @@ async function getConfig(key) {
     } catch (e) {
         result = row.value;
     }
+    if (aiRecord.isAi(key)) result = await aiRecord.resolve(result);
     _cacheSet(key, result);
     return result;
 }
@@ -199,12 +220,14 @@ async function getConfigFresh(key) {
     } catch (e) {
         result = row.value;
     }
+    if (aiRecord.isAi(key)) result = await aiRecord.resolve(result);
     _cacheSet(key, structuredClone(result));
     return result;
 }
 
 async function setConfig(key, value) {
     await initDB();
+    if (aiRecord.isAi(key) && value && typeof value === 'object') return aiRecord.set(value);
     const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
     await run(`
         INSERT INTO config (key, value, updated_at) VALUES ($1, $2, NOW())
@@ -229,6 +252,8 @@ async function setConfig(key, value) {
  */
 async function mutateConfig(key, mutatorFn) {
     await initDB();
+    /** @type {string[]} */
+    let touched = [];
     const next = await withTransaction(async (client) => {
         // Only serializes writers of THIS key — hashtext maps the key to the
         // bigint the advisory-lock API expects. Released automatically on
@@ -240,16 +265,22 @@ async function mutateConfig(key, mutatorFn) {
             try { current = JSON.parse(row.rows[0].value); } catch (_) { current = row.rows[0].value; }
         }
         const updated = mutatorFn(current);
-        const stringValue = typeof updated === 'object' ? JSON.stringify(updated) : String(updated);
+        // The `ai` record keeps references only: its secrets go to their rows.
+        const sealed = aiRecord.isAi(key) && updated && typeof updated === 'object'
+            ? await aiRecord.sealWithin(client, updated, current)
+            : { stored: updated, touched: [] };
+        const stringValue = typeof sealed.stored === 'object' ? JSON.stringify(sealed.stored) : String(sealed.stored);
         await client.query(
             `INSERT INTO config (key, value, updated_at) VALUES ($1, $2, NOW())
              ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
             [key, stringValue]
         );
+        touched = sealed.touched;
         return updated;
     });
     _cacheInvalidate(key);
     _notifyInvalidate(key);
+    _afterWrite(touched);
     return next;
 }
 
@@ -567,46 +598,7 @@ migrateConfigJson().catch(err => log.error('[ConfigStore] Migration error:', err
 // identifies plaintext rows whose keys match secret-like patterns, and
 // rewrites them through encryptValue. Idempotent: rows already in the
 // `config-v1` envelope are skipped.
-const SECRET_KEY_PATTERNS = [
-    /api[_-]?key$/i,
-    /^.*api[_-]?key_/i,
-    /secret$/i,
-    /_secret_/i,
-    /password$/i,
-    /_password_/i,
-    /token$/i,
-    /^.*token_/i,
-    /^webhook_signing_/i,
-    /^stripe_webhook_secret/i,
-    /^connector_tenant_key_/i,
-    /^org_webhook_signing_key_/i,
-    /^opaque_/i,
-    /credentials?$/i,
-    /^smtp_pass/i,
-];
-
-// Keys that incidentally match a SECRET_KEY_PATTERN (e.g. they contain the
-// substring "_password_") but are NOT secrets — they're policy flags/toggles
-// read via the PLAIN getConfig path (no decryption). Encrypting them would make
-// the reader see a truthy `config-v1` envelope object instead of the real value
-// (e.g. boolean false), silently inverting the setting. Keep them plaintext.
-const SECRET_KEY_EXCEPTIONS = new Set([
-    'require_mfa_for_password_accounts',
-]);
-
-function _looksLikeSecretKey(key) {
-    if (!key || typeof key !== 'string') return false;
-    if (SECRET_KEY_EXCEPTIONS.has(key)) return false;
-    return SECRET_KEY_PATTERNS.some(re => re.test(key));
-}
-
-function _isAlreadyEncrypted(raw) {
-    if (!raw || typeof raw !== 'string') return false;
-    try {
-        const parsed = JSON.parse(raw);
-        return !!(parsed && typeof parsed === 'object' && parsed._encrypted === 'config-v1');
-    } catch (_) { return false; }
-}
+const { looksLikeSecretKey: _looksLikeSecretKey, isAlreadyEncrypted: _isAlreadyEncrypted } = require('./configSecretKeys');
 
 async function reencryptLegacyPlaintextSecrets() {
     try {
@@ -673,6 +665,7 @@ module.exports = {
     encryptValue,
     decryptValue,
     reencryptLegacyPlaintextSecrets,
+    sealInlineAiSecrets,
     // cross-replica cache invalidation (exported for tests / shutdown)
     _applyInvalidation,
     startInvalidationListener,
@@ -691,7 +684,7 @@ Object.assign(module.exports, { initDB, withConfigGroup: require('./configStoreG
  *   getAllConfig: typeof getAllConfig, listKeysWithPrefix: typeof listKeysWithPrefix, setSecret: typeof setSecret,
  *   setSecretIfAbsent: typeof setSecretIfAbsent, getSecret: typeof getSecret, getSecretFresh: typeof getSecretFresh,
  *   encryptValue: typeof encryptValue, decryptValue: typeof decryptValue,
- *   reencryptLegacyPlaintextSecrets: typeof reencryptLegacyPlaintextSecrets, _applyInvalidation: typeof _applyInvalidation,
+ *   reencryptLegacyPlaintextSecrets: typeof reencryptLegacyPlaintextSecrets, sealInlineAiSecrets: typeof sealInlineAiSecrets, _applyInvalidation: typeof _applyInvalidation,
  *   _startInvalidationListener: typeof _startInvalidationListener, _stopInvalidationListener: typeof _stopInvalidationListener,
  *   startInvalidationListener: typeof startInvalidationListener,
  *   CONFIG_INVALIDATE_CHANNEL: typeof CONFIG_INVALIDATE_CHANNEL, initDB: typeof initDB,

@@ -87,6 +87,9 @@ export async function pairNextcloud(target: string, deps: PairingDeps): Promise<
     }
 }
 
+/** One HTTP answer as the transport seal reads it: its status and its parsed JSON body. */
+type Exchange = { status: number; body: unknown };
+
 /** The part of `fetch` the hand-over needs; the main window's session provides it. */
 export type SessionFetch = (
     url: string,
@@ -103,13 +106,24 @@ export type SessionFetch = (
  */
 export async function sendAppPasswordToServer(credential: LoginFlowCredential, base: string, fetch: SessionFetch, log: Pick<PairingLog, 'warn'>): Promise<boolean> {
     try {
-        const response = await fetch(joinServerUrl(base, '/auth/save-app-password'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', [CLIENT_HEADER]: CLIENT_KIND },
-            body: JSON.stringify({ username: credential.loginName, password: credential.appPassword, url: credential.server }),
-            credentials: 'include',
+        // The app password goes out sealed (the server's own transport seal); a server that
+        // predates the seal has no key endpoint and is sent the request as it is.
+        const { createSealedClient } = await import('../security/pqSeal/index.mjs');
+        const headers = { 'Content-Type': 'application/json', [CLIENT_HEADER]: CLIENT_KIND };
+        const exchange = async (response: Awaited<ReturnType<SessionFetch>>): Promise<Exchange> => ({
+            status: response.status,
+            body: await response.json?.().catch(() => null) ?? null,
         });
-        if (!response.ok) {
+        const sealed = createSealedClient({
+            fetchKey: async () => exchange(await fetch(joinServerUrl(base, '/auth/pq/key'), { method: 'GET', headers, credentials: 'include' })),
+            send: async (method, url, body) => exchange(await fetch(url, { method, headers, body: JSON.stringify(body), credentials: 'include' })),
+        });
+        const response = await sealed.sealedRequest('auth.save-app-password', 'POST', joinServerUrl(base, '/auth/save-app-password'), {
+            username: credential.loginName,
+            password: credential.appPassword,
+            url: credential.server,
+        });
+        if (response.status < 200 || response.status > 299) {
             log.warn('Nextcloud', `the Bee Flow server refused the app password (HTTP ${response.status})`);
             return false;
         }

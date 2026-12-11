@@ -40,6 +40,22 @@ function fail(message, errorClass) {
 }
 
 /**
+ * A personal table is the owner's own data. On zero-knowledge encryption a run nobody is signed in to reaches it only
+ * when its owner allowed automations (security/automationsGate.mts); without it the run stops here, before anything
+ * is read or written. A run the owner started while signed in goes on through their own key.
+ * @param {string} userId @param {{ orgId?: string | null, userHomeOrgId?: string | null }} ctx @param {string} tableName
+ */
+async function assertPersonalDataReachable(userId, ctx, tableName) {
+    const { automationsOffFor } = require('../../security/automationsGate.mts');
+    const off = await automationsOffFor({ type: 'ud', id: userId, orgId: ctx.userHomeOrgId || ctx.orgId || null }, { memberMayAsk: true });
+    if (!off) return;
+    throw fail(
+        `Automations are off for your personal data, so this automation cannot use the datatable "${tableName}". Turn on "Allow automations" in your security settings, or run it while you are signed in.`,
+        off.code,
+    );
+}
+
+/**
  * Resolve a datatable for a step, at or above `needed` grade.
  *
  * @param {string} datatableId
@@ -106,6 +122,8 @@ async function resolveDatatableForStep(datatableId, ctx, { needed = 'viewer', re
             'datatable_forbidden',
         );
     }
+
+    if (scope.kind === 'user') await assertPersonalDataReachable(scope.id, ctx, table.name);
 
     let meta = null;
     if (requireColumns) {

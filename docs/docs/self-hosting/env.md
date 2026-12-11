@@ -91,6 +91,88 @@ Postgres instance.
 | `DEPLOYMENT_MODE` | `cloud` | `cloud` (Bee Flow SaaS — Stripe subscriptions, consumer accounts) or `self-hosted` (customer-run — licence keys, no billing, Community tier by default, organisation domain allow-lists). These are the only two valid values; the retired `private-cloud` is treated as `self-hosted`. |
 | `STUDIO_APP_ENGINE` | `pg` | Where App Studio keeps the records of an app. `pg` (the default): a Postgres schema per app in `beeflow_core`, which any number of server replicas can share. `sqlite`: one SQLite file per app in object storage, written by **one** server process. A server on `pg` moves the apps that are still on SQLite by itself when it starts: app by app, each in its own transaction with its row counts checked before the commit, one replica at a time. While that runs `GET /api/ready` answers `starting` and a request for an app that has not moved yet gets `503` with the code `engine_migrating`. The SQLite file of a moved app stays in object storage (`studio-apps/<owner>/<app>/data.db`) as a backup until the app is deleted. An app that cannot be moved (usually a stored computed field whose expression Postgres does not accept) stays on SQLite, untouched, with the reason per field in the server log and in `studio_apps.engine_migration_error` / `engine_migration_problems`, and is tried again at the next start; the other apps move. Until then its records answer `503` with the code `engine_not_moved`; when its owner changes the named field and saves the data model, that save moves the app. To stay on SQLite, set `STUDIO_APP_ENGINE=sqlite` **before** the first start of a version that defaults to Postgres: there is no way back for an app that has moved, and an app is only served by the engine it is marked for. `node scripts/migrateStudioAppsToPg.js --all --dry-run` rehearses the move of every app without changing one and names every app and field that would not move (exit code `1` then; the JSON report goes to the temp directory, `/tmp` in the image). Fields that v2026.12.08.1 turned into plain fields during its move: `node scripts/restoreStudioComputedFields.js`. See [Upgrades](upgrades.md#app-studio-data-moves-to-postgres) and [Kubernetes](kubernetes.md#server-replicas). |
 
+## Keys of shared content
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SCOPE_KEY_CACHE_MAX` | `2000` | Content that several people read together (a project, an app, an organisation's own data) is sealed under a key that is stored wrapped. A server process keeps a key it has just unwrapped in memory for 60 seconds, so a busy request does not unwrap it again; this is the most keys it keeps at once, per process. When it is full the key used longest ago goes first. `0` sets no limit (keys still go after 60 seconds). |
+
+## Sealed sign-in requests and the transition window
+
+Sign-in, password and PIN requests are sealed to a key pair of the server before they are sent, on top of TLS, with a hybrid key exchange (ML-KEM-1024 together with P-384). The web app, the desktop client and the mobile app fetch the public key from `GET /auth/pq/key`; the server keeps the key pair in its encrypted configuration and replaces it by itself. An app from before this release does not seal yet: the server keeps accepting it for a transition window, counts those requests, and tells the administrators when the window opens, two weeks before it closes and when it has closed.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CRYPTO_FALLBACK_DAYS` | `60` | Length of the transition window in days, counted from the first start of a release that has it. During the window an app that does not seal its sign-in requests yet still works; afterwards it gets `426 client_update_required` and has to be updated. `0` means the window never closes. |
+| `PQ_SEAL_KEY_ROTATE_DAYS` | `30` | Age in days at which the server replaces its sealing key pair. Apps pick the new key up by themselves. `0` keeps one key pair for good. |
+| `PQ_SEAL_PREVIOUS_GRACE_HOURS` | `48` | How long the previous key pair still opens requests after a replacement, for an app that fetched the key just before. `0` drops it at once (an app then fetches the new key and sends the request again). |
+| `PQ_SEAL_MAX_SKEW_MS` | `300000` | A sealed request carries the time it was made; the server refuses one that is further from its own clock than this (milliseconds, 5 minutes by default). Raise it when the clocks of your users' devices are known to drift. `0` turns the check off. |
+
+### Moving stored messages to the key of the tier
+
+Private chat messages that are not yet under the key their organisation's tier asks for (written in clear for a member who belongs through a group only, sealed under the other tier's key after a switch between Managed and zero-knowledge, or written in the Nextcloud embed under a key the server derived) are moved by themselves: on Managed by a job at the first start of this release, on zero-knowledge at each member's next sign-in, in the background. Until then they stay readable. The administrators' notices of the transition window say how many messages are still to go.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CRYPTO_CONVERSION_SIGNIN_ROWS` | `2000` | The most messages one sign-in moves; the next sign-in goes on where it stopped. `0` moves them all at once. |
+
+## Passwords and PINs over OPAQUE
+
+Password accounts and the encryption PIN of accounts made by Microsoft or Google sign-in use OPAQUE: the server never receives the password or the PIN, and the account's encryption key is wrapped on the device. An account moves by itself at its first sign-in with a current app; nobody has to do anything. What the old password or PIN opened is kept for `CRYPTO_FALLBACK_DAYS` after the move, so an older app still signs in during that time, and is then removed by a daily job. A password change removes it at once. With `CRYPTO_FALLBACK_DAYS=0` nothing is removed.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OPAQUE_SERVER_SETUP` | (unset) | The server's long-term OPAQUE secret. Optional: unset, the server makes one at its first start and keeps it in its encrypted configuration, shared by every replica. Set it only to bring a value from an earlier installation; when set it always wins over the stored one. Changing it afterwards means no OPAQUE account can sign in until the old value is back. |
+| `PASSWORD_HASH_ALGORITHM` | `argon2id` | How a password is hashed when the server still checks it itself (accounts not on OPAQUE yet, and the built-in operator account). An older bcrypt hash is replaced by an Argon2id one at the account's next sign-in. `bcrypt` writes the old format again and upgrades nothing. |
+
+## Licence trust keys
+
+A licence key, a module grant and a module package are signed by the licence server, twice: with RS256 and with ML-DSA-87, a post-quantum signature. The server checks both against the public keys built into its image (`server/license/trust/`, one `*.pub` file per key). A release image takes its trust keys from nowhere else, so there is nothing to set for it. What makes an image a release image is a marker its build writes (`license/trust/.release-image`, by the runtime stage of `server/Dockerfile`), so setting `NODE_ENV=development` on it changes nothing. A server with `NODE_ENV=production` behaves the same without the marker. Only a server run from a checkout (`npm run dev:server`, the tests) counts the development settings below.
+
+A second signature that is present but wrong is always refused. One that is missing is still accepted during the transition window of `CRYPTO_FALLBACK_DAYS` and counted in the administrators' notices; after the window a new activation, grant or module install without it is refused (`pqs_required`). A licence that is already active keeps working, and so does an installed module (the administrators are told that an update exists).
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `LICENSE_JWKS_URL` | (none) | The address of the licence server's key set (`https://license.beeflow.nl/v1/jwks.json`), `https://` only. With it the server follows a key rotation without a new image: it reads the signed key set next to that address (`jwks.sig`) and takes the keys in it only when both signatures of the set verify against keys built into the image. The last set that verified is kept, so a restart without a network still knows those keys. A key the set lists as revoked is no longer accepted, a built-in one included. |
+| `LICENSE_JWKS_CACHE_SECONDS` | `300` | How long a key set that was read is used before the server asks for it again. |
+| `LICENSE_JWKS_TIMEOUT_MS` | `5000` | The time limit of one request for the key set, in milliseconds. |
+| `LICENSE_PUBLIC_KEY`, `LICENSE_PUBLIC_KEY_FILE` | (none) | **Development only.** An RS256 public key to verify against: inline PEM with literal `\n` between the lines, or the path of a PEM file. A release image (or `NODE_ENV=production`) ignores both and says so once in its log. |
+| `LICENSE_PQ_PUBLIC_KEY`, `LICENSE_PQ_PUBLIC_KEY_FILE` | (none) | **Development only.** The same for the ML-DSA-87 public key of the second signature. Ignored by a release image, with the same warning. |
+| `LICENSE_PQ_JWKS_URL` | next to `LICENSE_JWKS_URL` | **Development only.** A development server also accepts an unsigned key set, so that it can run against a local licence server; this is where it reads the post-quantum keys of that set (`jwks-pq.json`). A release image never reads an unsigned set. |
+| `MODULES_PUBLIC_KEY`, `MODULES_PUBLIC_KEY_FILE` | (none) | **Development only.** An RS256 public key for module packages (`.bfmod`) you sign yourself, inline PEM or a file path; set, it is the only RS256 key a package is verified against. A release image ignores both, in the same warning, and verifies module packages against the keys built into it and the key set those keys signed. |
+| `LICENSE_ALLOW_BUNDLED_KEY` | (none) | No longer has an effect. A release image never uses a development key file; a value set there is reported in the same warning. |
+
+An image with other trust keys is made at build time, never by a setting: `docker build --build-arg LICENSE_TRUST_DIR=<directory under server/>` puts the `*.pub` files of that directory (RS256 and ML-DSA-87 public keys, SPKI PEM) in place of the built-in ones. That is for a build that runs its own licence server.
+
+## Transport security
+
+### Outbound TLS key exchange
+
+Every TLS connection the server opens (model providers, Nextcloud, webhooks, a database or Redis over TLS) offers the groups below for the key exchange, in this order. The hybrid post-quantum groups come first, so a recorded connection stays closed even to someone who later breaks the classical key exchange; a peer that does not know them still connects with a classical group. At start the server logs its OpenSSL version and the groups it offers.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `TLS_GROUPS` | `X25519MLKEM768:SecP384r1MLKEM1024:P-384:X25519:P-256` | The key exchange groups of outbound TLS connections, colon separated, most preferred first. A group the server's OpenSSL does not know is left out, with one warning in the log; when none is usable, OpenSSL's own default stays. |
+
+### Redis and Postgres over TLS
+
+With `REDIS_URL=rediss://…` the connection to Redis is encrypted. Whether the server also checks Redis' certificate:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `REDIS_TLS_STRICT` | (unset) | Unset: the certificate is verified once the transition window of `CRYPTO_FALLBACK_DAYS` has closed. During the window a certificate that does not verify is still accepted, with a warning in the log, and counted in the administrators' notices; after it, the server refuses that connection and Redis is treated as unavailable (sessions fall back to Postgres). `1`: always verify. `0`: never verify; the connection stays encrypted but is not authenticated. Use `0` only when the CA cannot be added. |
+
+A managed Redis with its own (internal) CA: give the server that CA with `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` (a PEM file inside the server container), then the certificate verifies and `REDIS_TLS_STRICT` can stay unset.
+
+Postgres takes its TLS settings from the connection string (`CORE_DATABASE_URL`, `DATABASE_URL`, `MONITORING_DATABASE_URL`). Without `sslmode` the connection is not encrypted, which is fine on the Compose network or a private network. For a database across a network you do not control, add `?sslmode=verify-full`, and `&sslrootcert=/path/to/ca.pem` when its CA is not a public one. The server's Postgres client treats `require` and `verify-ca` like `verify-full` (it checks the certificate and the host name); `sslmode=no-verify` encrypts without checking and is the Postgres counterpart of `REDIS_TLS_STRICT=0`.
+
+### Keys of the search service and WhisperX
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SEARCH_API_KEY` | (none) | The key of the search service (`/api/search`, and every call this server makes to `SEARCH_SERVICE_URL`), sent as `X-API-Key`. It is separate from `SERVICES_API_KEY` because the search routes act on the knowledge bases a caller names: a sidecar that holds the shared key should not be able to search them. During the transition window `/api/search` still accepts `SERVICES_API_KEY` (counted, and logged once); afterwards only `SEARCH_API_KEY`. In production a value of `CHANGE_ME` or shorter than 16 characters counts as not set. `./selfhost.sh` and the installer generate it. When the server calls its own `/api/search` (the default) both sides read this variable; a server that uses another server's search service needs that server's `SEARCH_API_KEY`. |
+| `WHISPERX_API_KEY` | (none) | The key of your WhisperX service, sent as `X-API-Key` and as a bearer token. Wins over the token set under Admin → Platform services → Transcription. The shared `SERVICES_API_KEY` is never sent to WhisperX. `WHISPERX_URL` (or the address in the admin settings) must be `https://`; plain `http://` is accepted only for an address on the server's own network: `localhost`, a private or link-local address, a container name such as `whisperx`, or a `.local` / `.internal` name. |
+
 ## Download size limits
 
 Each limit is in bytes, has a generous default, and `0` means no limit. They keep one huge file or page from filling the server's memory; raise or remove them on a large server.
@@ -321,7 +403,7 @@ one user. Leave them unset unless the row describes your situation.
 A variable must reach the server process to count, and the Compose files pass through only
 what is in the server's `environment:` list. That list has `NEXTCLOUD_ALLOW_PRIVATE_HOSTS`,
 `COMPONENT_ALLOW_PRIVATE_HOSTS` and `FIREBIRD_ALLOW_PRIVATE_HOSTS`. It does not have
-`KB_ALLOW_PRIVATE_HOSTS`, `N8N_ALLOW_INSECURE_TLS` or `LICENSE_ALLOW_BUNDLED_KEY`: for those,
+`KB_ALLOW_PRIVATE_HOSTS` or `N8N_ALLOW_INSECURE_TLS`: for those,
 add a line such as `- KB_ALLOW_PRIVATE_HOSTS=${KB_ALLOW_PRIVATE_HOSTS:-}` to the server service
 in a Compose override file, next to the value in `.env`.
 
@@ -332,7 +414,6 @@ in a Compose override file, next to the value in `.env`.
 | `KB_ALLOW_PRIVATE_HOSTS` | off | `1` lets knowledge-base web sources fetch private addresses, for an intranet wiki. Only the exact value `1` counts. Cloud-metadata addresses and non-http(s) schemes stay refused. |
 | `FIREBIRD_ALLOW_PRIVATE_HOSTS` | off | `1` allows a private or loopback Firebird host on `DEPLOYMENT_MODE=cloud`; see [Inbound and integration limits](#inbound-and-integration-limits). |
 | `N8N_ALLOW_INSECURE_TLS` | off | `1` stops certificate verification for `https` calls to n8n, for a self-signed or internal n8n. Only the exact value `1` counts, and it is read once at start-up. The n8n API key travels over that connection. |
-| `LICENSE_ALLOW_BUNDLED_KEY` | off | `true` lets a production server verify licence keys against a development public key file; see [Connecting to the license server](../licensing/server-deploy.md). |
 
 ### Nextcloud on a private address
 
@@ -673,6 +754,12 @@ internet access keeps its last copy and shows the error on the status page.
 | `SANCTIONS_DOWNLOAD_TIMEOUT_MS` | `120000` | How long one list download may wait for the server's answer to start. |
 | `SANCTIONS_MAX_DOWNLOAD_MB` | `200` | Largest list file accepted. A larger download is refused and the stored list is kept. `0` = no limit. |
 | `SANCTIONS_PARSE_MEMORY_MB` | `1024` | Memory limit of the worker thread that parses one list. A parse that needs more stops, and the stored list is kept. `0` = no limit. |
+
+## Sealing stored files (upgrade)
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `STORAGE_SEAL_CONVERSION_MAX_MB` | `512` | Largest stored file the one-time conversion at start-up reads into memory to seal it. A larger file is skipped and counted in the conversion progress. `0` = no limit. |
 
 ## Everything else
 

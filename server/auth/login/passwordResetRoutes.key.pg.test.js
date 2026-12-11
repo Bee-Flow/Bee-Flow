@@ -125,3 +125,50 @@ test('a reset link is still spent by the write that carries the key material', {
     assert.equal((await reset('eli')).statusCode, 200);
     assert.equal((await reset('eli')).statusCode, 400);
 });
+
+/**
+ * An account that moved to OPAQUE and whose legacy material is already wiped: its DEK sits only
+ * under the OPAQUE export key (a stand-in envelope here: the reset never opens it).
+ * @param {string} id @param {string} orgId @param {{ escrow?: boolean }} [o]
+ */
+async function opaqueAccount(id, orgId, o = {}) {
+    const dek = await account(id, orgId, o);
+    await pg.query(
+        `UPDATE users SET "kdfMode" = 'opaque_v2', "opaqueRecord" = 'record-of-the-old-password', "opaqueSuite" = 'suite',
+                "opaqueWrappedDEK" = $2, "legacyRetiredAt" = NOW() - INTERVAL '90 days',
+                "passwordHash" = NULL, "wrappedDEK" = NULL, "kekSalt" = NULL WHERE id = $1`,
+        [id, JSON.stringify({ v: 2, iv: '00'.repeat(12), authTag: '00'.repeat(16), data: '00'.repeat(32) })],
+    );
+    return dek;
+}
+
+test('OPAQUE, managed: the reset gives the same outcome as for a legacy account: the new password opens the same DEK', { timeout: 60_000 }, async () => {
+    const dek = await opaqueAccount('oma', 'org-managed', { escrow: true });
+    const res = await reset('oma');
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { success: true });
+
+    const u = await row('oma');
+    assert.equal(u.kdfMode, 'legacy_argon2', 'the new password has no OPAQUE record: the account is back on the old scheme');
+    assert.equal(u.opaqueRecord, null);
+    assert.equal(u.opaqueWrappedDEK, null);
+    const signIn = await getOrCreateUserDEKCompat('oma', NEW_PW);
+    assert.ok(signIn);
+    assert.equal(signIn.encryptionKey, dek.toString('base64'));
+    assert.equal(signIn.recoveryKey, undefined);
+});
+
+test('OPAQUE, zero-knowledge: the reset gives the same outcome as for a legacy account: a fresh key, said so', { timeout: 60_000 }, async () => {
+    const dek = await opaqueAccount('ozo', 'org-zk');
+    const res = await reset('ozo');
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { success: true, encryptionKeyReset: true });
+
+    const u = await row('ozo');
+    assert.equal(u.kdfMode, 'legacy_argon2');
+    assert.equal(u.opaqueWrappedDEK, null);
+    const signIn = await getOrCreateUserDEKCompat('ozo', NEW_PW);
+    assert.ok(signIn && signIn.encryptionKey, 'never a refused sign-in');
+    assert.notEqual(signIn.encryptionKey, dek.toString('base64'));
+    assert.ok(signIn.recoveryKey);
+});

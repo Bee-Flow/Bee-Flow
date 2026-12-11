@@ -24,7 +24,7 @@
 const express = require('express');
 /** @type {import('express').Router & { buildListAcl?: typeof buildListAcl }} */
 const router = express.Router();
-const { getAll } = require('../../db');
+const { listTagCounts } = require('../../stores/transcription/tagCounts');
 const { requireAuth } = require('../../auth/permissions');
 const { resolveAccessContext } = require('./shared');
 const { validate } = require('../../core/http/validate');
@@ -59,57 +59,12 @@ function buildListAcl(userId, { orgIds = [], userGroupIds = [] } = {}) {
     return { where: clauses.join(' OR '), params };
 }
 
-/**
- * `tags` is a JSONB array written straight through by `PATCH /:id`
- * (noteActions.js does not validate it) and by the auto topic-tagger, so this
- * query defends itself twice:
- *   - a non-array value — a scalar from an unvalidated PATCH — counts as NO
- *     tags, the same rule parseJsonArray applies on the read side, so one bad
- *     row can never take the chips down for everyone;
- *   - only STRING elements become chips. A number or an object in the array
- *     would otherwise render a chip that no note can ever match: the client
- *     filters with `tags.includes(tag)` on the string.
- * `#>> '{}'` is the scalar-to-text extraction (a jsonb string without its
- * quotes).
- */
-const TAG_SOURCE = `LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(tags) = 'array' THEN tags ELSE '[]'::jsonb END) AS tag_of(value)`;
-const TAG_TEXT = `(tag_of.value #>> '{}')`;
-/**
- * A chip counts NOTES, not tag occurrences — that is what the chip promises
- * ("dataweging 4" = four meetings), and it is what the rail's own filter
- * shows when you click it. COUNT(*) would say 5 for a note whose array holds
- * the same tag twice, which nothing stops today.
- */
-const TAG_COUNT = `COUNT(DISTINCT transcriptions.id)::int AS count`;
-const TAG_FILTER = `jsonb_typeof(tag_of.value) = 'string' AND ${TAG_TEXT} <> ''`;
-
+// The counting itself (notes in clear in SQL, sealed notes opened) is the store's: stores/transcription/tagCounts.js.
 router.get('/tags', requireAuth, validate({ query: NO_QUERY }), async (req, res) => {
     const userId = sessionUser(req).id;
     const { orgIds, userGroupIds, isSuperAdmin } = await resolveAccessContext(req);
-    /** @type {string} */
-    let sql;
-    /** @type {Array<string | string[]>} */
-    let params;
-    if (isSuperAdmin) {
-        sql = `SELECT ${TAG_TEXT} AS tag, ${TAG_COUNT}
-                     FROM transcriptions, ${TAG_SOURCE}
-                    WHERE ${TAG_FILTER}
-                    GROUP BY ${TAG_TEXT}
-                    ORDER BY count DESC, tag ASC
-                    LIMIT ${TAG_LIMIT}`;
-        params = [];
-    } else {
-        const acl = buildListAcl(userId, { orgIds, userGroupIds });
-        sql = `SELECT ${TAG_TEXT} AS tag, ${TAG_COUNT}
-                     FROM transcriptions, ${TAG_SOURCE}
-                    WHERE (${acl.where}) AND ${TAG_FILTER}
-                    GROUP BY ${TAG_TEXT}
-                    ORDER BY count DESC, tag ASC
-                    LIMIT ${TAG_LIMIT}`;
-        params = acl.params;
-    }
-    const rows = await getAll(sql, params);
-    res.json((rows || []).map((r) => ({ tag: String(r.tag), count: Number(r.count) || 0 })));
+    const acl = isSuperAdmin ? { where: null, params: [] } : buildListAcl(userId, { orgIds, userGroupIds });
+    res.json(await listTagCounts({ where: acl.where, params: acl.params, limit: TAG_LIMIT }));
 });
 
 /** @typedef {import('express').Router & { buildListAcl: typeof buildListAcl }} TagsRouterExports */

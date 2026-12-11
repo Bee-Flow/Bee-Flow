@@ -45,25 +45,42 @@ async function refuseTask(task, reason, { manual, due, runId, quiet = false, cod
 }
 
 /**
- * @typedef {{ policyOf?: (userId: string) => Promise<import('../entitlements/coworkPolicy.mts').CoworkPolicy>, budgetRefusal?: (task: Parameters<typeof executeTask>[0]) => Promise<string | null>, orgRefusal?: (task: Parameters<typeof executeTask>[0], budget: number | null) => Promise<{ reason: string, quiet: boolean } | null>, executeTask?: typeof executeTask }} StartDeps
+ * @typedef {{ policyOf?: (userId: string) => Promise<import('../entitlements/coworkPolicy.mts').CoworkPolicy>, scopeRefusal?: (task: Parameters<typeof executeTask>[0], manual: boolean) => Promise<string | null>, budgetRefusal?: (task: Parameters<typeof executeTask>[0]) => Promise<string | null>, orgRefusal?: (task: Parameters<typeof executeTask>[0], budget: number | null) => Promise<{ reason: string, quiet: boolean } | null>, executeTask?: typeof executeTask }} StartDeps
  */
 
 /**
- * What stops this start, in order: the organisation's policy (read-only, unreadable), its monthly budget and
- * subscription limits (./orgBudget.mts, told once and then quiet), the item's own budget (./runBudget.mts, at which
- * the item pauses itself).
+ * What stops this start, in order: the organisation's policy (read-only, unreadable), the owner's choice not to let
+ * work run on their data without them (zero-knowledge, ./scopeRefusal below), its monthly budget and subscription
+ * limits (./orgBudget.mts, told once and then quiet), the item's own budget (./runBudget.mts, at which the item pauses
+ * itself).
  * @param {Parameters<typeof executeTask>[0]} schedule
  * @param {StartDeps} deps
+ * @param {boolean} [manual] the owner pressed Run now: their own key counts
  * @returns {Promise<{ ownerPolicy: import('../entitlements/coworkPolicy.mts').CoworkPolicy, refusal: string | null, quiet: boolean, code: import('./runCodes.mts').RunCode }>}
  */
-async function startRefusal(schedule, deps) {
+async function startRefusal(schedule, deps, manual = false) {
     const policy = require('../entitlements/coworkPolicy.mts');
     const ownerPolicy = await (deps.policyOf || policy.policyOfOwner)(schedule.userId);
     const policyRefusal = policy.runRefusalOf(ownerPolicy);
     if (policyRefusal) return { ownerPolicy, refusal: policyRefusal, quiet: false, code: 'policy' };
+    const scopeRefusal = await (deps.scopeRefusal || ownerScopeRefusal)(schedule, manual);
+    if (scopeRefusal) return { ownerPolicy, refusal: scopeRefusal, quiet: false, code: 'policy' };
     const org = await (deps.orgRefusal || require('./orgBudget.mts').orgBudgetRefusal)(schedule, ownerPolicy.monthlyBudget ?? null);
     if (org) return { ownerPolicy, refusal: org.reason, quiet: org.quiet, code: 'budget' };
     return { ownerPolicy, refusal: await (deps.budgetRefusal || require('./runBudget.mts').budgetRefusal)(schedule), quiet: false, code: 'budget' };
+}
+
+/**
+ * Zero-knowledge encryption: a run reads its owner's data (mail, documents, knowledge), so it starts without them only
+ * when they allowed automations on their own data (security/automationsGate.mts). The refusal says so; null lets it go.
+ * @param {Parameters<typeof executeTask>[0]} schedule
+ * @param {boolean} manual
+ * @returns {Promise<string | null>}
+ */
+async function ownerScopeRefusal(schedule, manual) {
+    const { userAutomationsOff } = require('../../security/automationsGate.mts');
+    const off = await userAutomationsOff(String(schedule.userId), { memberMayAsk: manual });
+    return off ? off.message : null;
 }
 
 /**
@@ -133,7 +150,7 @@ function taskOfRun(schedule, ownerPolicy) {
  * @param {StartDeps} deps
  */
 async function startCowork(schedule, { manual, due, trigger, claimed }, deps) {
-    const { ownerPolicy, refusal, quiet, code } = await startRefusal(schedule, deps).catch((/** @type {unknown} */ err) => closeOnThrow(schedule, runIdOf(trigger), err));
+    const { ownerPolicy, refusal, quiet, code } = await startRefusal(schedule, deps, manual).catch((/** @type {unknown} */ err) => closeOnThrow(schedule, runIdOf(trigger), err));
     const silent = quiet && due && !trigger && isRepeating(schedule);
     if (silent) return coworkStore.advanceSchedule(schedule.id, schedule.nextRunAt, schedule.repeatInterval, schedule.daysOfWeek);
     if (refusal) return refuseTask(schedule, refusal, { manual, due, runId: runIdOf(trigger) ?? claimed, quiet, code });
@@ -312,4 +329,5 @@ module.exports = {
     // Exposed so a settings/UI surface can state the real window instead of
     // hard-coding "90 days" (mirrors jobs/runRetention.js exporting its own).
     RETENTION_DAYS,
+    ownerScopeRefusal,
 };

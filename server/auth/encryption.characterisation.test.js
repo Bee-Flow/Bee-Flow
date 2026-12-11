@@ -137,13 +137,12 @@ test('recovery key format, parse, fingerprint and fallback key vectors', () => {
 
 // ── password users: create, unlock gates, recovery, rewrap ─────────────────
 
-test('createUserDEK writes salts, both envelopes and clears masterWrappedDEK; password and recovery key open it', async () => {
+test('createUserDEK writes salts and both envelopes; password and recovery key open it', async () => {
     const { dek, recoveryKey } = await enc.createUserDEK('u1', 'pw-one');
     assert.equal(dek.length, 32);
     assert.match(recoveryKey, /^([0-9A-F]{8}-){7}[0-9A-F]{8}$/);
     assert.deepEqual(calls.map(c => c[0]), ['update']);
-    assert.deepEqual(Object.keys(updates()[0]), ['kekSalt', 'recoverySalt', 'wrappedDEK', 'recoveryWrappedDEK', 'masterWrappedDEK']);
-    assert.equal(updates()[0].masterWrappedDEK, null);
+    assert.deepEqual(Object.keys(updates()[0]), ['kekSalt', 'recoverySalt', 'wrappedDEK', 'recoveryWrappedDEK']);
     const u = users.get('u1');
     const kek = await enc.deriveKEK('pw-one', u.kekSalt);
     assert.ok(enc.unwrapDEK(u.wrappedDEK, kek, 'dek-wrap:u1').equals(dek));
@@ -250,7 +249,7 @@ test('setupSSOUserDEK: PIN check first, then the already-set-up guard', async ()
 test('setupSSOUserDEK fresh: key write, then the setup flag; PIN uses t=5 Argon2', async () => {
     const { dek, recoveryKey } = await enc.setupSSOUserDEK('s1', 'pin-123456');
     assert.deepEqual(calls.map(c => c[0]), ['get', 'update', 'update']);
-    assert.deepEqual(Object.keys(updates()[0]), ['kekSalt', 'recoverySalt', 'wrappedDEK', 'recoveryWrappedDEK', 'masterWrappedDEK']);
+    assert.deepEqual(Object.keys(updates()[0]), ['kekSalt', 'recoverySalt', 'wrappedDEK', 'recoveryWrappedDEK']);
     assert.deepEqual(updates()[1], { ssoEncryptionSetup: 1 });
     const u = users.get('s1');
     assert.ok(enc.unwrapDEK(u.wrappedDEK, await pinKEK('pin-123456', u.kekSalt), 'dek-wrap:s1').equals(dek));
@@ -263,7 +262,7 @@ test('setupSSOUserDEK with an existing DEK: no read, re-wrap, returns a copy', a
     assert.notEqual(dek, existing);
     assert.ok(dek.equals(existing));
     assert.deepEqual(calls.map(c => c[0]), ['update', 'update']);
-    assert.deepEqual(Object.keys(updates()[0]), ['wrappedDEK', 'kekSalt', 'recoverySalt', 'recoveryWrappedDEK', 'masterWrappedDEK']);
+    assert.deepEqual(Object.keys(updates()[0]), ['wrappedDEK', 'kekSalt', 'recoverySalt', 'recoveryWrappedDEK']);
     assert.deepEqual(updates()[1], { ssoEncryptionSetup: 1 });
     assert.match(recoveryKey, /^([0-9A-F]{8}-){7}[0-9A-F]{8}$/);
     const r = await enc.unlockSSOUserDEK('s2', 'pin-123456');
@@ -306,7 +305,7 @@ test('unlockSSOUserDEK: a PIN wrapped with legacy params unlocks and is re-wrapp
 
 // ── backward-compatible wrappers ───────────────────────────────────────────
 
-test('getOrCreateSSOUserDEKCompat branches (master key past its 2026-06-01 deadline)', async () => {
+test('getOrCreateSSOUserDEKCompat branches (a master-key wrap is ignored)', async () => {
     assert.deepEqual(await enc.getOrCreateSSOUserDEKCompat('x', false), {});
     assert.deepEqual(calls, []);
     users.set('set', { ssoEncryptionSetup: 1 });
@@ -333,7 +332,7 @@ test('getOrCreateUserDEKCompat: PBKDF2 legacy envelope migrates to Argon2 with a
     const r = await enc.getOrCreateUserDEKCompat('pb', 'pw');
     assert.equal(r.encryptionKey, dek.toString('base64'));
     assert.deepEqual(calls.map(c => c[0]), ['get', 'update']);
-    assert.deepEqual(Object.keys(updates()[0]), ['kekSalt', 'recoverySalt', 'wrappedDEK', 'recoveryWrappedDEK', 'masterWrappedDEK']);
+    assert.deepEqual(Object.keys(updates()[0]), ['kekSalt', 'recoverySalt', 'wrappedDEK', 'recoveryWrappedDEK']);
     assert.ok((await enc.unlockUserDEK('pb', 'pw')).equals(dek));
     assert.ok((await enc.unlockWithRecoveryKey('pb', r.recoveryKey)).equals(dek));
     // PBKDF2 path with a wrong password and the master key expired: null, no write

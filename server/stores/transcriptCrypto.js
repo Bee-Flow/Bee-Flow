@@ -20,40 +20,31 @@
  *
  * CONTENT is what people said and who said it. It is encrypted:
  *
- *   full_text, transcript, summary, segments, speakers, attendees, chapters
+ *   full_text, transcript, summary, segments, speakers, attendees, chapters,
+ *   title, tags, action_items, decisions, questions
  *
  * `attendees` and `speakers` are in that list for the obvious reason: they are
- * names.
+ * names. A meeting title frequently names a client, and an action item is a
+ * sentence from the meeting that usually names who it is assigned to.
+ *
+ * SQL cannot look inside an envelope, so the writes that depend on what is
+ * stored (the artifact merge window, the AI title while the placeholder holds,
+ * tags into an empty list) read the row FOR UPDATE, open it and decide in Node,
+ * in one transaction (stores/transcription/conditionalWrites.js).
  *
  * NOT encrypted, and each for a reason that has to hold up:
- *
- *   action_items / decisions / questions
- *       These three are merged IN SQL on write (artifactColumnSql in
- *       transcriptionStore.js): the statement walks the stored array with
- *       jsonb_array_elements and keeps any element a human touched during the
- *       run, matching on ->>'id' and ->>'touchedAt'. That merge exists because
- *       a regeneration makes four LLM calls before it writes, and a person
- *       ticking off an action in the meantime must not lose it. None of it
- *       works on an envelope.
- *
- *       Encrypting them therefore means moving that merge into Node as a
- *       read-modify-write, which reintroduces exactly the race the SQL version
- *       was written to close. That is a change to the concurrency model, not a
- *       change to a column, and it does not belong in the same commit as the
- *       rest. They stay plaintext, visibly, until it is made — an action item
- *       is a sentence from the meeting, usually naming who it is assigned to,
- *       so this is a real remaining gap and not a rounding error.
  *
  *   id / user_id / organization_id / status / created_at
  *       Access-control and lifecycle primitives. Encrypting them turns every
  *       authorisation query into a table scan.
- *   title / file_name
- *       Left for a later change ON PURPOSE, not overlooked. They order and
- *       label the list, and a meeting title frequently names a client — so
- *       they need a decision about the list UX, not a quiet flip. Recorded
- *       here so the gap is visible rather than implied.
- *   duration / speaker_count / segment_count / language / provider / tags
+ *   file_name
+ *       Left for a later change: it labels the list.
+ *   duration / speaker_count / segment_count / language / provider
  *       Counts and labels. They carry no content.
+ *   action_items_total / action_items_open
+ *       Counts of the action items, written with them, so the lists can show
+ *       "14 actions open" without opening every note.
+ * Lookups on these columns (a tag, a title search) match on the opened rows.
  *
  * ── Two derived columns exist so the list query stays cheap ─────────────────
  *
@@ -66,27 +57,32 @@
  * preview, encrypted, and small. Rows written before that column existed have
  * NULL in it, and the reader below falls back to the SQL expression for exactly
  * those — which is why the list query still selects both.
- *
- * The action counters need no such column: `action_items` stays plaintext (see
- * above), so `jsonb_array_length` over it keeps answering correctly.
  */
 
 const { encryptField, decryptField, isEnvelope } = require('./lib/fieldEnvelope');
 const { SURFACES } = require('./encryptionPolicy');
 const log = require('../telemetry/log');
+const { keyUnavailable } = require('./agent/messageCryptoErrors');
 
 /** How much of the transcript the list preview carries. Mirrors the old LEFT(). */
 const SNIPPET_CHARS = 2000;
 
 /** Columns holding a plain string. */
-const TEXT_COLUMNS = Object.freeze(['full_text', 'transcript', 'summary']);
+const TEXT_COLUMNS = Object.freeze(['full_text', 'transcript', 'summary', 'title']);
 /** Columns holding a JSON array, stored as text/jsonb. */
 const JSON_COLUMNS = Object.freeze([
     'segments', 'speakers', 'attendees', 'chapters',
+    'action_items', 'decisions', 'questions', 'tags',
 ]);
+/** The columns a list or lookup selects beside the previews: small, opened per row. */
+const LIST_COLUMNS = Object.freeze(['title', 'tags', 'action_items', 'decisions', 'questions']);
 const ALL_COLUMNS = Object.freeze([...TEXT_COLUMNS, ...JSON_COLUMNS]);
 
-/** @typedef {{ key: Buffer|null, encrypt: boolean, tier: string }} TranscriptCryptoContext */
+/**
+ * `refuseWrites`: the org wants this surface encrypted and no key (or no policy) can be had. Reads go on as on a
+ * plaintext context; a write of content throws ENCRYPTION_KEY_UNAVAILABLE (503) instead of storing it in the clear.
+ * @typedef {{ key: Buffer|null, encrypt: boolean, tier: string, refuseWrites?: boolean }} TranscriptCryptoContext
+ */
 
 /** @type {Readonly<TranscriptCryptoContext>} */
 const PLAINTEXT_CONTEXT = Object.freeze({ key: null, encrypt: false, tier: 'none' });
@@ -104,9 +100,9 @@ function columnAad(transcriptionId, column) {
 /**
  * Resolve the crypto context for one organisation.
  *
- * Returns PLAINTEXT_CONTEXT whenever a key cannot be had. That is the right
- * fallback — emitting a value nobody can ever open would be worse — but it is
- * never silent when the org asked for encryption.
+ * When the org asked for encryption and the key (or the policy itself) cannot be had, the context reads like a
+ * plaintext one but refuses every write of content (`refuseWrites`): a transcription that cannot be sealed is not
+ * stored in the clear. Emitting a value nobody can ever open would be worse still, so there is no third option.
  *
  * @param {string|null} orgId
  * @param {{ resolvePolicy?: typeof import('./encryptionPolicy').resolvePolicy, shouldEncrypt?: typeof import('./encryptionPolicy').shouldEncrypt, getTranscriptDek?: typeof import('../auth/transcriptEscrow').getTranscriptDek }} [deps] injection seam for tests
@@ -133,15 +129,15 @@ async function resolveTranscriptCrypto(orgId, deps = {}) {
             // The org asked for it and we are about to write plaintext. This
             // must be loud, or an org sits on the tier writing cleartext with
             // nothing in the logs to show for it.
-            log.error(`[TranscriptCrypto] Org '${orgId}' has the transcripts surface ON but no key could be resolved — transcriptions are being written in PLAINTEXT.`);
-            return { key: null, encrypt: false, tier: policy.tier };
+            log.error(`[TranscriptCrypto] Org '${orgId}' has the transcripts surface ON but no key could be resolved; transcription writes are refused until it can.`);
+            return { key: null, encrypt: false, tier: policy.tier, refuseWrites: true };
         }
         return { key: dek, encrypt: true, tier: policy.tier };
     } catch (e) {
-        // A policy hiccup must not fail a transcription request. Plaintext is
-        // recoverable; a 500 in the middle of an upload is not.
+        // A policy hiccup must not fail a read; a write is refused, because whether this org encrypts is exactly
+        // what is unknown, and content in the clear cannot be taken back.
         log.error(`[TranscriptCrypto] Could not resolve the context for org '${orgId}': ${/** @type {Error} */ (e).message}`);
-        return PLAINTEXT_CONTEXT;
+        return { ...PLAINTEXT_CONTEXT, refuseWrites: true };
     }
 }
 
@@ -166,10 +162,11 @@ function keyFor(ctx, transcriptionId, deps = {}) {
  *
  * @param {string} transcriptionId
  * @param {Record<string, string>} values already-serialised column values
- * @param {{key: Buffer|null, encrypt: boolean}} ctx
+ * @param {TranscriptCryptoContext} ctx
  */
 function encryptRow(transcriptionId, values, ctx, deps = {}) {
     const out = { ...values };
+    if (ctx?.refuseWrites && ALL_COLUMNS.some((col) => out[col] !== null && out[col] !== undefined)) throw keyUnavailable();
     const key = keyFor(ctx, transcriptionId, deps);
     const on = !!(ctx && ctx.encrypt && key);
     for (const col of ALL_COLUMNS) {
@@ -198,6 +195,7 @@ function encryptRow(transcriptionId, values, ctx, deps = {}) {
 function buildSnippet(transcriptionId, fullText, ctx, deps = {}) {
     const text = typeof fullText === 'string' ? fullText : '';
     if (!text) return null;
+    if (ctx?.refuseWrites) throw keyUnavailable();
     const key = keyFor(ctx, transcriptionId, deps);
     return encryptField(text.slice(0, SNIPPET_CHARS), {
         key,
@@ -245,6 +243,31 @@ function decryptRow(row, ctx, deps = {}) {
         const raw = out[col];
         if (raw === null || raw === undefined) continue;
         out[col] = decryptField(raw, { key, aad: columnAad(id, col) });
+    }
+    return out;
+}
+
+/**
+ * Open the small content columns of a list or lookup row (LIST_COLUMNS) that
+ * are present. Unlike decryptRow, one column that will not open does not fail
+ * the whole list: it reads as empty ('' for the title, an empty list for the
+ * others) and is logged. The detail view still throws, which is where that
+ * belongs.
+ * @param {Record<string, any>} row
+ * @param {TranscriptCryptoContext} ctx
+ */
+function decryptListColumns(row, ctx, deps = {}) {
+    if (!row) return row;
+    const key = keyFor(ctx, row.id, deps);
+    const out = { ...row };
+    for (const col of LIST_COLUMNS) {
+        if (!(col in out) || out[col] === null || out[col] === undefined) continue;
+        try {
+            out[col] = decryptField(out[col], { key, aad: columnAad(row.id, col) });
+        } catch (e) {
+            log.warn(`[TranscriptCrypto] Column '${col}' of '${row.id}' could not be opened: ${/** @type {Error} */ (e).message}`);
+            out[col] = col === 'title' ? '' : '[]';
+        }
     }
     return out;
 }
@@ -308,6 +331,7 @@ const SUMMARY_SNIPPET_CHARS = 400;
 function buildSummarySnippet(transcriptionId, summary, ctx, deps = {}) {
     const text = typeof summary === 'string' ? summary : '';
     if (!text) return null;
+    if (ctx?.refuseWrites) throw keyUnavailable();
     const key = keyFor(ctx, transcriptionId, deps);
     return encryptField(text.slice(0, SUMMARY_SNIPPET_CHARS), {
         key,
@@ -348,34 +372,6 @@ function readSummarySnippet(row, ctx, deps = {}) {
     return legacy.slice(0, SUMMARY_SNIPPET_CHARS);
 }
 
-/**
- * One context per DISTINCT organisation in a result set.
- *
- * A super-admin list spans orgs, and each org has its own key. Resolving per
- * row would ask the escrow once per meeting; resolving once for the whole list
- * would decrypt every org's rows with the first org's key. So: once per org,
- * and rows carry their own answer.
- *
- * @param {Array<{organization_id?: string|null}>} rows
- * @returns {Promise<Map<string, any>>} keyed by the org id as stored ('' for none)
- */
-async function resolveForRows(rows, deps = {}) {
-    const byOrg = new Map();
-    if (!Array.isArray(rows)) return byOrg;
-    const resolve = deps.resolveTranscriptCrypto || resolveTranscriptCrypto;
-    const orgIds = new Set(rows.map(r => (r && r.organization_id) || ''));
-    for (const orgId of orgIds) {
-        byOrg.set(orgId, orgId ? await resolve(orgId, deps) : PLAINTEXT_CONTEXT);
-    }
-    return byOrg;
-}
-
-/** The context for one row out of a resolveForRows() map. */
-function ctxForRow(byOrg, row) {
-    if (!byOrg || !row) return PLAINTEXT_CONTEXT;
-    return byOrg.get((row && row.organization_id) || '') || PLAINTEXT_CONTEXT;
-}
-
 module.exports = {
     SNIPPET_CHARS,
     SUMMARY_SNIPPET_CHARS,
@@ -384,6 +380,8 @@ module.exports = {
     TEXT_COLUMNS,
     JSON_COLUMNS,
     ALL_COLUMNS,
+    LIST_COLUMNS,
+    decryptListColumns,
     PLAINTEXT_CONTEXT,
     columnAad,
     resolveTranscriptCrypto,
@@ -394,8 +392,6 @@ module.exports = {
     decryptRow,
     readSnippet,
     looksLikeEnvelopeHead,
-    resolveForRows,
-    ctxForRow,
 };
 
 /** @typedef {{ transcriptionKey?: typeof import('../auth/transcriptEscrow').transcriptionKey }} TranscriptKeyDeps */

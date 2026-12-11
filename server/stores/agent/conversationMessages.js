@@ -36,6 +36,7 @@ const { runDdl } = require('../lib/_ddl');
 const { addParentFlagColumns } = require('./conversationParentFlags');
 const { encryptField, decryptField, isEnvelope } = require('../lib/fieldEnvelope');
 const { conversationKey, messageAad, PLAINTEXT_CONTEXT } = require('./messageCrypto');
+const { keyUnavailable } = require('./messageCryptoErrors');
 const { fallback } = require('../../utils/bestEffort');
 // The one read order, and the per-conversation write lock that keeps seq unique.
 const { READ_ORDER, lockConversation: _lockConversation, readFromRows } = require('./conversationOrder.mts');
@@ -448,6 +449,7 @@ async function appendMessages(conversationId, type, messagesArray, ctx = PLAINTE
  */
 async function rekeyConversation(conversationId, type, fromCtx, toCtx) {
     await initMessagesTable();
+    if (toCtx && toCtx.wantsMessages && !toCtx.encryptMessages) throw keyUnavailable();
 
     // Read outside the transaction: a decrypt failure must abort before any
     // write happens, and it tells us the source context was wrong.
@@ -501,6 +503,10 @@ async function rekeyConversation(conversationId, type, fromCtx, toCtx) {
 async function _refuseSilentDowngrade(conversationId, ctx) {
     const c = ctx || PLAINTEXT_CONTEXT;
     if (c.encryptMessages || c.tier === 'none') return;
+    // The policy asks for sealed content and no content key resolved (zk without
+    // a session key): a NEW conversation has no envelope to protect below, and
+    // would be written in the clear. Refused the same way as a missing key.
+    if (c.wantsMessages) throw keyUnavailable();
 
     const existing = await getOne(
         `SELECT content FROM conversation_messages WHERE conversation_id = $1 ${READ_ORDER} LIMIT 1`,

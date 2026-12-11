@@ -28,7 +28,7 @@ const { ALL_COLUMNS } = require('./transcriptCrypto');
 /** Files allowed to write these columns, and what makes each one safe. */
 const SEALERS = new Map([
     ['stores/transcription/writes.js', 'transcriptCrypto.encryptRow'],
-    ['routes/transcriptions/reprocess.js', 'transcriptCrypto.encryptRow'],
+    ['stores/encryptionBackfill.js', 'tc.encryptRow'],
 ]);
 
 function sourceFiles() {

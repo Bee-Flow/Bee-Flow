@@ -29,11 +29,11 @@ const { makeScenarios } = require('./lib/automationTestingScenarios');
 
 /**
  * @param {{ query: (sql: string, params?: any[]) => Promise<{ rows: any[], rowCount?: number|null }> }} db
- * @param {{ ready?: () => Promise<void> }} [opts]
+ * @param {{ ready?: () => Promise<void>, fixtureSeal?: { seal: (f: any, json: string) => Promise<string>, open: (f: any, value: unknown) => Promise<unknown> } }} [opts]
  */
-function makeAutomationTestingStore(db, { ready = async () => {} } = {}) {
+function makeAutomationTestingStore(db, { ready = async () => {}, fixtureSeal } = {}) {
     return {
-        ...makeTestCases(db, ready),
+        ...makeTestCases(db, ready, fixtureSeal ? { fixtureSeal } : {}),
         ...makeGoldens(db, ready),
         ...makeScenarios(db, ready),
     };
@@ -53,4 +53,4 @@ const defaultStore = makeAutomationTestingStore({
     query: (sql, params) => pool.query(sql, params),
 }, { ready: initDB });
 
-module.exports = { initDB, DDL, makeAutomationTestingStore, ...defaultStore };
+module.exports = { initDB, DDL, makeAutomationTestingStore, plainFixtureSeal: require('./lib/automationTestingCases').plainFixtureSeal, ...defaultStore };

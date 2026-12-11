@@ -24,6 +24,8 @@ const {
     startRetentionAndComplianceJobs, startConfigInvalidationListener, startModuleSchedulers,
     startRunnersAndFeeds, startSupportAndSyncJobs,
 } = require('./startupJobs');
+const { startCryptoTransition } = require('./startupCryptoTransition');
+const { startRedisTlsPolicy } = require('./startupRedisTls');
 const { seedSystemAgentsAtBoot } = require('./startupSystemAgents');
 const { startStudioEngineMigration } = require('./startupStudioEngine.mts');
 const { startComputedTriggerConversion } = require('./startupComputedTriggers.mts');
@@ -152,6 +154,10 @@ const STARTUP_PHASES = [
     // First: the other phases read config, and the listener's first connect drops
     // whatever this replica cached while it was not listening.
     startConfigInvalidationListener,
+    // Second: the fallbacks of the phases below ask whether the crypto transition window is open.
+    startCryptoTransition,
+    // Right after: the rediss:// certificate policy follows the window.
+    startRedisTlsPolicy,
     startBootProbes,
     startLicenseAndModuleRuntime,
     // Before the job phases: the App Studio jobs wait for the apps to be on the engine this server runs.

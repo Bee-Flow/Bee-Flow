@@ -18,6 +18,7 @@
     "automation_webhook_log.status.replay": "Nonce al eerder gebruikt",
     "automation_webhook_log.status.stale_timestamp": "Tijdstempel buiten het venster",
     "automation_webhook_log.status.trigger_not_live": "Trigger nog niet gepubliceerd",
+    "automation_webhook_log.status.automations_off": "Automatiseringen staan uit voor deze gegevens",
     "automation_webhook_log.title": "Recente afleveringen"
   },
   "sameAsEnglish": [

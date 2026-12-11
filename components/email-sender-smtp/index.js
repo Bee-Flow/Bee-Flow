@@ -1,6 +1,7 @@
 const fs = require('fs');
 const nodemailer = require('nodemailer');
 const { resolveAttachments } = require('./attachments');
+const { transportOptions } = require('./transport');
 
 async function main() {
   const inputs = JSON.parse(fs.readFileSync(0, 'utf-8'));
@@ -37,16 +38,7 @@ async function main() {
   const resolvedAttachments = await resolveAttachments(attachments);
 
   // Create transporter
-  const transporter = nodemailer.createTransport({
-    host: inputs.smtpHost,
-    port: inputs.smtpPort,
-    secure: inputs.smtpPort === 465,
-    tls: inputs.useTLS ? { ciphers: 'SSLv3' } : null,
-    auth: {
-      user: inputs.smtpUsername,
-      pass: inputs.smtpPassword
-    }
-  });
+  const transporter = nodemailer.createTransport(transportOptions(inputs));
 
   // Prepare mail options
   const mailOptions = {

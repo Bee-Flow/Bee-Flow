@@ -240,7 +240,7 @@ async function storeStudioAttachment({ app, step, ctx, scope, buffer, contentTyp
     const crypto = require('crypto');
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, sha256);
-    await storageStore.uploadFile(key, buffer, contentType);
+    await storageStore.uploadSealedFile(key, buffer, contentType, require('../appFileScope.mts').appFileScope(app));
 
     const { scanBuffer } = require('../../middleware/uploadGuard');
     const verdict = await scanBuffer(buffer);

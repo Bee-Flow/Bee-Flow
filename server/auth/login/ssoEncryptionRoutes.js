@@ -12,8 +12,25 @@ const router = express.Router();
 const { setupSSOUserDEK, unlockSSOUserDEK, unlockWithRecoveryKey, secureClear, hasSSOUserPin } = require('../encryption');
 const { requireRecentAuth } = require('../recentAuth');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
+const userStore = require('../../stores/userStore');
+const {
+    isOpaqueAccount, needsOpaquePinClient, pinMigrationOffer, afterKeyInSession, noteLegacyLogin,
+    PIN_BACK_TO_LEGACY, CLIENT_UPDATE_REQUIRED,
+} = require('../opaqueAccount.mts');
+
+/**
+ * An account on OPAQUE whose PIN only the OPAQUE routes can open answers an old client 426.
+ * True when answered.
+ * @param {import('express').Response} res @param {Record<string, any> | null} account
+ */
+function refusedForOpaquePin(res, account) {
+    if (!needsOpaquePinClient(account)) return false;
+    res.status(CLIENT_UPDATE_REQUIRED.status).json(CLIENT_UPDATE_REQUIRED.body);
+    return true;
+}
 
 const MIN_PIN = 6;
 const PIN_TEXT = `Encryption PIN must be at least ${MIN_PIN} characters`;
@@ -55,12 +72,13 @@ const RecoveryBody = z.object({
 }).strict();
 
 // SSO Encryption PIN Setup — first-time SSO user sets their encryption PIN
-router.post('/sso-encryption-setup', validate({ body: SetupBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/sso-encryption-setup', pqSeal('auth.sso-encryption-setup'), validate({ body: SetupBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     if (!req.session.isAuthenticated || !req.session.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
     const { pin } = req.body;
     const userId = req.session.user.id;
+    if (refusedForOpaquePin(res, await userStore.getUser(userId))) return;
 
     // Replacing a PIN that is already set takes a recent proof, as replacing
     // an OPAQUE credential does. A first-time setup needs none.
@@ -85,6 +103,7 @@ router.post('/sso-encryption-setup', validate({ body: SetupBody }), async (/** @
     if (existingDEK) secureClear(existingDEK);
 
     log.info(`[Auth] SSO encryption setup complete for user ${userId} (migration: ${!!existingDEK})`);
+    await afterKeyInSession(req.session, { freshKey: !existingDEK });
 
     req.session.save((err) => {
         if (err) log.error('Session save error:', err);
@@ -93,11 +112,13 @@ router.post('/sso-encryption-setup', validate({ body: SetupBody }), async (/** @
 });
 
 // SSO Encryption PIN Unlock — returning SSO user enters their PIN
-router.post('/sso-encryption-unlock', validate({ body: UnlockBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/sso-encryption-unlock', pqSeal('auth.sso-encryption-unlock'), validate({ body: UnlockBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     if (!req.session.isAuthenticated || !req.session.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
     const { pin } = req.body;
+    const account = await userStore.getUser(req.session.user.id);
+    if (refusedForOpaquePin(res, account)) return;
     const result = await unlockSSOUserDEK(req.session.user.id, pin);
     if (result.needsSetup) {
         return res.json({ needsSetup: true });
@@ -109,21 +130,29 @@ router.post('/sso-encryption-unlock', validate({ body: UnlockBody }), async (/**
     req.session.encryptionKey = result.dek.toString('base64');
     req.session.needsEncryptionPin = false;
     req.session.needsEncryptionSetup = false;
+    // A PIN unlock is a proof of its own (auth/recentAuth.js): the move below needs one.
+    req.session.pinVerifiedAt = Date.now();
     secureClear(result.dek);
     log.info(`[Auth] SSO encryption unlocked for user ${req.session.user.id}`);
+    await afterKeyInSession(req.session);
+    // The PIN went to the server: count it, and offer the move to OPAQUE (auth/opaqueAccount.mts).
+    if (!isOpaqueAccount(account)) noteLegacyLogin('pin');
+    const offer = pinMigrationOffer(req, account, req.session.encryptionKey || null);
     req.session.save((err) => {
         if (err) log.error('Session save error:', err);
-        res.json({ success: true });
+        res.json(offer ? { success: true, opaqueMigration: offer } : { success: true });
     });
 });
 
 // SSO Encryption PIN Change — re-wrap DEK with new PIN
-router.post('/sso-change-pin', validate({ body: ChangePinBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/sso-change-pin', pqSeal('auth.sso-change-pin'), validate({ body: ChangePinBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     if (!req.session.isAuthenticated || !req.session.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
     const { oldPin, newPin } = req.body;
     const userId = req.session.user.id;
+    const account = await userStore.getUser(userId);
+    if (refusedForOpaquePin(res, account)) return;
 
     // Unlock DEK with old PIN
     const unlockResult = await unlockSSOUserDEK(userId, oldPin);
@@ -140,6 +169,8 @@ router.post('/sso-change-pin', validate({ body: ChangePinBody }), async (/** @ty
     log.info(`[Auth] SSO PIN change: re-wrapping DEK for user ${userId}`);
     const { dek, recoveryKey } = await setupSSOUserDEK(userId, newPin, unlockResult.dek);
     secureClear(unlockResult.dek);
+    // The new PIN has no OPAQUE record: the old one must not outlive it. The next unlock moves it again.
+    if (isOpaqueAccount(account)) await userStore.updateUser(userId, { ...PIN_BACK_TO_LEGACY });
 
     // Update session with new key
     req.session.encryptionKey = dek.toString('base64');
@@ -153,12 +184,13 @@ router.post('/sso-change-pin', validate({ body: ChangePinBody }), async (/** @ty
 });
 
 // SSO Recovery — unlock with recovery key and set new PIN
-router.post('/sso-recovery', validate({ body: RecoveryBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+router.post('/sso-recovery', pqSeal('auth.sso-recovery'), validate({ body: RecoveryBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     if (!req.session.isAuthenticated || !req.session.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
     const { recoveryKey, newPin } = req.body;
     const userId = req.session.user.id;
+    const account = await userStore.getUser(userId);
 
     // Unlock DEK with recovery key
     const dek = await unlockWithRecoveryKey(userId, recoveryKey);
@@ -170,12 +202,16 @@ router.post('/sso-recovery', validate({ body: RecoveryBody }), async (/** @type 
     log.info(`[Auth] SSO recovery: re-wrapping DEK for user ${userId}`);
     const result = await setupSSOUserDEK(userId, newPin, dek);
     secureClear(dek);
+    // The new PIN is wrapped the old way, with a new recovery key: the account leaves OPAQUE and
+    // its next unlock moves it again (auth/opaqueAccount.mts).
+    if (isOpaqueAccount(account)) await userStore.updateUser(userId, { ...PIN_BACK_TO_LEGACY });
 
     // Update session with new key
     req.session.encryptionKey = result.dek.toString('base64');
     req.session.needsEncryptionSetup = false;
     req.session.needsEncryptionPin = false;
     secureClear(result.dek);
+    await afterKeyInSession(req.session);
 
     log.info(`[Auth] SSO recovery complete for user ${userId}`);
     req.session.save((err) => {

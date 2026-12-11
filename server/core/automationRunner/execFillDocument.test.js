@@ -87,6 +87,7 @@ const storage = {
 
 const automationStore = {
     async getAutomation() { return null; },
+    async uploadGeneratedFile(_runId, key, buffer, contentType) { storage.uploads.push({ key, size: buffer.length, contentType }); },
     async recordGeneratedFile(row) { return { id: 'file-1', ...row }; },
 };
 

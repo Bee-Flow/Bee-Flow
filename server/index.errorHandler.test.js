@@ -140,7 +140,7 @@ test('spraying distinct origins is capped in aggregate, not just per origin', ()
 test('preflight allows every header the clients send', async () => {
     const { api } = build();
     await withServer(api, async (base) => {
-        for (const header of ['content-type', 'authorization', 'x-session-token', 'x-beeflow-client']) {
+        for (const header of ['content-type', 'authorization', 'x-session-token', 'x-beeflow-client', 'x-beeflow-client-version']) {
             const res = await fetch(`${base}/api/health`, {
                 method: 'OPTIONS',
                 headers: {

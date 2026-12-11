@@ -19,7 +19,10 @@ import SecurityKeysCard from '../../components/mfa/SecurityKeysCard';
 import { useTranslation } from '../../hooks/useTranslation';
 import { RefusedError, errorBody } from '../../api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import type { PqSealRouteId } from '@/api/pqSeal';
+import { clientUpdateTextForCode } from '@/api/clientUpdate';
 import { usePasswordSignInStatus } from '@/api/queries/passwordSignIn';
+import AllowAutomationsSetting from '@/components/settings/AllowAutomationsSetting';
 
 interface MfaStatus {
     enabled: boolean;
@@ -37,6 +40,13 @@ interface ApiError { code?: string; message?: string }
  * Talks to /auth/mfa/{status,setup,enable,disable,recovery-codes/regenerate}.
  */
 const NO_MFA: MfaStatus = { enabled: false, recoveryCodesRemaining: 0 };
+
+/** The two-factor calls whose answer carries a secret that stays valid, by their transport seal route id. */
+const SEALED_MFA_CALLS: Partial<Record<'setup' | 'enable' | 'disable' | 'recovery-codes/regenerate', PqSealRouteId>> = {
+    setup: 'auth.mfa-setup',
+    enable: 'auth.mfa-enable',
+    'recovery-codes/regenerate': 'auth.mfa-recovery-codes',
+};
 
 /** The address fragments that open Advanced at the MCP tokens. */
 const MCP_TOKENS_HASHES = ['mcp-tokens'] as const;
@@ -97,6 +107,8 @@ export default function SecuritySection() {
     // Translate server error codes instead of echoing raw English messages
     // (BFSF-274) — and make 429s human.
     const msgFor = (e: unknown) => {
+        const outdated = clientUpdateTextForCode(t, (e as ApiError)?.code);
+        if (outdated) return outdated;
         switch ((e as ApiError)?.code) {
             case 'invalid_code':
                 return t('mfa.invalid_code', 'Invalid code. Check your authenticator app and try again.');
@@ -112,9 +124,11 @@ export default function SecuritySection() {
     const post = async (path: 'setup' | 'enable' | 'disable' | 'recovery-codes/regenerate', body?: { securityKey: AuthenticationResponseJSON; }|{ code: string; }|undefined) => {
         let res: Response;
         try {
-            res = await apiRequest(`POST /auth/mfa/${path}` as const, {
-                init: { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) },
-            });
+            // The calls whose answer carries a secret that stays valid go through the transport seal.
+            const sealed = SEALED_MFA_CALLS[path];
+            res = await apiRequest(`POST /auth/mfa/${path}` as const, sealed
+                ? { body: (body || {}) as Record<string, never>, sealed }
+                : { init: { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) } });
         } catch (apiErr) {
             if (!(apiErr instanceof RefusedError)) throw apiErr;
             const data = errorBody(apiErr) ?? {};
@@ -345,6 +359,14 @@ export default function SecuritySection() {
             {/* Change password — only for password accounts; a work account changes
                 its password on the card above. */}
             {status.hasPassword && passwordSignIn.data?.applies !== true && <ChangePassword />}
+
+            {/* "Allow automations" for my own encrypted data (zero-knowledge only; nothing otherwise). */}
+            <AllowAutomationsSetting
+                scope={{ kind: 'me' }}
+                canChange
+                testId="me-allow-automations"
+                wrap={(row) => <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5">{row}</div>}
+            />
 
             {/* ISMS policies to read & confirm (renders nothing when none published) */}
             <PolicyAcknowledgements />

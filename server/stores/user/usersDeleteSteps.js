@@ -261,6 +261,9 @@ async function eraseCredentialsAndConnections(userId, step) { // stepwise: accou
     // account, unconditionally — there is no legitimate reason to keep a
     // speaker template for a user who no longer exists.
     await step('voiceprints', () => run('DELETE FROM voiceprints WHERE user_id = $1', [userId]));
+    // The key of the person's own data (security/scopeKeys.mts, scope `ud`), every version, with its grants (cascade):
+    // nobody else may hold it, and an id reused later must not inherit it.
+    await step('personal scope keys', () => run(`DELETE FROM scope_keys WHERE scope_type = 'ud' AND scope_id = $1`, [userId]));
 }
 
 /**

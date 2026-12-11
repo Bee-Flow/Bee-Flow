@@ -637,7 +637,7 @@
         "1:1.3.dfsg+really1.3.1-1+b1"
       ],
       "reason": "Debian has not yet triaged this CVE for trixie (open, no fixed build, no no-dsa decision; sid has 1:1.3.dfsg+really1.3.2-4). The overflow is in zlib's gzFile write path (gz_write after a failed write()). Short expiry: revisit when Debian ships the trixie fix.",
-      "reachability": "The server process is the official Node 22 binary, which links its own bundled zlib (node_shared_zlib false, no libz.so.1 in its link map), so no request path reaches the system zlib1g. libz.so.1 is loaded only by Debian tooling (apt, dpkg and their helpers), which the server never runs and which cannot install anything as the default process, UID 1000 (node).",
+      "reachability": "The server process is the official Node 24 binary, which links its own bundled zlib (node_shared_zlib false, no libz.so.1 in its link map), so no request path reaches the system zlib1g. libz.so.1 is loaded only by Debian tooling (apt, dpkg and their helpers), which the server never runs and which cannot install anything as the default process, UID 1000 (node).",
       "references": [
         "https://security-tracker.debian.org/tracker/CVE-2026-76844"
       ]
@@ -739,7 +739,7 @@
         "1:1.3.dfsg+really1.3.1-1+b1"
       ],
       "reason": "Debian lists trixie as vulnerable with no fixed build and no no-dsa decision. The overflow is in gz_vacate() on a non-blocking gzwrite(), the same gzFile write path as CVE-2026-76844. Short expiry: revisit when Debian ships the trixie fix.",
-      "reachability": "The server process is the official Node 22 binary, which links its own bundled zlib (node_shared_zlib false, no libz.so.1 in its link map), so no request path reaches the system zlib1g. libz.so.1 is loaded only by Debian tooling (apt, dpkg and their helpers), which the server never runs and which cannot install anything as the default process, UID 1000 (node).",
+      "reachability": "The server process is the official Node 24 binary, which links its own bundled zlib (node_shared_zlib false, no libz.so.1 in its link map), so no request path reaches the system zlib1g. libz.so.1 is loaded only by Debian tooling (apt, dpkg and their helpers), which the server never runs and which cannot install anything as the default process, UID 1000 (node).",
       "references": [
         "https://security-tracker.debian.org/tracker/CVE-2026-85091"
       ]

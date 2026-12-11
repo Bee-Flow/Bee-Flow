@@ -36,6 +36,8 @@
     "**/migrations/**",
     "agent-hub/src/shared/**",
     "mobile/src/shared/expr/vendor/**",
+    "mobile/src/core/crypto/*/vendor/**",
+    "desktop/src/main/security/pqSeal/**",
     "mobile/src/core/theme/generated/**",
     "**/*.generated.js",
     "**/*.generated.ts",

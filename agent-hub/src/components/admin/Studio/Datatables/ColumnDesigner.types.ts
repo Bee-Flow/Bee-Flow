@@ -2,6 +2,7 @@ import type { DtColumn, DtTable } from './rowBrowser/rowBrowserModel';
 import type { MirrorSource, SourceError } from './sourceMirrors';
 import type { SourceMirror } from './useSourceMirror';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import type { SensitiveStatus } from '../AppStudio/tables/sensitiveColumns';
 import type React from 'react';
 import type { destructiveChanges } from './datatableDisplay';
 
@@ -99,6 +100,8 @@ export interface ColumnRowProps {
     managedKind: string | null;
     sample: Record<string, unknown> | null;
     readers: UsageReader[];
+    /** Where the conversion of this column stands, when it is (or was) sensitive. */
+    sensitiveStatus?: SensitiveStatus | null;
     onChange: (patch: Partial<Field>) => void;
     drag?: {
         start: () => void;

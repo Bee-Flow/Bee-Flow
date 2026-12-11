@@ -20,10 +20,10 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const { pgliteDb } = require('../testUtils/pgliteDb');
-const { makeAutomationTestingStore, DDL } = require('./automationTestingStore');
+const { makeAutomationTestingStore, DDL, plainFixtureSeal } = require('./automationTestingStore');
 
 const { pg, db } = pgliteDb();
-const store = makeAutomationTestingStore(db);
+const store = makeAutomationTestingStore(db, { fixtureSeal: plainFixtureSeal });
 
 const SECRET = 'fixture-value-zq81';
 

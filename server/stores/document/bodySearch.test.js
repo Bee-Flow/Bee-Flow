@@ -58,6 +58,7 @@ test('a meeting is found by its title, its notes or its transcript, in that orde
             resolveForRows: async () => null,
             ctxForRow: () => null,
             decryptRow: (row) => { if (row.id === 'm1') throw new Error('locked'); return row; },
+            decryptListColumns: (row) => row,
         },
     });
     const { hits } = await searchTranscriptions('u1', 'okapi');

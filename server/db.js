@@ -16,6 +16,8 @@ const { Pool } = require('pg');
 const Redis = /** @type {typeof import('ioredis').default} */ (/** @type {unknown} */ (require('ioredis')));
 const { runTransaction } = require('./utils/txRollback');
 const log = require('./telemetry/log');
+const { createRedisTlsPolicy, redisTlsMode } = require('./utils/redisTlsPolicy.mts');
+const redisTls = createRedisTlsPolicy({ mode: redisTlsMode(process.env), log }); // rediss://; boot/startupRedisTls.js hands in the window
 
 // The store schema-init memo. It lives in stores/lib/storeInit.js — it is
 // promise bookkeeping, not pool work, and the hermetic store doubles that
@@ -106,12 +108,8 @@ function _redisOptions(url) {
         retryStrategy(times) {
             return Math.min(times * 200, 30_000);
         },
-        // Scaleway managed Redis uses an internal CA — encryption stays on,
-        // cert validation is scoped to this client only (not the whole
-        // process). Set REDIS_TLS_STRICT=1 once a CA bundle is wired in.
-        ...(String(url).startsWith('rediss://') ? {
-            tls: { rejectUnauthorized: process.env.REDIS_TLS_STRICT === '1' }
-        } : {})
+        // Certificate check decided per connect, for this client only (utils/redisTlsPolicy.mts).
+        ...(String(url).startsWith('rediss://') ? { tls: redisTls.tlsOptions() } : {})
     };
 }
 
@@ -137,7 +135,7 @@ function _failFastWhenDisconnected(client) {
 
 if (process.env.REDIS_URL) {
     try {
-        _redis.client = _failFastWhenDisconnected(new Redis(process.env.REDIS_URL, _redisOptions(process.env.REDIS_URL)));
+        _redis.client = redisTls.watch(_failFastWhenDisconnected(new Redis(process.env.REDIS_URL, _redisOptions(process.env.REDIS_URL))));
         _redis.client.on('error', (err) => {
             log.warn('[DB] Redis error:', err.message);
         });
@@ -442,6 +440,7 @@ module.exports = {
     // internal — exported for unit tests (DB-free)
     _runTransaction,
     _instrumentClient,
+    connectRedisTlsTransition: redisTls.connectTransition,
     _redisOptions,
     _failFastWhenDisconnected,
 };

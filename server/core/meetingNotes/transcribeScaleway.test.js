@@ -51,7 +51,7 @@ const { buildTranscriptArtifacts } = require('./transcriptArtifacts');
 test('a failed chunk stays a gap: no speaker gets its airtime and it ends at the real audio end', async (t) => {
     const env = { ...process.env };
     process.env.SCALEWAY_CHUNK_THRESHOLD_BYTES = '1';
-    process.env.WHISPERX_URL = 'http://diarizer.test';
+    process.env.WHISPERX_URL = 'http://diarizer'; // a container name: plain http on the own network
     // Scaleway: the first chunk transcribes, the second is refused.
     const scaleway = http.createServer((req, res) => {
         const parts = [];

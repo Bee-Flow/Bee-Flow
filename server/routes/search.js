@@ -48,7 +48,6 @@
  */
 
 const express = require('express');
-const crypto = require('node:crypto');
 const router = express.Router();
 const log = require('../telemetry/log');
 
@@ -62,6 +61,8 @@ const { z, typeError } = require('../utils/zod');
 const { worded, choice } = require('../core/http/schemaParts');
 const { bestEffort } = require('../utils/bestEffort');
 const { searchServiceWeb } = require('../integrations/searchServiceWire');
+const cryptoTransition = require('../security/cryptoTransition.mts');
+const { makeSearchApiKeyGate } = require('./searchApiKey.mts');
 
 // ─── What a caller may send ─────────────────────────────────────
 
@@ -172,37 +173,9 @@ const DeleteQuery = z.object(scopeOf()).strict();
 const DeleteBody = bodyOf(scopeOf());
 
 // ─── Auth middleware ────────────────────────────────────────────
-// Mirrors the guard-service contract: callers present SERVICES_API_KEY via
-// X-API-Key; /health is always public.
-//
-// The key is the only thing that ties a caller to this instance: every route
-// below acts on whatever tenant and knowledge-base ids the body names (the
-// callers are the server's own KB code, which has already authorised them).
-// So outside development an unset key does not mean "open", it means "not
-// configured": the router answers 503 until the operator sets one, and says
-// so once at boot rather than on every request. Read once here, like the
-// sidecars do, so the mode cannot flip under a running process.
-const SERVICES_KEY = (() => {
-    const expected = process.env.SERVICES_API_KEY || ''; // in production the example files' `CHANGE_ME`, or a key under 16 characters, counts as not set
-    if (expected && !(process.env.NODE_ENV === 'production' && (expected === 'CHANGE_ME' || expected.length < 16))) return { expected: Buffer.from(expected, 'utf8'), open: false };
-    if (process.env.NODE_ENV === 'production') {
-        log.error(`[Search] SERVICES_API_KEY is ${expected ? 'a placeholder or shorter than 16 characters' : 'not set'}; /api/search answers 503 until it is set (openssl rand -hex 24).`);
-        return { expected: null, open: false };
-    }
-    log.warn('[Search] SERVICES_API_KEY is not set; /api/search runs without a key (development only).');
-    return { expected: null, open: true };
-})();
-
-function apiKeyAuth(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {import('express').NextFunction} */ next) {
-    if (req.path === '/health') return next();
-    if (SERVICES_KEY.open) return next();
-    if (!SERVICES_KEY.expected) throw new HttpError(503, 'search_service_not_configured', 'search service not configured');
-    // timingSafeEqual throws on a length mismatch; a different length is just
-    // a wrong key.
-    const given = Buffer.from(String(req.get('X-API-Key') || ''), 'utf8');
-    if (given.length === SERVICES_KEY.expected.length && crypto.timingSafeEqual(given, SERVICES_KEY.expected)) return next();
-    return res.status(401).json({ error: 'invalid or missing X-API-Key' });
-}
+// SEARCH_API_KEY as X-API-Key (SERVICES_API_KEY during the crypto transition
+// window only); /health is public. Why, and what "not set" means: routes/searchApiKey.mts.
+const apiKeyAuth = makeSearchApiKeyGate({ log, transition: cryptoTransition });
 
 router.use(express.json({ limit: '20mb' }));
 router.use(apiKeyAuth);

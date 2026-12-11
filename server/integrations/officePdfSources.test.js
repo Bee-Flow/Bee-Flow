@@ -13,7 +13,7 @@ const SIZE = { width: 595.28, height: 841.89 };
 const storage = (files) => ({
     isAvailable: () => true,
     streamFile: async (key) => ({ stream: require('node:stream').Readable.from([files[key]]), contentLength: files[key].length }),
-    uploadFile: async () => undefined, buildKey: () => '', buildProxyUrl: (k) => k,
+    uploadFile: async () => undefined, uploadSealedFile: async () => undefined, buildKey: () => '', buildProxyUrl: (k) => k,
 });
 
 function loader(deps, o = {}) {

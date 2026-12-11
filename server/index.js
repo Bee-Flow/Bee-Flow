@@ -2,9 +2,9 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') }
 // OpenTelemetry MUST load before express/pg/http so auto-instrumentation can
 // patch them. Self-gated: a no-op unless OTEL is enabled (see telemetry/otel).
 const otel = require('./telemetry/otel');
+require('./security/tlsGroups.mts').applyTlsGroups(); // outbound TLS groups (TLS_GROUPS), before db.js connects Redis
 const express = require('express');
 // @typecheck
-// Core modules
 const componentManager = require('./core/cms/componentManager');
 require('./core/executionEngine');
 // Fills core's registries with what the features provide (tools, runner ports).
@@ -373,9 +373,9 @@ app.use('/api/documents', require('./routes/documents'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/me/notification-prefs', require('./routes/notificationPrefs'));
 app.use('/api/me/files', require('./routes/meFiles.mts').makeMeFilesRouter()); // the files of my own chats, for the Documents overview; requireAuth on the route
-// Deployment/maintenance banner: the deploy pipeline announces a window before
-// it rolls the Deployments, so open sessions get warning + an ETA instead of a
-// stream that just dies. Write paths are token-gated (CI calls them, not a user).
+app.use('/api/me/encryption', require('./routes/meEncryption.mts').makeMeEncryptionRouter()); // "allow automations" for my own data; requireAuth on the route
+// Maintenance banner: the deploy pipeline announces a window before it rolls the Deployments, so open
+// sessions get a warning and an ETA, not a dying stream. Write paths are token-gated (CI calls them).
 app.use('/api/maintenance', require('./routes/maintenance'));
 // Release notes. /ingest is token-gated (CI drafts on every build), /public is
 // anonymous but serves PUBLISHED entries only — machine-written copy always

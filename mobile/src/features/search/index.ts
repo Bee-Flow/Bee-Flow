@@ -6,6 +6,8 @@
 
 export { ShareIntentGate } from './components/ShareIntentGate';
 export { SearchScreen } from './screens/SearchScreen';
+/** The recent search terms of the signed-in account: cleared with its other data at sign-out. */
+export { clearRecentSearches } from './model/recent';
 export {
     consumePendingShare,
     describeSharedPayload,

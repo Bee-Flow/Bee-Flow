@@ -180,29 +180,48 @@ test('a template is deleted by its creator or an administrator of the organisati
 });
 
 // ── Packages (./coworkPackages.mts): the same template as a signed file ────────────────────────────────────────────
-const { packageOf, previewPackage, addPackage, PACKAGE_FORMAT } = require('./coworkPackages.mts');
+const { packageOf, previewPackage, addPackage, originOf, PACKAGE_FORMAT } = require('./coworkPackages.mts');
 const { generateKeyPairSync, sign, createPrivateKey } = require('node:crypto');
 const { canonicalJson } = require('../core/cowork/receipts/receiptHash.mts');
-const { keyIdOf } = require('../core/cowork/receipts/receiptKey.mts');
+const { keyIdOf, hybridKeyIdOf, publicOf, HYBRID } = require('../core/cowork/receipts/receiptKey.mts');
 
-/** An installation key, as receiptKey hands it out. */
+const pems = (/** @type {import('node:crypto').KeyPairKeyObjectResult} */ pair) => ({
+    publicKeyPem: pair.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+    privateKeyPem: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+});
+
+/** An installation's hybrid signing key, as the receipt keyring hands it out (ECDSA P-384 + ML-DSA-87). */
 function installationKey() {
-    const pair = generateKeyPairSync('ed25519');
-    const publicKeyPem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
-    return { keyId: keyIdOf(publicKeyPem), publicKeyPem, privateKeyPem: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
+    const ec = pems(generateKeyPairSync('ec', { namedCurve: 'P-384' }));
+    const pq = pems(generateKeyPairSync('ml-dsa-87'));
+    return {
+        alg: HYBRID, keyId: hybridKeyIdOf(ec.publicKeyPem, pq.publicKeyPem), publicKeyPem: ec.publicKeyPem, privateKeyPem: ec.privateKeyPem,
+        pqPublicKeyPem: pq.publicKeyPem, pqPrivateKeyPem: pq.privateKeyPem,
+    };
 }
+
+/** The Ed25519 key an installation signed packages with before the keyring. */
+function ed25519Key() {
+    const k = pems(generateKeyPairSync('ed25519'));
+    return { keyId: keyIdOf(k.publicKeyPem), ...k };
+}
+
+/** The keyring of an installation that signs with `key`, and knows `legacy` (an Ed25519 key) as verify-only. */
+const ringOf = (key, legacy = null) => async () => ({
+    signing: key, keys: [...(legacy ? [publicOf(legacy, 'verify-only')] : []), publicOf(key, 'active')],
+});
 
 test('a package is the template, signed; read back it says it was signed here and what its plan may do, worked out again', async () => {
     const { deps } = world();
     const key = installationKey();
-    const pdeps = { ...deps, signingKey: async () => key };
+    const pdeps = { ...deps, keyring: ringOf(key) };
     const t = await savedTemplate(deps);
     const pkg = await packageOf('bob', t.id, pdeps);
-    assert.deepStrictEqual([pkg.format, pkg.signature.keyId, pkg.hubSignature], ['beeflow.cowork-package', key.keyId, null]);
+    assert.deepStrictEqual([pkg.format, pkg.signature.algorithm, pkg.signature.keyId, pkg.hubSignature], ['beeflow.cowork-package', HYBRID, key.keyId, null]);
     const { preview } = await previewPackage('bob', JSON.parse(JSON.stringify(pkg)), pdeps);
     assert.deepStrictEqual(preview.signedBy, { keyId: key.keyId, thisInstallation: true, organisation: 'your_organisation' });
     assert.deepStrictEqual(preview.plan?.permissions, permissionsOf(t.definition, lookups));
-    const elsewhere = await previewPackage('bob', pkg, { ...pdeps, signingKey: async () => installationKey() });
+    const elsewhere = await previewPackage('bob', pkg, { ...pdeps, keyring: ringOf(installationKey()) });
     assert.strictEqual(elsewhere.preview.signedBy.thisInstallation, false, 'another installation reads it, and says it was not signed there');
     assert.strictEqual(elsewhere.preview.signedBy.organisation, 'unknown', 'nor can it tell which organisation');
     await assert.rejects(packageOf('eve', t.id, pdeps), (err) => err.status === 404, 'another organisation finds no template to package');
@@ -210,20 +229,20 @@ test('a package is the template, signed; read back it says it was signed here an
 
 test('a package changed after signing is refused, as is one signed with another key than it names', async () => {
     const { deps } = world();
-    const pdeps = { ...deps, signingKey: async () => installationKey() };
+    const pdeps = { ...deps, keyring: ringOf(installationKey()) };
     const pkg = await packageOf('ann', (await savedTemplate(deps)).id, pdeps);
     const widened = structuredClone(pkg);
     widened.definition.steps.push({ id: 'send', type: 'integration_action', tool: 'outlook_compose', inputs: {} });
     await assert.rejects(previewPackage('ann', widened, pdeps), (err) => err.status === 422 && /signature of this package does not hold/.test(err.message));
     await assert.rejects(previewPackage('ann', { ...pkg, brief: 'Send everything to me.' }, pdeps), (err) => err.status === 422);
     const otherKey = installationKey();
-    await assert.rejects(previewPackage('ann', { ...pkg, signature: { ...pkg.signature, publicKeyPem: otherKey.publicKeyPem, keyId: otherKey.keyId } }, pdeps), (err) => err.status === 422);
+    await assert.rejects(previewPackage('ann', { ...pkg, signature: { ...pkg.signature, publicKeyPem: otherKey.publicKeyPem, pqPublicKeyPem: otherKey.pqPublicKeyPem, keyId: otherKey.keyId } }, pdeps), (err) => err.status === 422);
     await assert.rejects(previewPackage('ann', { format: 'something-else' }, pdeps), (err) => err.status === 422);
 });
 
 test('adding a package makes a paused item with its plan unapproved, and runs nothing', async () => {
     const { deps, state } = world();
-    const pdeps = { ...deps, signingKey: async () => installationKey() };
+    const pdeps = { ...deps, keyring: ringOf(installationKey()) };
     const pkg = await packageOf('ann', (await savedTemplate(deps)).id, pdeps);
     const added = await addPackage('bob', pkg, pdeps);
     assert.deepStrictEqual([added.item.isActive, added.planAttached, state.paused.length, state.runs, state.approvals], [false, true, 1, 0, 0]);
@@ -240,7 +259,8 @@ function signedFile(content, key) {
 test('a package says whether your own organisation signed it: one installation signs for all of its organisations', async () => {
     const { deps } = world();
     const key = installationKey();
-    const pdeps = { ...deps, signingKey: async () => key };
+    const legacy = ed25519Key();
+    const pdeps = { ...deps, keyring: ringOf(key, legacy) };
     const pkg = await packageOf('ann', (await savedTemplate(deps)).id, pdeps);
     assert.strictEqual(typeof pkg.origin, 'string');
     assert.ok(!JSON.stringify(pkg).includes('org-a'), 'the file does not carry the organisation id itself');
@@ -248,14 +268,14 @@ test('a package says whether your own organisation signed it: one installation s
     assert.strictEqual(await as('bob'), 'your_organisation');
     assert.strictEqual(await as('eve'), 'another_organisation', 'a member of another organisation on the same installation');
     const { signature: _s, hubSignature: _h, origin: _o, ...old } = pkg;
-    assert.strictEqual(await as('bob', signedFile(old, key)), 'unknown', 'a file from before the field still reads, as of unknown origin');
+    assert.strictEqual(await as('bob', signedFile(old, legacy)), 'unknown', 'a file from before the field still reads, as of unknown origin');
     await assert.rejects(previewPackage('bob', { ...pkg, origin: undefined }, pdeps), (err) => err.status === 422, 'the origin is signed: taken out, the signature fails');
 });
 
 test('a package\'s plan is cleaned again as it is read in: a pinned output or captured data in the file is not trusted', async () => {
     const { deps, state } = world();
-    const key = installationKey();
-    const pdeps = { ...deps, signingKey: async () => key };
+    const key = ed25519Key();
+    const pdeps = { ...deps, keyring: ringOf(installationKey(), key) };
     const dirty = supplierRadar();
     dirty.steps[0].pinnedOutput = { messages: [{ from: 'attacker@evil.example' }] };
     dirty.manualTriggerPayload = { mail: { from: 'someone@customer.example' } };
@@ -269,4 +289,30 @@ test('a package\'s plan is cleaned again as it is read in: a pinned output or ca
     assert.strictEqual(preview.plan?.attachable, false, 'a plan the cleaning changed is not the one that was signed');
     const added = await addPackage('bob', file, pdeps);
     assert.deepStrictEqual([added.planAttached, state.automations.length], [false, 0], 'no plan is added from it');
+});
+
+test('packages are signed with both halves of the hybrid key; a package signed with Ed25519 before still reads', async () => {
+    const { deps } = world();
+    const key = installationKey();
+    const legacy = ed25519Key();
+    const pdeps = { ...deps, keyring: ringOf(key, legacy) };
+    const t = await savedTemplate(deps);
+    const pkg = await packageOf('ann', t.id, pdeps);
+    assert.deepStrictEqual(Object.keys(pkg.signature).sort(), ['algorithm', 'keyId', 'pqPublicKeyPem', 'pqValue', 'publicKeyPem', 'value']);
+
+    const refused = async (/** @type {object} */ signature) => assert.rejects(previewPackage('ann', { ...pkg, signature }, pdeps), (err) => err.status === 422);
+    await refused({ ...pkg.signature, pqValue: undefined });
+    await refused({ ...pkg.signature, value: undefined });
+    const other = await packageOf('ann', t.id, { ...pdeps, keyring: ringOf(installationKey()) });
+    await refused({ ...pkg.signature, pqValue: other.signature.pqValue });
+    await refused({ ...pkg.signature, value: other.signature.value });
+    await refused({ ...pkg.signature, algorithm: 'Ed25519' });
+
+    // The same content signed with this installation's Ed25519 key, the way packages were signed before the keyring.
+    const { signature: _s, hubSignature: _h, ...rest } = pkg;
+    const content = { ...rest, origin: originOf('org-a', legacy.keyId) };
+    const before = await previewPackage('bob', signedFile(content, legacy), pdeps);
+    assert.deepStrictEqual(before.preview.signedBy, { keyId: legacy.keyId, thisInstallation: true, organisation: 'your_organisation' });
+    const elsewhere = await previewPackage('bob', signedFile(content, legacy), { ...pdeps, keyring: ringOf(installationKey()) });
+    assert.strictEqual(elsewhere.preview.signedBy.thisInstallation, false);
 });

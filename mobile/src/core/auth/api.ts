@@ -1,47 +1,35 @@
 /**
  * The sign-in endpoints, in the order the server expects them.
  *
- * This mirrors agent-hub/src/pages/LoginPage.tsx's handleLogin and
- * src/lib/opaque.ts, because the sequence is not obvious from the endpoints
- * alone:
+ * The same sequence as agent-hub (src/pages/login/passwordSignIn.ts, src/lib/opaque.ts):
  *
- *   1. POST /auth/admin-login with the password.
- *      - `useOpaque: true` (HTTP 400) means the account migrated to OPAQUE.
- *        The password was NOT checked; run the OPAQUE flow instead. The server
- *        deliberately answers this before verifying anything, so it is a
- *        protocol hint, not a rejection.
- *      - `mfaRequired` means the password WAS verified and a second factor is
- *        owed → POST /auth/mfa/verify-login.
- *      - `emailVerificationRequired`, `pendingApproval` are terminal states
- *        with their own screens.
- *   2. OPAQUE is a three-leg exchange with client-side key unwrapping in the
- *      middle; see opaqueLogin below.
+ *   1. OPAQUE v2 first (/auth/opaque/v2/login/start + finish, sealed), unless this phone saw the
+ *      account sign in the old way last time. The phone cannot tell an account not on OPAQUE yet
+ *      from a wrong password (the server answers an unknown name like a real one), so a password
+ *      that does not open over OPAQUE goes on to step 2.
+ *   2. POST /auth/admin-login with the password, sealed, with the attempt id of step 1 so the
+ *      attempt counts once. A sealed legacy answer may offer the move (`opaqueMigration`): the phone
+ *      registers the same password over OPAQUE with the same key, in the same session.
  *
- * MFA applies to the OPAQUE path as well: /login/finish answers
- * `mfaRequired` instead of a session when the account has a second factor,
- * and the same POST /auth/mfa/verify-login completes it. The DEK the app
- * unwrapped is kept in memory across that step.
+ * `mfaRequired` on either path means the password was verified and a second factor is owed →
+ * POST /auth/mfa/verify-login. The DEK the phone unwrapped waits in memory across that step.
  */
 
+import { sha256 } from '@noble/hashes/sha2.js';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { api } from '@/core/api/client';
-import {
-    deriveKEK,
-    encryptDEKForServer,
-    scrub,
-    toBase64,
-    unwrapDEK,
-    type WrappedKey,
-} from '@/core/crypto/keys';
+import { fromBase64, toBase64 } from '@/core/crypto/keys';
 import * as opaque from '@/core/crypto/opaque';
+import { PURPOSES, sealDekForSession, toHex, unwrapDek, wipe, wrapDek, wrapKeyFromExport } from '@/core/crypto/opaqueKeys';
 
 import {
     readCurrentUser,
     readLoginResponse,
-    readOpaqueLoginFinish,
     readOpaqueLoginStart,
     readPermissions,
 } from './readers';
-import type { CurrentUserResponse, LoginResponse, OpaqueLoginFinishResponse, PermissionsResponse } from './types';
+import type { CurrentUserResponse, LoginResponse, PermissionsResponse } from './types';
 
 
 export async function fetchCurrentUser(signal?: AbortSignal): Promise<CurrentUserResponse> {
@@ -60,56 +48,45 @@ export async function fetchPermissions(signal?: AbortSignal): Promise<Permission
 }
 
 /**
- * Step 1. Note `retry: false`: a login attempt is rate-limited and
+ * Step 2. Note `retry: false`: a login attempt is rate-limited and
  * throttled per identifier (server/auth/loginThrottle.js), so silently
  * retrying a 500 would spend the user's attempts and could lock them out.
+ * `loginAttemptId`: the OPAQUE try before it already counted this attempt.
  */
-export async function passwordLogin(username: string, password: string): Promise<LoginResponse> {
-    try {
-        return readLoginResponse(
-            await api.post<unknown>('/auth/admin-login', { username, password }, { retry: false }),
-        );
-    } catch (err) {
-        // The OPAQUE hint arrives as HTTP 400 with a body, which the client
-        // turns into an ApiError. It is a routing instruction, not a failure.
-        const body = readLoginResponse((err as { body?: unknown } | undefined)?.body);
-        if (body.useOpaque) return body;
-        throw err;
-    }
+export async function passwordLogin(username: string, password: string, loginAttemptId?: string): Promise<LoginResponse> {
+    return readLoginResponse(
+        await api.post<unknown>(
+            '/auth/admin-login',
+            { username, password, ...(loginAttemptId ? { loginAttemptId } : {}) },
+            { retry: false, sealed: 'auth.admin-login' },
+        ),
+    );
 }
 
 export async function verifyMfaLogin(code: string): Promise<LoginResponse> {
-    return readLoginResponse(await api.post<unknown>('/auth/mfa/verify-login', { code }, { retry: false }));
+    return readLoginResponse(
+        await api.post<unknown>('/auth/mfa/verify-login', { code }, { retry: false, sealed: 'auth.mfa-verify-login' }),
+    );
 }
 
+/** A sign-in over OPAQUE: the server's answer, or `null` when the password did not open here. */
 export interface OpaqueLoginResult {
-    success: boolean;
-    /** Absent while the second factor is still owed. */
-    user: OpaqueLoginFinishResponse['user'] | null;
-    /** Password verified; the second factor is next (see mfaMethods). */
-    mfaRequired?: boolean;
-    mfaMethods?: string[];
-    /**
-     * The unwrapped data encryption key, base64. Held only in memory by the
-     * vault; never written to disk in this form.
-     */
+    answer: LoginResponse;
+    /** The unwrapped data encryption key, base64. Held only in memory by the vault. */
     dek: string | null;
-    /** True when the account has a recovery blob, so the UI can offer recovery. */
-    hasRecoveryKey: boolean;
 }
 
 /**
- * OPAQUE sign-in — the port of agent-hub/src/lib/opaque.ts opaqueLogin().
- *
- * The server never sees the password. What it does see, at the end, is the DEK
- * encrypted under the OPAQUE session key ("Option B" in the web comments): the
- * backend needs the key in memory to run AI over the user's own data for the
- * life of the session. That is a deliberate product decision, not a leak — but
- * it is why `encryptedDEK` is sent and why the session key never touches disk.
+ * OPAQUE v2 sign-in, step 1. The server never sees the password; the DEK goes to its session
+ * inside the sealed finish request under one more layer keyed by the OPAQUE session key (the
+ * server needs it in memory to run AI over the user's own data). The session key stays here.
+ * `null`: the password did not verify on the phone (a wrong one, or an account not on OPAQUE).
+ * A refused finish throws, like the password route.
  */
 export async function opaqueLogin(
     username: string,
     password: string,
+    loginAttemptId: string,
     /**
      * Reports 0..1 while the key-stretching runs. That step is Argon2id at
      * 64 MiB in pure JavaScript — the single slowest thing the app does, and
@@ -118,65 +95,127 @@ export async function opaqueLogin(
      * a frozen button.
      */
     onProgress?: (fraction: number) => void,
-): Promise<OpaqueLoginResult> {
+): Promise<OpaqueLoginResult | null> {
     const { clientLoginState, startLoginRequest } = await opaque.startLoginAsync({ password });
-
     const start = readOpaqueLoginStart(
-        await api.post<unknown>('/auth/opaque/login/start', { username, startLoginRequest }, { retry: false }),
+        await api.post<unknown>('/auth/opaque/v2/login/start', { username, startLoginRequest, loginAttemptId }, { retry: false, sealed: 'opaque.login.start' }),
     );
     if (!start) throw new Error('The server did not answer the sign-in request.');
 
-    const finished = await opaque.finishLoginAsync({
-        clientLoginState,
-        loginResponse: start.loginResponse,
-        password,
-        onProgress,
-    });
-    // A null result is the protocol saying the password is wrong. The server
-    // answers a well-formed response for accounts that do not exist too (see
-    // fakeRecordFor in opaqueRoutes.js), so this is also what "no such user"
-    // looks like — deliberately indistinguishable.
-    if (!finished) throw new InvalidCredentialsError();
+    const finished = await opaque.finishLoginAsync({ clientLoginState, loginResponse: start.loginResponse, password, onProgress });
+    if (!finished) return null;
 
-    let dek: Uint8Array | null = null;
-    let encryptedDEK: WrappedKey | null = null;
-    const kek = deriveKEK(finished.exportKey);
+    const dek = unwrapDek(start.wrappedDEK, wrapKeyFromExport(finished.exportKey, PURPOSES.password), PURPOSES.password);
     try {
-        if (start.wrappedDEK) {
-            // AAD context is `dek-wrap:<username>` — the username as the user
-            // typed it, which is what the browser used when wrapping.
-            dek = unwrapDEK(start.wrappedDEK, kek, `dek-wrap:${username}`);
-            encryptedDEK = encryptDEKForServer(dek, finished.sessionKey);
-        }
-
-        const result = readOpaqueLoginFinish(
+        const sealedDEK = dek ? sealDekForSession(dek, finished.sessionKey, start.loginId) : null;
+        const answer = readLoginResponse(
             await api.post<unknown>(
-                '/auth/opaque/login/finish',
-                { loginId: start.loginId, finishLoginRequest: finished.finishLoginRequest, encryptedDEK },
-                { retry: false },
+                '/auth/opaque/v2/login/finish',
+                { loginId: start.loginId, finishLoginRequest: finished.finishLoginRequest, sealedDEK },
+                { retry: false, sealed: 'opaque.login.finish' },
             ),
         );
-        if (result?.mfaRequired) {
-            return {
-                success: false,
-                mfaRequired: true,
-                mfaMethods: result.mfaMethods,
-                user: null,
-                dek: dek ? toBase64(dek) : null,
-                hasRecoveryKey: Boolean(start.recoveryWrappedDEK),
-            };
-        }
-        if (!result?.success || !result.user) throw new InvalidCredentialsError();
-
-        return {
-            success: true,
-            user: result.user,
-            dek: dek ? toBase64(dek) : null,
-            hasRecoveryKey: Boolean(start.recoveryWrappedDEK),
-        };
+        return { answer, dek: dek ? toBase64(dek) : null };
     } finally {
-        scrub(kek, dek);
+        wipe(dek);
     }
+}
+
+/**
+ * Register the password over OPAQUE with the DEK wrapped under it: the move a legacy sign-in
+ * offered (same password, same key). Runs inside the session that sign-in made.
+ */
+export async function registerOpaquePassword(password: string, dekB64: string | null, onProgress?: (fraction: number) => void): Promise<void> {
+    const { clientRegistrationState, registrationRequest } = await opaque.startRegistrationAsync({ password });
+    const started = await api.post<{ registrationResponse?: unknown }>(
+        '/auth/opaque/v2/register/start', { registrationRequest }, { retry: false, sealed: 'opaque.register.start' },
+    );
+    if (typeof started?.registrationResponse !== 'string') throw new Error('The server did not answer the registration.');
+    const { registrationRecord, exportKey } = await opaque.finishRegistrationAsync({
+        clientRegistrationState, registrationResponse: started.registrationResponse, password, onProgress,
+    });
+    const dek = dekB64 ? fromBase64(dekB64) : null;
+    try {
+        const wrappedDEK = dek ? wrapDek(dek, wrapKeyFromExport(exportKey, PURPOSES.password), PURPOSES.password) : null;
+        await api.post('/auth/opaque/v2/register/finish', { registrationRecord, wrappedDEK }, { retry: false, sealed: 'opaque.register.finish' });
+    } finally {
+        wipe(dek);
+    }
+}
+
+/** What a password change over OPAQUE came to. `legacy`: the account is not on OPAQUE; use the password route. */
+export type OpaqueChangeResult = 'changed' | 'legacy' | 'wrong-password';
+
+/** The account's sign-in scheme as the server reports it, or null when it does not answer. */
+async function kdfMode(): Promise<string | null> {
+    try {
+        const status = await api.get<{ kdfMode?: unknown }>('/auth/opaque/status', { retry: false });
+        return typeof status?.kdfMode === 'string' ? status.kdfMode : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Change the password of an account on OPAQUE, from inside its session (agent-hub src/lib/opaque.ts
+ * changeOpaquePassword): prove the current password over OPAQUE (a `reauth` finish: no new session,
+ * no second factor again), open the key with it, and register the new password with the same key.
+ * Neither password reaches the server; the caller checks the new one's rules.
+ */
+export async function changeOpaquePassword(oldPassword: string, newPassword: string, onProgress?: (fraction: number) => void): Promise<OpaqueChangeResult> {
+    // Only an answer that says OPAQUE takes this way; anything else leaves it to the password route.
+    if ((await kdfMode()) !== 'opaque_v2') return 'legacy';
+    const userId = (await fetchCurrentUser()).user?.id;
+    if (!userId) throw new Error('Not signed in');
+
+    const { clientLoginState, startLoginRequest } = await opaque.startLoginAsync({ password: oldPassword });
+    const start = readOpaqueLoginStart(
+        await api.post<unknown>('/auth/opaque/v2/login/start', { username: userId, startLoginRequest }, { retry: false, sealed: 'opaque.login.start' }),
+    );
+    if (!start) throw new Error('The server did not answer the password check.');
+    const finished = await opaque.finishLoginAsync({ clientLoginState, loginResponse: start.loginResponse, password: oldPassword, onProgress });
+    if (!finished) return 'wrong-password';
+
+    await api.post(
+        '/auth/opaque/v2/login/finish',
+        { loginId: start.loginId, finishLoginRequest: finished.finishLoginRequest, reauth: true },
+        { retry: false, sealed: 'opaque.login.finish' },
+    );
+    const dek = unwrapDek(start.wrappedDEK, wrapKeyFromExport(finished.exportKey, PURPOSES.password), PURPOSES.password);
+    try {
+        await registerOpaquePassword(newPassword, dek ? toBase64(dek) : null, onProgress);
+    } finally {
+        wipe(dek);
+    }
+    return 'changed';
+}
+
+// Which way an account signs in, remembered per name on this phone. The name is kept as a
+// digest, so the list of names typed here is not stored in clear.
+const SCHEME_KEY = 'bf.signInScheme';
+export type SignInScheme = 'opaque' | 'legacy';
+
+const nameKey = (username: string): string => toHex(sha256(new TextEncoder().encode(username.trim().toLowerCase()))).slice(0, 32);
+
+async function readSchemes(): Promise<Record<string, SignInScheme>> {
+    try {
+        const parsed: unknown = JSON.parse((await AsyncStorage.getItem(SCHEME_KEY)) || '{}');
+        return parsed && typeof parsed === 'object' ? (parsed as Record<string, SignInScheme>) : {};
+    } catch {
+        return {};
+    }
+}
+
+export async function rememberedScheme(username: string): Promise<SignInScheme | null> {
+    return (await readSchemes())[nameKey(username)] ?? null;
+}
+
+export async function rememberScheme(username: string, scheme: SignInScheme): Promise<void> {
+    try {
+        const schemes = await readSchemes();
+        schemes[nameKey(username)] = scheme;
+        await AsyncStorage.setItem(SCHEME_KEY, JSON.stringify(schemes));
+    } catch { /* storage refused: OPAQUE is simply tried first again */ }
 }
 
 export class InvalidCredentialsError extends Error {

@@ -27,6 +27,7 @@ const storageStore = require('../../../stores/storageStore');
 const stored = new Map();
 storageStore.isAvailable = () => true;
 storageStore.uploadFile = async (k, buffer) => { stored.set(k, buffer); return undefined; };
+storageStore.uploadSealedFile = async (k, buffer) => { stored.set(k, buffer); return { key: k }; };
 
 const F = require('../../../testUtils/ooxmlFixtures');
 const M = require('../../../testUtils/ooxmlMetaFixtures');

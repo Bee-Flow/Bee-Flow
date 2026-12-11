@@ -23,6 +23,7 @@ const { sanitizePlainText } = require('../../utils/htmlSanitizer');
 const signupCaptcha = require('../signupCaptcha');
 const { signupIpLimiter, signupTargetLimiter } = require('../authRateLimits');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 
@@ -58,7 +59,8 @@ const SignupBody = z.object({
 }).strict();
 
 // Public signup — create user + optionally a new organization
-router.post('/signup', signupIpLimiter, signupTargetLimiter, validate({ body: SignupBody }), async (req, res) => {
+// The seal opens before the per-address limiter: that one keys on the e-mail address in the body.
+router.post('/signup', signupIpLimiter, pqSeal('auth.signup'), signupTargetLimiter, validate({ body: SignupBody }), async (req, res) => {
     const { username, password, displayName, firstName, lastName, email, inviteToken } = req.body;
 
     if (isPlatformOperator(username) || !isAllowedUserId(username)) {

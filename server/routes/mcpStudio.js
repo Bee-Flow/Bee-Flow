@@ -131,12 +131,21 @@ async function assertCapability(userId) {
 }
 
 /**
+ * The refusal for a tool call on this app made with a token, or null.
+ * @param {string} appId
+ * @returns {Promise<{ message: string } | null>}
+ */
+function appAutomationsOff(appId) {
+    return require('../security/automationsGate.mts').appAutomationsOff(appId);
+}
+
+/**
  * @param {{ token?: { scopes?: object } }|null} [access]  what the access gate
  *        resolved for this request. Its token's scopes narrow tools/list and
  *        are re-checked on tools/call. Absent (unit tests calling this
  *        directly) = no narrowing.
- * @param {{ entitled?: (userId: string) => Promise<boolean> }} [deps]  test
- *        seam for the entitlement check, which needs the database.
+ * @param {{ entitled?: (userId: string) => Promise<boolean>, automationsOff?: typeof appAutomationsOff }} [deps]  test
+ *        seams for the entitlement check and the encryption gate, which need the database.
  */
 async function handleRpc(message, userId, access = null, deps = {}) {
     const scopes = access?.token?.scopes || null;
@@ -193,6 +202,12 @@ async function handleRpc(message, userId, access = null, deps = {}) {
                     isError: true,
                 });
             }
+
+            // A token acts without its owner's key: on zero-knowledge encryption it reaches an app's data only when
+            // automations are allowed for that app (security/automationsGate.mts).
+            const appId = typeof args.appId === 'string' && args.appId ? args.appId : null;
+            const off = appId ? await (deps.automationsOff || appAutomationsOff)(appId) : null;
+            if (off) return rpcResult(id, { content: [{ type: 'text', text: off.message }], isError: true });
 
             try {
                 const { result, image, text } = await mcpBuilder.callTool(name, args, { userId });

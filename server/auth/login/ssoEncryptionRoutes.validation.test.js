@@ -41,6 +41,11 @@ const MOCKS = {
         hasSSOUserPin: async () => hasPin,
     },
     '../../telemetry/log': { info() {}, warn() {}, error() {}, debug() {} },
+    // The account as these routes read it: a legacy PIN account (not on OPAQUE v2).
+    '../../stores/userStore': {
+        getUser: async (id) => ({ id, kdfMode: 'legacy_argon2', ssoEncryptionSetup: hasPin ? 1 : 0, wrappedDEK: hasPin ? { v: 1 } : null }),
+        updateUser: async (id, patch) => { touched.push({ what: 'updateUser', args: [id, patch] }); return true; },
+    },
 };
 
 const MOCK_IDS = {};

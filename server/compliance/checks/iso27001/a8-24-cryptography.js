@@ -13,8 +13,14 @@
  *   3. TOGGLES — MASTER_ENCRYPTION_KEY (config envelope + org vault root) and
  *      SESSION_SECRET are set; OPAQUE_SERVER_SETUP is reported as evidence
  *      (set, and readable by the OPAQUE library per auth/opaqueSetup.js).
+ *   4. INVENTORY — the primitives in use, each with whether this server
+ *      confirms it (evidence `primitives`, the list an auditor's crypto
+ *      register asks for): the ML-KEM-1024 + P-384 transport seal, ML-DSA-87
+ *      signatures, AES-256-GCM, HKDF/HMAC-SHA384, OPAQUE. Reported, never a
+ *      reason to fail: the rules above decide the status.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 // Cached boot-time verdict on OPAQUE_SERVER_SETUP; never loads the WASM.
@@ -29,6 +35,72 @@ const REQUIRED_EXPORTS = [
     'createUserDEK', 'unlockUserDEK', 'unlockWithRecoveryKey',
     'rewrapUserDEK', 'rotateRecoveryKey', 'secureClear', 'dekFingerprint',
 ];
+
+/** @type {boolean | null} */
+let _mlDsa87 = null;
+
+/** Does this runtime's OpenSSL sign and verify with ML-DSA-87? Asked once per process. */
+function _mlDsa87Available() {
+    if (_mlDsa87 !== null) return _mlDsa87;
+    try {
+        const pair = crypto.generateKeyPairSync('ml-dsa-87');
+        const message = Buffer.from('a8-24');
+        _mlDsa87 = crypto.verify(null, message, pair.publicKey, crypto.sign(null, message, pair.privateKey));
+    } catch {
+        _mlDsa87 = false;
+    }
+    return _mlDsa87;
+}
+
+/** The algorithm the transport seal declares (shared/pqSeal/seal.mjs), or null when it does not load. */
+function _transportSealAlgorithm() {
+    try {
+        return String(require('../../../shared/pqSeal/seal.mjs').PQ_SEAL_ALG || '') || null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The cryptographic primitives in use, each with whether this server confirms it.
+ * @param {{ algorithm: string | null } | null} primitives what _readPrimitives found
+ * @param {boolean} opaqueConfigured
+ * @returns {Array<{ id: string, use: string, algorithm: string, confirmed: boolean }>}
+ */
+function primitiveInventory(primitives, opaqueConfigured) {
+    return [
+        {
+            id: 'transport_seal',
+            use: 'sign-in and key requests, sealed inside TLS',
+            algorithm: 'ML-KEM-1024 + ECDH P-384 (hybrid), HKDF-SHA384, AES-256-GCM',
+            confirmed: _transportSealAlgorithm() === 'QSF-ML-KEM-1024-P-384',
+        },
+        {
+            id: 'signatures',
+            use: 'licences, modules and receipts',
+            algorithm: 'ML-DSA-87 next to the classical signature',
+            confirmed: _mlDsa87Available(),
+        },
+        {
+            id: 'content_encryption',
+            use: 'stored content and keys',
+            algorithm: 'AES-256-GCM, 16-byte tag',
+            confirmed: primitives?.algorithm === 'aes-256-gcm',
+        },
+        {
+            id: 'key_derivation',
+            use: 'key derivation and message authentication',
+            algorithm: 'HKDF-SHA384, HMAC-SHA384',
+            confirmed: crypto.getHashes().includes('sha384'),
+        },
+        {
+            id: 'password_auth',
+            use: 'password and PIN sign-in',
+            algorithm: 'OPAQUE (the server never sees the password)',
+            confirmed: opaqueConfigured,
+        },
+    ];
+}
 
 function _readPrimitives() {
     try {
@@ -49,6 +121,14 @@ function _readPrimitives() {
     } catch {
         return null;
     }
+}
+
+/** @param {ReturnType<typeof primitiveInventory>} inventory */
+function inventorySentence(inventory) {
+    return inventory
+        .filter((p) => p.id !== 'content_encryption')
+        .map((p) => `${p.algorithm} (${p.use}${p.confirmed ? '' : ', not confirmed on this server'})`)
+        .join('; ');
 }
 
 module.exports = {
@@ -96,6 +176,7 @@ module.exports = {
             opaque_configured: !!process.env.OPAQUE_SERVER_SETUP && getServerSetupStatus()?.valid !== false,
             opaque_setup_readable: process.env.OPAQUE_SERVER_SETUP ? (getServerSetupStatus()?.valid ?? null) : null,
         };
+        evidence.primitives = primitiveInventory(primitives, /** @type {boolean} */ (evidence.opaque_configured));
         if (loadError) evidence.load_error = loadError;
 
         if (!encryption || missingExports.length > 0) {
@@ -133,7 +214,7 @@ module.exports = {
         return {
             status: 'pass',
             evidence,
-            details: `Envelope encryption verified: AES-256-GCM (${primitives.iv_bytes}-byte IV, ${primitives.salt_bytes}-byte salt) with Argon2id key derivation (${primitives.argon2_memory_kib} KiB, t=${primitives.argon2_time_cost}); platform envelope keys are configured.`,
+            details: `Envelope encryption verified: AES-256-GCM (${primitives.iv_bytes}-byte IV, ${primitives.salt_bytes}-byte salt) with Argon2id key derivation (${primitives.argon2_memory_kib} KiB, t=${primitives.argon2_time_cost}); platform envelope keys are configured. Also in use: ${inventorySentence(/** @type {ReturnType<typeof primitiveInventory>} */ (evidence.primitives))}.`,
         };
     },
 };

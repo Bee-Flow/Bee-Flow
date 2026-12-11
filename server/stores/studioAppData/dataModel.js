@@ -17,8 +17,8 @@ const { recountRows, bumpDataVersion } = require('./rowCounts');
 const { buildMigrationReport, applyPlanned, previewAgainst } = require('./migrationPreview.mts');
 const { isAdditiveStatement, changedRuleStatements } = require('./additiveStatements.mts');
 const { bestEffort } = require('../../utils/bestEffort');
-// db.withTransaction's runner over io.getClient, so a test hands in its own database.
-const { runTransaction, rollback } = require('../../utils/txRollback');
+const { carryModelBlindIndexes, sensitiveSwitches } = require('../lib/sensitiveFieldModel.mts');
+const { runTransaction, rollback } = require('../../utils/txRollback'); // db.withTransaction over io.getClient: a test hands in its own database
 
 // The data-model contract (appStudio/dataModel) sits in the server's import
 // cycle; the barrel hands it in through cycleDeps.
@@ -171,6 +171,7 @@ async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = nu
     try { await io.recountRows(appId, ownerId, Array.isArray(saved.model && saved.model.tables) ? saved.model.tables : []); } catch (err) { bestEffort('stores/studioAppData/dataModel:saveDataModelIn', err); /* advisory */ }
     const report = buildMigrationReport(planned, applied.probed);
     await bumpTouchedTables(io, appId, ownerId, planned);
+    require('../sensitiveColumnConversion.mts').startSensitiveConversions({ kind: 'app', appId, ownerId, switches: sensitiveSwitches(saved.previousModel, saved.model) }); // switched to or from sensitive: rows converted in the background, as the saver (lazy: the job reaches the app engine)
     return { ok: true, version: nextVersion, report };
 }
 
@@ -229,7 +230,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         }
         model = additive.model;
     }
-
+    model = carryModelBlindIndexes(currentModel, model); // a field that was ever sensitive keeps its blind-index column
     // Apply the physical schema diff BEFORE persisting the new model.
     //
     // Under SQLITE the two stores are separate systems, so the DDL lands
@@ -267,7 +268,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         `UPDATE studio_apps SET data_model_version = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3`,
         [nextVersion, appId, ownerId]
     );
-    return { planned, applied, nextVersion, model };
+    return { planned, applied, nextVersion, model, previousModel: currentModel };
 }
 
 /** bumpDataVersion for every table whose rows a recompute or conversion changed (best-effort). */

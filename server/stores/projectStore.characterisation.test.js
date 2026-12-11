@@ -184,7 +184,7 @@ const scenarios = {
         responders: [[/has_stages/, null], [/WITH moved/, { rows: [] }]],
         run: (s) => s.transferOwner({ projectId: 'p1', fromUserId: 'u1', toUserId: 'u2', keepFromAs: 'viewer' }),
     },
-    unshareProject: { responders: [[/DELETE FROM project_shares/, { rowCount: 0 }]], run: (s) => s.unshareProject('s1') },
+    unshareProject: { responders: [[/DELETE FROM project_shares/, null]], run: (s) => s.unshareProject('s1') },
     getProjectShares: {
         responders: [[/FROM project_shares WHERE project_id/, [{ id: 's1', project_id: 'p1', shared_with_type: 'group', shared_with_id: 'g', permission: 'viewer', created_at: 't' }]]],
         run: (s) => s.getProjectShares('p1'),

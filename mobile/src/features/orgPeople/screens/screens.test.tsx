@@ -108,6 +108,9 @@ const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
 /** The confirm sheet's button: the last element with that label (the row that opened it may share it). */
 const confirmWith = (label: string) => fireEvent.press(screen.getAllByLabelText(label).at(-1)!);
 
+/** A member update goes through the transport seal (orgPeople/api/endpoints.ts). */
+const SEALED_UPDATE = { sealed: 'auth.user-update' };
+
 describe('PeopleScreen', () => {
     it('shows the hub with counts, the pending banner, and saves auto-approve', async () => {
         await renderScreen(<PeopleScreen />);
@@ -144,7 +147,7 @@ describe('OrgMembersScreen', () => {
         expect(screen.queryByText('Administrator (System)')).toBeNull();
         await press('approve-u3');
         await waitFor(() =>
-            expect(api.put).toHaveBeenCalledWith('/auth/users/u3', { status: 'active', orgRole: 'user' }),
+            expect(api.put).toHaveBeenCalledWith('/auth/users/u3', { status: 'active', orgRole: 'user' }, SEALED_UPDATE),
         );
     });
 
@@ -192,7 +195,7 @@ describe('MemberScreen', () => {
         expect(await screen.findByText('Make Bea Organisation Admin?')).toBeTruthy();
         expect(api.put).not.toHaveBeenCalled();
         await confirmWith('Change role');
-        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { orgRole: 'org_admin' }));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { orgRole: 'org_admin' }, SEALED_UPDATE));
         await press('member-reset-mfa');
         await confirmWith('Reset 2FA');
         await waitFor(() => expect(api.post).toHaveBeenCalledWith('/auth/users/u2/mfa/reset'));
@@ -211,7 +214,7 @@ describe('MemberScreen', () => {
         await press('role-option-member');
         await confirmWith('Yes, step down');
         await waitFor(() =>
-            expect(api.put).toHaveBeenLastCalledWith('/auth/users/me', { orgRole: 'member', confirmSelfDemotion: true }),
+            expect(api.put).toHaveBeenLastCalledWith('/auth/users/me', { orgRole: 'member', confirmSelfDemotion: true }, SEALED_UPDATE),
         );
     });
 
@@ -228,7 +231,7 @@ describe('MemberScreen', () => {
         expect(screen.getByText('None')).toBeTruthy();
         await press('member-groups');
         await press('toggle-g1');
-        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { groups: ['g1'] }));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { groups: ['g1'] }, SEALED_UPDATE));
         expect(screen.getByText('Delete user')).toBeTruthy();
         await press('member-remove');
         expect(await screen.findByText('Delete Bea?')).toBeTruthy();
@@ -287,7 +290,7 @@ describe('AI budgets (self-hosted only)', () => {
         expect(screen.getByTestId('member-budget-input').props.value).toBe('12.5');
         await fireEvent.changeText(screen.getByTestId('member-budget-input'), '40,25');
         await fireEvent.press(screen.getByText('Save budget'));
-        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: 40.25 }));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: 40.25 }, SEALED_UPDATE));
     });
 
     it('clears a member’s budget with an empty field, and refuses zero without sending it', async () => {
@@ -300,7 +303,7 @@ describe('AI budgets (self-hosted only)', () => {
         expect(api.put).not.toHaveBeenCalled();
         await fireEvent.changeText(screen.getByTestId('member-budget-input'), '');
         await fireEvent.press(screen.getByText('Save budget'));
-        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: null }));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: null }, SEALED_UPDATE));
     });
 
     it('sets the budget every member of a group gets, one key per PUT', async () => {
@@ -320,12 +323,12 @@ describe('AI budgets (self-hosted only)', () => {
         await press('member-budget');
         await fireEvent.changeText(screen.getByTestId('member-budget-input'), '40');
         await fireEvent.press(screen.getByText('Save budget'));
-        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: 40 }));
+        await waitFor(() => expect(api.put).toHaveBeenCalledWith('/auth/users/u2', { monthlyCostLimit: 40 }, SEALED_UPDATE));
         await press('member-budget');
         expect(screen.getByTestId('member-budget-input').props.value).toBe('40');
         await fireEvent.changeText(screen.getByTestId('member-budget-input'), '12.5');
         await fireEvent.press(screen.getByText('Save budget'));
-        await waitFor(() => expect(api.put).toHaveBeenLastCalledWith('/auth/users/u2', { monthlyCostLimit: 12.5 }));
+        await waitFor(() => expect(api.put).toHaveBeenLastCalledWith('/auth/users/u2', { monthlyCostLimit: 12.5 }, SEALED_UPDATE));
         expect(api.put).toHaveBeenCalledTimes(2);
     });
 

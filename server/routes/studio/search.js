@@ -78,6 +78,7 @@ const log = require('../../telemetry/log');
 const { personFacingSql } = require('../../stores/automationStore/personFacing.mts');
 
 /** Per kind. Nine kinds × 8 is the whole response; the rail lists a few. */
+const SEALED_WINDOW = 5;
 const MAX_PER_KIND = 8;
 /** Below this, no store is touched at all. */
 const MIN_QUERY_LENGTH = 2;
@@ -351,13 +352,17 @@ const KINDS = [
             }
             params.push(likePattern(q));
             const nameIdx = params.length;
-            params.push(MAX_PER_KIND);
+            // A sealed title (an envelope, '{…') cannot be matched in SQL: those notes are fetched too, opened, and
+            // matched here. A window wider than the answer, so sealed notes that do not match leave room.
+            params.push(MAX_PER_KIND * SEALED_WINDOW);
             const limitIdx = params.length;
-            const sql = `SELECT id, title, file_name FROM transcriptions
+            const sql = `SELECT id, organization_id, title, file_name FROM transcriptions
                           WHERE (${visibility})
-                            AND (title ILIKE $${nameIdx} ESCAPE '\\' OR file_name ILIKE $${nameIdx} ESCAPE '\\')
+                            AND (title ILIKE $${nameIdx} ESCAPE '\\' OR file_name ILIKE $${nameIdx} ESCAPE '\\' OR LEFT(title, 1) = '{')
                           ORDER BY created_at DESC LIMIT $${limitIdx}`;
-            return d.db.getAll(sql, params);
+            const opened = await require('../../stores/transcription/cryptoContexts').openListRows(await d.db.getAll(sql, params));
+            const has = (/** @type {unknown} */ v) => String(v || '').toLowerCase().includes(q.toLowerCase());
+            return opened.filter((r) => has(r.title) || has(r.file_name)).slice(0, MAX_PER_KIND).map(({ organization_id: _org, ...r }) => r);
         },
     },
     {

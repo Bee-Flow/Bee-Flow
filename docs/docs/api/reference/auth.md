@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/auth`
 
-176 routes, 92 with a request schema. Back to the [endpoint reference](../reference.md).
+187 routes, 101 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `admin-login`
 
@@ -23,6 +23,7 @@ toc_max_heading_level: 2
 |-------|------|:--------:|-------|
 | `username` | string | yes | min length 1 |
 | `password` | string | yes | min length 1 |
+| `loginAttemptId` | string |  | min length 8; max length 64 |
 
 ## `admin`
 
@@ -954,15 +955,70 @@ No request schema.
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
+**Body:** object
+
+### `POST /auth/opaque/login/start`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body:** object
+
+### `POST /auth/opaque/pin/login/finish`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body:** object
+
+### `POST /auth/opaque/pin/login/start`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body:** object
+
+### `POST /auth/opaque/pin/register/finish`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body:** object
+
+### `POST /auth/opaque/pin/register/start`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body:** object
+
+### `POST /auth/opaque/register/finish`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body:** object
+
+### `POST /auth/opaque/register/start`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body:** object
+
+### `GET /auth/opaque/status`
+
+**Access:** Signed-in user
+
+No request schema.
+
+### `POST /auth/opaque/v2/login/finish`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
 **Body**
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `loginId` | string | yes | min length 1; max length 200 |
 | `finishLoginRequest` | string | yes | min length 1; max length 8192 |
-| `encryptedDEK` | object or null |  |  |
+| `sealedDEK` | object or null |  |  |
+| `reauth` | boolean |  |  |
 
-### `POST /auth/opaque/login/start`
+### `POST /auth/opaque/v2/login/start`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
@@ -972,8 +1028,9 @@ No request schema.
 |-------|------|:--------:|-------|
 | `username` | string | yes | min length 1; max length 200 |
 | `startLoginRequest` | string | yes | min length 1; max length 8192 |
+| `loginAttemptId` | string |  | min length 8; max length 64 |
 
-### `POST /auth/opaque/pin/login/finish`
+### `POST /auth/opaque/v2/pin/login/finish`
 
 **Access:** Signed-in user
 
@@ -983,9 +1040,10 @@ No request schema.
 |-------|------|:--------:|-------|
 | `loginId` | string | yes | min length 1; max length 200 |
 | `finishLoginRequest` | string | yes | min length 1; max length 8192 |
-| `encryptedDEK` | object or null |  |  |
+| `sealedDEK` | object or null |  |  |
+| `reauth` | boolean |  |  |
 
-### `POST /auth/opaque/pin/login/start`
+### `POST /auth/opaque/v2/pin/login/start`
 
 **Access:** Signed-in user
 
@@ -995,7 +1053,7 @@ No request schema.
 |-------|------|:--------:|-------|
 | `startLoginRequest` | string | yes | min length 1; max length 8192 |
 
-### `POST /auth/opaque/pin/register/finish`
+### `POST /auth/opaque/v2/pin/register/finish`
 
 **Access:** Signed-in user · the handler also checks who the caller is
 
@@ -1004,11 +1062,21 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `registrationRecord` | string | yes | min length 1; max length 8192 |
-| `wrappedDEK` | object | yes |  |
-| `recoveryWrappedDEK` | object |  |  |
+| `wrappedDEK` | object | yes | no other keys |
+| `wrappedDEK.v` | `2` | yes |  |
+| `wrappedDEK.iv` | string | yes | min length 2; max length 64 |
+| `wrappedDEK.authTag` | string | yes | min length 2; max length 64 |
+| `wrappedDEK.data` | string | yes | min length 2; max length 256 |
+| `recoveryWrappedDEK` | object |  | no other keys |
+| `recoveryWrappedDEK.v` | `2` | yes |  |
+| `recoveryWrappedDEK.iv` | string | yes | min length 2; max length 64 |
+| `recoveryWrappedDEK.authTag` | string | yes | min length 2; max length 64 |
+| `recoveryWrappedDEK.data` | string | yes | min length 2; max length 256 |
+| `recoverySalt` | string |  | min length 2; max length 64 |
+| `sessionDek` | string |  | min length 40; max length 64 |
 | `confirmReplace` | boolean |  |  |
 
-### `POST /auth/opaque/pin/register/start`
+### `POST /auth/opaque/v2/pin/register/start`
 
 **Access:** Signed-in user
 
@@ -1016,10 +1084,9 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
-| `username` | string |  | max length 200 |
 | `registrationRequest` | string | yes | min length 1; max length 8192 |
 
-### `POST /auth/opaque/register/finish`
+### `POST /auth/opaque/v2/register/finish`
 
 **Access:** Signed-in user · the handler also checks who the caller is
 
@@ -1027,14 +1094,10 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
-| `username` | string |  | max length 200 |
 | `registrationRecord` | string | yes | min length 1; max length 8192 |
-| `wrappedDEK` | object | yes |  |
-| `recoveryWrappedDEK` | object |  |  |
-| `kekSalt` | string |  | max length 512 |
-| `confirmReplace` | boolean |  |  |
+| `wrappedDEK` | object or null | yes |  |
 
-### `POST /auth/opaque/register/start`
+### `POST /auth/opaque/v2/register/start`
 
 **Access:** Signed-in user
 
@@ -1042,14 +1105,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
-| `username` | string |  | max length 200 |
 | `registrationRequest` | string | yes | min length 1; max length 8192 |
-
-### `GET /auth/opaque/status`
-
-**Access:** Signed-in user
-
-No request schema.
 
 ## `org-roles`
 
@@ -1149,6 +1205,22 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `dryRun` | boolean | yes |  |
+
+### `GET /auth/organizations/:id/encryption/kb-sources`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+No request schema.
+
+### `PUT /auth/organizations/:id/encryption/kb-sources`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `skip` | boolean | yes |  |
 
 ### `POST /auth/organizations/:id/logo`
 
@@ -1313,6 +1385,14 @@ No request schema.
 ### `GET /auth/permissions`
 
 **Access:** Permission `manage_users`
+
+No request schema.
+
+## `pq`
+
+### `GET /auth/pq/key`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
 
 No request schema.
 

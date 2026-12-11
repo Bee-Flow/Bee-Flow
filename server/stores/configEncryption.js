@@ -70,7 +70,7 @@ function encryptValue(plaintext, orgId = null) {
     if (!plaintext) return plaintext;
     const key = _deriveKey(orgId);
     const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
     const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
     const authTag = cipher.getAuthTag();
     const env = {

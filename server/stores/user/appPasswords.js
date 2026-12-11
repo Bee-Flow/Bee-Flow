@@ -40,7 +40,7 @@ function getLegacyEncryptionKey() {
 function encrypt(text) {
     const key = getEncryptionKey();
     const iv = crypto.randomBytes(APP_PWD_IV_LENGTH);
-    const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+    const cipher = crypto.createCipheriv(ALGORITHM, key, iv, { authTagLength: 16 });
     let encrypted = cipher.update(text, 'utf8', 'hex');
     encrypted += cipher.final('hex');
     // The tag lets scripts/rotate-master-key.js find these blobs; without it
@@ -58,7 +58,7 @@ function decrypt(encrypted) {
     if (!encrypted || typeof encrypted !== 'object') return null;
     const tryKey = (key) => {
         try {
-            const decipher = crypto.createDecipheriv(ALGORITHM, key, Buffer.from(encrypted.iv, 'hex'));
+            const decipher = crypto.createDecipheriv(ALGORITHM, key, Buffer.from(encrypted.iv, 'hex'), { authTagLength: 16 });
             decipher.setAuthTag(Buffer.from(encrypted.authTag, 'hex'));
             let decrypted = decipher.update(encrypted.data, 'hex', 'utf8');
             decrypted += decipher.final('utf8');

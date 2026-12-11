@@ -103,6 +103,15 @@ function applyCookieSession(app, deps = {}) {
         rolling: sessionRolling(),
     }));
 
+    useRequestContexts(app, deps);
+}
+
+/**
+ * The per-request contexts that code deeper down reads without a parameter (AsyncLocalStorage).
+ * @param {Parameters<typeof applyCookieSession>[0]} app
+ * @param {{ documentCrypto?: Pick<typeof import('../stores/lib/documentCrypto'), 'withDocumentEncryptionSession'>, scopeSession?: Pick<typeof import('../security/scopeSession.mts'), 'withScopeSession'> }} deps
+ */
+function useRequestContexts(app, deps) {
     // Which client is this? Every client sends X-Beeflow-Client and until now
     // nothing read it, so no query could tell a phone turn from a browser one.
     // Mounted before the auth layers so it covers every route including the
@@ -111,6 +120,9 @@ function applyCookieSession(app, deps = {}) {
     const { withRequestClient } = require('../telemetry/requestClient');
     app.use(withRequestClient);
     app.use((deps.documentCrypto || require('../stores/lib/documentCrypto')).withDocumentEncryptionSession);
+    // Scope keys (security/scopeKeys.mts) ask who the member of this request is
+    // without a parameter; outside a request nobody is, and only escrow opens a key.
+    app.use((deps.scopeSession || require('../security/scopeSession.mts')).withScopeSession);
 }
 
 /**

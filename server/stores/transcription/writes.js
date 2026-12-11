@@ -11,7 +11,7 @@
  */
 
 const crypto = require('crypto');
-const { run, getOne } = require('../../db');
+const { run, getOne, withTransaction } = require('../../db');
 const { buildUpdate } = require('../lib/sqlBuilder');
 // Request-scoped, via AsyncLocalStorage — so a store this deep does not need
 // every caller to thread the client down to it. Returns 'unknown' outside a
@@ -19,8 +19,8 @@ const { buildUpdate } = require('../lib/sqlBuilder');
 const { currentClient } = require('../../telemetry/requestClient');
 const log = require('../../telemetry/log');
 const { initDB } = require('./schema');
-const { parseJsonArray, toArray } = require('./jsonArrays');
-const { artifactColumnSql } = require('./artifactWindow');
+const { toArray } = require('./jsonArrays');
+const { lockedConditionalWrites, needsLockedRead, writesArtifacts: touchesArtifacts } = require('./conditionalWrites');
 const { stuckMinutesFromEnv } = require('./lifecycle');
 
 /**
@@ -42,8 +42,8 @@ function makeUpdateWrites({ transcriptCrypto }) {
          */
         const seal = (column, value) => transcriptCrypto.encryptRow(id, { [column]: value }, cryptoCtx)[column];
         return {
-            title: 'title',
-            tags: { col: 'tags', transform: v => JSON.stringify(toArray(v)) },
+            title: { col: 'title', transform: v => seal('title', v) },
+            tags: { col: 'tags', transform: v => seal('tags', JSON.stringify(toArray(v))) },
             summary: { col: 'summary', transform: v => seal('summary', v) },
             // The stored preview is derived from this column and has to move with
             // it, or the list keeps showing the previous summary indefinitely.
@@ -93,9 +93,8 @@ function makeUpdateWrites({ transcriptCrypto }) {
         // Two kinds of write sit in this one statement, and only one of them is
         // a plain assignment. Those go through the builder; the CONDITIONAL
         // writes further down — write-if-unchanged, write-if-empty, and the
-        // merge window of the artifact columns — each build their own CASE or
-        // subselect OVER the stored value, and that is not a `column = value`
-        // a column map can describe.
+        // merge window of the artifact columns — depend on the stored value,
+        // which is sealed, so they are decided on the row read under a lock.
         //
         // This table says WHICH caller value feeds which column; three keys
         // feed more than one. `undefined` means "leave alone" everywhere, so a
@@ -129,102 +128,90 @@ function makeUpdateWrites({ transcriptCrypto }) {
             columnMap: plainColumns(id, cryptoCtx),
         });
 
-        const params = built ? built.params : [];
-        /** @type {string[]} */
-        const setClauses = [];
-        let idx = params.length + 1;
-
-        // The AI title lands minutes after the note row was created, by which time
-        // the user may already have renamed it — the note is visible and editable
-        // the whole time it is 'processing'. Same shape as `tagsIfEmpty`: write
-        // only while the column still holds the placeholder we put there.
-        if (updates.titleIfUnchanged !== undefined) {
-            setClauses.push(`title = CASE WHEN title = $${idx + 1} THEN $${idx}::text ELSE title END`);
-            params.push(updates.titleIfUnchanged.title, updates.titleIfUnchanged.expected);
-            idx += 2;
-        }
-        // ── The starting point of a running run (see artifactColumnSql) ─────
-        // One parameter for all three artifact columns: the same moment, from
-        // the same read. Without it the three columns write as always (with a
-        // stamp, without a window) — the path of every other writer, which has
-        // no minutes between reading and writing.
-        /** @type {string | null} */
-        let sincePh = null;
-        const writesArtifacts = updates.actionItems !== undefined
-            || updates.decisions !== undefined || updates.questions !== undefined;
-        if (writesArtifacts && typeof updates.artifactsSince === 'string' && updates.artifactsSince) {
-            sincePh = `$${idx++}`;
-            params.push(updates.artifactsSince);
-        }
-        if (updates.actionItems !== undefined) {
-            setClauses.push(`action_items = ${artifactColumnSql('action_items', `$${idx++}`, sincePh)}`);
-            params.push(JSON.stringify(toArray(updates.actionItems)));
-        }
-        if (updates.decisions !== undefined) {
-            setClauses.push(`decisions = ${artifactColumnSql('decisions', `$${idx++}`, sincePh)}`);
-            params.push(JSON.stringify(toArray(updates.decisions)));
-        }
-        if (updates.questions !== undefined) {
-            setClauses.push(`questions = ${artifactColumnSql('questions', `$${idx++}`, sincePh)}`);
-            params.push(JSON.stringify(toArray(updates.questions)));
-        }
-        // Auto-generated topic tags must never clobber tags a user typed: this
-        // variant only fills the column while it is still empty.
-        if (updates.tagsIfEmpty !== undefined) {
-            setClauses.push(`tags = CASE WHEN tags IS NULL OR tags = '[]'::jsonb THEN $${idx++}::jsonb ELSE tags END`);
-            params.push(JSON.stringify(toArray(updates.tagsIfEmpty)));
-        }
-        // Repair variant: fill the key only while it is still missing. Two replicas
-        // can both notice the same unstored file and race; whoever lands second must
-        // not overwrite a key that is already good. Same shape as `tagsIfEmpty`.
-        if (updates.audioStorageKeyIfMissing !== undefined) {
-            setClauses.push(`audio_storage_key = CASE WHEN audio_storage_key IS NULL THEN $${idx++}::text ELSE audio_storage_key END`);
-            params.push(updates.audioStorageKeyIfMissing);
-        }
-
-        if (!built && setClauses.length === 0) return false;
-        const setSql = (built ? `${built.sql}, ` : 'UPDATE transcriptions SET ')
-            + [...setClauses, 'updated_at = NOW()'].join(', ');
-        params.push(id, userId);
-        // RETURNING the three artifact columns — only when this write touches
-        // one of them. What LANDS may then differ from what the caller sent (a
-        // row created during the run stays), and the caller must be able to
-        // answer the client with that: otherwise the row disappears from the
-        // screen while it sits safely in the database — to the person watching,
-        // indistinguishable from losing it. An update that does not touch the
-        // columns (an audio-key repair, say) does not drag them back either.
-        // The return value stays falsy when nothing was written, so
-        // `if (!updated) 404` at the callers does not change.
-        // `tags` comes back too whenever this write could have touched it (a
-        // direct write, tagsIfEmpty, or next to the artifacts): tagsIfEmpty keeps
-        // tags someone set meanwhile, and the caller reports and announces the
-        // tags the note ACTUALLY carries. The artifact keys stay absent when the
-        // write did not touch them, so `stored.actionItems || fallback` holds.
-        const returnsTags = writesArtifacts || updates.tags !== undefined || updates.tagsIfEmpty !== undefined;
-        const returning = [
-            ...(writesArtifacts ? ['action_items', 'decisions', 'questions'] : []),
-            ...(returnsTags ? ['tags'] : []),
-        ];
-        const { rowCount, rows } = await run(
-            `${setSql} WHERE id = $${params.length - 1} AND user_id = $${params.length}`
-            + (returning.length ? ` RETURNING ${returning.join(', ')}` : ''),
-            params
-        );
-        if (!(rowCount > 0)) return false;
-        const written = rows && rows[0];
-        if (!written) return true;
-        return {
-            ok: true,
-            ...(writesArtifacts ? {
-                actionItems: parseJsonArray(written.action_items),
-                decisions: parseJsonArray(written.decisions),
-                questions: parseJsonArray(written.questions),
-            } : {}),
-            ...(returnsTags ? { tags: parseJsonArray(written.tags) } : {}),
-        };
+        const writesArtifacts = touchesArtifacts(updates);
+        const locks = needsLockedRead(updates);
+        if (!built && !locks && updates.audioStorageKeyIfMissing === undefined) return false;
+        // One transaction: the conditional writes (the AI title while the placeholder is there, tags only into an
+        // empty list, the merge window of the artifact columns) are decided on the row read FOR UPDATE
+        // (./conditionalWrites.js), because those columns are sealed and SQL cannot look inside them.
+        return withTransaction(async (/** @type {import('./conditionalWrites').TxClient} */ client) => {
+            const locked = locks
+                ? await lockedConditionalWrites(client, { id, userId, transcriptCrypto, cryptoCtx, updates })
+                : null;
+            if (locks && !locked) return false;
+            const params = built ? [...built.params] : [];
+            /** @type {string[]} */
+            const setClauses = [];
+            for (const [col, value] of locked ? locked.sets : []) {
+                params.push(value);
+                setClauses.push(`${col} = $${params.length}`);
+            }
+            // Repair variant: fill the key only while it is still missing. Two replicas
+            // can both notice the same unstored file and race; whoever lands second must
+            // not overwrite a key that is already good.
+            if (updates.audioStorageKeyIfMissing !== undefined) {
+                params.push(updates.audioStorageKeyIfMissing);
+                setClauses.push(`audio_storage_key = CASE WHEN audio_storage_key IS NULL THEN $${params.length}::text ELSE audio_storage_key END`);
+            }
+            const setSql = (built ? `${built.sql}, ` : 'UPDATE transcriptions SET ')
+                + [...setClauses, 'updated_at = NOW()'].join(', ');
+            params.push(id, userId);
+            const { rowCount } = await client.query(
+                `${setSql} WHERE id = $${params.length - 1} AND user_id = $${params.length}`, params);
+            if (!((rowCount ?? 0) > 0)) return false;
+            if (!locked) return true;
+            // What LANDED may differ from what the caller sent (a row created during the run stays), and the caller
+            // must be able to answer the client with that: otherwise the row disappears from the screen while it
+            // sits safely in the database. `tags` comes back whenever this write could have touched it: tagsIfEmpty
+            // keeps tags someone set meanwhile, and the caller reports and announces the tags the note ACTUALLY
+            // carries. The artifact keys stay absent when the write did not touch them, so
+            // `stored.actionItems || fallback` holds.
+            const { landed } = locked;
+            const reportsTags = writesArtifacts || updates.tags !== undefined || updates.tagsIfEmpty !== undefined;
+            // Only a conditional title: nothing landed to report beyond the write itself.
+            if (!writesArtifacts && !reportsTags) return true;
+            return {
+                ok: true,
+                ...(writesArtifacts ? { actionItems: landed.actionItems, decisions: landed.decisions, questions: landed.questions } : {}),
+                ...(reportsTags ? { tags: landed.tags } : {}),
+            };
+        });
     }
 
-    return { updateTranscription };
+    /**
+     * The write of a (re)processing run that has finished: its content columns (`columns`, already sealed by the
+     * caller, as stored) and the artifact columns through the same window as a regeneration, ONLY while the note is
+     * still `processing` (the claim is the point of it). Tags fill an empty list only.
+     * @param {string} id
+     * @param {string} userId
+     * @param {{ columns: Record<string, unknown>, actionItems: unknown, decisions: unknown, questions: unknown, tagsIfEmpty: unknown, artifactsSince?: unknown }} input
+     * @returns {Promise<false | { tags: unknown[] }>}  false when the claim was lost
+     */
+    async function completeProcessing(id, userId, { columns, actionItems, decisions, questions, tagsIfEmpty, artifactsSince }) {
+        await initDB();
+        const owner = await getOne('SELECT organization_id FROM transcriptions WHERE id = $1', [id]);
+        const cryptoCtx = await transcriptCrypto.resolveTranscriptCrypto(owner?.organization_id || null);
+        return withTransaction(async (/** @type {import('./conditionalWrites').TxClient} */ client) => {
+            const locked = await lockedConditionalWrites(client, {
+                id, userId, onlyWhileProcessing: true, transcriptCrypto, cryptoCtx,
+                updates: { actionItems, decisions, questions, tagsIfEmpty, artifactsSince },
+            });
+            if (!locked) return false;
+            /** @type {unknown[]} */
+            const params = [];
+            const sets = [...Object.entries(columns), ...locked.sets].map(([col, value]) => {
+                params.push(value);
+                return `${col} = $${params.length}`;
+            });
+            params.push(id, userId);
+            const { rowCount } = await client.query(
+                `UPDATE transcriptions SET ${sets.join(', ')}, updated_at = NOW()
+                  WHERE id = $${params.length - 1} AND user_id = $${params.length} AND status = 'processing'`, params);
+            return (rowCount ?? 0) > 0 ? { tags: /** @type {unknown[]} */ (locked.landed.tags) } : false;
+        });
+    }
+
+    return { updateTranscription, completeProcessing };
 }
 
 /**
@@ -260,12 +247,18 @@ function makeCreateWrites({ transcriptCrypto }, updateTranscription) {
             speakers: JSON.stringify(toArray(speakers)),
             attendees: JSON.stringify(toArray(attendees)),
             chapters: JSON.stringify(toArray(chapters)),
+            title: String(title || fileName || 'Untitled'),
+            tags: JSON.stringify(toArray(tags)),
+            action_items: JSON.stringify(toArray(actionItems)),
+            decisions: JSON.stringify(toArray(decisions)),
+            questions: JSON.stringify(toArray(questions)),
         }, ctx);
+        const counts = transcriptCrypto.actionCounts(toArray(actionItems));
         const { rowCount } = await run(
-            `INSERT INTO transcriptions (id, user_id, organization_id, title, file_name, language, duration_seconds, speaker_count, segment_count, full_text, transcript, segments, speakers, summary, status, audio_path, provider, action_items, source, source_uri, talk_room_token, meet_meeting_code, attendees, chapters, num_speakers, audio_storage_key, decisions, questions, tags, shared_with, client, summary_template_id, summary_template_version, full_text_snippet_enc, summary_snippet_enc, project_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36)
+            `INSERT INTO transcriptions (id, user_id, organization_id, title, file_name, language, duration_seconds, speaker_count, segment_count, full_text, transcript, segments, speakers, summary, status, audio_path, provider, action_items, source, source_uri, talk_room_token, meet_meeting_code, attendees, chapters, num_speakers, audio_storage_key, decisions, questions, tags, shared_with, client, summary_template_id, summary_template_version, full_text_snippet_enc, summary_snippet_enc, project_id, action_items_total, action_items_open)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)
              ON CONFLICT (source_uri) WHERE source_uri IS NOT NULL DO NOTHING`,
-            [id, userId, organizationId || null, title || fileName || 'Untitled', fileName, language || 'nl', durationSeconds || 0, speakerCount || 0, segmentCount || 0, sealed.full_text, sealed.transcript, sealed.segments, sealed.speakers, sealed.summary, status || 'completed', audioPath || '', provider || 'voxtral', JSON.stringify(toArray(actionItems)), source || 'upload', sourceUri || null, talkRoomToken || null, meetMeetingCode || null, sealed.attendees, sealed.chapters, Number.isFinite(numSpeakers) && numSpeakers >= 1 ? Math.round(numSpeakers) : null, audioStorageKey || null, JSON.stringify(toArray(decisions)), JSON.stringify(toArray(questions)), JSON.stringify(toArray(tags)), JSON.stringify(toArray(sharedWith)), client || currentClient(), summaryTemplateId || null, Number.isInteger(summaryTemplateVersion) ? summaryTemplateVersion : null, snippet, summarySnippet, projectId || null]
+            [id, userId, organizationId || null, sealed.title, fileName, language || 'nl', durationSeconds || 0, speakerCount || 0, segmentCount || 0, sealed.full_text, sealed.transcript, sealed.segments, sealed.speakers, sealed.summary, status || 'completed', audioPath || '', provider || 'voxtral', sealed.action_items, source || 'upload', sourceUri || null, talkRoomToken || null, meetMeetingCode || null, sealed.attendees, sealed.chapters, Number.isFinite(numSpeakers) && numSpeakers >= 1 ? Math.round(numSpeakers) : null, audioStorageKey || null, sealed.decisions, sealed.questions, sealed.tags, JSON.stringify(toArray(sharedWith)), client || currentClient(), summaryTemplateId || null, Number.isInteger(summaryTemplateVersion) ? summaryTemplateVersion : null, snippet, summarySnippet, projectId || null, counts.total, counts.open]
         );
         // Lost the race (same source_uri already ingested concurrently) — return the winner.
         if (rowCount === 0 && sourceUri) {
@@ -339,8 +332,8 @@ function makeCreateWrites({ transcriptCrypto }, updateTranscription) {
  * @param {{ transcriptCrypto: any }} deps  the module stores/transcriptCrypto.js
  */
 function createWrites(deps) {
-    const { updateTranscription } = makeUpdateWrites(deps);
-    return { ...makeCreateWrites(deps, updateTranscription), updateTranscription };
+    const { updateTranscription, completeProcessing } = makeUpdateWrites(deps);
+    return { ...makeCreateWrites(deps, updateTranscription), updateTranscription, completeProcessing };
 }
 
 module.exports = { createWrites };

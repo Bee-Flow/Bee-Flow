@@ -34,6 +34,8 @@ const { insertRow } = require('../testUtils/pgliteSeed');
 
 const { pg, close } = usePglitePool();
 const coworkStore = require('./coworkStore');
+// The people here have no account or scope key: the sealed columns stay in clear (./cowork/coworkSeal.pg.test.js seals).
+require('./cowork/coworkSeal.mts').__keepCoworkInClearForTests();
 const { deriveProducedOutput } = coworkStore;
 
 const NOW = new Date('2026-09-10T08:00:10.000Z');

@@ -26,7 +26,8 @@ function stubs(t) {
     t.mock.method(storageStore, 'isAvailable', () => true);
     t.mock.method(storageStore, 'buildKey', (/** @type {string} */ u, /** @type {string} */ c, /** @type {string} */ f) => `users/${u}/${c}/${f}`);
     t.mock.method(storageStore, 'buildProxyUrl', (/** @type {string} */ k) => `/api/storage/file/${k}`);
-    return t.mock.method(storageStore, 'uploadFile', async () => {});
+    t.mock.method(storageStore, 'uploadFile', async () => {});
+    return t.mock.method(storageStore, 'uploadSealedFile', async () => {});
 }
 
 test('an incognito chat: the video goes to the browser only', async (t) => {

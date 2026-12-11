@@ -25,6 +25,7 @@ import { projectErrorText } from './projectErrorText';
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON } from './projectVisuals';
 import { AdminTransferCard, ArchiveCard, EditorsInviteToggle, MuteCard, OwnershipCard } from './SettingsCollab';
 import SettingsDanger from './SettingsDanger';
+import AllowAutomationsSetting from '@/components/settings/AllowAutomationsSetting';
 import { StudioSectionHeader } from './studioParts';
 import { canEditProject, type WorkspaceTabProps } from './types';
 import { Card, ErrorText, Notice, PrimaryButton, SecondaryButton } from './workspaceUi';
@@ -211,6 +212,18 @@ function OwnerCards({ project, editorsCanInvite, onEditorsCanInvite, advancedPla
     );
 }
 
+/** "Allow automations" for the project's encrypted content; only on zero-knowledge encryption, else nothing shows. */
+function EncryptionCard({ project, canChange }: { project: Project; canChange: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <AllowAutomationsSetting
+            scope={{ kind: 'project', id: project.id }}
+            canChange={canChange}
+            wrap={(row) => <Card title={t('encryption.automations.card_title', 'Encryption')} testId="settings-encryption">{row}</Card>}
+        />
+    );
+}
+
 interface SettingsTabProps extends WorkspaceTabProps {
     onDeleted?: (id: string) => void;
     onLeft?: () => void;
@@ -260,6 +273,7 @@ function SettingsSections({ form, project, role, currentUser, readOnly, canEdit,
             {role !== 'owner' && !!currentUser?.isOrgAdmin && !readOnly && (
                 <AdminTransferCard projectId={project.id} ownerId={project.ownerId} currentUserId={currentUser.id} />
             )}
+            <EncryptionCard project={project} canChange={(role === 'owner' || !!currentUser?.isOrgAdmin) && !readOnly} />
             <SettingsDanger project={project} role={role} currentUserId={currentUser?.id} onDeleted={onDeleted} onLeft={onLeft} />
         </>
     );

@@ -26,7 +26,7 @@
         "resolveJsonModule": true,
         "isolatedModules": true,
         // Source imports carry an explicit `.ts` extension so `node --test` can
-        // run these files directly (Node 22 strips types natively). tsc rewrites
+        // run these files directly (Node 24 strips types natively). tsc rewrites
         // the specifier to `.js` on the way out, so the compiled app is plain
         // CommonJS with no test toolchain anywhere near it.
         "allowImportingTsExtensions": true,

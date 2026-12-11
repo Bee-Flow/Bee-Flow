@@ -1,5 +1,5 @@
 {
-  "_comment": "Every key the server writes on req.session (auth/sessionShape.test.js scans the assignments). A new key is declared here before it can land, so what the session row and its Redis copy hold is a reviewed list, not an accident. `sealed` names the keys that must never be stored in clear (auth/sessionSeal.js seals encryptionKey, accessToken, refreshToken and mfaPending at the store boundary); `plaintextAllowed` is the set of sealed keys still written in clear today and may only shrink. `pendingPasswordAllowed` is true while the MFA-pending blob still carries the password; it flips to false when that stops.",
+  "_comment": "Every key the server writes on req.session (auth/sessionShape.test.js scans the assignments). A new key is declared here before it can land, so what the session row and its Redis copy hold is a reviewed list, not an accident. `sealed` names the keys that must never be stored in clear (auth/sessionSeal.js seals encryptionKey, accessToken, refreshToken, mfaPending and mfaSetupSecret at the store boundary); `plaintextAllowed` is the set of sealed keys still written in clear today and may only shrink. `pendingPasswordAllowed` is true while the MFA-pending blob still carries the password; it flips to false when that stops.",
   "keys": [
     "_bridgeTier",
     "accessToken",
@@ -44,6 +44,7 @@
     "oauthScope",
     "oauthState",
     "oauthTokenSource",
+    "opaqueLoginAt",
     "opaqueMode",
     "pendingApproval",
     "pendingCheckoutPlanId",
@@ -68,9 +69,7 @@
     "mfaPending",
     "mfaSetupSecret"
   ],
-  "plaintextAllowed": [
-    "mfaSetupSecret"
-  ],
+  "plaintextAllowed": [],
   "forbidden": [
     "password",
     "passwordHash"

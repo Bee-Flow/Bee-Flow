@@ -2005,11 +2005,6 @@
       "count": 1
     }
   },
-  "automation/triggerBus.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "automation/triggerBus/dispatch.js": {
     "complexity": {
       "count": 1
@@ -3669,7 +3664,7 @@
   },
   "core/cowork/agentScheduleRun.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "core/cowork/coworkShield.js": {
@@ -5992,9 +5987,6 @@
     }
   },
   "integrations/transcriptionTools.js": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -7988,14 +7980,6 @@
       "count": 1
     }
   },
-  "routes/transcriptions/audio.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 3
-    }
-  },
   "routes/transcriptions/gmeet.js": {
     "complexity": {
       "count": 1
@@ -9087,11 +9071,6 @@
       "count": 3
     }
   },
-  "stores/piiVaultStore.js": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "stores/project/conversations.js": {
     "max-lines-per-function": {
       "count": 1
@@ -9348,7 +9327,7 @@
       "count": 2
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "stores/usage/filters.js": {

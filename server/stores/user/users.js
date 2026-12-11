@@ -48,7 +48,7 @@ async function getAllUsers() {
                "dekUnwrapFailures", "dekLockoutUntil", "kdfMode", "createdAt",
                status, "activeIconPackId", "azureUserId", "azureTenantId",
                "nc_uid", "provider", "auto_provisioned",
-               mfa_enabled, last_seen_at, monthly_cost_limit, image_limits, password_signin_allowed, ("passwordHash" IS NOT NULL) AS password_set
+               mfa_enabled, last_seen_at, monthly_cost_limit, image_limits, password_signin_allowed, ("passwordHash" IS NOT NULL OR "opaqueRecord" IS NOT NULL) AS password_set
         FROM users
     `);
     // The raw columns stay on the row (nc_uid/provider/auto_provisioned already
@@ -130,6 +130,7 @@ function userOfRow(u) {
         ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword),
         masterWrappedDEK: parseJSON(u.masterWrappedDEK, u.masterWrappedDEK), wrappedDEK: parseJSON(u.wrappedDEK, u.wrappedDEK),
         recoveryWrappedDEK: parseJSON(u.recoveryWrappedDEK, u.recoveryWrappedDEK),
+        opaqueWrappedDEK: parseJSON(u.opaqueWrappedDEK, u.opaqueWrappedDEK),
         dekUnwrapFailures: u.dekUnwrapFailures || 0, ssoEncryptionSetup: u.ssoEncryptionSetup || 0,
         recoveryUnwrapFailures: u.recoveryUnwrapFailures || 0,
         passwordResetRequired: u.passwordResetRequired || 0,
@@ -255,11 +256,7 @@ async function updateUser(userId, updates) {
         updates = { ...updates, passwordChangedAt: new Date() };
     }
 
-    const serializeDek = (val) => {
-        if (val === null) return null;
-        if (val === undefined) return undefined;
-        return typeof val === 'string' ? val : JSON.stringify(val);
-    };
+    const serializeDek = (val) => (val == null || typeof val === 'string' ? val : JSON.stringify(val));
 
     // Build update map: jsKey → dbCol
     const updateMap = {};
@@ -273,6 +270,8 @@ async function updateUser(userId, updates) {
         recoveryUnwrapFailures: 'recoveryUnwrapFailures', recoveryLockoutUntil: 'recoveryLockoutUntil',
         orgWrappedDEK: 'orgWrappedDEK',
         opaqueRecord: 'opaqueRecord', kdfMode: 'kdfMode',
+        // OPAQUE v2 (auth/opaqueRoutes.js)
+        opaqueSuite: 'opaqueSuite', opaquePinRecord: 'opaquePinRecord', legacyRetiredAt: 'legacyRetiredAt', ssoRecoverySalt: 'ssoRecoverySalt',
         status: 'status', activeIconPackId: 'activeIconPackId', azureUserId: 'azureUserId', azureTenantId: 'azureTenantId',
         ncUid: 'nc_uid', provider: 'provider', autoProvisioned: 'auto_provisioned',
         // MFA (TOTP) + self-service password reset
@@ -283,12 +282,9 @@ async function updateUser(userId, updates) {
         // Email verification + locale
         emailVerificationTokenHash: 'email_verification_token_hash', emailVerificationExpiresAt: 'email_verification_expires_at',
         emailVerifiedAt: 'email_verified_at', preferredLocale: 'preferred_locale',
-        // Account activity + credential age. Both need an entry here or
-        // dynamicUpdate drops the key without a word — the exact way
-        // recoveryUnwrapFailures stayed dead code for a year (see the note in
-        // schema.js). lastSeenAt is normally written by touchLastSeen below,
-        // not through here; the mapping exists so a caller that does reach for
-        // updateUser gets a write instead of silence.
+        // Account activity + credential age. Both need an entry here or dynamicUpdate drops the key without a word,
+        // the way recoveryUnwrapFailures stayed dead code for a year (see schema.js). lastSeenAt is normally written by
+        // touchLastSeen below; the mapping gives a caller that reaches for updateUser a write instead of silence.
         lastSeenAt: 'last_seen_at', passwordChangedAt: 'password_changed_at',
         // Self-hosted monthly AI budget (EUR), and the image limits as JSON text (the route serialises them); null clears.
         monthlyCostLimit: 'monthly_cost_limit', imageLimits: 'image_limits', passwordSignInAllowed: 'password_signin_allowed',
@@ -300,12 +296,15 @@ async function updateUser(userId, updates) {
 
     // Special serialization
     if (updates.groups !== undefined) updateMap.groups = JSON.stringify(updates.groups);
-    if (updates.wrappedDEK !== undefined) updateMap.wrappedDEK = serializeDek(updates.wrappedDEK);
-    if (updates.masterWrappedDEK !== undefined) updateMap.masterWrappedDEK = serializeDek(updates.masterWrappedDEK);
-    if (updates.recoveryWrappedDEK !== undefined) updateMap.recoveryWrappedDEK = serializeDek(updates.recoveryWrappedDEK);
+    for (const k of ['wrappedDEK', 'masterWrappedDEK', 'recoveryWrappedDEK', 'opaqueWrappedDEK']) {
+        if (updates[k] !== undefined) updateMap[k] = serializeDek(updates[k]);
+    }
+    // A move between organisations takes the escrowed key along, in this same UPDATE (auth/escrowDekMove.mts).
+    const movedEscrow = await require('./escrowMovePort').movedEscrowFor(existing, updates);
+    if (movedEscrow) updateMap.orgWrappedDEK = movedEscrow;
 
     try {
-        const fullColMap = { ...colMap, groups: 'groups', wrappedDEK: 'wrappedDEK', masterWrappedDEK: 'masterWrappedDEK', recoveryWrappedDEK: 'recoveryWrappedDEK' };
+        const fullColMap = { ...colMap, groups: 'groups', wrappedDEK: 'wrappedDEK', masterWrappedDEK: 'masterWrappedDEK', recoveryWrappedDEK: 'recoveryWrappedDEK', opaqueWrappedDEK: 'opaqueWrappedDEK' };
         const q = dynamicUpdate('users', userId, updateMap, fullColMap);
         if (q) await run(q.sql, q.params);
 

@@ -5,6 +5,7 @@ const { resolveDialect } = require('./engineFlag');
 const { autonumberValueSql } = require('./dataModel/autonumber');
 const { CompileError, assertRowsWritable, qi, assertTableMeta, fieldMap, coerceValue, assertRecordId, assertAccessFilter } = require('./queryCompilerBase');
 const { isDerivedLinkField, isManyRelation } = require('./dataModel/linkedFields');
+const { writeColumns, isSensitive } = require('./sensitiveFields.mts');
 
 /**
  * A lookup or rollup value is read through other rows and never written, so it is skipped like
@@ -46,21 +47,34 @@ function compileInsert(tableMeta, values, {
     /** @type {unknown[]} */
     const params = [id, now, now, createdBy, orgId];
 
-    const vals = (values && typeof values === 'object' && !Array.isArray(values)) ? values : {};
-    for (const [k, v] of Object.entries(vals)) {
-        if (SYSTEM_COLUMNS.includes(k)) continue; // clients cannot set system columns
-        if (!fm.has(k)) throw new CompileError(`unknown field: ${k}`);
-        const f = fm.get(k);
-        // computed columns are derived, autonumber is assigned below: neither is written by a caller
-        if (f.type === 'computed' || f.type === 'autonumber' || skipLinkValue(f)) continue;
-        cols.push(f.key);
-        params.push(coerceValue(v, f, dialect));
-    }
+    pushInsertValues({ fm, values, dialect }, cols, params);
     const placeholders = cols.map(() => '?');
     addAutonumbers(tableMeta, cols, placeholders);
     const sql = `INSERT INTO ${qi(tableMeta.key)} (${cols.map(qi).join(', ')}) `
         + `VALUES (${placeholders.join(', ')})`;
     return { sql, params, id, createdAt: now };
+}
+
+/**
+ * The caller's columns of an INSERT, appended to `cols` and `params`. System columns are dropped (clients cannot set
+ * them); computed columns are derived and autonumber is assigned by the INSERT, so neither is written by a caller.
+ * A sensitive field writes its envelope and its blind index (sensitiveFields.writeColumns).
+ * @param {{ fm: ReturnType<typeof fieldMap>, values: object | null | undefined, dialect: string }} input
+ * @param {string[]} cols
+ * @param {unknown[]} params
+ */
+function pushInsertValues({ fm, values, dialect }, cols, params) {
+    const vals = (values && typeof values === 'object' && !Array.isArray(values)) ? values : {};
+    for (const [k, v] of Object.entries(vals)) {
+        if (SYSTEM_COLUMNS.includes(k)) continue;
+        if (!fm.has(k)) throw new CompileError(`unknown field: ${k}`);
+        const f = fm.get(k);
+        if (f.type === 'computed' || f.type === 'autonumber' || skipLinkValue(f)) continue;
+        for (const [col, value] of writeColumns(f, coerceValue(v, f, dialect))) {
+            cols.push(col);
+            params.push(value);
+        }
+    }
 }
 
 /**
@@ -149,8 +163,10 @@ function compileSetClause(tableMeta, values, dialect) {
         if (!fm.has(k)) throw new CompileError(`unknown field: ${k}`);
         const f = fm.get(k);
         if (f.type === 'computed' || f.type === 'autonumber' || skipLinkValue(f)) continue; // derived / server-assigned
-        sets.push(`${qi(f.key)} = ?`);
-        params.push(coerceValue(v, f, dialect));
+        for (const [col, value] of writeColumns(f, coerceValue(v, f, dialect))) {
+            sets.push(`${qi(col)} = ?`);
+            params.push(value);
+        }
     }
     return { sets, params };
 }
@@ -214,6 +230,7 @@ function compileUpsertByKey(tableMeta, keyFieldName, values, accessFilter, {
     const fm = fieldMap(tableMeta);
     const keyField = fm.get(String(keyFieldName));
     if (!keyField) throw new CompileError(`unknown field: ${keyFieldName}`);
+    if (isSensitive(keyField)) throw new CompileError(`"${keyFieldName}" is a sensitive field and cannot be the key of an upsert`);
     if (keyField.unique !== true) {
         throw new CompileError(`compileUpsertByKey needs "${keyFieldName}" to be a unique column`);
     }
@@ -237,10 +254,12 @@ function compileUpsertByKey(tableMeta, keyFieldName, values, accessFilter, {
         if (!fm.has(k)) throw new CompileError(`unknown field: ${k}`);
         const f = fm.get(k);
         if (f.type === 'computed') continue;
-        cols.push(f.key);
-        params.push(coerceValue(v, f, dialect));
-        // The conflict column itself is not re-assigned: it is what matched.
-        if (f.key !== keyField.key) updates.push(`${qi(f.key)} = EXCLUDED.${qi(f.key)}`);
+        for (const [col, value] of writeColumns(f, coerceValue(v, f, dialect))) {
+            cols.push(col);
+            params.push(value);
+            // The conflict column itself is not re-assigned: it is what matched.
+            if (col !== keyField.key) updates.push(`${qi(col)} = EXCLUDED.${qi(col)}`);
+        }
     }
 
     const sql = `INSERT INTO ${qi(tableMeta.key)} (${cols.map(qi).join(', ')}) `
@@ -294,10 +313,12 @@ function compileUpsertById(tableMeta, id, values, accessFilter, {
         if (!fm.has(k)) throw new CompileError(`unknown field: ${k}`);
         const f = fm.get(k);
         if (f.type === 'computed') continue;
-        cols.push(f.key);
-        dataCols.push(f.key);
-        params.push(coerceValue(v, f, dialect));
-        updates.push(`${qi(f.key)} = EXCLUDED.${qi(f.key)}`);
+        for (const [col, value] of writeColumns(f, coerceValue(v, f, dialect))) {
+            cols.push(col);
+            dataCols.push(col);
+            params.push(value);
+            updates.push(`${qi(col)} = EXCLUDED.${qi(col)}`);
+        }
     }
     // The EXISTING row's columns are qualified with the table name: inside
     // ON CONFLICT DO UPDATE a bare column name is ambiguous between the table

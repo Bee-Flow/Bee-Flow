@@ -5,9 +5,8 @@
  *
  * ── Which key, and what that means ──────────────────────────────────────────
  *
- * The key is `auth/projectEscrow.getProjectKey(projectId, orgId)`: derived from
- * the org root key, the same key a conversation shared into the project is
- * encrypted under. Every member can read the chat, and so can the assistant
+ * The key is the project's stored key (`auth/projectEscrow.projectKeyRing`),
+ * the same key a conversation shared into the project is encrypted under. Every member can read the chat, and so can the assistant
  * run and the server operator — the same stated trade the shared threads make
  * (see the header of auth/projectEscrow.js). A team chat is shared from its
  * first message, so there is no private phase to protect with a user key.
@@ -42,6 +41,8 @@ const log = require('../telemetry/log');
 const { buildEnvelope, openEnvelope, isEnvelope, FieldDecryptError } = require('../stores/lib/fieldEnvelope');
 const { HttpError } = require('../core/http/errors');
 const { PROJECT_KEY_UNAVAILABLE } = require('../stores/agent/messageCrypto');
+const { mapRing, copyKey } = require('../security/keyRing.mts');
+const { isScopeKeyRefusal } = require('../security/scopeKeyRing.mts');
 
 const CHAT_HKDF_SALT = Buffer.from('beeflow:project-chat:hkdf-salt:v1');
 
@@ -58,7 +59,7 @@ const keyUnavailableText = (what = 'Team chat') => `${what} cannot be used right
 function chatKey(projectKey, chatId) {
     if (!Buffer.isBuffer(projectKey) || projectKey.length !== 32) throw new Error('[ProjectChatCrypto] project key must be 32 bytes');
     if (!chatId) throw new Error('[ProjectChatCrypto] chatId is required');
-    return Buffer.from(crypto.hkdfSync('sha256', projectKey, CHAT_HKDF_SALT, `beeflow:project-chat:v1:chat:${chatId}`, 32));
+    return mapRing(projectKey, (key) => Buffer.from(crypto.hkdfSync('sha256', key, CHAT_HKDF_SALT, `beeflow:project-chat:v1:chat:${chatId}`, 32)));
 }
 
 /**
@@ -88,7 +89,7 @@ function keyUnavailable(what) {
  */
 function makeChatCrypto(deps = {}) {
     const getProjectKey = deps.getProjectKey
-        || ((projectId, orgId) => require('../auth/projectEscrow').getProjectKey(projectId, orgId));
+        || ((projectId) => require('../auth/projectEscrow').projectKeyRing(projectId));
 
     /**
      * Seal and open for one project. Throws a 503 HttpError when the key
@@ -103,6 +104,8 @@ function makeChatCrypto(deps = {}) {
         try {
             key = await getProjectKey(project.id, project.organizationId ?? null);
         } catch (err) {
+            // No grant, or automations off for this project: the caller can act on that, so it says so.
+            if (isScopeKeyRefusal(err)) throw err;
             log.error(`[ProjectChatCrypto] project key unavailable for ${project.id}: ${err && err.message}`);
             throw keyUnavailable(what);
         }
@@ -114,7 +117,7 @@ function makeChatCrypto(deps = {}) {
         // await, and the Buffer we were handed may be zeroed in the meantime
         // (the escrow cache clears an entry when it expires). Deriving from a
         // zeroed Buffer would seal under a key anyone can compute from the ids.
-        key = Buffer.from(key);
+        key = copyKey(key);
 
         /** @type {Map<string, Buffer>} */
         const perChat = new Map();

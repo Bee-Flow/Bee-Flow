@@ -13,3 +13,5 @@ export { getTranscription, listTranscriptions } from './api/endpoints';
 export { useTranscriptions } from './hooks/queries';
 export { useRefreshMeetings } from './hooks/library';
 export { TRANSCRIPTION_LANGUAGES } from './model/capture';
+/** The queue of recordings not yet uploaded, per account: cleared with its files at sign-out and on a server change. */
+export { clearOutbox } from './model/outbox';

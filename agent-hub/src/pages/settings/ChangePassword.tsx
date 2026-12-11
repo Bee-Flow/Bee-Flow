@@ -1,8 +1,25 @@
 import { KeyRound, Loader2, AlertCircle, Check } from 'lucide-react';
 import React, { useId, useState } from 'react';
-import { postForBody } from '../../api/postForBody';
+import { clientUpdateText } from '../../api/clientUpdate';
 import { useTranslation } from '../../hooks/useTranslation';
-import { apiUrl } from '@/api/typedRequest';
+import type { TranslateFn } from '../../hooks/useTranslation';
+import { apiFetch } from '@/api/typedRequest';
+import { changeOpaquePassword } from '@/lib/opaque';
+
+/**
+ * Change the password: on this device for an account on OPAQUE (neither password reaches the
+ * server), else through the password route with both passwords in the transport seal. The refusal
+ * to show, or null when it changed.
+ */
+async function changePassword(t: TranslateFn, oldPassword: string, newPassword: string): Promise<string | null> {
+    const viaOpaque = await changeOpaquePassword(oldPassword, newPassword);
+    if (viaOpaque === 'changed') return null;
+    if (viaOpaque === 'wrong-password') return t('login.current_password_incorrect', 'Current password is incorrect');
+    const res = await apiFetch('POST /auth/change-password', { body: { oldPassword, newPassword }, sealed: 'auth.change-password' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success) return null;
+    return clientUpdateText(t, data) ?? (data.error || t('changepw.failed', 'Failed to change password'));
+}
 
 /** Settings → Security: change the password of an account that has one. */
 export default function ChangePassword() {
@@ -22,15 +39,9 @@ export default function ChangePassword() {
         if (newPassword !== confirm) { setErr(t('login.passwords_no_match', 'Passwords do not match')); return; }
         setBusy(true);
         try {
-            const { ok, body: data } = await postForBody(apiUrl('POST /auth/change-password'), {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ oldPassword, newPassword }),
-            });
-            if (ok && data.success) {
-                setOk(true); setOld(''); setNew(''); setConfirm('');
-            } else {
-                setErr(data.error || t('changepw.failed', 'Failed to change password'));
-            }
+            const refusal = await changePassword(t, oldPassword, newPassword);
+            if (refusal === null) { setOk(true); setOld(''); setNew(''); setConfirm(''); }
+            else setErr(refusal);
         } catch (e) { setErr(t('login.connection_error', 'Connection error. Please try again.')); }
         finally { setBusy(false); }
     };

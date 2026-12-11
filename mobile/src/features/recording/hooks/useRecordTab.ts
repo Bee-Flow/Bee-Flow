@@ -7,6 +7,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 
+import { getServerUrl } from '@/core/api/server';
+import { accountScope } from '@/core/auth/accountData';
+import { useAuth } from '@/core/auth/AuthProvider';
+
 import { useDrainOnReconnect } from './useDrainOnReconnect';
 import { useImportAudio } from './useImportAudio';
 import { useRecorder } from './useRecorder';
@@ -22,6 +26,9 @@ export function useRecordTab() {
     const rescue = useRecordingRescue();
     const recorder = useRecorder({ onInterrupted: (audio, reason) => void rescue.keepInterrupted(audio, reason) });
     const outbox = useOutbox();
+    // The queue is this account's on this server (model/outbox.ts).
+    const { user } = useAuth();
+    const owner = accountScope(user?.id, getServerUrl());
     const [saving, setSaving] = useState(false);
     const [requesting, setRequesting] = useState(false);
     const [editing, setEditing] = useState<{ id: string; fresh: boolean } | null>(null);
@@ -37,13 +44,13 @@ export function useRecordTab() {
 
     useEffect(() => {
         // Recovery reads the outbox, so it waits for the queue to be back.
-        void outbox.hydrate().then(() => rescue.recover(recorder.owns));
+        void outbox.hydrate(owner).then(() => rescue.recover(recorder.owns));
         void recorder.refreshPermission();
-        // Deliberately mount-only: refreshPermission and hydrate are both
+        // Deliberately once per owner: refreshPermission and hydrate are both
         // idempotent, and re-running them on every recorder state change would
         // hammer the permission module ten times a second while recording.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [owner]);
 
     const stop = async () => {
         setSaving(true);

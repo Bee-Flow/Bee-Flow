@@ -68,29 +68,6 @@ async function defaultBuildUserSession(userId, fallbackOrgId = null, { include =
         log.warn(`[Connectors] buildUserAuth failed for user ${userId}: ${/** @type {Error} */ (err).message}`);
     }
 
-    // Legacy session fallback — the same backstop the runner
-    // (automationRunner/engine.js) and the webpage bridge both keep. A user who
-    // signed in with Google this session has usable tokens on their session row
-    // even when the vault has nothing.
-    if (require('../../utils/automationAuthLegacy').automationAuthLegacy() !== '0') {
-        try {
-            const { pool } = require('../../db');
-            const { rows } = await pool.query(
-                `SELECT sess FROM user_sessions
-                 WHERE sess::jsonb -> 'user' ->> 'id' = $1
-                   AND expire > NOW()
-                 ORDER BY expire DESC LIMIT 1`,
-                [userId],
-            );
-            if (rows.length > 0) {
-                const sess = typeof rows[0].sess === 'string' ? JSON.parse(rows[0].sess) : rows[0].sess;
-                if (sess?.accessToken) return sess;
-            }
-        } catch (err) {
-            log.warn(`[Connectors] legacy session lookup failed for user ${userId}: ${/** @type {Error} */ (err).message}`);
-        }
-    }
-
     // Bare shim — non-OAuth tools still run; OAuth ones surface "not connected".
     return {
         user: shimUser,

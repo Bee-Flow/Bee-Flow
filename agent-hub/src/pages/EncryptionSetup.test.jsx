@@ -21,7 +21,7 @@ import { authFetch } from '../utils/helpers';
  */
 vi.mock('../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
 vi.mock('../hooks/useTranslation', () => import('@/test/useTranslationMock'));
-vi.mock('../lib/opaque', () => ({ opaquePinRegister: vi.fn(), opaquePinLogin: vi.fn() }));
+vi.mock('../lib/opaque', () => import('@/test/opaqueMock'));
 
 let routes;
 const isPath = (url, path) => {
@@ -86,7 +86,7 @@ describe('choosing an encryption PIN for the first time', () => {
     });
 
     it('registers the PIN through OPAQUE and shows the recovery key it returns', async () => {
-        opaquePinRegister.mockResolvedValue({ success: true, recoveryKey: 'AAAA-BBBB-CCCC' });
+        opaquePinRegister.mockResolvedValue({ recoveryKey: 'AAAA-BBBB-CCCC', dek: 'REVL' });
         renderGate({ mode: 'setup' });
         await typePin('correct-pin');
         expect(await screen.findByTestId('encryption-recovery-key')).toHaveTextContent('AAAA-BBBB-CCCC');
@@ -119,7 +119,7 @@ describe('choosing an encryption PIN for the first time', () => {
     });
 
     it('posts the PIN to the server when OPAQUE succeeded but returned no key', async () => {
-        opaquePinRegister.mockResolvedValue({ success: true });
+        opaquePinRegister.mockResolvedValue({ recoveryKey: null, dek: 'REVL' });
         route('/auth/sso-encryption-setup', () => ok({ success: true, recoveryKey: 'LEGACY-KEY' }));
         renderGate({ mode: 'setup' });
         await typePin('correct-pin');
@@ -176,7 +176,7 @@ describe('unlocking with an existing PIN', () => {
     // 'legacy_argon2' has no opaqueRecord, and returning early here trapped it
     // in a reload loop. The fall-through is the fix — pinned so it stays.
     it('falls through to the legacy route when OPAQUE says the account has no record', async () => {
-        opaquePinLogin.mockResolvedValue({ success: false, needsSetup: true });
+        opaquePinLogin.mockResolvedValue({ needsSetup: true });
         route('/auth/sso-encryption-unlock', () => ok({ success: true }));
         const { onComplete } = renderGate({ mode: 'unlock' });
         await typePin('correct-pin');
@@ -185,8 +185,35 @@ describe('unlocking with an existing PIN', () => {
         expect(onComplete).toHaveBeenCalled();
     });
 
+    it('moves a PIN the legacy route opened to OPAQUE when the server offers it', async () => {
+        opaquePinLogin.mockResolvedValue({ legacy: true });
+        route('/auth/sso-encryption-unlock', () => ok({ success: true, opaqueMigration: { dek: 'REVL' } }));
+        const { onComplete } = renderGate({ mode: 'unlock' });
+        await typePin('correct-pin');
+        await waitFor(() => expect(onComplete).toHaveBeenCalled());
+        expect(opaquePinRegister).toHaveBeenCalledWith('correct-pin', 'REVL');
+    });
+
+    it('lets you in even when that move fails; the next unlock offers it again', async () => {
+        opaquePinLogin.mockResolvedValue({ legacy: true });
+        opaquePinRegister.mockRejectedValue(new Error('network'));
+        route('/auth/sso-encryption-unlock', () => ok({ success: true, opaqueMigration: { dek: 'REVL' } }));
+        const { onComplete } = renderGate({ mode: 'unlock' });
+        await typePin('correct-pin');
+        await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    });
+
+    it('says the PIN is wrong when it does not open over OPAQUE, without trying the legacy route', async () => {
+        opaquePinLogin.mockRejectedValue(Object.assign(new Error('Invalid PIN'), { code: 'invalid_pin' }));
+        const { onComplete } = renderGate({ mode: 'unlock' });
+        await typePin('wrong-pin');
+        expect(await screen.findByText('Incorrect PIN')).toBeInTheDocument();
+        expect(callTo('/auth/sso-encryption-unlock')).toBeFalsy();
+        expect(onComplete).not.toHaveBeenCalled();
+    });
+
     it('shows the server\'s reason for refusing the PIN', async () => {
-        opaquePinLogin.mockResolvedValue({ success: false });
+        opaquePinLogin.mockResolvedValue({ legacy: true });
         route('/auth/sso-encryption-unlock', () => fail(401, { error: 'Incorrect PIN' }));
         const { onComplete } = renderGate({ mode: 'unlock' });
         await typePin('wrong-pin');

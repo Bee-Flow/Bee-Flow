@@ -27,7 +27,9 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import http from 'node:http';
+import { pathToFileURL } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
 import { REPO, hasBash } from './lib/docker-stub.mjs';
 
 const SCRIPT = path.join(REPO, 'beeflow-install.sh');
@@ -655,4 +657,60 @@ test('with a bundle, update goes to the bundled version and asks no version', op
     assert.ok(!res.log.some((line) => line.startsWith('curl ')), 'nothing was downloaded');
     assert.ok(read(dir, 'beeflow', 'selfhost.sh.previous').includes(OLD));
     assert.deepStrictEqual(selfhostCalls(res.log), ['selfhost [--upgrade] PROFILES= STACK_NAME=']);
+});
+
+// The script the pairing code request runs inside the server container, tested on its own against
+// a small server that opens the seal with the same shared core.
+test('the pairing request signs in sealed, with the server\'s own copy of the transport seal', opts, async (t) => {
+    const source = fs.readFileSync(SCRIPT, 'utf8');
+    const js = source.slice(source.indexOf("<<'EOJS'\n") + 9, source.indexOf('\nEOJS\n'));
+    const sealUrl = pathToFileURL(path.join(REPO, 'server/shared/pqSeal/index.mjs')).href;
+    const seal = await import(sealUrl);
+    const { publicKey, secretKey } = seal.generateKeyPair();
+    const kid = seal.kidOf(publicKey);
+    const seen = { loginBodies: [], paths: [] };
+    const server = http.createServer((req, res) => {
+        seen.paths.push(`${req.method} ${req.url}`);
+        let raw = '';
+        req.on('data', (c) => { raw += c; });
+        req.on('end', () => {
+            const send = (status, body, headers = {}) => {
+                res.writeHead(status, { 'content-type': 'application/json', ...headers });
+                res.end(JSON.stringify(body));
+            };
+            if (req.url === '/auth/pq/key') return send(200, { v: 1, alg: seal.PQ_SEAL_ALG, kid, publicKey: seal.b64uEncode(publicKey), previousKid: null });
+            const body = raw ? JSON.parse(raw) : {};
+            if (req.url === '/auth/admin-login') {
+                seen.loginBodies.push(raw);
+                const opened = seal.openRequest({ routeId: 'auth.admin-login', secretKey, wire: body });
+                const ok = opened.body.username === 'admin' && opened.body.password === 'first-pass';
+                const answer = seal.sealResponse({ routeId: 'auth.admin-login', kid, resKey: opened.resKey, status: ok ? 200 : 401, body: { ok } });
+                return send(200, answer, { 'set-cookie': 'sid=abc; Path=/; HttpOnly' });
+            }
+            if (req.headers.cookie !== 'sid=abc') return send(401, {});
+            if (req.url === '/auth/organizations' && req.method === 'POST') return send(200, { organization: { id: 'o1' } });
+            if (req.url === '/auth/admin/nc-bindings/generate-pairing-code') return send(200, { code: 'WXYZ-9876' });
+            return send(404, {});
+        });
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const base = `http://127.0.0.1:${server.address().port}`;
+    // Asynchronous: the server above lives in this process and must keep answering.
+    const run = (password) => new Promise((resolve) => {
+        const child = spawn(process.execPath, ['-'], { env: { ...process.env, BF_ORGANISATION: 'Acme', BF_BASE: base, BF_ORIGIN: 'http://localhost', BF_SEAL: sealUrl } });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (c) => { stdout += c; });
+        child.stderr.on('data', (c) => { stderr += c; });
+        child.on('close', (status) => resolve({ status, stdout, stderr }));
+        child.stdin.end(`const BF_PASSWORD = ${JSON.stringify(password)};\n${js}`);
+    });
+    const good = await run('first-pass');
+    assert.equal(good.status, 0, good.stderr);
+    assert.equal(good.stdout.trim(), 'WXYZ-9876');
+    assert.ok(seen.loginBodies.length === 1 && !seen.loginBodies[0].includes('first-pass') && seen.loginBodies[0].includes('"pq"'), 'the password is not in the request');
+    const bad = await run('other');
+    assert.equal(bad.status, 3);
+    assert.match(bad.stderr, /sign-in as admin answered 401/);
 });

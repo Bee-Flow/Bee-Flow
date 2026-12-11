@@ -19,6 +19,8 @@ const { usePglitePool } = require('../testUtils/pglitePool');
 
 const { pg, close } = usePglitePool(ladderPglite());
 const coworkStore = require('./coworkStore');
+// The people here have no account or scope key: the sealed columns stay in clear (./cowork/coworkSeal.pg.test.js seals).
+require('./cowork/coworkSeal.mts').__keepCoworkInClearForTests();
 const coworkTriggerStore = require('./coworkTriggerStore');
 
 const REFUSED = 'status-refused';

@@ -20,7 +20,12 @@
  */
 
 import { fetch as expoFetch } from 'expo/fetch';
+import Constants from 'expo-constants';
 
+import { translate } from '@/core/i18n';
+
+import type { PqSealRouteId, SealContext, SealedCall } from './pqSeal';
+import { createPqSeal, PQ_KEY_PATH } from './pqSeal';
 import { apiUrl, NoServerConfiguredError } from './server';
 
 /**
@@ -115,6 +120,13 @@ export interface RequestOptions {
     retry?: false | Partial<{ attempts: number; base: number }>;
     /** Overall deadline. Separate from `signal` so callers get both. */
     timeoutMs?: number;
+    /**
+     * Send through the transport seal, under this route id
+     * (core/crypto/pqSeal/vendor/routes.mjs): the JSON body goes out sealed to the
+     * server's public key and the answer is opened before the caller sees it.
+     * For a call with a JSON body; see core/api/pqSeal.ts.
+     */
+    sealed?: PqSealRouteId;
 }
 
 const DEFAULT_RETRY = { attempts: 2, base: 250 };
@@ -169,6 +181,16 @@ export function getSessionToken(): string | null {
 }
 
 /**
+ * The app's version as the version header carries it: letters, digits and
+ * `. - + _`, at most 24 characters (what the server reads; anything else it
+ * counts as unknown).
+ */
+export const CLIENT_VERSION =
+    String(Constants.expoConfig?.version ?? '')
+        .replace(/[^A-Za-z0-9.+_-]/g, '')
+        .slice(0, 24) || '0';
+
+/**
  * The headers every request to a Bee Flow server carries, whichever code path
  * sends it.
  *
@@ -188,6 +210,8 @@ export function authHeaders(extra?: Record<string, string>): Record<string, stri
         // mobile traffic identifiable in server logs without any per-user
         // identifier.
         'X-Beeflow-Client': 'android',
+        // Which build: the server counts the builds that still reach it the old way.
+        'X-Beeflow-Client-Version': CLIENT_VERSION,
     };
     // Present only for an SSO session; see setSessionToken above.
     if (sessionToken) headers['X-Session-Token'] = sessionToken;
@@ -233,6 +257,18 @@ export function notifyUnauthorized(path: string): void {
 }
 
 /**
+ * The server no longer accepts this build: 426 with the code
+ * `client_update_required`. A route with the transport seal answers it to a
+ * request that arrived without one once the server's transition window has
+ * closed.
+ */
+export const CLIENT_UPDATE_CODE = 'client_update_required';
+
+function isClientUpdateRequired(status: number, body: unknown): boolean {
+    return status === 426 && !!body && typeof body === 'object' && (body as { code?: unknown }).code === CLIENT_UPDATE_CODE;
+}
+
+/**
  * The ApiError for a refusal whose body has already been parsed (`null` when
  * it was not JSON). The sentence is the server's `error` when that is prose —
  * the HttpError shape — else its `message`, because reading `error` first
@@ -245,6 +281,17 @@ export function apiErrorFromBody(status: number, body: unknown, fallback = `HTTP
         message?: unknown;
     };
     const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+    if (isClientUpdateRequired(status, body)) {
+        // The one refusal whose way out is outside the app: say so in the person's language,
+        // on whichever screen shows this error's message.
+        return new ApiError(
+            translate(
+                'login.client_update_required_app',
+                'This version of the app is no longer supported. Update Bee Flow to the latest version, then sign in again.',
+            ),
+            { status, body },
+        );
+    }
     const err = text(error);
     // A bare code still beats the status: it at least says what refused.
     const sentence = (err && !isErrorCode(err) ? err : undefined) ?? text(message) ?? err ?? fallback;
@@ -286,6 +333,64 @@ interface AttemptOptions extends RequestOptions {
     body?: unknown;
 }
 
+/**
+ * One exchange for the transport seal: the status and the parsed JSON body,
+ * whatever the status. The seal decides what a refusal means, so nothing is
+ * thrown here but a transport failure. A call without a signal (the fetch of
+ * the server's public key) gets the default deadline.
+ */
+async function sealExchange(
+    method: string,
+    url: string,
+    body: unknown,
+    context: SealContext = {},
+): Promise<{ status: number; body: unknown }> {
+    const controller = context.signal ? null : new AbortController();
+    const timer = controller ? setTimeout(() => controller.abort(), DEFAULT_TIMEOUT) : undefined;
+    try {
+        const init: Parameters<typeof expoFetch>[1] = {
+            method,
+            signal: context.signal ?? controller?.signal,
+            credentials: 'include',
+            headers: { Accept: 'application/json', ...authHeaders(context.headers) },
+        };
+        if (body !== undefined && body !== null) {
+            init.headers = { ...init.headers, 'Content-Type': 'application/json' };
+            init.body = JSON.stringify(body);
+        }
+        const res = await expoFetch(url, init);
+        let parsed: unknown = null;
+        try {
+            parsed = await res.json();
+        } catch {
+            /* no JSON body: a 204, or a proxy's error page */
+        }
+        return { status: res.status, body: parsed };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+const seal = createPqSeal({ send: sealExchange, keyUrl: () => apiUrl(PQ_KEY_PATH) });
+
+/**
+ * Forget the server's transport seal key (sign-out). A changed server URL
+ * needs no call: the key is asked again for the new server by itself.
+ */
+export function forgetSealKey(): void {
+    seal.forgetKey();
+}
+
+/** A sealed attempt: the opened answer's status decides, exactly as `res.ok` does for a plain one. */
+async function sealedAttempt<T>(path: string, call: SealedCall): Promise<T | null> {
+    const answer = await seal.sealedRequest(call);
+    if (answer.status < 200 || answer.status >= 300) {
+        if (answer.status === 401) notifyUnauthorized(path);
+        throw apiErrorFromBody(answer.status, answer.body);
+    }
+    return (answer.body ?? null) as T | null;
+}
+
 async function attempt<T>(method: string, path: string, opts: AttemptOptions): Promise<T | null> {
     const { body, query, headers, signal, timeoutMs = DEFAULT_TIMEOUT } = opts;
     const url = buildUrl(path, query);
@@ -301,6 +406,10 @@ async function attempt<T>(method: string, path: string, opts: AttemptOptions): P
     signal?.addEventListener('abort', abortFromCaller);
 
     try {
+        if (opts.sealed) {
+            const context = { signal: controller.signal, headers };
+            return await sealedAttempt<T>(path, { routeId: opts.sealed, method, url, body, context });
+        }
         const init: Parameters<typeof expoFetch>[1] = {
             method,
             signal: controller.signal,

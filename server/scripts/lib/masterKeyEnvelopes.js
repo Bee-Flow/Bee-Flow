@@ -71,7 +71,7 @@ function tryDecrypt(envelope, key) {
         const iv = Buffer.from(envelope.iv, 'hex');
         const authTag = Buffer.from(envelope.authTag, 'hex');
         const data = Buffer.from(envelope.data, 'hex');
-        const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
         decipher.setAuthTag(authTag);
         return decipher.update(data) + decipher.final('utf8');
     } catch (_) {

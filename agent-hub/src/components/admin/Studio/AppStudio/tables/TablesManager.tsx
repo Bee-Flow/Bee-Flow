@@ -10,6 +10,7 @@ import TableDetail, { NoTableSelected } from './TableDetail';
 import { useDeriveWiring } from './derive/useDeriveWiring';
 import { ManagerTabBar, PeopleTab, TableList } from './TablesManagerParts';
 import { roleKeysOf } from './fieldAccess';
+import type { SensitiveStatus } from './sensitiveColumns';
 import { tableSourceOf } from './tablesManagerModel';
 import type { DataModelState } from './useDataModel';
 import type { ModelTable } from './tablesManagerModel';
@@ -150,6 +151,21 @@ function emptiedMessage(t: TranslateFn, r: EmptyTablesResult): string {
     return t('studio_apps_tables.empty.done', 'Tables emptied: {rows} rows and {files} files deleted, {connectors} connectors reset.', { rows, files: r.files, connectors: r.connectorsReset });
 }
 
+/** How often the conversion progress of a sensitive column is asked again. */
+const SENSITIVE_POLL_MS = 3000;
+
+/** Sensitive columns still being converted (the owner's tables answer); asked again while rows are left. */
+function useSensitiveStatus(saved: ModelTable | null, refetch: () => unknown): SensitiveStatus[] | null {
+    const status = (saved?.sensitive as SensitiveStatus[] | undefined) || null;
+    const converting = !!status?.some((s) => s.remaining > 0);
+    useEffect(() => {
+        if (!converting) return undefined;
+        const timer = setTimeout(() => { void refetch(); }, SENSITIVE_POLL_MS);
+        return () => clearTimeout(timer);
+    }, [converting, status, refetch]);
+    return status;
+}
+
 export default function TablesManager(props: TablesManagerProps) {
     const { open, onClose, appId, appName = '', canEmpty = true } = props;
     const { t } = useTranslation();
@@ -184,6 +200,7 @@ export default function TablesManager(props: TablesManagerProps) {
     // Rows live in the table the SERVER has; a draft table has none yet, and a
     // draft field is not a column until the model is saved.
     const selectedSaved = selected ? (savedById.get(selected.id) || null) : null;
+    const sensitiveStatus = useSensitiveStatus(selectedSaved, refetchSaved);
     const fieldsUnsaved = !!selectedSaved
         && JSON.stringify(selected?.fields || []) !== JSON.stringify(selectedSaved.fields || []);
 
@@ -202,7 +219,7 @@ export default function TablesManager(props: TablesManagerProps) {
     const designer = activeTab === 'rows' && selectedSaved ? (
         <RowsTab key={`${selectedSaved.id}:${rowsEpoch}`} appId={appId} table={selectedSaved} tables={savedTables} fieldsUnsaved={fieldsUnsaved} />
     ) : selected ? (
-        <TableDetail table={selected} tables={tables} savedTable={savedById.get(selected.id) || null} onChange={data.renameSelected} roles={roleKeys}
+        <TableDetail table={selected} tables={tables} savedTable={savedById.get(selected.id) || null} onChange={data.renameSelected} roles={roleKeys} sensitiveStatus={sensitiveStatus}
             isSaved={savedIds.has(selected.id)} source={selectedSource} onGenerate={generate} onSave={save} saving={saving} dirty={dirty}
             focusField={engineMove.focus}
             derive={{ appId, onSplit: () => derive.openSplit({ tableId: selected.id }), offerBackfill: derive.offersBackfill(selected.id) }} />

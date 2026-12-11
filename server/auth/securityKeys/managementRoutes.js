@@ -29,6 +29,7 @@
 const express = require('express');
 const { z, typeError } = require('../../utils/zod');
 const { validate } = require('../../core/http/validate');
+const { pqSeal } = require('../pqSeal/middleware.mts');
 const { HttpError } = require('../../core/http/errors');
 const { credentialJson } = require('./schemas');
 const { saveChallenge } = require('./saveChallenge');
@@ -162,7 +163,7 @@ function createSecurityKeyManagementRouter(deps) {
         res.json({ options });
     });
 
-    router.post('/security-keys/registration/verify', requireAuth, codeLimiter, validate({ body: VerifyBody }), async (req, res) => {
+    router.post('/security-keys/registration/verify', requireAuth, codeLimiter, pqSeal('auth.security-key-register'), validate({ body: VerifyBody }), async (req, res) => {
         const userId = sessionUser(req).id;
         const record = ceremony.takeChallenge(req.session, 'securityKeyRegistration');
         if (!record) {

@@ -39,7 +39,7 @@ export const DEFAULT_DRAFT_MAX_BYTES = Math.floor(14.5 * 1024 * 1024);
 
 export interface DraftStorageWrite {
     isAvailable: () => boolean;
-    uploadFile: (key: string, buffer: Buffer, contentType: string) => Promise<unknown>;
+    uploadSealedFile: (key: string, buffer: Buffer, contentType: string, scope: { type: 'ud'; id: string }) => Promise<unknown>;
     deleteFile: (key: string) => Promise<unknown>;
 }
 
@@ -96,7 +96,7 @@ export function makeFilePreviewDraftsRouter(over: Partial<FilePreviewDraftDeps> 
         if (!file || !extension) throw new HttpError(415, 'draft_unsupported', 'Only a Word, Excel or PowerPoint file is shown before it is sent.');
         if (!deps.storage.isAvailable()) throw new HttpError(503, 'storage_unavailable', 'Files cannot be kept right now.');
         const key = draftKey(userId, extension);
-        await deps.storage.uploadFile(key, file.buffer, DRAFT_MIMES[extension] as string);
+        await deps.storage.uploadSealedFile(key, file.buffer, DRAFT_MIMES[extension] as string, { type: 'ud', id: userId });
         const over = await deps.index.add(userId, key, deps.maxPerUser());
         for (const old of over) await removeDraft(userId, old);
         res.status(201).json({ file: key });

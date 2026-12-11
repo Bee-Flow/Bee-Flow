@@ -8,6 +8,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { openRow, openRows } from './cowork/coworkSeal.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -16,7 +17,8 @@ type Db = { getOne: (sql: string, params?: unknown[]) => Promise<Row | null>; ge
 type Rows = typeof import('./coworkRows.js');
 const { rowToSchedule } = nodeRequire('./coworkRows.js') as Rows;
 export type CoworkItem = NonNullable<ReturnType<Rows['rowToSchedule']>>;
-const items = (rows: Row[]): CoworkItem[] => rows.map((r) => rowToSchedule(r as unknown as Parameters<Rows['rowToSchedule']>[0])).filter((x): x is CoworkItem => !!x);
+// The rows come opened (./cowork/coworkSeal.mts): the instructions are sealed under the owner's key.
+const items = async (sealed: Row[]): Promise<CoworkItem[]> => (await openRows('item', sealed)).map((r) => rowToSchedule(r as unknown as Parameters<Rows['rowToSchedule']>[0])).filter((x): x is CoworkItem => !!x);
 
 export interface RunOrigin { id: string; scheduleId: string; userId: string; status: string; triggerKind: string | null; triggerRef: string | null; result: string | null }
 
@@ -47,13 +49,13 @@ export function makeCoworkStarts({ db = nodeRequire('../db.js') as Db, ready = a
     /** The item whose address has this token (its sha-256 is stored, never the token). */
     async function findByHookHash(tokenHash: string): Promise<CoworkItem | null> {
         await ready();
-        return items(await db.getAll(`SELECT * FROM cowork_schedules WHERE ${BY_FIELD('webhook', 'tokenHash')} = $1 LIMIT 1`, [tokenHash]))[0] ?? null;
+        return (await items(await db.getAll(`SELECT * FROM cowork_schedules WHERE ${BY_FIELD('webhook', 'tokenHash')} = $1 LIMIT 1`, [tokenHash])))[0] ?? null;
     }
 
     /** Where one run came from, and how it ended. */
     async function runOrigin(runId: string): Promise<RunOrigin | null> {
         await ready();
-        const r = await db.getOne('SELECT id, schedule_id, user_id, status, trigger_kind, trigger_ref, result FROM cowork_runs WHERE id = $1', [runId]);
+        const r = await openRow('run', await db.getOne('SELECT id, schedule_id, user_id, status, trigger_kind, trigger_ref, result FROM cowork_runs WHERE id = $1', [runId]));
         if (!r) return null;
         return {
             id: String(r.id), scheduleId: String(r.schedule_id), userId: String(r.user_id), status: String(r.status),

@@ -183,6 +183,15 @@ services:
       # Search service is self-hosted INSIDE this server at /api/search
       # (routes/search.js); no separate container needed.
       - SEARCH_SERVICE_URL=http://localhost:${SERVER_PORT:-3001}/api/search
+      # The search service's own key: callers send it, /api/search requires it.
+      # SERVICES_API_KEY is accepted there only during the crypto transition
+      # window (CRYPTO_FALLBACK_DAYS). ./selfhost.sh generates it.
+      - SEARCH_API_KEY=${SEARCH_API_KEY:-}
+      # Outbound TLS key exchange groups and the rediss:// certificate check
+      # (empty = the defaults: hybrid post-quantum groups first; verify after
+      # the transition window). See docs/docs/self-hosting/env.md.
+      - TLS_GROUPS=${TLS_GROUPS:-}
+      - REDIS_TLS_STRICT=${REDIS_TLS_STRICT:-}
       # Website-analytics sidecar — server→Umami API base. Empty by default so
       # the operator-set URL (Admin ▸ Website Analytics ▸ Settings) drives both
       # server calls and the public script. ONLY set this to the internal

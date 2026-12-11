@@ -62,6 +62,8 @@ function firefliesWorld() {
         });
         await new Promise((resolve) => { /** @type {http.Server} */ (server).listen(0, '127.0.0.1', () => resolve(null)); });
         const port = /** @type {import('node:net').AddressInfo} */ (/** @type {http.Server} */ (server).address()).port;
+        // PGlite is one session: the Cowork schema is in place before the AI config is saved (in a transaction).
+        await require('../../stores/coworkStore').initDB();
         await require('../../stores/configStore').setConfig('ai', { providers: [{ id: 'local', name: 'Local', type: 'ollama', url: `http://127.0.0.1:${port}/v1`, model: 'steady', apiKey: 'none' }], defaultProviderId: 'local' });
     });
 

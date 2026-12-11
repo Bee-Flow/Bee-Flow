@@ -1,0 +1,20 @@
+{
+  "translations": {
+    "encryption.automations.card_title": "Versleuteling",
+    "encryption.automations.failed": "De instelling kon niet worden gewijzigd. Probeer het opnieuw.",
+    "encryption.automations.help_app": "De automations, recordtriggers en mailboxkoppelingen van de app kunnen de versleutelde gegevens openen. Uit: alleen wie de app gebruikt kan dat, en achtergrondwerk voor de app stopt met een melding.",
+    "encryption.automations.help_me": "Je automations en geplande taken kunnen je eigen versleutelde gegevens openen terwijl je weg bent. Uit: alleen jij, ingelogd, kunt dat, en die taken stoppen met een melding.",
+    "encryption.automations.help_project": "Automations, geplande taken en ander achtergrondwerk kunnen de versleutelde inhoud van dit project openen. Uit: alleen ingelogde leden kunnen dat, en achtergrondwerk voor dit project stopt met een melding.",
+    "encryption.automations.kept_on": "Aan omdat deze inhoud al bestond voordat deze instelling er was. Je kunt hem uitzetten.",
+    "encryption.automations.only_owner_app": "Alleen de eigenaar van de app kan dit wijzigen.",
+    "encryption.automations.only_owner_project": "Alleen de eigenaar of een organisatiebeheerder kan dit wijzigen.",
+    "encryption.automations.title": "Automations toestaan",
+    "encryption.sensitive_label": "Gevoelig (versleuteld opslaan)",
+    "encryption.sensitive_hint": "De waarde wordt versleuteld opgeslagen. Exacte filters werken nog. Sorteren, bereikfilters en totalen zijn niet beschikbaar. De server kan de waarden alleen lezen als automations zijn toegestaan voor dit bereik.",
+    "encryption.sensitive_progress_on": "Versleutelen: nog {n} waarden. Dit gebeurt op de achtergrond.",
+    "encryption.sensitive_progress_off": "Ontsleutelen: nog {n} waarden. Dit gebeurt op de achtergrond.",
+    "encryption.sensitive_no_sort": "Deze kolom wordt versleuteld opgeslagen en kan daarom niet gesorteerd worden. Exacte filters werken nog.",
+    "encryption.sensitive_no_range": "Een gevoelige kolom wordt versleuteld opgeslagen: alleen exacte tests werken (is gelijk aan, is één van, is leeg). Bereik- en zoekfilters zijn niet beschikbaar."
+  },
+  "sameAsEnglish": []
+}

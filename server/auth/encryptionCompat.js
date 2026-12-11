@@ -2,11 +2,11 @@
 /**
  * Zero-knowledge envelope encryption: backward-compatible wrappers.
  *
- * Get-or-create for password and SSO users, including the migrations from
- * the PBKDF2 deterministic-salt envelope and the legacy master key (refused
- * after its 2026-06-01 deadline), the compat password-change re-wrap and the
- * non-zero-knowledge admin fallback key. The public surface is
- * auth/encryption.js.
+ * Get-or-create for password and SSO users, including the migration from the
+ * PBKDF2 deterministic-salt envelope, the compat password-change re-wrap and
+ * the non-zero-knowledge admin fallback key. (The legacy master-key wrap,
+ * "masterWrappedDEK", is gone: its migration deadline passed on 2026-06-01.)
+ * The public surface is auth/encryption.js.
  */
 
 const crypto = require('crypto');
@@ -39,7 +39,6 @@ function bindUserStore(store) {
 
 /**
  * Get or create DEK for a user, with backward compatibility.
- * Handles migration from old master-key wrapped DEKs.
  * 
  * For new users: creates DEK + recovery key.
  * For existing users with old wrappedDEK (no kekSalt): attempt legacy unwrap.
@@ -51,6 +50,11 @@ function bindUserStore(store) {
  */
 async function getOrCreateUserDEKCompat(userId, password) {
     const user = await userStore.getUser(userId);
+
+    // An OPAQUE account whose password-wrapped copy is gone keeps its key under
+    // the OPAQUE export key only (auth/opaqueRoutes.js). Making a new key here
+    // would orphan everything encrypted under that one.
+    if (user && !user.wrappedDEK && user.opaqueWrappedDEK) return null;
 
     if (user && user.wrappedDEK) {
         if (user.kekSalt) {
@@ -88,7 +92,6 @@ async function getOrCreateUserDEKCompat(userId, password) {
                     recoverySalt: recoverySalt.toString('base64'),
                     wrappedDEK: newWrappedDEK,
                     recoveryWrappedDEK,
-                    masterWrappedDEK: null
                 });
 
                 const key = dek.toString('base64');
@@ -97,42 +100,6 @@ async function getOrCreateUserDEKCompat(userId, password) {
                 secureClear(recoveryKeyRaw);
 
                 return { encryptionKey: key, recoveryKey };
-            }
-
-            // Legacy unwrap failed — try master key as last resort
-            const masterKey = getLegacyMasterKey();
-            if (masterKey && user.masterWrappedDEK) {
-                const dekFromMaster = unwrapDEK(user.masterWrappedDEK, masterKey, '');
-                secureClear(masterKey);
-                if (dekFromMaster) {
-                    // Migrate from master key
-                    log.info(`[Auth] Migrating DEK for user ${userId} from master key to Argon2id`);
-                    const kekSalt = crypto.randomBytes(SALT_LENGTH);
-                    const newKEK = await deriveKEK(password, kekSalt);
-                    const newWrappedDEK = wrapDEK(dekFromMaster, newKEK, `dek-wrap:${userId}`);
-                    secureClear(newKEK);
-
-                    const recoverySalt = crypto.randomBytes(SALT_LENGTH);
-                    const recoveryKeyRaw = crypto.randomBytes(RECOVERY_KEY_LENGTH);
-                    const recoveryKEK = await deriveKEK(recoveryKeyRaw, recoverySalt);
-                    const recoveryWrappedDEK = wrapDEK(dekFromMaster, recoveryKEK, `dek-recovery:${userId}`);
-                    secureClear(recoveryKEK);
-
-                    await userStore.updateUser(userId, {
-                        kekSalt: kekSalt.toString('base64'),
-                        recoverySalt: recoverySalt.toString('base64'),
-                        wrappedDEK: newWrappedDEK,
-                        recoveryWrappedDEK,
-                        masterWrappedDEK: null
-                    });
-
-                    const key = dekFromMaster.toString('base64');
-                    const recoveryKey = formatRecoveryKey(recoveryKeyRaw);
-                    secureClear(dekFromMaster);
-                    secureClear(recoveryKeyRaw);
-
-                    return { encryptionKey: key, recoveryKey };
-                }
             }
 
             return null;
@@ -147,8 +114,7 @@ async function getOrCreateUserDEKCompat(userId, password) {
 }
 
 /**
- * Get or create DEK for SSO user with backward compatibility.
- * Legacy SSO users had DEKs wrapped with master key only.
+ * Get or create DEK for SSO user: the PIN screen it needs, if any.
  * 
  * @param {string} userId
  * @param {boolean} [encryptionEnabled=true] - If false, skip encryption entirely (free/basic plans)
@@ -167,42 +133,8 @@ async function getOrCreateSSOUserDEKCompat(userId, encryptionEnabled = true) {
         return { needsEncryptionPin: true };
     }
 
-    // Legacy: try master key unwrap
-    if (user?.masterWrappedDEK) {
-        const masterKey = getLegacyMasterKey();
-        if (masterKey) {
-            const dek = unwrapDEK(user.masterWrappedDEK, masterKey, '');
-            secureClear(masterKey);
-            if (dek) {
-                const key = dek.toString('base64');
-                secureClear(dek);
-                // Signal that setup is needed while still providing access
-                return { encryptionKey: key, needsEncryptionSetup: true };
-            }
-        }
-    }
-
     // No DEK at all — needs setup
     return { needsEncryptionSetup: true };
-}
-
-/**
- * Legacy master key derivation — ONLY used for migration.
- * Hard deadline: 2026-06-01. After that, legacy unwrap is refused.
- * @returns {Buffer|null}
- */
-function getLegacyMasterKey() {
-    const secret = process.env.MASTER_ENCRYPTION_KEY;
-    if (!secret) return null;
-
-    // Hard deadline — force migration
-    const MIGRATION_DEADLINE = new Date('2026-06-01');
-    if (Date.now() > MIGRATION_DEADLINE.getTime()) {
-        log.error('[CRITICAL] Legacy master key migration deadline passed. Refusing legacy unwrap.');
-        return null;
-    }
-
-    return crypto.pbkdf2Sync(secret, 'beeflow-master-key', 600000, 32, 'sha256');
 }
 
 /**

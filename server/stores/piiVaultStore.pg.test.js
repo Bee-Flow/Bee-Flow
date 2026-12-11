@@ -19,6 +19,8 @@
  */
 
 process.env.NODE_ENV = 'test';
+// The PII vault's search key comes from the master-key chain.
+process.env.MASTER_ENCRYPTION_KEY = process.env.MASTER_ENCRYPTION_KEY || 'vault-test-master-key-0123456789abcdef';
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');

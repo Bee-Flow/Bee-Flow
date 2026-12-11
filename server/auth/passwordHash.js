@@ -44,22 +44,21 @@ function isBcryptHash(stored) {
 }
 
 /**
- * Which algorithm new hashes use. ROLLOUT: verify() reads both formats in
- * every release, but writing argon2id stays off by default
- * (PASSWORD_HASH_ALGORITHM=bcrypt) until a release that can read argon2id is
- * the oldest one a rollback can return to. Writing argon2id earlier would lock
- * out every user who signed in between a deploy and a `rollout undo`, because
- * the previous server only knows bcrypt.
+ * Which algorithm new hashes use: argon2id, unless PASSWORD_HASH_ALGORITHM=bcrypt.
+ * verify() has read both formats for several releases, so a rollback to one of
+ * them still opens an argon2id hash. A sign-in upgrades a bcrypt hash it just
+ * verified (login/passwordRehash.js); bcrypt stays available as the way back
+ * for an install that must return to a release older than that.
  * @returns {'argon2id' | 'bcrypt'}
  */
 function writeAlgorithm() {
-    return process.env.PASSWORD_HASH_ALGORITHM === 'argon2id' ? 'argon2id' : 'bcrypt';
+    return process.env.PASSWORD_HASH_ALGORITHM === 'bcrypt' ? 'bcrypt' : 'argon2id';
 }
 
 /**
- * Hash a login password: argon2id (encoded PHC string with its own salt) when
- * PASSWORD_HASH_ALGORITHM=argon2id, otherwise bcrypt exactly as before
- * (cost 10 for user rows, 12 for the built-in admin).
+ * Hash a login password: argon2id (encoded PHC string with its own salt), or
+ * with PASSWORD_HASH_ALGORITHM=bcrypt bcrypt exactly as before (cost 10 for
+ * user rows, 12 for the built-in admin).
  * @param {string} password
  * @param {{ bcryptRounds?: number }} [opts]
  * @returns {Promise<string>}

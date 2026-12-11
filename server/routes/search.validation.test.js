@@ -98,9 +98,10 @@ const ROUTER_PATH = require.resolve('./search');
 test.after(() => { Module._resolveFilename = originalResolve; globalThis.fetch = realFetch; delete require.cache[ROUTER_PATH]; });
 
 /** The router loaded under one environment (the key mode is decided at load). */
-function routerWith({ nodeEnv, key }) {
+function routerWith({ nodeEnv, key, searchKey }) {
     if (nodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = nodeEnv;
     if (key === undefined) delete process.env.SERVICES_API_KEY; else process.env.SERVICES_API_KEY = key;
+    if (searchKey === undefined) delete process.env.SEARCH_API_KEY; else process.env.SEARCH_API_KEY = searchKey;
     delete require.cache[ROUTER_PATH];
     logged.length = 0;
     return require('./search');
@@ -297,7 +298,7 @@ const KB_SEARCH = { method: 'POST', url: '/tools/kb-search', body: { tenant_id: 
 const KEY = 'k-right-0123456789';
 
 // The cases above hold NODE_ENV=test and no key; put that back after each.
-test.afterEach(() => { process.env.NODE_ENV = 'test'; delete process.env.SERVICES_API_KEY; });
+test.afterEach(() => { process.env.NODE_ENV = 'test'; delete process.env.SERVICES_API_KEY; delete process.env.SEARCH_API_KEY; });
 
 test('production without a key: 503 "not configured", nothing is searched or embedded', async () => {
     const r = routerWith({ nodeEnv: 'production', key: undefined });
@@ -342,4 +343,52 @@ test('with a key: a wrong X-API-Key is 401 whatever its length, and nothing is s
     assert.deepStrictEqual(touched, []);
     const health = await dispatch({ method: 'GET', url: '/health' }, r);
     assert.strictEqual(health.statusCode, 200);
+});
+
+// ═══ SEARCH_API_KEY, and SERVICES_API_KEY during the crypto transition window ═══
+
+const SEARCH_KEY = 's-right-0123456789';
+const transition = require('../security/cryptoTransition.mts');
+
+/** The window as boot reads it: started long ago (closed) or not read yet (open). */
+async function windowClosed() {
+    transition.__resetForTests({
+        config: { getConfigFresh: async () => null, mutateConfig: async (_k, fn) => fn('2020-01-01T00:00:00.000Z') },
+        log: { warn() {}, info() {} },
+    });
+    await transition.start();
+    assert.strictEqual(transition.isFallbackOpen(), false);
+}
+test.afterEach(async () => { await transition.stop(); transition.__resetForTests(null); });
+
+test('SEARCH_API_KEY reaches the handler; SERVICES_API_KEY is then refused once the window has closed', async () => {
+    await windowClosed();
+    const r = routerWith({ nodeEnv: 'production', key: KEY, searchKey: SEARCH_KEY });
+    const ok = await dispatch({ ...KB_SEARCH, headers: { 'x-api-key': SEARCH_KEY } }, r);
+    assert.strictEqual(ok.statusCode, 200);
+    const legacy = await dispatch({ ...KB_SEARCH, headers: { 'x-api-key': KEY } }, r);
+    assert.strictEqual(legacy.statusCode, 401);
+    assert.deepStrictEqual(touched.map((t) => t.what), ['searchLocally']);
+});
+
+test('during the window SERVICES_API_KEY is still accepted, counted, and logged once', async () => {
+    const r = routerWith({ nodeEnv: 'production', key: KEY, searchKey: SEARCH_KEY });
+    for (let i = 0; i < 2; i++) {
+        const res = await dispatch({ ...KB_SEARCH, headers: { 'x-api-key': KEY } }, r);
+        assert.strictEqual(res.statusCode, 200);
+    }
+    assert.strictEqual((await transition.counters()).services_key_on_search.total, 2);
+    assert.strictEqual(logged.filter((l) => l.level === 'warn' && /SERVICES_API_KEY on \/api\/search/.test(l.text)).length, 1, JSON.stringify(logged));
+});
+
+test('only SERVICES_API_KEY set: accepted during the window, 503 "not configured" after it', async () => {
+    const open = routerWith({ nodeEnv: 'production', key: KEY });
+    assert.strictEqual((await dispatch({ ...KB_SEARCH, headers: { 'x-api-key': KEY } }, open)).statusCode, 200);
+    assert.strictEqual((await dispatch({ ...KB_SEARCH, headers: { 'x-api-key': 'k-wrong-0123456789' } }, open)).statusCode, 401);
+    await windowClosed();
+    const closed = routerWith({ nodeEnv: 'production', key: KEY });
+    const res = await dispatch({ ...KB_SEARCH, headers: { 'x-api-key': KEY } }, closed);
+    assert.strictEqual(res.statusCode, 503);
+    assert.strictEqual(res.body.code, 'search_service_not_configured');
+    assert.ok(logged.some((l) => l.level === 'error' && /SEARCH_API_KEY/.test(l.text)));
 });

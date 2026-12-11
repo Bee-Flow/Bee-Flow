@@ -36,7 +36,7 @@ const run = (sql, params) => db.query(sql, params);
 const record = (args) => recordRunStepWith(run, {
     runId: 'r1', stepType: 'integration_action', attempts: 1, startedAt: new Date().toISOString(),
     finishedAt: new Date().toISOString(), input: { to: null }, output: null, error: null, ...args,
-});
+}, { seal: async (_ref, _field, json) => json }); // the sealing has its own test (runSeal.pg.test.js)
 const stepRow = async (stepId) => rowToRunStep((await pg.query(
     'SELECT * FROM automation_run_steps WHERE run_id = $1 AND step_id = $2', ['r1', stepId],
 )).rows[0]);

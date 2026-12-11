@@ -241,13 +241,19 @@ router.put('/:orgId', requireAuth, platformConfigGate, validate({ body: ConfigBo
 
     if (section === 'piiDetection') {
         const { piiDetectionEnabled, piiDetectionCategories, piiDetectionConfidenceThreshold, piiDetectionScope, piiDetectionAction } = req.body;
-        const config = await getAIConfig();
-        if (piiDetectionEnabled !== undefined) config.piiDetectionEnabled = piiDetectionEnabled;
-        if (piiDetectionCategories !== undefined) config.piiDetectionCategories = piiDetectionCategories;
-        if (piiDetectionConfidenceThreshold !== undefined) config.piiDetectionConfidenceThreshold = piiDetectionConfidenceThreshold;
-        if (piiDetectionScope !== undefined) config.piiDetectionScope = piiDetectionScope;
-        if (piiDetectionAction !== undefined) config.piiDetectionAction = piiDetectionAction;
-        await configStore.setConfig('ai', config);
+        /** @type {Record<string, unknown>} */
+        const patch = {};
+        if (piiDetectionEnabled !== undefined) patch.piiDetectionEnabled = piiDetectionEnabled;
+        if (piiDetectionCategories !== undefined) patch.piiDetectionCategories = piiDetectionCategories;
+        if (piiDetectionConfidenceThreshold !== undefined) patch.piiDetectionConfidenceThreshold = piiDetectionConfidenceThreshold;
+        if (piiDetectionScope !== undefined) patch.piiDetectionScope = piiDetectionScope;
+        if (piiDetectionAction !== undefined) patch.piiDetectionAction = piiDetectionAction;
+        // A patch over the record in the database, under its lock: the
+        // providers list and everything else in it stay as they are.
+        await configStore.mutateConfig('ai', (/** @type {unknown} */ current) => ({
+            ...(current && typeof current === 'object' ? current : {}),
+            ...patch,
+        }));
     }
 
     if (section === 'docProcessing') {

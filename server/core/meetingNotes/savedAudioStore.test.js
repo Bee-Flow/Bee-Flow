@@ -59,6 +59,8 @@ stub('../../stores/storageStore', {
 });
 stub('../../stores/transcriptionStore', { updateTranscription: async () => true });
 
+// Recordings in clear: storage and the database are stubbed, so there are no scope keys to seal with.
+require('../../testUtils/clearSealedAudio').installClearSealedAudio();
 const store = require('./savedAudioStore');
 const SAVED_DIR = store.SAVED_RECORDINGS_DIR;
 

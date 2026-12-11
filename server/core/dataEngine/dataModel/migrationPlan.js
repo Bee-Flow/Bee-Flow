@@ -29,6 +29,7 @@ const { dropTouchedObjects, fulltextSteps, droppedTableFulltext } = require('./m
 const { dropTriggersFirst, prepareColumns, regenerateTriggers } = require('./migrationTriggerSteps.mts');
 const { isManyRelation, junctionName } = require('./linkedFields');
 const { tableDrops } = require('./migrationDrops.mts');
+const { toggleSensitive, blindIndexDrops } = require('./migrationSensitive');
 const {
     retireMetaFor, retiredColumnKey, readRetireState, retainConflicts,
     retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl,
@@ -171,6 +172,7 @@ function dropColumns(p) {
             if (!isAlterPhysical(of) && !isStoredComputed(of)) continue;
             const statements = [dropColumnDdl(nt.key, of.key, p.dialect)];
             if (of.unique && isAlterPhysical(of)) statements.unshift(`DROP INDEX IF EXISTS ${qi(uniqueIndexName(nt.id, of.id))}`);
+            statements.push(...blindIndexDrops(nt.key, of, p.dialect)); // a sensitive field's blind index
             const readers = rebuild ? rebuild.readersOf(of.id) : [];
             pushOp(p, statements, { ...opBase('drop', 'removed', { nt, ot, nf: of, of }), ...(readers.length ? { dependents: readers } : {}) });
         }
@@ -358,6 +360,7 @@ function planMigration(oldModel, newModel, opts = {}) {
     rebuildStoredComputed(p);  // 4b (with the type conversions)
     regenerateTriggers(p);     // 4b (Postgres: the trigger function again, the rows recomputed)
     toggleUnique(p);           // 5
+    toggleSensitive(p);        // 5c
     indexSteps(p);             // 5b (declared indexes)
     fulltextSteps(p);          // 5c (full-text objects, migrationIndexes.mts)
     dropColumns(p);            // 6

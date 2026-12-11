@@ -31,6 +31,7 @@ const storage = {
         return { stream: Readable.from([bytes]), contentLength: bytes.length };
     },
     uploadFile: async (key, buffer) => { files.set(key, buffer); },
+    uploadSealedFile: async (key, buffer) => { files.set(key, buffer); },
     deleteFile: async (key) => { files.delete(key); },
     listDated: async (prefix) => [...files.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, lastModified: new Date() })),
 };

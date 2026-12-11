@@ -24,6 +24,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { openRows } from './cowork/coworkSeal.mts';
 import crypto from 'node:crypto';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -329,7 +330,7 @@ function flowRows({ db, ready }: Part) {
               ORDER BY s.id`,
             [scheduleId],
         );
-        return rows.map((r) => rowToSchedule(r as unknown as Parameters<Rows['rowToSchedule']>[0])).filter((x): x is CoworkItem => !!x);
+        return (await openRows('item', rows)).map((r) => rowToSchedule(r as unknown as Parameters<Rows['rowToSchedule']>[0])).filter((x): x is CoworkItem => !!x);
     }
 
     /** Are both items accepted on one desk, both owners counting? */

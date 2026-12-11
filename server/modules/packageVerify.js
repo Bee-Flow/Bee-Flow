@@ -11,12 +11,17 @@
  *   signature.jws   — compact RS256 JWS over the package-signature contract:
  *                     { iss:'license.beeflow.nl/modules', module_id, version,
  *                       integrity_sha256, iat, min_app_version, host_api_version }
+ *                     plus `pqs`, the second (ML-DSA-87) signature over the
+ *                     same claims (bf-pqs-v1, ../license/pqs.mts)
  *   server/… frontend/… assets/… — the module payload.
  *
  * Trust chain (verify BEFORE anyone extracts to disk):
  *   1. structural caps + path-traversal rejection (cheap, pre-crypto),
  *   2. signature.jws verifies against the package trust root (kid→key via the
- *      caller-supplied resolver) and binds this module id+version,
+ *      caller-supplied resolver) and binds this module id+version; its second
+ *      signature is refused when wrong, and when missing it is accepted only
+ *      while the crypto transition window is open, or for a package this
+ *      installation already runs (pinned by its sha256),
  *   3. sha256(integrity.json bytes) === signature payload.integrity_sha256,
  *   4. every packaged file's sha256 matches integrity.json AND integrity.json
  *      lists no phantom files.
@@ -31,7 +36,7 @@
 
 const crypto = require('crypto');
 const JSZip = require('jszip');
-const { decodeJwtUnverified, verifyCompactRs256 } = require('../license/verify');
+const { decodeJwtUnverified, verifyCompactRs256, verifyPqs } = require('../license/verify');
 
 const PACKAGE_ISS = 'license.beeflow.nl/modules';
 
@@ -222,13 +227,19 @@ function readEntryBounded(entry, maxBytes) {
  * Verify a `.bfmod` ZIP buffer in memory.
  *
  * @param {Buffer} buf
- * @param {{ publicKeyResolver?: (kid: (string|undefined)) => (Promise<any>|any), now?: number }} [opts]
+ * @param {{ publicKeyResolver?: (kid: (string|undefined)) => (Promise<any>|any), now?: number,
+ *   pqKeyResolver?: import('../license/pqs.mts').PqKeyResolver, pinnedSha256?: string | null }} [opts]
  *   `publicKeyResolver` resolves the package trust-root public key (PEM or KeyObject) for the
  *   JWS `kid`, null/undefined for an unknown kid; `now` is reserved for iat sanity checks
- *   (unused: the package-signature contract carries no exp/nbf).
+ *   (unused: the package-signature contract carries no exp/nbf). `pqKeyResolver` answers the
+ *   ML-DSA-87 key for the second signature's kid (the licence trust keys by default).
+ *   `pinnedSha256` is the sha256 the ledger holds for an INSTALLED package: when the bytes are
+ *   those bytes, a missing second signature stays accepted after the transition window.
  * @returns {Promise<{ ok: boolean, error?: string, manifest?: PackageManifest, files?: Map<string,Buffer>,
- *                     signature?: { payload: { [claim: string]: any }, kid: (string|null) } }>}
- *          `error` is set when `ok` is false; the rest when it is true
+ *                     signature?: { payload: { [claim: string]: any }, kid: (string|null) },
+ *                     pqs?: import('../license/pqsPolicy.mts').PqsStatus }>}
+ *          `error` is set when `ok` is false; the rest when it is true (`pqs`: what the second
+ *          signature was, `valid` or absent)
  */
 async function verifyPackage(buf, opts = {}) {
     const publicKeyResolver = opts && opts.publicKeyResolver;
@@ -298,14 +309,26 @@ async function verifyPackage(buf, opts = {}) {
     } catch (_) {
         return fail('bad_signature');
     }
+    if (!header || typeof header !== 'object' || header.alg !== 'RS256') return fail('bad_signature');
+    if (!payload || typeof payload !== 'object') return fail('bad_signature');
     let publicKey;
     try {
-        publicKey = await publicKeyResolver(header && header.kid);
+        publicKey = await publicKeyResolver(header.kid);
     } catch (_) {
         publicKey = null;
     }
     const sigOk = verifyCompactRs256(`${parts[0]}.${parts[1]}`, parts[2], publicKey);
     if (!sigOk) return fail('bad_signature');
+
+    // The second signature. A package whose bytes are the ones the ledger pinned at install is
+    // one this installation accepted before; anything else is new.
+    const pinned = typeof opts.pinnedSha256 === 'string' && opts.pinnedSha256 !== ''
+        && sha256hex(buf) === opts.pinnedSha256.toLowerCase();
+    const second = await verifyPqs({
+        headerSegment: parts[0], payload, what: `package:${manifest.id}@${manifest.version}`,
+        mode: pinned ? 'stored' : 'new', resolveKey: opts.pqKeyResolver || null,
+    });
+    if (!second.ok) return fail(second.error === 'pqs_required' ? 'pq_signature_required' : 'bad_pq_signature');
 
     if (payload.iss !== PACKAGE_ISS
         || payload.module_id !== manifest.id
@@ -338,7 +361,8 @@ async function verifyPackage(buf, opts = {}) {
         ok: true,
         manifest,
         files,
-        signature: { payload, kid: (header && header.kid) || null },
+        signature: { payload, kid: header.kid || null },
+        pqs: second.status,
     };
 }
 

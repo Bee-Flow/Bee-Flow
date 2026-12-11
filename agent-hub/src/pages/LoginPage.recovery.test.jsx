@@ -18,7 +18,7 @@ import { authFetch } from '../utils/helpers';
  */
 vi.mock('../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn(), setSessionToken: vi.fn() }));
 vi.mock('../hooks/useTranslation', () => import('@/test/useTranslationMock'));
-vi.mock('../lib/opaque', () => ({ opaqueLogin: vi.fn() }));
+vi.mock('../lib/opaque', () => import('@/test/opaqueMock'));
 // The wizard itself is characterised elsewhere (SignupWizard.test.jsx); here it
 // only has to be identifiable, and to show the `error` prop it really renders —
 // LoginPage's invite failures land there, not on the sign-in screen.

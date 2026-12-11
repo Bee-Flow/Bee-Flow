@@ -6,7 +6,7 @@
  */
 
 const { recordSidecarCall } = require('../../telemetry/metrics');
-const { getServiceHeaders } = require('../serviceAuth');
+const { getSidecarHeaders } = require('../serviceAuth');
 const log = require('../../telemetry/log');
 
 // Collaborators that sit in the server's large import cycle are handed in by
@@ -237,9 +237,10 @@ async function rerankCandidates(candidates, query, topK) {
                 log.warn(`[LocalKBSearch] CPU rerank failed (${/** @type {Error} */ (cpuErr).message}); trying GPU sidecar`);
                 // Fall through by re-running the GPU branch below
                 try {
+                    // nosemgrep: semgrep.beeflow-bare-fetch -- the reranker sidecar the operator configured, never a URL from a user or a document
                     const rerankerRes = await fetch(`${localRerankerUrl}/rerank`, {
                         method: 'POST',
-                        headers: getServiceHeaders(),
+                        headers: getSidecarHeaders(),
                         body: JSON.stringify({ query, documents: results.map(r => r.content), top_n: topK }),
                         signal: AbortSignal.timeout(10000),
                     });
@@ -260,9 +261,10 @@ async function rerankCandidates(candidates, query, topK) {
         // ── Local GPU cross-encoder sidecar (only when Azure is NOT configured) ──
         const rerankT0 = Date.now();
         try {
+            // nosemgrep: semgrep.beeflow-bare-fetch -- the reranker sidecar the operator configured, never a URL from a user or a document
             const rerankerRes = await fetch(`${localRerankerUrl}/rerank`, {
                 method: 'POST',
-                headers: getServiceHeaders(),
+                headers: getSidecarHeaders(),
                 body: JSON.stringify({
                     query,
                     documents: results.map(r => r.content),

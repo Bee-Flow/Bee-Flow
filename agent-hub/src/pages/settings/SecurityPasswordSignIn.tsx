@@ -1,6 +1,7 @@
 import { KeyRound, Loader2, CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { clientUpdateTextForCode } from '@/api/clientUpdate';
 import { choosePassword, removePassword, usePasswordSignInRefresh, usePasswordSignInStatus } from '@/api/queries/passwordSignIn';
 import type { PasswordSignInStatus } from '@/api/queries/passwordSignIn';
 import ReauthNotice, { isReauthRequired } from '@/components/mfa/ReauthNotice';
@@ -13,6 +14,8 @@ const BUTTON = 'px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 f
 /** The sentence for a refusal the server names by code; its own text otherwise. */
 function refusalText(t: TranslateFn, e: unknown): string {
     const code = (e as { code?: string } | null)?.code;
+    const outdated = clientUpdateTextForCode(t, code);
+    if (outdated) return outdated;
     switch (code) {
         case 'invalid_code': return t('password_signin.err_code', 'That code is not right. Try a new code from your app.');
         case 'sso_session_required': return t('password_signin.err_sso_session', 'Sign in with your work account on this computer to do this.');

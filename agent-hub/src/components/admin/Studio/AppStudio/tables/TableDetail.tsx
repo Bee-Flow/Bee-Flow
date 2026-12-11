@@ -3,6 +3,7 @@ import TableDesigner from './TableDesigner';
 import DerivedFieldsSection from './derive/DerivedFieldsSection';
 import { modeLabel, sourceIsWritable, sourceLabel } from './tablesManagerModel';
 import type { ModelTable, TableSource } from './tablesManagerModel';
+import type { SensitiveStatus } from './sensitiveColumns';
 import type { FieldFocus } from './useEngineMove';
 import useTranslation from '@/hooks/useTranslation';
 
@@ -111,6 +112,8 @@ interface TableDetailProps extends GeneratorsProps {
     onChange: (table: ModelTable) => void;
     /** The app's role keys, for the column rights of a field. */
     roles: string[];
+    /** Where the conversion of this table's sensitive fields stands. */
+    sensitiveStatus?: SensitiveStatus[] | null;
     /** Derived fields: the app (for the backfill), the split wizard, and whether the last save changed the rules. */
     derive?: { appId: string | null; onSplit: (() => void) | null; offerBackfill: boolean } | null;
     /** The field the designer opens (the data model's "Edit field"). */
@@ -118,11 +121,11 @@ interface TableDetailProps extends GeneratorsProps {
 }
 
 /** The selected table: where its rows live, its fields, its derived fields, and the generators. */
-export default function TableDetail({ table, tables, savedTable, onChange, roles, derive = null, focusField = null, ...gen }: TableDetailProps) {
+export default function TableDetail({ table, tables, savedTable, onChange, roles, derive = null, focusField = null, sensitiveStatus = null, ...gen }: TableDetailProps) {
     return (
         <div className="flex flex-col gap-4">
             <SourceStrip source={gen.source} />
-            <TableDesigner table={table} tables={tables} savedTable={savedTable} onChange={onChange} roles={roles} disabled={gen.saving} focusField={focusField} />
+            <TableDesigner table={table} tables={tables} savedTable={savedTable} onChange={onChange} roles={roles} disabled={gen.saving} focusField={focusField} sensitiveStatus={sensitiveStatus} />
             {derive && !gen.source ? (
                 <DerivedFieldsSection table={table} tables={tables} onChange={onChange} onSplit={derive.onSplit} appId={derive.appId} isSaved={gen.isSaved}
                     savedTable={savedTable} offerBackfill={derive.offerBackfill} disabled={gen.saving} />

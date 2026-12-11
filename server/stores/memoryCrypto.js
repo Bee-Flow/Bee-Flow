@@ -64,11 +64,9 @@
  * off does not stop the canonical dedupe from finding older rows.
  */
 
-const crypto = require('crypto');
 const { encryptField, decryptField, isEnvelope, FieldDecryptError } = require('./lib/fieldEnvelope');
 const log = require('../telemetry/log');
-
-const HKDF_SALT = Buffer.from('beeflow:memory:hkdf-salt:v1');
+const { memoryKeys, memoryAad, canonicalKey, canonicalParts, keyHashForWrite, keyHashCandidates } = require('./memoryKeys');
 
 /** Text columns that are sealed. */
 const SEALED_FIELDS = Object.freeze(['content', 'summary', 'value', 'evidence_quote', 'subject', 'attribute']);
@@ -76,11 +74,7 @@ const SEALED_FIELDS = Object.freeze(['content', 'summary', 'value', 'evidence_qu
 /** A SQL LIKE pattern that matches a sealed TEXT value (see fieldEnvelope's wire format). */
 const ENVELOPE_LIKE = '{"_bfenc"%';
 
-/**
- * @typedef MemoryKeys
- * @property {Buffer} enc    AES-256-GCM key for the sealed columns
- * @property {Buffer} index  HMAC key for key_hash
- */
+/** @typedef {import('./memoryKeys').MemoryKeys} MemoryKeys */
 
 /**
  * @typedef MemoryWriteContext
@@ -90,68 +84,6 @@ const ENVELOPE_LIKE = '{"_bfenc"%';
 
 /** @type {Readonly<MemoryWriteContext>} */
 const PLAINTEXT_WRITE = Object.freeze({ encrypt: false, keys: null });
-
-/** @param {Buffer} dek @returns {MemoryKeys} */
-function memoryKeys(dek) {
-    /**
-     * @param {string} info
-     */
-    const child = (info) => Buffer.from(crypto.hkdfSync('sha256', dek, HKDF_SALT, info, 32));
-    return { enc: child('beeflow:memory:v1:enc'), index: child('beeflow:memory:v1:keyhash') };
-}
-
-/** @param {string} memoryId @param {string} field */
-function memoryAad(memoryId, field) {
-    return `bfmem:v1:${memoryId}:${field}`;
-}
-
-/**
- * @param {string} s
- */
-const normPart = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-
-/**
- * The canonical string a key_hash is computed over.
- * @param {string} type
- * @param {string} subject
- * @param {string} attribute
- */
-function canonicalKey(type, subject, attribute) {
-    return `${normPart(type)}|${normPart(subject)}|${normPart(attribute)}`;
-}
-
-/**
- * The three normalised parts of a canonical key, for SQL fallbacks.
- * @param {string} type
- * @param {string} subject
- * @param {string} attribute
- */
-function canonicalParts(type, subject, attribute) {
-    return [normPart(type), normPart(subject), normPart(attribute)];
-}
-
-/**
- * The key_hash to STORE.
- * @param {{type: string, subject: string, attribute: string}} parts
- * @param {MemoryWriteContext} ctx
- */
-function keyHashForWrite(parts, ctx) {
-    const canon = canonicalKey(parts.type, parts.subject, parts.attribute);
-    if (ctx.encrypt && ctx.keys) return crypto.createHmac('sha256', ctx.keys.index).update(canon).digest('hex');
-    return crypto.createHash('sha256').update(canon).digest('hex');
-}
-
-/**
- * Every key_hash an equal key may have been stored under: the plain digest
- * (rows written before encryption was on) and, when a key is at hand, the HMAC.
- * @returns {string[]}
- */
-function keyHashCandidates(parts, ctx) {
-    const canon = canonicalKey(parts.type, parts.subject, parts.attribute);
-    const out = [crypto.createHash('sha256').update(canon).digest('hex')];
-    if (ctx.keys) out.push(crypto.createHmac('sha256', ctx.keys.index).update(canon).digest('hex'));
-    return out;
-}
 
 /**
  * Resolve how to WRITE for this owner. Plaintext when the policy says so; a
@@ -164,9 +96,9 @@ function keyHashCandidates(parts, ctx) {
  */
 async function resolveWriteContext({ userId, projectId = null }) {
     try {
-        const { resolveCrypto } = require('./agent/messageCrypto');
+        const { resolveCrypto } = deps();
         const ctx = await resolveCrypto(projectId
-            ? { userId, projectKeyFor: { projectId }, purpose: 'write' }
+            ? { userId, projectKeyFor: { projectId, orgId: await deps().projectOrgId(projectId) }, purpose: 'write' }
             : { userId, purpose: 'write' });
         if (!ctx.backgroundKey) return PLAINTEXT_WRITE;
         return { encrypt: !!ctx.encryptMemories, keys: memoryKeys(ctx.backgroundKey) };
@@ -178,27 +110,87 @@ async function resolveWriteContext({ userId, projectId = null }) {
 }
 
 /**
- * Resolve the key that opens an existing row, WITHOUT consulting the policy
- * (a row stays readable after the surface is switched off). Only called when a
- * value is actually an envelope, so the escrow it reads already exists.
+ * The seams this module reaches through (the escrow, the user and project
+ * lookups); a test replaces them with `_setDepsForTests`.
+ *
+ * @typedef MemoryCryptoDeps
+ * @property {(opts: any) => Promise<any>} resolveCrypto
+ * @property {(userId: string) => Promise<Buffer|null>} escrowKey
+ * @property {(projectId: string, orgId: string|null) => Promise<Buffer>} getProjectKey  the project's key ring (the org argument is the project's, kept for tests)
+ * @property {(projectId: string, orgId: string|null) => Promise<Buffer>} getLegacyProjectKey  the key derived under another organisation (rows from before the org rule)
+ * @property {(userId: string) => Promise<string|null>} userOrgId
+ * @property {(projectId: string) => Promise<string|null|undefined>} projectOrgId  undefined when the project row is gone
+ * @property {(kind: any, detail?: any) => void} noteLegacyUse
+ */
+
+/** @type {MemoryCryptoDeps} */
+const DEFAULT_DEPS = {
+    resolveCrypto: (opts) => require('./agent/messageCrypto').resolveCrypto(opts),
+    escrowKey: (userId) => require('./agent/messageCrypto')._escrowKey(userId),
+    getProjectKey: (projectId) => require('../auth/projectEscrow').projectKeyRing(projectId),
+    getLegacyProjectKey: (projectId, orgId) => require('../auth/projectEscrow').getDerivedProjectKey(projectId, orgId),
+    userOrgId: async (userId) => (await require('./userStore').getUser(userId))?.organizationId || null,
+    projectOrgId: async (projectId) => {
+        const row = await require('../db').getOne('SELECT organization_id FROM projects WHERE id = $1', [projectId]);
+        return row ? (row.organization_id ?? null) : undefined;
+    },
+    noteLegacyUse: (kind, detail) => require('../security/cryptoTransition.mts').noteLegacyUse(kind, detail),
+};
+
+/** @type {MemoryCryptoDeps} */
+let _deps = DEFAULT_DEPS;
+const deps = () => _deps;
+
+/** @param {Partial<MemoryCryptoDeps>|null} overrides */
+function _setDepsForTests(overrides) {
+    _deps = overrides ? { ...DEFAULT_DEPS, ...overrides } : DEFAULT_DEPS;
+}
+
+/**
+ * Resolve the keys that may open an existing row, WITHOUT consulting the
+ * policy (a row stays readable after the surface is switched off). Only called
+ * when a value is actually an envelope, so the escrow it reads already exists.
+ *
+ * A project row is keyed to the PROJECT's organisation (projects.organization_id),
+ * never the reading user's: a member from another organisation, or the author
+ * after leaving, must open the same rows. Rows written before that rule were
+ * sealed under the author's organisation; while the transition window is open
+ * that key is offered second (`legacy`), and its use is counted.
+ *
+ * @param {Record<string, any>} row  needs user_id and project_id
+ * @returns {Promise<{ primary: Buffer|null, legacy: Buffer|null }>} enc keys
+ */
+async function resolveReadKeys(row) {
+    const d = deps();
+    try {
+        if (row.project_id) {
+            const userOrg = await d.userOrgId(row.user_id);
+            const projectOrg = await d.projectOrgId(row.project_id);
+            const orgId = projectOrg === undefined ? userOrg : projectOrg;
+            const primary = memoryKeys(await d.getProjectKey(row.project_id, orgId)).enc;
+            /** @type {Buffer|null} */
+            let legacy = null;
+            if ((userOrg || '') !== (orgId || '') && require('../security/cryptoTransition.mts').isFallbackOpen()) {
+                legacy = memoryKeys(await d.getLegacyProjectKey(row.project_id, userOrg)).enc;
+            }
+            return { primary, legacy };
+        }
+        const dek = await d.escrowKey(row.user_id);
+        return { primary: dek ? memoryKeys(dek).enc : null, legacy: null };
+    } catch (err) {
+        log.warn(`[MemoryCrypto] read key unavailable for ${row.project_id ? 'project ' + row.project_id : 'user ' + row.user_id}: ${/** @type {Error} */ (err).message}`);
+        return { primary: null, legacy: null };
+    }
+}
+
+/**
+ * The key that opens an existing row (the first of resolveReadKeys).
  *
  * @param {Record<string, any>} row  needs user_id and project_id
  * @returns {Promise<Buffer|null>} the enc key
  */
 async function resolveReadKey(row) {
-    try {
-        if (row.project_id) {
-            const user = await require('./userStore').getUser(row.user_id);
-            const { getProjectKey } = require('../auth/projectEscrow');
-            return memoryKeys(await getProjectKey(row.project_id, user?.organizationId || null)).enc;
-        }
-        const { _escrowKey } = require('./agent/messageCrypto');
-        const dek = await _escrowKey(row.user_id);
-        return dek ? memoryKeys(dek).enc : null;
-    } catch (err) {
-        log.warn(`[MemoryCrypto] read key unavailable for ${row.project_id ? 'project ' + row.project_id : 'user ' + row.user_id}: ${/** @type {Error} */ (err).message}`);
-        return null;
-    }
+    return (await resolveReadKeys(row)).primary;
 }
 
 /**
@@ -270,46 +262,105 @@ function hydrate(row, encKey) {
 }
 
 /**
+ * Open one sealed row with its primary key, then (transition window) the
+ * legacy key. Throws the primary key's FieldDecryptError when neither opens it.
+ *
+ * @param {Record<string, any>} row
+ * @param {{ primary: Buffer|null, legacy: Buffer|null }} keys
+ */
+function hydrateWithKeys(row, keys) {
+    try {
+        return hydrate(row, keys.primary);
+    } catch (err) {
+        if (!(err instanceof FieldDecryptError) || !keys.legacy) throw err;
+        try {
+            const opened = hydrate(row, keys.legacy);
+            deps().noteLegacyUse('fallback_key_read', 'memory:project-author-org');
+            return opened;
+        } catch (_) {
+            throw err;
+        }
+    }
+}
+
+/**
  * Open many rows. Keys are resolved lazily and once per owner (user, or
  * user+project), and only for rows that contain an envelope.
  *
- * A row that cannot be opened is dropped from the result and logged (ids only),
- * so one bad row cannot take down a chat turn; with `keepUnreadable` it is
- * returned with its sealed text blanked and `unreadable: true`, which is what
- * the by-id reads need so that an owner can still authorise and delete it.
+ * A row that cannot be opened is left out of the result, so one bad row cannot
+ * take down a chat turn; it is never left out silently: every such row is
+ * logged (ids only), the call logs how many it left out, and the returned
+ * array carries that number as its non-enumerable `unreadable` property
+ * (read it with `unreadableCount`), which the list reads pass on to the
+ * screen. With `keepUnreadable` the row is returned instead, with its sealed
+ * text blanked and `unreadable: true`, which is what the by-id reads need so
+ * that an owner can still authorise and delete it.
  *
  * @param {Array<Record<string, any>>} rows
  * @param {{ keepUnreadable?: boolean }} [opts]
  * @returns {Promise<Array<Record<string, any>>>}
  */
 async function hydrateRows(rows, { keepUnreadable = false } = {}) {
-    if (!Array.isArray(rows) || rows.length === 0) return rows || [];
-    /** @type {Map<string, Promise<Buffer|null>>} */
+    if (!Array.isArray(rows) || rows.length === 0) return withUnreadable(rows || [], 0);
+    /** @type {Map<string, Promise<{ primary: Buffer|null, legacy: Buffer|null }>>} */
     const keys = new Map();
     /** @type {Array<Record<string, any>>} */
     const out = [];
+    let unreadable = 0;
     for (const row of rows) {
         if (!_rowIsSealed(row)) { out.push(hydrate(row, null)); continue; }
         const scope = row.project_id ? `p:${row.project_id}|${row.user_id}` : `u:${row.user_id}`;
-        if (!keys.has(scope)) keys.set(scope, resolveReadKey(row));
+        if (!keys.has(scope)) keys.set(scope, resolveReadKeys(row));
         const key = await keys.get(scope);
         try {
-            out.push(hydrate(row, key));
+            out.push(hydrateWithKeys(row, /** @type {{ primary: Buffer|null, legacy: Buffer|null }} */ (key)));
         } catch (err) {
             if (!(err instanceof FieldDecryptError)) throw err;
+            unreadable += 1;
             log.error(`[MemoryCrypto] memory ${row.id} could not be opened: ${/** @type {Error} */ (err).message}`);
-            if (keepUnreadable) {
-                /** @type {Record<string, any>} */
-                const stub = { ...row, unreadable: true };
-                for (const f of SEALED_FIELDS) stub[f] = isEnvelope(row[f]) ? '' : row[f];
-                delete stub.embedding_enc;
-                delete stub.key_hash;
-                stub.embedding = null;
-                out.push(stub);
-            }
+            if (keepUnreadable) out.push(_unreadableStub(row));
         }
     }
-    return out;
+    if (unreadable > 0) {
+        log.error(`[MemoryCrypto] ${unreadable} of ${rows.length} memories could not be opened${keepUnreadable ? ' (returned blanked)' : ' and were left out'}`);
+    }
+    return withUnreadable(out, unreadable);
+}
+
+/**
+ * A row that could not be opened, its sealed text blanked.
+ * @param {Record<string, any>} row
+ * @returns {Record<string, any>}
+ */
+function _unreadableStub(row) {
+    /** @type {Record<string, any>} */
+    const stub = { ...row, unreadable: true };
+    for (const f of SEALED_FIELDS) stub[f] = isEnvelope(row[f]) ? '' : row[f];
+    delete stub.embedding_enc;
+    delete stub.key_hash;
+    stub.embedding = null;
+    return stub;
+}
+
+/**
+ * @template T
+ * @param {T[]} arr
+ * @param {number} n
+ * @returns {T[]}
+ */
+function withUnreadable(arr, n) {
+    Object.defineProperty(arr, 'unreadable', { value: n, enumerable: false, configurable: true });
+    return arr;
+}
+
+/**
+ * How many rows the hydrateRows call that produced `rows` could not open.
+ * @param {unknown} rows
+ * @returns {number}
+ */
+function unreadableCount(rows) {
+    const n = rows && typeof rows === 'object' ? /** @type {{ unreadable?: unknown }} */ (rows).unreadable : 0;
+    return typeof n === 'number' ? n : 0;
 }
 
 module.exports = {
@@ -324,8 +375,11 @@ module.exports = {
     keyHashCandidates,
     resolveWriteContext,
     resolveReadKey,
+    resolveReadKeys,
     sealFields,
     sealEmbedding,
     hydrate,
     hydrateRows,
+    unreadableCount,
+    _setDepsForTests,
 };

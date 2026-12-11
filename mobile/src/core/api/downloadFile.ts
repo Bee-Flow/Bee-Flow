@@ -23,7 +23,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import { authHeaders, errorFromResponse } from './client';
 import { apiUrl } from './server';
-import { sessionCacheDir } from './sessionCache';
+import { sessionCacheDir, sessionExportDir } from './sessionCache';
 
 /** Strip anything Android's file layer would object to. */
 export function safeFileName(name: string, fallback = 'download'): string {
@@ -39,6 +39,8 @@ export interface DownloadOptions {
     method?: 'GET' | 'POST';
     /** Keep the file in the session's folder, which sign-out wipes (see sessionCache.ts). */
     sessionScoped?: boolean;
+    /** A download about to be shared: in the session's exports folder, deleted after the share (shareFile.ts). */
+    asExport?: boolean;
 }
 
 export interface DownloadedFile {
@@ -96,7 +98,7 @@ export async function downloadToCache(
     fileName: string,
     opts: DownloadOptions = {},
 ): Promise<DownloadedFile> {
-    const dir = opts.sessionScoped ? sessionCacheDir() : Paths.cache;
+    const dir = opts.asExport ? sessionExportDir() : opts.sessionScoped ? sessionCacheDir() : Paths.cache;
     const name = safeFileName(fileName);
     const file = new File(dir, name);
     if (opts.reuse && file.exists && (file.size ?? 0) > 0) return { uri: file.uri, contentType: null };

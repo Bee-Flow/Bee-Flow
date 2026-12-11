@@ -66,11 +66,15 @@ The legacy `pro` tier is still accepted on input and resolves to `enterprise`
 
 License keys are signed JWTs minted by Bee Flow's private license server.
 This server verifies them in [`license/verify.js`](./license/verify.js)
-(`RS256`) against a public key the operator provides (`LICENSE_PUBLIC_KEY`,
-`LICENSE_PUBLIC_KEY_FILE`) or a JWKS endpoint (`LICENSE_JWKS_URL`). A
+(`RS256`, plus a post-quantum `ML-DSA-87` signature in the `pqs` claim)
+against the public keys in [`license/trust/`](./license/trust), which are
+built into the image; a release image (marked by its build, whatever
+`NODE_ENV` says) trusts no other source
+([`license/pinnedKeys.mts`](./license/pinnedKeys.mts)). Run from a checkout, a
+key can be given with `LICENSE_PUBLIC_KEY` or `LICENSE_PUBLIC_KEY_FILE` (and
+`MODULES_PUBLIC_KEY` for module packages), and a
 `license/bundled-public-key.pem` next to the module is a development
-fallback: it is not committed, and production refuses it unless
-`LICENSE_ALLOW_BUNDLED_KEY=true`.
+fallback that is not committed.
 Premium routes are gated with `requireFeature(...)` from
 [`license/middleware.js`](./license/middleware.js). Without a key, every
 install runs at the free `community` tier.

@@ -34,7 +34,7 @@ describe('members (auth/admin/userRoutes.js)', () => {
     it('serves the routes this feature calls', () => {
         expectAll(users, [
             "router.get('/users', requireAuth",
-            "router.put('/users/:id', requireOrgAdminForUser",
+            "router.put('/users/:id', pqSeal('auth.user-update'), requireOrgAdminForUser",
             "router.post('/users/:id/mfa/reset', requireOrgAdminForUser",
             "router.delete('/users/:id', requireOrgAdminForUser",
         ]);

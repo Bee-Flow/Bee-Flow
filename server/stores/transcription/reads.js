@@ -32,15 +32,16 @@ const { buildReadAcl, readAclClauses } = require('./acl');
  * A non-array `action_items` (a JSON scalar from an unvalidated PATCH) counts
  * as empty, matching parseJsonArray on the read side.
  */
-// action_items stays plaintext (see stores/transcriptCrypto.js — it is merged
-// in SQL on write), so these two expressions keep working unchanged. The
-// failure reason does NOT: it lives in `summary`, which is encrypted, and
-// LEFT() over an envelope returns the head of a ciphertext. It is derived in
-// Node instead, from the summary the list already carries.
+// action_items is sealed (stores/transcriptCrypto.js), so the counts come from
+// the two counters written with it. A row from before the counters (NULL) is
+// still in clear, and the array is counted in SQL for exactly those. The
+// failure reason lives in `summary`, which is encrypted, and is derived in Node
+// from the summary the list already carries.
+const COUNTED_ITEMS = `CASE WHEN jsonb_typeof(action_items) = 'array' THEN action_items ELSE '[]'::jsonb END`;
 const LIST_AGGREGATES = `
-                    COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(action_items) = 'array' THEN action_items ELSE '[]'::jsonb END), 0)::int AS actions_total,
-                    (SELECT COUNT(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(action_items) = 'array' THEN action_items ELSE '[]'::jsonb END) AS ai
-                      WHERE COALESCE(ai->>'done', 'false') <> 'true')::int AS actions_open`;
+                    COALESCE(action_items_total, jsonb_array_length(${COUNTED_ITEMS}), 0)::int AS actions_total,
+                    COALESCE(action_items_open, (SELECT COUNT(*) FROM jsonb_array_elements(${COUNTED_ITEMS}) AS ai
+                      WHERE COALESCE(ai->>'done', 'false') <> 'true'))::int AS actions_open`;
 
 /**
  * Keyset cursor for a walk in creation order (newest first): only rows that
@@ -59,6 +60,51 @@ function pushCreatedCursor(after, params, where) {
     const idP = `$${params.length - 1}`;
     const atP = `$${params.length}`;
     where.push(`(created_at, id) < (COALESCE((SELECT t.created_at FROM transcriptions t WHERE t.id = ${idP}), ${atP}::timestamptz), ${idP})`);
+}
+
+/**
+ * The WHERE of listByTag and its parameters (the page size and offset are added by the caller).
+ *
+ * `tags` is sealed on an organisation that encrypts transcripts, and SQL cannot look inside an envelope: a row in
+ * clear is matched in SQL, a sealed row is fetched and matched once opened.
+ * @param {string} tag
+ * @param {string} readerId
+ * @param {{ orgIds?: string[], userGroupIds?: string[], since?: string | Date | null, limit?: number, order?: 'updated' | 'created', after?: { createdAt: string | Date, id: string } | null }} ctx
+ */
+function tagQuery(tag, readerId, { orgIds = [], userGroupIds = [], since = null, limit = 200, order = 'updated', after = null }) {
+    /** @type {any[]} */
+    const params = [JSON.stringify([tag])];
+    const where = [`(tags @> $1::jsonb OR jsonb_typeof(tags) = 'object')`, `status = 'completed'`];
+    if (since) {
+        params.push(since);
+        where.push(`updated_at > $${params.length}`);
+    }
+    const byCreated = order === 'created';
+    if (byCreated) pushCreatedCursor(after, params, where);
+    const acl = readAclClauses(readerId, { orgIds, userGroupIds }, params.length);
+    params.push(...acl.params);
+    where.push(`(${acl.clauses.join(' OR ')})`);
+    return { where, params, byCreated, want: Math.min(Math.max(Number(limit) || 200, 1), 1000) };
+}
+
+/**
+ * One opened row of listByTag, in the shape the knowledge-base source reads.
+ * @param {Record<string, any>} r
+ */
+function shapeTagged(r) {
+    return {
+        id: r.id,
+        title: r.title || '',
+        summary: r.summary || '',
+        decisions: parseJsonArray(r.decisions),
+        questions: parseJsonArray(r.questions),
+        actionItems: parseJsonArray(r.action_items),
+        tags: parseJsonArray(r.tags),
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        organizationId: r.organization_id || null,
+        userId: r.user_id,
+    };
 }
 
 /**
@@ -145,51 +191,39 @@ function createReads({ transcriptCrypto, shapeRow, mapRow, readableThroughProjec
      * @param {string} readerId
      * @param {{ orgIds?: string[], userGroupIds?: string[], since?: string | Date | null, limit?: number, order?: 'updated' | 'created', after?: { createdAt: string | Date, id: string } | null }} [ctx]
      */
-    async function listByTag(tag, readerId, { orgIds = [], userGroupIds = [], since = null, limit = 200, order = 'updated', after = null } = {}) {
+    async function listByTag(tag, readerId, ctx = {}) {
         await initDB();
         if (!tag || !readerId) return [];
-        /** @type {any[]} */
-        const params = [JSON.stringify([tag])];
-        const where = [`tags @> $1::jsonb`, `status = 'completed'`];
-        if (since) {
-            params.push(since);
-            where.push(`updated_at > $${params.length}`);
-        }
-        const byCreated = order === 'created';
-        if (byCreated) pushCreatedCursor(after, params, where);
-        const acl = readAclClauses(readerId, { orgIds, userGroupIds }, params.length);
-        params.push(...acl.params);
-        where.push(`(${acl.clauses.join(' OR ')})`);
-        params.push(Math.min(Math.max(Number(limit) || 200, 1), 1000));
+        const { where, params, byCreated, want } = tagQuery(tag, readerId, ctx);
+        params.push(want);
+        const limitAt = params.length;
+        params.push(0);
+        const offsetAt = params.length;
 
-        const rows = await getAll(
-            `SELECT id, title, summary, decisions, questions, action_items, tags,
-                    created_at, updated_at, organization_id, user_id
-               FROM transcriptions
-              WHERE ${where.join(' AND ')}
-              ORDER BY ${byCreated ? 'created_at DESC, id DESC' : 'updated_at DESC'}
-              LIMIT $${params.length}`,
-            params,
-        );
-        // This feeds knowledge-base ingestion, so it carries real content columns
-        // and has to open them. One context per organisation in the result set.
-        const byOrg = await transcriptCrypto.resolveForRows(rows);
-        return (rows || []).map((raw) => {
-            const r = transcriptCrypto.decryptRow(raw, transcriptCrypto.ctxForRow(byOrg, raw));
-            return {
-                id: r.id,
-                title: r.title || '',
-                summary: r.summary || '',
-                decisions: parseJsonArray(r.decisions),
-                questions: parseJsonArray(r.questions),
-                actionItems: parseJsonArray(r.action_items),
-                tags: parseJsonArray(r.tags),
-                createdAt: r.created_at,
-                updatedAt: r.updated_at,
-                organizationId: r.organization_id || null,
-                userId: r.user_id,
-            };
-        });
+        /** @type {ReturnType<typeof shapeTagged>[]} */
+        const out = [];
+        // Pages until `want` rows carry the tag: sealed rows of other tags are read and dropped on the way.
+        for (let offset = 0; out.length < want; offset += want) {
+            params[offsetAt - 1] = offset;
+            const rows = await getAll(
+                `SELECT id, title, summary, decisions, questions, action_items, tags,
+                        created_at, updated_at, organization_id, user_id
+                   FROM transcriptions
+                  WHERE ${where.join(' AND ')}
+                  ORDER BY ${byCreated ? 'created_at DESC, id DESC' : 'updated_at DESC, id DESC'}
+                  LIMIT $${limitAt} OFFSET $${offsetAt}`,
+                params,
+            );
+            // This feeds knowledge-base ingestion, so it carries real content columns
+            // and has to open them. One context per organisation in the result set.
+            const byOrg = await transcriptCrypto.resolveForRows(rows);
+            for (const raw of rows || []) {
+                const note = shapeTagged(transcriptCrypto.decryptRow(raw, transcriptCrypto.ctxForRow(byOrg, raw)));
+                if (note.tags.includes(tag) && out.length < want) out.push(note);
+            }
+            if (!rows || rows.length < want) break;
+        }
+        return out;
     }
 
     /**

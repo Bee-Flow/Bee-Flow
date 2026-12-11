@@ -17,6 +17,11 @@ const permissions = require('../permissions');
 const { sanitizePlainTextFields } = require('../../utils/htmlSanitizer');
 const { imageLimitsColumn, buildRoleDowngradeHint, USER_UPDATE_FIELDS, SUPER_ADMIN_ONLY_FIELDS, isKnownRoleId, USER_TEXT_FIELDS, accessChanges, endSessionsFor } = require('./userSupportRoutes');
 const { isActiveUserStatus, wouldOrphanOrg, orgsAdministeredBy, normaliseOrgId } = require('./orgAdminGuards');
+const passwords = require('../passwordHash');
+const { validatePassword } = require('../passwordPolicy');
+const { rewrapUserDEKCompat, adminResetUser } = require('../encryption');
+const { needsOpaquePasswordClient, legacyResetFor, CLIENT_UPDATE_REQUIRED } = require('../opaqueAccount.mts');
+const { needsAdminPasswordFloor } = require('./userSupportRoutes');
 
 const { isOrgAdminRole, invalidatePermissionCache } = permissions;
 
@@ -189,4 +194,65 @@ async function afterUserUpdate({ id, prevUser, updates, callerId, sessionID, pas
     return updates.orgRole !== undefined ? buildRoleDowngradeHint(prevUser?.orgRole, updates.orgRole) : null;
 }
 
-module.exports = { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate };
+/**
+ * What the password policy weighs for PUT /users/:id: the account's own name and e-mail, and its
+ * reach after the update. @param {string} id @param {Record<string, any> | null} prevUser
+ * @param {Record<string, any>} updates
+ */
+function passwordPolicyContext(id, prevUser, updates) {
+    return {
+        username: prevUser?.username || id,
+        email: updates.email ?? prevUser?.email,
+        isAdmin: needsAdminPasswordFloor({
+            role: updates.role ?? prevUser?.role,
+            orgRole: updates.orgRole ?? prevUser?.orgRole,
+        }),
+    };
+}
+
+/**
+ * A new password on PUT /users/:id. Same policy as signup and password reset:
+ * the e-mail/username context lets the validator reject passwords derived from
+ * the account itself, and the target's post-update reach decides which minimum
+ * length applies. On success its hash is put on `updates`. With `oldPassword`
+ * (the person changing their own) the encryption key is re-wrapped; without
+ * it (an admin reset) the zero-knowledge key is reset. Answers 400 and returns
+ * true when it refuses.
+ * @param {import('express').Response} res
+ * @param {{ id: string, password: string, oldPassword?: string, prevUser: Record<string, any> | null, updates: Record<string, any> }} change
+ */
+async function refusedPassword(res, { id, password, oldPassword, prevUser, updates }) {
+    const pwCheck = validatePassword(password, passwordPolicyContext(id, prevUser, updates));
+    if (!pwCheck.ok) {
+        res.status(400).json({ error: pwCheck.error, ...(pwCheck.code ? { code: pwCheck.code } : {}) });
+        return true;
+    }
+
+    // An account on OPAQUE whose password-wrapped key is gone cannot have its key rewrapped
+    // here: its own client changes the password (auth/opaqueRoutes.js /v2/register).
+    if (oldPassword && needsOpaquePasswordClient(prevUser)) {
+        res.status(CLIENT_UPDATE_REQUIRED.status).json(CLIENT_UPDATE_REQUIRED.body);
+        return true;
+    }
+    // The new password has no OPAQUE record: the account goes back to the old scheme and moves
+    // again at its next sign-in (auth/opaqueAccount.mts).
+    Object.assign(updates, { passwordHash: await passwords.hash(password), ...legacyResetFor(prevUser) });
+
+    if (!oldPassword) {
+        // Admin-initiated password reset — destructive (zero-knowledge)
+        await adminResetUser(id);
+        log.warn(`[Auth] Admin reset user ${id} — encrypted data requires recovery key`);
+        return false;
+    }
+    // User-initiated password change — rewrap DEK
+    try {
+        const result = await rewrapUserDEKCompat(id, oldPassword, password);
+        if (result.success) return false;
+    } catch (err) {
+        log.error('[Auth] DEK rewrap failed:', /** @type {Error} */ (err).message);
+    }
+    res.status(400).json({ error: 'Failed to verify old password' });
+    return true;
+}
+
+module.exports = { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate, refusedPassword };

@@ -132,6 +132,7 @@ services:
       - ENABLE_TASKS=true
       - ENABLE_MONITORING=true
       - SERVICES_API_KEY=${SERVICES_API_KEY:-}
+      - SEARCH_API_KEY=${SEARCH_API_KEY:-}
       - SEARCH_SERVICE_URL=${SEARCH_SERVICE_URL:-}
       - GUARD_SERVICE_URL=${GUARD_SERVICE_URL:-}
       # PII_SERVICE_URL is the variable the server actually reads for the
@@ -183,7 +184,7 @@ services:
 
   # ── Agent Hub Frontend (Vite Dev Server Hot Reload) ────────────
   agent-hub:
-    image: node:22.23.5-alpine
+    image: node:24.22.3-alpine
     container_name: beeflow-agent-hub-dev
     working_dir: /app
     command: sh -c "npm install && npm run dev -- --host 0.0.0.0 --port 5176"

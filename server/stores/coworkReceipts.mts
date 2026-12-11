@@ -10,6 +10,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { openRow } from './cowork/coworkSeal.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -33,6 +34,8 @@ export const COWORK_RECEIPTS_DDL: readonly string[] = Object.freeze([
         hash TEXT NOT NULL,
         signature TEXT,
         key_id TEXT,
+        alg TEXT,
+        pq_signature TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (schedule_id, seq)
     )`,
@@ -74,16 +77,25 @@ export interface StoredReceipt {
     payloadHash: string;
     prevHash: string;
     hash: string;
+    /** The classical signature (Ed25519, or ECDSA P-384 for the hybrid key), base64url; null when issued unsigned. */
     signature: string | null;
+    /** The ML-DSA-87 signature of a hybrid key, base64url; null for Ed25519 and unsigned receipts. */
+    pqSignature: string | null;
     keyId: string | null;
+    /** Which key kind signed it (core/cowork/receipts/receiptKey.mts); a signed row from before the column is Ed25519. */
+    alg: string | null;
     createdAt: string | null;
 }
 
-export interface NewReceipt { runId: string; payload: Record<string, unknown>; payloadHash: string; prevHash: string; hash: string; signature: string | null; keyId: string | null }
+export interface NewReceipt {
+    runId: string; payload: Record<string, unknown>; payloadHash: string; prevHash: string; hash: string;
+    signature: string | null; pqSignature: string | null; keyId: string | null; alg: string | null;
+}
 
 /** What a chain append may do inside the item's lock. */
 export interface ChainTx {
-    head: () => Promise<{ seq: number; hash: string } | null>;
+    /** The chain's last receipt, and the key (and its kind) of its last signed one (null when none is signed). */
+    head: () => Promise<{ seq: number; hash: string; keyId: string | null; alg?: string | null } | null>;
     pending: (limit: number) => Promise<ReceiptRun[]>;
     append: (seq: number, receipt: NewReceipt) => Promise<void>;
 }
@@ -111,6 +123,9 @@ function runOf(r: Row): ReceiptRun {
     };
 }
 
+/** The activity is sealed under the owner's key (./cowork/coworkSeal.mts): opened strictly, a receipt never signs a value that did not open. */
+const openedRuns = async (rows: Row[]): Promise<ReceiptRun[]> => (await Promise.all(rows.map((r) => openRow('run', r)))).map(runOf);
+
 const OUTCOME_KINDS: ReadonlySet<string> = new Set(['done', 'nothing_to_do', 'incomplete', 'ai_failed']);
 /** The outcome's code only: never its references, never a reason. */
 function outcomeKindOf(v: unknown): string | null {
@@ -123,7 +138,8 @@ function receiptOf(r: Row): StoredReceipt {
     return {
         seq: Number(r.seq), runId: String(r.run_id), payload: payload && typeof payload === 'object' ? payload as Record<string, unknown> : {},
         payloadHash: String(r.payload_hash), prevHash: String(r.prev_hash), hash: String(r.hash),
-        signature: r.signature ? String(r.signature) : null, keyId: r.key_id ? String(r.key_id) : null, createdAt: iso(r.created_at),
+        signature: r.signature ? String(r.signature) : null, pqSignature: r.pq_signature ? String(r.pq_signature) : null,
+        keyId: r.key_id ? String(r.key_id) : null, alg: r.alg ? String(r.alg) : r.signature ? 'Ed25519' : null, createdAt: iso(r.created_at),
     };
 }
 
@@ -132,30 +148,41 @@ const RUN_COLUMNS = 'r.id, r.schedule_id, r.status, r.trigger_kind, r.started_at
 const PENDING = `r.finished_at IS NOT NULL AND r.status <> 'waiting'
     AND NOT EXISTS (SELECT 1 FROM cowork_receipts c WHERE c.run_id = r.id)`;
 
+/** The chain of one item inside its locked transaction. */
+function chainTx(client: Client, scheduleId: string): ChainTx {
+    return {
+        head: async () => {
+            const { rows } = await client.query(
+                `SELECT c.seq, c.hash, s.key_id AS last_key_id, COALESCE(s.alg, CASE WHEN s.key_id IS NOT NULL THEN 'Ed25519' END) AS last_alg
+                   FROM cowork_receipts c
+                   LEFT JOIN LATERAL (SELECT key_id, alg FROM cowork_receipts WHERE schedule_id = $1 AND signature IS NOT NULL ORDER BY seq DESC LIMIT 1) s ON TRUE
+                  WHERE c.schedule_id = $1 ORDER BY c.seq DESC LIMIT 1`,
+                [scheduleId],
+            );
+            const r = rows[0];
+            return r ? { seq: Number(r.seq), hash: String(r.hash), keyId: r.last_key_id ? String(r.last_key_id) : null, alg: r.last_alg ? String(r.last_alg) : null } : null;
+        },
+        pending: async (limit) => openedRuns((await client.query(
+            `SELECT ${RUN_COLUMNS} FROM cowork_runs r WHERE r.schedule_id = $1 AND ${PENDING} ORDER BY r.finished_at, r.id LIMIT $2`,
+            [scheduleId, limit],
+        )).rows),
+        append: async (seq, receipt) => {
+            await client.query(
+                `INSERT INTO cowork_receipts (schedule_id, seq, run_id, payload_json, payload_hash, prev_hash, hash, signature, key_id, alg, pq_signature)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                [scheduleId, seq, receipt.runId, JSON.stringify(receipt.payload), receipt.payloadHash, receipt.prevHash, receipt.hash, receipt.signature, receipt.keyId, receipt.alg, receipt.pqSignature],
+            );
+        },
+    };
+}
+
 export function makeCoworkReceipts({ db = nodeRequire('../db.js') as Db, ready = async () => {} }: { db?: Db; ready?: () => Promise<unknown> } = {}) {
     /** Run `fn` with the item's chain locked, in one transaction. */
     async function withChain<T>(scheduleId: string, fn: (tx: ChainTx) => Promise<T>): Promise<T> {
         await ready();
         return db.withTransaction(async (client) => {
             await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`cowork_receipts:${scheduleId}`]);
-            const tx: ChainTx = {
-                head: async () => {
-                    const { rows } = await client.query('SELECT seq, hash FROM cowork_receipts WHERE schedule_id = $1 ORDER BY seq DESC LIMIT 1', [scheduleId]);
-                    return rows[0] ? { seq: Number(rows[0].seq), hash: String(rows[0].hash) } : null;
-                },
-                pending: async (limit) => (await client.query(
-                    `SELECT ${RUN_COLUMNS} FROM cowork_runs r WHERE r.schedule_id = $1 AND ${PENDING} ORDER BY r.finished_at, r.id LIMIT $2`,
-                    [scheduleId, limit],
-                )).rows.map(runOf),
-                append: async (seq, receipt) => {
-                    await client.query(
-                        `INSERT INTO cowork_receipts (schedule_id, seq, run_id, payload_json, payload_hash, prev_hash, hash, signature, key_id)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-                        [scheduleId, seq, receipt.runId, JSON.stringify(receipt.payload), receipt.payloadHash, receipt.prevHash, receipt.hash, receipt.signature, receipt.keyId],
-                    );
-                },
-            };
-            return fn(tx);
+            return fn(chainTx(client, scheduleId));
         });
     }
 
@@ -190,6 +217,22 @@ export function makeCoworkReceipts({ db = nodeRequire('../db.js') as Db, ready =
         return rows.map((r) => String(r.schedule_id));
     }
 
+    /**
+     * Items whose chain was last signed with the Ed25519 key (decision record 0051): until a hybrid receipt follows,
+     * their history is protected by Ed25519 alone. After `afterId` (keyset), at most `limit`.
+     */
+    async function chainsOnEd25519(limit: number, afterId = ''): Promise<string[]> {
+        await ready();
+        const rows = await db.getAll(
+            `SELECT c.schedule_id FROM cowork_receipts c
+              WHERE c.signature IS NOT NULL AND COALESCE(c.alg, 'Ed25519') = 'Ed25519' AND c.schedule_id > $2
+                AND c.seq = (SELECT MAX(s.seq) FROM cowork_receipts s WHERE s.schedule_id = c.schedule_id AND s.signature IS NOT NULL)
+              ORDER BY c.schedule_id LIMIT $1`,
+            [limit, afterId],
+        );
+        return rows.map((r) => String(r.schedule_id));
+    }
+
     /** An item's chain, oldest first. */
     async function listReceipts(scheduleId: string, { limit = 1000 }: { limit?: number } = {}): Promise<StoredReceipt[]> {
         await ready();
@@ -220,17 +263,34 @@ export function makeCoworkReceipts({ db = nodeRequire('../db.js') as Db, ready =
         return rows.map((r) => String(r.id));
     }
 
-    return { withChain, planOf, stepsOf, itemsWithPending, listReceipts, receiptOfRun, countMissing, itemIdsOfOrg };
+    return { withChain, planOf, stepsOf, itemsWithPending, chainsOnEd25519, listReceipts, receiptOfRun, countMissing, itemIdsOfOrg };
 }
 
 type StoreInit = { makeStoreInit: (tag: string, fn: () => Promise<void>) => () => Promise<void> };
+type RunDdl = (tag: string, statements: string[]) => Promise<unknown>;
+type Once = (name: string, version: string, fn: () => Promise<unknown>) => Promise<unknown>;
 
-/** The schema init (ledgered, memoised), after the Cowork schema it refers to; storeModules.js starts it at boot. */
-export const initDB: () => Promise<void> = (nodeRequire('./lib/storeInit.js') as StoreInit).makeStoreInit('CoworkReceiptsStore', async () => {
+/** Signed rows from before the `alg` column were signed with the Ed25519 key (decision record 0051). */
+const ALG_BACKFILL_SQL = `UPDATE cowork_receipts SET alg = 'Ed25519' WHERE alg IS NULL AND signature IS NOT NULL`;
+
+/** The schema, after the Cowork schema it refers to: the table, then the columns added since, then their backfill. */
+async function applySchema(): Promise<void> {
     await (nodeRequire('./coworkStore.js') as { initDB: () => Promise<unknown> }).initDB();
-    const db = nodeRequire('../db.js') as { exec: (sql: string) => Promise<unknown> };
-    for (const sql of COWORK_RECEIPTS_DDL) await db.exec(sql);
-});
+    const db = nodeRequire('../db.js') as { run: (sql: string) => Promise<{ rowCount?: number | null }> };
+    const { runDdl } = nodeRequire('./lib/_ddl') as { runDdl: RunDdl };
+    const { once } = nodeRequire('./lib/ddlLedger.js') as { once: Once };
+    await runDdl('coworkReceiptsStore', [
+        ...COWORK_RECEIPTS_DDL,
+        // The keyring (core/cowork/receipts/receiptKey.mts): which key kind signed a receipt, and the ML-DSA-87 half
+        // of a hybrid signature. `signature` keeps the classical half.
+        `ALTER TABLE cowork_receipts ADD COLUMN IF NOT EXISTS alg TEXT`,
+        `ALTER TABLE cowork_receipts ADD COLUMN IF NOT EXISTS pq_signature TEXT`,
+    ]);
+    await once('alg backfill', ALG_BACKFILL_SQL, () => db.run(ALG_BACKFILL_SQL));
+}
+
+/** The schema init (ledgered, memoised); storeModules.js starts it at boot. */
+export const initDB: () => Promise<void> = (nodeRequire('./lib/storeInit.js') as StoreInit).makeStoreInit('CoworkReceiptsStore', applySchema);
 
 let defaultStore: ReturnType<typeof makeCoworkReceipts> | null = null;
 

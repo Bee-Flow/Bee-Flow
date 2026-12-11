@@ -35,6 +35,7 @@ test('a failing usage row does not surface as an unhandled rejection', async (t)
     t.mock.method(storageStore, 'isAvailable', () => true);
     t.mock.method(storageStore, 'buildKey', () => 'users/u/audio/x.mp3');
     t.mock.method(storageStore, 'uploadFile', async () => {});
+    t.mock.method(storageStore, 'uploadSealedFile', async () => {});
     t.mock.method(storageStore, 'buildProxyUrl', () => '/api/storage/x');
     t.mock.method(usageStore, 'logUsage', async () => { throw new Error('db down'); });
 
@@ -56,7 +57,8 @@ test('an incognito chat: the sound reaches the browser as a data: address and is
     t.mock.method(configStore, 'getSecret', async () => 'key');
     t.mock.method(elevenlabsProvider, 'generateSoundEffect', async () => ({ audioBase64: Buffer.from('mp3-bytes').toString('base64'), mimeType: 'audio/mpeg' }));
     t.mock.method(storageStore, 'isAvailable', () => true);
-    const upload = t.mock.method(storageStore, 'uploadFile', async () => {});
+    t.mock.method(storageStore, 'uploadFile', async () => {});
+    const upload = t.mock.method(storageStore, 'uploadSealedFile', async () => {});
     t.mock.method(usageStore, 'logUsage', async () => {});
     const sent = [];
     const out = await runElevenLabsTool({

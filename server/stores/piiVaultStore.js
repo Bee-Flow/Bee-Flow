@@ -24,13 +24,14 @@
  *      eviction — or an evicted number would be reissued to a different value
  *      and two people would collide on one token across time.
  *
- * ── Why norm_key is an HMAC and not a hash ──────────────────────────────────
+ * ── Why norm_key is an HMAC and not a hash: see ./piiVaultKeys.js ──────────
  *
- * Lookup is by value, so the value needs an index. A plain SHA-256 of
- * "tomsmit@beeflow.nl" would let anyone holding a database dump CONFIRM a guess
- * — offline, instantly, for every entry — which leaks precisely what the vault
- * exists to protect. It is therefore a keyed blind index: HMAC-SHA256 under a
- * key derived from the user's DEK, useless without that key.
+ * ── A value is never stored in the clear ────────────────────────────────────
+ *
+ * The value is sealed under a key from the user's escrowed DEK. When that key
+ * cannot be had, the write is REFUSED (counted in the result and logged), never
+ * stored as plaintext: the vault is an enhancement to tokenisation, and the
+ * conversation's own token map still restores that conversation.
  *
  * ── Why it is not a policy surface ──────────────────────────────────────────
  *
@@ -46,6 +47,8 @@ const { run, getOne, getAll, exec, withTransaction } = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
 const { encryptField, decryptField } = require('./lib/fieldEnvelope');
 const log = require('../telemetry/log');
+const { vaultKeysFromDek, normaliseValue, SEARCH_KEY_LENGTH, searchKey, vaultAad: _aad } = require('./piiVaultKeys');
+const { legacySearchKeys, candidateIndex, legacyIndexOpen: _legacyIndexOpen, noteLegacyIndex: _noteLegacyIndex, upgradeLegacySighting: _upgradeLegacySighting } = require('./piiVaultLegacyIndex');
 
 /**
  * Hard cap per user. Beyond this, least-recently-used entries are dropped.
@@ -114,54 +117,24 @@ async function _vaultKeys(userId, orgId = undefined) {
     }
 }
 
-/**
- * The two vault keys for an escrowed DEK. Exported so the encryption backfill
- * derives them from the DEK resolveCrypto already handed it (backgroundKey IS
- * the escrow key on both encrypting tiers) instead of copying the HKDF labels.
- * @param {Buffer} dek
- * @returns {{ value: Buffer, index: Buffer }}
- */
-function vaultKeysFromDek(dek) {
-    return {
-        value: Buffer.from(crypto.hkdfSync('sha256', dek, Buffer.from('beeflow:piivault:v1'), 'value', 32)),
-        index: Buffer.from(crypto.hkdfSync('sha256', dek, Buffer.from('beeflow:piivault:v1'), 'index', 32)),
-    };
-}
+// ── Reads ───────────────────────────────────────────────────────────────────
 
 /**
- * Comparison form of a value: case-, punctuation- and whitespace-insensitive.
- * @param {string} value
- */
-function normaliseValue(value) {
-    return String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-}
-
-/**
- * Blind index for (category, value).
- *
- * Falls back to a plain digest ONLY when no key can be derived, which is the
- * same install state in which the value itself is stored in the clear — so it
- * reveals nothing the row next to it does not already.
- * @param {string} category
- * @param {string} value
- * @param {{ value: Buffer; index: Buffer; } | null} keys
- */
-function blindIndex(category, value, keys) {
-    const norm = `${category}|${normaliseValue(value)}`;
-    return keys
-        ? crypto.createHmac('sha256', keys.index).update(norm).digest('hex')
-        : crypto.createHash('sha256').update(norm).digest('hex');
-}
-
-/**
+ * Open one stored value; null when it cannot be opened (logged).
  * @param {string} userId
  * @param {string} category
+ * @param {string} valueEnc
+ * @param {{ value: Buffer, index: Buffer } | null} keys
+ * @returns {{ value: string } | null}
  */
-function _aad(userId, category) {
-    return `bfvault:v1:${userId}:${category}`;
+function _tryOpen(userId, category, valueEnc, keys) {
+    try {
+        return { value: decryptField(valueEnc, { key: keys?.value || null, aad: _aad(userId, category) }) };
+    } catch (err) {
+        log.warn(`[PiiVault] entry for ${userId} could not be opened: ${/** @type {Error} */ (err).message}`);
+        return null;
+    }
 }
-
-// ── Reads ───────────────────────────────────────────────────────────────────
 
 /**
  * Look up existing tokens for a batch of (category, value) candidates.
@@ -180,13 +153,7 @@ async function lookupTokens(userId, candidates, orgId = undefined) {
     await initVaultTables();
 
     const keys = await _vaultKeys(userId, orgId);
-    const byIndex = new Map();
-    for (const c of candidates) {
-        if (!c || !c.value) continue;
-        const norm = normaliseValue(c.value);
-        if (!norm) continue;
-        byIndex.set(blindIndex(c.category, c.value, keys), { category: c.category, norm });
-    }
+    const byIndex = candidateIndex(userId, candidates, keys);
     if (byIndex.size === 0) return out;
 
     const rows = await getAll(
@@ -198,16 +165,15 @@ async function lookupTokens(userId, candidates, orgId = undefined) {
     for (const row of rows) {
         const hit = byIndex.get(row.norm_key);
         if (!hit) continue;
-        let value;
-        try {
-            value = decryptField(row.value_enc, { key: keys?.value || null, aad: _aad(userId, row.category) });
-        } catch (err) {
-            // One unopenable entry must not fail the turn — the tokenizer just
-            // mints a fresh token for that value.
-            log.warn(`[PiiVault] entry for ${userId} could not be opened: ${/** @type {Error} */ (err).message}`);
-            continue;
-        }
-        out.set(`${row.category}|${hit.norm}`, { token: row.token, value });
+        const opened = _tryOpen(userId, row.category, row.value_enc, keys);
+        // One unopenable entry must not fail the turn: the tokenizer just
+        // mints a fresh token for that value.
+        if (!opened) continue;
+        const at = `${row.category}|${hit.norm}`;
+        // A row under the current search key wins over one under an older form.
+        if (hit.legacy && out.has(at)) continue;
+        if (hit.legacy) _noteLegacyIndex('pii_vault');
+        out.set(at, { token: row.token, value: opened.value });
     }
     return out;
 }
@@ -316,10 +282,11 @@ const _TOKEN_RE = /^\[([a-z0-9_]+)_(\d+)\]$/;
  *
  * @param {string} userId
  * @param {Record<string, string>} tokenMap token → real value
- * @returns {Promise<{ stored: number, bumped: number }>}
+ * @returns {Promise<{ stored: number, bumped: number, refused?: number }>}  refused: tokens not recorded because no key resolved
  * @param {string | null} [orgId]
  */
 async function recordTokens(userId, tokenMap, orgId = undefined) {
+    /** @type {{ stored: number, bumped: number, refused?: number }} */
     const result = { stored: 0, bumped: 0 };
     if (!userId || !tokenMap || typeof tokenMap !== 'object') return result;
     const entries = Object.entries(tokenMap);
@@ -328,43 +295,20 @@ async function recordTokens(userId, tokenMap, orgId = undefined) {
     try {
         await initVaultTables();
         const keys = await _vaultKeys(userId, orgId);
+        if (!keys) {
+            // Never in the clear: without the user's key nothing is stored. The
+            // counters are not raised either; the conversation map still holds
+            // these tokens.
+            result.refused = entries.length;
+            log.warn(`[PiiVault] no key for ${userId}; ${entries.length} token(s) not recorded`);
+            return result;
+        }
         /** @type {Record<string, number>} */
         const highWater = {};
-
+        const ctx = { userId, keys, legacyOpen: _legacyIndexOpen(), highWater };
         for (const [token, value] of entries) {
-            const m = _TOKEN_RE.exec(token);
-            if (!m || !value) continue;
-            const category = m[1];
-            const idx = parseInt(m[2], 10);
-            if (Number.isFinite(idx)) highWater[category] = Math.max(highWater[category] || 0, idx);
-
-            const norm = normaliseValue(value);
-            if (!norm) continue;
-            const normKey = blindIndex(category, value, keys);
-            const valueEnc = encryptField(String(value), {
-                key: keys?.value || null,
-                aad: _aad(userId, category),
-                encrypt: !!keys,
-            });
-
-            const res = await run(
-                `INSERT INTO pii_vault_entries (id, user_id, category, token, norm_key, value_enc)
-                 VALUES ($1, $2, $3, $4, $5, $6)
-                 ON CONFLICT DO NOTHING`,
-                [crypto.randomUUID(), userId, category, token, normKey, valueEnc]
-            );
-            if ((res?.rowCount ?? 0) > 0) {
-                result.stored++;
-            } else {
-                // Already known — record the sighting. Drives the LRU and the
-                // "used 14 times" column in the settings screen.
-                const bumped = await run(
-                    `UPDATE pii_vault_entries SET last_used_at = NOW(), use_count = use_count + 1
-                     WHERE user_id = $1 AND category = $2 AND norm_key = $3`,
-                    [userId, category, normKey]
-                );
-                if ((bumped?.rowCount ?? 0) > 0) result.bumped++;
-            }
+            const outcome = await _recordOne(ctx, token, value);
+            if (outcome) result[outcome]++;
         }
 
         await _raiseHighWater(userId, highWater);
@@ -373,6 +317,43 @@ async function recordTokens(userId, tokenMap, orgId = undefined) {
         log.warn(`[PiiVault] recordTokens failed for ${userId}: ${/** @type {Error} */ (err).message}`);
     }
     return result;
+}
+
+/**
+ * Record one token: a new entry, or a sighting of a known one.
+ * @param {{ userId: string, keys: { value: Buffer, index: Buffer }, legacyOpen: boolean, highWater: Record<string, number> }} ctx
+ * @param {string} token
+ * @param {string} value
+ * @returns {Promise<'stored' | 'bumped' | null>}
+ */
+async function _recordOne({ userId, keys, legacyOpen, highWater }, token, value) {
+    const m = _TOKEN_RE.exec(token);
+    if (!m || !value) return null;
+    const category = m[1];
+    const idx = parseInt(m[2], 10);
+    if (Number.isFinite(idx)) highWater[category] = Math.max(highWater[category] || 0, idx);
+
+    if (!normaliseValue(value)) return null;
+    const normKey = searchKey(userId, category, value);
+    const valueEnc = encryptField(String(value), { key: keys.value, aad: _aad(userId, category), encrypt: true });
+
+    if (legacyOpen && await _upgradeLegacySighting({ userId, category, value, keys, normKey, valueEnc })) return 'bumped';
+
+    const res = await run(
+        `INSERT INTO pii_vault_entries (id, user_id, category, token, norm_key, value_enc)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT DO NOTHING`,
+        [crypto.randomUUID(), userId, category, token, normKey, valueEnc]
+    );
+    if ((res?.rowCount ?? 0) > 0) return 'stored';
+    // Already known: record the sighting. Drives the LRU and the
+    // "used 14 times" column in the settings screen.
+    const bumped = await run(
+        `UPDATE pii_vault_entries SET last_used_at = NOW(), use_count = use_count + 1
+         WHERE user_id = $1 AND category = $2 AND norm_key = $3`,
+        [userId, category, normKey]
+    );
+    return (bumped?.rowCount ?? 0) > 0 ? 'bumped' : null;
 }
 
 /**
@@ -424,6 +405,16 @@ async function _evictIfOverCap(userId) {
 // ── User-facing ─────────────────────────────────────────────────────────────
 
 /**
+ * @param {string} search
+ * @param {string | null} value
+ * @param {string} token
+ */
+const _matches = (search, value, token) => {
+    const q = search.toLowerCase();
+    return (value || '').toLowerCase().includes(q) || token.toLowerCase().includes(q);
+};
+
+/**
  * The user's own vault, decrypted, for the settings screen.
  * @returns {Promise<{entries: Array, total: number}>}
  * @param {string} userId
@@ -444,18 +435,12 @@ async function listForUser(userId, { search = '', limit = 200, offset = 0, orgId
 
     const entries = [];
     for (const r of rows) {
-        let value = null;
-        try {
-            value = decryptField(r.value_enc, { key: keys?.value || null, aad: _aad(userId, r.category) });
-        } catch (_) {
-            // Surfaced rather than hidden: an entry the server can no longer
-            // open is exactly what the user should be able to see and delete.
-            value = null;
-        }
-        // Search runs here, not in SQL — the values are ciphertext on disk and
-        // the blind index only answers exact-value questions, not substrings.
-        if (search && !(value || '').toLowerCase().includes(search.toLowerCase())
-            && !r.token.toLowerCase().includes(search.toLowerCase())) continue;
+        // Surfaced rather than hidden: an entry the server can no longer
+        // open is exactly what the user should be able to see and delete.
+        const value = _tryOpen(userId, r.category, r.value_enc, keys)?.value ?? null;
+        // Search runs here, not in SQL: the values are ciphertext on disk and
+        // the search key only answers exact-value questions, not substrings.
+        if (search && !_matches(search, value, r.token)) continue;
         entries.push({
             id: r.id,
             category: r.category,
@@ -513,7 +498,9 @@ module.exports = {
     initVaultTables,
     MAX_ENTRIES_PER_USER,
     normaliseValue,
-    blindIndex,
+    SEARCH_KEY_LENGTH,
+    searchKey,
+    legacySearchKeys,
     vaultKeysFromDek,
     vaultAad: _aad,
     lookupTokens,

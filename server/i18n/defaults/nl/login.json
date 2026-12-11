@@ -1,6 +1,11 @@
 {
   "translations": {
-    "login.show_password": "Wachtwoord tonen"
+    "login.show_password": "Wachtwoord tonen",
+    "login.client_update_title": "Update nodig",
+    "login.client_update_required": "Deze versie van Bee Flow is verouderd. Laad de pagina opnieuw om de huidige versie te krijgen en probeer het dan nog eens.",
+    "login.client_update_required_app": "Deze versie van de app wordt niet meer ondersteund. Werk Bee Flow bij naar de nieuwste versie en log daarna opnieuw in.",
+    "login.pin_incorrect": "Onjuiste pincode",
+    "login.current_password_incorrect": "Het huidige wachtwoord klopt niet"
   },
   "sameAsEnglish": []
 }

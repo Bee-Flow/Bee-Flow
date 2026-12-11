@@ -18,6 +18,8 @@ import type {
     PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser';
 import { apiClient, ApiError } from '../client';
+import { CLIENT_UPDATE_CODE } from '../clientUpdate';
+import { apiJson } from '../typedRequest';
 
 export interface SecurityKey {
     id: string;
@@ -49,12 +51,13 @@ export type SecurityKeyErrorCode =
     | 'no_security_key_here'
     | 'no_pending_login'
     | 'mfa_attempts_exhausted'
+    | 'client_update_required'
     | 'failed';
 
 const SERVER_CODES = new Set<string>([
     'webauthn_unavailable', 'invalid_code', 'mfa_secret_unreadable', 'mfa_not_enabled', 'proof_required', 'last_factor',
     'too_many_keys', 'registration_expired', 'challenge_expired', 'security_key_rejected',
-    'already_registered', 'no_security_key_here', 'no_pending_login', 'mfa_attempts_exhausted',
+    'already_registered', 'no_security_key_here', 'no_pending_login', 'mfa_attempts_exhausted', CLIENT_UPDATE_CODE,
 ]);
 
 const securityKeyKeys = {
@@ -174,8 +177,11 @@ export async function addSecurityKey({ name, proof }: AddSecurityKeyInput): Prom
     );
     if (!started?.options) throw new ApiError('No registration options', { status: 500 });
     const response = await startRegistration({ optionsJSON: started.options });
-    const done = await apiClient.post<{ recoveryCodes?: unknown }>(
-        '/auth/mfa/security-keys/registration/verify', { response },
+    // The answer may carry recovery codes: it goes through the transport seal. The key's answer is
+    // copied into plain objects (the browser library types it as interfaces, without an index signature).
+    const done = await apiJson<'POST /auth/mfa/security-keys/registration/verify', { recoveryCodes?: unknown } | null>(
+        'POST /auth/mfa/security-keys/registration/verify',
+        { body: { response: { ...response, response: { ...response.response } } }, sealed: 'auth.security-key-register' },
     );
     const codes = done?.recoveryCodes;
     return Array.isArray(codes) ? { recoveryCodes: codes.filter((c): c is string => typeof c === 'string') } : {};
@@ -227,8 +233,10 @@ export async function signInWithSecurityKey(): Promise<SecurityKeyLoginResult> {
     );
     if (!started?.options) throw new ApiError('No authentication options', { status: 500 });
     const response = await startAuthentication({ optionsJSON: started.options });
-    const done = await apiClient.post<SecurityKeyLoginResult>(
-        '/auth/mfa/security-key/verify-login', { response },
+    // The answer that completes a sign-in may carry a recovery key: it goes through the transport seal.
+    const done = await apiJson<'POST /auth/mfa/security-key/verify-login', SecurityKeyLoginResult | null>(
+        'POST /auth/mfa/security-key/verify-login',
+        { body: { response: { ...response, response: { ...response.response } } }, sealed: 'auth.mfa-security-key-verify-login' },
     );
     return done ?? {};
 }

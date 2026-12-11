@@ -25,6 +25,8 @@ const crypto = require('node:crypto');
 const configStore = require('../stores/configStore');
 const userStore = require('../stores/userStore');
 const encryption = require('./encryption');
+const encryptionPolicy = require('../stores/encryptionPolicy');
+const orgEscrow = require('./orgEscrow');
 const orgHealth = require('../services/orgHealth');
 const log = require('../telemetry/log');
 const signupGuards = require('./signupGuards');
@@ -854,7 +856,7 @@ test('a connector session says it came through the connector, whichever provider
     }
 });
 
-test('encryption key: SSO key preferred; fallback derivation when SSO gives none; none at all -> no key; cached per user', async () => {
+test('encryption key: SSO key preferred; else the escrowed key on managed, none on zk (never a key derived from the master key); cached per user', async () => {
     const id = `u${++uid}`;
     let ssoCalls = 0;
     userStore.getUserByNcUid = async () => ({ id, email: 'ann@acme.example', organizationId: ORG });
@@ -868,23 +870,31 @@ test('encryption key: SSO key preferred; fallback derivation when SSO gives none
     assert.equal(ssoCalls, 1, 'second request is served from the cache');
 
     const savedMaster = process.env.MASTER_ENCRYPTION_KEY;
+    const savedPolicy = encryptionPolicy.resolvePolicy;
+    const savedEscrow = orgEscrow.getOrCreateUserDek;
     try {
+        process.env.MASTER_ENCRYPTION_KEY = 'm';
+        encryption.getOrCreateSSOUserDEKCompat = async () => ({});
+        const escrowDek = crypto.randomBytes(32);
+        orgEscrow.getOrCreateUserDek = async (/** @type {string} */ userId, /** @type {unknown} */ orgId) => { assert.equal(orgId, ORG); return Buffer.from(escrowDek); };
+
         const id2 = `u${++uid}`;
         userStore.getUserByNcUid = async () => ({ id: id2, email: 'ann@acme.example', organizationId: ORG });
-        encryption.getOrCreateSSOUserDEKCompat = async () => ({});
-        process.env.MASTER_ENCRYPTION_KEY = 'm';
+        encryptionPolicy.resolvePolicy = async () => ({ enabled: true, tier: 'managed' });
         const r3 = connectorReq(goodPayload());
         assertNextOnce(await run(r3));
-        assert.equal(r3.session.encryptionKey, 'fallback-key');
+        assert.equal(r3.session.encryptionKey, escrowDek.toString('base64'), 'managed: the escrowed key');
 
         const id3 = `u${++uid}`;
         userStore.getUserByNcUid = async () => ({ id: id3, email: 'ann@acme.example', organizationId: ORG });
-        delete process.env.MASTER_ENCRYPTION_KEY;
+        encryptionPolicy.resolvePolicy = async () => ({ enabled: true, tier: 'zk' });
         const r4 = connectorReq(goodPayload());
         assertNextOnce(await run(r4));
-        assert.equal('encryptionKey' in r4.session, false);
+        assert.equal('encryptionKey' in r4.session, false, 'zk: no key until the PIN is entered in the embed');
     } finally {
         if (savedMaster === undefined) delete process.env.MASTER_ENCRYPTION_KEY; else process.env.MASTER_ENCRYPTION_KEY = savedMaster;
+        encryptionPolicy.resolvePolicy = savedPolicy;
+        orgEscrow.getOrCreateUserDek = savedEscrow;
     }
 });
 

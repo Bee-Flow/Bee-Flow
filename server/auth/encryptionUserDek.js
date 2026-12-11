@@ -22,6 +22,7 @@ const {
     formatRecoveryKey,
     parseRecoveryKey,
 } = require('./encryptionPrimitives');
+const { PURPOSES, RECOVERY_SALT_BYTES, fromHex, isV2Envelope, recoveryWrapKey, unwrapDek } = require('../shared/opaqueKeys/index.mjs');
 
 // stores/userStore is handed in by auth/encryption.js (bindUserStore), which
 // owns the one require of it: this module stays out of the server's import
@@ -66,9 +67,7 @@ async function createUserDEK(userId, password) {
         kekSalt: kekSalt.toString('base64'),
         recoverySalt: recoverySalt.toString('base64'),
         wrappedDEK,
-        recoveryWrappedDEK,
-        // Clear any legacy master-wrapped DEK
-        masterWrappedDEK: null
+        recoveryWrappedDEK
     });
 
     // Format recovery key as human-readable
@@ -168,7 +167,10 @@ async function unlockUserDEK(userId, password) {
  */
 async function unlockWithRecoveryKey(userId, recoveryKeyString) {
     const user = await userStore.getUser(userId);
-    if (!user?.recoveryWrappedDEK || !user?.recoverySalt) return null;
+    // A recovery wrap made by a client (OPAQUE v2, shared/opaqueKeys) opens with its own salt
+    // column; the server's own wrap with Argon2id over "recoverySalt".
+    const clientWrap = isV2Envelope(user?.recoveryWrappedDEK);
+    if (!user?.recoveryWrappedDEK || !(clientWrap ? user.ssoRecoverySalt : user.recoverySalt)) return null;
 
     // Rate limit recovery attempts
     const recoveryFailures = user.recoveryUnwrapFailures || 0;
@@ -189,9 +191,9 @@ async function unlockWithRecoveryKey(userId, recoveryKeyString) {
         return null; // Invalid format
     }
 
-    const recoveryKEK = await deriveKEK(recoveryKeyRaw, user.recoverySalt);
-    const dek = unwrapDEK(user.recoveryWrappedDEK, recoveryKEK, `dek-recovery:${userId}`);
-    secureClear(recoveryKEK);
+    const dek = clientWrap
+        ? openClientRecoveryWrap(user.recoveryWrappedDEK, recoveryKeyRaw, user.ssoRecoverySalt)
+        : await openServerRecoveryWrap(user.recoveryWrappedDEK, recoveryKeyRaw, user.recoverySalt, userId);
     secureClear(recoveryKeyRaw);
 
     if (!dek) {
@@ -212,6 +214,35 @@ async function unlockWithRecoveryKey(userId, recoveryKeyString) {
     }
 
     return dek; // Buffer or null
+}
+
+/**
+ * The server's recovery wrap: Argon2id over the recovery key and "recoverySalt".
+ * @param {unknown} wrapped @param {Buffer} recoveryKeyRaw @param {string} salt @param {string} userId
+ * @returns {Promise<Buffer | null>}
+ */
+async function openServerRecoveryWrap(wrapped, recoveryKeyRaw, salt, userId) {
+    const recoveryKEK = await deriveKEK(recoveryKeyRaw, salt);
+    const dek = unwrapDEK(/** @type {{ iv: string, authTag: string, data: string }} */ (wrapped), recoveryKEK, `dek-recovery:${userId}`);
+    secureClear(recoveryKEK);
+    return dek;
+}
+
+/**
+ * A client's recovery wrap (shared/opaqueKeys): HKDF over the recovery key and the stored salt.
+ * @param {unknown} wrapped @param {Buffer} recoveryKeyRaw @param {unknown} saltHex
+ * @returns {Buffer | null}
+ */
+function openClientRecoveryWrap(wrapped, recoveryKeyRaw, saltHex) {
+    const salt = fromHex(saltHex);
+    if (!salt || salt.length !== RECOVERY_SALT_BYTES) return null;
+    const key = recoveryWrapKey(new Uint8Array(recoveryKeyRaw), salt);
+    const dek = unwrapDek(wrapped, key, PURPOSES.recovery);
+    key.fill(0);
+    if (!dek) return null;
+    const out = Buffer.from(dek);
+    dek.fill(0);
+    return out;
 }
 
 // ============================================================

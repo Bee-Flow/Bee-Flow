@@ -141,6 +141,7 @@ preloadStubs(require, {
     './managedPartsDefault': {
         assertManagedWrite: note('assertManagedWrite', ({ projectId }) => (projectId ? { managed: true, via: 'capability' } : { managed: false })),
     },
+    './scopeMembershipPort': { syncAppScope: note('syncAppScope') },
 });
 
 let uuidN = 0;
@@ -151,6 +152,8 @@ Date.now = () => NOW;
 test.after(() => { crypto.randomUUID = realUUID; Date.now = realNow; });
 
 const store = require('./studioAppDataStore');
+// The database here is a stub without scope keys: dataset cache results stay as they are (sealing: datasets.cacheSeal.pg.test.js).
+require('./studioAppData/datasetCacheSeal.mts').__setCacheCodecForTests('clear');
 
 const results = {};
 async function capture(name, fn) {

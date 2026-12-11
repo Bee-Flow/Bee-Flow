@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { HttpError } = require('../../../core/http/errors');
 const automationStore = require('../../../stores/automationStore');
 const storageStore = require('../../../stores/storageStore');
+const { scopeOfAutomation } = require('../../../stores/automationStore/runSeal.mts');
 const { uploadGuard, scanBuffer } = require('../../../middleware/uploadGuard');
 const { issueCsrf, verifyCsrf } = require('../../../auth/publicShareToken');
 const { renderConfig, formTriggerFields, normalizeFields, MAX_UPLOAD_MB } = require('../../../automation/formTriggerContract');
@@ -111,7 +112,7 @@ async function uploadFile(req, res) {
  * visitor's.
  * @param {import('express').Request} req
  * @param {import('express').Response} res
- * @param {{ token: string, automation: { id: string, userId: string } }} found
+ * @param {{ token: string, automation: { id: string, userId: string, projectId?: string | null, organizationId?: string | null } }} found
  * @param {Array<Record<string, any>>} declaredFields  the page's normalised fields
  */
 async function storeUpload(req, res, found, declaredFields) {
@@ -139,7 +140,8 @@ async function storeUpload(req, res, found, declaredFields) {
     const sha = crypto.createHash('sha256').update(file.buffer).digest('hex');
     const key = storageStore.buildAutomationFileKey(found.automation.userId, found.automation.id, sha);
 
-    await storageStore.uploadFile(key, file.buffer, file.mimetype, file.sanitized ? { sanitized: 'true' } : null);
+    // Sealed under the automation's project, or its owner: the file of a visitor is the customer's data.
+    await storageStore.uploadSealedFile(key, file.buffer, file.mimetype, scopeOfAutomation(found.automation), file.sanitized ? { sanitized: 'true' } : null);
     const scan = await scanBuffer(file.buffer);
     if (!scan.clean) {
         // Quarantine: delete the bytes and never write the ledger row, so

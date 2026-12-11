@@ -112,9 +112,8 @@ meeting notes, guardrails, and more; see [Tiers](../licensing/tiers.md)).
 To unlock enterprise features for the whole install, sign in as a super-admin → **Admin → Licence & features → Server licence** →
 paste your **server-wide** licence key (a JWT issued by Bee Flow, or an admin-issued blob). Pricing and
 keys are at [beeflow.nl](https://beeflow.nl); see [Applying a licence key](../licensing/apply.md). A
-JWT is only accepted when the server has Bee Flow's licence public key: set `LICENSE_PUBLIC_KEY`,
-`LICENSE_PUBLIC_KEY_FILE` or `LICENSE_JWKS_URL` in `.env` first
-([details](../licensing/apply.md#public-key)).
+JWT is verified against Bee Flow's licence public keys, which are built into the server image: there
+is nothing to set for it ([details](../licensing/apply.md#public-key)).
 
 ## Connect your Nextcloud {#connect-nextcloud}
 
@@ -189,10 +188,47 @@ The per-path examples below are for the manual/source topology where you serve a
 separately and talk to the server on `localhost:3001` directly.
 :::
 
+### Key exchange and certificates
+
+Two settings on the proxy decide how long recorded traffic stays closed:
+
+- **Hybrid post-quantum key exchange.** Offer `X25519MLKEM768` and `SecP384r1MLKEM1024` first, then
+  the classical groups. A browser or app that knows them uses one; anything older falls back to
+  `X25519` or `P-384`. Bee Flow's own outbound connections offer the same list (`TLS_GROUPS`, see
+  [Environment variables](env.md#outbound-tls-key-exchange)).
+- **A P-384 or RSA-3072 certificate.** P-256 and RSA-2048 are below the level the rest of Bee
+  Flow's encryption is set at. Let's Encrypt issues P-384 certificates from a P-384 chain when you
+  ask for that key type.
+
+The proxy needs a TLS library that knows the hybrid groups: OpenSSL 3.5 or newer for nginx, and
+Go 1.24 or newer for Caddy (2.10+) and Traefik, which offer `X25519MLKEM768` by default. The
+examples below set both. The ISO 27001 check *TLS on public endpoints* (Compliance → Evidence
+connectors) warns about an endpoint without a hybrid group, and about a P-256 certificate in its
+chain.
+
+Check what your proxy negotiates, from any machine with OpenSSL 3.5 or newer:
+
+```bash
+# Offers only the hybrid group, so the handshake fails when the proxy does not support it.
+openssl s_client -connect beeflow.example.com:443 -servername beeflow.example.com \
+    -groups X25519MLKEM768 -brief </dev/null 2>&1 | grep -E 'group|Peer certificate|Verification'
+# Expect "Negotiated TLS1.3 group: X25519MLKEM768". Repeat with -groups SecP384r1MLKEM1024.
+
+# The certificate's key: expect "NIST CURVE: P-384", or "Public-Key: (3072 bit)" or more for RSA.
+openssl s_client -connect beeflow.example.com:443 -servername beeflow.example.com </dev/null 2>/dev/null \
+    | openssl x509 -noout -text | grep -E 'Public Key Algorithm|Public-Key|NIST CURVE'
+```
+
 ### Caddy (simplest)
 
 ```caddyfile
+{
+    # A P-384 certificate from the ACME issuer (Let's Encrypt).
+    key_type p384
+}
+
 beeflow.example.com {
+    # Caddy 2.10+ offers X25519MLKEM768 by default: leave `curves` unset, or the default list is replaced.
     handle /api/* { reverse_proxy 127.0.0.1:3001 }
     handle /auth/* { reverse_proxy 127.0.0.1:3001 }
     handle /webhook/* { reverse_proxy 127.0.0.1:3001 }
@@ -206,6 +242,10 @@ beeflow.example.com {
 server {
     listen 443 ssl http2;
     server_name beeflow.example.com;
+    # A P-384 certificate: certbot certonly --key-type ecdsa --elliptic-curve secp384r1 -d beeflow.example.com
+    ssl_protocols TLSv1.2 TLSv1.3;
+    # Hybrid post-quantum groups first (nginx built against OpenSSL 3.5 or newer).
+    ssl_ecdh_curve X25519MLKEM768:SecP384r1MLKEM1024:X25519:secp384r1;
     ssl_certificate /etc/letsencrypt/live/.../fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/.../privkey.pem;
 
@@ -241,6 +281,11 @@ services:
       - "traefik.http.services.beeflow.loadbalancer.server.port=3001"
       - "traefik.http.services.beeflow.loadbalancer.server.scheme=http"
 ```
+
+In Traefik's static configuration, ask the resolver for a P-384 key:
+`--certificatesresolvers.letsencrypt.acme.keytype=EC384`. Traefik built with Go 1.24 or newer offers
+`X25519MLKEM768` by default; if you set `curvePreferences` in a TLS option, put `X25519MLKEM768`
+first in that list, or the hybrid group is no longer offered.
 
 ## Serving the frontend (manual topology only)
 
@@ -283,21 +328,56 @@ The `beeflow-data` volume holds short-lived state only — losing it is recovera
 
 ## Encryption at rest
 
-What the application seals itself, and what it leaves to the storage layer:
+What the application seals itself, under which key, and whether the server can read it.
+The level is set per organisation under Admin, Security, Encryption.
 
-- **Chat content.** Messages are encrypted per user with a data key that only that
-  user's password, PIN or recovery key can unwrap (AES-256-GCM, Argon2id). The
-  server keeps no key material that can read them, so a database dump on its own
-  cannot either.
+- **Managed.** The server holds the organisation key, so it can read everything below
+  except what is not encrypted at all. An administrator can reset a password without
+  anyone losing data.
+- **Zero-knowledge.** Content is sealed under keys that only the members can unwrap
+  (AES-256-GCM, Argon2id, OPAQUE). A database dump on its own cannot read it. Where the
+  work has to happen without a signed-in member (automations, Studio apps, meeting
+  transcription, Cowork), an owner can switch on **automations allowed** for that
+  content. That is escrow: the server then keeps a key for that scope and can read it.
+
+| Where | What | Under which key | Server can read it (Zero-knowledge) |
+|-------|------|-----------------|-------------------------------------|
+| Chats | Messages, titles and summaries | The conversation, under the person's key | No |
+| Documents | The text of documents and their versions | The person or project that owns them | Only where automations are allowed |
+| Project content | Notes, files and settings of a project | The project | Only where automations are allowed |
+| Studio app data | Rows, files and cached results of an app | The app | Only where automations are allowed |
+| Sensitive columns | Columns marked "sensitive" in a Studio table or datatable | The app, person or organisation that owns the table | Only where automations are allowed |
+| Files and attachments | Uploads, chat attachments, generated images, long extracted texts | The conversation, under the person's key | No |
+| Meeting audio and transcripts | The recording, the transcript and the notes | The organisation | Only where automations are allowed |
+| Automation runs | Inputs, outputs and files of every step | The automation | Only where automations are allowed |
+| Cowork | Prompts, results, reviews and activity of a run | The person who started the run | Only where automations are allowed |
+| Knowledge base | Chunks, search index and embeddings | Not encrypted | Yes, always |
+
+On Managed the last column is "yes" for every row, because the server holds the key.
+
+**Sensitive columns.** A column of type text, rich text, choice or JSON can be marked
+"sensitive" in the table editor. Its values are stored sealed, with a separate blind index
+so exact filters (equals, is one of, is empty) still work. Sorting, range filters, text
+search and totals are not available on such a column. Switching it on or off converts the
+existing rows in the background, and the editor shows the progress.
+
+**The knowledge base is searchable, so the server can read it.** Its text, search index
+and embeddings are plain, also when a source came from an encrypted meeting. The
+organisation setting **Do not index encrypted sources** (default off on Managed, on on
+Zero-knowledge) keeps new meeting sources out of knowledge bases. It applies to new
+documents only; nothing already in a base is removed.
+
+Other things to know:
+
 - **Secrets the server uses itself.** OAuth tokens, stored API keys and organisation
   vault entries are encrypted with `MASTER_ENCRYPTION_KEY`.
-- **Files are stored as received.** Uploads (audio recordings, knowledge-base and
-  notebook sources, attachments) go to the object-storage bucket (`S3_BUCKET`), or to
-  the local storage directory when no bucket is configured, without an application
-  layer of encryption. Give that layer its own: server-side encryption on the bucket,
+- **Content stored before the level was switched on** stays as it was until you run
+  "Encrypt existing data" on the same page.
+- **The storage layer is still yours.** The sealed objects need no extra layer, but the
+  rest of the bucket or local directory does: use server-side encryption on the bucket,
   or an encrypted volume under the local directory.
-- **Backups** carry the same split: sealed rows stay sealed in a `pg_dump`, a copy of
-  the files is plain. Encrypt the backup location.
+- **Backups** carry the same split: sealed rows and objects stay sealed in a `pg_dump`
+  and a copy of the files; anything not sealed is plain. Encrypt the backup location.
 
 ## Swap Postgres for managed
 
@@ -398,7 +478,6 @@ The download limits are also listed under [Environment variables](./env.md#downl
 - [ ] Nextcloud served over HTTPS, so the embedded sign-in works
 - [ ] `DB_PASSWORD` / `RUSTFS_SECRET_KEY` set; Postgres and object storage not exposed publicly
 - [ ] HTTPS in front of the stack (`COOKIE_SECURE=true` once behind TLS)
-- [ ] `LICENSE_PUBLIC_KEY` set if you activate production licence keys
 - [ ] Daily `pg_dump` running and tested-restored at least once
 - [ ] At least one model provider key set (in-app, Admin → AI configuration → Providers)
 - [ ] Rate limit at the reverse proxy (e.g. Caddy `request_body max_size 10MB`, Nginx `limit_req_zone`)

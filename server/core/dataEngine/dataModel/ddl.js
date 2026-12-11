@@ -273,6 +273,7 @@ function ddlForTable(table, ctx = {}) {
         ];
     const physical = (table.fields || []).filter(isCreatePhysical);
     for (const f of physical) cols.push(columnDef(f, tableKeyById, dialect));
+    cols.push(...require('../sensitiveFields.mts').siblingColumnDefs(table.fields)); // sensitive fields' blind indexes
 
     const stmts = [`CREATE TABLE IF NOT EXISTS ${qi(table.key)} (\n  ${cols.join(',\n  ')}\n)`];
 
@@ -364,6 +365,7 @@ function addColumnDdl(tableKey, tableId, field, tableKeyById, dialectOpt) {
     // table in SQLite, so we deliberately omit NOT NULL on the add path.
 
     const out = [parts.join(' ')];
+    out.push(...require('../sensitiveFields.mts').siblingDdlFor(tableKey, field, dialect));
     if (field.unique) {
         out.push(
             `CREATE UNIQUE INDEX IF NOT EXISTS ${qi(uniqueIndexName(tableId, field.id))} ` +

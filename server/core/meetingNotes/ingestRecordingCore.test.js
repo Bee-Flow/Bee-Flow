@@ -217,6 +217,8 @@ require('../integrations/integrationClients').registerIntegrationClients({
     nextcloud: () => MOCKS['../../integrations/nextcloudClient'],
     nextcloudTalk: () => MOCKS['../../integrations/nextcloudTalkTools'],
 });
+// Recordings in clear: storage and the database are stubbed, so there are no scope keys to seal with.
+require('../../testUtils/clearSealedAudio').installClearSealedAudio();
 const MOCK_IDS = {};
 for (const [request, exportsObj] of Object.entries(MOCKS)) {
     const mockId = `mock:ingestcore:${request}`;

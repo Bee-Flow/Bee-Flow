@@ -17,9 +17,9 @@ async function transition(client, type, storedRow, audience, files = { created: 
     const row = await content.openRow(storedRow);
     const resource = content.resourceOf(row, type);
     const shared = audience !== 'private' || !!row.project_id;
-    let context = await content.writeContext(resource, shared);
+    // The key of the audience it moves to: its owner's, its project's (private to the project) or its organisation's.
+    const context = await content.writeContext({ ...resource, sharingAudience: audience }, shared);
     if (!context) return;
-    context = { ...context, scope: shared ? 'organisation' : 'user' };
     /** @type {Record<string, boolean>} */
     const fields = type === 'document' ? content.DOCUMENT_FIELDS : content.NOTEBOOK_FIELDS;
     const sealed = await content.sealFields(row, resource, fields, context);

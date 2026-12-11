@@ -23,7 +23,10 @@ const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
 
-process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret-for-integration-cache';
+// The cache is keyed and sealed on the master-key chain alone: with no
+// SESSION_SECRET at all, everything below must still work.
+process.env.MASTER_ENCRYPTION_KEY = process.env.MASTER_ENCRYPTION_KEY || 'test-master-key-for-integration-cache-0123456789';
+delete process.env.SESSION_SECRET;
 
 const { createRecordingDb } = require('../testUtils/mockDb');
 const { installResolveStub } = require('../testUtils/stubRequire');
@@ -142,7 +145,7 @@ beforeEach(() => {
 
 test('the key is a digest, so the identity is never recoverable from it', () => {
     const k = store.cacheKey('gmail_search u1 org-a {"q":"super-secret-value"}');
-    assert.match(k, /^[a-f0-9]{64}$/);
+    assert.match(k, /^[a-f0-9]{96}$/, 'an HMAC-SHA384');
     assert.ok(!k.includes('secret'));
 });
 
@@ -171,7 +174,10 @@ test('the payload is stored encrypted, not as readable JSON', async () => {
     await seed({ value: { subject: 'Salary review' } });
     const stored = rows[0].payload;
     assert.ok(!stored.includes('Salary'), 'a table dump must not be readable mail');
-    assert.match(stored, /^[a-f0-9]+:[a-f0-9]+:[a-f0-9]+$/, 'iv:tag:ciphertext, the house format');
+    const env = JSON.parse(stored);
+    assert.strictEqual(env._encrypted, 'routine-vault-v1', 'sealed with the org vault (stores/orgVault.js)');
+    assert.deepStrictEqual(require('./orgVault').decryptJSON(stored, ORG), { subject: 'Salary review' });
+    assert.strictEqual(require('./orgVault').decryptJSON(stored, 'org-b'), null, 'the key is the organisation\'s own');
 });
 
 test('a tampered payload reads as a MISS, and the row is REAPED', async () => {
@@ -183,12 +189,14 @@ test('a tampered payload reads as a MISS, and the row is REAPED', async () => {
     // claiming GCM authentication was broken. It was not; the fixture was.
     // Worse than the flake: on the runs it did NOT fail, it asserted nothing.
     const before = rows[0].payload;
-    rows[0].payload = before.replace(/.$/, (c) => (c === '0' ? '1' : '0'));
+    const env = JSON.parse(before);
+    env.data = env.data.replace(/.$/, (c) => (c === '0' ? '1' : '0'));
+    rows[0].payload = JSON.stringify(env);
     assert.notStrictEqual(rows[0].payload, before,
         'the fixture must actually tamper with the payload, or this test proves nothing');
     assert.strictEqual(await store.get(store.cacheKey('k'), ORG), null,
         'GCM authentication failing must not be reported as "the app returned nothing"');
-    // A blob that will not decrypt never will — a SESSION_SECRET rotation
+    // A blob that will not decrypt never will — a master-key rotation
     // invalidates the whole table at once. Leaving it costs a fetch and a
     // failed decrypt on every run that asks for it until its TTL runs out.
     assert.strictEqual(rows.length, 0, 'an unreadable row is deleted, not left to expire');

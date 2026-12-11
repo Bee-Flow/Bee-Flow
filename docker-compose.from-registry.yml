@@ -163,17 +163,20 @@ services:
       - ALLOW_SIGNUPS=${ALLOW_SIGNUPS:-false}
       - ALLOW_PASSWORD_LOGIN=${ALLOW_PASSWORD_LOGIN:-true}
       # ── Licence validation ──
-      # The server verifies licence-key JWTs against the licence public key
-      # (server/license/verify.js: inline PEM env var, or a file path, or a
-      # JWKS endpoint). The PEM and file variants are documented in
-      # .env.selfhost.example; LICENSE_JWKS_URL is not in the template, so this
-      # block is its reference. Either way a value only reaches the server
-      # process through this pass-through — without it a value in .env is
-      # invisible to the container and every real key fails to verify.
+      # The server verifies licence keys, module grants and module packages
+      # against the licence public keys built into this image
+      # (server/license/trustKeys.mts). This is a release image, so that is
+      # the only source, whatever NODE_ENV says:
+      #   - LICENSE_PUBLIC_KEY and LICENSE_PUBLIC_KEY_FILE name a key for
+      #     development. They are passed through so that a value set in .env
+      #     shows up as one warning in the server log ("ignored") instead of
+      #     vanishing without a trace.
+      #   - LICENSE_JWKS_URL (https) is where the server reads the licence
+      #     server's key set, to follow a key rotation. The set counts only
+      #     when the keys in the image signed it; an unsigned or foreign set
+      #     is ignored. It is not in .env.selfhost.example, so this block is
+      #     its reference.
       # Empty defaults keep licence-less community installs unchanged.
-      # The suggested LICENSE_PUBLIC_KEY_FILE path /app/data/license-public-key.pem
-      # sits inside the beeflow-data volume below, so the file survives
-      # container recreates and upgrades.
       - LICENSE_PUBLIC_KEY=${LICENSE_PUBLIC_KEY:-}
       - LICENSE_PUBLIC_KEY_FILE=${LICENSE_PUBLIC_KEY_FILE:-}
       - LICENSE_JWKS_URL=${LICENSE_JWKS_URL:-}
@@ -287,6 +290,15 @@ services:
       # Search is self-hosted INSIDE this server at /api/search
       # (routes/search.js); no separate container needed.
       - SEARCH_SERVICE_URL=http://localhost:${SERVER_PORT:-3001}/api/search
+      # The search service's own key: callers send it, /api/search requires it.
+      # SERVICES_API_KEY is accepted there only during the crypto transition
+      # window (CRYPTO_FALLBACK_DAYS). ./selfhost.sh generates it.
+      - SEARCH_API_KEY=${SEARCH_API_KEY:-}
+      # Outbound TLS key exchange groups and the rediss:// certificate check
+      # (empty = the defaults: hybrid post-quantum groups first; verify after
+      # the transition window). See docs/docs/self-hosting/env.md.
+      - TLS_GROUPS=${TLS_GROUPS:-}
+      - REDIS_TLS_STRICT=${REDIS_TLS_STRICT:-}
       # Internal base for the Umami analytics API (profile: analytics).
       # Empty by default — the server then falls back to the public URL from
       # the admin settings, which only works when that URL is reachable from
@@ -306,6 +318,9 @@ services:
       # in .env to an out-of-stack WhisperX (e.g. http://host.docker.internal:8787)
       # or configure the URL in Admin instead.
       - WHISPERX_URL=${WHISPERX_URL:-}
+      # WhisperX's own key (X-API-Key and bearer); SERVICES_API_KEY is never
+      # sent to it. Plain http only to an address on this machine's network.
+      - WHISPERX_API_KEY=${WHISPERX_API_KEY:-}
       - SERVICES_API_KEY=${SERVICES_API_KEY:-}
       # ── OpenObserve telemetry + usage-push (ALL optional; empty = disabled) ──
       # Set these (e.g. in your .env) to stream OTel traces/metrics and per-org /

@@ -231,3 +231,10 @@ if (isPg()) {
         _normalizeParams: engine._normalizeParams,
     };
 }
+
+// Sensitive columns (core/dataEngine/sensitiveFields.mts): values sealed under the app's key on the way in, opened on
+// the way out. Wrapped here, once, so every caller of either engine goes through it.
+{
+    const { withSensitiveValues, appScopeOf } = require('./lib/sensitiveEngine.mts');
+    module.exports = withSensitiveValues(module.exports, appScopeOf);
+}

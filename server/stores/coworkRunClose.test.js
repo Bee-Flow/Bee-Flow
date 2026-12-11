@@ -14,6 +14,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { makeRunClose } = require('./coworkRunClose.mts');
+// The sealing of what a run says has its own test (./cowork/coworkSeal.pg.test.js): here only the order counts.
+require('./cowork/coworkSeal.mts').__keepCoworkInClearForTests();
 
 /** A database that answers `open` to the open-row read and records every statement, in order. @param {boolean} open */
 function recordingDb(open) {
@@ -24,7 +26,11 @@ function recordingDb(open) {
             return { rows: open && /FROM cowork_runs/.test(text) && /FOR UPDATE/.test(text) ? [{ id: 'run-1' }] : [] };
         },
     };
-    const db = { withTransaction: async (/** @type {(c: typeof client) => Promise<any>} */ fn) => fn(client) };
+    const db = {
+        withTransaction: async (/** @type {(c: typeof client) => Promise<any>} */ fn) => fn(client),
+        // The item's owner, and (outside the transaction) the newest open row of a close that names none.
+        getOne: async (/** @type {string} */ text) => (/FROM cowork_schedules/.test(text) ? { user_id: 'u1' } : open ? { id: 'run-1' } : null),
+    };
     return { sql, db: /** @type {any} */ (db) };
 }
 
@@ -46,7 +52,7 @@ test('the run is closed, then the item is locked in a statement of its own, then
 test('without a row of its own the item still gets its lock before its status', async () => {
     const { sql, db } = recordingDb(false);
     await makeRunClose({ db }).closeRun('s1', { lastStatus: 'error', lastResult: 'failed' }, { status: 'error' });
-    assert.deepEqual(sql.map(kind), ['lock run', 'lock item', 'item end']);
+    assert.deepEqual(sql.map(kind), ['lock item', 'item end'], 'no open row was found before the seal: none is locked');
 });
 
 test('a run whose row was closed before writes nothing about the item', async () => {

@@ -1,5 +1,6 @@
 import { ShieldCheck, Loader2, AlertCircle, Usb } from 'lucide-react';
 import { useState } from 'react';
+import { clientUpdateTextForCode } from '../../api/clientUpdate';
 import { postMfa, useMfaSetupQuery } from '../../api/queries/mfaSetup';
 import useAdjustOnChange from '../../hooks/useAdjustOnChange';
 import { securityKeysSupported } from '../../api/queries/securityKeys';
@@ -45,7 +46,9 @@ export default function MfaSetupGate({ onDone, onLogout }: MfaSetupGateProps) {
     const [enabling, setBusy] = useState(false);
     const busy = enabling || setup.isFetching;
     const [error, setError] = useState<string | undefined>('');
-    useAdjustOnChange([setup.errorUpdatedAt], () => { if (setup.error) setError(errorMessage(setup.error)); });
+    // A refusal's words; the one for a page older than its server is translated here.
+    const wordsFor = (e: unknown) => clientUpdateTextForCode(t, (e as { code?: unknown } | null)?.code) ?? errorMessage(e);
+    useAdjustOnChange([setup.errorUpdatedAt], () => { if (setup.error) setError(wordsFor(setup.error)); });
     // The enable was refused for want of a recent sign-in: offer the sign-in.
     const [reauth, setReauth] = useState(false);
     // A security key instead of the app: either one satisfies the duty.
@@ -59,7 +62,7 @@ export default function MfaSetupGate({ onDone, onLogout }: MfaSetupGateProps) {
             setCode('');
         } catch (e) {
             if (isReauthRequired(e)) setReauth(true);
-            else setError(errorMessage(e));
+            else setError(wordsFor(e));
         }
         finally { setBusy(false); }
     };

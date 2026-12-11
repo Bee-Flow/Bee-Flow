@@ -170,7 +170,7 @@ Each file starts with a header comment that explains its use.
 For day-to-day work you only need the two core services, the React frontend and the Node.js backend, plus
 a PostgreSQL database with `pgvector`.
 
-**Prerequisites:** Node.js 22 (>= 22.12, see `.nvmrc`) with npm 10+, Docker for the database container,
+**Prerequisites:** Node.js 24 (see `.nvmrc`) with npm 11+, Docker for the database container,
 Git, and Python 3.10+ on Linux and macOS for the install script.
 
 ```bash

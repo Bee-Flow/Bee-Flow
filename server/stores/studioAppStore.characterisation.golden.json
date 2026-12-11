@@ -109,6 +109,18 @@
    },
    {
     "ch": "dep",
+    "name": "createScopeFor",
+    "args": [
+     {
+      "type": "a",
+      "id": "uuid-1",
+      "orgId": "org1",
+      "ownerId": "u1"
+     }
+    ]
+   },
+   {
+    "ch": "dep",
     "name": "reconcile",
     "args": [
      "app-1"

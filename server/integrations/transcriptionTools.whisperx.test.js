@@ -78,15 +78,17 @@ async function gatedServer(key) {
     return { server, seen, url: `http://127.0.0.1:${server.address().port}` };
 }
 
-test('whisperx: WHISPERX_URL and SERVICES_API_KEY from the deployment are used, like the meeting path', async (t) => {
-    const { server, seen, url } = await gatedServer('svc-key');
+test('whisperx: WHISPERX_URL and WHISPERX_API_KEY from the deployment are used, like the meeting path; SERVICES_API_KEY is not sent', async (t) => {
+    const { server, seen, url } = await gatedServer('whisperx-key');
     secretUrl = false;
     process.env.WHISPERX_URL = url;
+    process.env.WHISPERX_API_KEY = 'whisperx-key';
     process.env.SERVICES_API_KEY = 'svc-key';
     t.after(() => {
         server.close();
         secretUrl = true;
         delete process.env.WHISPERX_URL;
+        delete process.env.WHISPERX_API_KEY;
         delete process.env.SERVICES_API_KEY;
     });
     const res = await executeTranscriptionTool(
@@ -96,7 +98,7 @@ test('whisperx: WHISPERX_URL and SERVICES_API_KEY from the deployment are used, 
     );
     assert.ok(!res.error, `no error, got ${res.error}`);
     assert.strictEqual(res.success, true);
-    assert.deepStrictEqual(seen, [{ url: '/transcribe', apiKey: 'svc-key' }]);
+    assert.deepStrictEqual(seen, [{ url: '/transcribe', apiKey: 'whisperx-key' }]);
 });
 
 test('whisperx: a URL on a link-local address is refused and no request goes out', async (t) => {

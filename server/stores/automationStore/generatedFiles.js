@@ -143,7 +143,21 @@ async function extendGeneratedFileExpiry(ids, until) {
     return rowCount;
 }
 
+/**
+ * Put the bytes of a file a run produced into storage, sealed under the run's scope
+ * (stores/automationStore/runSeal.mts): the bucket never holds the document in clear.
+ * @param {string} runId
+ * @param {string} key
+ * @param {Buffer} buffer
+ * @param {string} contentType
+ * @returns {Promise<void>}
+ */
+function uploadGeneratedFile(runId, key, buffer, contentType) {
+    return require('./runSeal.mts').uploadRunFile(runId, { key, buffer, contentType });
+}
+
 module.exports = {
+    uploadGeneratedFile,
     recordGeneratedFile,
     getGeneratedFileForRuns,
     listGeneratedFilesForRuns,

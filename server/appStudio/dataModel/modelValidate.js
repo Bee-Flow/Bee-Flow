@@ -24,6 +24,7 @@ const { fieldRuleErrors } = require('../../core/dataEngine/fieldRules.mts');
 const { readTimeComputedError } = require('../../core/dataEngine/queryCompilerComputed.mts');
 const { fieldAccessErrors, tableColumnRightsFindings } = require('../../core/dataEngine/columnRightsSave.mts');
 const { linkedFieldErrors } = require('./linkedFieldsValidate');
+const { sensitiveFieldErrors } = require('../../core/dataEngine/sensitiveFields.mts');
 const { storedComputedErrors } = require('./storedComputedValidate.mts');
 const { fieldIndexErrors } = require('./fieldIndexValidate.mts');
 
@@ -255,6 +256,8 @@ function validateDataModel(model) {
 
             if (field.type === 'computed') computedFieldFindings(field, table, fw, errors, warnings);
         }
+        // Sensitive fields: a text-like type, not unique, not read by a computed field.
+        errors.push(...sensitiveFieldErrors(table.fields.filter(isPlainObject), where));
         // What column rights need of the table as a whole (not on a linked table, no unique
         // field a role writes without reading it), and a role the model does not have.
         const rights = tableColumnRightsFindings(table, where, model.roles);

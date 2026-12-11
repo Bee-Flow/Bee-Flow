@@ -59,6 +59,7 @@ The server is configured entirely through environment variables. Mirror the `ser
 - **`SESSION_SECRET`**, **`MASTER_ENCRYPTION_KEY`** — required secrets (fresh random values).
 - **`RUSTFS_ENDPOINT`**, **`RUSTFS_ACCESS_KEY`**, **`RUSTFS_SECRET_KEY`** — object storage.
 - `SERVICES_API_KEY` — shared secret between the server and the sidecars. Required: the guard and classify pods refuse to start without it.
+- `SEARCH_API_KEY` — the key of the server's own `/api/search` (the server calls itself there for knowledge-base search). `SERVICES_API_KEY` is accepted on that route only during the crypto transition window, so set this one from the start (`openssl rand -hex 24`).
 - `PII_SERVICE_URL` (+ `PII_SERVICE_API_KEY`) — points the server at the guard, if you deploy it.
 - `PORT` — the server's listen port (`3001` in the compose setup).
 - `STUDIO_APP_ENGINE` — leave it out: the default (`pg`) keeps App Studio's records in Postgres,
@@ -229,6 +230,25 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-buffering: "off"   # required for SSE
     nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
 ```
+
+### TLS at the ingress and inside the cluster {#internal-tls}
+
+At the ingress, the same advice as for a reverse proxy applies: offer the hybrid post-quantum
+groups `X25519MLKEM768` and `SecP384r1MLKEM1024` first and serve a P-384 or RSA-3072 certificate
+(see [Reverse proxy + TLS](docker-compose.md#key-exchange-and-certificates) for the settings and a
+check command). With ingress-nginx built against OpenSSL 3.5 or newer that is the
+`ssl-ecdh-curve: "X25519MLKEM768:SecP384r1MLKEM1024:X25519:secp384r1"` key in its ConfigMap; with
+cert-manager, `privateKey: { algorithm: ECDSA, size: 384 }` on the Certificate.
+
+Inside the cluster, traffic between the ingress, agent-hub, the server and the sidecars is plain
+HTTP on the pod network. When that network is not yours alone (a shared cluster, a CNI without
+encryption, nodes in more than one data centre), encrypt it: a service mesh with mutual TLS, or a
+CNI that encrypts node-to-node traffic (WireGuard or IPsec), and a network policy that admits only
+the Bee Flow pods. Connections the server opens itself (Postgres, Redis, model providers) offer
+the hybrid groups by default (`TLS_GROUPS`); a managed Postgres or Redis over TLS gets its
+certificate checked as described under
+[Redis and Postgres over TLS](env.md#redis-and-postgres-over-tls), with a private CA mounted and
+named in `NODE_EXTRA_CA_CERTS`.
 
 ## Upgrades on Kubernetes
 

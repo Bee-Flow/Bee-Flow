@@ -22,7 +22,9 @@
 
 // Content-column encryption for this store — policy, key, and the two derived
 // columns the list query needs. See stores/transcriptCrypto.js.
-const transcriptCrypto = require('./transcriptCrypto');
+// The per-row contexts (resolveForRows, ctxForRow) live beside it in ./transcription/cryptoContexts.js. The module
+// is the prototype, not a copy, so a test that swaps one of its functions is seen here.
+const transcriptCrypto = Object.assign(Object.create(require('./transcriptCrypto')), require('./transcription/cryptoContexts'));
 const { projectRoleOf } = require('./lib/projectRole');
 const { initDB } = require('./transcription/schema');
 const { createRowShape } = require('./transcription/rowShape');
@@ -47,6 +49,8 @@ module.exports = {
     getTranscription: reads.getTranscription,
     searchTranscriptions,
     listByTag: reads.listByTag,
+    // Rows a caller selected itself (title, tags, ...) opened under their organisation's key: ./transcription/cryptoContexts.js
+    openListRows: require('./transcription/cryptoContexts').openListRows,
     canReadTranscription,
     getTranscriptionsByAudioPaths: lookups.getTranscriptionsByAudioPaths,
     getTranscriptionBySourceUri: lookups.getTranscriptionBySourceUri,
@@ -56,6 +60,7 @@ module.exports = {
     updateTranscription: writes.updateTranscription,
     claimForProcessing: writes.claimForProcessing,
     finishProcessing: writes.finishProcessing,
+    completeProcessing: writes.completeProcessing,
     timeoutStuckTranscriptions: lifecycle.timeoutStuckTranscriptions,
     heartbeatProcessing: lifecycle.heartbeatProcessing,
     failInterruptedRuns: lifecycle.failInterruptedRuns,

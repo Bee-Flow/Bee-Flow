@@ -1,7 +1,7 @@
 // @typecheck strict
 /**
  * A software security key, for tests. It does what a YubiKey does on the wire:
- * an ES256 key pair per credential, authenticatorData with the RP ID hash, the
+ * an ES256 key pair per credential (ES384 with `{ algorithm: 'ES384' }`), authenticatorData with the RP ID hash, the
  * flags and a signature counter, and a 'none' attestation. The responses it
  * builds are the JSON shapes @simplewebauthn/browser hands the server, so a
  * test can run a ceremony end to end through the real verifier instead of a
@@ -24,14 +24,22 @@ const b64u = (buf) => Buffer.from(buf).toString('base64url');
 /** @param {Uint8Array} buf */
 const bytes = (buf) => new Uint8Array(buf);
 
-function createSoftAuthenticator() {
-    const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+/** The two EC algorithms a key may use: its curve, COSE ids and the hash it signs with. */
+const EC_ALGORITHMS = {
+    ES256: { curve: 'P-256', alg: -7, crv: 1, hash: 'sha256' },
+    ES384: { curve: 'P-384', alg: -35, crv: 2, hash: 'sha384' },
+};
+
+/** @param {{ algorithm?: keyof typeof EC_ALGORITHMS }} [opts] */
+function createSoftAuthenticator({ algorithm = 'ES256' } = {}) {
+    const ec = EC_ALGORITHMS[algorithm];
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: ec.curve });
     const jwk = publicKey.export({ format: 'jwk' });
     const credentialId = crypto.randomBytes(32);
     const cosePublicKey = Buffer.from(isoCBOR.encode(new Map(/** @type {Array<[number, number | Uint8Array]>} */ ([
         [1, 2],   // kty: EC2
-        [3, -7],  // alg: ES256
-        [-1, 1],  // crv: P-256
+        [3, ec.alg],
+        [-1, ec.crv],
         [-2, bytes(Buffer.from(String(jwk.x), 'base64url'))],
         [-3, bytes(Buffer.from(String(jwk.y), 'base64url'))],
     ]))));
@@ -106,7 +114,7 @@ function createSoftAuthenticator() {
             counter = counterValue ?? counter + 1;
             const authData = authenticatorData(rpID, FLAG_UP, counter, false);
             const cData = clientData('webauthn.get', challenge, origin);
-            const signature = crypto.sign('sha256', Buffer.concat([authData, sha256(cData)]), privateKey);
+            const signature = crypto.sign(ec.hash, Buffer.concat([authData, sha256(cData)]), privateKey);
             return {
                 id: b64u(credentialId),
                 rawId: b64u(credentialId),

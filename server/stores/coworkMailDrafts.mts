@@ -4,6 +4,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { openRows } from './cowork/coworkSeal.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -35,7 +36,7 @@ export function makeCoworkMailDrafts({ db = nodeRequire('../db.js') as Db, ready
               ORDER BY started_at DESC LIMIT $2`,
             [scheduleId, Math.max(1, Math.min(limit, MAX_LISTED))],
         );
-        return rows.map((r) => {
+        return (await openRows('run', rows)).map((r) => {
             let threadId: string | null = null;
             try {
                 const ctx = JSON.parse(String(r.run_context_json || 'null')) as { mail?: { threadId?: unknown } } | null;

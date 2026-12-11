@@ -46,6 +46,7 @@ function world(over = {}) {
             isAvailable: () => true,
             buildKey: (userId, folder, name) => `users/${userId}/${folder}/${name}`,
             uploadFile: async (key, bytes, type) => { w.uploads.push({ key, bytes, type }); },
+            uploadSealedFile: async (key, bytes, type) => { w.uploads.push({ key, bytes, type }); },
             buildProxyUrl: (key) => `/api/storage/file/${key}`,
         },
         limits: () => ({ maxRenders: 3, maxFactChars: 100_000 }),

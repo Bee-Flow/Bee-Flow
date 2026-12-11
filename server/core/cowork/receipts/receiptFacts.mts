@@ -39,6 +39,11 @@ export interface ReceiptPayload {
      * null when nothing was judged. Never the AI's reason: no text in receipts.
      */
     outcome?: string | null;
+    /**
+     * Only on the first receipt of a chain that a new signing key signs: the id of the key the chain was on before
+     * (./issueReceipts.mts sets it, ./verifyReceipts.mts requires it at every key switch). Never set from run data.
+     */
+    prevKeyId?: string;
 }
 
 export interface ReceiptInput {

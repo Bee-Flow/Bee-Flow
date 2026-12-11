@@ -122,33 +122,6 @@ async function resolveConversationAccess(conversationId, viewerId, type = 'direc
 }
 
 /**
- * The `resolveCrypto` options for a conversation.
- *
- * The crypto context comes from the CONVERSATION ROW, never from the caller.
- * That distinction is the whole reason `crypto_scope` is stored: a write
- * path doing `resolveCrypto({ userId, encryptionKey })` with the
- * requesting user would let member B replying in member A's thread re-encrypt
- * every message under B's key and lock A out of their own conversation.
- *
- * For a project-scoped conversation the identity of the requester is irrelevant
- * — only the project matters.
- *
- * @param {Awaited<ReturnType<typeof resolveConversationAccess>>} access result of resolveConversationAccess
- * @param {Partial<Express.Session> | null} [session] the caller's session, for the private-conversation case
- */
-function cryptoOptsForConversation(access, session = null) {
-    if (access?.cryptoScope === 'project' && access.projectId) {
-        return { projectKeyFor: { projectId: access.projectId } };
-    }
-    // Private: unchanged behaviour — the OWNER's key, which for a private
-    // conversation is also the only person who can be reading it.
-    return {
-        userId: access?.ownerId || null,
-        encryptionKey: session?.encryptionKey || null,
-    };
-}
-
-/**
  * The agent an agent conversation belongs to, or null when there is no such
  * conversation. A turn with one agent continues only that agent's
  * conversations (core/conversation/agentTurnConversation.mts).
@@ -166,6 +139,5 @@ async function agentOfConversation(conversationId) {
 module.exports = {
     tableFor,
     resolveConversationAccess,
-    cryptoOptsForConversation,
     agentOfConversation,
 };

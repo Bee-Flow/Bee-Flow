@@ -5,7 +5,9 @@ description: Why a run receipt holds what the run was allowed to do and what it 
 
 # 0041: Every closed Cowork run gets a signed, chained receipt
 
-**Status:** accepted, in effect. **Supersedes:** no earlier record. It builds on
+**Status:** accepted, in effect; its key part (one Ed25519 key per installation) is superseded by
+[0051](./cowork-receipt-keyring.md), a keyring that signs new receipts with ECDSA P-384 and ML-DSA-87.
+**Supersedes:** no earlier record. It builds on
 [0030](./cowork-plan-closed-step-list.md) and [0037](./cowork-organisation-policy.md).
 **Code:** `server/core/cowork/receipts/receiptFacts.mts` (what a receipt holds, from an allow-list),
 `receiptKey.mts` (the key), `issueReceipts.mts` (issuing, after a run ends and by a sweep),

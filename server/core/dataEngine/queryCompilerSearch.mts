@@ -30,6 +30,7 @@ const core = nodeRequire('./queryCompilerCore') as {
 const { pgType } = nodeRequire('./dataModel/ddl') as { pgType(field: Field): string };
 const { fulltextWhere, searchTerms, likeSearchWords } = nodeRequire('./dataModel/fulltext.mts') as typeof import('./dataModel/fulltext.mts');
 const { isColumnlessLinkField } = nodeRequire('./dataModel/linkedFields') as { isColumnlessLinkField(f: unknown): boolean };
+const { isSensitive } = nodeRequire('../../stores/lib/sensitiveFieldModel.mts') as typeof import('../../stores/lib/sensitiveFieldModel.mts');
 
 const { CompileError, resolveColumn } = core;
 
@@ -123,7 +124,10 @@ export function compileSearch(tableMeta: TableMeta, fm: FieldMap, search: unknow
     if (typeof value !== 'string' || !value) throw new CompileError('search needs a non-empty string');
     if (!fields.length) throw new CompileError('search needs at least one column to look in');
     if (fields.length > core.MAX_FILTERS) throw new CompileError(`search spans at most ${core.MAX_FILTERS} columns`);
-    const columns = searchableFields(fields, fm).map((f) => ({ col: resolveColumn(tableMeta, f, fm), target: { tableMeta, field: fm.get(f as string), name: f as string } }));
+    // A sensitive column holds ciphertext: a word is never found in it, so it is left out of the search.
+    const readable = fields.filter((f) => typeof f !== 'string' || !isSensitive(fm.get(f) as Parameters<typeof isSensitive>[0]));
+    if (!readable.length) return dialect === 'pg' ? 'FALSE' : '0';
+    const columns = searchableFields(readable, fm).map((f) => ({ col: resolveColumn(tableMeta, f, fm), target: { tableMeta, field: fm.get(f as string), name: f as string } }));
     const indexed = compileIndexedSearch(columns, value, dialect, params);
     if (indexed !== null) return indexed;
     const like = likeOf(dialect);

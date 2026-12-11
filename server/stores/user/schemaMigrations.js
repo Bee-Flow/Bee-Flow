@@ -46,6 +46,20 @@ const ACCOUNT_MIGRATIONS = [
     // password (always with a second factor; auth/secondFactorDuty.mts). Set
     // per person by an administrator, off unless set.
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS "password_signin_allowed" INTEGER DEFAULT 0`,
+    // OPAQUE v2 (auth/opaqueRoutes.js): the suite a record was made with, the
+    // encryption PIN's record next to the password's ("opaqueRecord"), the DEK
+    // wrapped under the OPAQUE export key, when the password-wrapped material
+    // was retired (it is wiped CRYPTO_FALLBACK_DAYS later,
+    // auth/opaqueLegacyWipe.mts), and the salt of a recovery wrap made by a
+    // client (shared/opaqueKeys).
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "opaqueSuite" TEXT`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "opaquePinRecord" TEXT`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "opaqueWrappedDEK" TEXT`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "legacyRetiredAt" TIMESTAMPTZ`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "ssoRecoverySalt" TEXT`,
+    // The DEK wrapped under the old server master key: its migration window
+    // closed on 2026-06-01 and nothing reads it any more.
+    `UPDATE users SET "masterWrappedDEK" = NULL WHERE "masterWrappedDEK" IS NOT NULL`,
     // Org lifecycle state. 'active' is the default; 'suspended' blocks all
     // mutations (read-only) and is used for payment disputes / ToS holds;
     // 'archived' hides the org from listings and locks reads to owners.

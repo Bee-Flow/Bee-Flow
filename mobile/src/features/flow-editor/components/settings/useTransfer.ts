@@ -8,10 +8,11 @@
 
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
-import { Directory, File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { describeError } from '@/core/api/errors';
+import { sessionExportFile, shareThenDelete } from '@/core/api/sessionCache';
 import { useTranslation } from '@/core/i18n';
 import type { SaveResult } from '@/features/flow-editor/api';
 import { useExportFlow, useImportFlow } from '@/features/flow-editor/hooks';
@@ -19,12 +20,9 @@ import { useToast } from '@/shared/ui';
 
 import { exportFileName, exportFileText, parseImportFile } from './transfer';
 
+/** The export as a file in the session's exports folder, deleted once shared (core/api/sessionCache.ts). */
 function writeExport(name: string, text: string): File {
-    const dir = new Directory(Paths.cache, 'exports');
-    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-    const file = new File(dir, name);
-    if (file.exists) file.delete();
-    file.create();
+    const file = sessionExportFile(name);
     file.write(text);
     return file;
 }
@@ -43,8 +41,9 @@ export function useShareExport(flowKey: string, title: string) {
             }
             const text = exportFileText(result.envelope);
             if (await Sharing.isAvailableAsync()) {
-                const file = writeExport(exportFileName(title), text);
-                await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: title, UTI: 'public.json' });
+                await shareThenDelete(writeExport(exportFileName(title), text), (uri) =>
+                    Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: title, UTI: 'public.json' }),
+                );
             } else {
                 await Clipboard.setStringAsync(text);
                 toast(t('mobile.flow.settings.export_copied', 'Copied the automation to the clipboard'), 'success');
