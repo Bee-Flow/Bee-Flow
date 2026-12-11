@@ -140,7 +140,7 @@ export const PEOPLE_RAIL_ROWS: readonly AdminRailRowDef[] = children({ group: 'o
     { section: '', labelKey: 'admin.users_tab_users', labelFallback: 'Users', icon: Users },
     { section: 'invitations', labelKey: 'admin_org.users_tab_invitations', labelFallback: 'Invitations', icon: Send, gate: (c) => c.isPlatformAdmin || !!c.canManageUsers },
     { section: 'groups', labelKey: 'admin.users_tab_groups', labelFallback: 'Groups', icon: Shield },
-    { section: 'org-roles', labelKey: 'admin_org.users_tab_org_roles', labelFallback: 'Organisation roles', icon: UserCog },
+    { section: 'org-roles', labelKey: 'admin.users_tab_roles', labelFallback: 'Roles', icon: UserCog },
 ]);
 
 /** Roles & permissions (the whole server): the server's roles, and the permission catalogue. */

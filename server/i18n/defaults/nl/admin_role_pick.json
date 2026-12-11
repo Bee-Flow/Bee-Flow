@@ -1,0 +1,27 @@
+{
+  "translations": {
+    "admin_role_pick.advanced": "Geavanceerd",
+    "admin_role_pick.advanced_hint": "Serverbrede rollen en losse rechten. Gebruik de rollen hierboven om toegang binnen een organisatie te geven.",
+    "admin_role_pick.also_has": "Ook: {roles}",
+    "admin_role_pick.created_user_partial": "De gebruiker is aangemaakt, maar de extra rollen zijn niet opgeslagen: {reason}",
+    "admin_role_pick.custom_roles": "Eigen rollen",
+    "admin_role_pick.custom_tag": "Eigen",
+    "admin_role_pick.custom_unnamed": "Eigen rol",
+    "admin_role_pick.extra_hint_group": "Elk lid krijgt deze erbij naast de hoofdrol. Organisatiebeheerder kan alleen een hoofdrol zijn.",
+    "admin_role_pick.extra_hint_user": "Extra toegang naast de hoofdrol. Organisatiebeheerder kan alleen een hoofdrol zijn.",
+    "admin_role_pick.extra_limit": "Maximaal {count} extra rollen.",
+    "admin_role_pick.extra_loading": "Rollen laden…",
+    "admin_role_pick.extra_none": "Er zijn geen andere rollen om toe te voegen.",
+    "admin_role_pick.extra_roles": "Extra rollen",
+    "admin_role_pick.main_role": "Hoofdrol",
+    "admin_role_pick.not_saved_roles": "Er is niets opgeslagen: de extra rollen zijn geweigerd: {reason}",
+    "admin_role_pick.refused_generic": "De rollen konden niet worden opgeslagen. Probeer het opnieuw.",
+    "admin_role_pick.refused_limit": "Dat zijn meer extra rollen dan toegestaan. Haal er eerst een weg.",
+    "admin_role_pick.refused_main_only": "Organisatiebeheerder kan alleen een hoofdrol zijn, geen extra rol.",
+    "admin_role_pick.refused_not_grantable": "Je kunt alleen rollen geven waarvan je zelf alle rechten hebt.",
+    "admin_role_pick.refused_unknown": "Een van deze rollen bestaat niet meer. Laad de pagina opnieuw en probeer het nog eens.",
+    "admin_role_pick.saved_group_partial": "De groep is opgeslagen, maar de extra rollen niet: {reason}",
+    "admin_role_pick.saved_user_partial": "De gebruiker is opgeslagen, maar de extra rollen niet: {reason}"
+  },
+  "sameAsEnglish": []
+}

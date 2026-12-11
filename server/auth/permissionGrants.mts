@@ -21,7 +21,12 @@
  *   - the user's orgRole and the organisation-wide "All members" grants: the
  *     home organisation;
  *   - a group's orgRole: the group's organisation, or the home organisation
- *     for a group without one.
+ *     for a group without one;
+ *   - an ADDITIONAL role (org_role_assignments, stores/orgRoleStore.mts): a
+ *     user's row only in the home organisation, a group's row only in the
+ *     group's organisation (a group without one has none). A row in any other
+ *     organisation grants nothing, and org_admin is never an additional role
+ *     (the org-admin gates read the main role only).
  * A grant with no organisation at all (a group without one and no home
  * organisation) holds in no organisation. The 'all' permission inside a grant
  * stands for every permission, in that grant's organisation only.
@@ -66,6 +71,16 @@ export interface GrantSources {
     permsForRoleInOrg(role: string, orgId: unknown): Promise<readonly string[] | null>;
     /** The home organisation's "All members" grants for a user with `orgRole` (empty when its Roles screen decided that role). */
     orgWideGrants(orgId: unknown, orgRole: string | null): Promise<readonly string[]>;
+    /** The additional roles of the user and of its groups, in any organisation (absent: none). */
+    extraRoles?(): Promise<readonly RoleAssignmentRow[]>;
+}
+
+/** One additional role: of a user (`userId`) or of a group (`groupId`), in organisation `orgId`. */
+export interface RoleAssignmentRow {
+    orgId: unknown;
+    roleId: unknown;
+    userId?: unknown;
+    groupId?: unknown;
 }
 
 /** Permissions that hold in one organisation (`orgId` null: in none). */
@@ -137,7 +152,38 @@ export async function collectPermissionGrants(user: GrantUser, sources: GrantSou
             await sources.permsForRoleInOrg(groupOrgRole, group?.organizationId || user.organizationId));
     }
 
+    // Additional roles: a user's in the home organisation, a group's in the group's.
+    for (const [orgId, roleId] of extraRolesThatHold(sources.extraRoles ? await sources.extraRoles() : [], homeOrgId, sources.groupIds, groupOf)) {
+        const role = sources.normaliseOrgRole(roleId);
+        if (role && role !== 'org_admin') add(orgId, await sources.permsForRoleInOrg(role, orgId));
+    }
+
     return grants;
+}
+
+/**
+ * The additional-role rows that hold, as [organisation, role id], in order: the user's rows in the home organisation,
+ * then per group (in the user's order) its rows in the group's organisation. Every other row holds nowhere.
+ */
+function extraRolesThatHold(
+    rows: readonly RoleAssignmentRow[],
+    homeOrgId: string | null,
+    groupIds: readonly unknown[],
+    groupOf: (gid: unknown) => GrantGroup | undefined,
+): Array<[string, unknown]> {
+    const isUserRow = (r: RoleAssignmentRow) => r.userId != null && r.userId !== '';
+    const out: Array<[string, unknown]> = [];
+    for (const row of rows) {
+        if (isUserRow(row) && homeOrgId && orgKey(row.orgId) === homeOrgId) out.push([homeOrgId, row.roleId]);
+    }
+    for (const gid of groupIds) {
+        const orgId = orgKey(groupOf(gid)?.organizationId);
+        if (!orgId) continue;
+        for (const row of rows) {
+            if (!isUserRow(row) && row.groupId === gid && orgKey(row.orgId) === orgId) out.push([orgId, row.roleId]);
+        }
+    }
+    return out;
 }
 
 /** The flat union of the grants, in collection order, without duplicates. */

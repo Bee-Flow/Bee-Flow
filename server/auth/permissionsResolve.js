@@ -24,6 +24,7 @@ const { OrgRoles, GROUP_GRANT_IMPLIED_PERMISSIONS, orgWideGrantImpliedPermission
 const { PERM_CACHE_TTL, _permCache } = require('./permissionsCache');
 
 const { collectPermissionGrants, permissionsOfGrants, grantsHoldInOrg } = require('./permissionGrants.mts');
+const { isCustomRoleId } = require('../stores/orgRoleStore.mts');
 
 // Degraded-state signal — flipped whenever getUserPermissions hits an
 // exception path. Stays true for 60s after the last failure so dashboards
@@ -137,11 +138,16 @@ async function getUserPermissions(userId, /** @type {import('../core/entitlement
  *
  * A group's orgRole is a fan-out shortcut ("everyone in this group also acts
  * as <role>"); it resolves in the GROUP's organisation, whose Roles screen
- * says what the role means there. Removing a member from a group invalidates
+ * says what the role means there.
+ *
+ * A custom role id (`role_<uuid>`, as a main role or an additional one)
+ * resolves through auth/orgRoleCatalog.mts, only in the organisation that
+ * defined it. The additional roles come from userStore.getOrgRoleAssignmentsFor
+ * (stores/orgRoleStore.mts); a store double without that method has none. Removing a member from a group invalidates
  * their cached permissions (invalidateAllPermissionCaches on group mutations,
  * the per-user invalidation when `users.groups` changes).
  *
- * @param {import('./permissionGrants.mts').GrantUser & { groups?: unknown }} user  a userStore.getUser row
+ * @param {import('./permissionGrants.mts').GrantUser & { id?: unknown, groups?: unknown }} user  a userStore.getUser row
  * @returns {Promise<import('./permissionGrants.mts').PermissionGrant[]>}
  */
 async function collectUserGrants(user) {
@@ -176,6 +182,7 @@ async function collectUserGrants(user) {
             return r === OrgRoles.LEGACY_ADMIN ? OrgRoles.ORG_ADMIN : r;
         },
         permsForRoleInOrg: async (role, orgId) => {
+            if (isCustomRoleId(role)) return dep('orgRoleCatalog').rolePermissionsInOrg(role, orgId);
             const key = String(orgId || '');
             let byRole = permsForOrg.get(key);
             if (!byRole) {
@@ -192,6 +199,9 @@ async function collectUserGrants(user) {
             const roleDecided = !!orgRole && Object.prototype.hasOwnProperty.call(overrides, orgRole);
             return roleDecided ? [] : orgWideGrantImpliedPermissions(/** @type {string} */ (orgId));
         },
+        extraRoles: async () => (typeof userStore.getOrgRoleAssignmentsFor === 'function'
+            ? userStore.getOrgRoleAssignmentsFor(String(user.id || ''), groupIds)
+            : []),
     });
 }
 

@@ -11,7 +11,7 @@ const { makeStoreInit } = require('../lib/storeInit');
 const { runDdl } = require('../lib/_ddl');
 const log = require('../../telemetry/log');
 const { BASE_TABLES_SQL, TRIAL_HISTORY_SQL } = require('./schemaTables');
-const { ACCOUNT_MIGRATIONS, NC_CONNECTOR_COLUMNS, PENDING_NC_BINDINGS_DDL } = require('./schemaMigrations');
+const { ACCOUNT_MIGRATIONS, NC_CONNECTOR_COLUMNS, PENDING_NC_BINDINGS_DDL, ORG_ROLE_DDL } = require('./schemaMigrations');
 const { SUBSCRIPTION_COLUMNS, PLAN_COLUMNS, BILLING_TABLES, SEAT_CAP_INDEX } = require('./planMigrations');
 
 const initDB = makeStoreInit('UserStore', _initDB);
@@ -23,6 +23,7 @@ async function _initDB() {
     await runDdl('userSchema', ACCOUNT_MIGRATIONS);
     await runDdl('userSchema', NC_CONNECTOR_COLUMNS);
     await runDdl('userSchema', PENDING_NC_BINDINGS_DDL);
+    await runDdl('userSchema', ORG_ROLE_DDL);
     await runDdl('userSchema', SUBSCRIPTION_COLUMNS);
     await exec(TRIAL_HISTORY_SQL);
     await runDdl('userSchema', PLAN_COLUMNS);

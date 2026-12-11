@@ -54,7 +54,7 @@ export function sectionsFor(isPlatformAdmin: boolean | undefined, mayManage: boo
     const orgTabs = [
         ...(mayManage ? [{ key: 'invitations', labelKey: 'admin_org.users_tab_invitations', fallback: 'Invitations', icon: Send }] : []),
         { key: 'groups', labelKey: 'admin.users_tab_groups', icon: Shield },
-        { key: 'org-roles', labelKey: 'admin_org.users_tab_org_roles', fallback: 'Organisation roles', icon: UserCog },
+        { key: 'org-roles', labelKey: 'admin.users_tab_roles', fallback: 'Roles', icon: UserCog },
     ];
     return isPlatformAdmin ? [
         { key: 'users', labelKey: 'admin.users_tab_users', icon: Users },

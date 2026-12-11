@@ -23,7 +23,9 @@ const orgRolePolicy = require('../orgRolePolicy');
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const { worded, costLimit, imageLimits, storedImageLimits } = require('../../core/http/schemaParts');
-const { rejectUngrantableRoles, rejectUngrantableOrgRole, rejectMembershipChange } = require('./grantableRoleGuards');
+const { rejectUngrantableRoles, rejectUngrantableOrgRole, rejectMembershipChange, groupOrgRoleUpdate } = require('./grantableRoleGuards');
+const { orgRolesListing, saveCustomRoleEditable } = require('./orgCustomRoleRules.mts');
+const orgRoleStore = require('../../stores/orgRoleStore.mts');
 
 // The `roles` table has no organizationId column — a role is install-wide, so
 // editing one reshapes permissions for every tenant. That makes role mutation
@@ -323,9 +325,9 @@ router.put('/groups/:id', requireAuth, validate({ body: UpdateGroupBody }), asyn
     if (allowedTiers !== undefined) {
         updates.allowedTiers = allowedTiers;
     }
-    if (orgRole !== undefined) {
-        updates.orgRole = orgRole;
-    }
+    const mainRole = await groupOrgRoleUpdate({ groupId: id, orgRole, organizationId, moves: organizationId !== undefined && isSuperAdmin });
+    if ('refusal' in mainRole) return res.status(400).json(mainRole.refusal);
+    if (mainRole.orgRole !== undefined) updates.orgRole = mainRole.orgRole;
 
     // Snapshot the group so the audit row carries the before/after of the
     // access-relevant fields, not just the new state.
@@ -337,6 +339,7 @@ router.put('/groups/:id', requireAuth, validate({ body: UpdateGroupBody }), asyn
     } catch (_) { prevGroup = null; }
 
     if (await userStore.updateGroup(id, updates)) {
+        if (updates.organizationId !== undefined) await orgRoleStore.dropForeignGroupAssignments(id, updates.organizationId).catch((e) => bestEffort('groupRole:drop-foreign-roles', e));
         log.info(`[Audit] ${userId || 'system'} updated group '${id}' — fields: ${Object.keys(updates).filter(k => updates[k] !== undefined).join(', ')}`);
         const AUDIT_FIELDS = ['permissions', 'roles', 'orgRole', 'allowedAgentTypes', 'allowedTiers', 'organizationId', 'perUserCostLimit', 'perUserImageLimits'];
         /** @type {Record<string, unknown>} */
@@ -658,13 +661,9 @@ router.get('/org-roles', requireAdmin, async (req, res) => {
     const mapping = orgId
         ? orgRoleImpliedFill(resolved, await orgRolePolicy.getOrgRoleOverrides(orgId), await orgWideGrantImpliedPermissions(orgId))
         : resolved;
-    res.json({
-        roles: Object.entries(mapping).map(([id, permissions]) => ({ id, permissions })),
-        // Which of them this screen may actually change. Sent rather than
-        // hardcoded in the client so the two can never disagree about what a
-        // PUT will accept.
-        editablePermissions: orgRolePolicy.EDITABLE_PERMISSIONS,
-    });
+    // The built-in rows, then the org's custom roles (./orgCustomRoleRules.mts), and which permissions this screen
+    // may change: sent rather than hardcoded so client and PUT never disagree; `held` marks what the caller may hand out.
+    res.json({ ...(await orgRolesListing(orgId, mapping, await resolvePermissionsByOrg(req.session.user?.id, req.session))), editablePermissions: orgRolePolicy.EDITABLE_PERMISSIONS });
 });
 
 /**
@@ -683,6 +682,9 @@ router.get('/org-roles', requireAdmin, async (req, res) => {
  */
 router.put('/org-roles/:roleId', requirePrimaryOrgAdmin(), validate({ body: OrgRolePermissionsBody }), async (/** @type {import('express').Request<{ roleId: string }>} */ req, res) => {
     const roleId = String(req.params.roleId || '');
+    const custom = await saveCustomRoleEditable({ orgId: /** @type {string} */ (req.primaryOrgId), roleId, permissions: req.body.permissions, // a custom role: its editable part
+        editable: orgRolePolicy.EDITABLE_PERMISSIONS, held: await resolvePermissionsByOrg(req.session.user?.id, req.session), actor: req.session.user?.id || null });
+    if (custom) return res.json(custom);
     const known = getOrgRolePermissions();
     if (!Object.prototype.hasOwnProperty.call(known, roleId)) {
         return res.status(404).json({ error: 'Unknown organisation role' });

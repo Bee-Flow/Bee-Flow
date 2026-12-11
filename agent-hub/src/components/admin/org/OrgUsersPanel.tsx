@@ -1,5 +1,4 @@
 import { Users, UserPlus, Shield } from 'lucide-react';
-import { useState } from 'react';
 import OrgCustomTiersPanel from './OrgCustomTiersPanel';
 import GroupsSection from './orgUsers/GroupsSection';
 import RolesSection from './orgUsers/RolesSection';
@@ -10,7 +9,7 @@ import useOrgGroups from './useOrgGroups';
 import useOrgInvitations from './useOrgInvitations';
 import useOrgMemberRoles from './useOrgMemberRoles';
 import type { OrgMemberRoles } from './useOrgMemberRoles';
-import { canUserEditRoles, spliceRolePermissions } from './orgUsers/roleEditing';
+import { canUserEditRoles } from './orgUsers/roleEditing';
 import { ALERT_INFO } from '@/components/mcpLibrary/ui';
 import { ORG_ROLES } from '@/config/orgRoles';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -132,14 +131,11 @@ const OrgUsersPanel = ({ user, initialSection: _initialSection, basePath = LEGAC
         aliases: ORG_USERS_URL_ALIASES,
     });
     const directory = useOrgDirectory({ user });
-    const { users, groups, orgRolePerms, setOrgRolePerms, editablePermissions, organizations, loading, customTiersMeta, fetchData } = directory;
+    const { users, groups, organizations, loading, customTiersMeta, fetchData } = directory;
     const groupsState = useOrgGroups({ users, organizations, fetchData, confirm });
     const invites = useOrgInvitations();
     const memberRoles = useOrgMemberRoles({ fetchData, confirm });
     const { roleChangeError, setRoleChangeError } = memberRoles;
-
-    // Expanded role details
-    const [expandedRole, setExpandedRole] = useState<string | null>(null);
 
     const userOrgIds = getUserOrgIds(user, groups);
     const orgGroups = groups.filter(g => g.organizationId && userOrgIds.has(g.organizationId));
@@ -159,10 +155,6 @@ const OrgUsersPanel = ({ user, initialSection: _initialSection, basePath = LEGAC
     // mayManageAccount, on its own screen.)
     const viewerIsPlatformAdmin = isPlatformAdmin(user);
     const canManageMember = (member: OrgMember) => viewerIsPlatformAdmin || member.role !== 'admin';
-
-    const handleRolePermissionsSaved = (roleId: string, permissions: string[]) => {
-        setOrgRolePerms(prev => spliceRolePermissions(prev, roleId, permissions, editablePermissions));
-    };
 
     // Trust the server's org scoping. GET /auth/users?scope=admin returns the
     // members of the caller's home organisation (auth/adminOrg.mts; every user
@@ -233,15 +225,7 @@ const OrgUsersPanel = ({ user, initialSection: _initialSection, basePath = LEGAC
             )}
 
             {activeSection === 'roles' && (
-                <RolesSection
-                    users={users}
-                    orgRolePerms={orgRolePerms}
-                    editablePermissions={editablePermissions}
-                    canEditRoles={canEditRoles}
-                    onRolePermissionsSaved={handleRolePermissionsSaved}
-                    expandedRole={expandedRole}
-                    setExpandedRole={setExpandedRole}
-                />
+                <RolesSection canEditRoles={canEditRoles} />
             )}
 
             {activeSection === 'customTiers' && (

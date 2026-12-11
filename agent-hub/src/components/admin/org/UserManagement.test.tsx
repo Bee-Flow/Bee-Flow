@@ -57,6 +57,9 @@ const HEALTH_ENDPOINT = '/auth/admin/connector-health/mine';
 const fullAdmin = { id: 'me', permissions: ['all'], isAdmin: true, organizations: ['o1'] };
 const orgScoped = { id: 'me', permissions: ['page_chat'], isAdmin: false, organizations: ['o1'] };
 // Holds the 'all' permission inside a tenant, without the platform flag or role.
+// The role chips of the lists read the organisation's roles and who holds additional ones.
+const ROLE_ENDPOINTS = ['/auth/org-roles', '/auth/org-roles/assignments'];
+
 const allHolder = { id: 'me', permissions: ['all'], isAdmin: false, organizations: ['o1'] };
 
 describe('UserManagement', () => {
@@ -71,15 +74,15 @@ describe('UserManagement', () => {
 
     it('fires the five list endpoints and the health check on mount, the directory lists scoped to the admin dashboard', async () => {
         render(<UserManagement user={fullAdmin} />);
-        await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(6));
-        expect(asMock(authFetch).mock.calls.map(([url]) => url).sort()).toEqual([...LIST_ENDPOINTS, HEALTH_ENDPOINT].sort());
+        await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(8));
+        expect(asMock(authFetch).mock.calls.map(([url]) => url).sort()).toEqual([...LIST_ENDPOINTS, HEALTH_ENDPOINT, ...ROLE_ENDPOINTS].sort());
     });
 
     it('asks an organisation-scoped caller for the admin-scoped lists and never the server-wide role table', async () => {
         render(<UserManagement user={allHolder} />);
         await screen.findByText('Jan de Vries');
         const urls = asMock(authFetch).mock.calls.map(([url]) => String(url));
-        expect([...new Set(urls)].sort()).toEqual([...LIST_ENDPOINTS.filter((u) => u !== '/auth/roles'), HEALTH_ENDPOINT].sort());
+        expect([...new Set(urls)].sort()).toEqual([...LIST_ENDPOINTS.filter((u) => u !== '/auth/roles'), HEALTH_ENDPOINT, ...ROLE_ENDPOINTS].sort());
     });
 
     it('offers the org-scoped section set to an \'all\' holder who is not a platform admin', async () => {
@@ -122,7 +125,7 @@ describe('UserManagement', () => {
 
     it('offers the full-admin section set to a full admin', async () => {
         render(<UserManagement user={fullAdmin} />);
-        for (const key of ['admin.users_tab_users', 'admin.users_tab_organizations', 'admin.users_tab_nextcloud', 'admin.users_tab_groups', 'admin_org.users_tab_invitations', 'admin_org.users_tab_org_roles', 'admin_org.users_tab_server_roles', 'admin.users_tab_permissions']) {
+        for (const key of ['admin.users_tab_users', 'admin.users_tab_organizations', 'admin.users_tab_nextcloud', 'admin.users_tab_groups', 'admin_org.users_tab_invitations', 'admin.users_tab_roles', 'admin_org.users_tab_server_roles', 'admin.users_tab_permissions']) {
             expect(await screen.findByText(key)).toBeInTheDocument();
         }
     });

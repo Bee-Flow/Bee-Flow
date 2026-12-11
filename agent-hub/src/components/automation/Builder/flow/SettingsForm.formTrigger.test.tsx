@@ -174,7 +174,7 @@ describe('SettingsForm — form trigger', () => {
     it('a theme preset sets all five keys at once', async () => {
         const user = userEvent.setup();
         const { onPatch } = renderForm(trigger());
-        await user.click(screen.getByRole('button', { name: /Night/ }));
+        await user.click(await screen.findByRole('button', { name: /Night/ }));
         await user.click(screen.getByText('Save'));
         expect(onPatch.mock.calls.at(-1)![0].form.theme).toEqual({
             primary: '#0891B2', radius: 'lg', density: 'comfortable', fontScale: 'md', appearance: 'dark',

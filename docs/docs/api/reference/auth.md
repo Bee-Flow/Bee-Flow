@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/auth`
 
-176 routes, 92 with a request schema. Back to the [endpoint reference](../reference.md).
+182 routes, 96 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `admin-login`
 
@@ -567,6 +567,16 @@ No request schema.
 
 No request schema.
 
+### `PUT /auth/groups/:id/org-roles`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `roleIds` | array of string | yes | max items 200 |
+
 ## `integrations`
 
 ### `GET /auth/integrations/credentials`
@@ -1059,7 +1069,7 @@ No request schema.
 
 No request schema.
 
-### `PUT /auth/org-roles/:roleId`
+### `POST /auth/org-roles`
 
 **Access:** Admin of their own organisation
 
@@ -1067,7 +1077,44 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `label` | string | yes | min length 1; max length 100 |
+| `description` | string |  | max length 1000 |
+| `permissions` | array of string |  | max items 500 |
+| `copyOf` | string |  | min length 1; max length 64 |
+
+### `PUT /auth/org-roles/:roleId`
+
+**Access:** Admin of their own organisation · the handler also checks who the caller is
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
 | `permissions` | array of string | yes |  |
+
+### `PATCH /auth/org-roles/:roleId`
+
+**Access:** Admin of their own organisation
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `label` | string |  | min length 1; max length 100 |
+| `description` | string |  | max length 1000 |
+| `permissions` | array of string |  | max items 500 |
+
+### `DELETE /auth/org-roles/:roleId`
+
+**Access:** Admin of their own organisation
+
+No request schema.
+
+### `GET /auth/org-roles/assignments`
+
+**Access:** Permission `manage_users` · the handler also checks who the caller is
+
+No request schema.
 
 ## `organizations`
 
@@ -1639,6 +1686,16 @@ No request schema.
 **Access:** Admin of the target user's organisation
 
 **Body:** object (no other keys)
+
+### `PUT /auth/users/:id/org-roles`
+
+**Access:** Admin of the target user's organisation
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `roleIds` | array of string | yes | max items 200 |
 
 ### `POST /auth/users/me/leave-org`
 

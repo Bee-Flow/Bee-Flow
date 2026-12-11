@@ -1,126 +1,63 @@
-import { ChevronDown, ChevronRight, Shield, Users } from 'lucide-react';
-import type { Dispatch, SetStateAction } from 'react';
-import { ORG_ROLES, permissionsForRole } from '@/config/orgRoles';
-import { translatePermission } from '@/config/permissionCopy';
+import { useState } from 'react';
+import { useAdminOrgScope } from '@/api/adminOrgScope';
+import { useOrgRoleAssignments, useOrgRolesCatalog, useOrgRoleWrites } from '@/api/queries/orgRoles';
+import Spinner from '@/components/shared/Spinner';
 import { useTranslation } from '@/hooks/useTranslation';
-import RolePermissionEditor from '../RolePermissionEditor';
-import { CHIP } from '@/components/shared/adminUi';
-import { nOf } from '@/utils/plural';
-import { cx, FOCUS_RING_INSET, TEXT_MD, TEXT_SM } from '@/ui/cx';
-import type { OrgMember, OrgRolePermissions } from '../useOrgDirectory';
-import { orgRoleLabel } from '../people/orgRoleLabel';
-
-type OrgRole = (typeof ORG_ROLES)[number];
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import NewRoleDrawer from '../roles/NewRoleDrawer';
+import RoleDrawer, { type RoleTab } from '../roles/RoleDrawer';
+import RolesOverview from '../roles/RolesOverview';
 
 interface RolesSectionProps {
-    users: OrgMember[];
-    orgRolePerms: OrgRolePermissions[];
-    editablePermissions: string[];
-    /** Only an org admin may reshape what a role grants. */
+    /** Only an org admin may reshape the roles; everyone else reads them. */
     canEditRoles: boolean;
-    onRolePermissionsSaved: (roleId: string, permissions: string[]) => void;
-    /** Owned by the panel, so the open role survives a switch to another tab. */
-    expandedRole: string | null;
-    setExpandedRole: Dispatch<SetStateAction<string | null>>;
 }
 
-interface RoleRowProps extends Omit<RolesSectionProps, 'users' | 'expandedRole' | 'setExpandedRole'> {
-    role: OrgRole;
-    assignedCount: number;
-    isExpanded: boolean;
-    onToggle: () => void;
-}
+type Open = { kind: 'role'; roleId: string; tab: RoleTab } | { kind: 'new'; startFrom?: string } | null;
 
-function RoleRow({ role, assignedCount, isExpanded, onToggle, orgRolePerms, editablePermissions, canEditRoles, onRolePermissionsSaved }: RoleRowProps) {
+/** The Roles tab: every role of the organisation, and (for an org admin) the drawers that change them. */
+export default function RolesSection({ canEditRoles }: RolesSectionProps) {
     const { t } = useTranslation();
-    const rolePermissions: Array<{ id: string; label: string }> = permissionsForRole(role.id, orgRolePerms).map((p) => translatePermission(t, p));
+    const orgId = useAdminOrgScope();
+    const { catalog, loading, error } = useOrgRolesCatalog(orgId);
+    const { assignments } = useOrgRoleAssignments(orgId);
+    const writes = useOrgRoleWrites(orgId);
+    const [open, setOpen] = useState<Open>(null);
+    if (loading) {
+        return <div className={cx('flex items-center justify-center gap-2 text-[var(--ui-text-muted)]', TEXT_MD)}><Spinner size="sm" /> {t('admin_org.user_mgmt_loading', 'Loading data...')}</div>;
+    }
+    if (error && catalog.roles.length === 0) {
+        return <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{t('admin_people.roles_load_failed', 'The roles could not be loaded.')}</p>;
+    }
+    const role = open?.kind === 'role' ? catalog.roles.find((r) => r.id === open.roleId) : undefined;
     return (
-        <div className="group">
-            {/* A clickable row: stays a button (it carries the role's whole summary). */}
-            <button
-                type="button"
-                onClick={onToggle}
-                aria-expanded={isExpanded}
-                className={cx('flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING_INSET)}
-            >
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]">
-                    <Shield className="size-5 text-[var(--ui-text)]" strokeWidth={1.75} aria-hidden="true" />
-                </div>
-                <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className={cx('font-semibold text-[var(--ui-text)]', TEXT_MD)}>{orgRoleLabel(t, role.id)}</span>
-                        <span className={CHIP}>{role.id}</span>
-                        {assignedCount > 0 && (
-                            <span className={cx('flex items-center gap-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                                <Users className="size-3" aria-hidden="true" />
-                                {nOf(t, 'admin_people.role_assigned', assignedCount, '{count} person', '{count} people')}
-                            </span>
-                        )}
-                    </div>
-                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>{role.description}</p>
-
-                    {/* Permission badges - always visible, as neutral theme
-                        chips (the same for every role). */}
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                        {rolePermissions.map(p => (
-                            <span key={p.id} className={CHIP}>
-                                {p.label}
-                            </span>
-                        ))}
-                    </div>
-                </div>
-                <div className="shrink-0 mt-1">
-                    {isExpanded
-                        ? <ChevronDown className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
-                        : <ChevronRight className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
-                    }
-                </div>
-            </button>
-
-            {/* Expanded permission details + the org's own switches */}
-            {isExpanded && (
-                <RolePermissionEditor
+        <>
+            <RolesOverview catalog={catalog} canEdit={canEditRoles} onOpen={(roleId, tab) => setOpen({ kind: 'role', roleId, tab })} onNew={() => setOpen({ kind: 'new' })} />
+            {open?.kind === 'role' && role && (
+                <RoleDrawer
+                    key={role.id}
                     role={role}
-                    mapping={orgRolePerms}
-                    editablePermissions={editablePermissions}
+                    tab={open.tab}
+                    onTab={(tab) => setOpen({ kind: 'role', roleId: role.id, tab })}
+                    catalog={catalog}
+                    assignments={assignments}
+                    orgId={orgId}
                     canEdit={canEditRoles}
-                    onSaved={onRolePermissionsSaved}
+                    writes={writes}
+                    onClose={() => setOpen(null)}
+                    onDuplicate={() => setOpen({ kind: 'new', startFrom: role.id })}
                 />
             )}
-        </div>
-    );
-}
-
-/** The Roles tab: every org role, what it grants, and (for an org admin) the switches. */
-export default function RolesSection({ users, expandedRole, setExpandedRole, ...rest }: RolesSectionProps) {
-    const { t } = useTranslation();
-    // Count users with a specific role
-    const getUsersWithRole = (roleId: string) => users.filter(u => u.orgRole === roleId && !u.isSystem).length;
-    return (
-        <div className="space-y-3">
-            <div className="overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
-                <div className="border-b border-[var(--ui-border)] px-5 py-4">
-                    <h3 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('admin.org_roles_title', 'Organisation Roles')}</h3>
-                    <p className={cx('m-0 mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                        {t('admin.org_roles_desc', 'These roles define what members can do within your organisation. Assign roles in the Users tab.')}
-                    </p>
-                </div>
-                <div className="divide-y divide-[var(--ui-border)]">
-                    {ORG_ROLES.map(role => {
-                        const isExpanded = expandedRole === role.id;
-                        return (
-                            <RoleRow
-                                key={role.id}
-                                role={role}
-                                assignedCount={getUsersWithRole(role.id)}
-                                isExpanded={isExpanded}
-                                onToggle={() => setExpandedRole(isExpanded ? null : role.id)}
-                                {...rest}
-                            />
-                        );
-                    })}
-                </div>
-            </div>
-        </div>
+            {open?.kind === 'new' && (
+                <NewRoleDrawer
+                    key={open.startFrom ?? 'empty'}
+                    catalog={catalog}
+                    writes={writes}
+                    startFrom={open.startFrom}
+                    onClose={() => setOpen(null)}
+                    onCreated={(roleId) => setOpen({ kind: 'role', roleId, tab: 'permissions' })}
+                />
+            )}
+        </>
     );
 }

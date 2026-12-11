@@ -18,6 +18,8 @@ import useCustomTiersMeta from './useCustomTiersMeta';
 import type { CustomTierMeta } from './useOrgDirectory';
 import useRoleActions from './userManagement/useRoleActions';
 import useUserActions from './userManagement/useUserActions';
+import useRoleDisplay from './userManagement/useRoleDisplay';
+import { useRefreshOrgRoles } from '@/api/queries/orgRoles';
 import useUserManagementData, { type UserManagementData } from './userManagement/useUserManagementData';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { useDeploymentMode } from '@/hooks/useDeploymentMode';
@@ -68,11 +70,16 @@ const UserManagement = ({ activeSection: activeSectionProp = '', onNavigate: onN
     // The admin dashboard's lists (`?scope=admin`): an organisation admin's home organisation only,
     // a platform admin's the organisation chosen in the dashboard (none chosen: every organisation).
     const orgId = useAdminOrgIdParam();
-    const { users, groups, organizations, roles, permissions, loading, notOrgAdmin, message, setMessage, loadData } = useUserManagementData({ currentUser, orgId });
+    const { users, groups, organizations, roles, permissions, loading, notOrgAdmin, message, setMessage, loadData: loadLists } = useUserManagementData({ currentUser, orgId });
+    // Every save or delete reloads the lists; the role counts and chips follow.
+    const refreshRoles = useRefreshOrgRoles();
+    const loadData = async () => { void refreshRoles(); await loadLists(); };
     // The dashboard's scope bar follows the open tab: the organisations, Nextcloud, roles and permissions are server-wide.
     useAdminScopeOverride(isPlatformAdmin ? tabScope(activeSection) : 'org');
     // The controls follow the lists: when the server refused them, it refuses the edits too.
     const mayManageListed = !!canManageUsers && !notOrgAdmin;
+    // The role chips of the people and group lists: custom role labels and the additional roles.
+    const roleDisplay = useRoleDisplay(orgId, mayManageListed && (activeSection === 'users' || activeSection === 'groups'));
     // The organisation-only tabs follow the dashboard's organisation; the requests name it for a platform admin only.
     const orgTarget = useOrgTabTarget(currentUser);
     
@@ -148,6 +155,7 @@ const UserManagement = ({ activeSection: activeSectionProp = '', onNavigate: onN
                                 viewerIsPlatformAdmin={isPlatformAdmin}
                                 viewerHomeOrgId={homeOrgIdOf(currentUser)}
                                 scopeOrgId={orgId}
+                                roleDisplay={roleDisplay}
                                 onAddUser={userActions.openAddUser}
                                 onEditUser={userActions.openEditUser}
                                 onResetMfa={userActions.handleResetMfa}
@@ -193,6 +201,7 @@ const UserManagement = ({ activeSection: activeSectionProp = '', onNavigate: onN
                                 organizations={organizations}
                                 users={users}
                                 canManageUsers={mayManageListed}
+                                roleDisplay={roleDisplay}
                                 onAddGroup={groupActions.openAddGroup}
                                 onEditGroup={groupActions.openEditGroup}
                                 onDeleteGroup={groupActions.handleDeleteGroup}
@@ -313,6 +322,7 @@ function UserManagementModals({
             permissions={permissions}
             roles={roles}
             isFullAdmin={isFullAdmin}
+            isPlatformAdmin={isPlatformAdmin}
             currentUser={currentUser}
             isSelfHosted={isSelfHosted}
             customTiersMeta={customTiersMeta}

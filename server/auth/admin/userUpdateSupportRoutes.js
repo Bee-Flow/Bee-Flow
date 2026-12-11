@@ -17,6 +17,8 @@ const permissions = require('../permissions');
 const { sanitizePlainTextFields } = require('../../utils/htmlSanitizer');
 const { imageLimitsColumn, buildRoleDowngradeHint, USER_UPDATE_FIELDS, SUPER_ADMIN_ONLY_FIELDS, isKnownRoleId, USER_TEXT_FIELDS, accessChanges, endSessionsFor } = require('./userSupportRoutes');
 const { isActiveUserStatus, wouldOrphanOrg, orgsAdministeredBy, normaliseOrgId } = require('./orgAdminGuards');
+const { mainOrgRoleRefusal } = require('./grantableRoleGuards');
+const orgRoleStore = require('../../stores/orgRoleStore.mts');
 
 const { isOrgAdminRole, invalidatePermissionCache } = permissions;
 
@@ -65,7 +67,8 @@ async function userSnapshot(id) {
  * A relocated user keeps no standing from the organisation they left: an
  * org_admin of the old one says nothing about the new one. An explicit
  * orgRole in the same request still wins; the operator may say what the user
- * should be on arrival.
+ * should be on arrival. A custom role of the old organisation echoed back
+ * unchanged is not such a choice: it is no role in the new one.
  * @param {UserRow} body
  * @param {UserRow | null} prevUser
  * @param {boolean} isSuperAdmin
@@ -83,7 +86,8 @@ function userUpdatesFrom(body, prevUser, isSuperAdmin) {
     for (const field of SUPER_ADMIN_ONLY_FIELDS) updates[field] = body[field];
     const movingOrg = updates.organizationId !== undefined
         && normaliseOrgId(updates.organizationId) !== normaliseOrgId(prevUser?.organizationId);
-    if (movingOrg && body.orgRole === undefined) {
+    const keepsCustomRole = orgRoleStore.isCustomRoleId(body.orgRole) && body.orgRole === prevUser?.orgRole;
+    if (movingOrg && (body.orgRole === undefined || keepsCustomRole)) {
         updates.orgRole = normaliseOrgId(updates.organizationId) === null ? '' : 'member';
     }
     return updates;
@@ -143,7 +147,7 @@ async function orgAdminGuard({ id, prevUser, updates, callerId, confirmSelfDemot
         guardedOrgIds = guarded.guardedOrgIds;
     }
     if (losesRole && id && id === callerId && confirmSelfDemotion !== true) {
-        const hint = buildRoleDowngradeHint(prevUser.orgRole, updates.orgRole);
+        const hint = await buildRoleDowngradeHint(prevUser.orgRole, updates.orgRole, prevUser.organizationId);
         return {
             guardedOrgIds,
             refusal: {
@@ -183,10 +187,39 @@ async function afterUserUpdate({ id, prevUser, updates, callerId, sessionID, pas
             (prevUser && prevUser.organizationId) || updates.organizationId || null,
         );
     }
+    const toOrg = await afterOrgMove(id, prevUser, updates);
     await invalidatePermissionCache(id);
     try { await permissions.invalidateUserExistenceCache(id); } catch (err) { bestEffort('auth/admin/users:invalidateExistenceCache', err); }
-
-    return updates.orgRole !== undefined ? buildRoleDowngradeHint(prevUser?.orgRole, updates.orgRole) : null;
+    return downgradeHint(prevUser, updates, toOrg);
 }
 
-module.exports = { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate };
+/**
+ * The soft hint for a weaker orgRole than the user had (buildRoleDowngradeHint), or null.
+ * @param {UserRow | null} prevUser
+ * @param {UserRow} updates
+ * @param {string | null | undefined} toOrg  the user's organisation after the update
+ */
+function downgradeHint(prevUser, updates, toOrg) {
+    if (updates.orgRole === undefined) return null;
+    return buildRoleDowngradeHint(prevUser?.orgRole, updates.orgRole, prevUser?.organizationId, toOrg);
+}
+
+/**
+ * Additional roles hold in the home organisation only: on a move, those of the organisation left behind go.
+ * Returns the user's organisation after the update.
+ * @param {string} id
+ * @param {UserRow | null} prevUser
+ * @param {UserRow} updates
+ * @returns {Promise<string | null | undefined>}
+ */
+async function afterOrgMove(id, prevUser, updates) {
+    const fromOrg = prevUser?.organizationId;
+    if (updates.organizationId === undefined) return fromOrg;
+    const toOrg = normaliseOrgId(updates.organizationId);
+    if (toOrg !== normaliseOrgId(fromOrg)) {
+        await orgRoleStore.dropForeignAssignments(id, toOrg).catch((/** @type {unknown} */ err) => bestEffort('auth/admin/users:dropForeignRoles', err));
+    }
+    return toOrg;
+}
+
+module.exports = { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate, mainOrgRoleRefusal };
