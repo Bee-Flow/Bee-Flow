@@ -82,26 +82,32 @@ const ConsumerIntegrationsSection = () => {
     );
     const enabledApps = edited ?? serverList;
     const setEnabledApps = setEdited;
+    // The apps switched off here: without them the server keeps an auto-enabled app (Outlook, OneDrive, ...) on.
+    const [editedDisabled, setEditedDisabled] = useState<string[] | null>(null);
+    const disabledApps = editedDisabled ?? query.data?.disabledApps ?? [];
+    const serverDisabledRef = useRef<string[]>(null);
 
     useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
-    const queueSave = (nextList: string[]) => {
+    const queueSave = (nextList: string[], nextDisabled: string[]) => {
         if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(async () => {
             setSaveState('saving');
             try {
                 try {
-                    await apiRequest('POST /ai/user-settings', { body: { enabledApps: nextList } });
+                    await apiRequest('POST /ai/user-settings', { body: { enabledApps: nextList, disabledApps: nextDisabled } });
                 } catch (err) {
                     if (!(err instanceof ApiError)) throw err;
                     throw new Error('Save failed');
                 }
                 serverRef.current = nextList;
+                serverDisabledRef.current = nextDisabled;
                 setSaveState('saved');
                 setTimeout(() => setSaveState(prev => prev === 'saved' ? 'idle' : prev), SAVED_FLASH_MS);
             } catch (e) {
                 console.error('[ConsumerIntegrations] save error:', e);
                 setEnabledApps(serverRef.current ?? serverList);
+                setEditedDisabled(serverDisabledRef.current);
                 setSaveState('idle');
             }
         }, SAVE_DEBOUNCE_MS);
@@ -109,11 +115,13 @@ const ConsumerIntegrationsSection = () => {
 
     const toggle = (id: string) => {
         if (!enabledApps) return;
-        const next = enabledApps.includes(id)
-            ? enabledApps.filter(x => x !== id)
-            : [...enabledApps, id];
+        const switchingOff = enabledApps.includes(id);
+        const next = switchingOff ? enabledApps.filter(x => x !== id) : [...enabledApps, id];
+        const others = disabledApps.filter(x => x !== id);
+        const nextDisabled = switchingOff ? [...others, id] : others;
         setEnabledApps(next);
-        queueSave(next);
+        setEditedDisabled(nextDisabled);
+        queueSave(next, nextDisabled);
     };
 
     const grouped = useMemo(() => {

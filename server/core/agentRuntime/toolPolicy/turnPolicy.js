@@ -72,7 +72,7 @@ function buildToolPolicy({ agentConfig, tools, unattended = false, automationCon
         // An automation that sends stays 'ask', even if the stored grant says 'direct';
         // otherwise one field in the picker would switch off the confirmation duty
         // on sending automations entirely.
-        const baseConfirm = confirmForTool(name, toolsConfig, { mailTrigger });
+        const baseConfirm = confirmForTool(name, toolsConfig, { mailTrigger, unattended });
         const confirm = (hasOverride && !(baseConfirm === 'ask' && overrideConfirm === 'direct'))
             ? overrideConfirm
             : baseConfirm;
@@ -170,7 +170,7 @@ function fallbackToolPolicy({ agentConfig, tools, unattended = false, automation
     // when the map itself could not be read that the default flips: there the
     // owner's choice is missing rather than absent, and a missing choice is
     // not permission.
-    const confirmOpts = unreadable ? { legacyDefault: 'ask' } : undefined;
+    const confirmOpts = { ...(unreadable ? { legacyDefault: 'ask' } : {}), mailTrigger, unattended };
 
     for (const t of tools || []) {
         const name = t && t.function && t.function.name;

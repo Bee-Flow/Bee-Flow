@@ -211,7 +211,40 @@ describe('useCoworkApps — no onChange (the chat composer path)', () => {
             const post = world.authFetch.mock.calls.find(([, opts]) => opts?.method === 'POST');
             expect(post).toBeTruthy();
             expect(String(post[0])).toContain('/ai/user-settings');
-            expect(JSON.parse(post[1].body)).toEqual({ enabledApps: ['google-docs'] });
+            expect(JSON.parse(post[1].body)).toEqual({ enabledApps: ['google-docs'], disabledApps: ['gmail'] });
+        });
+    });
+
+    // The server keeps an auto-enabled app such as Outlook on whatever the enabled list says (an old list never named
+    // it), so switching it off has to be said out loud: the app goes into disabledApps.
+    it('switching Outlook off sends it as a switched-off app', async () => {
+        world.integrationStatus = { isMicrosoftUser: true, enabledApps: ['outlook', 'onedrive'] };
+        const { api } = harness({});
+        await waitFor(() => expect(api.availableApps.length).toBeGreaterThan(0));
+        world.authFetch.mockClear();
+
+        api.toggleApp('outlook');
+
+        await waitFor(() => {
+            const post = world.authFetch.mock.calls.find(([, opts]) => opts?.method === 'POST');
+            expect(post).toBeTruthy();
+            expect(JSON.parse(post[1].body)).toEqual({ enabledApps: ['onedrive'], disabledApps: ['outlook'] });
+        });
+    });
+
+    it('switching Outlook back on takes it off the switched-off list', async () => {
+        world.integrationStatus = { isMicrosoftUser: true, enabledApps: ['onedrive'], disabledApps: ['outlook', 'maps'] };
+        const { api } = harness({});
+        await waitFor(() => expect(api.availableApps.length).toBeGreaterThan(0));
+        expect(api.isAppEnabled('outlook')).toBe(false);
+        world.authFetch.mockClear();
+
+        api.toggleApp('outlook');
+
+        await waitFor(() => {
+            const post = world.authFetch.mock.calls.find(([, opts]) => opts?.method === 'POST');
+            expect(post).toBeTruthy();
+            expect(JSON.parse(post[1].body)).toEqual({ enabledApps: ['onedrive', 'outlook'], disabledApps: ['maps'] });
         });
     });
 

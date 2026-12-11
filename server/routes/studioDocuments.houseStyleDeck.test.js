@@ -19,6 +19,7 @@ const restore = installResolveStub({
         requireAuth: (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'Not authenticated' })),
         requirePermission: () => (_req, _res, next) => next(),
         hasPermission: async () => true,
+        hasPermissionInOrg: async () => true,
     },
     '../../stores/configStore': {
         getConfig: async (k) => config.get(k) ?? null,

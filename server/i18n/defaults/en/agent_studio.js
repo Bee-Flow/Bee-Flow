@@ -583,6 +583,7 @@ module.exports = {
     'agent_studio.tools_no_integrations_available': 'No integrations available',
     'agent_studio.can_use.mail_access_group': 'What this agent may do with the mailbox',
     'agent_studio.can_use.mail_access_read': 'Read only',
+    'agent_studio.can_use.mail_access_all_hint': 'No limit chosen: all ticked actions are allowed, including writing mail. Choose a level to limit it.',
     'agent_studio.can_use.mail_access_draft': 'Prepare draft',
     'agent_studio.can_use.mail_access_send_reply': 'Send replies',
     'agent_studio.can_use.mail_access_draft_hint_gmail': 'Drafts appear in your Gmail drafts for you to check and send.',

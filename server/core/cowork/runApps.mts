@@ -20,46 +20,62 @@ import { canonicalIntegrationId } from '../integrations/integrationIdAliases.mts
 const nodeRequire = createRequire(import.meta.url);
 
 type Tool = { function?: { name?: unknown } | null } | null | undefined;
+/** The app (or every app that supplies the tool) a tool belongs to; null for no app, undefined when unknown. */
+type AppOf = (tool: Tool) => string | readonly string[] | null | undefined;
 
-interface AppIndex { appIdForToolDef: (tool: unknown) => string | null; isAttributionAvailable: () => boolean }
+interface AppIndex {
+    appIdForToolDef: (tool: unknown) => string | null;
+    isAttributionAvailable: () => boolean;
+    _decidingApps: (appId: string, toolName: string) => string[];
+}
 const appIndex = (): AppIndex => nodeRequire('../agentRuntime/toolPolicy/appIndex.js') as AppIndex;
 
 /** Tools that touch no app and are kept even when nothing can be attributed. */
 const ALWAYS_SAFE: ReadonlySet<string> = new Set(['cowork_request_review']);
 
-/** The app a tool belongs to, or null; undefined when this process cannot tell. */
-function defaultAppOf(tool: Tool): string | null | undefined {
+const nameOf = (tool: Tool): string => (typeof tool?.function?.name === 'string' ? tool.function.name : '');
+
+/**
+ * Every app that supplies a tool, the owner first, or null; undefined when this process cannot tell. Two registry
+ * entries can ship the same name (`outlook` and `outlook-readonly`: the second owns no name but supplies the reading
+ * tools), and a list that names only the narrow one must keep what it supplies, and nothing it does not.
+ */
+function defaultAppOf(tool: Tool): readonly string[] | null | undefined {
     try {
         const index = appIndex();
         if (!index.isAttributionAvailable()) return undefined;
-        return index.appIdForToolDef(tool);
+        const owner = index.appIdForToolDef(tool);
+        if (owner === null) return null;
+        // An MCP or custom tool carries its own id and is never attributed by name (appIndex._decidingApps).
+        return owner.includes(':') ? [owner] : index._decidingApps(owner, nameOf(tool));
     } catch {
         return undefined;
     }
 }
 
-const nameOf = (tool: Tool): string => (typeof tool?.function?.name === 'string' ? tool.function.name : '');
+const suppliersOf = (found: string | readonly string[] | null | undefined): readonly string[] | null | undefined =>
+    (typeof found === 'string' ? [found] : found);
 
 /**
- * The tools of `tools` a run may use under `apps` (null: all of them). A tool of no app stays, a tool of an app on the
- * list stays, anything else goes.
+ * The tools of `tools` a run may use under `apps` (null: all of them). A tool of no app stays, a tool that an app on
+ * the list supplies stays, anything else goes.
  */
-export function withinApps<T extends Tool>(tools: T[], apps: readonly string[] | null | undefined, appOf: (tool: Tool) => string | null | undefined = defaultAppOf): T[] {
+export function withinApps<T extends Tool>(tools: T[], apps: readonly string[] | null | undefined, appOf: AppOf = defaultAppOf): T[] {
     if (!Array.isArray(apps) || !Array.isArray(tools)) return tools;
     const allowed = new Set(apps.map(canonicalIntegrationId));
     return tools.filter((tool) => {
         if (ALWAYS_SAFE.has(nameOf(tool))) return true;
-        const app = appOf(tool);
-        if (app === undefined) return false;
-        return app === null || allowed.has(canonicalIntegrationId(app));
+        const supplying = suppliersOf(appOf(tool));
+        if (supplying === undefined) return false;
+        return supplying === null || supplying.some((app) => allowed.has(canonicalIntegrationId(app)));
     });
 }
 
-/** The apps whose tools `withinApps` took out, for the run's log. */
-export function appsLeftOut(tools: Tool[], apps: readonly string[] | null | undefined, appOf: (tool: Tool) => string | null | undefined = defaultAppOf): string[] {
+/** The apps whose tools `withinApps` took out (each named by the app that owns the tool), for the run's log. */
+export function appsLeftOut(tools: Tool[], apps: readonly string[] | null | undefined, appOf: AppOf = defaultAppOf): string[] {
     if (!Array.isArray(apps) || !Array.isArray(tools)) return [];
     const kept = new Set(withinApps(tools, apps, appOf));
-    return [...new Set(tools.filter((t) => !kept.has(t)).map((t) => appOf(t) ?? 'unknown'))].sort();
+    return [...new Set(tools.filter((t) => !kept.has(t)).map((t) => suppliersOf(appOf(t))?.[0] ?? 'unknown'))].sort();
 }
 
 /** The list a run carries (executeCowork put it there), or null. */

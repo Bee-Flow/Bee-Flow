@@ -14,7 +14,16 @@ const router = express.Router();
 
 const userStore = require('../../stores/userStore');
 const { nextBetaEveryone, nextEveryoneRevoked } = require('./orgAccessCarryOver');
-const { requireAuth, requireAdmin, getUserPermissions, resolveUserOrgIds, invalidateAllPermissionCaches, GROUP_GRANT_IMPLIED_PERMISSIONS } = require('../permissions');
+const { requireAuth, requireAdmin, getUserPermissions, resolvePermissionsByOrg, resolveUserOrgIds, resolveChosenOrgId, invalidateAllPermissionCaches, GROUP_GRANT_IMPLIED_PERMISSIONS } = require('../permissions');
+// The organisation a /me route acts on, and the org-admin check in it (./managedOrg.mts).
+const { managedOrgId, requireOrgAdminOf } = require('./managedOrg.mts').createManagedOrg({
+    // The module types the request structurally; Express hands it the real one.
+    resolveUserOrgIds: (req) => resolveUserOrgIds(/** @type {Request} */ (/** @type {unknown} */ (req))),
+    resolveChosenOrgId: (req, own) => resolveChosenOrgId(req, own),
+    resolvePermissionsByOrg: (userId, session) => resolvePermissionsByOrg(userId, /** @type {Request['session']} */ (session)),
+    getUserPermissions: (userId, session) => getUserPermissions(userId, /** @type {Request['session']} */ (session)),
+    getAllOrganizations: () => userStore.getAllOrganizations(),
+});
 const { requireOrgAdmin } = require('./orgAdminGuards');
 const { resolveOrgAllowList } = require('../../core/integrations/enabledIntegrations');
 const { ALL_INTEGRATIONS } = require('./integrationCatalog');
@@ -267,29 +276,15 @@ router.put('/organizations/:orgId/active-beta-features', requireOrgAdmin('orgId'
 // can't toggle these.
 
 /**
- * Internal helper: resolve the user's "managed" org plus the allow-lists
- * that the active-features panel needs. Returns:
+ * The allow-lists the active-features panel needs for `orgId`. Returns:
  *   { orgId, allowedBetaFeatures, enabledBetaFeatures,
  *     allowedIntegrations, enabledIntegrations, betaRegistry }
  *
- * - Super admin (resolveUserOrgIds === null) → first org from
- *   getAllOrganizations(); empty everything if no orgs exist.
- * - Org admin / member → first entry of resolveUserOrgIds.
- * - No resolvable org → orgId: null with empty allow-lists so the panel
- *   can render a "not bound" message instead of disappearing.
- * @param {Request} req
+ * No org → orgId: null with empty allow-lists so the panel can render a
+ * "not bound" message instead of disappearing.
+ * @param {string | null} orgId
  */
-async function resolveActiveFeaturesContext(req) {
-    const userOrgIds = await resolveUserOrgIds(req);
-    let orgId = null;
-    if (userOrgIds === null) {
-        // Super admin — pick first existing org so they get a usable view.
-        const all = await userStore.getAllOrganizations().catch((e) => fallback('featureAccess:list-orgs', e, []));
-        if (Array.isArray(all) && all.length > 0) orgId = all[0].id;
-    } else if (userOrgIds.size > 0) {
-        orgId = Array.from(userOrgIds)[0];
-    }
-
+async function activeFeaturesContext(orgId) {
     if (!orgId) {
         return {
             orgId: null,
@@ -366,31 +361,17 @@ async function resolveActiveFeaturesContext(req) {
     };
 }
 
-/**
- * Permission check shared by both /me routes.
- * @param {Request} req
- * @param {Response} res
- */
-async function requireOrgAdminLike(req, res) {
-    const userId = req.session?.user?.id;
-    if (!userId) { res.status(401).json({ error: 'Not authenticated' }); return false; }
-    if (req.session.isAdmin || req.session.user?.role === 'admin') return true;
-    const perms = await getUserPermissions(userId, req.session);
-    if (perms.includes('all') || perms.includes('org_admin')) return true;
-    res.status(403).json({ error: 'Organization admin access required' });
-    return false;
-}
-
 router.get('/me/active-features', requireAuth, async (req, res) => {
-    if (!(await requireOrgAdminLike(req, res))) return;
-    const ctx = await resolveActiveFeaturesContext(req);
-    res.json(ctx);
+    const orgId = await managedOrgId(req, { write: false });
+    if (!(await requireOrgAdminOf(req, res, orgId))) return;
+    res.json(await activeFeaturesContext(orgId));
 });
 
 router.put('/me/active-features', requireAuth, validate({ body: ActiveFeaturesBody }), async (req, res) => {
-    if (!(await requireOrgAdminLike(req, res))) return;
+    const orgId = await managedOrgId(req, { write: true });
+    if (!(await requireOrgAdminOf(req, res, orgId))) return;
     const { betaEnabled, integrationsEnabled } = req.body;
-    const ctx = await resolveActiveFeaturesContext(req);
+    const ctx = await activeFeaturesContext(orgId);
     if (!ctx.orgId) return res.status(400).json({ error: 'No organisation to update' });
 
     // Snapshot the current enablement state so the audit row captures the
@@ -606,22 +587,22 @@ async function writeOrgAccessGrants(orgId, granted, actorId) {
 
 // GET /auth/me/group-access — matrix data for the caller's own organisation.
 router.get('/me/group-access', requireAuth, async (req, res) => {
-    if (!(await requireOrgAdminLike(req, res))) return;
-    const ctx = await resolveActiveFeaturesContext(req);
-    if (!ctx.orgId) {
+    const orgId = await managedOrgId(req, { write: false });
+    if (!(await requireOrgAdminOf(req, res, orgId))) return;
+    if (!orgId) {
         return res.json({ orgId: null, mode: betaGovernedBySubscription() ? 'cloud' : 'self-hosted', capabilities: [], ceiling: [], everyone: [], groups: [], betaGoverned: betaGovernedBySubscription() });
     }
-    res.json(await buildGroupAccessResponse(ctx.orgId));
+    res.json(await buildGroupAccessResponse(orgId));
 });
 
 // PUT /auth/me/org-access — write the caller's org-wide "All members" grants.
 router.put('/me/org-access', requireAuth, validate({ body: GrantedBody }), async (req, res) => {
-    if (!(await requireOrgAdminLike(req, res))) return;
+    const orgId = await managedOrgId(req, { write: true });
+    if (!(await requireOrgAdminOf(req, res, orgId))) return;
     /** @type {{ granted: string[] }} */
     const { granted } = req.body;
-    const ctx = await resolveActiveFeaturesContext(req);
-    if (!ctx.orgId) return res.status(400).json({ error: 'No organisation to update' });
-    const everyone = await writeOrgAccessGrants(ctx.orgId, granted, req.session.user?.id);
+    if (!orgId) return res.status(400).json({ error: 'No organisation to update' });
+    const everyone = await writeOrgAccessGrants(orgId, granted, req.session.user?.id);
     res.json({ success: true, everyone });
 });
 
@@ -728,14 +709,15 @@ router.put('/groups/:id/access', requireAuth, validate({ body: GrantedBody }), a
     /** @type {{ granted: string[] }} */
     const { granted } = req.body;
     const userId = req.session.user?.id;
-    const isSuperAdmin = req.session.isAdmin || req.session.user?.role === 'admin';
+    const isPlatformAdmin = req.session.isAdmin || req.session.user?.role === 'admin';
     const allGroups = await userStore.getAllGroups();
     const group = allGroups.find(g => g.id === id);
     if (!group) return res.status(404).json({ error: 'Group not found' });
-    if (!isSuperAdmin) {
-        const perms = await getUserPermissions(userId, req.session);
+    if (!isPlatformAdmin) {
+        // The org_admin permission held IN the group's organisation.
+        const held = await resolvePermissionsByOrg(userId, req.session);
         const me = await userStore.getUser(userId);
-        if (!(perms.includes('all') || perms.includes('org_admin')) || me?.organizationId !== group.organizationId) {
+        if (!held.holds('org_admin', group.organizationId) || me?.organizationId !== group.organizationId) {
             return res.status(403).json({ error: 'Organization admin access required' });
         }
     }

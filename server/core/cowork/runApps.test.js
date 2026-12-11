@@ -57,3 +57,19 @@ test('with the real registry: under ["gmail"], a prompt run keeps gmail tools an
     assert.deepStrictEqual(names(withinRunApps({ unattendedApps: ['gmail'] }, tools)), [gmail]);
     assert.strictEqual(withinRunApps({ unattendedApps: null }, tools).length, 3);
 });
+
+test('with the real registry: under ["outlook-readonly"], the Outlook reading tools stay and drafts and sends go', () => {
+    const { isAttributionAvailable } = require('../agentRuntime/toolPolicy/appIndex.js');
+    assert.ok(isAttributionAvailable(), 'run with --require ./testUtils/registerFeatures.js');
+    const tools = ['outlook_search', 'outlook_read', 'outlook_list_recent', 'outlook_create_draft', 'outlook_reply_in_thread', 'outlook_compose'].map((n) => tool(n));
+    assert.deepStrictEqual(names(withinApps(tools, ['outlook-readonly'])), ['outlook_search', 'outlook_read', 'outlook_list_recent']);
+    assert.deepStrictEqual(names(withinApps(tools, ['outlook'])), names(tools), 'the full app keeps every Outlook tool');
+    assert.deepStrictEqual(appsLeftOut(tools, ['outlook-readonly']), ['outlook']);
+});
+
+test('a tool supplied by several apps stays when any one of them is listed', () => {
+    const suppliers = (/** @type {{ function?: { name?: unknown } | null } | null | undefined} */ t) => (t?.function?.name === 'shared_read' ? ['full', 'narrow'] : t?.function?.name === 'full_send' ? ['full'] : undefined);
+    const tools = [tool('shared_read'), tool('full_send')];
+    assert.deepStrictEqual(names(withinApps(tools, ['narrow'], suppliers)), ['shared_read']);
+    assert.deepStrictEqual(names(withinApps(tools, ['full'], suppliers)), ['shared_read', 'full_send']);
+});

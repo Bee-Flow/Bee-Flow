@@ -120,7 +120,7 @@ function RulesSection({ policy, saving, onSave }: { policy: OrgCoworkPolicy; sav
     return (
         <PanelSection section="policy" title={t('cowork_panels.org.all_tasks_heading', 'For all assignments')}>
             <div className={CARD}>
-                <SwitchRow id="cowork-panels-readonly" label={t('cowork_panels.org.read_only', 'Read-only mode')} sub={t('cowork_panels.org.read_only_sub', 'Assignments read and write drafts, but change and send nothing.')}
+                <SwitchRow id="cowork-panels-readonly" label={t('cowork_panels.org.read_only', 'Read-only mode')} sub={t('cowork_panels.org.read_only_paused', 'While this is on, no assignment runs: every run is refused until you turn it off.')}
                     checked={policy.readOnly} disabled={saving} onChange={(readOnly) => onSave({ readOnly })} />
                 <SwitchRow id="cowork-panels-autofix" label={t('cowork_panels.org.auto_fix', 'Automatic fixes')} sub={t('cowork_panels.org.auto_fix_sub', 'Cowork repairs a broken step by itself when the fix needs no new permission. The owner sees it and can undo it.')}
                     checked={policy.autoFix !== false} disabled={saving} onChange={(autoFix) => onSave({ autoFix })} />

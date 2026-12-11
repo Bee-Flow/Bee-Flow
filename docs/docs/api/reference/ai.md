@@ -1470,7 +1470,7 @@ No request schema.
 | `menuLayout.groups[].id` | string | yes | min length 1; max length 64 |
 | `menuLayout.groups[].label` | string | yes | min length 1; max length 60 |
 
-5 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
+6 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
 
 ## `voice`
 

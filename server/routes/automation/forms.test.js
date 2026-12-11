@@ -47,7 +47,14 @@ mock(path.join(SERVER, 'auth/audience'), {
     }),
     canSeePublished: () => false,
 });
+// The role leg of the Forms directory (use_forms). Which permissions the caller's
+// role holds; the default member role carries use_forms.
+let rolePermissions = new Set(['use_forms']);
 mock(path.join(SERVER, 'auth/permissions'), {
+    requirePermission: (...ids) => function fakePermissionGate(req, res, next) {
+        if (rolePermissions.has('all') || ids.some((id) => rolePermissions.has(id))) return next();
+        return res.status(403).json({ error: `Permission '${ids.join("' or '")}' required` });
+    },
     validateSharedGroupsForOrg: async (orgId, ids) => {
         if (ids === undefined || ids === null) return undefined;
         const bad = ids.filter(id => !orgGroups.includes(id));
@@ -466,5 +473,29 @@ test('a link that cannot be minted does not fail the save', async () => {
         assert.strictEqual(res.statusCode, 200);
     } finally {
         ensureThrows = false;
+    }
+});
+
+// ── role leg: use_forms ─────────────────────────────────────────────
+
+test('the Forms directory: a role without use_forms gets 403, with it gets the list', async () => {
+    ORG_FORMS = [formRow()];
+    const listRoute = findRoute(crudRouter, 'get', '/forms');
+    const oneRoute = findRoute(crudRouter, 'get', '/forms/:automationId');
+    try {
+        rolePermissions = new Set(['use_approvals']);
+        for (const [route, params] of [[listRoute, {}], [oneRoute, { automationId: 'auto1' }]]) {
+            const res = makeRes();
+            await runRoute(route, { ...reqFor(), params }, res);
+            assert.strictEqual(res.statusCode, 403);
+            assert.match(res.body.error, /use_forms/);
+        }
+        rolePermissions = new Set(['use_forms']);
+        const res = makeRes();
+        await runRoute(listRoute, reqFor(), res);
+        assert.strictEqual(res.statusCode, 200);
+        assert.strictEqual(res.body.forms.length, 1);
+    } finally {
+        rolePermissions = new Set(['use_forms']);
     }
 });

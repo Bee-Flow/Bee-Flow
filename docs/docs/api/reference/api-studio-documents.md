@@ -616,7 +616,7 @@ No request schema.
 
 ### `PUT /api/studio-documents/house-style`
 
-**Access:** Signed-in user · Permission `org_admin`
+**Access:** Signed-in user · Permission `org_admin` · the handler also checks who the caller is
 
 No request schema.
 

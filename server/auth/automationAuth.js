@@ -458,6 +458,9 @@ async function buildUserAuth(userId, /** @type {{ enabledIntegrations?: string[]
         accessToken: p.accessToken,
         refreshToken: p.refreshToken,
         expiresAt: p.expiresAt,
+        // What the primary credential was granted: a refresh then re-requests that (msGraphClient), and the
+        // tools read what the connection may do (a draft needs Mail.ReadWrite) instead of guessing.
+        oauthScope: p.scope || undefined,
         automationProviders: providers,
     };
 }

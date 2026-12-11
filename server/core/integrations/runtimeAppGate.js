@@ -21,6 +21,7 @@
 
 const { ORG_EXEMPT_APPS, AUTO_ENABLED_APPS } = require('./integrationAppPolicy');
 const { canonicalIntegrationId, listHasIntegration } = require('./integrationIdAliases.mts');
+const { disabledAppsKey, parseDisabledApps, isSwitchedOffByUser } = require('./userDisabledApps.mts');
 const { fallback } = require('../../utils/bestEffort');
 
 function createRuntimeAppGate({ configStore, resolveOrgAllowList, resolveOrgActiveSet, lazy }) {
@@ -31,6 +32,7 @@ function createRuntimeAppGate({ configStore, resolveOrgAllowList, resolveOrgActi
      */
     async function resolveRuntimeAppGate({ userId, session, isAdmin, extraEnabledApps = null, enabledAppsOverride = null }) {
         const extraAppSet = new Set(Array.isArray(extraEnabledApps) ? extraEnabledApps : []);
+        const runList = Array.isArray(enabledAppsOverride) ? enabledAppsOverride : null;
 
 
         // The user's enabled apps (null = all enabled), unless the caller brought a
@@ -38,6 +40,9 @@ function createRuntimeAppGate({ configStore, resolveOrgAllowList, resolveOrgActi
         const userEnabledApps = Array.isArray(enabledAppsOverride)
             ? enabledAppsOverride
             : await configStore.getConfig(`enabled_apps_user_${userId}`);
+        // The apps the person switched off in the picker (userDisabledApps.mts). A run that brings its own list
+        // (a Cowork task's apps, an App Studio connector) is not narrowed by this chat preference.
+        const userDisabledApps = runList ? null : parseDisabledApps(await configStore.getConfig(disabledAppsKey(userId)));
 
         // Load org-level enabled integrations
         let orgEnabledIntegrations = null;
@@ -140,12 +145,11 @@ function createRuntimeAppGate({ configStore, resolveOrgAllowList, resolveOrgActi
             // extraAppSet (skill-scoped enablement) bypasses ONLY this preference:
             // an active skill may surface an app the user hasn't toggled on, but
             // the entitlement and credential gates below stay authoritative.
+            if (isSwitchedOffByUser(userDisabledApps, userEnabledApps, appId) && !listHasIntegration(extraAppSet, appId)) return false;
             if (userEnabledApps && !listHasIntegration(extraAppSet, appId)) {
-                // For auto-enabled apps, they're on unless _explicitly_ in a list that excluded them
-                // after they existed. Since we can't tell, we default to enabled.
                 if (AUTO_ENABLED_APPS.includes(appId)) {
-                    // Only block if user explicitly has this app in their list AND it's set to off
-                    // For now, auto-enabled apps are always on at user level
+                    // No list (saved or per run) carries a marker of which apps existed when it was made, so an
+                    // auto-enabled app stays on unless the picker switched it off (checked above).
                 } else if (!listHasIntegration(userEnabledApps, appId)) {
                     return false;
                 }

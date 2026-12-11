@@ -1243,10 +1243,18 @@
       "gate": "auth"
     },
     "GET /api/automation/forms": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_forms"
+      ]
     },
     "GET /api/automation/forms/:automationId": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_forms"
+      ]
     },
     "GET /api/automation/forms/:automationId/test-link": {
       "gate": "auth"

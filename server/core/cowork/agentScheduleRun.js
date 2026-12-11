@@ -61,7 +61,7 @@ async function executeAgentRun(task, { manual = false, store = require('../../st
             return;
         }
 
-        const userAuth = await buildScheduleUserAuth(task, agent, resolveUserSession, services.buildUserAuth);
+        const userAuth = await require('./scheduleUserAuth.mts').buildScheduleUserAuth(task, agent, resolveUserSession, services.buildUserAuth);
         run.parts = eventRunParts(task, scheduleText, trigger);
         run.parts.extraMetadata = { ...run.parts.extraMetadata, coworkRun, conversationOrigin: 'cowork', signal: deadline.signal };
         const thread = { ...task, conversationId: await conversationForRun(task, services.agentStore) };
@@ -152,52 +152,6 @@ async function failAgentRun(task, reason, caught, { run, coworkRun, trigger, man
     // An event run is never a one-off: a failure must not take the trigger off (failRun deactivates a failed one-off).
     const close = await runCloseOf(task, run, coworkRun, trigger, services.skillNames).catch((e) => fallback('core/cowork/agentScheduleRun:failAgentRun#2', e, { runId: run.runId }));
     await failRun(task, err, { manual: manual || !!trigger, store, close: { ...close, review: null, ...require('./outcomeTool.mts').outcomeClose(coworkRun, err) } });
-}
-
-/**
- * Resolve OAuth credentials for this schedule. Default path: long-lived
- * encrypted vault (`automation_credentials`) with auto-refresh, so the
- * schedule works even when the user is offline. The legacy session-borrow
- * path is kept behind AUTOMATION_AUTH_LEGACY=1 for one release in case of
- * regressions.
- */
-async function buildScheduleUserAuth(task, agent, resolveUserSession, buildUserAuth) {
-    const useLegacy = require('../../utils/automationAuthLegacy').automationAuthLegacy() === '1';
-    if (useLegacy) {
-        const session = await resolveUserSession(task.userId);
-        return {
-            accessToken: session?.accessToken || null,
-            nextcloudUrl: null,
-            appPasswordUsername: session?.appPassword?.username || null,
-            appPassword: session?.appPassword?.password || null,
-            encryptionKey: session?.encryptionKey || null,
-            userId: task.userId,
-            session,
-            userOrgId: session?.user?.organizationId || agent.organization_id || null,
-        };
-    }
-    const enabledIntegrations = Array.isArray(agent?.config?.enabledIntegrations)
-        ? agent.config.enabledIntegrations
-        : [];
-    const built = await buildUserAuth(task.userId, { enabledIntegrations });
-    if (!built) {
-        // buildUserAuth already paused dependent schedules + emitted a
-        // reauth notification. Surface the error on this run so the
-        // task row reflects the failure.
-        throw new Error('needs_reauth: required OAuth provider expired or revoked');
-    }
-    return {
-        accessToken: built.accessToken,
-        refreshToken: built.refreshToken,
-        oauthProvider: built.oauthProvider,
-        automationProviders: built.automationProviders,
-        nextcloudUrl: null,
-        appPasswordUsername: null,
-        appPassword: null,
-        encryptionKey: null,
-        userId: task.userId,
-        userOrgId: agent.organization_id || null,
-    };
 }
 
 /**

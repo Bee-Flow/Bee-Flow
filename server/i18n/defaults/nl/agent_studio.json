@@ -5,7 +5,8 @@
     "agent_studio.card.restricted_owner": "Gemaakt door {owner}",
     "agent_studio.card.restricted_owner_unknown": "Gemaakt door een collega",
     "agent_studio.card.restricted_not_shared": "Niet met jou gedeeld.",
-    "agent_studio.card.restricted_draft": "Nog een concept. Alleen de maker of een beheerder kan het openen."
+    "agent_studio.card.restricted_draft": "Nog een concept. Alleen de maker of een beheerder kan het openen.",
+    "agent_studio.can_use.mail_access_all_hint": "Geen beperking gekozen: alle aangevinkte acties mogen, ook mail schrijven. Kies een niveau om te beperken."
   },
   "sameAsEnglish": []
 }

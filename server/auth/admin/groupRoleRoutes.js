@@ -23,7 +23,7 @@ const orgRolePolicy = require('../orgRolePolicy');
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const { worded, costLimit, imageLimits, storedImageLimits } = require('../../core/http/schemaParts');
-const { rejectUngrantableRoles, rejectUngrantableOrgRole } = require('./grantableRoleGuards');
+const { rejectUngrantableRoles, rejectUngrantableOrgRole, rejectMembershipChange } = require('./grantableRoleGuards');
 
 // The `roles` table has no organizationId column — a role is install-wide, so
 // editing one reshapes permissions for every tenant. That makes role mutation
@@ -227,7 +227,7 @@ router.post('/groups', requireAuth, validate({ body: CreateGroupBody }), async (
         }
 
         // Same rule for roles, which expand into permissions for every member.
-        const roleError = await rejectUngrantableRoles({ userId, session: req.session, requested: roles, existing: [] });
+        const roleError = await rejectUngrantableRoles({ userId, session: req.session, requested: roles, existing: [], orgId });
         if (roleError) return res.status(403).json({ error: roleError });
     }
 
@@ -301,7 +301,7 @@ router.put('/groups/:id', requireAuth, validate({ body: UpdateGroupBody }), asyn
         // Same rule for roles. Only additions are checked, so re-saving a group
         // that already carries a super-admin-attached role still works.
         const roleError = await rejectUngrantableRoles({
-            userId, session: req.session, requested: roles, existing: group.roles || [],
+            userId, session: req.session, requested: roles, existing: group.roles || [], orgId: group.organizationId,
         });
         if (roleError) return res.status(403).json({ error: roleError });
 
@@ -373,7 +373,7 @@ router.put('/groups/:id', requireAuth, validate({ body: UpdateGroupBody }), asyn
 // user→group flow already existed (PUT /auth/users/:id with a `groups` array
 // from the Users tab); this lets an admin add/remove members directly from the
 // group view. Membership lives on the user's `groups` array, so we update the
-// target user. Same permission model + same-org guard as editing the group.
+// target user. Same permission model, same-org guard and grant rule as editing the group (rejectMembershipChange).
 /**
  * @param {import('express').Request} req
  * @param {import('express').Response} res
@@ -396,10 +396,8 @@ async function assertCanManageGroupMembers(req, res, groupId) {
             res.status(403).json({ error: 'You can only manage groups in your organisation' });
             return null;
         }
-        if (!(await heldInOrg(req, group.organizationId)).managesGroups) {
-            res.status(403).json({ error: 'Organisation admin access required to manage group members' });
-            return null;
-        }
+        const refusal = await rejectMembershipChange(req, group);
+        if (refusal) { res.status(403).json({ error: refusal }); return null; }
     }
     return { group, adminId, isSuperAdmin };
 }
@@ -696,7 +694,7 @@ router.put('/org-roles/:roleId', requirePrimaryOrgAdmin(), validate({ body: OrgR
     // Every member of this org may have just gained or lost a section.
     // Their resolved permissions are cached per user, so the whole cache
     // goes rather than trying to enumerate who holds the role.
-    invalidateAllPermissionCaches();
+    await invalidateAllPermissionCaches();
     log.info(`[Audit] ${req.session.user?.id || 'system'} set org ${req.primaryOrgId} role '${roleId}' permissions: ${stored.join(', ') || '(none)'}`);
     await userStore.logAccessAudit(
         'org_role.permissions.update', 'org_role', `${req.primaryOrgId}:${roleId}`,

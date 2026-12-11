@@ -38,6 +38,30 @@ describe('ConsumerIntegrationsSection', () => {
         expect(JSON.parse(post?.[1].body).enabledApps).toEqual(['gmail']);
     });
 
+    // The server keeps Outlook (an auto-enabled app) on whatever the enabled list says, so switching it off is saved
+    // as a switched-off app too; switching it back on takes it off that list.
+    it('switching Outlook off saves it as a switched-off app, and back on clears that', async () => {
+        authFetch.mockImplementation(async (_url: string, opts?: { method?: string }) => (
+            opts?.method === 'POST' ? ok({}) : ok({ enabledApps: ['outlook'], disabledApps: ['maps'] })
+        ));
+        const user = userEvent.setup();
+        render(<ConsumerIntegrationsSection />);
+
+        const tiles = await screen.findAllByRole('button', { name: /Send and read emails/ });
+        const tile = tiles.find((b) => b.textContent?.includes('Outlook')) as HTMLElement;
+        expect(tile).toHaveAttribute('aria-pressed', 'true');
+        await user.click(tile);
+        await waitFor(() => expect(authFetch.mock.calls.some(([, opts]) => opts?.method === 'POST')).toBe(true));
+        const off = authFetch.mock.calls.find(([, opts]) => opts?.method === 'POST');
+        expect(JSON.parse(off?.[1].body)).toEqual({ enabledApps: [], disabledApps: ['maps', 'outlook'] });
+
+        authFetch.mockClear();
+        await user.click(tile);
+        await waitFor(() => expect(authFetch.mock.calls.some(([, opts]) => opts?.method === 'POST')).toBe(true));
+        const on = authFetch.mock.calls.find(([, opts]) => opts?.method === 'POST');
+        expect(JSON.parse(on?.[1].body)).toEqual({ enabledApps: ['outlook'], disabledApps: ['maps'] });
+    });
+
     it('the tile has no checkbox of its own', async () => {
         render(<ConsumerIntegrationsSection />);
         await screen.findByRole('button', { name: /Gmail/ });

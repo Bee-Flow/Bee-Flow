@@ -168,10 +168,11 @@ function ActAsCapsule({ t, row, ro, onChange }: { t: TranslateFn; row: ToolCardR
 
 /**
  * Gmail and Outlook: what the agent may do with the mailbox. A preset, not a list of ticks: the server turns it into
- * the actions. Nothing stored shows as "Read only", which is also what a mail-triggered run falls back to.
+ * the actions. Nothing stored means no limit: the server then grants every ticked action, compose included, so no
+ * preset is shown as selected.
  */
 function MailAccessControl({ t, row, ro, onChange }: { t: TranslateFn; row: ToolCardRow; ro?: boolean; onChange: (next: string) => void }) {
-    const value = row.mailAccess || MAIL_ACCESS.READ;
+    const value = row.mailAccess || '';
     const isOutlook = row.appId === 'outlook';
     return (
         <div className="flex flex-col items-start gap-1" data-testid="agent-tool-mail-access">
@@ -187,6 +188,11 @@ function MailAccessControl({ t, row, ro, onChange }: { t: TranslateFn; row: Tool
                     { value: MAIL_ACCESS.SEND_REPLY, label: t('agent_studio.can_use.mail_access_send_reply', 'Send replies') },
                 ]}
             />
+            {value === '' && (
+                <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="agent-tool-mail-access-all">
+                    {t('agent_studio.can_use.mail_access_all_hint', 'No limit chosen: all ticked actions are allowed, including writing mail. Choose a level to limit it.')}
+                </span>
+            )}
             {value === MAIL_ACCESS.DRAFT && (
                 <span className="text-[11px] text-[var(--text-tertiary)]">
                     {isOutlook

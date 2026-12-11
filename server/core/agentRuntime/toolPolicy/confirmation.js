@@ -30,10 +30,11 @@ function replyInThreadIsDirect(toolName, toolsConfig) {
 }
 
 /**
- * The draft of a mail-triggered run, for an agent whose owner chose `mailAccess: 'draft'` (or `send_reply`) on that
- * app. A draft goes to the owner's own drafts folder and is sent by a person, so it is the confirmation itself. The
- * app's `confirm` is `ask` whenever the app CAN send (the picker forces it), and the unattended drop removes every
- * tool that would ask: without this the "prepare draft" choice was dropped in exactly the runs it exists for.
+ * The draft of an unattended run (a mail-started one, a schedule or an event), for an agent whose owner chose
+ * `mailAccess: 'draft'` (or `send_reply`) on that app. A draft goes to the owner's own drafts folder and is sent by
+ * a person, so it is the confirmation itself. The app's `confirm` is `ask` whenever the app CAN send (the picker
+ * forces it, and it stays `ask` after a switch back to `draft`), and the unattended drop removes every tool that
+ * would ask: without this the "prepare draft" choice was dropped in exactly the runs it exists for.
  * @param {string} toolName
  */
 function mailRunDraftIsDirect(toolName, toolsConfig) {
@@ -54,16 +55,18 @@ function mailRunDraftIsDirect(toolName, toolsConfig) {
  *
  * `mailTrigger`: this is a run started by a new mail — the only case where a reply in that thread is
  * `direct` (see replyInThreadIsDirect).
+ * `unattended`: nobody is watching this run; like `mailTrigger` it makes a mailbox draft `direct`
+ * (see mailRunDraftIsDirect). Sends never follow from it.
  *
  * `legacyDefault` is 'direct' on purpose: an agent that predates the picker
  * must not start asking for confirmation on writes it has always just done.
  * @param {string} toolName
  */
-function confirmForTool(toolName, toolsConfig, { legacyDefault = 'direct', mailTrigger = false } = {}) {
+function confirmForTool(toolName, toolsConfig, { legacyDefault = 'direct', mailTrigger = false, unattended = false } = {}) {
     const effect = effectOf(toolName);          // sideEffectMap — no registry involved
     if (effect === 'reads') return 'direct';
     if (effect === 'sends') return mailTrigger && replyInThreadIsDirect(toolName, toolsConfig) ? 'direct' : 'ask';
-    if (mailTrigger && mailRunDraftIsDirect(toolName, toolsConfig)) return 'direct';
+    if ((mailTrigger || unattended) && mailRunDraftIsDirect(toolName, toolsConfig)) return 'direct';
     // The opt-in boundary, here too: an agent without a grants map has no decision that can be looked up, so the registry is not
     // even touched. Without this shortcut every old agent would touch it on every turn anyway — precisely what "invisibly shippable" excludes.
     if (!_plainObject(toolsConfig)) return CONFIRM_MODES.includes(legacyDefault) ? legacyDefault : 'direct';

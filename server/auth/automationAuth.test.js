@@ -280,3 +280,15 @@ test('microsoft: 503 → transient', async () => {
     assert.strictEqual(result, null);
     assertNoStateMutation();
 });
+
+test('buildUserAuth carries the primary credential\'s GRANTED scope (a refresh and the draft check read it)', async () => {
+    resetFx('microsoft');
+    fx.cred.expiresAt = Date.now() + 3_600_000; // fresh: no refresh
+    fx.cred.scope = 'openid Mail.Read Mail.Send Mail.ReadWrite offline_access';
+    const { buildUserAuth } = require('./automationAuth');
+
+    const auth = await buildUserAuth('u1', { enabledIntegrations: ['outlook'] });
+
+    assert.strictEqual(auth.oauthProvider, 'microsoft');
+    assert.strictEqual(auth.oauthScope, fx.cred.scope);
+});

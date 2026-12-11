@@ -59,6 +59,11 @@ export function canDraft(agent: SetupAgent | undefined): boolean {
     return level === 'draft' || level === 'send_reply';
 }
 
+/** Outlook drafts need mail write access on the Microsoft connection; only an explicit `false` is a problem (missing = unknown). */
+export function draftGrantMissing(status: { connected?: boolean; draftGranted?: boolean } | undefined): boolean {
+    return status?.connected === true && status.draftGranted === false;
+}
+
 /** Does an agent's config say anything about Outlook? A list without configs (no right to read them) says nothing. */
 export function knowsAccess(agent: SetupAgent | undefined): boolean {
     return !!agent?.config;

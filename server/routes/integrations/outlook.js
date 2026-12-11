@@ -16,6 +16,7 @@ const { isMicrosoftConnected, graphFetch } = require('../../integrations/msGraph
 const { executeOutlookSend, executeOutlookSaveDraft } = require('../../integrations/outlookTools');
 const { GRAPH_ID_RE, MESSAGE_ID_TEXT, FOLDER_TEXT } = require('../../integrations/graphIds');
 const { resolveMicrosoftSession } = require('../../auth/microsoftSessionHydration');
+const { draftScopeSatisfies } = require('../../integrations/outlookDraftScope.mts');
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
@@ -80,8 +81,8 @@ const EmailBody = z.object({
  * req.session are never touched.
  * @param {Pick<import('express').Request, 'session'>} req
  */
-async function msSessionOf(req) {
-    return (await resolveMicrosoftSession(req.session)) || req.session;
+async function msSessionOf(req, /** @type {{ scopeSatisfies?: (scope: string | null | undefined) => boolean }} */ opts = {}) {
+    return (await resolveMicrosoftSession(req.session, null, opts)) || req.session;
 }
 
 // ── Status ──────────────────────────────────────────────────────────────────
@@ -183,8 +184,11 @@ router.post('/send', requireAuth, validate({ body: EmailBody }), async (/** @typ
 });
 
 // ── Save as Draft ───────────────────────────────────────────────────────────
+// A draft is a write (Mail.ReadWrite): a Microsoft login session without it gives way to the Settings ->
+// Connections credential that has it.
 router.post('/draft', requireAuth, validate({ body: EmailBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
-    const result = await executeOutlookSaveDraft(req.body, await msSessionOf(req));
+    const msSession = await msSessionOf(req, { scopeSatisfies: draftScopeSatisfies({ shared: false }) });
+    const result = await executeOutlookSaveDraft(req.body, msSession);
     res.json(result);
 });
 
