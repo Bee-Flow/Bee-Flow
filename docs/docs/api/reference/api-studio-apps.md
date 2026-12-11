@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-105 routes, 72 with a request schema. Back to the [endpoint reference](../reference.md).
+106 routes, 73 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -148,6 +148,24 @@ No request schema.
 | `screenParams` | object or null |  |  |
 | `forms` | object or null |  |  |
 | `actionResults` | object or null |  |  |
+
+### `GET /api/studio-apps/:id/actions/:actionId/step/jobs/:jobId`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `actionId` | string | yes | min length 1; max length 200 |
+| `jobId` | string | yes | min length 1; max length 64 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `draft` | one of `"0"`, `"1"`, `"true"`, `"false"` |  |  |
 
 ### `POST /api/studio-apps/:id/actions/:actionId/step/stream`
 

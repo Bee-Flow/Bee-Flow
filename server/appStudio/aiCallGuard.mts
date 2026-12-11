@@ -24,7 +24,8 @@ const nodeRequire = createRequire(import.meta.url);
 export const DEFAULT_AI_CALL_TIMEOUT_MS = 180_000;
 
 type LogLike = { info: (...a: unknown[]) => void };
-export type GuardDeps = { log?: LogLike; now?: () => number; env?: Record<string, string | undefined> };
+/** `timeoutMs`: this call's own time-out in place of the configured one (an Investigate run's, research/researchLimits.mts). */
+export type GuardDeps = { log?: LogLike; now?: () => number; env?: Record<string, string | undefined>; timeoutMs?: number };
 
 /** Env value to milliseconds: unset, blank, negative or not a number gives the default; 0 means no time-out. */
 export function aiCallTimeoutMs(env: Record<string, string | undefined> = process.env): number {
@@ -54,11 +55,12 @@ function safeReason(e: unknown): string {
     return typeof x?.name === 'string' ? x.name.slice(0, 60) : 'error';
 }
 
-/** Rejects when the signal aborts; `pending` is silenced so a late answer or error is not an unhandled rejection. */
-function abortion(signal: AbortSignal, pending: Promise<unknown>): Promise<never> {
+/** Rejects when the signal aborts (or has); `pending` is silenced so a late answer or error is not an unhandled rejection. */
+function abortion(signal: AbortSignal, pending: Promise<unknown>, reason: () => Error = () => new Error('aborted')): Promise<never> {
     pending.catch(() => {});
     return new Promise<never>((_, reject) => {
-        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        if (signal.aborted) { reject(reason()); return; }
+        signal.addEventListener('abort', () => reject(reason()), { once: true });
     });
 }
 
@@ -73,7 +75,7 @@ export async function guardedAiCall<T>(
 ): Promise<T> {
     const log = deps.log ?? nodeRequire('../telemetry/log');
     const now = deps.now ?? Date.now;
-    const timeoutMs = aiCallTimeoutMs(deps.env);
+    const timeoutMs = typeof deps.timeoutMs === 'number' && deps.timeoutMs >= 0 ? Math.floor(deps.timeoutMs) : aiCallTimeoutMs(deps.env);
     const tag = `[AppAI] ${info.kind} ${info.model}`;
 
     for (let attempt = 1; ; attempt += 1) {
@@ -99,4 +101,32 @@ export async function guardedAiCall<T>(
             if (timer) clearTimeout(timer);
         }
     }
+}
+
+/** A model as one call sees it: its id and, for an investigation (actionExecutor/investigatePort.mts), its own time-out and stop signal. */
+export type GuardedModel = { modelId: string; callTimeoutMs?: unknown; signal?: unknown };
+
+/**
+ * The time-out of one call of `model`: its own `callTimeoutMs` when it has one (the writer of an investigation: a
+ * deep-thinking answer over a run's notes takes longer than one step's call), otherwise STUDIO_AI_CALL_TIMEOUT_MS.
+ */
+export function callTimeoutOf(model: { callTimeoutMs?: unknown } | null | undefined): number {
+    const own = model?.callTimeoutMs;
+    return typeof own === 'number' && Number.isFinite(own) && own >= 0 ? Math.floor(own) : aiCallTimeoutMs();
+}
+
+const stopped = (): Error => Object.assign(new Error('The AI call was stopped'), { name: 'AbortError' });
+
+/**
+ * One model call of `model` under the guard: `run(extra)` gets `{ signal }` to pass on, aborted at the deadline or
+ * when the model's own `signal` aborts (an investigation that was stopped). An adapter that ignores the signal does
+ * not keep a stopped investigation waiting: the stop wins the race, as an AbortError.
+ */
+export function guardedModelCall<T>(kind: string, model: GuardedModel, run: (extra: { signal?: AbortSignal }) => Promise<T>): Promise<T> {
+    const own = model.signal instanceof AbortSignal ? model.signal : null;
+    return guardedAiCall((signal) => {
+        const both = signal && own ? AbortSignal.any([signal, own]) : (signal ?? own);
+        const pending = run(both ? { signal: both } : {});
+        return own ? Promise.race([pending, abortion(own, pending, stopped)]) : pending;
+    }, { kind, model: model.modelId }, model.callTimeoutMs === undefined ? {} : { timeoutMs: callTimeoutOf(model) });
 }

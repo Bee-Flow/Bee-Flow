@@ -246,10 +246,17 @@ function limitLine(limitsHit: readonly ('time' | 'tokens')[]): string {
     return `- The investigation was stopped early (${which} was reached) and some steps are incomplete. Say so in one sentence at the start.\n`;
 }
 
+/** The notes, the conflicts and the source list of a writer block. */
+function writerParts(v: WriterVars): { notes: string; conflicts: string; sources: string } {
+    return {
+        notes: v.steps.map((s, i) => `<notes step="${i + 1}" question="${attr(s.question)}"${s.done ? '' : ' status="failed"'}>\n${s.findings || 'No notes: this step did not finish.'}\n</notes>`).join('\n'),
+        conflicts: v.conflicts.length > 0 ? `<conflicts>\n${v.conflicts.map((c) => `- ${c}`).join('\n')}\n</conflicts>\n` : '',
+        sources: v.sources.map((s) => `${s.n}. ${s.site} | ${s.title} | ${s.url}`).join('\n'),
+    };
+}
+
 export function writerBlock(v: WriterVars): string {
-    const notes = v.steps.map((s, i) => `<notes step="${i + 1}" question="${attr(s.question)}"${s.done ? '' : ' status="failed"'}>\n${s.findings || 'No notes: this step did not finish.'}\n</notes>`).join('\n');
-    const conflicts = v.conflicts.length > 0 ? `<conflicts>\n${v.conflicts.map((c) => `- ${c}`).join('\n')}\n</conflicts>\n` : '';
-    const sources = v.sources.map((s) => `${s.n}. ${s.site} | ${s.title} | ${s.url}`).join('\n');
+    const { notes, conflicts, sources } = writerParts(v);
     return [
         'INVESTIGATION RESULTS',
         'The person chose Investigate for their newest message. Researchers have just looked things up for it; their notes are below. Write the answer now, from these notes, the conversation and the context above. Web search is not available in this round: what was found on the web is in the notes.',
@@ -267,6 +274,37 @@ export function writerBlock(v: WriterVars): string {
         `${conflicts}Sources (${v.sources.length}; pages that were read come first):`,
         sources,
     ].join('\n');
+}
+
+/**
+ * The writer block of an App Studio AI step in Investigate mode (usecases/ai/appStudioInvestigate/appInvestigate.mts): the
+ * same notes and sources, but the step's own instructions decide the form of the answer, and nobody reads a source
+ * row under it (the sources go back in the step result).
+ */
+export function taskWriterBlock(v: WriterVars): string {
+    const { notes, conflicts, sources } = writerParts(v);
+    return [
+        'INVESTIGATION RESULTS',
+        'Researchers have just looked things up for the task in the user message; their notes are below. Do the task now, from these notes and the material in the user message. Web search is not available in this round: what was found is in the notes.',
+        '',
+        'How to write it:',
+        '- Follow the task\'s own instructions for the form, the length and the language of the answer. Where it says nothing about them, open with the answer itself and write in the language of the task.',
+        '- Put the link of a source directly after the claim it supports, as a markdown link whose text is the site name. Only link URLs from the notes or the source list below; never invent a URL.',
+        '- When the notes report a gap, or a step is marked failed, say plainly what could not be confirmed. When sources disagree, name the disagreement and both sources. Never fill a gap with a guess presented as fact.',
+        `- When a rule depends on a date or a year, say which one the answer applies to. Today is ${v.today}.`,
+        `${limitLine(v.limitsHit)}`,
+        `Plan: ${v.title}`,
+        notes,
+        `${conflicts}Sources (${v.sources.length}; pages that were read come first):`,
+        sources,
+    ].join('\n');
+}
+
+/** An App Studio step in Investigate mode where nothing was looked up (no sources, or nothing to look up). */
+export function TASK_NOTHING_LOOKED_UP(noSources: boolean): string {
+    return noSources
+        ? 'INVESTIGATE: NOTHING TO SEARCH WITH\nThis step has no sources to look things up in (no web search, no tables or data sets), so nothing was looked up. Do the task from the material in the user message and your own knowledge, and do not present facts that may have changed as current.'
+        : 'INVESTIGATE: NO NEW RESEARCH\nNothing had to be looked up for this task. Do it from the material in the user message.';
 }
 
 export function ANSWER_NOTE(previousNotes: string): string {

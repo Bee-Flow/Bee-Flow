@@ -180,7 +180,7 @@ function renderComponent(type) {
 const FIELD_TYPE_TEXT = {
     boolean: 'boolean', formula: 'formula expr string (compiled, never executed)', binding: 'binding', effects: 'Effects', stringList: '[string]',
     inputMapping: '{ <param>: {kind:"static",value} | {kind:"field",name,formId?} }', recordValues: '{ <field key>: binding }', steps: '[Step] (nested)', switchCases: '[{ value, steps: [Step] }]',
-    tierChoice: 'tier name | {kind:"formula",expr} (not a tier name → default tier, with a note)',
+    tierChoice: 'tier name | {kind:"formula",expr} (not a tier name → default tier, with a note; "swarm" = Investigate (ai_generate only): slower and costlier, only for questions that need looking things up)',
     recordFilter: '[{ field, op, value? }]',
 };
 

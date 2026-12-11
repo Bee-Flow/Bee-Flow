@@ -14,6 +14,8 @@
  *   core/kb/embeddingMigration.js (retry)  <- core/kb/sources/index.js
  *   stores/agent/conversationStatePort.js  <- core/dlp/dlpRunner.js
  *   stores/resourceSyncPort.js             <- services/githubSyncService.js
+ *   appStudio/actionExecutor/investigatePort.mts <- usecases/ai/appStudioInvestigate/appInvestigate.mts
+ *                                          (a feature may not require the application layer)
  */
 
 'use strict';
@@ -36,3 +38,5 @@ require('../stores/agent/conversationStatePort')
     .setConversationStateCleaner((conversationId) => require('../core/dlp/dlpRunner').clearConversationState(conversationId));
 require('../stores/resourceSyncPort')
     .setAutoSyncResource((orgId, resourceType, resourceId, action) => require('../services/githubSyncService').autoSyncResource(orgId, resourceType, resourceId, action));
+require('../appStudio/actionExecutor/investigatePort.mts')
+    .setAppInvestigator((request) => require('../usecases/ai/appStudioInvestigate/appInvestigate.mts').runAppInvestigation(request));

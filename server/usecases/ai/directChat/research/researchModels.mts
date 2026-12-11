@@ -153,12 +153,12 @@ async function walkLadder(turn: ResearchTurn, run: ResearchRun, wanted: string, 
     return turnModel(turn, run);
 }
 
-/** The model a role uses, resolved once per run for each wanted tier. */
+/** The model a role uses, resolved once per run for each wanted tier; a host's own deps when the run has them. */
 export function resolveRoleModel(turn: ResearchTurn, run: ResearchRun, wanted: string, deps?: RoleModelDeps): Promise<RoleModel> {
     const key = canonicalTier(wanted);
     const cached = run.models.get(key);
     if (cached) return cached;
-    const resolved = walkLadder(turn, run, key, deps ?? defaultDeps()).catch((e: unknown) => {
+    const resolved = walkLadder(turn, run, key, deps ?? run.host?.modelDeps ?? defaultDeps()).catch((e: unknown) => {
         log.warn(`[Research] model routing for ${key} failed; using the turn's model: ${(e as Error).message}`);
         return turnModel(turn, run);
     });

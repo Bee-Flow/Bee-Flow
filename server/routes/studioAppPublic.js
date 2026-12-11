@@ -356,6 +356,8 @@ router.post('/:token/actions/:actionId/step', ipLimiter, tokenLimiter, jsonBody,
         viewer: ctx.viewer,
         // A visitor's step: the write path reads from the viewer that it is a public write (triggers/recordTriggerRule.mts).
         writeSource: { kind: 'user' },
+        // An Investigate step takes minutes of the owner's models: not for an anonymous visitor (appInvestigate.mts).
+        investigate: 'refuse',
     })));
 
     // The work happened under the OWNER — attribute it to them, as /step does

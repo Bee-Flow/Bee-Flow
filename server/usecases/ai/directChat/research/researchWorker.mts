@@ -15,7 +15,7 @@
 
 import { createRequire } from 'node:module';
 import type { ResearchRun, ResearchTurn, ToolDef, TurnMessage } from './researchRun.mts';
-import { abortError, checkSoftStop, clientStopped } from './researchRun.mts';
+import { abortError, checkSoftStop, clientStopped, runCall } from './researchRun.mts';
 import type { PlanStep, ResearchPlan } from './researchPlan.mts';
 import { todayOf, tokenised } from './researchPlan.mts';
 import { CALL_CAP_REFUSAL, WORK_NOW, WORK_NOW_WITH_FILES, closingNote, followUpNote, researcherPrompt, type ClosingWhy } from './researchPrompts.mts';
@@ -90,7 +90,8 @@ export function workerMessages(turn: ResearchTurn, run: ResearchRun, plan: Resea
         lookFor: step.lookFor, context: plan.context || '(none)', followUp: step.round === 2 ? followUpNote(roundOne) : '',
         maxRounds: run.limits.workerRounds, maxCalls: run.limits.callsPerRound,
     });
-    return [{ role: 'system', content: system }, firstUserMessage(turn, step)];
+    const brief = run.host?.researcherBrief;
+    return [{ role: 'system', content: brief ? `${system}\n\n${brief}` : system }, firstUserMessage(turn, step)];
 }
 
 const noop = () => {};
@@ -234,9 +235,10 @@ async function callModel(w: StepWork, opts: Record<string, unknown>): Promise<Mo
     const { turn, run, model, step } = w;
     const adapter = model.adapter as ChatAdapter;
     const startedAt = Date.now();
-    const result = await withBusyRetry(() => adapter.chat(model.apiKey, model.apiUrl, model.modelId, tokenised(turn, w.messages), opts), {
-        busyInfo: rateLimitInfo, streamed: () => false, gone: () => run.signal.aborted,
-    });
+    const messages = tokenised(turn, w.messages);
+    const result = await runCall(run, model.modelId, (signal) => withBusyRetry(() => adapter.chat(model.apiKey, model.apiUrl, model.modelId, messages, signal === opts.signal ? opts : { ...opts, signal }), {
+        busyInfo: rateLimitInfo, streamed: () => false, gone: () => signal.aborted,
+    }));
     await logResearchCall(turn, run, {
         role: 'researcher', stepId: step.id, modelId: model.modelId, tier: model.tier, usage: result?.usage,
         stopReason: result?.stopReason ?? result?.stop_reason ?? null, startedAt,

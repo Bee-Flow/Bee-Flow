@@ -17,6 +17,11 @@
  *   RESEARCH_FINDINGS_CHARS       6000     notes kept per step
  *   RESEARCH_PREVIOUS_NOTES_CHARS 12000    earlier findings given to the planner and to answer mode
  *   RESEARCH_CONCURRENT_PER_USER  2        Investigate turns one person may run at once, per replica
+ *   RESEARCH_CONCURRENT_PER_APP   2        Investigate runs of App Studio AI steps one app may have at once, per
+ *                                          replica; a separate cap, so an app never takes the owner's chat slots
+ *   RESEARCH_CALL_TIMEOUT_MS      600000   App Studio only: the time-out of one model call of an Investigate run (a
+ *                                          deep-thinking writer may need minutes); the app's other AI calls keep
+ *                                          STUDIO_AI_CALL_TIMEOUT_MS. 0 = none
  *   RESEARCH_CLARIFY              1        switch: 0 = never ask clarifying questions first
  *
  * Model routing, a tier key per role (empty = the default). A tier the person's groups do not allow, or one with no
@@ -42,7 +47,7 @@ export interface ResearchLimits {
     maxSteps: number; parallel: number; workerRounds: number; callsPerRound: number;
     review: boolean; followUpSteps: number; maxMinutes: number; maxTokens: number;
     workerOutputTokens: number; toolResultChars: number; findingsChars: number;
-    previousNotesChars: number; concurrentPerUser: number; clarify: boolean;
+    previousNotesChars: number; concurrentPerUser: number; concurrentPerApp: number; callTimeoutMs: number; clarify: boolean;
     hardStopGraceMs: number;
     tiers: ResearchTiers;
 }
@@ -91,6 +96,8 @@ export function researchLimits(): ResearchLimits {
         findingsChars: n('RESEARCH_FINDINGS_CHARS', 6000),
         previousNotesChars: n('RESEARCH_PREVIOUS_NOTES_CHARS', 12_000),
         concurrentPerUser: n('RESEARCH_CONCURRENT_PER_USER', 2),
+        concurrentPerApp: n('RESEARCH_CONCURRENT_PER_APP', 2),
+        callTimeoutMs: n('RESEARCH_CALL_TIMEOUT_MS', 600_000),
         clarify: n('RESEARCH_CLARIFY', 1) !== 0,
         hardStopGraceMs: HARD_STOP_GRACE_MS,
         tiers: readTiers(),

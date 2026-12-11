@@ -1138,3 +1138,12 @@ test('step: an action with a registry kind needs the matching `kind` (409 step_m
     const app = makeApp({ actionsPub: { seq: SEQ_ACTION, v3: { kind: 'sequence', steps: [{ kind: 'while', expr: 'true', steps: [SEQ_ACTION.steps[1]] }] } } }); const post = (action, body) => dispatch({ url: `/${app.id}/actions/${action}/step`, orgIds: [ORG], body: { stepIndex: 1, ...body } }).then((r) => (r.statusCode === 409 ? r.body.code : r.statusCode));
     assert.deepStrictEqual([await post('v3'), await post('v3', { kind: 'toast' }), await post('v3', { kind: 'create_record' }), await post('seq'), await post('seq', { kind: 'toast' })], ['step_mismatch', 'step_mismatch', 200, 200, 'step_mismatch']);
 });
+
+// An Investigate step runs as a job (its status route: studioAppStepJobs.test.js); /step answers with the job.
+test('step: an Investigate step is deferred: the executor gets investigate=defer and the answer carries the job', async () => {
+    const app = makeApp({ actionsPub: { seq: SEQ_ACTION } });
+    stepResult = { ok: true, pending: { kind: 'investigate', jobId: 'job-1', deadlineAt: 123 } };
+    const r = await dispatch({ url: `/${app.id}/actions/seq/step`, orgIds: [ORG], body: { stepIndex: 1 } });
+    assert.deepStrictEqual(r.body, { ok: true, result: null, pending: { kind: 'investigate', jobId: 'job-1', deadlineAt: 123 } });
+    assert.deepStrictEqual([stepCalls[0].ctx.investigate, stepCalls[0].ctx.jobActionId], ['defer', 'seq']);
+});

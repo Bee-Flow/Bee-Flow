@@ -28,7 +28,7 @@
 'use strict';
 
 const llmClient = require('../core/llm/llmClient');
-const { guardedAiCall, aiCallTimeoutMs } = require('./aiCallGuard.mts');
+const { guardedModelCall, aiCallTimeoutMs, callTimeoutOf } = require('./aiCallGuard.mts');
 const { readDocument, newReport } = require('./aiDocumentRead.mts');
 // The model rounds of a tool loop in the step's run log (records only; the loop runs as before).
 const { observedLoopClient } = require('./runLog/roundTrace.mts');
@@ -360,12 +360,13 @@ function buildMessages(system, user, followUp) {
  */
 const STUDIO_APP_AI_TIMEOUT_MS = aiCallTimeoutMs(); // one knob with the guard below (read per call; 0 sends none)
 
-function withTimeout(options, extra) {
-    return { ...(options || {}), ...(extra || {}), ...(aiCallTimeoutMs() > 0 ? { timeoutMs: aiCallTimeoutMs() } : {}) };
+/** The adapter options of one call: the model's own time-out (aiCallGuard.mts callTimeoutOf), or none at 0. */
+function withTimeout(options, extra, model) {
+    return { ...(options || {}), ...(extra || {}), ...(callTimeoutOf(model) > 0 ? { timeoutMs: callTimeoutOf(model) } : {}) };
 }
 
-/** One model call under the per-call deadline (aiCallGuard.mts): `run(extra)` gets `{ signal }` to pass on, aborted at the deadline. */
-const guarded = (kind, model, run) => guardedAiCall((signal) => run(signal ? { signal } : {}), { kind, model: model.modelId });
+/** One model call under the per-call deadline and the model's own stop signal (aiCallGuard.mts guardedModelCall). */
+const guarded = guardedModelCall;
 
 /**
  * Forced structured output. `parameters` is a JSON Schema (build it with
@@ -376,7 +377,7 @@ const guarded = (kind, model, run) => guardedAiCall((signal) => run(signal ? { s
 async function runStructured(app, model, { system, user, parameters, toolName = 'record_output', toolDescription = 'Return the requested structured data.', followUp = null }) {
     const toolDef = { type: 'function', function: { name: toolName, description: toolDescription, parameters } };
     const t0 = Date.now();
-    const res = await guarded('structured', model, (x) => llmClient.chatForcedTool(model.modelId, buildMessages(system, user, followUp), toolDef, withTimeout(model.options, x)));
+    const res = await guarded('structured', model, (x) => llmClient.chatForcedTool(model.modelId, buildMessages(system, user, followUp), toolDef, withTimeout(model.options, x, model)));
     logUsage(app, model, res?.usage, t0, 'studio_app_ai');
     if (!res || res.structured == null || typeof res.structured !== 'object') {
         const e = new Error('The AI did not return usable structured data. Try a more capable model tier or a simpler schema.');
@@ -390,7 +391,7 @@ async function runStructured(app, model, { system, user, parameters, toolName = 
 /** Free-form text generation. */
 async function runText(app, model, { system, user, followUp = null }) {
     const t0 = Date.now();
-    const res = await guarded('text', model, (x) => llmClient.chat(model.modelId, buildMessages(system, user, followUp), withTimeout(model.options, x)));
+    const res = await guarded('text', model, (x) => llmClient.chat(model.modelId, buildMessages(system, user, followUp), withTimeout(model.options, x, model)));
     logUsage(app, model, res?.usage, t0, 'studio_app_ai');
     return { text: typeof res?.content === 'string' ? res.content : '', usage: res?.usage };
 }
@@ -437,7 +438,7 @@ async function runTextWithTools(app, model, { system, user, tools, followUp = nu
     const { defs, executeTool, concurrentTools } = toolTables(tools);
     const t0 = Date.now();
     const res = await guarded('text+tools', model, (x) => observedLoopClient(llmClient).runToolLoop(
-        model.modelId, buildMessages(system, user), defs, { ...withTimeout(model.options, x), concurrentTools }, executeTool, MAX_TOOL_ROUNDS,
+        model.modelId, buildMessages(system, user), defs, { ...withTimeout(model.options, x, model), concurrentTools }, executeTool, MAX_TOOL_ROUNDS,
     ));
     logUsage(app, model, res?.usage, t0, 'studio_app_ai');
     return { text: typeof res?.content === 'string' ? res.content : '', usage: res?.usage, toolCallRounds: res?.toolCallRounds || 0 };
@@ -455,7 +456,7 @@ async function runStructuredWithTools(app, model, { system, user, parameters, to
     const t0 = Date.now();
     const res = await guarded('structured+tools', model, (x) => observedLoopClient(llmClient).runToolLoop(
         model.modelId, buildMessages(system, user), defs,
-        { ...withTimeout(model.options, x), finalTool, concurrentTools }, executeTool, MAX_TOOL_ROUNDS,
+        { ...withTimeout(model.options, x, model), finalTool, concurrentTools }, executeTool, MAX_TOOL_ROUNDS,
     ));
     logUsage(app, model, res?.usage, t0, 'studio_app_ai');
     if (!res || res.structured == null || typeof res.structured !== 'object') {

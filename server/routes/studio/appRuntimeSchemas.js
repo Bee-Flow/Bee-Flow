@@ -111,6 +111,14 @@ const JobParams = closedObject({
     jobId: worded(RUN_ID_TEXT).min(1, RUN_ID_TEXT).max(64, RUN_ID_TEXT),
 }, 'A background job address');
 
+const STEP_JOB_ID_TEXT = 'jobId is the id of the step job the step answered with.';
+/** …/actions/:actionId/step/jobs/:jobId: an Investigate step's job (routes/studioAppsRun.js). An unknown id is a 404. */
+const StepJobParams = closedObject({
+    id: worded('id is the app id.').min(1, 'id is the app id.').max(200, 'id is the app id.'),
+    actionId: worded('actionId is the id of an action of the app.').min(1, 'actionId is the id of an action of the app.').max(200, 'actionId is the id of an action of the app.'),
+    jobId: worded(STEP_JOB_ID_TEXT).min(1, STEP_JOB_ID_TEXT).max(64, STEP_JOB_ID_TEXT),
+}, 'A step job address');
+
 const RESUME_TOKEN_TEXT = 'token is the resume token this run was paused with.';
 /**
  * …/actions/jobs/:jobId/resume. The token travels in the body, never in the address. Bounded
@@ -212,4 +220,4 @@ function relationQueryOf(query) {
 // Cancelling a job acts on the job in the path and takes no fields.
 const NoBody = bodyOf({}, 'Cancelling a job');
 
-module.exports = { NoBody, listQueryOf, relationQueryOf, DraftQuery, StepBody, RunBody, RunEndBody, BackgroundBody, JobParams, JobsQuery, ResumeBody, ChatBody, RecordsQuery, ErrorScope };
+module.exports = { NoBody, listQueryOf, relationQueryOf, DraftQuery, StepBody, RunBody, RunEndBody, BackgroundBody, JobParams, StepJobParams, JobsQuery, ResumeBody, ChatBody, RecordsQuery, ErrorScope };

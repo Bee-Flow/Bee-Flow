@@ -127,16 +127,36 @@ async function withoutResearch(turn: ResearchTurn, run: ResearchRun, plan: Resea
     return 'continue';
 }
 
-async function runPhases(turn: ResearchTurn, run: ResearchRun, deps: ResearchDeps): Promise<'continue' | 'ended'> {
-    const tools = researchToolSet(turn);
+/** What the plan, research and review phases came to; the host writes the answer from it. */
+export type Investigation =
+    /** Nothing to look up (answer, clarify, no sources): the research and review phases have not run. */
+    | { kind: 'none'; plan: ResearchPlan }
+    /** No step brought back notes; the research phase is still open (the host fails it). */
+    | { kind: 'failed'; plan: ResearchPlan }
+    | { kind: 'done'; plan: ResearchPlan; results: StepResult[]; review: ReviewResult | null };
+
+/**
+ * The core every host runs: announce, plan, the researchers (a few at once), the gap check and its follow-ups.
+ * Direct chat runs it on its turn (runResearchPhase); an App Studio step on a headless turn with its own tools
+ * (usecases/ai/appStudioInvestigate/appInvestigate.mts). A client stop rethrows as an AbortError.
+ */
+export async function investigate(turn: ResearchTurn, run: ResearchRun, tools: ResearchToolSet, deps: ResearchDeps): Promise<Investigation> {
     await announce(turn, run, tools);
     const plan = await planPhase(turn, run, tools, deps);
-    if (plan.mode !== 'research') return withoutResearch(turn, run, plan);
+    if (plan.mode !== 'research') return { kind: 'none', plan };
     startPhase(run, 'research');
     const first = await researchRound(turn, run, { plan, steps: plan.steps, tools }, deps);
-    if (!hasNotes(first)) return failRun(turn, run, 'research');
+    if (!hasNotes(first)) return { kind: 'failed', plan };
     endPhase(run, 'research', 'done');
     const { results, review } = await reviewPhase(turn, run, { plan, results: first, tools }, deps);
+    return { kind: 'done', plan, results, review };
+}
+
+async function runPhases(turn: ResearchTurn, run: ResearchRun, deps: ResearchDeps): Promise<'continue' | 'ended'> {
+    const found = await investigate(turn, run, researchToolSet(turn), deps);
+    if (found.kind === 'none') return withoutResearch(turn, run, found.plan);
+    if (found.kind === 'failed') return failRun(turn, run, 'research');
+    const { plan, results, review } = found;
     const model = await useWriterModel(turn, run, plan);
     prepareWriter(turn, run, plan, results, review);
     log.info(`[Research] ${results.filter((r) => r.status === 'done').length}/${results.length} steps with notes; writing the answer`);

@@ -179,6 +179,7 @@ const FIXTURES = [
             'GET /api/studio-apps/:id/runtime/connectors/status', 'GET /api/studio-apps/:id/versions',
             'PATCH /api/studio-apps/:id/nextcloud-menu', 'PATCH /api/studio-apps/:id/publish',
             'POST /api/studio-apps/:id/actions/:actionId/step', 'POST /api/studio-apps/:id/actions/:actionId/step/stream',
+            'GET /api/studio-apps/:id/actions/:actionId/step/jobs/:jobId',
             'POST /api/studio-apps/:id/ai/chat', 'POST /api/studio-apps/:id/check',
             'POST /api/studio-apps/:id/data/attachments', 'POST /api/studio-apps/:id/data/attachments/materialize',
             'POST /api/studio-apps/:id/data/batch', 'POST /api/studio-apps/:id/data/connectors/:connectorId/import-preview',

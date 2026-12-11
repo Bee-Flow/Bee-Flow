@@ -59,3 +59,34 @@ test('STUDIO_AI_CALL_TIMEOUT_MS=0: no signal is passed at all', async () => {
         assert.strictEqual(calls[0].signal, undefined);
     } finally { delete process.env.STUDIO_AI_CALL_TIMEOUT_MS; }
 });
+
+test('a model with its own callTimeoutMs (an investigation\'s writer) keeps its ceiling, not the step\'s', async () => {
+    process.env.STUDIO_AI_CALL_TIMEOUT_MS = '20';
+    try {
+        calls.length = 0;
+        behaviour.mode = 'ok';
+        const slowOnce = require('../core/llm/llmClient').chat;
+        Object.assign(require('../core/llm/llmClient'), {
+            chat: async (m, msgs, options) => { await new Promise((r) => setTimeout(r, 60)); return slowOnce(m, msgs, options); },
+        });
+        try {
+            const out = await aiRuntime.runText(APP, { ...MODEL, callTimeoutMs: 5_000 }, { system: '', user: 'x' });
+            assert.strictEqual(out.text, 'a summary');
+            assert.strictEqual(calls.length, 1, 'no time-out, no retry');
+            assert.strictEqual(calls[0].timeoutMs, 5_000);
+        } finally { Object.assign(require('../core/llm/llmClient'), { chat: slowOnce }); }
+    } finally { delete process.env.STUDIO_AI_CALL_TIMEOUT_MS; }
+});
+
+test('a model\'s own signal ends its call (a stopped investigation)', async () => {
+    calls.length = 0;
+    behaviour.mode = 'hang';
+    const stop = new AbortController();
+    const pending = aiRuntime.runText(APP, { ...MODEL, callTimeoutMs: 0, signal: stop.signal }, { system: '', user: 'x' });
+    await new Promise((r) => setImmediate(r));
+    assert.strictEqual(calls[0].signal, stop.signal);
+    stop.abort();
+    await assert.rejects(pending, (e) => e.name === 'AbortError');
+    assert.strictEqual(calls[0].signal.aborted, true);
+    behaviour.mode = 'ok';
+});

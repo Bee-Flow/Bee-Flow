@@ -10,12 +10,21 @@
  * `emit` restores the Privacy Shield placeholders in every string of an event before it goes out, with the same
  * token map getter the turn's streamed text uses (usecases/ai/directChat/streamCallbacks.js); the snapshot itself
  * stays tokenised.
+ *
+ * The host. Direct chat runs the engine on its own turn and leaves `host` null: every default below is the chat's.
+ * Another host (an App Studio AI step, usecases/ai/appStudioInvestigate/appInvestigate.mts) runs the same plan, research,
+ * review core on a headless turn and puts here what differs: the tier permission, provider and routing facts of the
+ * person the run acts for (`modelDeps`), the usage row of each model call (`logCall`), and a guard every model call
+ * goes through (`guardCall`: a per-call time-out), and what its researchers should know of its own tools
+ * (`researcherBrief`). Tools and the forced-tool call are the deps of the phase
+ * (researchPhase.mts ResearchDeps), progress is the turn's `send`.
  */
 
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import type { ResearchLimits } from './researchLimits.mts';
-import type { RoleModel } from './researchModels.mts';
+import type { RoleModel, RoleModelDeps } from './researchModels.mts';
+import type { ResearchCall, UsageFields } from './researchUsage.mts';
 import { emptySnapshot, mapStrings, type ResearchSnapshot } from './researchSnapshot.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -67,8 +76,22 @@ export interface ResearchTurn {
     research: ResearchRun | null;
 }
 
+/** What a host other than direct chat changes of a run (see the header); null for direct chat. */
+export interface ResearchRunHost {
+    /** Tier permission, provider and routing facts for the role models (default: the chat's, researchModels.mts). */
+    modelDeps?: RoleModelDeps;
+    /** The usage row of one model call, in place of the chat's research row (researchUsage.mts). Never throws. */
+    logCall?: (call: ResearchCall, fields: UsageFields) => Promise<void> | void;
+    /** Every model call of the run goes through it; `call` gets the signal to send (default: the run's signal). */
+    guardCall?: <T>(modelId: string, call: (signal: AbortSignal | undefined) => Promise<T>) => Promise<T>;
+    /** Lines every researcher's system prompt ends with: how the host's own tools are meant (their columns, their rules). */
+    researcherBrief?: string;
+}
+
 export interface ResearchRun {
     runId: string;
+    /** The host's overrides; null for direct chat. */
+    host: ResearchRunHost | null;
     startedAt: number;
     limits: ResearchLimits;
     signal: AbortSignal;
@@ -118,7 +141,7 @@ export function turnRoleModel(turn: ResearchTurn): RoleModel {
     };
 }
 
-export function createResearchRun(turn: ResearchTurn, limits: ResearchLimits, releaseSlot: () => void, now: number = Date.now()): ResearchRun {
+export function createResearchRun(turn: ResearchTurn, limits: ResearchLimits, releaseSlot: () => void, now: number = Date.now(), host: ResearchRunHost | null = null): ResearchRun {
     const runId = randomUUID();
     const hardStop = new AbortController();
     const deadlineAt = limits.maxMinutes > 0 ? now + limits.maxMinutes * 60_000 : null;
@@ -131,7 +154,7 @@ export function createResearchRun(turn: ResearchTurn, limits: ResearchLimits, re
     let released = false;
     const turnModel = turnRoleModel(turn);
     return {
-        runId, startedAt: now, limits,
+        runId, host, startedAt: now, limits,
         signal: AbortSignal.any([turn.clientAbort.signal, hardStop.signal]),
         hardStop, deadlineAt, softStop: null, tokensUsed: 0,
         usage: { calls: 0, inputTokens: 0, outputTokens: 0 },
@@ -151,6 +174,16 @@ export function createResearchRun(turn: ResearchTurn, limits: ResearchLimits, re
             releaseSlot();
         },
     };
+}
+
+/**
+ * One model call of the run, through the host's guard when it has one. `call` gets the signal to send: the run's own,
+ * or the run's and the guard's together, so a person's stop, the hard stop and the guard's time-out all end it.
+ */
+export function runCall<T>(run: Pick<ResearchRun, 'host' | 'signal'>, modelId: string, call: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const guard = run.host?.guardCall;
+    if (!guard) return call(run.signal);
+    return guard(modelId, (own) => call(own ? AbortSignal.any([run.signal, own]) : run.signal));
 }
 
 /** The soft stop, once: time or tokens used up. No new step or round starts after it. */

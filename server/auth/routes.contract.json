@@ -2978,6 +2978,14 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/actions/:actionId/step/jobs/:jobId": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/actions/jobs": {
       "gate": "permission",
       "anyOf": [

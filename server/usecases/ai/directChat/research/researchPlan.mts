@@ -12,7 +12,7 @@
 import { createRequire } from 'node:module';
 import type { ResearchLimits } from './researchLimits.mts';
 import type { ResearchRun, ResearchTurn, TurnMessage } from './researchRun.mts';
-import { clientStopped } from './researchRun.mts';
+import { clientStopped, runCall } from './researchRun.mts';
 import type { ResearchComplexity, ResearchDepth, ResearchMode, ResearchSourceKind } from './researchSnapshot.mts';
 import type { ResearchToolSet } from './researchTools.mts';
 import { planToolDef, plannerPrompt } from './researchPrompts.mts';
@@ -243,11 +243,11 @@ export async function planResearch(turn: ResearchTurn, run: ResearchRun, tools: 
     run.snapshot.models.planner = { tier: model.tier, modelId: model.modelId };
     const startedAt = Date.now();
     try {
-        const result = await (deps.chatForcedTool ?? defaultChatForcedTool())(
-            model.modelId, plannerMessages(turn, run, tools, allowClarify),
-            planToolDef({ maxSteps: run.limits.maxSteps, clarifyAllowed: allowClarify, sources: tools.available }),
-            forcedOptions(run, model, 6000),
-        );
+        const forced = deps.chatForcedTool ?? defaultChatForcedTool();
+        const messages = plannerMessages(turn, run, tools, allowClarify);
+        const tool = planToolDef({ maxSteps: run.limits.maxSteps, clarifyAllowed: allowClarify, sources: tools.available });
+        const options = forcedOptions(run, model, 6000);
+        const result = await runCall(run, model.modelId, (signal) => forced(model.modelId, messages, tool, { ...options, signal }));
         await logResearchCall(turn, run, { role: 'planner', stepId: null, modelId: model.modelId, tier: model.tier, usage: result?.usage, stopReason: result?.stopReason ?? null, startedAt });
         return readPlan(result?.structured, run.limits, tools, fallbackQuestion, { clarifyAllowed: allowClarify });
     } catch (e) {

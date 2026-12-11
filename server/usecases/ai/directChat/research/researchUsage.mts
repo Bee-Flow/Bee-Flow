@@ -5,6 +5,9 @@
  * usage breakdown (swarm_run_id; the writer's row carries the same id, usecases/ai/directChat/turnUsage.js). Each
  * row carries the tier its model came from (model_tier) and its own duration. The run's token budget
  * (RESEARCH_MAX_TOKENS) is counted here. Never throws: a monitoring outage is a log line.
+ *
+ * A run with a host that writes its own rows (`run.host.logCall`, researchRun.mts) counts the call the same way and
+ * hands the row to the host instead: an App Studio step logs it against the app (appStudio/aiRuntimeUsage.js).
  */
 
 import { createRequire } from 'node:module';
@@ -20,7 +23,7 @@ export interface ResearchCall {
     usage: unknown; stopReason?: string | null; startedAt: number;
 }
 
-interface UsageFields { prompt_tokens?: number; completion_tokens?: number; [k: string]: unknown }
+export interface UsageFields { prompt_tokens?: number; completion_tokens?: number; [k: string]: unknown }
 type UsageStore = { logUsage: (row: Record<string, unknown>) => Promise<unknown> };
 
 /** The normalised token counts of a call's raw usage. */
@@ -46,6 +49,11 @@ export function countCall(run: ResearchRun, fields: UsageFields): void {
 export async function logResearchCall(turn: ResearchTurn, run: ResearchRun, p: ResearchCall, store?: UsageStore): Promise<void> {
     const fields = usageFieldsOf(p.usage);
     countCall(run, fields);
+    const own = run.host?.logCall;
+    if (own) {
+        try { await own(p, fields); } catch (e) { log.warn('[Research] usage row not written:', (e as Error).message); }
+        return;
+    }
     try {
         const usageStore = store ?? (nodeRequire('../../../../stores/usageStore') as UsageStore);
         await usageStore.logUsage({

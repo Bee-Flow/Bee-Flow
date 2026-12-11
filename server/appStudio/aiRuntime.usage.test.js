@@ -187,3 +187,13 @@ test('runTextWithTools: the calls of a read-only tool (readOnly: true) in one ro
     assert.strictEqual(most, 2, 'both lookups were in flight together');
     assert.deepStrictEqual(seen[1], ['a', 'b'], 'the answers keep the order the model asked');
 });
+
+test('a model with usageExtra (an investigation) puts those ledger columns on every call it logs', () => {
+    const { logUsage } = require('./aiRuntimeUsage');
+    const before = usageCalls.length;
+    logUsage(APP, { modelId: 'm', tierName: 'thinking', usageExtra: { model_tier: 'thinking', swarm_run_id: 'run-9' } }, {}, Date.now(), 'studio_app_ai');
+    const entry = usageCalls[before];
+    assert.strictEqual(entry.model_tier, 'thinking');
+    assert.strictEqual(entry.swarm_run_id, 'run-9');
+    assert.strictEqual(entry.user_id, 'owner1', 'the owner still pays');
+});

@@ -4,6 +4,8 @@
  *   assertResearchAllowed   the `swarm` beta must be on for the person: a 403 `research_not_enabled` with a
  *                           translated sentence otherwise, before anything of the turn runs
  *   acquireResearchSlot     at most RESEARCH_CONCURRENT_PER_USER runs per person on this replica (0 = no limit)
+ *   acquireAppResearchSlot  at most RESEARCH_CONCURRENT_PER_APP runs per App Studio app on this replica (0 = no
+ *                           limit): its own count, so an app used by many people never takes its owner's chat slots
  *   openResearch            the slot, or the `research_busy` error on the open stream; then the run on the turn
  */
 
@@ -47,25 +49,41 @@ export async function assertResearchAllowed(req: { session?: unknown } | null | 
 }
 
 const running = new Map<string, number>();
+const runningApps = new Map<string, number>();
 
-/** A slot for one run, or null when the person already has `max` running here. The release is idempotent. */
-export function acquireResearchSlot(userId: string, max: number): (() => void) | null {
-    const now = running.get(userId) ?? 0;
+/** A slot in `counts` for `key`, or null when `max` are taken. The release is idempotent. */
+function acquire(counts: Map<string, number>, key: string, max: number): (() => void) | null {
+    const now = counts.get(key) ?? 0;
     if (max > 0 && now >= max) return null;
-    running.set(userId, now + 1);
+    counts.set(key, now + 1);
     let released = false;
     return () => {
         if (released) return;
         released = true;
-        const left = (running.get(userId) ?? 1) - 1;
-        if (left > 0) running.set(userId, left);
-        else running.delete(userId);
+        const left = (counts.get(key) ?? 1) - 1;
+        if (left > 0) counts.set(key, left);
+        else counts.delete(key);
     };
+}
+
+/** A slot for one run, or null when the person already has `max` running here. The release is idempotent. */
+export function acquireResearchSlot(userId: string, max: number): (() => void) | null {
+    return acquire(running, userId, max);
+}
+
+/** A slot for one run of an App Studio app, or null when the app already has `max` running here. */
+export function acquireAppResearchSlot(appId: string, max: number): (() => void) | null {
+    return acquire(runningApps, appId, max);
 }
 
 /** Runs this person has open on this replica (tests). */
 export function runningFor(userId: string): number {
     return running.get(userId) ?? 0;
+}
+
+/** Runs this app has open on this replica (tests). */
+export function runningForApp(appId: string): number {
+    return runningApps.get(appId) ?? 0;
 }
 
 /**

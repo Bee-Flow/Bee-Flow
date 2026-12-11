@@ -166,6 +166,19 @@ test('modelTier: a tier name, a formula or a static tier is accepted; another sh
     assert.deepEqual(run([gen('x'.repeat(61))]), [`E action.step_field_invalid @${P}[0].modelTier`]);
 });
 
+test('modelTier "swarm" (Investigate) runs in ai_generate only: on ai_extract it is refused with the reason', () => {
+    assert.deepEqual(errorsOf([generate({ modelTier: 'swarm' }), generate({ modelTier: st('swarm') })]), []);
+    const fields = [{ name: 'a', type: 'string' }];
+    for (const modelTier of ['swarm', st('swarm')]) {
+        const [e, ...rest] = errorsOf([{ ...extract(fields), modelTier }]);
+        assert.equal(rest.length, 0);
+        assert.equal(e.code, 'action.step_field_invalid');
+        assert.equal(e.path, `${P}[0].modelTier`);
+        assert.match(e.message, /Investigate/);
+        assert.match(e.hint, /ai_generate/);
+    }
+});
+
 test('call_action: an unknown target and a loop that calls a sender', () => {
     const actions = { act_send: { kind: 'sequence', steps: [mail()] } };
     const ctx = { actionIds: new Set(['act_1', 'act_send']), actions };

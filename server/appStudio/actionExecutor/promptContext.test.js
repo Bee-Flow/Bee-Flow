@@ -17,7 +17,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { serializePromptContext, MAX_PROMPT_CONTEXT_CHARS } = require('./aiSteps');
+const { serializePromptContext, MAX_PROMPT_CONTEXT_CHARS } = require('./promptContext');
 
 /** A row roughly the weight of a real projectregel (file descriptors included). */
 const row = (/** @type {number} */ i) => ({
@@ -109,7 +109,7 @@ test('the empty and absent cases are unchanged', () => {
  * reads two named tables instead of two anonymous arrays.
  */
 test('contextSources: each source is labelled and joined, empty ones dropped', async () => {
-    const { resolveContextSources } = require('./aiSteps');
+    const { resolveContextSources } = require('./promptContext');
 
     const step = {
         contextSources: [
@@ -134,7 +134,7 @@ test('contextSources: each source is labelled and joined, empty ones dropped', a
 });
 
 test('contextSources: no sources means no extra prompt text', async () => {
-    const { resolveContextSources } = require('./aiSteps');
+    const { resolveContextSources } = require('./promptContext');
     assert.strictEqual(await resolveContextSources({}, {}, {}, {}, {}), '');
     assert.strictEqual(await resolveContextSources({}, {}, { contextSources: [] }, {}, {}), '');
 });

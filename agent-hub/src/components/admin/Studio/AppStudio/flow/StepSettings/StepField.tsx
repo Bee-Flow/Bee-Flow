@@ -152,7 +152,7 @@ export function StepField({
             );
         // modelTier: a tier name, or a formula worked out when the step runs.
         case 'tierChoice':
-            return <TierChoiceField label={label} hint={hint} value={value} onChange={onChange} definition={definition} node={node} maxLen={fs.maxLen} disabled={disabled} />;
+            return <TierChoiceField label={label} hint={hint} value={value} onChange={onChange} definition={definition} node={node} maxLen={fs.maxLen} disabled={disabled} investigate={step?.kind === 'ai_generate'} />;
         // The error-handling envelope of a server step.
         case 'retry':
             return <RetryField label={label} value={value} onChange={onChange} disabled={disabled} />;

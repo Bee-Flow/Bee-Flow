@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2104 operations. */
+/** 2105 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5584,6 +5584,9 @@ export interface ApiOperations {
         stepIndex: number;
         value?: unknown;
         vars?: Record<string, unknown> | null;
+    }>;
+    'GET /api/studio-apps/{id}/actions/{actionId}/step/jobs/{jobId}': Op<{ id: string | number; actionId: string | number; jobId: string | number }, {
+        draft?: '0' | '1' | 'true' | 'false';
     }>;
     'POST /api/studio-apps/{id}/actions/{actionId}/step/stream': Op<{ id: string | number; actionId: string | number }, {
         draft?: '0' | '1' | 'true' | 'false';

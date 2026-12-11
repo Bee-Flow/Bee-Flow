@@ -39,6 +39,8 @@ const log = require('../../telemetry/log');
 const { redeemEach, newReport, assertSomethingRead } = require('../aiDocumentRead.mts');
 const { viewerAttributesOf } = require('../viewerAttributes.mts');
 const { resolveStepModel, notesWith } = require('./modelTierChoice.mts');
+const investigatePort = require('./investigatePort.mts');
+const { MAX_PROMPT_CONTEXT_CHARS, serializePromptContext, resolveContextSources, resolvePromptContext } = require('./promptContext');
 const { replaceTemplate, parsePath, walkTokens, tryEvaluate } = require('../../shared/expr/index.mjs');
 const { readAppReliability, withStepTemperature } = require('../aiReliability.mts');
 const { answerStructured, answerText, checkExtractRows } = require('./aiChecks.mts');
@@ -266,6 +268,10 @@ function noRowsError(aiModel) {
 async function aiExtractStep(app, model, step, ctx) {
     const aiRuntime = require('../aiRuntime');
     const scope = buildServerScope(ctx);
+    // Investigate writes an answer; an extraction fills fields from a document. The host refuses it with the reason.
+    if (investigatePort.wantsInvestigate(step.modelTier, (b) => resolveBinding(/** @type {import('./shared').Binding} */ (b), ctx, scope))) {
+        return investigatePort.appInvestigator()({ app, step: /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (step)), ctx, io: null });
+    }
     const descriptors = await resolveFileBinding(app, model, step.source, ctx, scope);
     if (!descriptors.length) { const e = new Error('No file was provided to extract from'); e.status = 400; throw e; }
     const fields = aiRuntime.normalizeSchemaFields(step.schema);
@@ -472,19 +478,59 @@ async function writeExtractedRows(app, model, table, rows, { writeTo, constants,
     return { ok: true, written: res.written, unmatched: res.unmatched, ...(replaced === undefined ? {} : { replaced }) };
 }
 
+/**
+ * ai_generate: one model call over the step's material, or (modelTier `swarm`) an investigation
+ * (investigatePort.mts): the research engine plans, looks things up with the step's own tools and
+ * writes the answer through answerGenerate below, so the result has the same shape.
+ */
 async function aiGenerateStep(app, model, step, ctx) {
     const aiRuntime = require('../aiRuntime');
     const scope = buildServerScope(ctx);
     const prompt = interpolatePrompt(typeof step.prompt === 'string' ? step.prompt : '', ctx);
     if (!prompt.trim()) { const e = new Error('The prompt is empty'); e.status = 400; throw e; }
+    const resolve = (/** @type {unknown} */ b) => resolveBinding(/** @type {import('./shared').Binding} */ (b), ctx, scope);
 
-    const { aiModel, tierNote } = await resolveStepModel(aiRuntime, app, step.modelTier, (b) => resolveBinding(b, ctx, scope));
+    /** @type {GenerateJob} */
+    const job = { app, model, step, ctx, scope };
+    if (investigatePort.wantsInvestigate(step.modelTier, resolve)) {
+        return investigatePort.appInvestigator()({
+            app, step: /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (step)), ctx,
+            io: {
+                prompt,
+                prepare: (aiModel) => generateInput(job, prompt, aiModel),
+                answer: (input, aiModel, extra) => answerGenerate(job, /** @type {GenerateInput} */ (input), aiModel, extra),
+            },
+        });
+    }
+    const { aiModel, tierNote } = await resolveStepModel(aiRuntime, app, step.modelTier, resolve);
+    const input = await generateInput(job, prompt, aiModel);
+    return answerGenerate(job, input, aiModel, { notes: tierNote ? [tierNote] : [] });
+}
+
+/**
+ * One ai_generate step being run: the app, its data model, the step, the run's context and scope.
+ * @typedef {{ app: AppRef, model: unknown, step: AiStep, ctx: Record<string, any>, scope: Record<string, unknown> }} GenerateJob
+ */
+
+/**
+ * The material of an ai_generate step for `aiModel`: the step's documents read the way that model
+ * takes them, the knowledge-base grounding, the step's tools and the live context, as the system
+ * text and the user message the model gets. Throws when bound files gave nothing readable and the
+ * step has nothing else to work from.
+ * @param {GenerateJob} job
+ * @param {string} prompt
+ * @param {{ supportsVision?: unknown, supportsNativeDocuments?: unknown }} aiModel
+ * @returns {Promise<GenerateInput>}
+ */
+async function generateInput(job, prompt, aiModel) {
+    const { app, model, step, ctx, scope } = job;
+    const aiRuntime = require('../aiRuntime');
     const descriptors = await resolveFileBinding(app, model, step.attachments, ctx, scope);
     const report = newReport();
     const docBlocks = descriptors.length
         ? await aiRuntime.extractDocuments(app, await redeemPendingDescriptors(app, model, descriptors, ctx, report), {
-            modelSupportsVision: aiModel.supportsVision,
-            nativeDocuments: aiModel.supportsNativeDocuments,
+            modelSupportsVision: !!aiModel.supportsVision,
+            nativeDocuments: !!aiModel.supportsNativeDocuments,
             documentMode: step.documentMode,
             viewer: { ...viewerAttributesOf(ctx.viewer), id: ctx.viewerId ?? null, role: ctx.role ?? null, organizationId: app.organizationId || null },
             model,
@@ -496,7 +542,6 @@ async function aiGenerateStep(app, model, step, ctx) {
         viewer: { id: ctx.viewerId ?? null },
         log: queryLogFor('studio_ai_generate', app, ctx),
     });
-    const queryLogHandle = handleOf(ground.chunks);
 
     const datasetTools = await buildDatasetTools(app, model, step, ctx, scope);
     const system = [
@@ -518,8 +563,30 @@ async function aiGenerateStep(app, model, step, ctx) {
     const fullPrompt = blocks ? `${prompt}\n\n${blocks}` : prompt;
     // Bound files and nothing readable: fail with the real reason, unless the step has other material to work from.
     assertSomethingRead(report, { needed: !blocks && !ground.context });
-    const notes = notesWith(report.notes, tierNote);
     const user = docBlocks.length ? [{ type: 'text', text: fullPrompt }, ...docBlocks] : fullPrompt;
+    return { system, user, tools: datasetTools.tools, toolLines: datasetTools.promptLine.trim(), hasFiles: docBlocks.length > 0, report, ground, datasetTools };
+}
+
+/**
+ * The answer of an ai_generate step on `aiModel`, and its result: text (with its citations, and
+ * markdown turned into HTML when the step asks) or the structured fields, through the step's checks.
+ * `extra` (an investigation's writer, investigatePort.mts): `systemAppend` after the system text,
+ * the `tools` offered instead of the step's own, `resultExtra` beside the text of a text result,
+ * and `notes` before the material's own.
+ * @param {GenerateJob} job
+ * @param {GenerateInput} input
+ * @param {{ modelId: string, options?: Record<string, unknown> | null }} aiModel  the step's model, or an investigation's writer (investigatePort.mts StepModel)
+ * @param {{ systemAppend?: string, tools?: unknown[], resultExtra?: Record<string, unknown>, notes?: string[] }} [extra]
+ */
+async function answerGenerate(job, input, aiModel, extra = {}) {
+    const { app, step, scope } = job;
+    const aiRuntime = require('../aiRuntime');
+    const { ground, datasetTools } = input;
+    const queryLogHandle = handleOf(ground.chunks);
+    const notes = notesWith([...input.report.notes, ...(extra.notes || [])], null);
+    const system = extra.systemAppend ? `${input.system}\n\n${extra.systemAppend}` : input.system;
+    const tools = extra.tools ?? datasetTools.tools;
+    const user = input.user;
 
     // temperature / checks / repairRounds (aiReliability.mts, aiChecks.mts): absent, the one call the
     // step always made, with the same model and arguments, and its output.
@@ -531,11 +598,11 @@ async function aiGenerateStep(app, model, step, ctx) {
         if (!fields.length) { const e = new Error('Structured output needs at least one field'); e.status = 400; throw e; }
         const parameters = aiRuntime.fieldsToObjectSchema(fields);
         const { output, checkReport } = await trackAnswer(queryLogHandle, { ...tracked, answerOf: (r) => JSON.stringify(r.answer.structured ?? null) },
-            () => answerStructured(call, { system, user, parameters }, datasetTools.tools, fields));
+            () => answerStructured(call, { system, user, parameters }, tools, fields));
         return { ok: true, ...notes, result: output, ...(checkReport ? { checkReport } : {}), ...lookupsOf(datasetTools) };
     }
     const { output, checkReport } = await trackAnswer(queryLogHandle, { ...tracked, answerOf: (r) => /** @type {{ text: string }} */ (r.output).text },
-        () => answerText(call, { system, user }, datasetTools.tools));
+        () => answerText(call, { system, user }, tools));
     const { text } = /** @type {{ text: string }} */ (output);
     // Citations travel as titles/scores only. The chunk BODIES are already in
     // the prompt; echoing them into a client-visible result would hand KB
@@ -555,142 +622,7 @@ async function aiGenerateStep(app, model, step, ctx) {
     const body = step.markdownToHtml === true
         ? require('../../services/email/send').markdownToHtml(text)
         : text;
-    return { ok: true, ...notes, result: { text: body, citations, ...notes, ...lookupsOf(datasetTools) }, ...(checkReport ? { checkReport } : {}), ...lookupsOf(datasetTools) };
-}
-
-// The prompt-context cap. Generous enough for a ticket thread, small enough that
-// a stray `records` binding cannot push the model past its window.
-const MAX_PROMPT_CONTEXT_CHARS = 8000;
-
-/**
- * Serialize the context, dropping whole ROWS when it does not fit — never
- * cutting mid-JSON.
- *
- * `.slice()` on the serialized string was the bug: a 163-line purchase order
- * became eight-and-a-half rows and a dangling brace. The model was then asked to
- * match a drawing against an order it could not parse, and answered with the
- * empty fields that produced this whole investigation. A triage step fed the
- * same way reported "all 8 drawings must be opened" on a 163-line order — that
- * was the truncation counting, not a judgement.
- *
- * An array sheds rows from the END until it fits and says how many it dropped,
- * so the model knows its view is partial instead of guessing at a broken
- * string. Anything else still gets a hard cut: an object of unknown shape has
- * no natural unit to drop, and a cut object is at least visibly cut.
- */
-/**
- * Drop whole rows until the JSON fits.
- *
- * Arrays shed from the end. An OBJECT — the shape a step result has, e.g. a
- * purchase order `{ordernummer, regels[], materialen[], …}` — sheds from its
- * longest array property instead, because that is where the weight is and the
- * scalar fields beside it are usually the most valuable part. Either way the
- * result parses, and says what it dropped.
- */
-function shrinkToFit(value) {
-    if (Array.isArray(value)) {
-        for (let kept = value.length; kept > 0; kept -= Math.max(1, Math.floor(kept / 10))) {
-            const out = JSON.stringify({
-                rows: value.slice(0, kept),
-                _afgekapt: `${value.length - kept} van ${value.length} rijen weggelaten`,
-            });
-            if (out.length <= MAX_PROMPT_CONTEXT_CHARS) return out;
-        }
-        return JSON.stringify({ rows: [], _afgekapt: `${value.length} rijen weggelaten: te groot voor de context` });
-    }
-
-    const arrayKeys = Object.keys(value)
-        .filter((k) => Array.isArray(value[k]) && value[k].length)
-        .sort((a, b) => JSON.stringify(value[b]).length - JSON.stringify(value[a]).length);
-
-    /** @type {Record<string, string>} */
-    const dropped = {};
-    const shrunk = { ...value };
-    for (const key of arrayKeys) {
-        const rows = value[key];
-        for (let kept = rows.length; kept >= 0; kept -= Math.max(1, Math.floor(kept / 10) || 1)) {
-            shrunk[key] = rows.slice(0, kept);
-            dropped[key] = `${rows.length - kept} van ${rows.length} weggelaten`;
-            const out = JSON.stringify({ ...shrunk, _afgekapt: dropped });
-            if (out.length <= MAX_PROMPT_CONTEXT_CHARS) return out;
-            if (kept === 0) break;
-        }
-    }
-    // Nothing left to shed — the scalars alone are too big. A visible cut of an
-    // object with no rows in it beats a cut that looks like data.
-    return JSON.stringify({ _afgekapt: 'context te groot' }).slice(0, MAX_PROMPT_CONTEXT_CHARS);
-}
-
-function serializePromptContext(value) {
-    if (value === null || value === undefined) return '';
-    if (typeof value === 'string') return value.slice(0, MAX_PROMPT_CONTEXT_CHARS);
-    // "Context:\n[]" is worse than no context header: it tells the model there
-    // IS live data and that it is empty, which reads as "this ticket has no
-    // messages" rather than "nothing was selected".
-    if (Array.isArray(value) && value.length === 0) return '';
-    try {
-        const full = JSON.stringify(value);
-        if (full.length <= MAX_PROMPT_CONTEXT_CHARS) return full;
-        return shrinkToFit(value);
-    } catch {
-        return '';
-    }
-}
-
-
-/**
- * Resolve the extra, LABELLED context sources.
- *
- * promptContext is one binding, so a step could be given the conversation or
- * the order lines — never both. An AI draft that cannot see which lines are
- * still missing a material writes a polite nothing; the gap it should be asking
- * about is precisely the thing it was not shown. Each source keeps its label in
- * the prompt so the model reads two named tables rather than two anonymous
- * arrays, and each is capped on its own so one long table cannot crowd the
- * others out.
- */
-async function resolveContextSources(app, model, step, ctx, scope) {
-    const list = Array.isArray(step.contextSources) ? step.contextSources : [];
-    if (list.length === 0) return '';
-    /** @type {string[]} */
-    const parts = [];
-    for (const entry of list) {
-        if (!entry || typeof entry !== 'object' || !entry.source) continue;
-        const value = await resolvePromptContext(app, model, entry.source, ctx, scope);
-        const text = serializePromptContext(value);
-        if (!text) continue;
-        const label = typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : 'Context';
-        parts.push(`${label}:\n${text}`);
-    }
-    return parts.join('\n\n');
-}
-
-/**
- * Resolve `promptContext` — the one binding on a step that is allowed to READ.
- *
- * `resolveBinding` deliberately answers null for record/records/aggregate, so an
- * author who pointed the AI draft button at "the open ticket" got a prompt with
- * no ticket in it: the instruction sentence, alone, every time. Data kinds are
- * routed to stepDataSource instead, which runs the real query compiler under the
- * VIEWER's row-level access. Everything else keeps the narrow rules.
- */
-async function resolvePromptContext(app, model, binding, ctx, scope) {
-    const stepDataSource = require('../stepDataSource');
-    if (stepDataSource.isDataBinding(binding)) {
-        return stepDataSource.resolveDataBinding(app, model, binding, {
-            viewer: writeViewer(ctx),
-            role: ctx.role ?? null,
-            resolveValue: (b) => resolveBinding(b, ctx, scope),
-            // 200, not the 50-row default: promptContext is how a template
-            // feeds a VOCABULARY table into the model (a 65-row materials
-            // list, an operations list) and silently truncating one at 50
-            // makes the model "invent" the missing entries' absence. Rows
-            // this size are a few thousand tokens at worst. A read that ran out
-            // of time says so in the prompt (timeoutNote) instead of nothing.
-            maxRows: 200, timeoutNote: true,
-        });
-    }
-    return resolveBinding(binding, ctx, scope);
+    return { ok: true, ...notes, result: { text: body, citations, ...notes, ...lookupsOf(datasetTools), ...(extra.resultExtra || {}) }, ...(checkReport ? { checkReport } : {}), ...lookupsOf(datasetTools) };
 }
 
 async function kbQueryStep(app, model, step, ctx) {
@@ -739,4 +671,8 @@ module.exports = {
  * }} AiStep  an ai_extract / ai_generate / kb_query step
  *   Fields: `source`: ai_extract: the file binding; `attachments`: ai_generate: the file binding; `query`: kb_query;
  *   `schema`: the authored output fields; `promptContext`: a binding that may read data.
+ * @typedef {import('./investigatePort.mts').GenerateInput & {
+ *   report: ReturnType<typeof newReport>, ground: { context?: string, chunks?: any[] },
+ *   datasetTools: { tools: any[], promptLine: string },
+ * }} GenerateInput  the material of an ai_generate step (generateInput), with what its answer reads back
  */

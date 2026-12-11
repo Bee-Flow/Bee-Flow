@@ -3,6 +3,7 @@
 // Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 // The Investigate chat tier: its card, activity panel and the errors the server sends.
+// The app_* keys: Investigate as the model tier of an App Studio AI step (its errors and the inspector hint).
 module.exports = {
     "chat_research.activity_file": "Read file: {label}",
     "chat_research.activity_internal": "Looked in: {label}",
@@ -11,6 +12,16 @@ module.exports = {
     "chat_research.activity_title": "Investigation: {title}",
     "chat_research.activity_tool": "Used: {label}",
     "chat_research.answer_mode": "No new research needed: answered from the conversation",
+    "chat_research.app_abandoned": "The investigation was stopped because the app was closed.",
+    "chat_research.app_busy": "This app is already investigating. Try again shortly.",
+    "chat_research.app_extract": "Investigate only works in an AI generate step.",
+    "chat_research.app_failed": "The investigation found nothing to answer with.",
+    "chat_research.app_no_model": "No model is set up for Investigate in this workspace.",
+    "chat_research.app_not_enabled": "Investigate is not switched on for the owner of this app.",
+    "chat_research.app_public": "Investigate does not run on a public page.",
+    "chat_research.app_tier_help": "Investigate is slower and costs more: use it only for questions that need looking things up.",
+    "chat_research.app_tier_not_allowed": "The owner of this app may not use Investigate.",
+    "chat_research.app_too_long": "The investigation took too long and was stopped.",
     "chat_research.busy": "You already have the maximum number of investigations running. Wait until one is finished.",
     "chat_research.citations_all_matched": "Every link in the answer comes from the sources read",
     "chat_research.citations_unmatched": "1 link in the answer is not among the sources read",

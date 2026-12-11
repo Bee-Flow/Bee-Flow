@@ -30,6 +30,8 @@ module.exports = {
     'studio_apps_runtime.actions.sent_for_approval': 'Sent for approval — it continues once someone decides.',
     'studio_apps_runtime.actions.step_failed': 'The step failed.',
     'studio_apps_runtime.actions.step_failed_status': 'The step failed ({status})',
+    'studio_apps_runtime.actions.step_job_lost': 'The server no longer knows this step. Run the action again.',
+    'studio_apps_runtime.actions.step_job_too_long': 'The investigation is taking too long and was given up on. Try again later.',
     'studio_apps_runtime.actions.step_too_long': 'That took too long and was stopped. Try again, or with fewer documents.',
     'studio_apps_runtime.actions.too_large_var': 'The variable “{name}” is {size}; an action can send at most {max}.',
     'studio_apps_runtime.actions.too_large_field': 'The form field “{name}” is {size}; an action can send at most {max}.',

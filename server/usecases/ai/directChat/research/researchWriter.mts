@@ -16,7 +16,7 @@ import type { ResearchRun, ResearchTurn, ToolDef } from './researchRun.mts';
 import type { ResearchPlan } from './researchPlan.mts';
 import type { ReviewResult } from './researchReview.mts';
 import type { StepResult } from './researchWorker.mts';
-import { ANSWER_NOTE, NO_SOURCES_NOTE, clarifyNote, writerBlock, type ClarifyForm } from './researchPrompts.mts';
+import { ANSWER_NOTE, NO_SOURCES_NOTE, clarifyNote, writerBlock, type ClarifyForm, type WriterVars } from './researchPrompts.mts';
 import { resolveRoleModel, type RoleModel } from './researchModels.mts';
 import { previousNotes, todayOf } from './researchPlan.mts';
 import { completeRun, endPhase, setSources, startPhase } from './researchSnapshot.mts';
@@ -87,11 +87,11 @@ function withoutInternetTools(tools: ToolDef[]): ToolDef[] {
     return internet.withoutInternetTools(tools);
 }
 
-/** The notes, conflicts and sources for the writer, on the volatile block; the writer gets no internet tools. */
-export function prepareWriter(turn: ResearchTurn, run: ResearchRun, plan: ResearchPlan, results: readonly StepResult[], review: ReviewResult | null): void {
+/** What the writer gets: the plan's notes per step, the conflicts and the source list (the sources counted first). */
+export function writerVars(turn: ResearchTurn, run: ResearchRun, plan: ResearchPlan, results: readonly StepResult[], review: ReviewResult | null): WriterVars {
     const byId = new Map(results.map((r) => [r.stepId, r]));
     setSources(run, sourceCounts(run, turn.webSearches));
-    appendVolatile(turn, writerBlock({
+    return {
         today: todayOf(turn).today, title: plan.title, limitsHit: run.snapshot.limitsHit,
         steps: plan.steps.map((s) => {
             const r = byId.get(s.id);
@@ -99,7 +99,12 @@ export function prepareWriter(turn: ResearchTurn, run: ResearchRun, plan: Resear
         }),
         conflicts: review?.conflicts ?? [],
         sources: sourceList(run, turn.webSearches),
-    }));
+    };
+}
+
+/** The notes, conflicts and sources for the writer, on the volatile block; the writer gets no internet tools. */
+export function prepareWriter(turn: ResearchTurn, run: ResearchRun, plan: ResearchPlan, results: readonly StepResult[], review: ReviewResult | null): void {
+    appendVolatile(turn, writerBlock(writerVars(turn, run, plan, results, review)));
     turn.directChatTools = withoutInternetTools(turn.directChatTools).filter((t) => toolName(t) !== ASK_USER);
 }
 

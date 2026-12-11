@@ -6,7 +6,7 @@
 
 import { createRequire } from 'node:module';
 import type { ResearchLimits } from './researchLimits.mts';
-import { clientStopped, type ResearchRun, type ResearchTurn } from './researchRun.mts';
+import { clientStopped, runCall, type ResearchRun, type ResearchTurn } from './researchRun.mts';
 import type { ResearchToolSet } from './researchTools.mts';
 import { forcedOptions, newestQuestion, readStep, todayOf, tokenised, type ChatForcedTool, type PlanStep, type ResearchPlan } from './researchPlan.mts';
 import { reviewToolDef, reviewerPrompt } from './researchPrompts.mts';
@@ -68,11 +68,11 @@ export async function reviewResearch(turn: ResearchTurn, run: ResearchRun, input
     run.snapshot.models.reviewer = { tier: model.tier, modelId: model.modelId };
     const startedAt = Date.now();
     try {
-        const result = await (deps.chatForcedTool ?? defaultChatForcedTool())(
-            model.modelId, reviewMessages(turn, run, plan, results, tools),
-            reviewToolDef({ maxFollowUps: run.limits.followUpSteps, sources: tools.available }),
-            forcedOptions(run, model, 4000),
-        );
+        const forced = deps.chatForcedTool ?? defaultChatForcedTool();
+        const messages = reviewMessages(turn, run, plan, results, tools);
+        const tool = reviewToolDef({ maxFollowUps: run.limits.followUpSteps, sources: tools.available });
+        const options = forcedOptions(run, model, 4000);
+        const result = await runCall(run, model.modelId, (signal) => forced(model.modelId, messages, tool, { ...options, signal }));
         await logResearchCall(turn, run, { role: 'reviewer', stepId: null, modelId: model.modelId, tier: model.tier, usage: result?.usage, stopReason: result?.stopReason ?? null, startedAt });
         const nextIndex = plan.steps.filter((s) => s.round === 2).length + 1;
         return readReview(result?.structured, run.limits, tools, nextIndex);

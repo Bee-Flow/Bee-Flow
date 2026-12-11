@@ -178,7 +178,7 @@ const FIELD_TYPE_CHECKS = [
     // Checked by stepDataChecks.checkRecordTarget (it needs recordId next to it).
     ['recordFilter', () => {}],
     ['callParams', (a) => validateCallParams(a.field, a.value, a.path, a.ctx)],
-    ['tierChoice', (a) => validateTierChoice(a.field, a.fs, a.value, a.path, /** @type {Parameters<typeof validateTierChoice>[4]} */ (/** @type {unknown} */ (a.ctx)))],
+    ['tierChoice', (a) => validateTierChoice({ field: a.field, fs: a.fs, value: a.value, path: a.path, kind: a.kind, ctx: /** @type {import('./tierChoice.mts').TierField['ctx']} */ (/** @type {unknown} */ (a.ctx)) })],
     ['errorHandler', checkEnvelope],
     ['retry', checkEnvelope],
 ];

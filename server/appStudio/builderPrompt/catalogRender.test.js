@@ -605,7 +605,8 @@ test('the validation types in the catalog are the ones the tool surface declares
 // 2026-12-08, large tables: the derived_fields topic in the topic index — 45_718 chars (with the
 // SQLite caps: a test run names that engine).
 // Text and number input events and updated value-format guidance — 45_832 chars.
-const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'dcd8fda61ec4289bc3da8b2088dbc123ee84190414f4335603b83f84659e81d8';
+// 2026-12-11, modelTier names the Investigate tier ("swarm", ai_generate only) — 46_054 chars.
+const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'c75c9d3bf98bf9412cf9e1dc4b8fa2c485abdf0d64d27d270392142bbb0b415d';
 
 test('renderCatalogText is byte-identical after the section refactor (stored digest)', () => {
     const text = renderCatalogText();
@@ -799,6 +800,8 @@ test('the guide teaches call_action (params.<name>, depth 3, never recursive) an
     assert.match(text, /call_action runs another action as a subroutine.*topic:actions/);
     assert.match(renderTopic('actions'), /call_action runs another action as a subroutine.*≤3 calls deep, never recursive/);
     assert.match(renderTopic('actions'), /On a public page the called actions ship to the browser/);
-    assert.match(text, /modelTier: tier name \| \{kind:"formula",expr\} \(not a tier name → default tier, with a note\)/);
+    assert.match(text, /modelTier: tier name \| \{kind:"formula",expr\} \(not a tier name → default tier, with a note/);
+    assert.match(text, /"swarm" = Investigate \(ai_generate only\): slower and costlier, only for questions that need looking things up/,
+        'the builder learns what the Investigate tier is for, and that it costs more');
     assert.match(require('./catalogRender').renderCompactCatalogText(), /call_action/, 'the compact catalog names the kind');
 });

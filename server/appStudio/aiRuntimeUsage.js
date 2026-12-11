@@ -18,7 +18,10 @@ const { bestEffort } = require('../utils/bestEffort');
 
 /** @typedef {{ id: string, userId: string, organizationId?: string | null, name?: string }} UsageApp */
 
-/** @typedef {{ modelId: string, tierName?: string | null }} UsageModel */
+/**
+ * `usageExtra`: ledger columns every call of this model carries (an investigation's writer: model_tier, swarm_run_id).
+ * @typedef {{ modelId: string, tierName?: string | null, usageExtra?: Record<string, unknown> | null }} UsageModel
+ */
 
 /**
  * The ledger entry of one model call of an app.
@@ -50,7 +53,8 @@ function usageEntry(app, modelId, usage, t0, source) {
 }
 
 /**
- * Log one model call of an app to the ledger and to the run log of its step.
+ * Log one model call of an app to the ledger and to the run log of its step; `model.usageExtra`
+ * adds its ledger columns (an investigation's model_tier and swarm_run_id).
  * @param {UsageApp} app
  * @param {UsageModel} model
  * @param {unknown} usage
@@ -59,7 +63,7 @@ function usageEntry(app, modelId, usage, t0, source) {
  */
 function logUsage(app, model, usage, t0, source) {
     // Never let billing bookkeeping break a step (matches studioAppsRun). The run log of the step gets the call too (runLog/aiUsage.mts).
-    try { const entry = usageEntry(app, model.modelId, usage, t0, source); require('./runLog/aiUsage.mts').noteStepAiCall(model, entry); usageStore.logUsage(entry).catch((/** @type {unknown} */ e) => bestEffort('appStudio/aiRuntime:logUsage', e)); } catch (err) { bestEffort('appStudio/aiRuntime:logUsage#2', err); /* ignore */ }
+    try { const entry = { ...usageEntry(app, model.modelId, usage, t0, source), ...(model.usageExtra || {}) }; require('./runLog/aiUsage.mts').noteStepAiCall(model, entry); usageStore.logUsage(entry).catch((/** @type {unknown} */ e) => bestEffort('appStudio/aiRuntime:logUsage', e)); } catch (err) { bestEffort('appStudio/aiRuntime:logUsage#2', err); /* ignore */ }
 }
 
 module.exports = { usageEntry, logUsage };

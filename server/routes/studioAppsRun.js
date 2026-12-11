@@ -122,7 +122,7 @@ const findNodeById = (/** @type {Parameters<typeof locateNode>[0]} */ def, /** @
 // actionSequence.js: the public route (routes/studioAppPublic.js) resolves
 // steps by the same pre-order index, and two copies of that walk is two ways
 // for one index to mean two different steps. See that module's header.
-const { resolveRequestedStep, STEP_MISMATCH, sanitizeBag, sanitizeErrorScope, stepNotes, stepFailureExtras } = require('../appStudio/actionSequence');
+const { resolveRequestedStep, STEP_MISMATCH, sanitizeBag, sanitizeErrorScope } = require('../appStudio/actionSequence');
 const { validate } = require('../core/http/validate');
 const { sessionUser } = require('../core/http/sessionUser');
 const { openSse } = require('../core/http/sseHelpers');
@@ -158,6 +158,7 @@ async function resolveStartedRunId(runIds, { appId, viewerId, actionId }) {
 // for this route and a background job (appStudio/stepBudget.mts, where the reasoning lives).
 const { HEAVY_STEP_KINDS, limitersForStepDef } = require('../appStudio/stepBudget.mts');
 const { mountBackgroundRoutes, refuseLocked } = require('./studioAppBackground');
+const { stepAnswer, mountStepJobRoutes } = require('./studioAppStepJobs.mts');
 // The run log of a browser run (package 8): the step envelope and the end report.
 const { loggedSignedInStep, logAutomationRun, signedInClick, endClickRun } = require('../appStudio/runLog/clickRuns.mts');
 const { withUsageAttribution } = require('../appStudio/usageAttribution');
@@ -285,6 +286,8 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
         // silently matches nothing.
         viewer: { id: userId, role: role || null, organizationId: sessionUser(req).organizationId || null },
         writeSource: { kind: 'user' }, // a click: its record write may start a record trigger (triggers/recordTriggerRule.mts)
+        // An Investigate step runs as a job: this answer carries its id, the browser polls the status route below.
+        investigate: 'defer', jobActionId: actionId,
     }))));
 
     // Real work happened under the OWNER (record write or owner-scoped run)
@@ -292,20 +295,14 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
     // the viewer who clicked is the actor (studioAppsRunUsage.js).
     logActionUsage(app, { actorUserId: userId, startedAt: t0, tag: 'routes/studioAppsRun:anon' });
 
-    if (result && result.ok) {
-        // Step remarks (e.g. a modelTier formula that fell back) ride along only when there are any.
-        return res.json({ ok: true, result: result.result ?? null, ...stepNotes(result) });
-    }
-    // Forward the executor's error code (e.g. quota_exceeded) so the client
-    // can map it to actionable copy instead of the generic failure text.
-    return res.json({
-        ok: false,
-        error: (result && result.error) || 'Step failed',
-        ...(result?.code ? { code: result.code, limit: result.limit, used: result.used } : {}),
-        result: result?.result ?? null,
-        ...stepFailureExtras(/** @type {{ retryable?: unknown, ref?: unknown }} */ (result)),
-    });
+    const pending = /** @type {{ pending?: unknown }} */ (result)?.pending;
+    if (result && result.ok && pending) return res.json({ ok: true, result: null, pending });
+    return res.json(stepAnswer(result));
 });
+
+// GET /:id/actions/:actionId/step/jobs/:jobId: an Investigate step of this action, after /step
+// answered with `pending.jobId` (studioAppStepJobs.mts).
+mountStepJobRoutes(router, { requireAuth, jobStatusLimiter });
 
 // ── POST /:id/actions/:actionId/runs/end ────────────────────────────
 // The browser's end report of a run it tied together with a runKey (the run log,

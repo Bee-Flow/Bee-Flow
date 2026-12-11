@@ -68,7 +68,17 @@ function summaryOf(bySource: Record<ResearchSourceKind, ToolDef[]>, available: R
 export function researchToolSet(turn: ResearchTurn): ResearchToolSet {
     const kept = (turn.directChatTools || [])
         .map(cleanTool)
-        .filter((t) => isResearchTool(toolName(t)))
+        .filter((t) => isResearchTool(toolName(t)));
+    return toolSetOf(kept, hasAttachments(turn));
+}
+
+/**
+ * A tool set from tools a host already chose as read-only: web search and read_url are `web`, read_file and
+ * read_attachment `files`, the rest `internal`. `filesAttached`: the newest message carries files the researchers
+ * may read from it. An App Studio step hands its own closed-over tools here (usecases/ai/appStudioInvestigate/appInvestigate.mts).
+ */
+export function toolSetOf(tools: readonly ToolDef[], filesAttached: boolean): ResearchToolSet {
+    const kept = [...tools]
         .sort((a, b) => toolName(a).localeCompare(toolName(b)))
         .slice(0, MAX_RESEARCH_TOOLS);
     const bySource: Record<ResearchSourceKind, ToolDef[]> = { web: [], internal: [], files: [] };
@@ -78,7 +88,6 @@ export function researchToolSet(turn: ResearchTurn): ResearchToolSet {
         else if (EXTRA_READS.has(name)) bySource.files.push(t);
         else bySource.internal.push(t);
     }
-    const filesAttached = hasAttachments(turn);
     const available: ResearchSourceKind[] = [];
     if (bySource.web.length > 0) available.push('web');
     if (bySource.internal.length > 0) available.push('internal');

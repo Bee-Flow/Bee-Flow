@@ -2,9 +2,9 @@
  * The two ways a sequence step reaches the server: the plain JSON /step
  * dispatch, and ai_browse, which streams over its own SSE endpoint.
  */
-import { actionsUrl, postJson } from '@/api/actionHttp';
+import { actionsUrl, getAuthed, postJson } from '@/api/actionHttp';
 import { parseSseStream } from '../sseStream';
-import { BROWSE_STEP_DEADLINE_MS, STEP_DEADLINE_MS, quotaToast, readJson } from './core';
+import { BROWSE_STEP_DEADLINE_MS, CANCELLED, POLL_INTERVAL_MS, STEP_DEADLINE_MS, quotaToast, readJson, sleep } from './core';
 import type { EffectObject, Translate, Vars } from './core';
 import type { RunnerContext } from './runnerContext';
 import type { BrowseEvent } from '../BrowserRunContext';
@@ -159,7 +159,57 @@ export async function dispatchServerStep(ctx: RunnerContext, stepIndex: number |
     );
     const payload = await readJson(res);
     throwOnFailure(res, payload, tr, draft);
+    const job = stepJobOf(payload);
+    if (job) return followStepJob(ctx, st.actionId, job, qs);
     return payload && payload.result !== undefined ? payload.result : payload;
+}
+
+/** A step the server runs as a job (an Investigate AI step): its id and how long it may take. */
+interface StepJob { jobId: string; waitMs: number | null }
+
+function stepJobOf(payload: Record<string, unknown> | null): StepJob | null {
+    const pending = payload?.pending as { jobId?: unknown; waitMs?: unknown } | undefined;
+    if (!pending || typeof pending.jobId !== 'string' || !pending.jobId) return null;
+    const waitMs = typeof pending.waitMs === 'number' && pending.waitMs > 0 ? pending.waitMs : null;
+    return { jobId: pending.jobId, waitMs };
+}
+
+// Above the job's own limit, so the server's time-out answer wins the race; an hour when it has none.
+const STEP_JOB_GRACE_MS = 60_000;
+const STEP_JOB_FALLBACK_MS = 60 * 60_000;
+// Polls in a row that may fail (a dropped connection, a 5xx, the status limiter) before the step gives up.
+const STEP_JOB_MISSES = 5;
+
+/**
+ * Follows a step job until it is done: a short GET every POLL_INTERVAL_MS, never a request held open for minutes
+ * (the proxy and the step deadline would end it). The done answer is the /step answer, read the same way.
+ * Leaving the app stops the polling; the server stops a job nobody asks about any more.
+ */
+async function followStepJob(ctx: RunnerContext, actionId: string, job: StepJob, qs: string): Promise<unknown> {
+    const { appId, tr, draft } = ctx;
+    const url = `${actionsUrl(appId)}/${encodeURIComponent(actionId)}/step/jobs/${encodeURIComponent(job.jobId)}${qs}`;
+    const deadline = Date.now() + (job.waitMs ? job.waitMs + STEP_JOB_GRACE_MS : STEP_JOB_FALLBACK_MS);
+    let misses = 0;
+    while (Date.now() < deadline) {
+        await sleep(POLL_INTERVAL_MS);
+        if (!ctx.alive.current) throw CANCELLED;
+        let res: Response;
+        try {
+            res = await getAuthed(url);
+        } catch (err) {
+            if (++misses <= STEP_JOB_MISSES) continue;
+            throw err;
+        }
+        const body = await readJson(res);
+        if (!res.ok && (res.status === 429 || res.status >= 500) && ++misses <= STEP_JOB_MISSES) continue;
+        if (res.status === 404) {
+            throw stepFailure(tr('studio_apps_runtime.actions.step_job_lost', 'The server no longer knows this step. Run the action again.'), { code: 'step_job_lost', retryable: false, status: 404 });
+        }
+        throwOnFailure(res, body, tr, draft);
+        misses = 0;
+        if (body?.status === 'done') return body.result !== undefined ? body.result : body;
+    }
+    throw new Error(tr('studio_apps_runtime.actions.step_job_too_long', 'The investigation is taking too long and was given up on. Try again later.'));
 }
 
 async function readBrowseStream(res: Response, actionId: string, publish: RunnerContext['live']['current']['onBrowseEvent'], tr: Translate): Promise<unknown> {
