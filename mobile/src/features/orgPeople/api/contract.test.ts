@@ -96,7 +96,7 @@ describe('groups and roles (auth/admin/groupRoleRoutes.js)', () => {
         expectAll(groups, [
             'userId: worded(MEMBER_TEXT)',
             'permissions: z.array(worded(PERMISSIONS_TEXT)',
-            '...(await orgRolesListing(orgId, mapping))',
+            '...(await orgRolesListing(orgId, mapping, ',
             'editablePermissions: orgRolePolicy.EDITABLE_PERMISSIONS',
             'res.json({ id: roleId, permissions: stored })',
         ]);

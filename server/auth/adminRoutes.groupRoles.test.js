@@ -175,7 +175,7 @@ require('./permissions');
 require('../stores/orgRoleStore.mts')._setOrgRoleStoreForTests({
     run: async (sql) => {
         if (/FROM users WHERE/.test(sql)) return { rows: [{ role_id: 'member', n: 2 }] };
-        if (/FROM org_role_assignments WHERE org_id = \$1 GROUP BY/.test(sql)) return { rows: [{ role_id: 'member', users: 1, groups: 0 }] };
+        if (/FROM org_role_assignments a\b[\s\S]*WHERE a\.org_id = \$1 GROUP BY/.test(sql)) return { rows: [{ role_id: 'member', users: 1, groups: 0 }] };
         return { rows: [] };
     },
     withTransaction: async () => { throw new Error('no writes in this test'); },
