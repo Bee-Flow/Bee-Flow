@@ -1,17 +1,60 @@
-import { CheckCircle2, ExternalLink, LayoutGrid, Loader2, Stethoscope } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ExternalLink, LayoutGrid, Loader2, Stethoscope } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
+import type { ReactNode } from 'react';
 import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 import type { DryRunIssue } from './dryRunIssues';
 import type { Findings, IssueTarget } from './PublishModal.types';
 import { GROUPS } from './publishAccessSummary';
 import { audienceLabel } from './PublishModal.helpers';
 import { BlockerList } from './BlockerList';
+import type { PendingPublication } from './header/usePendingPublication';
+import { sayMsg } from '../tests/sayMsg';
 
-// The pieces of the Publish modal: its footer, the pre-flight check, the current status and the Nextcloud menu option.
+// The pieces of the Publish modal: its footer, the publication that waits for its check, the
+// pre-flight check, the current status and the Nextcloud menu option.
 
-/** Cancel and Apply (spinning while the publish is in flight). */
-export function PublishFooter({ t, busy, canApply, onCancel, onApply }: { t: TranslateFn; busy: boolean; canApply: boolean; onCancel: () => void; onApply: () => void }) {
+interface PublishFooterProps {
+    t: TranslateFn;
+    busy: boolean;
+    /** "Publish", or "Make private" when the private draft is chosen. */
+    primaryLabel: string;
+    ready: boolean;
+    /** Why the primary button is off, said next to it. */
+    reason: string | null;
+    onCancel: () => void;
+    onApply: () => void;
+    /** Under the check's `block` policy: "Publish anyway…" asks a second person. */
+    onAnyway?: (() => void) | null;
+    /** While a publication waits for its check: only Close. */
+    closeOnly?: boolean;
+}
+
+/**
+ * The reason the button is off (if it is), "Publish anyway…", Cancel, and the primary button as
+ * the last thing: one press publishes, and only when the check asks nothing more.
+ */
+export function PublishFooter({ t, busy, primaryLabel, ready, reason, onCancel, onApply, onAnyway, closeOnly = false }: PublishFooterProps) {
+    const reasonId = useId();
+    if (closeOnly) {
+        return (
+            <button type="button" onClick={onCancel} className="rounded-lg bg-white/5 px-4 py-2 text-sm hover:bg-[var(--bg-card-hover)] text-[var(--text-primary)]">
+                {t('studio_golive.close', 'Close')}
+            </button>
+        );
+    }
     return (
         <>
+            {reason ? <p id={reasonId} className="mr-auto max-w-[22rem] text-xs text-[var(--text-secondary)]" data-testid="publish-reason">{reason}</p> : null}
+            {onAnyway ? (
+                <button
+                    type="button"
+                    onClick={onAnyway}
+                    disabled={busy}
+                    className={`${reason ? '' : 'mr-auto '}rounded-lg px-3 py-2 text-sm hover:bg-[var(--bg-card-hover)] disabled:opacity-50 text-[var(--text-secondary)]`}
+                >
+                    {t('studio_tests.golive_publish_anyway', 'Publish anyway…')}
+                </button>
+            ) : null}
             <button
                 type="button"
                 onClick={onCancel}
@@ -23,13 +66,52 @@ export function PublishFooter({ t, busy, canApply, onCancel, onApply }: { t: Tra
             <button
                 type="button"
                 onClick={onApply}
-                disabled={!canApply}
+                disabled={busy || !ready}
+                aria-describedby={reason ? reasonId : undefined}
                 className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 bg-[var(--accent-primary)]"
             >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
-                {t('app_studio.publish.apply', 'Apply')}
+                {primaryLabel}
             </button>
         </>
+    );
+}
+
+/**
+ * A publication that waits for its check: the check runs, publishing follows by itself, how far the
+ * round is; or how it ended. The header keeps saying it when the dialog is closed.
+ */
+export function PendingPanel({ t, pending }: { t: TranslateFn; pending: PendingPublication }) {
+    const { status, round, following } = pending;
+    const sentence = status ? sayMsg(t, status.msg, status.text) : t('studio_golive.waiting_running', 'The check runs. The app is published by itself as soon as it is green.');
+    if (following) {
+        return (
+            <div className="rounded-lg border px-3 py-2.5 text-sm border-[var(--border-subtle)] bg-[var(--bg-primary)]" role="status" data-testid="publish-pending-panel">
+                <p className="flex items-center gap-2 text-[var(--text-primary)]"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />{sentence}</p>
+                {round?.total ? (
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{t('studio_golive.waiting_progress', '{done} of {total} tests done.', { done: round.done, total: round.total })}</p>
+                ) : null}
+                <p className="mt-1 text-xs text-[var(--text-tertiary)]">{t('studio_golive.waiting_close_hint', 'You can close this window: the editor says when the app is published, or why not.')}</p>
+            </div>
+        );
+    }
+    if (!status) return null;
+    const Icon = status.state === 'published' ? CheckCircle2 : AlertCircle;
+    return (
+        <p className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-primary)]" role="status" data-testid="publish-pending-end">
+            <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{sentence}
+        </p>
+    );
+}
+
+/** A save before publishing that failed: the editor's own sentence, and a way to try again. */
+export function NotSavedLine({ t, text, onRetry }: { t: TranslateFn; text: string; onRetry: () => void }) {
+    return (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--text-primary)]" role="alert" data-testid="publish-not-saved">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{text}</span>
+            <button type="button" onClick={onRetry} className="font-medium text-[var(--accent-primary)] hover:underline">{t('studio_golive.try_again', 'Try again')}</button>
+        </div>
     );
 }
 
@@ -145,4 +227,15 @@ export function PublishModalSection({ t, currentAudience, currentGroups, isPubli
             </a>
         ) : null}
     </div>;
+}
+
+/**
+ * The list of what the server refused a Publish for. It stands at the top of the dialog and the
+ * button at its foot, so it is brought into view when it appears (once per refusal: an attempt
+ * clears the list first).
+ */
+export function RefusedList({ children }: { children: ReactNode }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => { ref.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
+    return <div ref={ref} data-testid="publish-refused">{children}</div>;
 }

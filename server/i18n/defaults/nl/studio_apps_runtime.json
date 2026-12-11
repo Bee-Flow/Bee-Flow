@@ -1,7 +1,10 @@
 {
   "translations": {
+    "studio_apps_runtime.inputs.not_number": "Vul een getal in, zoals {example}.",
     "studio_apps_runtime.ui.clear_search": "Zoekopdracht wissen",
-    "studio_apps_runtime.ui.query_timeout": "Dit duurde te lang om te laden. Verfijn de zoekopdracht of de filters, of probeer het later opnieuw."
+    "studio_apps_runtime.ui.query_timeout": "Dit duurde te lang om te laden. Verfijn de zoekopdracht of de filters, of probeer het later opnieuw.",
+    "studio_apps_runtime.inputs.number_other_signs": "Dit is geschreven met de tekens van een andere taal. Schrijf decimalen met “{decimal}”, zoals {example}.",
+    "studio_apps_runtime.inputs.number_too_long": "Dit getal heeft meer cijfers dan precies kan worden bewaard. Gebruik hoogstens 15 cijfers."
   },
   "sameAsEnglish": []
 }

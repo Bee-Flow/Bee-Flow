@@ -1,0 +1,234 @@
+/**
+ * What else widens who reaches what in a version, as inputs of the access contract
+ * (./accessContract.mts registerContractInput): each a value per version, compared into lines the
+ * check before publication asks to acknowledge.
+ *
+ *   connectors      every connection of the data model: any person the app is published to may run
+ *                   one on the owner's credentials (routes/studioAppConnectors.js), so a new or
+ *                   changed one is a line
+ *   mailboxHooks    a connection's action for every arriving mail (onNewRecord), run as the owner
+ *   rowRules        each role's row rule on each table: a rule replaced by another is a line (a rule
+ *                   added or removed changes the role's class, which the contract says already)
+ *   documents       the owner's Studio documents each role reaches (appDocuments/pool.mts)
+ *   linkedTables    a table linked to a Studio table, with its link mode
+ *   actionReach     what each action reaches beyond the effects: mail recipients, approval
+ *                   requests, documents it fills or copies, web search and browsing
+ *   partVisibility  the sections and components each role sees, for the parts both versions have
+ *   appSwitches     the app's own switches: the server scope, the link hosts, web search, browsing
+ *
+ * Both versions are built with these inputs when they are compared (gateInputs.mts builds the
+ * published one again), so an app is asked only about what changed. A version stored without an
+ * input (an older report) gives no line for it. Pure apart from the shared rules it reads.
+ */
+
+import { createRequire } from 'node:module';
+import { registerContractInput } from './accessContract.mts';
+import type { ContractLine, Direction } from './accessContract.mts';
+import { actionsOf, indexTables, isObject, listOf, roleKeysOf, tableKeyOf, walkSteps } from './defWalk.mts';
+import type { Obj } from './defWalk.mts';
+import { actionValue, mergeBooks, roleValue, tableValue } from './names.mts';
+import type { NameBook } from './names.mts';
+import { englishOf, msg } from './say.mts';
+import type { Msg, MsgValue } from './say.mts';
+
+const nodeRequire = createRequire(import.meta.url);
+
+type Gate = { roleAllows: (o: unknown, role: string) => boolean; actionRoleAccess: (def: unknown, id: string, role: string) => { allowed: boolean } };
+const gate = (): Gate => nodeRequire('../runGateRules.js') as Gate;
+
+const stable = (v: unknown): string => JSON.stringify(v ?? null, (_k, x: unknown) => (isObject(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+/** A value from the app in a sentence: in quotes as plain text. */
+const quoted = (v: unknown): string => `“${String(v ?? '').replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim().slice(0, 80)}”`;
+const bookOf = (names?: NameBook): NameBook => names ?? mergeBooks(null, null);
+
+function line(code: string, direction: Direction, role: string | null, subject: string, words: Msg): ContractLine {
+    return { key: `${code}:${role ?? '-'}:${subject}`, code, direction, role, subject, text: englishOf(words), msg: words };
+}
+
+/** The entries of `after` that `before` lacks or holds otherwise; nothing when `before` was built without this input. */
+function changedEntries<T>(before: unknown, after: unknown, same: (a: T, b: T) => boolean = (a, b) => stable(a) === stable(b)): Array<[string, T]> {
+    if (!isObject(before) || !isObject(after)) return [];
+    return Object.entries(after as Record<string, T>).filter(([k, v]) => !Object.hasOwn(before, k) || !same((before as Record<string, T>)[k], v));
+}
+
+/** The entries of the lists of `after` that the same list of `before` lacks. */
+function newInLists(before: unknown, after: unknown): Array<[string, string]> {
+    if (!isObject(before) || !isObject(after)) return [];
+    const out: Array<[string, string]> = [];
+    for (const [k, list] of Object.entries(after)) {
+        const had = new Set(Array.isArray(before[k]) ? before[k] as string[] : []);
+        for (const v of Array.isArray(list) ? list as string[] : []) if (!had.has(v)) out.push([k, v]);
+    }
+    return out;
+}
+
+/** A connection's keys that say nothing about what it reaches: its words for people, its mail hook (input 2), its state. */
+const CONNECTOR_WORDS: ReadonlySet<string> = new Set(['name', 'label', 'description', 'icon', 'color', 'notes', 'onNewRecord', 'syncState']);
+const connectorsOf = (model: unknown): Obj[] => (isObject(model) ? listOf(model.connectors) : []).filter((c): c is Obj => isObject(c) && typeof c.id === 'string');
+const nameOf = (o: Obj): string => String(o.name || o.label || o.id || '');
+
+// 1. The connections of the model: what each does, without its mail hook (input 2) and its state.
+registerContractInput({
+    name: 'connectors',
+    build: (_def, model) => Object.fromEntries(connectorsOf(model).map((c) => {
+        // What it reaches and does, not what it is called: a new name asks nothing.
+        const rest = Object.fromEntries(Object.entries(c).filter(([k]) => !CONNECTOR_WORDS.has(k)));
+        return [String(c.id), { name: nameOf(c), hash: stable(rest) }];
+    })),
+    compare: (before, after) => changedEntries<{ name: string; hash: string }>(before, after, (a, b) => a.hash === b.hash)
+        .map(([id, c]) => line('connector_runnable', 'weaker', null, `connector:${id}`, msg('studio_golive.connector_runnable', { connector: quoted(c.name) }))),
+});
+
+// 2. A connection's action for every arriving mail, run as the owner.
+registerContractInput({
+    name: 'mailboxHooks',
+    build: (_def, model) => Object.fromEntries(connectorsOf(model).filter((c) => isObject(c.onNewRecord)).map((c) => {
+        const hook = c.onNewRecord as Obj;
+        return [String(c.id), { name: nameOf(c), actionId: String(hook.actionId ?? ''), hash: stable(hook) }];
+    })),
+    compare: (before, after, names) => changedEntries<{ name: string; actionId: string; hash: string }>(before, after, (a, b) => a.hash === b.hash)
+        .map(([id, h]) => line('mailbox_hook', 'weaker', null, `hook:${id}`, msg('studio_golive.mailbox_hook', { connector: quoted(h.name), action: actionValue(h.actionId, bookOf(names)) }))),
+});
+
+// 3. Each role's row rule on each table: one replaced by another (input key "table\u0000role").
+registerContractInput({
+    name: 'rowRules',
+    build: (_def, model) => {
+        const out: Record<string, string> = {};
+        for (const t of indexTables(model).tables) {
+            const rules = isObject(t.access) && isObject((t.access as Obj).rowFilters) ? (t.access as Obj).rowFilters as Obj : {};
+            for (const [role, rule] of Object.entries(rules)) out[`${tableKeyOf(t)}\u0000${role}`] = stable(rule);
+        }
+        return out;
+    },
+    compare: (before, after, names) => {
+        if (!isObject(before)) return [];
+        return changedEntries<string>(before, after).filter(([k]) => Object.hasOwn(before, k)).map(([k]) => {
+            const [table, role] = k.split('\u0000');
+            return line('row_rule_changed', 'weaker', role, `${table}.rule`, msg('studio_golive.row_rule_changed', { role: roleValue(role, bookOf(names)), table: tableValue(table, bookOf(names)) }));
+        });
+    },
+});
+
+// 4. The owner's Studio documents each role reaches (the document pool of appDocuments/pool.mts).
+registerContractInput({
+    name: 'documents',
+    build: (def, model) => {
+        const { documentPool } = nodeRequire('../appDocuments/pool.mts') as typeof import('../appDocuments/pool.mts');
+        const g = gate();
+        const out: Record<string, string[]> = {};
+        for (const role of roleKeysOf(def, model)) {
+            const pool = documentPool((isObject(def) ? def : {}) as never, { visible: (o: unknown) => g.roleAllows(o, role), actionAllowed: (id: string) => g.actionRoleAccess(def, id, role).allowed } as never);
+            out[role] = [...[...pool.ids].map((id) => `document:${id}`), ...[...pool.folderIds].map((id) => `folder:${id}`)].sort();
+        }
+        return out;
+    },
+    compare: (before, after, names) => newInLists(before, after).map(([role, ref]) => {
+        const [kind, id] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
+        return line('document_reached', 'weaker', role, ref, msg(`studio_golive.${kind}_reached`, { role: roleValue(role, bookOf(names)), document: quoted(id) }));
+    }),
+});
+
+// 5. A table linked to a Studio table, and how (its rows and rights come from that table).
+registerContractInput({
+    name: 'linkedTables',
+    build: (_def, model) => Object.fromEntries(indexTables(model).tables
+        .filter((t) => isObject(t.source) && (t.source as Obj).kind === 'datatable')
+        .map((t) => [tableKeyOf(t), stable(t.source)])),
+    compare: (before, after, names) => changedEntries<string>(before, after).map(([table, source]) => {
+        const mode = (JSON.parse(source) as Obj).mode;
+        return line('linked_table', 'weaker', null, `${table}.source`, msg('studio_golive.linked_table', { table: tableValue(table, bookOf(names)), mode: quoted(mode ?? 'read') }));
+    }),
+});
+
+/** A value of a step as it reads: the text of a fixed value, else its short JSON. */
+const stepValue = (v: unknown): string => (isObject(v) && v.kind === 'static' ? String(v.value ?? '') : typeof v === 'string' ? v : stable(v));
+/** The values of these keys of a step (a list per entry). */
+const valuesAt = (step: Obj, keys: string[]): unknown[] => keys.flatMap((k) => (Array.isArray(step[k]) ? step[k] as unknown[] : step[k] !== undefined ? [step[k]] : []));
+
+const APPROVAL_PEOPLE = /^(approver|assignee|finalApprover|escalateTo|escalation$)/;
+
+/** Per kind of step: what it reaches beyond the effects, as "kind:value" entries. */
+const REACH: Record<string, (step: Obj) => string[]> = {
+    send_email: (step) => valuesAt(step, ['to', 'cc', 'bcc']).map((v) => `mail:${stepValue(v)}`),
+    // Who decides and who it escalates to (actionExecutor/approvalStep.js): every approver, assignee,
+    // final approver and escalation key, each person or group its own entry.
+    request_approval: (step) => valuesAt(step, Object.keys(step).filter((k) => APPROVAL_PEOPLE.test(k))).map((v) => `approval:${stepValue(v)}`),
+    fill_document: (step) => valuesAt(step, ['documentId', 'templateDocumentId', 'source']).map((v) => `document:${stepValue(v)}`),
+    copy_document: (step) => valuesAt(step, ['documentId', 'templateDocumentId', 'source']).map((v) => `document:${stepValue(v)}`),
+    ai_browse: (step) => valuesAt(step, ['url', 'allowedDomains']).map((v) => `browse:${stepValue(v)}`),
+};
+
+/** What a step reaches beyond the effects, as entries "kind:value". */
+function stepReach(step: Obj, out: Set<string>): void {
+    for (const entry of REACH[String(step.kind)]?.(step) ?? []) out.add(entry);
+    if (step.webSearch) out.add('web:');
+}
+
+// 7. What each action reaches beyond the effects.
+registerContractInput({
+    name: 'actionReach',
+    build: (def) => Object.fromEntries(actionsOf(def).map(([id, action]) => {
+        const out = new Set<string>();
+        walkSteps(action, (step) => stepReach(step, out));
+        return [id, [...out].sort()];
+    })),
+    compare: (before, after, names) => newInLists(before, after).map(([id, entry]) => {
+        const kind = entry.slice(0, entry.indexOf(':'));
+        const value = entry.slice(entry.indexOf(':') + 1);
+        const values: Record<string, MsgValue> = { action: actionValue(id, bookOf(names)), value: quoted(value) };
+        return line('action_reach', 'weaker', null, `${id}:${entry}`, msg(`studio_golive.action_reach_${kind}`, values));
+    }),
+});
+
+/** Every section and component of the definition with the roles that see it (within its screen and containers), and its screen. */
+function partsOf(def: unknown, roles: string[]): { names: Record<string, string>; screenOf: Record<string, string>; screens: Record<string, string[]>; byRole: Record<string, string[]> } {
+    const g = gate();
+    const names: Record<string, string> = {};
+    const screenOf: Record<string, string> = {};
+    const screens: Record<string, string[]> = Object.fromEntries(roles.map((r) => [r, []]));
+    const byRole: Record<string, string[]> = Object.fromEntries(roles.map((r) => [r, []]));
+    const isPart = (v: unknown): v is Obj => isObject(v) && typeof v.id === 'string' && (typeof v.type === 'string' || Array.isArray(v.children));
+    const walk = (node: Obj, seen: string[], screenId: string): void => {
+        for (const x of [...listOf(node.children), ...listOf(node.sections)]) {
+            if (!isPart(x)) continue;
+            const id = String(x.id);
+            const props = isObject(x.props) ? x.props : {};
+            names[id] = String(props.label || props.title || props.text || x.type || 'section');
+            screenOf[id] = screenId;
+            const now = seen.filter((r) => g.roleAllows(x, r));
+            for (const r of now) byRole[r].push(id);
+            walk(x, now, screenId);
+        }
+    };
+    for (const screen of (isObject(def) ? listOf(def.screens) : []).filter(isObject)) {
+        const seen = roles.filter((r) => g.roleAllows(screen, r));
+        for (const r of seen) screens[r].push(String(screen.id));
+        walk(screen, seen, String(screen.id));
+    }
+    return { names, screenOf, screens, byRole };
+}
+
+// 8. The sections and components each role sees: a part both versions have, on a screen the role
+// saw before (a screen it newly opens is a line of its own), that it now sees and did not.
+registerContractInput({
+    name: 'partVisibility',
+    build: (def, model) => partsOf(def, roleKeysOf(def, model)),
+    compare: (before, after, names) => {
+        if (!isObject(before) || !isObject(after) || !isObject(before.screens)) return [];
+        const had = isObject(before.names) ? before.names : {};
+        const screenOf = isObject(after.screenOf) ? after.screenOf : {};
+        const sawScreen = (role: string, id: string): boolean => listOf((before.screens as Obj)[role]).includes(screenOf[id]);
+        return newInLists(before.byRole, after.byRole).filter(([role, id]) => Object.hasOwn(had, id) && sawScreen(role, id)).map(([role, id]) =>
+            line('part_visible', 'weaker', role, `part:${id}`, msg('studio_golive.part_visible', { role: roleValue(role, bookOf(names)), part: quoted((after.names as Obj)[id]) })));
+    },
+});
+
+// 9. The app's own switches.
+const SWITCHES = ['serverScope', 'allowedLinkHosts', 'aiWebSearch', 'aiBrowsing'] as const;
+const switchValue = (v: unknown): unknown => (v === null || v === undefined || v === false || (Array.isArray(v) && !v.length) || (isObject(v) && !Object.keys(v).length) ? null : v);
+registerContractInput({
+    name: 'appSwitches',
+    build: (def) => Object.fromEntries(SWITCHES.map((k) => [k, stable(switchValue(isObject(def) ? def[k] : undefined))])),
+    compare: (before, after) => changedEntries<string>(before, after).map(([k]) => line('app_switch', 'weaker', null, `app:${k}`, msg(`studio_golive.app_switch_${k}`))),
+});

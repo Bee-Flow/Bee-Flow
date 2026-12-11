@@ -4,7 +4,8 @@ import BindingField from './BindingField';
 import ExpressionInput from '../logic/ExpressionInput';
 import { TextField, TextAreaField, IconField, INPUT_CLS, usePatch } from './kit';
 import { SpecListField } from './SpecListField';
-import { clearedPropValue, firstSentence, humanize, isClearedProp, isLateEntry } from './specProps';
+import { clearedPropValue, firstSentence, isClearedProp, isLateEntry } from './specProps';
+import { specPropLabel } from './specPropLabel';
 import useTranslation from '@/hooks/useTranslation';
 import FormField from '@/components/shared/FormField';
 import Toggle from '@/components/shared/Toggle';
@@ -186,7 +187,7 @@ function SpecEnumField({ label, fs, value, commit, disabled }: Omit<SpecNumberFi
 /** One prop → one control. */
 function SpecField({ propKey, fs, value, patch, definition, node, disabled }: SpecFieldProps) {
     const { t } = useTranslation();
-    const label = humanize(propKey);
+    const label = specPropLabel(propKey, t);
     const commit = (v: unknown) => patch({ [propKey]: normalizeCommit(fs, v) });
 
     switch (fs.type) {
@@ -291,7 +292,7 @@ export function SpecPropRow(props: SpecFieldProps & { describe?: boolean }) {
                     className="self-start text-[11px] text-[var(--text-secondary)] hover:underline disabled:opacity-50"
                     onClick={() => patch({ [propKey]: clearedPropValue(fs) })}
                     disabled={disabled}
-                    aria-label={t('studio_apps_more_options.reset_aria', 'Reset {name}', { name: humanize(propKey) })}
+                    aria-label={t('studio_apps_more_options.reset_aria', 'Reset {name}', { name: specPropLabel(propKey, t) })}
                 >
                     {t('studio_apps_more_options.reset', 'Reset')}
                 </button>

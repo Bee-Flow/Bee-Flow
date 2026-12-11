@@ -15,7 +15,7 @@ module.exports = {
     },
     childSlots: [],
     retrySafe: true,
-    policy: { click: 'browser', background: 'refuse', mailboxHook: 'refuse', unattended: 'refuse', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser' },
+    policy: { click: 'browser', background: 'refuse', mailboxHook: 'refuse', unattended: 'refuse', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser', test: 'skip', egress: 'internal' },
     summary: () => 'copy_to_clipboard',
     description: 'Copies a text to the person\'s clipboard. { kind: "copy_to_clipboard", text: { kind: "formula", expr: "item.reference" } } copies the reference of the clicked row. A number is copied as written, a list or record as JSON. Nothing is shown by itself: follow it with a toast ("Copied") when the person should see that it worked. When the browser refuses (no secure page, or no permission) the step fails with a message and the steps after it do not run, so put the toast after it. Runs only in the browser: a background action, a mailbox hook and app_run_action do not run it.',
 };

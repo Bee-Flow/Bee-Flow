@@ -13,6 +13,8 @@ const rlsGateway = require('../../appStudio/rlsGateway');
 const { canonicalizeAppDefinition } = require('../../appStudio/canonicalize');
 const { isSchemaNewer, schemaNewerBody } = require('../../appStudio/schemaSince.mts');
 const { gateDefinition, gateFindings } = require('../../appStudio/definitionGate.mts');
+const { buildReactBlocks } = require('../../appStudio/code/reactBlockBuild.mts');
+const { definitionForViewer } = require('../../appStudio/codePolicy.mts');
 const { validateAppDefinition } = require('../../appStudio/validate');
 const { resolveTemplate } = require('../../appStudio/templateRegistry');
 const { installTemplate } = require('../../appStudio/templateInstall');
@@ -21,7 +23,7 @@ const { hashDefinition } = require('../../core/packaging/definitionHash.mts');
 const { carryAssetsInto } = require('../../appStudio/portableAssetStore.mts');
 const { requireAuth } = require('../../auth/permissions');
 const { CheckBody, DraftQuery, NoBody } = require('./schemas');
-const { requireManageApps, audienceFor, refuseRead } = require('./access');
+const { requireManageApps, audienceFor, refuseRead, buildRoleOf } = require('./access');
 const { loadOwnedAutomations, loadDataRefs } = require('../../usecases/studioApps/appHelpers');
 const { fallback } = require('../../utils/bestEffort');
 const { sessionUser } = require('../../core/http/sessionUser');
@@ -46,7 +48,7 @@ const router = express.Router();
  * The same 404/403 shape as the publish route above — a reader gets 403, a
  * stranger the uniform 404 so existence never leaks.
  */
-router.post('/:id/check', requireAuth, validate({ body: CheckBody }), /** @param {import('express').Request<{ id: string }>} req */ async (req, res) => {
+router.post('/:id/check', requireAuth, require('./access').gateBuilder, validate({ body: CheckBody }), /** @param {import('express').Request<{ id: string }>} req */ async (req, res) => {
     const userId = sessionUser(req).id;
     const app = await studioAppStore.getStudioApp(req.params.id);
     if (!app) return res.status(404).json({ error: 'App not found' });
@@ -156,6 +158,7 @@ router.post('/:id/template-upgrade', requireAuth, requireManageApps, validate({ 
     }
     const { def: canonicalCopy, refused } = canonicalizeAppDefinition(copy);
     if (refused) return res.status(422).json(schemaNewerBody(copy));
+    await buildReactBlocks(canonicalCopy);
     // The new version's uploaded files go into the app (a file it already holds is reused),
     // and the definition saved and stamped below refers to their ids here.
     // Only the files the definition names: an upgrade seeds no table that holds rows, so a file
@@ -258,14 +261,16 @@ router.get('/:id/runtime', requireAuth, validate({ query: DraftQuery }), /** @pa
     const app = await studioAppStore.getStudioApp(req.params.id);
     if (!app) return res.status(404).json({ error: 'App not found' });
 
-    // Owner previewing the working draft.
-    if (app.userId === userId && String(req.query.draft || '') === '1') {
+    // The owner, or a builder of the app (appStudio/buildRights.mts: preview), previewing the working draft.
+    const previewsDraft = String(req.query.draft || '') === '1'
+        && (app.userId === userId || await buildRoleOf(app, userId) === 'builder');
+    if (previewsDraft) {
         return res.json({
             id: app.id,
             name: app.name,
             icon: app.icon,
             accentColor: app.accentColor,
-            definition: app.definition,
+            definition: await definitionForViewer(app.definition, app.organizationId),
             viewer: await buildRuntimeViewer(app, userId, []),
             draft: true,
             appVersion: app.definitionVersion ?? null,
@@ -287,7 +292,8 @@ router.get('/:id/runtime', requireAuth, validate({ query: DraftQuery }), /** @pa
         name: app.name,
         icon: app.icon,
         accentColor: app.accentColor,
-        definition: app.publishedDefinition,
+        // With code in apps turned off, the React blocks come without their compiled code.
+        definition: await definitionForViewer(app.publishedDefinition, app.organizationId),
         viewer: await buildRuntimeViewer(app, userId, userGroups),
         // Which published generation this session is running. Every data
         // response carries the same number, so a long-open session can

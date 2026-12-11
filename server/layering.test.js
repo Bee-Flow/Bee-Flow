@@ -120,7 +120,7 @@ function unitOf(rel) {
 
 // TypeScript source (.mts) is code like any other: new server files are written in it.
 const CODE = /\.(c|m)?js$|\.mts$/;
-const TEST_CODE = /\.test\.(c|m)?js$|\.test\.mts$|\.testkit\.js$/;
+const TEST_CODE = /\.test\.(c|m)?js$|\.test\.mts$|\.testkit\.(js|mts)$/;
 
 function walk(dir, out = []) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

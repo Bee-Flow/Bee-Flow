@@ -18,6 +18,13 @@ A server kind is refused on the anonymous step route of a public page unless its
 `public: 'step'` (`usecases/studioAppPublicStepGate.mts`): 'refuse', 'browser' and 'stream' all keep
 it out of the plain step executor.
 
+Every kind also says what a saved app test does with it (`policy.test`): `run` only when nothing
+in it leaves Bee Flow (control flow, the code sandbox), `mock` when it reads from outside (the test
+gives the answer; without one the test is an error `needs_mock`), `capture` when it writes, sends or
+starts something (recorded as `wouldWrite`, `sent` or `effects`, never done) and `skip` for a step
+that only runs in the browser. A test runs inside `utils/testWorld.mts`, so a kind that answers
+`run` by mistake is refused at its outbound call rather than reaching the outside.
+
 `../../catalogContract.test.js` holds every file here to the rules (an answer for every execution
 form, declared slots, a description whose first sentence fits the index, the executor file of a
 server kind) and needs no edit for a new kind. `../README.md` lists every other place a `since`

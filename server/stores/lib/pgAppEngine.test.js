@@ -85,6 +85,7 @@ test('(setup) boot pglite, studio_apps fixture, engine', async () => {
             id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
             engine TEXT NOT NULL DEFAULT 'sqlite',
+            data_database TEXT NOT NULL DEFAULT 'core',
             db_sha256 TEXT DEFAULT '',
             db_size BIGINT DEFAULT 0,
             updated_at TIMESTAMPTZ DEFAULT NOW()

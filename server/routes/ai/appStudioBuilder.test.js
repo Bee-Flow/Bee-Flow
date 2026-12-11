@@ -248,6 +248,7 @@ const MOCKS = {
         getAutomation: async () => null,
     },
     '../stores/automationStore': null, // filled below (same object)
+    '../../stores/studioApp/platformStores.mts': { builderStore: () => ({ isBuilder: async () => false }) }, // no shared builders
     '../stores/userStore': { getUser: async (id) => ({ id, organizationId: 'orgA' }) },
     '../../stores/userStore': null, // filled below (same object)
     // route plumbing
@@ -393,18 +394,17 @@ test('auth required: 401 on stream and session without a session', async () => {
     assert.strictEqual(session.status, 401);
 });
 
-test('GET /session/:appId — 404 with no snapshot, 200 with one, owner-scoped', async () => {
+test('GET /session/:appId — an empty session before the first turn, 200 with one, owner-scoped', async () => {
     const app = await mockStudioAppStore.createStudioApp({ userId: 'owner', name: 'Session app' });
     const missing = await api('GET', `/session/${app.id}`, { user: 'owner' });
-    assert.strictEqual(missing.status, 404);
+    assert.deepStrictEqual([missing.status, missing.body.snapshot], [200, null]);
 
     await mockStudioAppStore.setBuilderSession(app.id, 'owner', {
         sessionId: 'as_test1',
         messages: [{ role: 'user', content: 'earlier turn' }],
     });
     const found = await api('GET', `/session/${app.id}`, { user: 'owner' });
-    assert.strictEqual(found.status, 200);
-    assert.strictEqual(found.body.snapshot.sessionId, 'as_test1');
+    assert.deepStrictEqual([found.status, found.body.snapshot.sessionId], [200, 'as_test1']);
     assert.strictEqual(found.body.snapshot.messages[0].content, 'earlier turn');
 
     const foreign = await api('GET', `/session/${app.id}`, { user: 'intruder' });
@@ -776,8 +776,8 @@ test('auto tier resolves to the MOST CAPABLE configured model and streams the FU
         const toolNames = state.adapterCalls[0].toolNames;
         assert.ok(toolNames.includes('app_screenshot'), `full menu carries app_screenshot: ${toolNames.join(',')}`);
         assert.ok(toolNames.includes('app_propose_plan') && toolNames.includes('app_dry_run'), 'plan/dry-run tools present');
-        const { TOOL_SCHEMAS } = require('../../appStudio/builderTools/schemas');
-        assert.deepStrictEqual([...toolNames].sort(), [...TOOL_SCHEMAS.map((tool) => tool.function.name), 'app_crop_image', 'app_view_image'].sort());
+        assert.deepStrictEqual([...toolNames].sort(), [...require('../../appStudio/builderTools/schemas').TOOL_SCHEMAS.map((tool) => tool.function.name).filter((n) => !n.startsWith('app_code_')), 'app_crop_image', 'app_view_image'].sort(), 'code components are off by default: every tool but the code tools');
+        assert.match(JSON.stringify(state.adapterCalls[0].messages), /Code components are OFF for this app/, 'and the note says how to tell the user');
     } finally {
         state.tiers = DEFAULT_TIERS;
     }
@@ -796,9 +796,9 @@ test('an EXPLICIT small tier is honoured (never overridden) and gets the core me
         assert.deepStrictEqual(model.data, { modelId: 'claude-haiku-4-5', tier: 'fast' }, 'explicit tier choice is never overridden');
 
         const toolNames = state.adapterCalls[0].toolNames;
-        assert.ok(!toolNames.includes('app_screenshot'), 'core menu has no app_screenshot');
-        const { APP_CORE_TOOL_NAMES } = require('../../appStudio/builderModelProfiles');
-        assert.deepStrictEqual([...toolNames].sort(), [...APP_CORE_TOOL_NAMES, 'app_crop_image', 'app_view_image'].sort(), 'the core subset plus image cropping');
+        const [{ APP_CORE_TOOL_NAMES }, { MEASURE_TOOL_NAMES }] = [require('../../appStudio/builderModelProfiles'), require('../../appStudio/builderPrompt/measuresMenu.mts')];
+        assert.deepStrictEqual([...toolNames].sort(), [...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES, 'app_crop_image', 'app_view_image'].sort(), 'the core subset (no app_screenshot), the measure and calendar tools, image cropping');
+        assert.match(JSON.stringify(state.adapterCalls[0].messages.at(-1)), /LANGUAGE — machine-generated/, 'the turn names the language the person reads in');
     } finally {
         state.tiers = DEFAULT_TIERS;
     }

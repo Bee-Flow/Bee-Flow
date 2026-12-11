@@ -1,3 +1,4 @@
+import useConfirm from '@/components/shared/useConfirm';
 import useTranslation from '@/hooks/useTranslation';
 import { MAX_INDEXES, MAX_INDEX_FIELDS, indexableColumns, indexesOf, withIndexes } from './linkedFieldsModel';
 import type { IndexSpec } from './linkedFieldsModel';
@@ -5,7 +6,8 @@ import type { ModelTable } from './tablesManagerModel';
 
 /**
  * App Studio table editor — the declared indexes of a table (`table.indexes`): each one a few
- * stored columns, in the order they are ticked. Adding or removing one never changes a row.
+ * stored columns, in the order they are ticked. Adding or removing one never changes a row, but
+ * without one, filters and sorts on a big table can get slow: removing asks first, naming the columns.
  */
 
 interface TableIndexesEditorProps {
@@ -21,6 +23,20 @@ export default function TableIndexesEditor({ table, onChange, disabled }: TableI
     const indexes = indexesOf(table);
     const columns = indexableColumns(table);
     const save = (next: IndexSpec[]) => onChange(withIndexes(table, next));
+    const { confirm, confirmDialog } = useConfirm();
+    const labelOf = (key: string) => columns.find((col) => col.key === key)?.label || key;
+    const remove = async (i: number) => {
+        const ok = await confirm({
+            title: t('studio_apps_di.remove_index_title', 'Remove index {n}?', { n: i + 1 }),
+            description: t('studio_apps_di.remove_index_body', 'Without it, filters and sorts on {columns} can get slow on big tables. No row changes, and you can add the index again.', {
+                columns: indexes[i].fields.map(labelOf).join(', '),
+            }),
+            confirmLabel: t('studio_apps_di.remove_index', 'Remove index'),
+            cancelLabel: t('common.cancel', 'Cancel'),
+            destructive: true,
+        });
+        if (ok) save(indexes.filter((_, n) => n !== i));
+    };
     const toggle = (i: number, key: string, on: boolean) => {
         const fields = on ? [...indexes[i].fields, key] : indexes[i].fields.filter((k) => k !== key);
         save(indexes.map((ix, n) => (n === i ? { fields } : ix)));
@@ -45,7 +61,7 @@ export default function TableIndexesEditor({ table, onChange, disabled }: TableI
                             );
                         })}
                     </div>
-                    <button type="button" className={BTN_CLS} disabled={disabled} onClick={() => save(indexes.filter((_, n) => n !== i))}>
+                    <button type="button" className={BTN_CLS} disabled={disabled} onClick={() => void remove(i)}>
                         {t('studio_apps_di.remove_index', 'Remove index')}
                     </button>
                 </fieldset>
@@ -55,6 +71,7 @@ export default function TableIndexesEditor({ table, onChange, disabled }: TableI
                     {t('studio_apps_di.add_index', 'Add index')}
                 </button>
             ) : null}
+            {confirmDialog}
         </div>
     );
 }

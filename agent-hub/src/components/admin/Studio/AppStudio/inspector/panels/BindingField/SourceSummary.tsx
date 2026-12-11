@@ -2,6 +2,7 @@ import useTranslation from '@/hooks/useTranslation';
 import useAppTables from '@/components/admin/Studio/AppStudio/bi/useAppTables';
 import useConnectors from '@/components/admin/Studio/AppStudio/bi/useConnectors';
 import useDatasets from '@/components/admin/Studio/AppStudio/bi/useDatasets';
+import MeasuresSentence from '@/components/admin/Studio/AppStudio/measures/MeasuresSentence';
 import type { TableNameProps, DatasetNameProps, ConnectorNameProps, NamedProps, SourceSentenceProps, SourceSummaryProps } from '../BindingField.types';
 import { slotted } from './BindingField.helpers';
 
@@ -65,6 +66,7 @@ function SourceSentence({ binding, appId }: SourceSentenceProps) {
             : slotted(t('studio_apps_panels.binding.sentence_aggregate', 'Showing: the {what} of {name}.'), { what, name })}</>;
     }
     if (kind === 'formula') return <>{t('studio_apps_panels.binding.sentence_formula', 'Showing: a value worked out on the page.')}</>;
+    if (kind === 'measures') return <MeasuresSentence appId={appId} binding={binding} />;
     return <>{t('studio_apps_panels.binding.sentence_static', 'Showing: values typed in here.')}</>;
 }
 

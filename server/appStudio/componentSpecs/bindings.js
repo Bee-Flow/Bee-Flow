@@ -25,7 +25,10 @@
 //               there is no second vocabulary to keep in sync. This is what
 //               makes "count per status" or "median first response" one binding
 //               instead of an automation.
-const BINDING_KINDS = ['static', 'actionResult', 'formula', 'record', 'records', 'dataset', 'connector', 'aggregate'];
+//   measures  — { kind:'measures', measures, by?, filters?, params?, sort?, limit?, range?, topN? }:
+//               the numbers of the data model's measures (appStudio/measureRead.mts), since schema 4,
+//               an entry a key or { measure, variant?, share?, ignore?, as? } (measureVariants.mts).
+const BINDING_KINDS = ['static', 'actionResult', 'formula', 'record', 'records', 'dataset', 'connector', 'aggregate', 'measures'];
 // A binding kind added after the base is listed here with the schema version
 // that introduced it ({ kind: 3 }); BINDING_KINDS is a list of names and has no
 // entry to carry it. Null-prototype: only own keys are kinds.
@@ -36,6 +39,16 @@ const BINDING_KIND_SINCE = Object.create(null);
 // `description` one sentence on what it resolves to. The base kinds are prompt text, not entries here.
 /** @type {Record<string, { shape: string, description: string }>} */
 const BINDING_KIND_DOCS = Object.create(null);
+BINDING_KIND_SINCE.measures = 4;
+BINDING_KIND_DOCS.measures = {
+    shape: '{ "kind": "measures", "measures": ["<measure key>"], "by": [{ "path": "customer.region" } | { "date": "<date field>", "level": "month" }], "filters": [{ "field": "status", "op": "eq", "value": "paid" }], "params": { "<name>": 0.1 }, "sort": [{ "by": "<key>", "dir": "desc" }], "limit": 12 }',
+    description: 'The numbers of the data model\'s measures, for the viewer. One row per group of the by entries, with a column per measure entry. '
+        + 'An entry may be { "measure": "<key>", "variant": { "accumulate": "ytd" | "qtd" | "mtd" | "running" | { "rolling": { "n": 12, "level": "month" } }, "compare": "previousPeriod" | "previousYear", "as": "value" | "change" | "changePct", "toDate": true }, "as": "<column>" } '
+        + '(time variants need the app\'s calendar and a date split or a range) or { "measure": "<key>", "share": "total" | "parent" | "all", "ignore": ["<filter path>"] }. '
+        + '"range": "thisFiscalYear" | "last12Months" | … | { "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" } reads a period of the calendar; '
+        + '"topN": { "n": 5, "by": "<measure column>", "others": true } keeps the first n groups of the one split and folds the rest into a row with "_others" true. '
+        + 'A split by a date on the calendar gives every period, an empty one as 0, and the levels fiscalYear, fiscalQuarter and fiscalPeriod.',
+};
 const INPUT_MAPPING_KINDS = ['static', 'field'];
 
 // The ONLY root identifiers a formula/filter expression may reference. A root

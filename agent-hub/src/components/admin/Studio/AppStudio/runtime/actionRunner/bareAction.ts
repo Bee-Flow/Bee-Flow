@@ -86,13 +86,14 @@ const SERVER_STEP_KINDS = new Set(['ai_extract', 'ai_generate', 'kb_query', 'sen
  * runners that report through actionState (an automation, a background job) say whether
  * they ran. Started (running) or done (success) counts as having run.
  */
-function observed(ctx: RunnerContext, actionId: string): { ctx: RunnerContext; ran: () => boolean } {
+function observed(ctx: RunnerContext, actionId: string): { ctx: RunnerContext; ran: () => boolean; result: () => unknown } {
     let last: string | null = null;
+    let result: unknown;
     const setEntry: RunnerContext['setEntry'] = (id, entry) => {
-        if (id === actionId) last = entry.status;
+        if (id === actionId) { last = entry.status; result = entry.result; }
         ctx.setEntry(id, entry);
     };
-    return { ctx: { ...ctx, setEntry }, ran: () => last === 'success' || last === 'running' };
+    return { ctx: { ...ctx, setEntry }, ran: () => last === 'success' || last === 'running', result: () => result };
 }
 
 /**
@@ -118,6 +119,7 @@ async function runActionById(ctx: RunnerContext, actionId: string, opts: RunOpts
         const { runServerAction } = await import('./backgroundRun');
         const watch = observed(ctx, actionId);
         await runServerAction(watch.ctx, actionId, action, opts);
+        if (watch.ran()) opts.onResult?.(watch.result()); // the result this awaited run wrote, for its caller
         return watch.ran();
     }
     // v2 sequences use the coordinator; bare v1 actions keep their exact

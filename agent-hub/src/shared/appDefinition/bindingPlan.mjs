@@ -39,7 +39,8 @@
  *     themselves when none is left.
  *
  * Live filter mode (client, render): only record / records / aggregate bindings
- * with a non-empty filter array are touched; a binding needing no change is
+ * with a non-empty filter array (and measures bindings with a non-empty
+ * `filters` array) are touched; a binding needing no change is
  * returned AS-IS (identity-stable, memo-friendly); a filter left empty by
  * omission is dropped, so its cache key equals the no-filter key.
  *
@@ -97,10 +98,17 @@ export const DRY_RUN_PLAN = Object.freeze({
 });
 
 const NEEDS_SCOPE = Symbol('needs-scope');
-const DATA_KINDS = new Set(['record', 'records', 'aggregate', 'dataset', 'connector']);
-const FILTERED_KINDS = new Set(['record', 'records', 'aggregate']);
-/** The kinds whose `params` the planner resolves: a connector's run params, the values for the parameters a saved dataset declares. */
-const PARAM_KINDS = new Set(['connector', 'dataset']);
+const DATA_KINDS = new Set(['record', 'records', 'aggregate', 'dataset', 'connector', 'measures']);
+const FILTERED_KINDS = new Set(['record', 'records', 'aggregate', 'measures']);
+/** The kinds whose `params` the planner resolves: a connector's run params, the values for the parameters a saved dataset declares, a measure query's calc parameters. */
+const PARAM_KINDS = new Set(['connector', 'dataset', 'measures']);
+
+/**
+ * Where a binding keeps its filter list: a measures binding sends `filters` as its read does,
+ * every other kind keeps the older `filter`.
+ * @param {Obj} binding
+ */
+const filterKeyOf = (binding) => (binding.kind === 'measures' ? 'filters' : 'filter');
 
 /** @param {unknown} v @returns {v is Obj} */
 function isObject(v) {
@@ -194,16 +202,18 @@ function resolveList(filters, scope, o, listOpts) {
  */
 function planLiveFilters(binding, scope, o) {
     if (!isObject(binding) || !FILTERED_KINDS.has(/** @type {string} */ (binding.kind))) return fetchPlan(binding);
-    if (!Array.isArray(binding.filter) || binding.filter.length === 0) return fetchPlan(binding);
-    const res = resolveList(binding.filter, scope, o);
+    const key = filterKeyOf(binding);
+    const list = binding[key];
+    if (!Array.isArray(list) || list.length === 0) return fetchPlan(binding);
+    const res = resolveList(list, scope, o);
     if (res.status === 'skip') return { plan: 'needsScope' };
     if (res.status !== 'ok') return { plan: 'skip' };
     if (!res.changed) return fetchPlan(binding);
     if (res.filters.length === 0) {
-        const { filter: _dropped, ...rest } = binding;
+        const { [key]: _dropped, ...rest } = binding;
         return fetchPlan(rest);
     }
-    return fetchPlan({ ...binding, filter: res.filters });
+    return fetchPlan({ ...binding, [key]: res.filters });
 }
 
 /**
@@ -272,7 +282,9 @@ export function planSearch(binding, scope, o) {
  * @returns {BindingPlan}
  */
 export function planFilters(binding, scope, o) {
-    const filtered = o.filterMode === 'probe' ? planProbeFilters(binding, scope, o) : planLiveFilters(binding, scope, o);
+    // A measures binding is read live in every option set: the dry run does not probe its filters.
+    const probe = o.filterMode === 'probe' && !(isObject(binding) && binding.kind === 'measures');
+    const filtered = probe ? planProbeFilters(binding, scope, o) : planLiveFilters(binding, scope, o);
     return filtered.plan === 'fetch' ? planSearch(filtered.binding, scope, o) : filtered;
 }
 

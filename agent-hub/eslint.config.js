@@ -292,6 +292,12 @@ export default [
         },
     },
     {
+        // The modules inside a code component's sealed frame (vite.appCodeRuntime.mjs) are bundled
+        // without the React Compiler, so a library it cannot memoize is no finding there.
+        files: ['src/appCode/**/*.{ts,tsx}'],
+        rules: { 'react-hooks/incompatible-library': 'off' },
+    },
+    {
         // authFetch is frozen per file. It is the transport under the typed
         // calls, and the files that import it themselves are recorded for
         // this one rule in eslint-suppressions.json: a file that starts

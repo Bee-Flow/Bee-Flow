@@ -229,7 +229,8 @@
     "studio_derive.formula_row_failed": "Mislukt hier: {error}",
     "studio_derive.formula_ai_after_save": "De AI kan de formule schrijven zodra deze tabel is opgeslagen.",
     "studio_derive.formula_ai": "Laat de AI hem schrijven",
-    "studio_derive.formula_functions": "Functies om tekst op te splitsen"
+    "studio_derive.formula_functions": "Functies om tekst op te splitsen",
+    "studio_derive.owner_only": "De eigenaar van de app splitst een kolom in nieuwe velden en vult de opgeslagen rijen met de regels."
   },
   "sameAsEnglish": [
     "studio_derive.details_default",

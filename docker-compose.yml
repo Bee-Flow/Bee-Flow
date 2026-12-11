@@ -147,6 +147,13 @@ services:
       # App Studio's record engine: pg (default, a Postgres schema per app) or
       # sqlite (one file per app, one server process). See docker-compose.from-registry.yml.
       - STUDIO_APP_ENGINE=${STUDIO_APP_ENGINE:-pg}
+      # App data in a Postgres database of its own (empty: in beeflow_core). See
+      # docs/docs/self-hosting/env.md, STUDIO_APP_DATABASE_URL.
+      - STUDIO_APP_DATABASE_URL=${STUDIO_APP_DATABASE_URL:-}
+      # App Studio parts that are off until switched on (docs/docs/self-hosting/env.md):
+      # loading data at scale, and code components.
+      - STUDIO_WH_ENABLED=${STUDIO_WH_ENABLED:-}
+      - STUDIO_APP_CODE_COMPONENTS_ENABLED=${STUDIO_APP_CODE_COMPONENTS_ENABLED:-}
       - CORE_DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/${DB_NAME:-beeflow_core}
       - DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/beeflow_tasks
       - MONITORING_DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/monitoring_db

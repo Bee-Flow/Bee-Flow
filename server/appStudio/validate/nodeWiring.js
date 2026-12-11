@@ -4,7 +4,8 @@
  * nodes.js): the action wiring a node carries (its events and its per-row
  * action lists, which must name real actions), and the advisories for a
  * node that validates and still does not work on screen (a pane that clips,
- * a control wired to nothing, a form whose Submit does nothing).
+ * a control wired to nothing, a form whose Submit does nothing, a chart on
+ * measures that names columns its numbers do not have).
  */
 
 'use strict';
@@ -98,6 +99,8 @@ function checkNodeAdvisories(node, path, props, formId, ctx) {
     checkPaneClips(node, path, props, ctx);
     checkInertButton(node, path, props, formId, ctx);
     checkFormSubmit(node, path, props, ctx);
+    // A chart on measures whose axis or series names no column of the answer stays empty (measureBinding.mts).
+    require('./measureBinding.mts').checkMeasureChart(node.type, props, path, ctx);
 }
 
 /**

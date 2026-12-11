@@ -40,7 +40,7 @@ const stubDataStore = {
 // laid over the real module's exports (no module-system mock).
 const realStore = Object.assign(require('../../stores/studioAppDataStore'), stubDataStore);
 
-const { applyUpsertTable } = require('./dataToolsTables');
+const { applyUpsertTable, applyRemoveTable } = require('./dataToolsTables');
 const { renderDataBlock } = require('../builderPrompt');
 
 function reset() {
@@ -102,6 +102,10 @@ test('a refused conversion names onUnconvertible; a failed recompute is a fixed 
     assert.match(refused.error, /3 value\(s\) in tasks\.status cannot convert from text to select/);
     assert.match(refused._fixHint, /onUnconvertible:"clear"/);
     assert.strictEqual(wrap.dataModel.tables[0].fields[1].type, 'text', 'nothing adopted');
+    const { dataModelPersistError } = require('./dataToolsShared');
+    const forBuilder = dataModelPersistError({ conversionRefused: true, conversions: [], forBuilder: true });
+    assert.doesNotMatch(forBuilder._fixHint, /app_update_records/, 'a builder writes no rows, so the hint does not offer it');
+    assert.match(forBuilder._fixHint, /onUnconvertible:"clear".*waits for the owner/);
 
     state.nextSave = { ok: false, migrationFailed: true, failure: { kind: 'recompute', table: 'tasks', field: 'total', reason: 'division_by_zero', message: 'The expression divides by zero for at least one row.' } };
     const failed = await applyUpsertTable(wrap, toSelect);
@@ -352,4 +356,15 @@ test('a refused statement outside any step still says which kind of refusal, nev
     const named = await applyUpsertTable(wrap, { tableId: first.tableId, fields: [{ key: 'title', type: 'text' }] });
     assert.match(named.error, /tasks\.status could not be removed\. A stored computed field still reads this column.* The stored computed field\(s\) "total" read it\./);
     assert.match(named._fixHint, /failure\.dependents/);
+});
+
+test('app_remove_table refuses the raw table of a source on every path (MCP included), by the table\'s name, and saves nothing', async () => {
+    const wrap = reset();
+    const { tableId } = await tasks(wrap);
+    wrap.dataModel.connectors = [{ id: 'conn_csv', kind: 'file', name: 'Orders export', load: { target: tableId } }];
+    const saves = state.saveCalls.length;
+    const refused = await applyRemoveTable(wrap, { tableId });
+    assert.match(refused.error, /^Not removed: the table "Tasks" is the raw table of the source "Orders export".*Data → Sources/);
+    assert.strictEqual(wrap.dataModel.tables.length, 1, 'nothing removed');
+    assert.strictEqual(state.saveCalls.length, saves, 'nothing saved');
 });

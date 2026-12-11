@@ -14,11 +14,17 @@ const { validateAppDefinition } = require('../../../appStudio/validate');
 const { MUTATING_TOOLS, DATA_MODEL_TOOLS, savesDraftAfter, applyToolCall, persistDraft } = require('../../../appStudio/builderTools');
 const { mergePlanTodos, applyPlanMarkDone, planEcho } = require('../../../core/llm/planChecklist');
 const { inferAppPlanProgress } = require('./planProgress');
-const { toolCallEvent, labelForTool } = require('./toolCallEvents');
+const { toolCallEvent } = require('./toolCallEvents');
 const { dataModelEvent } = require('./dataModelEvent');
+const { draftEvent } = require('./draftEvent.mts');
+const { recordStep } = require('./turnRecord.mts');
+const { saveAfterCall } = require('./saveAfterCall.mts');
+const { builderPhaseSummary } = require('../../../stores/studioApp/versionKinds.mts');
 const { parseToolArgs, renderValidationNote, truncateJson, RECOVERED_CALL_HINT, REPAIRED_CALL_HINT } = require('./turnLoop');
 const { gateWorkModeCall, askQuestions } = require('./workMode.mts');
-const { heldWait, gateConfirmable } = require('./heldChanges.mts');
+const { heldWait, gateConfirmable, holdProposal, runBuilderCall } = require('./heldChanges.mts');
+const { isBuilderTurn, builderTurnRefusal } = require('../../../appStudio/builderTools/builderTurnRights.mts');
+const { markHeldForOwner, tellHeldForOwner } = require('./builderSaves.mts');
 const { frameAppData } = require('../../../appStudio/builderPrompt/appDataFrame.mts');
 const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
 const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
@@ -157,19 +163,10 @@ function tickPlanFromCall(name, args, toolResult, ctx) {
  * @returns {Promise<boolean>}
  */
 async function afterSuccessfulCall(turn, name, toolResult, ctx) {
-    const { send, sendError, draftWrap, approvedPlanForTurn, writeCheckpoint } = ctx;
-    let mutated = false;
+    const { send, draftWrap, approvedPlanForTurn, writeCheckpoint } = ctx;
     // Persist + emit a draft snapshot after every successful mutation of the definition.
-    if (savesDraftAfter(name)) {
-        const persisted = await persistDraft(draftWrap);
-        if (persisted.error) {
-            sendError('save_conflict', persisted.error);
-            turn.persistBroken = true;
-        } else {
-            send('draft', { appId: draftWrap.appId, definition: draftWrap.def, version: draftWrap.version });
-            mutated = true;
-        }
-    }
+    // A save that found a newer version rebased onto it, or stopped and ended the turn (./saveAfterCall.mts).
+    let mutated = savesDraftAfter(name) ? (await saveAfterCall(turn, toolResult, ctx, persistDraft)).saved : false;
     // Data mutations (tables/rows/roles/datasets, already persisted inside the
     // tool) also announce the new data shape so the editor invalidates its
     // table/dataset/role caches live.
@@ -180,12 +177,12 @@ async function afterSuccessfulCall(turn, name, toolResult, ctx) {
             ? approvedPlanForTurn.phases.length : 0;
         turn.lastPhaseIndex = /** @type {number | null} */ (toolResult.index); // as the tool answered
         send('phase', { index: toolResult.index, total, label: toolResult.label });
-        await writeCheckpoint(`AI checkpoint — ${toolResult.label}`);
+        await writeCheckpoint(builderPhaseSummary(toolResult.label));
     }
     // Wave 5: app_apply_template persisted BOTH sides inside installTemplate;
     // reflect the fresh state to the client.
     if (name === 'app_apply_template') {
-        send('draft', { appId: draftWrap.appId, definition: draftWrap.def, version: draftWrap.version });
+        send('draft', await draftEvent(draftWrap));
         send('data_model', dataModelEvent(draftWrap));
         mutated = true;
         turn.builtThisTurn = true;
@@ -200,11 +197,11 @@ async function afterSuccessfulCall(turn, name, toolResult, ctx) {
  * @param {CallResult} toolResult
  * @param {BuildCtx} ctx
  */
-function reportFinalize(turn, ok, toolResult, ctx) {
+async function reportFinalize(turn, ok, toolResult, ctx) {
     const { send, draftWrap } = ctx;
     if (ok && toolResult.finalized) {
         turn.lastFinalized = true;
-        send('draft', { appId: draftWrap.appId, definition: draftWrap.def, version: draftWrap.version });
+        send('draft', await draftEvent(draftWrap));
     } else if (toolResult && toolResult.validation) {
         turn.lastValidation = toolResult.validation;
         send('validation_errors', { errors: toolResult.validation.errors, warnings: toolResult.validation.warnings });
@@ -280,32 +277,43 @@ async function runToolCall(turn, tc, ctx, ls) {
         ls.escalateNextRound = true;
     } else {
         // A change held for the user's confirmation ends the turn at its card (./heldChanges.mts).
-        const refusal = heldWait(turn) || workModeCall(name, args, turn, ctx) || gateConfirmable(name, args, turn, ctx);
+        // A builder of the app (not its owner) runs only what a builder may change (builderTurnRights.mts).
+        const refusal = heldWait(turn) || workModeCall(name, args, turn, ctx)
+            || (isBuilderTurn(draftWrap) ? builderTurnRefusal(name) : null) || gateConfirmable(name, args, turn, ctx);
         if (refusal) toolResult = refusal;
         else if (name === APP_IMAGE_TOOL) toolResult = await runAppImageTool(args, turn, ctx, ctx.generateAppImage);
         else if (name === APP_CROP_IMAGE) toolResult = await runAppImageTool(args, turn, ctx, ctx.cropAppImage);
         else if (name === APP_VIEW_IMAGE) toolResult = await ctx.viewAppImage?.(args) ?? { error: 'Visual inspection is unavailable with this model.' };
-        else toolResult = name === 'app_set_plan' ? setPlan(args, ctx) : await applyToolCall(name, args, draftWrap);
+        else toolResult = name === 'app_set_plan' ? setPlan(args, ctx) : await runBuilderCall(name, args, turn, ctx, applyToolCall); // a held live-app save becomes a card
+        toolResult = holdProposal(name, toolResult, turn, ctx) ?? toolResult; // a checked test change waits for the user, one card per cause
     }
     addCallHints(tc, toolResult);
     const ok = !(toolResult && typeof toolResult === 'object' && toolResult.error);
-    if (ok) tickPlanFromCall(name, args, toolResult, ctx);
+    if (ok) { tickPlanFromCall(name, args, toolResult, ctx); require('./testReport.mts').noteTestRun(turn, name, toolResult); }
     if (ok && (MUTATING_TOOLS.has(name) || DATA_MODEL_TOOLS.has(name))) { turn.mutatingToolCalls += 1; turn.builtThisTurn = true; }
 
-    // Wave 5: app_propose_plan is a read tool the ROUTE finishes. Capture the
-    // bounded plan, mint a planId, and END the turn after this round. The
-    // model only ever sees the acknowledgement: the echoed plan is stripped.
+    // Wave 5: app_propose_plan is a read tool the ROUTE finishes. Capture the bounded plan, mint a
+    // planId, and END the turn after this round. The model only sees the acknowledgement, not the plan.
     if (ok && name === 'app_propose_plan' && toolResult && toolResult.plan) {
         const planId = `plan_${crypto.randomBytes(3).toString('hex')}`;
         turn.proposedPlan = { planId, plan: toolResult.plan };
         toolResult = { presented: true, planId };
     }
 
-    send('tool_call', { ...toolCallEvent(name, args, toolResult, ok, draftWrap), ...(tc._recovered ? { recovered: tc._recoveredFrom || true } : {}) });
-    // app_finalize is neither a phase marker nor a template, so its report
-    // still follows its own snapshot and data model event, as before.
-    const mutated = ok ? await afterSuccessfulCall(turn, name, toolResult, ctx) : false;
-    if (name === 'app_finalize') reportFinalize(turn, ok, toolResult, ctx);
+    // On a builder's turn the call's save runs first (a definition change saves after the call), so a
+    // change it held for the owner is in the result and its step row says it waits, never "done".
+    const builderSaveFirst = ok && isBuilderTurn(draftWrap);
+    let mutated = builderSaveFirst ? await afterSuccessfulCall(turn, name, toolResult, ctx) : false;
+    const heldForOwner = markHeldForOwner(draftWrap, toolResult);
+    const personError = await require('./turnLine.mts').refusalInPersonLanguage(toolResult, ctx.locale); // a refusal by key reads in the person's language
+    const callEvent = { ...toolCallEvent(name, args, toolResult, ok, draftWrap), ...(personError ? { error: personError } : {}), ...(tc._recovered ? { recovered: tc._recoveredFrom || true } : {}) };
+    send('tool_call', callEvent);
+    recordStep(turn, callEvent); // the step row survives a reload (./turnRecord.mts)
+    // app_finalize is neither a phase marker nor a template: its report follows its own snapshot.
+    if (ok && !builderSaveFirst) mutated = await afterSuccessfulCall(turn, name, toolResult, ctx);
+    // The person reads what waits for the owner in their language.
+    await tellHeldForOwner(heldForOwner, { send, proseParts: ctx.proseParts, locale: ctx.locale });
+    if (name === 'app_finalize') await reportFinalize(turn, ok, toolResult, ctx);
     if (!ok) ls.escalateNextRound = true;
     trackRefusals(name, ok, toolResult, ls);
 
@@ -333,23 +341,6 @@ async function runRoundTools(turn, toolCalls, ctx, ls) {
         if (turn.persistBroken) break;
     }
     return mutatedThisIter;
-}
-
-/**
- * What the user reads when the repeat ladder ends the turn. Two wordings: a
- * change the builder REFUSED three times, and (2026-09-13) a batch the model
- * kept resending after it had landed: those components exist once, and
- * saying "refused" about them would be false.
- * @param {RepeatedStop} repeatedStop
- */
-function repeatedStopMessage(repeatedStop) {
-    const dup = repeatedStop.alreadyAdded;
-    if (dup) {
-        return `I added those components once and was then asked to add them again three times — they are in the app once (${(dup.added || []).slice(0, 8).map((a) => `${a.type} ${a.id}`).join(', ')}${(dup.added || []).length > 8 ? ', …' : ''}). Everything built so far is saved. Tell me what should come next — for example the action that saves the form, or another screen.`;
-    }
-    return repeatedStop.streak
-        ? `I tried ${labelForTool(repeatedStop.name)} ${repeatedStop.streak} times in a row and the builder refused each one (last reason: ${repeatedStop.error}). Everything built so far is saved. Tell me how you want to proceed — for example a different table, column or screen.`
-        : `I tried the same change three times and the builder refused it each time (${labelForTool(repeatedStop.name)}: ${repeatedStop.error}). Everything built so far is saved. Tell me how you want to proceed — for example a different table, column or screen.`;
 }
 
 /**
@@ -397,4 +388,4 @@ function validateAfterMutation(turn, ctx, ls) {
     }
 }
 
-module.exports = { TOOL_REFUSAL_STREAK_MAX, runRoundTools, repeatedStopMessage, flushVisionImages, validateAfterMutation };
+module.exports = { TOOL_REFUSAL_STREAK_MAX, runRoundTools, flushVisionImages, validateAfterMutation };

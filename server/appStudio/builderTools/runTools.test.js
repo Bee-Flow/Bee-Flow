@@ -24,15 +24,19 @@ const WRITES = new Set(['send_email', 'create_record', 'update_record', 'delete_
 let app;
 let calls;
 
-/** A test store of saved action tests, in memory. */
+/** A store of the app's tests, in memory (the parts the tools call). */
 function memoryTestStore() {
     const rows = [];
-    const match = (appId, f = {}) => rows.filter((r) => r.appId === appId && (!f.actionIds || f.actionIds.includes(r.actionId)) && (!f.names || f.names.includes(r.name)));
+    const match = (appId, f = {}) => rows.filter((r) => r.appId === appId
+        && (!f.kinds || f.kinds.includes(r.kind)) && (!f.targetKeys || f.targetKeys.includes(r.targetKey)) && (!f.names || f.names.includes(r.name)));
     return {
-        listActionTests: async (appId, f) => match(appId, f),
-        countActionTests: async (appId) => match(appId).length,
-        deleteActionTest: async (appId, actionId, name) => { const i = rows.findIndex((r) => r.appId === appId && r.actionId === actionId && r.name === name); if (i >= 0) rows.splice(i, 1); return i >= 0; },
-        upsertActionTest: async (appId, t) => { const row = { id: `sat_${rows.length + 1}`, appId, lastStatus: null, ...t }; rows.push(row); return { test: row, created: true }; },
+        listTests: async (appId, f) => match(appId, f),
+        countTests: async (appId) => match(appId).length,
+        upsertTest: async (appId, t) => {
+            const row = { id: `sat_${rows.length + 1}`, appId, lastStatus: null, revision: 1, confirmedBy: null, ...t };
+            rows.push(row);
+            return { test: row, created: true, revisionAdded: true };
+        },
         recordTestStatuses: async (_appId, list) => { for (const s of list) rows.find((r) => r.id === s.id).lastStatus = s.status; },
     };
 }
@@ -126,9 +130,32 @@ test('a saved test runs as a dry run and reports pass; an editor may save', asyn
     }, deps());
     assert.equal(saved.ok, true, saved.error);
     const ran = await T.builderRunTests(draft(), {}, deps());
-    assert.equal(ran.summary.pass, 1, JSON.stringify(ran.tests));
+    assert.equal(ran.summary.passed, 1, JSON.stringify(ran.tests));
+    assert.equal(ran.verdict, 'passed');
     assert.deepEqual(calls.executed, [], 'the mocked step never reached the model');
-    assert.deepEqual(calls.audits, ['studio_app_mcp_save_test', 'studio_app_mcp_run_tests']);
+    assert.deepEqual(calls.audits, ['studio_app_test_saved', 'studio_app_tests_run']);
+    const listed = await T.builderListTests(draft({ userId: EDITOR }), {}, deps());
+    assert.deepEqual(listed.tests.map((t) => [t.name, t.status, t.coverage]), [['summary is set', 'passed', 'unconfirmed']]);
+});
+
+test('app_upsert_test writes as the AI: it may add an expectation, never drop one', async () => {
+    withActions({ act_1: { kind: 'sequence', steps: [{ kind: 'ai_generate', prompt: 'Sum up', resultVar: 'summary' }] } });
+    const spec = { mock: { 'steps[0]': 'fixed' }, expect: [{ path: 'vars.summary.text', op: 'is', value: 'fixed' }] };
+    const first = await T.builderUpsertTest(draft(), { kind: 'action', target: { actionId: 'act_1' }, name: 'sum', spec, intent: 'The summary is filled in.' }, deps());
+    assert.equal(first.ok, true, first.error);
+    assert.equal(first.test.origin, 'ai');
+    assert.equal(first.test.intent, 'The summary is filled in.');
+    const looser = await T.builderUpsertTest(draft(), { kind: 'action', target: { actionId: 'act_1' }, name: 'sum', spec: { ...spec, expect: [{ path: 'ok', op: 'is', value: true }] } }, deps());
+    assert.match(looser.error, /drop or change/);
+    const otherAnswer = await T.builderUpsertTest(draft(), { kind: 'action', target: { actionId: 'act_1' }, name: 'sum', spec: { ...spec, mock: { 'steps[0]': 'other' } } }, deps());
+    assert.match(otherAnswer.error, /would change what the saved test "sum" runs with \(mock steps\[0\] \(changed\)\)/);
+    const otherScope = await T.builderUpsertTest(draft(), { kind: 'action', target: { actionId: 'act_1' }, name: 'sum', spec: { ...spec, scope: { vars: { x: 1 } } } }, deps());
+    assert.match(otherScope.error, /runs with \(scope\)/);
+    // A part the builder misspells reaches the write and is refused by name, not dropped on the way.
+    const misspelt = await T.builderUpsertTest(draft(), { kind: 'action', target: { actionId: 'act_1' }, name: 'other', spec, scopes: { vars: { x: 1 } } }, deps());
+    assert.equal(misspelt.values?.key, 'scopes');
+    const flat = await T.builderSaveTest(draft(), { actionId: 'act_1', name: 'other', ...spec, mocks: {} }, deps());
+    assert.equal(flat.values?.key, 'mocks');
 });
 
 test('the default deps audit under the builder names', async (t) => {
@@ -137,8 +164,8 @@ test('the default deps audit under the builder names', async (t) => {
     t.mock.method(userStore, 'logAccessAudit', async (event) => { events.push(event); });
     const d = T.builderRunDeps();
     await d.run.audit({ dryRun: true }, app, OWNER);
-    await d.tests.audit('studio_app_mcp_run_tests', {}, app, OWNER);
-    assert.deepEqual(events, ['studio_app_builder_run_action_dry', 'studio_app_builder_run_tests']);
+    await d.tests.audit('studio_app_tests_run', {}, app, OWNER);
+    assert.deepEqual(events, ['studio_app_builder_run_action_dry', 'studio_app_builder_tests_run']);
     assert.equal(d.tests.run, d.run, 'a test run uses the same run deps');
 });
 

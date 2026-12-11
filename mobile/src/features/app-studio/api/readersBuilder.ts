@@ -109,6 +109,9 @@ export const BUILDER_EVENT_READERS: EventReaders = {
     image: shapeOf({ data: field.str(''), mimeType: field.str('image/png'), caption: field.strOrNull }),
     validation_errors: shapeOf({ errors: readIssues, warnings: readIssues }),
     usage: shapeOf({ inputTokens: field.num(0), outputTokens: field.num(0), iter: field.numOrNull }),
+    // The end-of-turn test report (verdict and counts of the last app_run_tests
+    // round): the phone shows no report card yet, so it is read and not acted on.
+    test_report: shapeOf({ text: field.str(''), verdict: field.strOrNull, summary: field.recordOrNull<OpenRecord> }),
     done: shapeOf({ appId: field.strOrNull, finalized: field.bool(false) }),
     error: shapeOf({ message: field.str(''), code: field.strOrNull }),
 };

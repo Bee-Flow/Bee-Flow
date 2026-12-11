@@ -76,6 +76,7 @@
  *   'appStudio/portabilityReport': typeof import('../appStudio/portabilityReport.mts'),
  *   'appStudio/automationUsageSync': typeof import('../appStudio/automationUsageSync'),
  *   'appStudio/triggers/deploySync': typeof import('../appStudio/triggers/deploySync.mts'),
+ *   'appStudio/appParts': typeof import('../appStudio/appParts.mts'),
  *   'appStudio/tableLookupTarget': typeof import('../appStudio/tableLookupTarget.mts'),
  *   'appStudio/derive/deriveSync': typeof import('../appStudio/derive/deriveSync.mts'),
  *   'agents/memory/extractor': typeof import('../agents/memory/extractor'),

@@ -1,8 +1,8 @@
 /**
- * Three controls of the header's row 1: the five view segments, the save
+ * Three controls of the header's row 1: the six view segments, the save
  * notices ("⚠ n to check" and its portalled panel) and the publish pill.
  */
-import { Database, Eye, Pencil, Shield, UploadCloud, Workflow } from 'lucide-react';
+import { AlertCircle, Database, Eye, FlaskConical, Loader2, Pencil, Shield, UploadCloud, Workflow } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { HeaderView, PublishState, RevealTarget } from './headerModel';
 import useTranslation from '@/hooks/useTranslation';
@@ -10,7 +10,10 @@ import SegmentedControl from '@/components/shared/SegmentedControl';
 import StatusActionPill from '@/components/shared/StatusActionPill';
 import { SaveNoticeCapsule, SaveNoticesPanel } from '../SaveStatusPill';
 import type { SaveNotice } from '../saveNotices';
+import type { SaveFailureKind } from '../saveFailure';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { sayMsg } from '../../tests/sayMsg';
+import type { PendingPublication } from './usePendingPublication';
 
 interface ViewSegmentsProps {
     view: HeaderView;
@@ -22,6 +25,8 @@ interface ViewSegmentsProps {
     logicCount: number;
     /** The Logic segment (and its counter) only exists in Advanced mode. */
     advanced: boolean;
+    /** For the owner: how many builders' changes wait for them (the Builders tab of Roles). */
+    waitingCount?: number;
 }
 
 // The Preview adds the device switch to the row, so its labels fold a stage
@@ -31,23 +36,32 @@ const segmentLabel = (text: string, previewing: boolean) => (
     <span className={previewing ? '@max-[1360px]/edhead:sr-only' : '@max-6xl/edhead:sr-only'}>{text}</span>
 );
 
-/** The five segments (four without Advanced mode) — centered. Below @6xl the words go sr-only, so the names survive. */
-export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount, advanced }: ViewSegmentsProps) {
+// A segment that shows only its icon drops the padding and the gap its word needed.
+const ICON_ONLY = { edit: '@max-6xl/edhead:*:px-2! @max-6xl/edhead:*:gap-0.5!', preview: '@max-[1360px]/edhead:*:px-2! @max-[1360px]/edhead:*:gap-0.5!' };
+
+/** The six segments (five without Advanced mode) — centered. Below @6xl the words go sr-only, so the names survive. */
+export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount, advanced, waitingCount = 0 }: ViewSegmentsProps) {
     const { t } = useTranslation();
     const previewing = view === 'preview';
+    // The name stays as a tooltip and an accessible name when the words fold away to icons.
+    const segment = (text: string) => ({ label: segmentLabel(text, previewing), title: text });
     return (
-        <div className="flex flex-1 justify-center">
+        // Never narrower than the tabs: the free space of the row goes here (so the tabs sit centred),
+        // and when the row runs short the app name and the notice give way, not the tabs.
+        <div className="flex grow shrink-0 justify-center" data-testid="view-segments">
             <SegmentedControl<HeaderView>
                 size="sm"
+                className={previewing ? ICON_ONLY.preview : ICON_ONLY.edit}
                 ariaLabel={t('app_studio.header.view_aria', 'Editor view')}
                 value={view}
                 onChange={(next) => onSelect(next)}
                 options={[
-                    { value: 'edit', label: segmentLabel(t('app_studio.header.view_edit', 'Edit'), previewing), icon: <Pencil className="h-3 w-3" aria-hidden="true" />, disabled: isManaged || (streamLock && !editing) },
-                    { value: 'preview', label: segmentLabel(t('app_studio.header.view_preview', 'Preview'), previewing), icon: <Eye className="h-3 w-3" aria-hidden="true" /> },
-                    { value: 'data', label: segmentLabel(t('app_studio.header.view_data', 'Data'), previewing), icon: <Database className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
-                    ...(advanced ? [{ value: 'logic' as const, label: segmentLabel(t('app_studio.header.view_logic', 'Logic'), previewing), icon: <Workflow className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock }] : []),
-                    { value: 'roles', label: segmentLabel(t('app_studio.header.view_roles', 'Roles'), previewing), icon: <Shield className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
+                    { value: 'edit', ...segment(t('app_studio.header.view_edit', 'Edit')), icon: <Pencil className="h-3 w-3" aria-hidden="true" />, disabled: isManaged || (streamLock && !editing) },
+                    { value: 'preview', ...segment(t('app_studio.header.view_preview', 'Preview')), icon: <Eye className="h-3 w-3" aria-hidden="true" /> },
+                    { value: 'data', ...segment(t('app_studio.header.view_data', 'Data')), icon: <Database className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
+                    ...(advanced ? [{ value: 'logic' as const, ...segment(t('app_studio.header.view_logic', 'Logic')), icon: <Workflow className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock }] : []),
+                    { value: 'roles', ...segment(t('app_studio.header.view_roles', 'Roles')), icon: <Shield className="h-3 w-3" aria-hidden="true" />, badge: waitingCount || null, disabled: streamLock },
+                    { value: 'tests', ...segment(t('studio_tests.view_tests', 'Tests')), icon: <FlaskConical className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
                 ]}
             />
         </div>
@@ -61,6 +75,7 @@ export interface HeaderNotice extends SaveNotice {
 interface SaveNoticesControlProps {
     status?: string;
     error?: string | null;
+    errorKind?: SaveFailureKind | null;
     onRetry?: () => void;
     notices: HeaderNotice[];
     /** "Show me": go to the notice's screen and component. */
@@ -68,7 +83,7 @@ interface SaveNoticesControlProps {
 }
 
 /** What the server reported about the last save. */
-export function SaveNoticesControl({ status, error, onRetry, notices, onShow }: SaveNoticesControlProps) {
+export function SaveNoticesControl({ status, error, errorKind = null, onRetry, notices, onShow }: SaveNoticesControlProps) {
     const [open, setOpen] = useState(false);
     useAdjustOnChange([notices], () => { if (!notices.length) setOpen(false); });
     // Anchor for the portalled save-notices panel. It used to be a plain
@@ -84,10 +99,13 @@ export function SaveNoticesControl({ status, error, onRetry, notices, onShow }: 
     };
     return (
         <>
-            <div className="shrink-0 empty:hidden" ref={anchorRef}>
+            {/* A failed save may give way (its sentence truncates, the tooltip keeps it); "n to check" folds
+                to the icon and the number instead, so it never shrinks under its own content. */}
+            <div className={`flex empty:hidden ${status === 'error' ? 'min-w-0 @max-[44rem]/edhead:min-w-fit' : 'shrink-0'}`} ref={anchorRef}>
                 <SaveNoticeCapsule
                     status={status}
                     error={error}
+                    errorKind={errorKind}
                     onRetry={onRetry}
                     noticeCount={notices.length}
                     noticesOpen={open}
@@ -113,6 +131,26 @@ interface PublishPillProps {
     onPublish: () => void;
 }
 
+/**
+ * A builder does not publish: in the place of the pill, one line that the owner does. Where the
+ * View-as capsule (which names the builder) folds away (<@4xl, the editing view with its panes), a
+ * "Builder" capsule takes its place, so every view says who the person is here. Below 44rem only the
+ * capsule stays; the sentence is its tooltip and name. The builder has no publish pill, so both fit
+ * in the row the pill would take (EditorHeader's fit stages).
+ */
+export function OwnerPublishes() {
+    const { t } = useTranslation();
+    const sentence = t('studio_builders.owner_publishes', 'The owner publishes this app');
+    return (
+        <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-xs text-[var(--text-tertiary)]" data-testid="owner-publishes" title={sentence}>
+            <span className="hidden h-8 items-center rounded-[10px] border px-3 font-semibold border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] @max-4xl/edhead:inline-flex" data-testid="builder-capsule">
+                {t('studio_builders.role_builder', 'Builder')}
+            </span>
+            <span className="@max-[44rem]/edhead:sr-only">{sentence}</span>
+        </span>
+    );
+}
+
 /** Publish — the shared split pill: status word | the one next action. */
 export function PublishPill({ publishState, pillStatus, isManaged, disabled, onPublish }: PublishPillProps) {
     const { t } = useTranslation();
@@ -128,6 +166,7 @@ export function PublishPill({ publishState, pillStatus, isManaged, disabled, onP
         <StatusActionPill
             status={pillStatus}
             containerName="edhead"
+            className="shrink-0"
             testId="publish-pill"
             action={{
                 label: publishLabel,
@@ -139,5 +178,38 @@ export function PublishPill({ publishState, pillStatus, isManaged, disabled, onP
                 primary: publishState !== 'current',
             }}
         />
+    );
+}
+
+/**
+ * Next to the publish pill: a publication that waits for its check ("Check runs · 2 of 5"), or one
+ * that did not go through ("Not published", the sentence why as its tooltip; it opens the dialog).
+ * Its words fold away at narrow widths like the pill's, so the row never wraps.
+ */
+export function PendingPublicationBadge({ pending, onOpen }: { pending: PendingPublication; onOpen: () => void }) {
+    const { t } = useTranslation();
+    const { status, round, following } = pending;
+    const sentence = status ? sayMsg(t, status.msg, status.text) : t('studio_golive.waiting_running', 'The check runs. The app is published by itself as soon as it is green.');
+    const words = 'whitespace-nowrap @max-4xl/edhead:sr-only';
+    const chip = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-default)] px-2 py-1 text-xs text-[var(--text-secondary)]';
+    if (following) {
+        return (
+            <span className={chip} title={sentence} role="status" data-testid="publish-pending">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                <span className={words}>
+                    {round?.total
+                        ? t('studio_golive.header_check_progress', 'Check runs · {done} of {total}', { done: round.done, total: round.total })
+                        : t('studio_golive.header_check_runs', 'Check runs')}
+                </span>
+            </span>
+        );
+    }
+    if (status?.state !== 'refused') return null;
+    return (
+        <button type="button" className={`${chip} hover:bg-[var(--bg-card-hover)]`} title={sentence} onClick={onOpen} data-testid="publish-refused">
+            <AlertCircle className="h-3.5 w-3.5 text-[var(--warning-ink)]" aria-hidden="true" />
+            <span className={words}>{t('studio_golive.header_not_published', 'Not published')}</span>
+            <span className="sr-only">{sentence}</span>
+        </button>
     );
 }

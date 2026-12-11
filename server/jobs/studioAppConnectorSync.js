@@ -10,9 +10,10 @@
  *
  * Multi-replica safe via a Postgres advisory lock (the opsMetricsPush pattern
  * every job here follows), plus an in-process in-flight guard (jobs/lib/workerPool.js) so a slow
- * upstream can't stack ticks. syncConnector ALSO claims each row individually,
- * which is what actually prevents double-running — the advisory lock just keeps
- * the replicas from doing redundant scanning work.
+ * upstream can't stack ticks. Each due row is CLAIMED under the lock (claimSync, which is what
+ * actually prevents double-running), and the lock and its pool connection are released BEFORE
+ * the syncs run: a tick that waits on slow upstreams holds no connection. Each run holds its own
+ * claim and beats it while it writes.
  *
  * The per-tick LIMIT matters: a backlog (say an org enabling twenty connectors
  * at once) drains over several minutes instead of holding the tick — and every
@@ -50,14 +51,19 @@ let _timer = null;
  * Exported so the manual "Refresh now" path and the tests can reuse the same
  * resolution logic.
  */
-async function syncOne(state) {
+/**
+ * @param {{ appId: string, connectorId: string }} state
+ * @param {{ claimToken?: string | null, watermark?: string | null, lastRunAt?: string | null, consecutiveErrors?: number } | null} [claim]
+ *   the claim this run holds (the tick claimed it); without one syncConnector claims itself
+ */
+async function syncOne(state, claim = null) {
     const studioAppStore = require('../stores/studioAppStore');
     const connectors = require('../appStudio/connectors');
     const connectorSync = require('../appStudio/connectorSync');
 
     const app = await studioAppStore.getStudioApp(state.appId);
     if (!app) {
-        // The app is gone; the FK cascade will take the row with it.
+        // The app is gone; the FK cascade will take the row (and the claim) with it.
         return { ok: true, skipped: 'app_gone' };
     }
     const meta = await studioAppDataStore.getDataModel(app.id, app.userId);
@@ -74,7 +80,7 @@ async function syncOne(state) {
     try {
         const result = await connectorSync.syncConnector(
             { id: app.id, userId: app.userId, organizationId: app.organizationId || null },
-            model, connector, { reason: 'schedule' },
+            model, connector, { reason: 'schedule', ...(claim ? { claim } : {}) },
         );
         return { ok: true, result };
     } catch (e) {
@@ -84,19 +90,35 @@ async function syncOne(state) {
     }
 }
 
+/**
+ * The due syncs, each claimed for this process (a row another replica claimed in between is left
+ * out). Under the tick's lock: quick, a list and a conditional update per row.
+ */
+async function claimDue() {
+    const due = await studioAppDataStore.listDueSyncs(MAX_PER_TICK);
+    const claimed = [];
+    for (const state of due) {
+        const claim = await studioAppDataStore.claimSync(state.appId, state.connectorId, state.ownerUserId, { tableKey: state.tableKey });
+        if (claim) claimed.push({ state, claim });
+    }
+    return claimed;
+}
+
 // One tick: the advisory lock, the in-flight guard and the job-run metric
-// live in jobs/lib/workerPool.js; a pool of workers pulls from one shared
-// cursor so a fast item never waits on a slow one.
+// live in jobs/lib/workerPool.js. The claims are made under the lock; the
+// syncs run after it, on a pool of workers pulling from one shared cursor so
+// a fast item never waits on a slow one.
 const processDueSyncs = createLockedTick({
     pool,
     lockKey: LOCK_KEY,
     job: 'studio_app_connector_sync',
     label: 'StudioAppConnectorSync',
-    run: async () => {
+    run: claimDue,
+    work: async (/** @type {Array<{ state: any, claim: any }>} */ claimed) => {
         let ok = true;
-        const due = await studioAppDataStore.listDueSyncs(MAX_PER_TICK);
-        await runWorkerPool(due, SYNC_CONCURRENCY, async (item) => {
-            const r = await syncOne(item);
+        await runWorkerPool(claimed || [], SYNC_CONCURRENCY, async ({ state, claim }) => {
+            // One item failing to load (its app, its model) must not keep the others it shares a worker with from running.
+            const r = await syncOne(state, claim).catch((/** @type {Error} */ e) => ({ ok: false, error: e.message }));
             if (!r.ok) ok = false;
         });
         return ok;

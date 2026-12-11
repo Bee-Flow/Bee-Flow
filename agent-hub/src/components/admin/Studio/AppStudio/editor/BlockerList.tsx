@@ -1,6 +1,7 @@
 import { AlertTriangle, Info } from 'lucide-react';
 import type { BlockerListProps, IssuePanelProps, IssueRowProps } from './PublishModal.types';
 import useTranslation from '@/hooks/useTranslation';
+import { isMsg, sayMsg } from '../tests/sayMsg';
 
 /**
  * `context` distinguishes the two ways this list appears. A refused publish
@@ -8,7 +9,7 @@ import useTranslation from '@/hooks/useTranslation';
  * not changed anything, so saying so would be noise — and it may have no
  * errors at all, only things worth a look.
  */
-export function BlockerList({ errors, warnings, revealTarget, onReveal, context = 'publish' }: BlockerListProps) {
+export function BlockerList({ errors, warnings, revealTarget, onReveal, context = 'publish', notLive = false }: BlockerListProps) {
     const { t } = useTranslation();
     const isCheck = context === 'check';
     // Four headings, not two halves of one: "{n} things ${isCheck ? 'are
@@ -31,8 +32,11 @@ export function BlockerList({ errors, warnings, revealTarget, onReveal, context 
                     title={errorTitle}
                     note={isCheck
                         ? t('app_studio.publish.check_errors_note', 'These stop the app working for the people you share it with.')
-                        : t('app_studio.publish.errors_note', 'Nothing changed for your readers — they still see the version you published last.')}
-                    panelStyle={{ borderColor: '#b45309', background: 'color-mix(in srgb, #b45309 8%, transparent)' }}
+                        : (notLive
+                            // Nothing is live: there are no readers and no version they still see.
+                            ? t('studio_golive.errors_note_not_live', 'Nothing was published: the app is not live, so nobody else can open it.')
+                            : t('app_studio.publish.errors_note', 'Nothing changed for your readers — they still see the version you published last.'))}
+                    panelStyle={{ borderColor: '#b45309' }}
                     revealTarget={revealTarget}
                     onReveal={onReveal}
                 />
@@ -83,8 +87,9 @@ function IssueRow({ issue, target, onReveal }: IssueRowProps) {
     const showMe = t('app_studio.header.show_me', 'Show me');
     return (
         <li className="text-xs">
-            <span className="block text-[var(--text-primary)]">{issue.message}</span>
-            {issue.hint ? (
+            {/* A finding the server words with a key (`msg`) is said in the person's language; its English hint is for the AI builder. */}
+            <span className="block text-[var(--text-primary)]">{sayMsg(t, isMsg(issue.msg) ? issue.msg : null, issue.message ?? '')}</span>
+            {issue.hint && !isMsg(issue.msg) ? (
                 <span className="mt-0.5 block text-[var(--text-tertiary)]">{issue.hint}</span>
             ) : null}
             {target ? (

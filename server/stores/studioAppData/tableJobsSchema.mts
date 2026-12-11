@@ -10,6 +10,8 @@
  * what its rows hold, until a derive job over the table finishes.
  */
 
+import { WAREHOUSE_CORE_DDL } from './warehouseSchema.mts';
+
 export const TABLE_JOBS_DDL: readonly string[] = Object.freeze([
     `CREATE TABLE IF NOT EXISTS studio_app_table_jobs (
         id BIGSERIAL PRIMARY KEY,
@@ -48,4 +50,64 @@ export const TABLE_JOBS_DDL: readonly string[] = Object.freeze([
     // Not before this time: the stale pass leaves a mark that waits (a job that failed not long ago,
     // a job still running, a start that failed) out of its list, so newer marks get their turn.
     'ALTER TABLE studio_app_derive_stale ADD COLUMN IF NOT EXISTS next_try_at TIMESTAMPTZ',
+    ...queueDdl(),
 ]);
+
+/**
+ * The same table as the QUEUE of the data jobs (stores/studioAppData/dataJobQueue.mts) and their
+ * run log. A queued job waits (`status` 'queued', `not_before`) until the worker
+ * (jobs/studioAppDataJobs.mts) claims it: `claim_token` is that claim, `attempt` counts them.
+ *
+ *   lane         'write' (load runs and the other jobs that write a table), 'preview' (a trial
+ *                that writes nothing), 'golive' (the checks before an app goes live: one at a
+ *                time per app, outside the warehouse switch and its per-app and per-org caps)
+ *   run_group    the jobs of one run over several tables (a later refresh), or null
+ *   source_id    the source a load job reads (a connector id of the data model)
+ *   trigger      who asked: 'manual', 'schedule', 'retry'
+ *   org_id       the app's organisation when queued, for the per-organisation cap
+ *   rows_in … truncated   what a load run read, inserted, updated, deleted, rejected; truncated:
+ *                it stopped before the end of the source (a cap)
+ *   error_code   a fixed code next to `error` (the sentence); never a value of a row
+ *   lag_seconds  how far the table was behind its source when the run ended
+ *   payload      the job's own settings (a preview's limit); never a value of a row
+ *
+ * A golive job of the go-live checks that was written before this lane existed (kind 'golive',
+ * table_id '_app') is moved onto it here. The unique index of ONE running job per table now
+ * holds for the write lane only; the golive lane has one running job per app.
+ */
+function queueDdl(): string[] {
+    const add = (col: string) => `ALTER TABLE studio_app_table_jobs ADD COLUMN IF NOT EXISTS ${col}`;
+    return [
+        add(`lane TEXT NOT NULL DEFAULT 'write'`),
+        add('run_group TEXT'),
+        add('source_id TEXT'),
+        add('trigger TEXT'),
+        add('org_id TEXT'),
+        add('attempt INTEGER NOT NULL DEFAULT 0'),
+        add('claim_token TEXT'),
+        add('not_before TIMESTAMPTZ'),
+        add('queued_at TIMESTAMPTZ'),
+        add('rows_in BIGINT NOT NULL DEFAULT 0'),
+        add('inserted BIGINT NOT NULL DEFAULT 0'),
+        add('updated BIGINT NOT NULL DEFAULT 0'),
+        add('deleted BIGINT NOT NULL DEFAULT 0'),
+        add('rejected BIGINT NOT NULL DEFAULT 0'),
+        add('truncated BOOLEAN NOT NULL DEFAULT FALSE'),
+        add('error_code TEXT'),
+        add('lag_seconds INTEGER'),
+        add('payload JSONB'),
+        `UPDATE studio_app_table_jobs SET lane = 'golive' WHERE kind = 'golive' AND lane <> 'golive'`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_studio_app_table_jobs_running_write
+            ON studio_app_table_jobs(app_id, table_id) WHERE status = 'running' AND lane = 'write'`,
+        'DROP INDEX IF EXISTS idx_studio_app_table_jobs_running',
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_studio_app_table_jobs_running_golive
+            ON studio_app_table_jobs(app_id) WHERE status = 'running' AND lane = 'golive'`,
+        `CREATE INDEX IF NOT EXISTS idx_studio_app_table_jobs_queued
+            ON studio_app_table_jobs(lane, not_before, id) WHERE status = 'queued'`,
+        `CREATE INDEX IF NOT EXISTS idx_studio_app_table_jobs_source
+            ON studio_app_table_jobs(app_id, source_id, id DESC) WHERE source_id IS NOT NULL`,
+        // The warehouse's own core tables (who confirmed an app's sources, an organisation's
+        // acceptance of the warehouse declaration): ./warehouseSchema.mts.
+        ...WAREHOUSE_CORE_DDL,
+    ];
+}

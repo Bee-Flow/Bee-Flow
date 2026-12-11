@@ -48,10 +48,14 @@ registerFeatureModules({
     'automation/datatableUsage': () => require('../automation/datatableUsage'),
     'automation/validate': () => require('../automation/validate'),
     'appStudio/definitionGate': () => require('../appStudio/definitionGate.mts'),
+    // the server's own build of every React block an installed app carries
+    'appStudio/code/reactBlockBuild': () => require('../appStudio/code/reactBlockBuild.mts'),
     'appStudio/appAssets': () => require('../appStudio/appAssets.mts'),
     'appStudio/portabilityReport': () => require('../appStudio/portabilityReport.mts'),
     'appStudio/automationUsageSync': () => require('../appStudio/automationUsageSync'),
     'appStudio/triggers/deploySync': () => require('../appStudio/triggers/deploySync.mts'),
+    // what travels with an app in a Solution besides its definition and data model (the tests)
+    'appStudio/appParts': () => require('../appStudio/appParts.mts'),
     // an App Studio table read by a chat agent's datatable_query (core/tools/datatableTools.js)
     'appStudio/tableLookupTarget': () => require('../appStudio/tableLookupTarget.mts'),
     // the derive rules of a table on every record write (appStudio/actionExecutor/records.js and

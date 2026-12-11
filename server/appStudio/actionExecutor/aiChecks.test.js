@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 const { answerStructured, answerText, checkExtractRows, checkedAnswer } = require('./aiChecks.mts');
 const { readAppReliability } = require('../aiReliability.mts');
 const { describeStepError } = require('./stepErrors.mts');
-const { mockStepResult, defaultMockHelpers } = require('../actionTests/mockStep.mts');
+const { mockStepResult, defaultMockHelpers } = require('../appTests/mockStep.mts');
 
 const SCOPE = { form: { files: [{ fileId: 'f1' }, { fileId: 'f2' }] }, vars: { categories: [{ name: 'Billing' }, { name: 'Support' }] } };
 const FIELDS = [{ name: 'category' }];

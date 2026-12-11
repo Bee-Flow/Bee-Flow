@@ -5,7 +5,8 @@ import type { AppDefinition, AppNode } from '../inspector/appDefinition';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import EmptyState from '@/components/shared/EmptyState';
-import { getComponentEntry } from '../runtime/componentRegistry';
+import { useMayDo } from '../collab/buildRights';
+import { componentTypeLabel } from '../editor/componentTypeText';
 import { getVisibleToRoles, setVisibleToRoles } from '../state/definitionOps';
 
 /**
@@ -34,11 +35,10 @@ interface MatrixItem {
     depth: number;
 }
 
-function nodeLabel(node: AppNode) {
-    const entry = getComponentEntry(node.type);
+function nodeLabel(node: AppNode, t: TranslateFn) {
     const props = node.props || {};
     const text = props.label || props.title || props.text || props.heading;
-    const base = entry?.label || node.type;
+    const base = componentTypeLabel(node.type, t);
     if (typeof text === 'string' && text.trim()) return `${base} · ${text.trim().slice(0, 24)}`;
     return base;
 }
@@ -49,7 +49,7 @@ function buildItems(def: AppDefinition | null, t: TranslateFn) {
         items.push({ id: screen.id, kind: 'screen', label: screen.name || t('studio_apps_edit.access_matrix.screen', 'Screen'), depth: 0 });
         for (const section of screen.sections || []) {
             for (const node of section.children || []) {
-                items.push({ id: node.id, kind: 'node', label: nodeLabel(node), depth: 1 });
+                items.push({ id: node.id, kind: 'node', label: nodeLabel(node, t), depth: 1 });
             }
         }
     }
@@ -62,6 +62,8 @@ export default function AccessMatrix({ appId, definition = null, onCommit = null
     onCommit?: ((definition: AppDefinition) => void) | null;
 }) {
     const { t } = useTranslation();
+    // Roles are the owner's to make: a builder is not told to make them.
+    const makesRoles = useMayDo('roles');
     const { roles } = useAppRoles(appId);
     const roleKeys = useMemo(() => roles.map((r) => r.key), [roles]);
     const items = useMemo(() => buildItems(definition, t), [definition, t]);
@@ -98,7 +100,7 @@ export default function AccessMatrix({ appId, definition = null, onCommit = null
             <EmptyState
                 icon={<LayoutGrid className="h-8 w-8" aria-hidden="true" />}
                 title={t('studio_apps_edit.access_matrix.no_roles', 'No roles yet')}
-                description={t('studio_apps_edit.access_matrix.no_roles_desc', 'Create roles on the Roles tab first — then you can choose which screens and components each role sees here.')}
+                description={makesRoles ? t('studio_apps_edit.access_matrix.no_roles_desc', 'Create roles on the Roles tab first — then you can choose which screens and components each role sees here.') : t('studio_builders.no_roles_builder', 'This app has no roles yet. The owner of the app makes them.')}
             />
         );
     }

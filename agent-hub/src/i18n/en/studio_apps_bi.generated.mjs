@@ -455,4 +455,5 @@ export default {
     "studio_apps_bi.sync.your_timezone": "your timezone",
     "studio_apps_bi.connectors.auth_bearer": "Bearer",
     "studio_apps_bi.connectors.auth_type_header": "Header",
+    "studio_apps_bi.query.owner_only": "The owner of the app builds new views of its data. You can pick a saved one.",
 };

@@ -79,6 +79,8 @@ test('a dangling datatableId is reported BY NAME as an error when the owner list
     // in the data model that the editor does not know.
     assert.equal(rec.path, 'screens[0].sections[0].children[0].props.source.tableId');
     assert.ok(rec.hint, 'a finding without a hint is half a finding');
+    // The hint never lists or guesses the owner's tables by their ids: it names a way, not a table.
+    assert.doesNotMatch(rec.hint, /tbl_dtaaaa/);
 });
 
 test('without an owner list it is a WARNING — also by name; unknown is never silence', () => {

@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2104 operations. */
+/** 2169 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -1091,6 +1091,7 @@ export interface ApiOperations {
         voice?: string;
     }>;
     'GET /api': Op;
+    'GET /api/admin/app-data-database': Op;
     'POST /api/admin/guard/install': Op<NoParams, UndeclaredQuery, {
         apiKey?: string;
         model?: string;
@@ -4166,6 +4167,10 @@ export interface ApiOperations {
         contextBudgetPercent?: number;
         recentWindow?: number;
     }>;
+    'GET /api/org-app-golive/{orgId}': Op<{ orgId: string | number }>;
+    'PUT /api/org-app-golive/{orgId}': Op<{ orgId: string | number }, UndeclaredQuery, {
+        minimum: 'off' | 'warn' | 'block' | null;
+    }>;
     'GET /api/org-automation-image-ai/{orgId}': Op<{ orgId: string | number }>;
     'PUT /api/org-automation-image-ai/{orgId}': Op<{ orgId: string | number }, UndeclaredQuery, {
         enabled: boolean;
@@ -4840,6 +4845,7 @@ export interface ApiOperations {
     }>;
     'POST /api/projects/{id}/package/export': Op<{ id: string | number }, UndeclaredQuery, {
         save?: boolean;
+        withTests?: boolean;
     }>;
     'GET /api/projects/{id}/package/installs': Op<{ id: string | number }>;
     'GET /api/projects/{id}/package/releases': Op<{ id: string | number }>;
@@ -5626,9 +5632,65 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/assets': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/studio-apps/{id}/assets/{assetId}': Op<{ id: string | number; assetId: string | number }>;
     'DELETE /api/studio-apps/{id}/assets/{assetId}': Op<{ id: string | number; assetId: string | number }>;
+    'GET /api/studio-apps/{id}/builders': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/builders': Op<{ id: string | number }, UndeclaredQuery, {
+        userId: string;
+    }>;
+    'DELETE /api/studio-apps/{id}/builders/{userId}': Op<{ id: string | number; userId: string | number }>;
     'POST /api/studio-apps/{id}/check': Op<{ id: string | number }, UndeclaredQuery, {
         asRole?: string | null;
         screenId?: string | null;
+    }>;
+    'GET /api/studio-apps/{id}/code': Op<{ id: string | number }, {
+        build?: string;
+    }>;
+    'GET /api/studio-apps/{id}/code/artifacts/{digest}': Op<{ id: string | number; digest: string | number }>;
+    'POST /api/studio-apps/{id}/code/build': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/code/check-model': Op<{ id: string | number }, UndeclaredQuery, {
+        model: Record<string, unknown>;
+    }>;
+    'POST /api/studio-apps/{id}/code/errors': Op<{ id: string | number }, UndeclaredQuery, {
+        errors: Array<{
+            buildId: string | null;
+            component: string;
+            kind: 'load' | 'render' | 'call' | 'too_large' | 'rate' | 'busy' | 'timeout';
+        }>;
+    }>;
+    'GET /api/studio-apps/{id}/code/file': Op<{ id: string | number }, {
+        path: string;
+    }>;
+    'PUT /api/studio-apps/{id}/code/file': Op<{ id: string | number }, {
+        path: string;
+    }, {
+        expectedVersion: number;
+        text: string;
+    }>;
+    'DELETE /api/studio-apps/{id}/code/file': Op<{ id: string | number }, {
+        path: string;
+    }, {
+        expectedVersion: number;
+    }>;
+    'GET /api/studio-apps/{id}/data-model/parts': Op<{ id: string | number }, {
+        authors?: 'publication';
+    }>;
+    'PUT /api/studio-apps/{id}/data-model/parts': Op<{ id: string | number }, UndeclaredQuery, {
+        goLiveAcks?: Array<string>;
+        onUnconvertible?: 'refuse' | 'clear';
+        removedNameReasons?: Array<{
+            kind: string;
+            name: string;
+            reason: string;
+        }>;
+        saves: Array<{
+            baseRevision: number;
+            content: unknown;
+            part: string;
+        }>;
+    }>;
+    'GET /api/studio-apps/{id}/data-model/versions': Op<{ id: string | number }>;
+    'GET /api/studio-apps/{id}/data-model/versions/{version}': Op<{ id: string | number; version: string | number }>;
+    'POST /api/studio-apps/{id}/data-model/versions/{version}/restore': Op<{ id: string | number; version: string | number }, UndeclaredQuery, {
+        confirmDrops?: boolean;
     }>;
     'POST /api/studio-apps/{id}/data/attachments': Op<{ id: string | number }, UndeclaredQuery, {
         fieldKey?: string;
@@ -5682,8 +5744,17 @@ export interface ApiOperations {
         tableIds?: Array<string>;
     }>;
     'GET /api/studio-apps/{id}/data/export': Op<{ id: string | number }>;
+    'GET /api/studio-apps/{id}/data/field-changes': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/data/field-changes/{changeId}/cancel': Op<{ id: string | number; changeId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/data/field-changes/{changeId}/finish': Op<{ id: string | number; changeId: string | number }, UndeclaredQuery, {
+        handled?: Array<string>;
+    }>;
+    'POST /api/studio-apps/{id}/data/field-changes/{changeId}/switch': Op<{ id: string | number; changeId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/data/query': Op<{ id: string | number }, {
         refresh?: '0' | '1' | 'true' | 'false';
+    }>;
+    'GET /api/studio-apps/{id}/data/restore-points': Op<{ id: string | number }, {
+        tableId?: string;
     }>;
     'GET /api/studio-apps/{id}/data/tables': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/data/tables/{tableId}/derive/propose': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
@@ -5722,6 +5793,36 @@ export interface ApiOperations {
         rules: Array<Record<string, unknown>>;
         sample?: number;
     }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/fields/{fieldId}/change': Op<{ id: string | number; tableId: string | number; fieldId: string | number }, UndeclaredQuery, {
+        change?: {
+            computed?: {
+                expr: string;
+                stored?: boolean;
+                [key: string]: unknown;
+            };
+            key?: string;
+            name?: string;
+            required?: boolean;
+            type?: string;
+            unique?: boolean;
+            [key: string]: unknown;
+        };
+    }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/fields/{fieldId}/change/preview': Op<{ id: string | number; tableId: string | number; fieldId: string | number }, UndeclaredQuery, {
+        change?: {
+            computed?: {
+                expr: string;
+                stored?: boolean;
+                [key: string]: unknown;
+            };
+            key?: string;
+            name?: string;
+            required?: boolean;
+            type?: string;
+            unique?: boolean;
+            [key: string]: unknown;
+        };
+    }>;
     'GET /api/studio-apps/{id}/data/tables/{tableId}/records': Op<{ id: string | number; tableId: string | number }, {
         cursor?: string;
         expand?: string;
@@ -5739,6 +5840,31 @@ export interface ApiOperations {
     'GET /api/studio-apps/{id}/data/tables/{tableId}/records/{recordId}': Op<{ id: string | number; tableId: string | number; recordId: string | number }>;
     'PATCH /api/studio-apps/{id}/data/tables/{tableId}/records/{recordId}': Op<{ id: string | number; tableId: string | number; recordId: string | number }>;
     'DELETE /api/studio-apps/{id}/data/tables/{tableId}/records/{recordId}': Op<{ id: string | number; tableId: string | number; recordId: string | number }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/removed-fields/{fieldId}/restore': Op<{ id: string | number; tableId: string | number; fieldId: string | number }, UndeclaredQuery, {
+        expectedVersion?: number | null;
+        goLiveAcks?: Array<string>;
+        pointId?: string;
+        removedNameReasons?: Array<{
+            kind: string;
+            name: string;
+            reason: string;
+        }>;
+    }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/removed/erase': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        fields?: Array<string>;
+        keys?: Array<string>;
+        subject?: string;
+    }>;
+    'POST /api/studio-apps/{id}/data/tables/{tableId}/restore': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        expectedVersion?: number | null;
+        goLiveAcks?: Array<string>;
+        pointId?: string;
+        removedNameReasons?: Array<{
+            kind: string;
+            name: string;
+            reason: string;
+        }>;
+    }>;
     'GET /api/studio-apps/{id}/datasets': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/datasets': Op<{ id: string | number }, UndeclaredQuery, {
         cacheTtlSeconds?: number;
@@ -5786,7 +5912,29 @@ export interface ApiOperations {
         draft?: '0' | '1' | 'true' | 'false';
         node: string;
     }>;
+    'GET /api/studio-apps/{id}/draft': Op<{ id: string | number }>;
+    'PUT /api/studio-apps/{id}/draft': Op<{ id: string | number }, UndeclaredQuery, {
+        saves: Array<{
+            baseRevision: number;
+            content: unknown;
+            part: string;
+        }>;
+    }>;
+    'GET /api/studio-apps/{id}/draft/step-diff': Op<{ id: string | number }, {
+        versionId: string;
+    }>;
     'GET /api/studio-apps/{id}/export': Op<{ id: string | number }>;
+    'GET /api/studio-apps/{id}/golive': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/golive/approval': Op<{ id: string | number }, UndeclaredQuery, {
+        keys: Array<string>;
+        model?: Record<string, unknown>;
+        versionId?: string;
+    }>;
+    'PUT /api/studio-apps/{id}/golive/policy': Op<{ id: string | number }, UndeclaredQuery, {
+        policy: 'off' | 'warn' | 'block' | null;
+    }>;
+    'POST /api/studio-apps/{id}/golive/run': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/studio-apps/{id}/golive/waiting': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/large-datasets': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/large-datasets': Op<{ id: string | number }, UndeclaredQuery, {
         bytes: number;
@@ -5806,11 +5954,34 @@ export interface ApiOperations {
     'PATCH /api/studio-apps/{id}/nextcloud-menu': Op<{ id: string | number }, UndeclaredQuery, {
         enabled: boolean;
     }>;
+    'GET /api/studio-apps/{id}/pending-changes': Op<{ id: string | number }, {
+        status?: 'pending' | 'confirmed' | 'rejected' | 'all';
+    }>;
+    'POST /api/studio-apps/{id}/pending-changes/{changeId}/confirm': Op<{ id: string | number; changeId: string | number }, UndeclaredQuery, {
+        goLiveAcks?: Array<string>;
+        onUnconvertible?: 'refuse' | 'clear';
+        removedNameReasons?: Array<{
+            kind: string;
+            name: string;
+            reason: string;
+        }>;
+        seen: string;
+    }>;
+    'POST /api/studio-apps/{id}/pending-changes/{changeId}/reject': Op<{ id: string | number; changeId: string | number }, UndeclaredQuery, {
+        reason?: string;
+        seen: string;
+    }>;
     'GET /api/studio-apps/{id}/public-pages': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/public-pages': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'DELETE /api/studio-apps/{id}/public-pages/{token}': Op<{ id: string | number; token: string | number }>;
     'PATCH /api/studio-apps/{id}/publish': Op<{ id: string | number }, UndeclaredQuery, {
+        goLiveAcks?: Array<string>;
         isPublished: boolean;
+        removedNameReasons?: Array<{
+            kind: string;
+            name: string;
+            reason: string;
+        }>;
         sharedGroups?: Array<string>;
     }>;
     'GET /api/studio-apps/{id}/ref': Op<{ id: string | number }, {
@@ -5836,10 +6007,43 @@ export interface ApiOperations {
     'PUT /api/studio-apps/{id}/schema': Op<{ id: string | number }, UndeclaredQuery, {
         dryRun?: boolean;
         expectedVersion?: number | null;
+        goLiveAcks?: Array<string>;
         model: Record<string, unknown>;
         onUnconvertible?: 'refuse' | 'clear';
+        removedNameReasons?: Array<{
+            kind: string;
+            name: string;
+            reason: string;
+        }>;
     }>;
     'POST /api/studio-apps/{id}/template-upgrade': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/studio-apps/{id}/tests': Op<{ id: string | number }, {
+        kind?: 'action';
+        status?: 'passed' | 'failed' | 'error' | 'infra' | 'not_run';
+    }>;
+    'POST /api/studio-apps/{id}/tests': Op<{ id: string | number }, UndeclaredQuery, {
+        confirm?: boolean;
+        intent?: string | null;
+        kind: 'action';
+        name: string;
+        spec: Record<string, unknown>;
+        target: {
+            actionId: string;
+        };
+    }>;
+    'POST /api/studio-apps/{id}/tests/run': Op<{ id: string | number }, UndeclaredQuery, {
+        only?: Array<string>;
+        tier?: 'fast' | 'full';
+    }>;
+    'GET /api/studio-apps/{id}/tests/{testId}': Op<{ id: string | number; testId: string | number }>;
+    'PUT /api/studio-apps/{id}/tests/{testId}': Op<{ id: string | number; testId: string | number }, UndeclaredQuery, {
+        intent?: string | null;
+        spec: Record<string, unknown>;
+    }>;
+    'DELETE /api/studio-apps/{id}/tests/{testId}': Op<{ id: string | number; testId: string | number }>;
+    'POST /api/studio-apps/{id}/tests/{testId}/confirm': Op<{ id: string | number; testId: string | number }, UndeclaredQuery, {
+        intent: string;
+    }>;
     'GET /api/studio-apps/{id}/triggers': Op<{ id: string | number }>;
     'PUT /api/studio-apps/{id}/triggers/{triggerId}': Op<{ id: string | number; triggerId: string | number }, UndeclaredQuery, {
         enabled: boolean;
@@ -5848,7 +6052,55 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/triggers/{triggerId}/webhook/rotate': Op<{ id: string | number; triggerId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/triggers/{triggerId}/webhook/secret': Op<{ id: string | number; triggerId: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/studio-apps/{id}/versions': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/versions/{versionId}/republish': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, {
+        goLiveAcks?: Array<string>;
+    }>;
     'POST /api/studio-apps/{id}/versions/{versionId}/restore': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/studio-apps/{id}/warehouse': Op<{ id: string | number }>;
+    'GET /api/studio-apps/{id}/warehouse/ai-values': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/warehouse/ai-values': Op<{ id: string | number }, UndeclaredQuery, {
+        enabled: boolean;
+        objectId: string;
+    }>;
+    'GET /api/studio-apps/{id}/warehouse/connections': Op<{ id: string | number }>;
+    'GET /api/studio-apps/{id}/warehouse/integrations': Op<{ id: string | number }>;
+    'GET /api/studio-apps/{id}/warehouse/runs': Op<{ id: string | number }, {
+        limit?: number;
+        sourceId?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/sources/confirm': Op<{ id: string | number }, UndeclaredQuery, {
+        sourceIds?: Array<string>;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/sources/plan': Op<{ id: string | number }, UndeclaredQuery, {
+        source: Record<string, unknown>;
+        step: 'inspect' | 'trial' | 'save';
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/inspect': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/pause': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, {
+        paused: boolean;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/remove': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, {
+        reason?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/run': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/settings': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, {
+        everyMinutes?: number | null;
+        fields?: Array<{
+            key: string;
+            type: string;
+        }>;
+        formats?: Record<string, {
+            date?: 'dmy' | 'mdy' | 'ymd';
+            decimal?: ',' | '.';
+        }>;
+        name?: string;
+        subjectFields?: Array<string>;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/trial': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/warehouse/tables/{tableId}/erase': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        keys?: Array<string>;
+        subject?: string;
+    }>;
     'GET /api/studio-documents': Op<NoParams, {
         archived?: '0' | '1';
         category?: string;
@@ -6080,6 +6332,8 @@ export interface ApiOperations {
         expectedVersion?: string;
         expectedVersionId?: string;
     }>;
+    'GET /api/studio-warehouse/orgs/{orgId}/declaration': Op<{ orgId: string | number }>;
+    'POST /api/studio-warehouse/orgs/{orgId}/declaration': Op<{ orgId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio/ai/route': Op<NoParams, UndeclaredQuery, {
         text?: string | null;
     }>;

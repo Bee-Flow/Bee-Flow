@@ -1,6 +1,6 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppNode } from './appDefinition';
-import { getComponentEntry } from '../runtime/componentRegistry';
+import { componentTypeLabel } from '../editor/componentTypeText';
 
 /**
  * What a component is CALLED — the instance, not the type.
@@ -47,8 +47,8 @@ function nodeOwnText(node: AppNode | null | undefined, max = 40): string {
  * by nothing.
  */
 export function nodeTypeLabel(node: AppNode | null | undefined, t: TranslateFn | null = null): string {
-    return getComponentEntry(node?.type)?.label || node?.type
-        || (t ? t('studio_apps_insp.node.component', 'Component') : 'Component');
+    // With a translator the name is in the person's language (editor/componentTypeText).
+    return componentTypeLabel(node?.type, t);
 }
 
 /**
@@ -59,8 +59,8 @@ export function nodeTypeLabel(node: AppNode | null | undefined, t: TranslateFn |
  * truest thing that can be said about it — inventing "Untitled button" would
  * claim a name the app does not have.
  */
-export function nodeLabel(node: AppNode | null | undefined): string {
-    return nodeOwnText(node) || nodeTypeLabel(node);
+export function nodeLabel(node: AppNode | null | undefined, t: TranslateFn | null = null): string {
+    return nodeOwnText(node) || nodeTypeLabel(node, t);
 }
 
 /**

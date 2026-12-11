@@ -87,9 +87,12 @@ export async function execSegments(db: BatchDb, app: App, segments: Segment[], b
  * N creates of one table, with their link statements, as one batch (writeRecordBatch). `multiRow`:
  * a bulk writer without an origin asks for the inserts joined into multi-row statements
  * (multiRowInsert.mts); a write with an origin is recorded row by row for its triggers, as it was.
+ * `before`: statements that run first in the same transaction (a sync that replaces a table's rows
+ * empties it here, so a failing insert leaves the old rows in place).
  */
-export async function execCreates(db: BatchDb, app: App, table: unknown, statements: Statement[], ids: string[], by: WriteBy & { multiRow?: boolean }): Promise<void> {
-    const { multiRow, ...writer } = by;
+export async function execCreates(db: BatchDb, app: App, table: unknown, statements: Statement[], ids: string[], by: WriteBy & { multiRow?: boolean; before?: Statement[] }): Promise<void> {
+    const { multiRow, before, ...writer } = by;
     const joined = multiRow && (writer.source === undefined || writer.source === null) ? mergeInserts(statements) : statements;
-    await execSegments(db, app, [{ statements: joined, rows: { table, event: 'create', ids } }], writer);
+    const first: Segment[] = before && before.length ? [{ statements: before }] : [];
+    await execSegments(db, app, [...first, { statements: joined, rows: { table, event: 'create', ids } }], writer);
 }

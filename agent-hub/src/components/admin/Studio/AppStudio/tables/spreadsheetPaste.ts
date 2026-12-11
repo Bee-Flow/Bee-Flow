@@ -1,6 +1,8 @@
 import { optionPairs } from './rowValues';
 import type { OptionPair, RowField } from './rowValues';
 import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
+import { isWholeNumberField, numberProblemText } from './numberInput';
+import { readNumber } from '@/utils/localeNumber';
 
 /** A model field a paste can fill. */
 export interface ImportField extends RowField {
@@ -43,6 +45,16 @@ export interface ImportRow {
 export interface CoerceResult {
     value: unknown;
     error: string | null;
+}
+
+/**
+ * How a paste in the rows view reads its cells: numbers the way the person's language writes them
+ * (@/utils/localeNumber; without a locale, the spreadsheet guess of parseNumberish), and a relation by
+ * the name of the row it points at, as the rows view shows it (per field key: the rows to choose).
+ */
+export interface CoerceOptions {
+    locale?: string | null;
+    relations?: Record<string, OptionPair[]> | null;
 }
 
 /** t() when the caller has one, the English default otherwise (tests, non-React callers). */
@@ -234,12 +246,50 @@ function choiceList(field: RowField | null | undefined) {
 
 const fieldLabel = (field: ImportField | null | undefined, t: TranslateFn | null | undefined) => field?.name || field?.key || tr(t, 'studio_apps_tables.cell.this_column', 'This column');
 
+/** The currency sign a spreadsheet copies with an amount ("€ 12,50"), as parseNumberish drops it. */
+const CURRENCY = /^[€$£]|[€$£]$/g;
+
+/**
+ * A pasted number: by the person's locale when it is known, after the currency sign is dropped; a
+ * text the locale's reading calls no number at all gets the spreadsheet guess of parseNumberish
+ * (the other refusals, a text in another language's signs or too many digits, stand). A
+ * whole-number field takes no decimals.
+ */
+function numberCell(text: string, field: ImportField | null | undefined, t: TranslateFn | null | undefined, opts: CoerceOptions): CoerceResult {
+    const whole = isWholeNumberField(field);
+    const name = fieldLabel(field, t);
+    const read = opts.locale ? readNumber(text.replace(/[\s\u00a0]/g, '').replace(CURRENCY, ''), opts.locale, { integer: whole }) : null;
+    if (read?.ok) return { value: read.value, error: null };
+    if (read && opts.locale && read.problem !== 'not_number') {
+        // Without a translator (a test, a caller outside React): the English, with its values.
+        const say: TranslateFn = (key, en, params) => tr(t, key ?? '', typeof en === 'string' ? en : '', params ?? undefined);
+        return { value: null, error: numberProblemText(say, read.problem, text, name, opts.locale) };
+    }
+    const n = parseNumberish(text);
+    if (!Number.isFinite(n)) return { value: null, error: tr(t, 'studio_apps_tables.cell.not_number', '“{text}” is not a number', { text }) };
+    if (whole && !Number.isInteger(n)) return { value: null, error: tr(t, 'studio_apps_tables.write.whole_only', '“{field}” takes whole numbers only, without decimals.', { field: name }) };
+    return { value: n, error: null };
+}
+
+/** A pasted relation: the id of a row it can point at, or that row's name as the rows view shows it. */
+function relationCell(text: string, field: ImportField | null | undefined, t: TranslateFn | null | undefined, opts: CoerceOptions): CoerceResult {
+    const choices = field?.key ? opts.relations?.[field.key] : null;
+    if (!choices) return { value: text, error: null };
+    const wanted = norm(text);
+    const hits = choices.filter((o) => o.value === text || norm(o.label) === wanted);
+    if (hits.length === 1) return { value: hits[0].value, error: null };
+    const name = fieldLabel(field, t);
+    return hits.length > 1
+        ? { value: null, error: tr(t, 'studio_apps_tables.cell.relation_many', 'More than one row is called “{text}”, so “{field}” cannot tell which one is meant.', { text, field: name }) }
+        : { value: null, error: tr(t, 'studio_apps_tables.cell.relation_none', '“{text}” is not a row that “{field}” can point at.', { text, field: name }) };
+}
+
 /**
  * Convert one pasted cell for one field. Returns { value, error }: `error` is
  * the sentence shown next to the cell in the preview and in the skipped list,
  * so it always names the value that would not convert.
  */
-export function coerceCell(raw: unknown, field: ImportField | null | undefined, t?: TranslateFn | null): CoerceResult {
+export function coerceCell(raw: unknown, field: ImportField | null | undefined, t?: TranslateFn | null, opts: CoerceOptions = {}): CoerceResult {
     const text = String(raw ?? '').trim();
     const type = field?.type || 'text';
     if (text === '') {
@@ -247,10 +297,8 @@ export function coerceCell(raw: unknown, field: ImportField | null | undefined, 
         return { value: type === 'bool' ? false : null, error: null };
     }
     switch (type) {
-        case 'number': {
-            const n = parseNumberish(text);
-            return Number.isFinite(n) ? { value: n, error: null } : { value: null, error: tr(t, 'studio_apps_tables.cell.not_number', '“{text}” is not a number', { text }) };
-        }
+        case 'number': return numberCell(text, field, t, opts);
+        case 'relation': return relationCell(text, field, t, opts);
         case 'bool': {
             const lowered = text.toLowerCase();
             if (YES.has(lowered)) return { value: true, error: null };
@@ -291,7 +339,7 @@ export function coerceCell(raw: unknown, field: ImportField | null | undefined, 
  * can be pointed at. A field left empty is omitted rather than sent as null,
  * which lets the column's own default apply.
  */
-export function buildImportRows({ header = [], rows = [], lines }: Partial<ParsedPaste> = {}, mapping: string[] = [], fields: ImportField[] = [], t?: TranslateFn | null): ImportRow[] {
+export function buildImportRows({ header = [], rows = [], lines }: Partial<ParsedPaste> = {}, mapping: string[] = [], fields: ImportField[] = [], t?: TranslateFn | null, opts: CoerceOptions = {}): ImportRow[] {
     const byKey = new Map(importableFields(fields).map((f: ImportField): [string, ImportField] => [f.key, f]));
     return rows.map((cells: string[], index: number) => {
         const values: Record<string, unknown> = {};
@@ -299,7 +347,7 @@ export function buildImportRows({ header = [], rows = [], lines }: Partial<Parse
         mapping.forEach((key: string, col: number) => {
             const field = key ? byKey.get(key) : null;
             if (!field) return;
-            const { value, error } = coerceCell(cells[col], field, t);
+            const { value, error } = coerceCell(cells[col], field, t, opts);
             if (error) {
                 problems.push({ column: header[col] || tr(t, 'studio_apps_tables.paste.column_n', 'Column {n}', { n: col + 1 }), fieldKey: key, message: error });
                 return;

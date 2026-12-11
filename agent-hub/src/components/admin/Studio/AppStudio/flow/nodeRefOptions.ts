@@ -8,6 +8,7 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppDefinition, AppNode } from '../inspector/appDefinition';
 import type { RefOption } from './stepReferences';
+import { componentTypeLabel } from '../editor/componentTypeText';
 
 /** A node pick: the RefOption plus the component type the narrowing reads. */
 export interface NodeOption extends RefOption {
@@ -17,26 +18,32 @@ export interface NodeOption extends RefOption {
 /** The component type that keeps each set_ui state (the validator's uiStepChecks.mts has the same table). */
 const UI_STATE_TYPES: Readonly<Record<string, string>> = Object.freeze({ activeTab: 'tabs', open: 'modal', selection: 'data_grid' });
 
-function nodeLabel(node: AppNode): string {
+/**
+ * What the author wrote on the node with the type's name ("Save · Button"); a node without text of
+ * its own is named by its type and its screen ("Data grid · Orders"), never by its id.
+ */
+function nodeLabel(node: AppNode, screenName: string, t: TranslateFn | null): string {
+    const type = componentTypeLabel(node.type, t);
     const props = (node.props || {}) as Record<string, unknown>;
     for (const key of ['label', 'title', 'heading', 'text', 'name', 'placeholder']) {
         const v = props[key];
-        if (typeof v === 'string' && v.trim()) return `${v.trim().slice(0, 60)} · ${node.type}`;
+        if (typeof v === 'string' && v.trim()) return `${v.trim().slice(0, 60)} · ${type}`;
     }
-    return `${node.id} · ${node.type}`;
+    return screenName ? `${type} · ${screenName}` : type;
 }
 
 /** Every node with an id, in screen order (children after their parent). */
-export function collectNodes(definition: AppDefinition | null | undefined): NodeOption[] {
+export function collectNodes(definition: AppDefinition | null | undefined, t: TranslateFn | null = null): NodeOption[] {
     const out: NodeOption[] = [];
-    const walk = (nodes: AppNode[] | null | undefined) => {
+    const walk = (nodes: AppNode[] | null | undefined, screenName: string) => {
         for (const n of nodes || []) {
-            if (n && typeof n.id === 'string' && typeof n.type === 'string') out.push({ id: n.id, label: nodeLabel(n), type: n.type });
-            if (Array.isArray(n?.children)) walk(n.children);
+            if (n && typeof n.id === 'string' && typeof n.type === 'string') out.push({ id: n.id, label: nodeLabel(n, screenName, t), type: n.type });
+            if (Array.isArray(n?.children)) walk(n.children, screenName);
         }
     };
     for (const screen of definition?.screens || []) {
-        for (const section of screen.sections || []) walk(section.children);
+        const screenName = typeof screen.name === 'string' ? screen.name.trim() : '';
+        for (const section of screen.sections || []) walk(section.children, screenName);
     }
     return out;
 }

@@ -11,9 +11,12 @@ const studioAppStore = require('../../stores/studioAppStore');
 const { LIMITS } = require('../../appStudio/componentSpecs');
 const { canonicalizeAppDefinition } = require('../../appStudio/canonicalize');
 const { schemaNewerBody } = require('../../appStudio/schemaSince.mts');
+const { buildReactBlocks } = require('../../appStudio/code/reactBlockBuild.mts');
+const { importedModelNewerBody } = require('../../core/dataEngine/dataModel/modelVersion.mts');
 const { installTemplate } = require('../../appStudio/templateInstall');
 const { sanitizeAppImport } = require('../../appStudio/appPortability');
 const { installAppContent } = require('../../appStudio/appContentInstall');
+const { installAppParts } = require('../../appStudio/appParts.mts');
 const { applyCopiedAssets } = require('../../appStudio/portableAssetStore.mts');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { requireAuth } = require('../../auth/permissions');
@@ -59,6 +62,9 @@ router.post('/import', requireAuth, requireManageApps, appImportLimiter, async (
         const body = req.body || {};
         const envelope = (body && typeof body === 'object' && body.envelope !== undefined) ? body.envelope : body;
 
+        const newer = importedModelNewerBody(envelope);
+        if (newer) return res.status(422).json(newer);
+
         const { app: appMeta, template, content, report, errors, warnings } = sanitizeAppImport(envelope);
         if (!template) {
             return res.status(400).json({ error: 'That file could not be imported', code: 'invalid_archive', details: errors });
@@ -75,6 +81,8 @@ router.post('/import', requireAuth, requireManageApps, appImportLimiter, async (
         const canon = canonicalizeAppDefinition(copy);
         if (canon.refused) return res.status(422).json(schemaNewerBody(copy));
         const definition = canon.def;
+        // A file can carry any `compiled`: every React block is built again here.
+        await buildReactBlocks(definition);
 
         // Owner and organisation are facts of THIS installation, read from the
         // session and never from the file.
@@ -104,6 +112,10 @@ router.post('/import', requireAuth, requireManageApps, appImportLimiter, async (
         // definition rewritten to their ids in this app.
         const carried = await applyCopiedAssets({ app: created, definition: install.definition ?? definition, assets: template.assets });
 
+        // What travels with the app besides its screens and data (the register of app parts: its
+        // tests with their revisions). Never fatal: what did not land is said.
+        const parts = await installAppParts(created.id, template, install.definition ?? definition, userId);
+
         const model = template.dataModel || null;
         const app = await studioAppStore.getStudioApp(created.id);
         const filled = report.rows || report.files
@@ -124,6 +136,7 @@ router.post('/import', requireAuth, requireManageApps, appImportLimiter, async (
                 installed: {
                     rows: filled.rows, files: filled.files, dataModelVersion: install.dataModelVersion,
                     ...(carried.report ? { assets: carried.report } : {}),
+                    ...parts.installed,
                 },
             },
             warnings: [
@@ -131,6 +144,7 @@ router.post('/import', requireAuth, requireManageApps, appImportLimiter, async (
                 ...(filled.error ? [filled.error] : []),
                 ...filled.skipped,
                 ...(carried.report ? carried.report.skipped : []),
+                ...parts.warnings,
             ],
         });
     } catch (err) {

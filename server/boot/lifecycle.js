@@ -127,7 +127,7 @@ function stopMeetingTicks(ticks) {
 /**
  * Register the SIGTERM / SIGINT handlers. Returns the shutdown function.
  * `server` is the one startServer returned; without it (a test) the connection steps are skipped.
- * @param {{ otel: { shutdown: Function }, disconnectRedis: Function, server?: ClosableServer, log?: { info?: any, warn?: any }, proc?: NodeJS.Process, deps?: { automationRunner?: any, backgroundRun?: any, meetingRuns?: any, meetingTicks?: { stop: () => void }, chatSignals?: any, configStore?: any, opsMetricsPush?: any, studioAppDbStore?: any, usageOpenObservePush?: any, webpageDbStore?: any } }} opts
+ * @param {{ otel: { shutdown: Function }, disconnectRedis: Function, server?: ClosableServer, log?: { info?: any, warn?: any }, proc?: NodeJS.Process, deps?: { automationRunner?: any, backgroundRun?: any, meetingRuns?: any, meetingTicks?: { stop: () => void }, dataJobs?: { stop: () => Promise<unknown> }, chatSignals?: any, configStore?: any, opsMetricsPush?: any, studioAppDbStore?: any, usageOpenObservePush?: any, webpageDbStore?: any } }} opts
  */
 function installGracefulShutdown({ otel, disconnectRedis, server, log = defaultLog, proc = process, deps = {} }) {
     let _shuttingDown = false;
@@ -181,6 +181,14 @@ function installGracefulShutdown({ otel, disconnectRedis, server, log = defaultL
                     const backgroundRun = deps.backgroundRun || require('../appStudio/backgroundRun.mts');
                     await backgroundRun.stop({ timeoutMs: Math.max(1000, drainMs - 2000) });
                 } catch (e) { log.warn('[Server] background action drain failed:', /** @type {Error} */ (e).message); }
+            })(),
+            // Data jobs (load runs) finish their chunk, checkpoint and go back to the queue; one that
+            // does not in time is taken over from its checkpoint by the next sweep.
+            (async () => {
+                try {
+                    const dataJobs = deps.dataJobs || require('../jobs/studioAppDataJobs.mts');
+                    await Promise.race([dataJobs.stop(), new Promise((r) => setTimeout(r, Math.max(1000, drainMs - 2000)).unref?.())]);
+                } catch (e) { log.warn('[Server] data job drain failed:', /** @type {Error} */ (e).message); }
             })(),
         ]);
         // Connections whose request ended during the drain are idle now.

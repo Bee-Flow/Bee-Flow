@@ -165,6 +165,11 @@ jobs:
               # required by componentSpecs/objectShapes.js (the custom and React blocks' cleaners), and what they require
               - 'server/appStudio/customBlock/{blockShape,blockCss,blockLimits,reactBlockShape}.mts'
               - 'server/shared/blockTemplate/{index,parse,sanitize,serialize,vocabulary,render,frame,dom,interpolation}.mjs'
+              # required by componentSpecs/objectShapes.js (the code component's shape)
+              - 'server/appStudio/code/codeComponents.mts'
+              # required by componentSpecs/limits.js (the app's size budgets), and what it requires
+              - 'server/appStudio/appBudgets.mts'
+              - 'server/utils/envNumber.mts'
               # read as text by src/features/app-studio/core/runtime/stepIndex.lockstep.test.ts (the server's step walk)
               - 'server/appStudio/actionSequence.js'
               # read as text by src/features/apps/model/compatCorpus.test.ts (the stored apps the phone plans)
@@ -192,6 +197,8 @@ jobs:
               - 'server/routes/automation/crud.js'
               # the use cases those routes call: server/usecases/ keeps their sub-folders
               - 'server/usecases/{agents,ai,knowledgeBases}/**'
+              # the App Studio gallery rows (/mine) and their storage use
+              - 'server/usecases/studioApps/appHelpers.js'
               - 'server/stores/{coworkRows,notificationStore,skillStore}.js'
               - 'server/stores/skill/{rows,reads,usage}.js'
               - 'server/stores/transcription/rowShape.js'
@@ -307,7 +314,7 @@ jobs:
             server:
               - 'server/**'
               - '.nvmrc'
-              - 'scripts/{eslint-budget,complexity-tail-ratchet,any-share,check-server-manifest,check-playwright-lockstep,check-legal-catalogue,source-text-tests,count-ratchet,coverage-ratchet,mts-coverage,checkjs-ratchet,check-new-code-types,check-compat-corpus,gen-i18n-defaults,i18n-key-guard,i18n-split,entry-point}.mjs'
+              - 'scripts/{eslint-budget,complexity-tail-ratchet,any-share,check-server-manifest,check-playwright-lockstep,check-legal-catalogue,source-text-tests,count-ratchet,coverage-ratchet,mts-coverage,checkjs-ratchet,check-new-code-types,check-neutral-names,check-compat-corpus,gen-i18n-defaults,i18n-key-guard,i18n-split,entry-point}.mjs'
               - 'scripts/{gen-api-reference.mjs,api-reference-walk.cjs}'
               - 'docs/static/openapi.json'
               - 'scripts/eslint/**'
@@ -834,6 +841,12 @@ jobs:
         if: github.event_name == 'pull_request'
         working-directory: .
         run: node scripts/check-new-code-types.mjs --base ${{ github.event.pull_request.base.sha }}
+      # check:fast runs lint:neutral-names against origin/main; fast-gates has no
+      # base, so the lines added to the App Studio registry files are checked here.
+      - name: No product names of other vendors in the App Studio registry files
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        run: node scripts/check-neutral-names.mjs --base ${{ github.event.pull_request.base.sha }}
 
   server-shard:
     name: Server tests (shard ${{ matrix.shard }}/5)

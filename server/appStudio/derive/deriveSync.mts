@@ -16,7 +16,9 @@
  *
  * WHEN A ROW IS DERIVED. A create or update whose values name a field a set reads (its `sources`)
  * runs that set for the row; a write that names none leaves the row's derived values alone, so a
- * write that sets a derived field by hand (and no source) keeps it. An update reads the stored
+ * write that sets a derived field by hand (and no source) keeps it. An onlyOnWrite rule (the new
+ * field of a switched field change) fills its target only for a write that names that rule's own
+ * source, so a write that runs the set for another rule keeps what it gives that target. An update reads the stored
  * row first (the fields the rules read), so a rule that reads two fields sees both.
  *
  * WHAT IT WRITES. The fields set's targets join the write itself (one statement, record triggers
@@ -44,7 +46,7 @@ import { envInt } from '../../utils/envNumber.mts';
 import type { DeriveSessionOpts } from './deriveSession.mts';
 import { readRows, storedFields, type RowSnapshot, type RowsDeps } from './deriveRows.mts';
 import { storedValue } from './deriveCast.mts';
-import { ruleSetsOf, type DeriveField, type DeriveTable, type Obj } from './deriveShape.mts';
+import { isOnlyOnWrite, ruleSetsOf, rulesOf, type DeriveField, type DeriveTable, type ExprRule, type Obj } from './deriveShape.mts';
 import type { DetailsTarget } from './deriveDetails.mts';
 import { writeDetails, type DetailsRow, type DetailsWriteDeps } from './deriveDetailsWrite.mts';
 import { openRuleSets, type OpenedSet, type RuleSetsRun } from './deriveSets.mts';
@@ -156,6 +158,9 @@ async function runSets(ctx: WriteCtx, sets: OpenedSet[], entries: WriteEntry[], 
     const pending: Pending[] = [];
     let failed = false;
     const level = (depth.getStore() ?? 0) + 1;
+    // An onlyOnWrite rule fills its target only for a write that names its source (deriveShape.mts ExprRule).
+    const onlyOnWrite = rulesOf(ctx.table).filter(isOnlyOnWrite).map((r) => ({ target: (r as ExprRule).target, source: (r as ExprRule).expr.trim() }));
+    const keptOf = (i: number): Set<string> => new Set(onlyOnWrite.filter((r) => !Object.hasOwn(entries[i].values, r.source)).map((r) => r.target));
     for (const opened of sets) {
         const { session } = opened;
         const picked = entries.map((_e, i) => i).filter((i) => session.sources.some((k) => touched[i].has(k)));
@@ -163,9 +168,10 @@ async function runSets(ctx: WriteCtx, sets: OpenedSet[], entries: WriteEntry[], 
         const out = await depth.run(level, () => session.apply(picked.map((i) => base[i])));
         if (out.failedRules.length) failed = true;
         picked.forEach((i, j) => {
-            const row = out.rows[j];
+            const kept = opened.details ? new Set<string>() : keptOf(i);
+            const row = kept.size ? { ...out.rows[j], ...pickPresent(base[i], [...kept]) } : out.rows[j];
             if (opened.details) return;
-            Object.assign(values[i], pickPresent(row, session.targets));
+            Object.assign(values[i], pickPresent(row, session.targets.filter((t) => !kept.has(t))));
             base[i] = row;
             // A details set that reads what this set made runs for the row too.
             for (const t of session.targets) touched[i].add(t);

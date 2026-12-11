@@ -167,7 +167,9 @@ function randHex(n: number): string {
 }
 export function newConnectorId(): string { return `conn_${randHex(6)}`; }
 
+/** The kind of a connector in plain words; a file source (made in the Sources tab, not here) is "File", never its code. */
 export function labelForKind(kind: string | undefined, t: TranslateFn): string | undefined {
+    if (kind === 'file') return t('studio_warehouse.wizard.kind.file', 'File');
     return kinds(t).find((k) => k.value === kind)?.tag || kind;
 }
 

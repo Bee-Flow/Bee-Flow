@@ -6,6 +6,7 @@
  * Draggable/droppable id vocabulary (shared with the shell + canvas):
  *   <nodeId>              — a canvas node (useSortable in EditorNodeWrapper)
  *   'palette:<type>'      — a palette row (useDraggable in Palette.jsx)
+ *   'palette:code:<Name>' — a declared code component (CodePaletteGroup.tsx)
  *   'section:<sectionId>' — an empty-section drop zone (useDroppable in Canvas)
  *
  * SortableContext placement (documented design choice): ONE SortableContext
@@ -31,6 +32,20 @@ import { deepClone, findNode, insertNode, moveNode, newId, subtreeIds } from '..
 const SECTION_PREFIX = 'section:';
 const SCREENTAB_PREFIX = 'screentab:';
 export const PALETTE_PREFIX = 'palette:';
+const CODE_PALETTE_PREFIX = `${PALETTE_PREFIX}code:`;
+
+/** The palette id of the declared code component `name`. */
+export function codePaletteId(name: string): string {
+    return `${CODE_PALETTE_PREFIX}${name}`;
+}
+
+/**
+ * Types that are placed only with the name of what they show: a `code_component` names a code
+ * component the app declares. The palette offers each declared one by its own name
+ * (CodePaletteGroup.tsx), never the bare type, and a node of it is never built without a name:
+ * that node could not be saved.
+ */
+export const NAMED_ONLY_TYPES: ReadonlySet<string> = new Set(['code_component']);
 
 /** The members of a component-registry entry that the editor reads. */
 export interface ComponentEntry {
@@ -46,6 +61,8 @@ export interface ComponentEntry {
 interface DragPayload {
     type?: string;
     componentType?: string;
+    /** A code component's declared name (`code_component` only). */
+    component?: string;
 }
 
 /** The dragged or hovered entry: dnd-kit's `active` / `over`, or a test's plain object. */
@@ -104,11 +121,11 @@ function firstSectionOfScreen(definition: AppDefinition | null | undefined, scre
 /**
  * Build a fresh node for a component type from the registry defaults.
  * Containers get an empty children array (container-ness contract of
- * definitionOps). Returns null for unknown types.
+ * definitionOps). Returns null for unknown types, and for a NAMED_ONLY_TYPES type without a name.
  */
-export function buildNode(type: string): AppNode | null {
+export function buildNode(type: string, component?: string): AppNode | null {
     const entry = (APP_COMPONENT_TYPES as Record<string, ComponentEntry | undefined>)[type];
-    if (!entry) return null;
+    if (!entry || (NAMED_ONLY_TYPES.has(type) && !component)) return null;
     const node: AppNode = {
         id: newId('component'),
         type,
@@ -117,7 +134,16 @@ export function buildNode(type: string): AppNode | null {
         style: { ...(entry.defaultStyle || {}) },
     };
     if (entry.container) node.children = [];
+    // A code component instance names the declared component it places.
+    if (type === 'code_component' && component) node.props = { ...node.props, component };
     return node;
+}
+
+/** The component type (and code component name) a palette drag carries. */
+function paletteTarget(active: DragEntry, data: DragPayload): { type: string; component?: string } {
+    const id = String(active.id);
+    if (id.startsWith(CODE_PALETTE_PREFIX)) return { type: 'code_component', component: data.component || id.slice(CODE_PALETTE_PREFIX.length) };
+    return { type: data.componentType || id.slice(PALETTE_PREFIX.length), component: data.component };
 }
 
 /** dnd-kit hands entry.data as a ref ({ current }); tests pass plain objects. */
@@ -161,9 +187,8 @@ export function computeDragEnd({ active, over, definition, screenId }: DragEndIn
         || (typeof active.id === 'string' && active.id.startsWith(PALETTE_PREFIX));
 
     if (isPalette) {
-        const componentType = activeData.componentType
-            || String(active.id).slice(PALETTE_PREFIX.length);
-        const node = buildNode(componentType);
+        const target = paletteTarget(active, activeData);
+        const node = buildNode(target.type, target.component);
         if (!node) return null;
         if (overScreenTabId) {
             // Dropping a palette component on a screen tab adds it to that

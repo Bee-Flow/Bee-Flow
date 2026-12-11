@@ -7,6 +7,7 @@
 
 const { clone, resolveRefs } = require('../refs');
 const { writeOpts } = require('../context');
+const { isDataModelNewer, dataModelNewerMessage } = require('../../../../core/dataEngine/dataModel/modelVersion.mts');
 
 /**
  * An app's own tables (F13): the SHAPE capture read from
@@ -48,21 +49,49 @@ async function installAppDataModel(appId, entity, ctx, report) {
     }
 }
 
+/**
+ * Whether an app part may be installed at all, before anything of it is written, and what the
+ * definition gate found. The definition is stored and stamped as given; the gate only says
+ * whether, and what it found. A part without a definition gets the store's empty app, as it always
+ * did: there is nothing to gate. A data model a newer installation wrote refuses the part too.
+ * Throws the refusal; answers the findings (errors only: a warning can name an id canonicalize
+ * would generate, which differs per call).
+ */
+function gateAppPart(entity) {
+    const { gateDefinition } = require('../../../appDefinitionGate.mts');
+    const gate = entity.definition == null ? null : gateDefinition(entity.definition);
+    if (gate && gate.verdict === 'refuse') throw new Error(gate.errors[0].message);
+    if (isDataModelNewer(entity.dataModel)) throw new Error(dataModelNewerMessage(entity.dataModel));
+    return gate && gate.verdict === 'warn' ? { errors: gate.errors } : null;
+}
+
+/**
+ * What travels with the app besides its definition and data model: the app parts of App Studio's
+ * register (appStudio/appParts.mts, the tests with their revisions), decided again on the way in.
+ * Never fatal: the app is installed, and what did not land is said.
+ * @param {string} appId
+ * @param {Record<string, unknown>} entity
+ */
+async function installAppPartsOf(appId, entity, ctx, report) {
+    try {
+        const { installAppParts } = require('../../../../core/featureModules').featureModule('appStudio/appParts');
+        const out = await installAppParts(appId, entity, entity.definition, ctx.ownerId);
+        report.warnings.push(...out.warnings.map((w) => `"${entity.name}": ${w}`));
+    } catch (err) {
+        report.warnings.push(`The tests of "${entity.name}" could not be installed: ${/** @type {Error} */ (err).message}`);
+    }
+}
+
 async function installApps(entities, ctx, report) {
     if (!ctx.can('app_studio')) {
         for (const e of entities) report.skipped.push({ ref: e.ref, kind: 'app', why: 'App Studio is not part of this plan.', permanent: true });
         return;
     }
     const studioAppStore = require('../../../../stores/studioAppStore');
-    const { gateDefinition, appCopyNotes } = require('../../../appDefinitionGate.mts');
+    const { appCopyNotes } = require('../../../appDefinitionGate.mts');
     for (const entity of entities) {
         try {
-            // The definition is stored and stamped as given; the gate only says whether, and what it found.
-            // A part without a definition gets the store's empty app, as it always did: there is nothing to gate.
-            const gate = entity.definition == null ? null : gateDefinition(entity.definition);
-            if (gate && gate.verdict === 'refuse') throw new Error(gate.errors[0].message);
-            // Errors only: a warning can name an id canonicalize would generate, which differs per call.
-            const findings = gate && gate.verdict === 'warn' ? { errors: gate.errors } : null;
+            const findings = gateAppPart(entity);
             const created = await studioAppStore.createStudioApp({
                 userId: ctx.ownerId,
                 organizationId: ctx.organizationId,
@@ -75,6 +104,7 @@ async function installApps(entities, ctx, report) {
             await studioAppStore.setAppProject(created.id, ctx.ownerId, ctx.projectId);
             ctx.refMap.set(entity.ref, created.id);
             await installAppDataModel(created.id, entity, ctx, report);
+            await installAppPartsOf(created.id, entity, ctx, report);
             await ctx.stamp({ ref: entity.ref, kind: 'app', entityId: created.id, payload: entity.definition });
             report.installed.apps.push({ ref: entity.ref, id: created.id, name: entity.name, ...(findings ? { findings } : {}) });
             report.warnings.push(...appCopyNotes(entity.name, entity.definition));
@@ -84,4 +114,4 @@ async function installApps(entities, ctx, report) {
     }
 }
 
-module.exports = { installAppDataModel, installApps };
+module.exports = { installAppDataModel, installAppPartsOf, installApps };

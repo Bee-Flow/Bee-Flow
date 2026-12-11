@@ -1,12 +1,18 @@
-import { render, waitFor } from '@testing-library/react';
+import { render as rtlRender, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { queryWrapper } from '@/test/queryWrapper';
 
 vi.mock('./useAppRoles', () => ({ default: vi.fn(), useOrgDirectory: vi.fn() }));
 
 import RolesManager, { describeRoleAccess } from './RolesManager';
 import useAppRoles, { useOrgDirectory } from './useAppRoles';
+import { collabApi } from '../collab/collabApi';
+import { EditorChromeContext } from '../editor/EditorChromeContext';
+
+// The builders section below the roles reads its own lists.
+const render = (ui) => rtlRender(ui, { wrapper: queryWrapper() });
 
 let saveRoles; let assignMember; let removeMember;
 
@@ -37,6 +43,8 @@ beforeEach(() => {
     saveRoles = vi.fn().mockResolvedValue({});
     assignMember = vi.fn().mockResolvedValue({});
     removeMember = vi.fn().mockResolvedValue({});
+    vi.spyOn(collabApi, 'listBuilders').mockResolvedValue({ role: 'owner', people: [{ userId: 'me', role: 'owner', name: 'Me', email: null }] });
+    vi.spyOn(collabApi, 'listPendingChanges').mockResolvedValue({ changes: [] });
     useAppRoles.mockReturnValue(hookState());
     useOrgDirectory.mockReturnValue({
         groups: [{ id: 'g1', name: 'Sales' }],
@@ -157,6 +165,67 @@ describe('RolesManager', () => {
         expect(getByTestId('member-role-unsaved').textContent).toMatch(/Save your roles first/i);
         expect(getByText('Assign').closest('button').disabled).toBe(true);
         expect(assignMember).not.toHaveBeenCalled();
+    });
+
+    describe('a save that rewrote the definition', () => {
+        const rewritten = { schemaVersion: 4, screens: [{ id: 's1', name: 'Home', sections: [] }], actions: {} };
+        const saveThrough = async (adopts) => {
+            const user = userEvent.setup();
+            const onCommit = vi.fn();
+            const chrome = { flush: vi.fn().mockResolvedValue({ ok: true }), adoptServerDefinition: vi.fn(() => adopts) };
+            saveRoles.mockResolvedValue({ modelVersion: 3, definitionVersion: 7, definition: rewritten });
+            const { getByText } = render(
+                <EditorChromeContext.Provider value={chrome}>
+                    <RolesManager appId="a1" definition={emptyDef} onCommit={onCommit} />
+                </EditorChromeContext.Provider>,
+            );
+            await user.click(getByText('Add role'));
+            await user.click(getByText('Save roles'));
+            await waitFor(() => expect(onCommit).toHaveBeenCalled());
+            expect(chrome.flush.mock.invocationCallOrder[0]).toBeLessThan(saveRoles.mock.invocationCallOrder[0]);
+            expect(chrome.adoptServerDefinition).toHaveBeenCalledWith(rewritten, 7);
+            return onCommit.mock.calls[0][0];
+        };
+
+        it('is adopted, and the roles are mirrored onto it', async () => {
+            const next = await saveThrough(true);
+            expect(next.screens).toEqual(rewritten.screens);
+            expect(next.roles).toHaveLength(2);
+        });
+
+        it('leaves the editor on its own definition while it has unsaved edits', async () => {
+            const next = await saveThrough(false);
+            expect(next.screens).toEqual([]);
+        });
+    });
+
+    it('shows a role by its name only, never the stored key next to it', () => {
+        useAppRoles.mockReturnValue(hookState({ roles: [{ key: 'member', label: 'Member' }] }));
+        const { queryByText } = render(<RolesManager appId="a1" definition={emptyDef} onCommit={() => {}} />);
+        expect(queryByText('member')).toBeNull();
+    });
+
+    it('shows a builder the roles as the owner\'s: marked, nothing to change, no form that cannot be saved', async () => {
+        collabApi.listBuilders.mockResolvedValue({ role: 'builder', people: [], directory: [{ id: 'u9', name: 'Nora' }] });
+        useAppRoles.mockReturnValue(hookState({ members: [{ userId: 'u9', roleKey: 'member' }] }));
+        useOrgDirectory.mockReturnValue({ groups: [], users: [], isLoading: false, available: false });
+        const { findByTestId, queryByText, queryByLabelText, getAllByText } = render(<RolesManager appId="a1" definition={emptyDef} onCommit={() => {}} />);
+        expect((await findByTestId('roles-owner-only')).textContent).toBe('Only the owner changes roles and who gets them. You see them here as they are.');
+        expect(queryByText('Add role')).toBeNull();
+        expect(queryByText('Save roles')).toBeNull();
+        expect(queryByText('Assign')).toBeNull();
+        expect(queryByLabelText('User id to assign')).toBeNull();
+        // Names, not ids, from the app's own list of names.
+        expect(getAllByText('Nora').length).toBeGreaterThan(0);
+    });
+
+    it('lets an owner without the administrator\'s directory pick a person by name, never type an id', async () => {
+        collabApi.listBuilders.mockResolvedValue({ role: 'owner', people: [], directory: [{ id: 'u9', name: 'Nora' }] });
+        useOrgDirectory.mockReturnValue({ groups: [], users: [], isLoading: false, available: false });
+        const { findByLabelText, queryByLabelText } = render(<RolesManager appId="a1" definition={emptyDef} onCommit={() => {}} />);
+        const pick = await findByLabelText('Person to assign');
+        await waitFor(() => expect(pick.textContent).toContain('Nora'));
+        expect(queryByLabelText('User id to assign')).toBeNull();
     });
 });
 

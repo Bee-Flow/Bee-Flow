@@ -11,6 +11,11 @@ import AppCustomCss from './components/admin/Studio/AppStudio/runtime/AppCustomC
 import AppRenderer from './components/admin/Studio/AppStudio/runtime/AppRenderer';
 import { loadCustomBlock } from './components/admin/Studio/AppStudio/runtime/components/customBlock/CustomBlockLoader';
 import { loadReactRuntime } from './marketing/reactBlock/loadRuntime';
+import { FRAME_LOG_MAX_LINES, setFrameLogSink, type FrameLogEntry } from './marketing/reactBlock/frameLog';
+
+declare global {
+    interface Window { __bfFrameLog?: FrameLogEntry[] }
+}
 import { initialVariableValues } from '@shared/appDefinition/variableScopes.mjs';
 import type { DataState } from './components/admin/Studio/AppStudio/runtime/DataContext';
 import { CANVAS_GROUND, themeVars } from './components/admin/Studio/AppStudio/runtime/themeVars';
@@ -189,6 +194,13 @@ export async function mount(container: Container, {
     // fetched only for a definition that has one.
     const hasReactBlock = JSON.stringify(definition ?? null).includes('"type":"react_block"');
     await Promise.all([loadCustomBlock(), hasReactBlock ? loadReactRuntime() : null]);
+    // The console of each React block's frame, for the builder's screenshot (render service reads
+    // window.__bfFrameLog). Set before the first render, so every frame is built listening.
+    if (hasReactBlock) {
+        const lines: FrameLogEntry[] = [];
+        window.__bfFrameLog = lines;
+        setFrameLogSink((entry) => { if (lines.length < FRAME_LOG_MAX_LINES) lines.push(entry); });
+    }
     const root = createRoot(container);
     flushSync(() => {
         root.render(

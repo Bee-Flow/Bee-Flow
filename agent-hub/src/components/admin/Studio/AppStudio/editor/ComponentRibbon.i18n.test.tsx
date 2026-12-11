@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { DndContext } from '@dnd-kit/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // The palette reads the component catalog for its per-card descriptions.
@@ -33,6 +34,9 @@ vi.mock('@/hooks/useTranslation', () => {
         'app_studio.palette.tab_start_here': 'Begin hier',
         'app_studio.palette.tab_all': 'Alles',
         'app_studio.palette.data': 'Gegevens',
+        'studio_editor.components.button.label': 'Knop',
+        'studio_editor.components.button.description': 'Een knop waarmee mensen een actie starten.',
+        'studio_editor.components.chart.label': 'Grafiek',
     };
     const t = (key: string, fallbackOrParams?: string | TranslateParams, paramsArg?: TranslateParams | null) => {
         const hasFallback = typeof fallbackOrParams === 'string';
@@ -97,7 +101,7 @@ describe('ComponentRibbon — translated group names', () => {
 
         // Data's components are on screen — the click selected the category
         // 'Data', not the string 'Gegevens'.
-        expect(screen.getByTitle(/^Chart — click to add/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Grafiek' })).toBeInTheDocument();
         // …and it is the id that is persisted, so a tab stored in one language
         // still resolves in another.
         expect(scopedStorage.getItem(RIBBON_TAB_KEY)).toBe('Data');
@@ -108,5 +112,21 @@ describe('ComponentRibbon — translated group names', () => {
         act(() => { fireEvent.click(screen.getByRole('tab', { name: 'Gegevens' })); });
         // Twice: the tab and the caption beneath its cluster.
         expect(screen.getAllByText('Gegevens')).toHaveLength(2);
+    });
+
+    it('names the cards under "Start here" in the session language, with a plain line about each', async () => {
+        const user = userEvent.setup();
+        renderRibbon();
+        // The card's name and its screen tip, not the catalog's English or its note for the AI builder.
+        const card = screen.getByRole('button', { name: 'Knop' });
+        expect(screen.queryByRole('button', { name: 'Button' })).toBeNull();
+        await user.hover(card);
+        expect(await screen.findByText('Een knop waarmee mensen een actie starten.')).toBeInTheDocument();
+    });
+
+    it('finds a component by the name it has on screen', () => {
+        renderRibbon();
+        act(() => { fireEvent.click(screen.getByRole('tab', { name: 'Alles' })); });
+        expect(screen.getAllByText('Grafiek').length).toBeGreaterThan(0);
     });
 });

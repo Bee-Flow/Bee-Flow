@@ -21,6 +21,8 @@ import DatasetParamsField from './DatasetParamsField';
 import type { ParamRow } from './datasetParamRows';
 import { useQueryDescriptors } from './useQueryDescriptors';
 import { useEditorChrome } from '../editor/EditorChromeContext';
+import { useMayDo } from '../collab/buildRights';
+import OwnerPart from '../collab/OwnerPart';
 import AppChart from '../runtime/components/AppChart';
 import { DEFAULT_RUNTIME, RuntimeProvider, type RuntimeValue } from '../runtime/RuntimeContext';
 import type { QueryBuilderProps, ConfigureDataButtonProps } from './QueryBuilder.types';
@@ -276,6 +278,8 @@ export function ConfigureDataButton({ patch, componentType = 'chart', disabled =
     const chrome = useEditorChrome();
     const appId = chrome?.appId ?? null;
     const [open, setOpen] = useState(false);
+    // Saving a view makes a dataset, which is the owner's (collab/buildRights.ts `data_manage`).
+    const mayBuild = useMayDo('data_manage');
 
     const handleSave = useCallback(({ datasetId, chart }: BuiltView) => {
         if (!datasetId) return;
@@ -295,6 +299,7 @@ export function ConfigureDataButton({ patch, componentType = 'chart', disabled =
         patch?.(p);
     }, [componentType, patch]);
 
+    if (!mayBuild) return <OwnerPart text={t('studio_apps_bi.query.owner_only', 'The owner of the app builds new views of its data. You can pick a saved one.')} />;
     return (
         <div className="flex flex-col gap-1">
             <button

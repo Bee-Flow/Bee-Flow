@@ -14,6 +14,31 @@ const {
     handleErr, resolveDataContext, publicTable, parseListQuery, kickStaleSync, LINK_REFUSED, linkedTableFlags, readOne,
 } = require('./appDataContext');
 const { fallback } = require('../../utils/bestEffort');
+const { typedValueRefusal, wordedWriteError } = /** @type {typeof import('../../appStudio/dataModel/rowWriteWords.mts')} */ (require('../../appStudio/dataModel/rowWriteWords.mts'));
+
+/**
+ * A refused write said with the field's name and a key with values (appStudio/dataModel/rowWriteWords.mts),
+ * thrown to the terminal handler; anything else through handleErr.
+ * @param {import('express').Response} res
+ * @param {unknown} err
+ * @param {unknown} table
+ * @param {unknown} values
+ * @param {string} where
+ */
+function answerWriteError(res, err, table, values, where) {
+    const worded = wordedWriteError(err, table, values);
+    if (worded !== err) throw worded;
+    handleErr(res, /** @type {Error} */ (err), where);
+}
+
+/**
+ * A value a number field cannot hold, refused with the field's name before the database refuses it
+ * without one. writeRecord asks it after the role's rights, so a role never hears of a field it may
+ * not write.
+ * @param {unknown} table
+ * @returns {(values: Record<string, unknown>) => Error | null}
+ */
+const checkTyped = (table) => (values) => typedValueRefusal(table, values);
 
 // A write a person makes through the record API (a grid or form edit): the origin a record
 // trigger may fire on (appStudio/triggers/recordTriggerRule.mts). Who the person is, is read
@@ -78,22 +103,27 @@ async function listRecords(req, res) {
  * @param {import('express').Response} res
  */
 async function createRecord(req, res) {
+    /** @type {unknown} */
+    let table = null;
+    /** @type {unknown} */
+    let values = null;
     try {
         const ctx = await resolveDataContext(req, res, { tableId: req.params.tableId });
         if (!ctx) return;
+        table = ctx.table;
 
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
-        const values = (body.values && typeof body.values === 'object' && !Array.isArray(body.values)) ? body.values : body;
+        values = (body.values && typeof body.values === 'object' && !Array.isArray(body.values)) ? body.values : body;
 
         // writeRecord is the single record-write choke point: RLS (403), row +
         // byte quotas (409), compileInsert, exec acts-as-owner, version/row-count
         // bumps. created_by is the SESSION user; org_id is the app's org — any
         // such keys in `values` are dropped by the compiler.
-        const { id } = await actionExecutor.writeRecord(ctx.app, ctx.model, /** @type {NonNullable<typeof ctx.table>} */ (ctx.table), values, { viewer: ctx.viewer, source: USER_WRITE }); // resolved with a tableId
+        const { id } = await actionExecutor.writeRecord(ctx.app, ctx.model, /** @type {NonNullable<typeof ctx.table>} */ (ctx.table), /** @type {Record<string, unknown>} */ (values), { viewer: ctx.viewer, source: USER_WRITE, check: checkTyped(table) }); // resolved with a tableId
 
         const record = await readOne(ctx, id).catch((e) => fallback('routes/studio/appDataRecords:createRecord', e, null));
         res.json({ success: true, id, record });
-    } catch (err) { handleErr(res, err, 'records.create'); }
+    } catch (err) { answerWriteError(res, err, table, values, 'records.create'); }
 }
 
 // GET /:id/data/tables/:tableId/records/:recordId — read one.
@@ -118,9 +148,14 @@ async function getRecord(req, res) {
  * @param {import('express').Response} res
  */
 async function updateRecord(req, res) {
+    /** @type {unknown} */
+    let table = null;
+    /** @type {unknown} */
+    let values = null;
     try {
         const ctx = await resolveDataContext(req, res, { tableId: req.params.tableId });
         if (!ctx) return;
+        table = ctx.table;
 
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
         // `expectedUpdatedAt` is an ENVELOPE field, never a column: strip it
@@ -129,7 +164,6 @@ async function updateRecord(req, res) {
         const expectedUpdatedAt = typeof body.expectedUpdatedAt === 'string' && body.expectedUpdatedAt
             ? body.expectedUpdatedAt
             : null;
-        let values;
         if (body.values && typeof body.values === 'object' && !Array.isArray(body.values)) {
             values = body.values;
         } else {
@@ -140,11 +174,12 @@ async function updateRecord(req, res) {
         // Same choke point, update path: RLS (403), byte quota only (409), the
         // viewer's access filter ANDed into the WHERE — 0 rows = missing OR
         // out-of-scope, answered as a uniform 404.
-        const { changes } = await actionExecutor.writeRecord(ctx.app, ctx.model, /** @type {NonNullable<typeof ctx.table>} */ (ctx.table), values, { // resolved with a tableId
+        const { changes } = await actionExecutor.writeRecord(ctx.app, ctx.model, /** @type {NonNullable<typeof ctx.table>} */ (ctx.table), /** @type {Record<string, unknown>} */ (values), { // resolved with a tableId
             viewer: ctx.viewer,
             recordId: req.params.recordId,
             expectedUpdatedAt,
             source: USER_WRITE,
+            check: checkTyped(table),
         });
         if (!changes) {
             // With a CAS token, 0 rows has two very different meanings. Re-read
@@ -167,7 +202,7 @@ async function updateRecord(req, res) {
 
         const record = await readOne(ctx, req.params.recordId).catch((e) => fallback('routes/studio/appDataRecords:updateRecord#2', e, null));
         res.json({ success: true, record });
-    } catch (err) { handleErr(res, err, 'records.update'); }
+    } catch (err) { answerWriteError(res, err, table, values, 'records.update'); }
 }
 
 // DELETE /:id/data/tables/:tableId/records/:recordId — delete.

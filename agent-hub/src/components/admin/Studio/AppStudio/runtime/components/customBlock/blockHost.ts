@@ -53,6 +53,11 @@ export function wiredEvents(events: unknown): Record<string, string> {
  * The app's look where the block sits. The theme reaches the page as attributes and inline
  * variables on the elements around the block (the app shell, the host theme on <html>), so
  * it is read once the block is drawn (`drawn`) and again whenever one of those changes.
+ *
+ * It is also read again when the stylesheets of the block's own document change or finish
+ * loading: in the device preview the block sits in a frame whose stylesheets are copied in after
+ * the app is drawn (editor/deviceFrameSync.ts), and a read before they arrive finds no app look
+ * at all (the fallback colour and font).
  */
 export function useBlockTheme(hostRef: RefObject<HTMLDivElement | null>, drawn: boolean): BlockTheme {
     const [theme, setTheme] = useState<BlockTheme>(FALLBACK_THEME);
@@ -67,9 +72,33 @@ export function useBlockTheme(hostRef: RefObject<HTMLDivElement | null>, drawn: 
         if (typeof MutationObserver === 'undefined') return undefined;
         const observer = new MutationObserver(read);
         for (let el = host.parentElement; el; el = el.parentElement) observer.observe(el, { attributes: true });
-        return () => observer.disconnect();
+        const doc = host.ownerDocument;
+        // In the head only a stylesheet counts: one added or removed, or the text of a <style> changed.
+        const sheets = new MutationObserver((records) => { if (records.some(touchesSheet)) read(); });
+        if (doc.head) sheets.observe(doc.head, { childList: true, subtree: true, characterData: true });
+        // A <link> stylesheet applies when it has loaded, which no mutation reports; load does not
+        // bubble, so listen while it goes down. An image or a frame that loads says nothing about the look.
+        const onLoad = (event: Event) => { if (isSheet(event.target)) read(); };
+        doc.addEventListener('load', onLoad, true);
+        return () => {
+            observer.disconnect();
+            sheets.disconnect();
+            doc.removeEventListener('load', onLoad, true);
+        };
     }, [hostRef, drawn]);
     return theme;
+}
+
+/** A <link> or <style> element: what carries a stylesheet. */
+function isSheet(node: unknown): boolean {
+    const name = (node as { nodeName?: unknown } | null)?.nodeName;
+    return name === 'LINK' || name === 'STYLE';
+}
+
+/** A change in the head that touches a stylesheet: a sheet added or removed, or the text of a <style>. */
+function touchesSheet(record: MutationRecord): boolean {
+    if (record.type === 'characterData') return isSheet(record.target.parentNode);
+    return [...record.addedNodes, ...record.removedNodes].some(isSheet) || isSheet(record.target);
 }
 
 /** A height from the style knobs wins; without one the frame is as tall as its content. */

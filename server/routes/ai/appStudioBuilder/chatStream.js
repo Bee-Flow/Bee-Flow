@@ -104,11 +104,14 @@ const { assembleTurnPrompt } = require('../../../usecases/ai/appStudioBuilder/pr
 const { makeTurnUsageLogger } = require('../../../usecases/ai/appStudioBuilder/usageAccounting');
 const { runBuildLoop } = require('./buildLoop');
 const { settleHeldChange } = require('../../../usecases/ai/appStudioBuilder/heldChanges.mts');
+const { renderTestReport, testReportEvent } = require('../../../usecases/ai/appStudioBuilder/testReport.mts');
 const { handleProposedPlan, runAutoFinalizeNet, persistTurnSnapshot, classifyTurnOutcome } = require('../../../usecases/ai/appStudioBuilder/turnClosing');
 const { bestEffort, ignoreGone } = require('../../../utils/bestEffort');
 const { designNotesForTurn } = require('./designBrief.mts');
 const { turnStartState, writeTurnEndVersion } = require('../../../usecases/ai/appStudioBuilder/turnEndVersion');
 const { sessionUser } = require('../../../core/http/sessionUser');
+const { personLocale } = require('../../../i18n/personLocale.mts');
+const { BUILDER_BEFORE_PLAN } = require('../../../stores/studioApp/versionKinds.mts');
 
 // Each builder turn is a multi-iteration LLM conversation chaining many tool
 // calls — expensive. Same ceiling as the automation builder: 12/min/user.
@@ -123,6 +126,24 @@ const MAX_ITERATIONS = 24;
 // + each phase boundary. Capped so a phase-heavy build can't churn the shared
 // 20-snapshot publish history.
 const MAX_CHECKPOINTS_PER_TURN = 5;
+
+/**
+ * The end of a turn on the stream: the [TEST REPORT] of the turn (for a menu with the test tools),
+ * then `done` with what the editor follows up on.
+ * @param {(event: string, data: unknown) => void} send
+ * @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn
+ * @param {{ appId: string|null|undefined, awaitingPlan: boolean, continuation: import('../../../usecases/ai/appStudioBuilder/turnClosing').Continuation | null | undefined, workMode: unknown, toolNameSet: Set<unknown> }} end
+ */
+function sendTurnEnd(send, turn, { appId, awaitingPlan, continuation, workMode, toolNameSet }) {
+    /** @type {{ appId: string|null|undefined, finalized: boolean, awaitingPlan?: boolean, continuation?: import('../../../usecases/ai/appStudioBuilder/turnClosing').Continuation, reviewQuestions?: import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn['reviewQuestions'] }} */
+    const donePayload = { appId, finalized: turn.lastFinalized };
+    if (awaitingPlan) donePayload.awaitingPlan = true;
+    if (continuation) donePayload.continuation = continuation;
+    if (workMode) donePayload.reviewQuestions = turn.reviewQuestions;
+    const testReport = toolNameSet.has('app_run_tests') ? renderTestReport(turn) : null;
+    if (testReport) send('test_report', testReportEvent(turn));
+    send('done', donePayload);
+}
 
 router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
     const userId = sessionUser(req).id;
@@ -167,8 +188,10 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
     //    model through persistDataModel's CAS against dataModelVersion).
     //    Best-effort: on a store error the fields stay undefined and the
     //    data-reference checks are skipped for this turn (never a 500). ──
+    // A builder's turn reads the owner's app: draftWrap.userId is the owner (./turnSetup.js).
+    const builderTurn = draftWrap.buildRole === 'builder';
     try {
-        await loadTurnDataModel(draftWrap, userId);
+        await loadTurnDataModel(draftWrap, draftWrap.userId);
     } catch (e) {
         log.error('[AppStudioBuilder] data-model load failed (checks skipped this turn):', e.message);
     }
@@ -246,6 +269,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         proposedPlan: null,    // { planId, plan } once app_propose_plan fires
         reviewQuestions: null, // [{ id, prompt, options, header? }] once app_ask_questions is accepted (work modes)
         heldChange: null,      // a call held for the user's confirmation (./heldChanges.mts)
+        testRun: null,         // the last app_run_tests outcome of the turn (testReport.mts)
         lastPhaseIndex: null,  // highest phase index marked this turn
         lastValidation: null,
         persistBroken: false,
@@ -277,15 +301,19 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         });
 
         // The change held last turn: applied now on the user's "apply", before the draft state is rendered.
-        const confirmation = await settleHeldChange({ prior: priorSnapshot?.heldChange, message: effectiveMessage, workMode, draftWrap, send, turn });
+        const confirmation = await settleHeldChange({ prior: priorSnapshot?.heldChange, message: effectiveMessage, workMode, draftWrap, send, sendError, turn });
         // The system prompt, the tool menu and this turn's folded user message.
         const imageReviews = modelSupportsVision ? [] : undefined;
         const viewTool = imageReviews && prepareAppViewTool(draftWrap, inboundImages, imageReviews);
         const imageTool = workMode === 'discuss' ? null : await prepareAppImageTool({ userId, session: req.session, draftWrap, reviews: imageReviews });
         const cropTool = workMode === 'discuss' ? null : prepareAppCropTool(draftWrap, inboundImages, imageReviews);
-        const { profile, tools, toolNameSet, history, approvedPlanForTurn, workModeState, messages } = await assembleTurnPrompt({
+        // The language the person reads Bee Flow in: replies follow it (./languageNote.mts), and so
+        // do the lines the server writes into the chat itself (./turnLine.mts).
+        const personLanguage = await personLocale(req, userId);
+        const { profile, tools, toolNameSet, storedHistory, approvedPlanForTurn, workModeState, messages } = await assembleTurnPrompt({
             send, userId, modelId, resolvedTier, draftWrap, priorSnapshot, isApproval, planApproval, planMode, workMode,
             editorContext, inboundImages, modelSupportsVision, effectiveMessage, confirmation, imageTools: [imageTool?.schema, cropTool?.schema, viewTool?.schema].filter((schema) => schema !== undefined),
+            personLanguage, proseParts,
             // A new app's look: the per-app seed and, once, a design brief from a model call of
             // its own (same adapter, same usage totals; it never blocks the build).
             designNotes: ({ profile: turnProfile, approvedPlan }) => designNotesForTurn({
@@ -298,7 +326,8 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         let checkpointsThisTurn = 0;     // capped at MAX_CHECKPOINTS_PER_TURN
         /** @type {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx['writeCheckpoint']} */
         const writeCheckpoint = async (summary) => {
-            if (!draftWrap.appId || checkpointsThisTurn >= MAX_CHECKPOINTS_PER_TURN) return;
+            // The app's versions are its owner's: a builder's turn writes none.
+            if (!draftWrap.appId || builderTurn || checkpointsThisTurn >= MAX_CHECKPOINTS_PER_TURN) return;
             try {
                 const versionId = await studioAppStore.createVersionSnapshot(draftWrap.appId, userId, draftWrap.def, summary);
                 checkpointsThisTurn += 1;
@@ -309,24 +338,26 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         };
         // Snapshot the state BEFORE the approved build begins, so the user can
         // revert the whole plan in one click.
-        if (isApproval) await writeCheckpoint('AI checkpoint — before plan');
+        if (isApproval) await writeCheckpoint(BUILDER_BEFORE_PLAN);
 
         const iterationBudget = Math.min(profile.maxIterations || MAX_ITERATIONS, MAX_ITERATIONS);
 
         await runBuildLoop(turn, {
             res, send, sendError, messages, adapter, cfg, modelId, tier, profile, tools, toolNameSet,
             iterationBudget, draftWrap, userId, modelSupportsVision, approvedPlanForTurn, writeCheckpoint, workMode: workModeState, generateAppImage: imageTool?.execute, cropAppImage: cropTool?.execute, viewAppImage: viewTool?.execute, imageReviews,
-            usageTotals, proseParts, clientAbort,
+            usageTotals, proseParts, clientAbort, locale: personLanguage,
         });
 
         const awaitingPlan = await handleProposedPlan(turn, { draftWrap, send });
         const { continuation, budgetExhausted } = await runAutoFinalizeNet(turn, {
-            draftWrap, iterationBudget, approvedPlanForTurn, send, sendError, workMode: workModeState?.mode ?? null,
+            draftWrap, iterationBudget, approvedPlanForTurn, send, sendError, workMode: workModeState?.mode ?? null, locale: personLanguage, proseParts,
         });
-        await writeTurnEndVersion(turn, { draftWrap, userId, start: turnStart, failed: turnFailed, planRan: !!approvedPlanForTurn, send });
+        // The app's versions are the owner's: a builder's turn writes none. Its conversation is the
+        // builder's own (turnClosing.js persistTurnSnapshot).
+        if (!builderTurn) await writeTurnEndVersion(turn, { draftWrap, userId, start: turnStart, failed: turnFailed, planRan: !!approvedPlanForTurn, send });
         await persistTurnSnapshot(turn, {
-            draftWrap, userId, history, inboundImages, effectiveMessage, proseParts,
-            resolvedTier, approvedPlanForTurn, isApproval, priorSnapshot, continuation,
+            draftWrap, userId, history: storedHistory, inboundImages, effectiveMessage, proseParts,
+            resolvedTier, approvedPlanForTurn, isApproval, priorSnapshot, continuation, start: turnStart,
         });
 
         // ── Wave 6c: log ONE usage row for the turn (in the done finalization
@@ -335,12 +366,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         const outcome = classifyTurnOutcome(turn, { awaitingPlan, continuation, budgetExhausted });
         logTurnUsage(outcome);
 
-        /** @type {{ appId: string|null|undefined, finalized: boolean, awaitingPlan?: boolean, continuation?: import('../../../usecases/ai/appStudioBuilder/turnClosing').Continuation, reviewQuestions?: import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn['reviewQuestions'] }} */
-        const donePayload = { appId: draftWrap.appId, finalized: turn.lastFinalized };
-        if (awaitingPlan) donePayload.awaitingPlan = true;
-        if (continuation) donePayload.continuation = continuation;
-        if (workMode) donePayload.reviewQuestions = turn.reviewQuestions;
-        send('done', donePayload);
+        sendTurnEnd(send, turn, { appId: draftWrap.appId, awaitingPlan, continuation, workMode, toolNameSet });
         stopHeartbeat();
         res.end();
     } catch (e) {

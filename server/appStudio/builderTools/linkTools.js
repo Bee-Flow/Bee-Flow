@@ -70,7 +70,12 @@ async function applyLinkDatatable(draftWrap, args, deps = {}) {
         name: a.name,
         mode,
     }, deps);
-    if ('error' in resolved) return resolved;
+    if ('error' in resolved) {
+        // A name no Studio table has may be the app's own source: say what it is instead of listing tables.
+        const missed = typeof resolved.error === 'string' && resolved.error.startsWith('No Studio table called');
+        const own = missed ? require('../warehouse/dataModelView.mts').sourceNamed(currentModel(draftWrap), a.name || a.key || a.datatableId) : null;
+        return own || resolved;
+    }
     const { datatable, scope } = resolved;
 
     const datatableStore = deps.datatableStore || require('../../stores/datatableStore');
@@ -112,7 +117,7 @@ async function applyLinkDatatable(draftWrap, args, deps = {}) {
     // The live description (row count, sync state) rides on the draftWrap so
     // the data block and the data_model event read it this same turn.
     try {
-        draftWrap.linkedTables = await describeLinkedTables(draftWrap.dataModel, draftWrap.userId, deps);
+        draftWrap.linkedTables = await describeLinkedTables(draftWrap.dataModel, draftWrap.userId, deps, draftWrap.actorId ?? null);
         draftWrap.rowCounts = overlayLinkedRowCounts(draftWrap.rowCounts, draftWrap.linkedTables);
     } catch (err) { fallback('appStudio/builderTools/linkTools:applyLinkDatatable', err); /* advisory */ }
     const saved = (draftWrap.dataModel.tables || []).find((t) => t.source && t.source.datatableId === datatable.id) || merged.table;

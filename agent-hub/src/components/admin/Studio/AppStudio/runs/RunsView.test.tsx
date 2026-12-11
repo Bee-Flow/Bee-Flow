@@ -49,6 +49,16 @@ describe('<RunsView>', () => {
         expect(screen.getByTestId('runs-retention').textContent).toContain('30 days');
     });
 
+    it('names each action by its words in the list, the filter and the run, never by its id', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<RunsView appId="app1" actionIds={['act_save', 'act_old']} actionWords={{ act_save: 'Save the order', act_old: 'Archive' }} api={api} />);
+        const row = await screen.findByTestId('run-row');
+        expect(row.textContent).not.toContain('act_save');
+        expect(screen.getByRole('option', { name: 'Archive' })).toBeTruthy();
+        await user.click(within(row).getByRole('button', { name: 'Save the order' }));
+        expect((await screen.findByRole('heading', { name: 'Save the order' }))).toBeTruthy();
+    });
+
     it('the filters become the request', async () => {
         const user = userEvent.setup();
         renderWithClient(<RunsView appId="app1" actionIds={['act_save', 'act_old']} api={api} />);

@@ -99,6 +99,19 @@ describe('the batch path', () => {
         await expect(fetchFor({ kind: 'record', tableId: 'tbl_gone' })).resolves.toBe(null);
     });
 
+    it('reads a measures binding through the batch and keeps the whole answer (rows and asOf)', async () => {
+        let sent = null;
+        const answer = { rows: [{ region: 'North', revenue: 30 }], columns: [], asOf: '2026-12-10T10:00:00.000Z', cached: true };
+        authFetch.mockImplementation(async (_url, o) => {
+            sent = JSON.parse(o.body).reads[0];
+            return reply(200, { results: [{ id: sent.id, ok: true, data: answer }] });
+        });
+        const binding = { kind: 'measures', measures: ['revenue'], by: [{ path: 'customer.region' }], limit: 12 };
+        await expect(fetchFor(binding)).resolves.toEqual(answer);
+        expect(sent).toMatchObject({ kind: 'measures', measures: ['revenue'], by: [{ path: 'customer.region' }], limit: 12 });
+        expect(urlsCalled()).toEqual(['/api/studio-apps/app_1/data/batch']);
+    });
+
     it('surfaces a per-read refusal that is NOT a 404', async () => {
         authFetch.mockImplementation(async (_url, o) => {
             const id = JSON.parse(o.body).reads[0].id;

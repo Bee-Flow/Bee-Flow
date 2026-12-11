@@ -475,20 +475,14 @@ async function resolveDatatableSource(ctx, table, deps = {}, action = 'read') {
  */
 async function listOwnerDatatableIds(ownerId, deps = {}) {
     if (typeof ownerId !== 'string' || !ownerId) return null;
-    const datatableStore = deps.datatableStore || require('../stores/datatableStore');
     const resolvePrincipal = deps.resolveDatatablePrincipalForUser || resolveDatatablePrincipalForUser;
     try {
         const principal = await resolvePrincipal(ownerId);
         // A principal that was only partly readable may be missing exactly the organisation in which
         // the table sits. Then rather no list than a half one.
         if (!principal || !principal.userId || principal.identityError) return null;
-        const ids = new Set();
-        for (const scope of datatableScopesFor(principal)) {
-            for (const dt of await datatableStore.listDatatablesForScope(scope)) {
-                if (dt && typeof dt.id === 'string') ids.add(dt.id);
-            }
-        }
-        return [...ids];
+        const { listGradedDatatables } = /** @type {typeof import('./datatableGrades.mts')} */ (require('./datatableGrades.mts'));
+        return [...new Set((await listGradedDatatables(principal, deps)).map(({ dt }) => dt.id))];
     } catch (_) {
         return null;
     }

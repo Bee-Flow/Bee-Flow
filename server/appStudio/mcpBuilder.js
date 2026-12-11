@@ -119,7 +119,7 @@ function toMcpTool(fn) {
         || fn.name === 'studio_create_app'
         // Not a definition edit, but with dryRun false it writes records and makes files.
         // A saved test is a row of its own; a test run spends AI budget and writes its status.
-        || ['app_run_action', 'app_save_test', 'app_run_tests'].includes(fn.name);
+        || ['app_run_action', 'app_save_test', 'app_upsert_test', 'app_run_tests', 'app_propose_expectation'].includes(fn.name);
 
     // Spread the source schema so sibling JSON Schema keys survive, then set
     // the two we own. `required` is deleted rather than left when empty: a
@@ -189,9 +189,9 @@ async function loadDraft(appId, userId) {
     const studioAppDataStore = require('../stores/studioAppDataStore');
 
     const app = await studioAppStore.getStudioApp(appId);
-    if (!app || !studioAppStore.canWriteStudioApp(app, userId)) {
-        return { error: `App "${appId}" not found, or this token's user cannot edit it. Call studio_list_apps for the ids you own.` };
-    }
+    // A builder of the app is told plainly that only the owner builds over MCP (./mcpOwnerOnly.mts).
+    const notOwner = await require('./mcpOwnerOnly.mts').notOwnerRefusal(app, appId, userId);
+    if (notOwner || !app) return { error: notOwner };
 
     const { def, refused } = canonicalizeAppDefinition(
         app.definition && Object.keys(app.definition).length ? app.definition : emptyDefinition(app.name),
@@ -346,10 +346,8 @@ async function callTool(name, rawArgs, { userId }) {
     const draftless = require('./mcpDraftlessTools.mts');
     if (draftless.isDraftlessTool(name)) return { result: await draftless.callDraftlessTool(name, args, appId, userId) };
 
-    // The checklist lives in the in-product builder chat; over MCP there is
-    // nothing to render it on and the tool never touches the app. The guide
-    // still tells the agent to send it with its first build call, so answer
-    // with a success instead of an error that reads like a failed build step.
+    // The checklist lives in the in-product builder chat; over MCP nothing renders it and the app is untouched.
+    // The guide still has the agent send it with its first build call: a success, not a failed build step.
     if (name === 'app_set_plan') {
         return { result: { ok: true, note: 'Noted. Over MCP the checklist is not displayed anywhere and the app is unchanged; keep your own to-do list.' } };
     }
@@ -358,13 +356,18 @@ async function callTool(name, rawArgs, { userId }) {
     if (loaded.error) return { result: { error: loaded.error } };
     const { draftWrap } = loaded;
 
+    // A call that waits for a person in the product has no confirmation card over MCP: refused (warehouse/heldSources.mts).
+    const waits = require('./warehouse/heldSources.mts').mcpConfirmRefusal(name, args, draftWrap); if (waits) return { result: waits };
+
     // A write that leaves the definition exactly as it was must not save: the
     // CAS save bumps the version, and a caller that sees the number move
     // believes something changed. Compared as JSON, before vs after the tool.
     const defBefore = MUTATING_TOOLS.has(name) && !DATA_MODEL_TOOLS.has(name) ? JSON.stringify(draftWrap.def) : null;
+    const widened = require('./codeReachPolicy.mts').guardCodeWidening(name, args, draftWrap); // no card here: refused
     // The span below holds the screenshot data-URL regex: linear, and it reads our own render, never caller input.
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
     const result = await applyToolCall(name, args, draftWrap);
+    const refused = widened(result); if (refused) return { result: refused };
     const ok = !(result && typeof result === 'object' && result.error);
 
     if (ok && defBefore !== null && JSON.stringify(draftWrap.def) === defBefore) {
@@ -382,6 +385,10 @@ async function callTool(name, rawArgs, { userId }) {
     // Persist on the SSE route's condition (savesDraftAfter: a rows-only tool such as
     // app_run_derive saves nothing, its loaded definition may be stale; data tools and
     // app_finalize/app_apply_template persisted themselves, a second CAS save would fight them).
+    // A save that found a newer version applies this call again on it (the answer then says so in
+    // _hints), or stops and keeps the newer version.
+    /** @type {string[]} */
+    let rebaseNote = [];
     if (ok && savesDraftAfter(name)) {
         const persisted = await persistDraft(draftWrap);
         if (persisted.error) {
@@ -392,6 +399,7 @@ async function callTool(name, rawArgs, { userId }) {
                 },
             };
         }
+        rebaseNote = require('./builderTools/definitionRebase.mts').rebaseHints(persisted);
     }
 
     // The PNG must not be stringified into the text payload: a base64 data URL
@@ -409,7 +417,8 @@ async function callTool(name, rawArgs, { userId }) {
     // Echo the version every call so the caller can see its writes landing and
     // spot a conflicting editor immediately.
     if (ok && payload && typeof payload === 'object' && !Array.isArray(payload)) {
-        payload = { ...payload, appId: draftWrap.appId, version: draftWrap.version };
+        const hints = rebaseNote.length ? { _hints: [...(Array.isArray(payload._hints) ? payload._hints : []), ...rebaseNote] } : {};
+        payload = { ...payload, appId: draftWrap.appId, version: draftWrap.version, ...hints };
     }
 
     return { result: payload, image };

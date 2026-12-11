@@ -22,7 +22,7 @@ const { ID_PREFIXES, ID_RE, newId } = require('../../shared/appDefinition/ids.mj
 // ---------------------------------------------------------------------------
 
 const { SCHEMA_VERSION_BASE, SCHEMA_VERSION_CURRENT } = require('../../shared/appDefinition/schemaVersion.mjs');
-const SCHEMA_VERSIONS_ACCEPTED = [1, 2, 3];
+const SCHEMA_VERSIONS_ACCEPTED = [1, 2, 3, 4];
 
 module.exports = {
     ID_PREFIXES,

@@ -4,6 +4,7 @@ import type { AppDefinition, AppNode, FormFieldRef } from '../appDefinition';
 import type { DatasetGroup, DatasetAggregate } from '../../bi/useDatasets';
 import type { LucideIcon } from 'lucide-react';
 import type { ConnectorParamDecl } from '../../bi/useConnectors';
+import type { AppTable } from '../../bi/useAppTables';
 
 /** What the query builder hands back after saving a view. */
 export interface BuiltView {
@@ -40,6 +41,10 @@ export interface BindingDraft {
     aggregates?: Array<DatasetAggregate | null>;
     pick?: PickSpec | null;
     params?: Record<string, unknown>;
+    /** measures: the data model's measures (a key, or { measure, variant?, share?, ignore?, as? }), and what they are split by. */
+    measures?: unknown[];
+    by?: unknown[];
+    filters?: unknown[];
 }
 
 export interface SourceCardProps {
@@ -119,6 +124,15 @@ export interface TableBindingProps {
     definition: AppDefinition;
     node: AppNode | null;
     singleValue?: boolean;
+    /** Only these tables are offered (a code component's shape); every table when absent. */
+    offerTable?: (table: AppTable) => boolean;
+    /** What to say when the app has tables but `offerTable` allows none of them. */
+    noneFit?: string;
+    /**
+     * A plain read (a code component's query): filter, search, one sort field and a limit. No
+     * "match any", no second sort level, no related fields, no single row: its reader keeps none.
+     */
+    plainRead?: boolean;
 }
 
 /**

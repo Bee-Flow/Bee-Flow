@@ -203,6 +203,13 @@ services:
       # STUDIO_APP_ENGINE=sqlite in .env BEFORE the first start of this version:
       # there is no way back to SQLite for an app that has moved.
       - STUDIO_APP_ENGINE=${STUDIO_APP_ENGINE:-pg}
+      # App data in a Postgres database of its own (empty: in beeflow_core). See
+      # docs/docs/self-hosting/env.md, STUDIO_APP_DATABASE_URL.
+      - STUDIO_APP_DATABASE_URL=${STUDIO_APP_DATABASE_URL:-}
+      # App Studio parts that are off until switched on (docs/docs/self-hosting/env.md):
+      # loading data at scale, and code components.
+      - STUDIO_WH_ENABLED=${STUDIO_WH_ENABLED:-}
+      - STUDIO_APP_CODE_COMPONENTS_ENABLED=${STUDIO_APP_CODE_COMPONENTS_ENABLED:-}
       # App Studio over MCP: mounts POST /mcp/studio so an external coding
       # agent can build apps in this instance instead of shipping a template
       # module in a new image. Empty (the default) means the route is never

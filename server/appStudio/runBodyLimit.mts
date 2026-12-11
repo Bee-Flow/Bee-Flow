@@ -2,7 +2,7 @@
  * The body limit of the action routes of an App Studio app: what a click, a server step, a
  * background start or a browse step may send (routes/studioAppsRun.js, routes/studioAppBackground.js,
  * routes/studioAppBrowse.js, the public /step in routes/studioAppPublic.js), and what an MCP test run
- * or a saved test may carry as its scope (mcpRunActionPolicy.mts, actionTests/mockStep.mts), so a
+ * or a saved test may carry as its scope (mcpRunActionPolicy.mts, appTests/mockStep.mts), so a
  * test accepts what the app accepts.
  *
  *   STUDIO_APP_RUN_BODY_BYTES         signed-in routes and MCP/test scopes, default 1 MB
@@ -16,15 +16,13 @@
  * A refusal is a 413 with code `body_too_large` that names the largest part (the variable, the
  * form field, the row) and both sizes, so the app can say what is too big and the owner what to
  * change.
+ *
+ * This file holds the limits and the measuring only, with no HTTP types, so code the browser
+ * build also compiles (the App Studio test kinds) can read it; the parser and the guard of a
+ * route are in runBodyParser.mts.
  */
 
-import { createRequire } from 'node:module';
-import type { NextFunction, Request, RequestHandler, Response } from 'express';
-
 import { envInt } from '../utils/envNumber.mts';
-
-const nodeRequire = createRequire(import.meta.url);
-const express = nodeRequire('express') as typeof import('express');
 
 export const RUN_BODY_ENV = 'STUDIO_APP_RUN_BODY_BYTES';
 export const PUBLIC_RUN_BODY_ENV = 'STUDIO_APP_PUBLIC_RUN_BODY_BYTES';
@@ -135,33 +133,4 @@ export function parserOversizeBody(err: { length?: unknown; limit?: unknown }, l
     const max = typeof err.limit === 'number' ? err.limit : (limit ?? APP_JSON_LIMIT_BYTES);
     const bytes = typeof err.length === 'number' ? err.length : max + 1;
     return oversizeBody({ bytes, limit: max, part: null, name: null, partBytes: bytes });
-}
-
-export type BodyLimit = {
-    /** express.json with the limit of the moment (the app-level limit when it is 0). */
-    jsonBody: RequestHandler;
-    /** Measures the parsed body: an app-level parser with a larger limit may have run first. */
-    guard: RequestHandler;
-    /** For the router's error handler: the 413 body of a parser refusal. */
-    parserRefusal: (err: { length?: unknown; limit?: unknown }) => Obj;
-};
-
-/** The parser and the guard of one limit (`limitOf` is read per request). */
-export function bodyLimit(limitOf: () => number | null): BodyLimit {
-    const parsers = new Map<number, RequestHandler>();
-    const parserFor = (limit: number): RequestHandler => {
-        let parser = parsers.get(limit);
-        if (!parser) { parser = express.json({ limit }); parsers.set(limit, parser); }
-        return parser;
-    };
-    // Named like express.json's own parser, so a route's middleware order reads the same.
-    function jsonParser(req: Request, res: Response, next: NextFunction): void {
-        parserFor(limitOf() ?? APP_JSON_LIMIT_BYTES)(req, res, next);
-    }
-    function bodySizeGuard(req: Request, res: Response, next: NextFunction): void {
-        const o = oversize(req.body, limitOf());
-        if (o) { res.status(413).json(oversizeBody(o)); return; }
-        next();
-    }
-    return { jsonBody: jsonParser, guard: bodySizeGuard, parserRefusal: (err) => parserOversizeBody(err, limitOf()) };
 }

@@ -38,6 +38,10 @@ describe('the builder', () => {
         expect((await getBuilderSession('a1'))?.sessionId).toBe('s1');
         expect(get).toHaveBeenCalledWith('/api/studio-apps/builder/session/a1', { signal: undefined });
 
+        // An own app without a session yet answers an empty session (the server no longer 404s there).
+        get.mockResolvedValueOnce({ snapshot: null });
+        expect(await getBuilderSession('a1')).toBeNull();
+
         get.mockRejectedValueOnce(new ApiError('No builder session', { status: 404 }));
         expect(await getBuilderSession('a1')).toBeNull();
 

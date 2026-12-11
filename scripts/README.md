@@ -251,6 +251,7 @@ comment. A new script needs nothing here but a header whose first sentence says 
 | `check-editor-bundles.mjs` | The generated editor bundles must be the build of their current sources. |
 | `check-fast.mjs` | check:fast — what CI's cheap gates will say, in a few seconds. |
 | `check-legal-catalogue.mjs` | The legal register the Compliance Center scores against must say where its facts come from and when they were last checked. |
+| `check-neutral-names.mjs` | Neutral names: App Studio's data, code, report and test features never name or imitate another vendor's product. |
 | `check-new-code-types.mjs` | New server code is typed from its first commit. |
 | `check-no-test-secrets.sh` | Fail CI when test-fixture secrets leak into non-test source. |
 | `check-package-registry.mjs` | Every package directory is in scripts/packages.json, and has a Dependabot entry. |

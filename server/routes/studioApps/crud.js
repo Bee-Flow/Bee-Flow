@@ -14,9 +14,14 @@ const { validate } = require('../../core/http/validate');
 const studioAppStore = require('../../stores/studioAppStore');
 const { emptyDefinition, LIMITS } = require('../../appStudio/componentSpecs');
 const { withDefaultAppFormat } = require('../../appStudio/defaultAppFormat');
+const { definitionFromTemplate } = require('../../appStudio/templateDefinition.mts');
+const { installAppParts } = require('../../appStudio/appParts.mts');
 const { canonicalizeAppDefinition } = require('../../appStudio/canonicalize');
 const { isSchemaNewer, schemaNewerBody } = require('../../appStudio/schemaSince.mts');
+const { isDataModelNewer, dataModelNewerBody } = require('../../core/dataEngine/dataModel/modelVersion.mts');
 const { gateDefinition, gateFindings } = require('../../appStudio/definitionGate.mts');
+const { buildReactBlocks, buildDefinitionCode } = require('../../appStudio/code/definitionBuild.mts');
+const { definitionForViewer } = require('../../appStudio/codePolicy.mts');
 const { describeAppRef } = require('../../appStudio/appRefLookup');
 const { validateAppDefinition } = require('../../appStudio/validate');
 const { templateVersion } = require('../../appStudio/templates');
@@ -37,8 +42,8 @@ const { requireAuth, requirePrimaryOrgAdmin } = require('../../auth/permissions'
 // leaving the owner to wait for its poll — see appStudio/nextcloudMenuSync.js.
 const nextcloudMenuSync = require('../../appStudio/nextcloudMenuSync');
 const { CreateAppBody, UpdateAppBody, DefinitionBody, RefQuery } = require('./schemas');
-const { requireManageApps, audienceFor, refuseRead, resolveOwnerOrgId } = require('./access');
-const { managedOf, MAX_CATEGORY_LEN, sanitizeAppRow, loadDataRefs } = require('../../usecases/studioApps/appHelpers');
+const { requireManageApps, audienceFor, refuseRead, resolveOwnerOrgId, buildRoleOf, appsBuiltBy, formerBuilderError } = require('./access');
+const { managedOf, MAX_CATEGORY_LEN, sanitizeAppRow, loadDataRefs, galleryRows } = require('../../usecases/studioApps/appHelpers');
 const { fallback } = require('../../utils/bestEffort');
 const { sessionUser } = require('../../core/http/sessionUser');
 
@@ -54,21 +59,11 @@ router.get('/', requireAuth, async (req, res) => {
 
 router.get('/mine', requireAuth, async (req, res) => {
     const { userId, orgIdArr } = await audienceFor(req);
-    const apps = await studioAppStore.getStudioAppsByUser(sessionUser(req).id);
-    // Attach a compact per-app storage usage field so the gallery can flag
-    // apps nearing the DB cap (owner "Storage 82%" pill) without a second
-    // fetch. dbRatio is server-computed so the client never needs the cap.
-    // Best-effort: a size lookup hiccup drops usage, never the app list.
-    let sizes = {};
-    try { sizes = await studioAppQuota.appDbSizes(apps.map(a => a.id)); } catch (err) { fallback('routes/studioApps/crud:anon', err); /* usage optional */ }
-    const cap = DATA_LIMITS.MAX_DB_BYTES;
-    const withUsage = apps.map((a) => {
-        const dbBytes = sizes[a.id] || 0;
-        return {
-            ...sanitizeAppRow(a),
-            usage: { dbBytes, dbRatio: cap > 0 ? dbBytes / cap : 0 },
-        };
-    });
+    const owned = await studioAppStore.getStudioAppsByUser(sessionUser(req).id);
+    // The apps the caller builds next to their owner, published or not (buildRole on each row).
+    const built = await appsBuiltBy(sessionUser(req).id, owned);
+    // Each with its storage use, so the gallery flags an app near the database cap without a second fetch.
+    const withUsage = await galleryRows([...owned, ...built], (a) => (built.includes(a) ? 'builder' : 'owner'));
     // Per-app template-upgrade availability for the gallery's
     // "Update beschikbaar" affordance: { available, fromVersion?, toVersion? }.
     // Cheap — the definition is loaded and hashed ONLY for apps whose
@@ -123,14 +118,17 @@ router.post('/', requireAuth, requireManageApps, validate({ body: CreateAppBody 
         const { orgIdArr } = await audienceFor(req);
         template = await resolveTemplate(templateId, { userId, orgIds: orgIdArr });
         if (!template) return res.status(404).json({ error: 'Template not found' });
-        // Deep-clone so the shared TEMPLATES constant can never be mutated,
-        // then canonicalize (fills defaults, re-keys any duplicate ids).
-        const copy = JSON.parse(JSON.stringify(template.definition));
-        if (cleanName) copy.meta = { ...(copy.meta || {}), name: cleanName };
-        const fromTemplate = canonicalizeAppDefinition(copy);
+        // A clone (the shared templates are never mutated), renamed, canonicalized, and given the
+        // organisation's zone when the template names none (appStudio/templateDefinition.mts).
+        const fromTemplate = definitionFromTemplate(template.definition, { name: cleanName });
         // A template written by a newer install is not stripped to what this one knows.
-        if (fromTemplate.refused) return res.status(422).json(schemaNewerBody(copy));
+        if (fromTemplate.refused) return res.status(422).json(schemaNewerBody(fromTemplate.copy));
+        // Nor is a data model that a newer installation wrote: refused before the app exists.
+        if (isDataModelNewer(template.dataModel)) return res.status(422).json(dataModelNewerBody(template.dataModel));
         definition = fromTemplate.def;
+        // The server compiles every React block itself; a compiled value that came with the
+        // template is never stored.
+        await buildReactBlocks(definition);
         findings = gateFindings(gateDefinition(definition));
     } else {
         definition = await withDefaultAppFormat(emptyDefinition(cleanName || 'Untitled app'));
@@ -206,7 +204,10 @@ router.post('/', requireAuth, requireManageApps, validate({ body: CreateAppBody 
     }
 
 
-    res.json({ success: true, app: sanitizeAppRow(app), ...(dataInstall ? { dataInstall } : {}), ...(findings ? { findings } : {}), ...(assets ? { assets } : {}) });
+    // A template's app parts (its tests with their revisions) come along. Never fatal.
+    const parts = template ? await installAppParts(app.id, template, definition, userId) : null;
+    const partWarnings = parts && parts.warnings.length ? { warnings: parts.warnings } : {};
+    res.json({ success: true, app: sanitizeAppRow(app), ...(dataInstall ? { dataInstall } : {}), ...(findings ? { findings } : {}), ...(assets ? { assets } : {}), ...partWarnings });
 });
 
 router.get('/:id', requireAuth, async (req, res) => {
@@ -214,9 +215,17 @@ router.get('/:id', requireAuth, async (req, res) => {
     const app = await studioAppStore.getStudioApp(req.params.id);
     if (!app) return res.status(404).json({ error: 'App not found' });
 
-    if (app.userId === userId) {
+    // The owner, and a builder of the app (published or not), read the whole row with the draft; `rights` is
+    // what this person may do, from the one decision table (appStudio/buildRights.mts).
+    const buildRole = app.userId === userId ? 'owner' : await buildRoleOf(app, userId);
+    if (buildRole) {
+        // With code in apps turned off, the editor gets the React blocks without compiled code
+        // (the source stays; a save builds it again).
+        const row = sanitizeAppRow(app);
+        row.definition = await definitionForViewer(row.definition, app.organizationId);
+        if (row.publishedDefinition) row.publishedDefinition = await definitionForViewer(row.publishedDefinition, app.organizationId);
         return res.json({
-            app: sanitizeAppRow(app), readOnly: false, managed: await managedOf(app),
+            app: { ...row, buildRole, rights: require('../../appStudio/buildRights.mts').rightsOf(buildRole) }, readOnly: false, managed: await managedOf(app), buildRole,
             // The stored bytes are served as they are; a save would be refused
             // (422 schema_newer), so the editor is told up front.
             ...(isSchemaNewer(app.definition) ? { schemaNewer: true } : {}),
@@ -224,13 +233,17 @@ router.get('/:id', requireAuth, async (req, res) => {
     }
 
     const { orgIdArr, userGroups } = await audienceFor(req);
+    // Someone taken off the app's builders hears that, not "not found": the editor they had open says so.
+    const former = await formerBuilderError(app, userId);
     if (!await studioAppStore.canReadStudioAppAsync(app, userId, userGroups, orgIdArr, req.session)) {
+        if (former) throw former;
         return refuseRead(res, app, orgIdArr, userGroups);
     }
     // Non-owner reader: meta + the frozen published copy only — never the
-    // owner's working draft.
+    // owner's working draft. The published copy goes through the code switch like every other.
     const { definition, ...meta } = sanitizeAppRow(app);
-    res.json({ app: meta, readOnly: true, managed: await managedOf(app) });
+    if (meta.publishedDefinition) meta.publishedDefinition = await definitionForViewer(meta.publishedDefinition, app.organizationId);
+    res.json({ app: meta, readOnly: true, managed: await managedOf(app), ...(former ? { noLongerBuilds: true } : {}) });
 });
 
 /**
@@ -335,6 +348,8 @@ router.put('/:id/definition', requireAuth, requireManageApps, validate({ body: D
     // Best-effort: a data-store hiccup skips the checks, never blocks a save.
     let dataRefs = {};
     try { dataRefs = await loadDataRefs(req.params.id, userId); } catch (err) { fallback('routes/studioApps/crud:anon#2', err); /* checks skipped */ }
+    // Whatever `compiled` or code pin the client sent is replaced by the server's own build.
+    await buildDefinitionCode(canonical, { appId: req.params.id, userId, dataModel: /** @type {{ dataModel?: unknown }} */ (dataRefs).dataModel });
     const { ok, errors, warnings } = validateAppDefinition(canonical, { ...dataRefs, dataRefsAsWarnings: true });
     if (!ok) return res.status(422).json({ error: 'App definition failed validation', errors, warnings });
 
@@ -349,12 +364,15 @@ router.put('/:id/definition', requireAuth, requireManageApps, validate({ body: D
     }
     if (result.notFound) return res.status(404).json({ error: 'App not found' });
     if (result.conflict) {
-        // Hand the server's copy back so the editor can reconcile.
+        // Hand the server's copy back so the editor can reconcile; the editor adopts and draws
+        // it, so it goes through the code switch of the app's organisation.
+        const stored = await studioAppStore.getStudioApp(req.params.id);
+        const orgId = stored ? stored.organizationId : await resolveOwnerOrgId(userId);
         return res.status(409).json({
             error: 'The app changed since you loaded it',
             conflict: true,
             currentVersion: result.currentVersion,
-            definition: result.definition,
+            definition: await definitionForViewer(result.definition, orgId),
         });
     }
     res.json({ success: true, version: result.version, warnings, repairs });

@@ -605,7 +605,9 @@ test('the validation types in the catalog are the ones the tool surface declares
 // 2026-12-08, large tables: the derived_fields topic in the topic index — 45_718 chars (with the
 // SQLite caps: a test run names that engine).
 // Text and number input events and updated value-format guidance — 45_832 chars.
-const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'dcd8fda61ec4289bc3da8b2088dbc123ee84190414f4335603b83f84659e81d8';
+// The node budget holds per screen (300 screens, 500 sections+components per screen) — 45_838 chars.
+// The large-file upload no longer reads as if a dataset were about one field of science — 45_842 chars.
+const FULL_CATALOG_SHA256_BEFORE_REFACTOR = 'e2ff0f56eb97f48ddfe786777439fe4c73d0511050ddd47695181d150d1b1dff';
 
 test('renderCatalogText is byte-identical after the section refactor (stored digest)', () => {
     const text = renderCatalogText();

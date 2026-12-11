@@ -102,6 +102,11 @@ The stack uses **three** Postgres databases on the same instance:
 `docker/init-db.sh` (bind-mounted into the Postgres container, and materialised by `selfhost.sh` if
 missing) creates the two auxiliary databases and enables the `pgvector` extension on first start.
 
+With `STUDIO_APP_DATABASE_URL` set ([Environment variables](env.md#deployment-mode)) there is a
+fourth: the app database, which holds the records of App Studio apps once the server has moved them
+there. From then on those records are nowhere else, so it belongs in every backup (see
+[Backups](#backups)).
+
 ## Activate a licence (unlock paid features) {#activate-a-licence}
 
 Self-hosted installs run on the free **community** tier by default — **no licence key is required**, and
@@ -272,12 +277,29 @@ docker exec -t beeflow-postgres \
   pg_dump -U beeflow -d beeflow_core -Fc > /backups/beeflow_core-$(date +%F).dump
 ```
 
+**With an app database** (`STUDIO_APP_DATABASE_URL`): once the server has moved the records of App
+Studio apps there, `beeflow_core` no longer holds them. Back up the app database in the same run,
+right after `beeflow_core`:
+
+```bash
+# the app database on the same Postgres container (the name from STUDIO_APP_DATABASE_URL)
+docker exec -t beeflow-postgres \
+  pg_dump -U beeflow -d beeflow_app_data -Fc > /backups/beeflow_app_data-$(date +%F).dump
+# or, on another Postgres server
+pg_dump "$STUDIO_APP_DATABASE_URL" -Fc > /backups/beeflow_app_data-$(date +%F).dump
+```
+
 Restore:
 
 ```bash
 cat beeflow_core-YYYY-MM-DD.dump | docker exec -i beeflow-postgres \
   pg_restore -U beeflow -d beeflow_core --clean --if-exists
 ```
+
+Restore the app database from the **same** day as `beeflow_core`, never one of the two alone.
+`beeflow_core` says per app which database holds its records: an older core dump next to a newer app
+database makes the server, at its next start, copy the older records from the core dump over the
+newer ones in the app database.
 
 The `beeflow-data` volume holds short-lived state only — losing it is recoverable from Postgres on restart.
 

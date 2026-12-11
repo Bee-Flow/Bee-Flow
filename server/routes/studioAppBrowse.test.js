@@ -73,6 +73,9 @@ stub('../auth/permissions', {
     requireAuth: (req, res, next) => (req.session?.user ? next() : res.status(401).json({ error: 'unauth' })),
 });
 
+// Nobody here builds an app next to its owner (the builders list is its own test).
+stub('./studioApps/access', { buildAccessOf: async () => null });
+
 const router = require('./studioAppBrowse');
 
 // ── Harness ─────────────────────────────────────────────────────────

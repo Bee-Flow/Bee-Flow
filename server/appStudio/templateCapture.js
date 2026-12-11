@@ -78,14 +78,13 @@
 
 const { canonicalizeAppDefinition } = require('./canonicalize');
 const { validateAppDefinition } = require('./validate');
-const { canonicalizeDataModel, SYSTEM_COLUMNS } = require('./dataModel');
+const { canonicalizeDataModel, SYSTEM_COLUMNS, newerWorkMessage } = require('./dataModel');
 const { cleanStr, cleanTags } = require('./templateCaptureText.mts');
 const { requiresOf, captureWarnings } = require('./templateCaptureReport');
 
-// Mirrors templateInstall.MAX_SEED_ROWS_PER_TABLE. Kept as a default rather
-// than a require so the pure half of this module loads without the store graph;
-// captureFromApp (templateCaptureFromApp.mts, the I/O half) passes the installer's own constant in, and
-// templateCapture.test.js asserts the two still agree.
+// Mirrors templateInstall.MAX_SEED_ROWS_PER_TABLE. Kept as a default rather than a require so the pure
+// half of this module loads without the store graph; captureFromApp (templateCaptureFromApp.mts, the I/O
+// half) passes the installer's own constant in, and templateCapture.test.js asserts the two still agree.
 const DEFAULT_MAX_SEED_ROWS = 100;
 
 // A captured template is a JSONB row. The definition ceiling is enforced by the
@@ -225,7 +224,7 @@ function buildSeed(model, rowsByTable, maxRows) {
 
     for (const table of tables) {
         const rows = (Array.isArray(rowsByTable[table.id]) ? rowsByTable[table.id] : []).slice(0, maxRows);
-        if (!rows.length) continue;
+        if (!rows.length || (typeof table.layer === 'string' && table.layer)) continue; // a raw table's rows come from its source
         seed[table.id] = rows.map((row) => {
             const values = toSeedRow(row, table, capturedIds);
             const alias = row && typeof row.id === 'string' ? capturedIds.get(row.id) : null;
@@ -286,7 +285,8 @@ function normalizeSeed(model, rawSeed, maxRows, /** @type {{ fileRefs?: Set<stri
     const kept = new Map();
     const aliases = new Set();
     for (const [tableId, rows] of Object.entries(isObject(rawSeed) ? rawSeed : {})) {
-        if (!byId.has(tableId)) {
+        const layer = byId.get(tableId)?.layer;
+        if (!byId.has(tableId) || (typeof layer === 'string' && layer)) {
             dropped.tables.push(tableId);
             continue;
         }
@@ -502,9 +502,9 @@ function captureData({ dataModel, presetSeed, rowsByTable, maxSeedRows, seedPeop
 /**
  * The template row as the store keeps it.
  * @param {{ meta: CaptureMeta, title: string, look: { description: string, icon: string }, canonicalDef: Record<string, any>,
- *   data: ReturnType<typeof captureData>, files: { carried: unknown[] } }} input
+ *   data: ReturnType<typeof captureData>, files: { carried: unknown[] }, parts: Record<string, unknown> }} input
  */
-function templateRecord({ meta, title, look: { description, icon }, canonicalDef, data, files }) {
+function templateRecord({ meta, title, look: { description, icon }, canonicalDef, data, files, parts }) {
     const { model, seed, people, datasetDescriptors } = data;
     return {
         id: meta.id || null,               // the store mints this when absent
@@ -520,6 +520,7 @@ function templateRecord({ meta, title, look: { description, icon }, canonicalDef
         ...(people ? { seedPeople: people } : {}),
         ...(datasetDescriptors.length ? { datasets: datasetDescriptors } : {}),
         ...(files.carried.length ? { assets: files.carried } : {}),
+        ...parts, // the app parts of the register (appParts.mts: the tests), each only when it holds something
     };
 }
 
@@ -541,11 +542,11 @@ function templateRecord({ meta, title, look: { description, icon }, canonicalDef
  * model (tables/fields/roles), `rowsByTable` the live rows of the seeded tables
  * only, `seed` a seed already in seed shape, `seedPeople` the demo-people
  * declaration (checked against the model), `datasets` the dataset rows to carry
- * as descriptors, `maxSeedRows` the per-table seed ceiling.
+ * as descriptors, `maxSeedRows` the per-table seed ceiling, `parts` the app parts (appParts.mts), decided again.
  *
  * @param {Partial<{ definition: unknown, dataModel?: Record<string, unknown> | null, rowsByTable?: SeedBlock,
  *   seed?: SeedBlock | null, seedPeople?: Record<string, unknown> | null, datasets?: CaptureDataset[],
- *   meta?: CaptureMeta, maxSeedRows?: number, assets?: unknown }>} [opts]
+ *   meta?: CaptureMeta, maxSeedRows?: number, assets?: unknown, parts?: unknown }>} [opts]
  * @returns {{ok:true, template, report}|{ok:false, errors:string[]}}
  */
 function captureTemplate({
@@ -557,7 +558,8 @@ function captureTemplate({
     datasets = [],
     meta = {},
     maxSeedRows = DEFAULT_MAX_SEED_ROWS,
-    assets = undefined,
+    assets,
+    parts,
 } = {}) {
     const title = cleanStr(meta.title, 80);
     if (!title) return { ok: false, errors: ['A title is required for the template.'] };
@@ -570,18 +572,15 @@ function captureTemplate({
     const look = applyTemplateMeta(def, meta, title);
 
     const { def: canonicalDef, refused } = canonicalizeAppDefinition(def);
-    if (refused) return { ok: false, errors: [require('./schemaSince.mts').schemaNewerMessage(def)] };
+    const newer = newerWorkMessage(refused, () => require('./schemaSince.mts').schemaNewerMessage(def), dataModel);
+    if (newer) return { ok: false, errors: [newer] };
 
     const data = captureData({ dataModel, presetSeed, rowsByTable, maxSeedRows, seedPeople, datasets });
     const result = validateAppDefinition(canonicalDef, data.validateOpts);
-    if (result.errors.length) {
-        return {
-            ok: false,
-            errors: result.errors.slice(0, 10).map((e) => `${e.code} @ ${e.path}`),
-        };
-    }
+    if (result.errors.length) return { ok: false, errors: result.errors.slice(0, 10).map((e) => `${e.code} @ ${e.path}`) };
 
-    const template = templateRecord({ meta, title, look, canonicalDef, data, files: refs.files });
+    const carried = require('./appParts.mts').sanitizeAppParts(parts, canonicalDef);
+    const template = templateRecord({ meta, title, look, canonicalDef, data, files: refs.files, parts: carried.parts });
     // The files have a budget of their own (portableAssets.mts); the ceiling is the rest.
     const bytes = Buffer.byteLength(JSON.stringify({ ...template, assets: undefined }), 'utf8');
     if (bytes > MAX_TEMPLATE_BYTES) {
@@ -604,17 +603,18 @@ function captureTemplate({
         validationWarnings: result.warnings,
     });
 
-    return { ok: true, template, report: captureReportOf({ canonicalDef, data, bytes, requires: requiresOf(refs), warnings, portable }) };
+    return { ok: true, template, report: captureReportOf({ canonicalDef, data, bytes, requires: requiresOf(refs), warnings: [...warnings, ...carried.warnings], portable, parts: carried.counts }) };
 }
 
 /**
  * The report a capture answers with: what the template holds and what the
- * author is told.
+ * author is told. `parts`: how many of each app part it carries (only when it carries some).
  * @param {{ canonicalDef: Record<string, any>, data: ReturnType<typeof captureData>, bytes: number,
- *   requires: Array<Record<string, unknown>>, warnings: string[], portable: { summary?: unknown } }} input
+ *   requires: Array<Record<string, unknown>>, warnings: string[], portable: { summary?: unknown }, parts: Record<string, number> }} input
  */
-function captureReportOf({ canonicalDef, data, bytes, requires, warnings, portable }) {
+function captureReportOf({ canonicalDef, data, bytes, requires, warnings, portable, parts }) {
     return {
+        ...(Object.keys(parts).length ? { parts } : {}),
         screens: Array.isArray(canonicalDef.screens) ? canonicalDef.screens.length : 0,
         actions: isObject(canonicalDef.actions) ? Object.keys(canonicalDef.actions).length : 0,
         tables: data.model ? data.model.tables.length : 0,

@@ -11,7 +11,8 @@
  * The order is the document order of the two consumers that came before:
  * events, then the four list props in `ACTION_LIST_PROPS` order (entry order),
  * then `addRowActionId`, then `columns[].actionId`, then the wired events of a
- * custom_block that a control of its template raises, then every wired event of a react_block.
+ * custom_block that a control of its template raises, then every wired event of a react_block,
+ * then the events a code_component instance wires (`props.events`).
  * Children are not visited.
  */
 
@@ -30,6 +31,14 @@ export type ActionRef = { actionId: string; via: string; label?: string };
 
 function isObject(v: unknown): v is Record<string, unknown> {
     return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** A code component: only what this instance wires under props.events counts, never what its code names. */
+function codeComponentActionRefs(props: Record<string, unknown>): ActionRef[] {
+    if (!isObject(props.events)) return [];
+    return Object.entries(props.events)
+        .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0)
+        .map(([event, id]) => ({ actionId: id, via: `events.${event}` }));
 }
 
 /**
@@ -62,5 +71,6 @@ export function nodeActionRefs(node: unknown): ActionRef[] {
     }
     if (node.type === 'custom_block') out.push(...blockActionRefs(props.block));
     if (node.type === 'react_block') out.push(...reactBlockActionRefs(props.block));
+    if (node.type === 'code_component') out.push(...codeComponentActionRefs(props));
     return out;
 }

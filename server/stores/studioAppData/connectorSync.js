@@ -42,7 +42,10 @@ function mapSyncRow(r) {
         watermark: r.watermark || null,
         rowsWritten: parseInt(r.rows_written) || 0,
         lastError: r.last_error || null,
+        lastErrorCode: r.last_error_code || null,
         consecutiveErrors: parseInt(r.consecutive_errors) || 0,
+        // The last run read more rows than one run writes (connectorSync.js MAX_SYNC_ROWS): the rest follow.
+        truncated: r.truncated === true || r.truncated === 't',
     };
 }
 
@@ -76,7 +79,7 @@ async function claimSync(appId, connectorId, ownerUserId, { tableKey = null } = 
         `INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, table_key, status, started_at, claim_token)
          VALUES ($1, $2, $3, $4, 'running', NOW(), $6)
          ON CONFLICT (app_id, connector_id) DO UPDATE
-            SET status = 'running', started_at = NOW(), table_key = $4, claim_token = $6, updated_at = NOW()
+            SET status = 'running', started_at = NOW(), table_key = COALESCE($4, studio_app_connector_sync.table_key), claim_token = $6, updated_at = NOW()
           WHERE studio_app_connector_sync.status <> 'running'
              OR studio_app_connector_sync.started_at IS NULL
              OR studio_app_connector_sync.started_at < $5
@@ -111,32 +114,44 @@ async function touchSync(appId, connectorId, claimToken) {
 
 /**
  * Release a claim, recording the outcome and when the next run is due.
- * @param appId
- * @param connectorId
- * @param {{ status?: string, watermark?: any, rowsWritten?: number, nextRunAt?: string|Date, error?: string, consecutiveErrors?: number }} [opts]
+ *
+ * Only the claim with `claimToken` finishes: a run whose claim lapsed and was taken over by a
+ * newer run (SYNC_STALE_MS) writes nothing, so it can never put back an older watermark over the
+ * one the newer run reached. Answers null then. (Without a token, as before: the row is finished.)
+ * `errorCode`: the code of the failure (the editor shows a sentence per code); `truncated`: the run
+ * left rows for the next one.
+ * @param {string} appId
+ * @param {string} connectorId
+ * @param {{ status?: string, watermark?: any, rowsWritten?: number, nextRunAt?: string|Date, error?: string | null, errorCode?: string | null, consecutiveErrors?: number, truncated?: boolean, claimToken?: string | null }} [opts]
  */
-async function finishSync(appId, connectorId, { status, watermark, rowsWritten, nextRunAt, error, consecutiveErrors } = {}) {
+async function finishSync(appId, connectorId, { status, watermark, rowsWritten, nextRunAt, error, errorCode, consecutiveErrors, truncated, claimToken } = {}) {
     await initDB();
     // The streak counter is what lets the caller widen the retry gap. Passing
     // null keeps whatever is stored, so an older caller that doesn't know about
     // it can't accidentally reset a back-off.
     const streak = Number.isInteger(consecutiveErrors) ? consecutiveErrors : null;
+    const failed = status === 'error';
     const r = await getOne(
         `UPDATE studio_app_connector_sync
             SET status = $3,
                 last_run_at = NOW(),
                 started_at = NULL,
+                claim_token = NULL,
                 next_run_at = $4,
                 watermark = COALESCE($5, watermark),
                 rows_written = $6,
                 last_error = $7,
+                last_error_code = $9,
                 consecutive_errors = COALESCE($8, consecutive_errors),
+                truncated = $10,
                 updated_at = NOW()
           WHERE app_id = $1 AND connector_id = $2
+            AND ($11::text IS NULL OR claim_token = $11)
           RETURNING *`,
-        [appId, connectorId, status === 'error' ? 'error' : 'ok',
-         nextRunAt || null, watermark ?? null, parseInt(rowsWritten) || 0,
-         error ? String(error).slice(0, 500) : null, streak],
+        [appId, connectorId, failed ? 'error' : 'ok',
+         nextRunAt || null, watermark ?? null, parseInt(String(rowsWritten)) || 0,
+         error ? String(error).slice(0, 500) : null, streak,
+         failed ? String(errorCode || 'sync_failed').slice(0, 64) : null, truncated === true, claimToken || null],
     );
     return mapSyncRow(r);
 }

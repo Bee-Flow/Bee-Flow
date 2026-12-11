@@ -33,7 +33,7 @@ async function ownedApp(req) {
     return app && studioAppStore.canWriteStudioApp(app, sessionUser(req).id) ? app : null;
 }
 
-router.get('/:id/runs', requireAuth, validate({ query: RunsQuery }), async (req, res) => {
+router.get('/:id/runs', requireAuth, require('./access').gateBuilder, validate({ query: RunsQuery }), async (req, res) => {
     const app = await ownedApp(req);
     if (!app) return res.status(404).json({ error: 'App not found' });
     const callerId = sessionUser(req).id;
@@ -52,7 +52,7 @@ router.get('/:id/runs', requireAuth, validate({ query: RunsQuery }), async (req,
     });
 });
 
-router.get('/:id/runs/:runId', requireAuth, validate({ params: RunParams }), /** @param {import('express').Request<{ id: string, runId: string }>} req */ async (req, res) => {
+router.get('/:id/runs/:runId', requireAuth, require('./access').gateBuilder, validate({ params: RunParams }), /** @param {import('express').Request<{ id: string, runId: string }>} req */ async (req, res) => {
     const app = await ownedApp(req);
     if (!app) return res.status(404).json({ error: 'App not found' });
     if (!RUN_ID_RE.test(req.params.runId)) return res.status(404).json({ error: 'Run not found' }); // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- RUN_ID_RE is the fixed /^sar_[0-9a-f]{32}$/, linear on any input

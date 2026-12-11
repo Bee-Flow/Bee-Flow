@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
  *
  * The header is now the shared Studio chrome (Studio artboard 1b, plan P1):
  * kind tile · name · "Saved · v12" · four segments (five in Advanced mode) · "⚠ n to check" ·
- * "View as ▾" · [● LIVE | Publish] · ⋯ — and it KEEPS its wrapping
+ * "View as ▾" · [● LIVE | Publish] · ⋯ — on ONE line; it keeps its
  * @container instead of the artboard's fixed 48px, because it sits between
  * the chat pane and the inspector (recorded deviation). The fold stages
  * changed shape with it:
@@ -28,7 +28,8 @@ import { describe, expect, it } from 'vitest';
  *             shared/StatusActionPill under the container name "edhead"
  *
  * What must stay true:
- *   - the header is a named @container and can wrap (the safety net)
+ *   - the header is a named @container on one line: it folds and truncates
+ *     instead of wrapping the ⋯ button or the publish pill onto a second line
  *   - the segments fold to icons WITHOUT losing their names
  *   - the View-as capsule folds away and the ⋯ menu can still reach it
  *   - the publish pill delegates its fold to StatusActionPill, whose
@@ -59,9 +60,9 @@ async function readShared(file: string) {
 }
 
 describe('EditorHeader — the responsive fold stays wired', () => {
-    it('the header is a wrapping named container', async () => {
+    it('the header is a named container on one line', async () => {
         const src = await readHeader();
-        expect(src).toMatch(/@container\/edhead[^"]*flex[^"]*flex-wrap|flex[^"]*flex-wrap[^"]*@container\/edhead/);
+        expect(src).toMatch(/@container\/edhead[^"]*flex[^"]*flex-nowrap|flex[^"]*flex-nowrap[^"]*@container\/edhead/);
     });
 
     it('the segments fold to icons below @6xl without losing their names', async () => {

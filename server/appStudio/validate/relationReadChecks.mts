@@ -12,6 +12,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { expandAlias } from '../../core/dataEngine/outputAliases.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -24,9 +25,8 @@ type Ctx = {
     dataTableSources?: Map<string, unknown> | null;
 };
 
-const { RELATION_READ_LIMITS, EXPAND_DEFAULT_SUFFIX, SYSTEM_COLUMNS } = nodeRequire('../../core/dataEngine/dataModel/vocabulary') as {
+const { RELATION_READ_LIMITS, SYSTEM_COLUMNS } = nodeRequire('../../core/dataEngine/dataModel/vocabulary') as {
     RELATION_READ_LIMITS: { MAX_EXPAND: number; MAX_EXPAND_PICK: number; MAX_FIELDS: number; MAX_RELATION_FILTERS: number };
-    EXPAND_DEFAULT_SUFFIX: string;
     SYSTEM_COLUMNS: readonly string[];
 };
 const refs = (): { checkFieldRef(tableId: unknown, col: unknown, path: string, ctx: Ctx, label: string, o?: { codePrefix?: string; output?: boolean }): void } => nodeRequire('./refs');
@@ -45,11 +45,8 @@ function isAlias(v: unknown): v is string {
     return [...v].every((c) => letter(c) || (c >= '0' && c <= '9') || c === '_');
 }
 
-/** The key of a record an expand entry lands in. */
-export function expandAlias(entry: Obj): string | null {
-    if (typeof entry.as === 'string' && entry.as) return entry.as;
-    return typeof entry.field === 'string' && entry.field ? `${entry.field}${EXPAND_DEFAULT_SUFFIX}` : null;
-}
+// The key of a record an expand entry lands in.
+export { expandAlias };
 
 /**
  * The related table of a relation field, or null with the finding pushed.

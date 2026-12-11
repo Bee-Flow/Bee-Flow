@@ -1,25 +1,27 @@
-import { Calculator, Database, Pencil, Play, Plug, Sigma, Table2 } from 'lucide-react';
+import { Calculator, Database, Gauge, Pencil, Play, Plug, Sigma, Table2 } from 'lucide-react';
 import React from 'react';
 import type { TranslateParams } from '@/hooks/useTranslation';
 import type { BindingDraft } from '../BindingField.types';
 import { logger } from '@/utils/logger';
 
-// The four everyday sources, in the order they are offered.
+// The everyday sources, in the order they are offered: measures right after the saved views, so a
+// measure made on the Models tab is found where numbers are picked.
 export const sourceChoices = (t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string) => [
     { kind: 'records', icon: Table2, title: t('studio_apps_panels.binding.choice_records_title', 'A table in this app'), blurb: t('studio_apps_panels.binding.choice_records_blurb', 'Rows straight out of one of this app’s tables.') },
     { kind: 'dataset', icon: Database, title: t('studio_apps_panels.binding.choice_dataset_title', 'A saved view'), blurb: t('studio_apps_panels.binding.choice_dataset_blurb', 'A question you saved earlier — or build a new one here.') },
+    { kind: 'measures', icon: Gauge, title: t('studio_measures.choice_title', 'Measures'), blurb: t('studio_measures.choice_blurb', 'Numbers defined once in the data model, such as revenue per month.') },
     { kind: 'actionResult', icon: Play, title: t('studio_apps_panels.binding.choice_action_title', 'The result of an automation'), blurb: t('studio_apps_panels.binding.choice_action_blurb', 'Whatever an automation hands back when it finishes.') },
     { kind: 'static', icon: Pencil, title: t('studio_apps_panels.binding.choice_static_title', 'Type the values myself'), blurb: t('studio_apps_panels.binding.choice_static_blurb', 'Write the values in by hand.') },
 ];
 
-// Two rarer sources, one click deeper.
+// The rarer sources, one click deeper.
 export const moreSourceChoices = (t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string) => [
     { kind: 'aggregate', icon: Sigma, title: t('studio_apps_panels.binding.choice_aggregate_title', 'A count or total'), blurb: t('studio_apps_panels.binding.choice_aggregate_blurb', 'How many, or the total — optionally split by a column.') },
     { kind: 'formula', icon: Calculator, title: t('studio_apps_panels.binding.choice_formula_title', 'Worked out on the page'), blurb: t('studio_apps_panels.binding.choice_formula_blurb', 'Built from other things on the screen, like who is signed in.') },
     { kind: 'connector', icon: Plug, title: t('studio_apps_panels.binding.choice_connector_title', 'Another system'), blurb: t('studio_apps_panels.binding.choice_connector_blurb', 'Rows fetched from a system outside this app.') },
 ];
 
-const KINDS = ['records', 'dataset', 'actionResult', 'static', 'aggregate', 'formula', 'connector'];
+const KINDS = ['records', 'dataset', 'actionResult', 'static', 'aggregate', 'formula', 'connector', 'measures'];
 
 /** Fills `{slot}` markers in an already translated sentence with React nodes. */
 export function slotted(text: string, slots: Record<string, React.ReactNode>) {
@@ -56,6 +58,7 @@ export function skeletonFor(kind: string, runActions: [string, unknown][]): Bind
         case 'aggregate': return { kind: 'aggregate', tableId: '', aggregates: [{ fn: 'count', as: 'count' }] };
         case 'dataset': return { kind: 'dataset', datasetId: null };
         case 'connector': return { kind: 'connector', connectorId: null, params: {} };
+        case 'measures': return { kind: 'measures', measures: [] };
         case 'actionResult': return { kind: 'actionResult', actionId: runActions[0]?.[0] || null, path: '' };
         default: return null;
     }

@@ -2,6 +2,7 @@ import { ArrowUpRight, ExternalLink, Workflow } from 'lucide-react';
 import { kindColorVar } from '@/components/shared/kindColors';
 import { automationHref } from '../inspector/AutomationTile';
 import { getComponentEntry } from '../runtime/componentRegistry';
+import { componentTypeLabel } from './componentTypeText';
 import type { TFn, LogicTableRow, RevealFn, LogicRowProps, StatusCellProps, GroupHeadingProps, LogicTableProps } from './LogicaTab.types';
 
 /** De kleur van een rij: een automatisering draagt de automation-familie, de rest die van de app. */
@@ -26,7 +27,7 @@ function LogicRow({ row, status, notices, onReveal, t }: LogicRowProps) {
                         <span className="block">{row.when}</span>
                         {row.nodeType || row.surfaceLabel ? (
                             <span className="block text-[11px] text-[var(--text-tertiary)]">
-                                {[entry?.label || row.nodeType, row.surfaceLabel].filter(Boolean).join(' · ')}
+                                {[row.nodeType ? componentTypeLabel(row.nodeType, t) : null, row.surfaceLabel].filter(Boolean).join(' · ')}
                             </span>
                         ) : null}
                     </span>

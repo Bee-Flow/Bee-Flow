@@ -11,6 +11,7 @@
 'use strict';
 
 const { LIMITS, SCREEN_SPEC } = require('../../componentSpecs');
+const { appBudgets, BUDGET_ENV } = require('../../appBudgets.mts');
 const ops = require('../../definitionOps');
 const { pickClosestId } = require('../../../utils/closestId.mts');
 const { isBinding: screenRuleBinds, describeScreenConstraints } = require('../../../core/llm/screenConstraints');
@@ -34,8 +35,9 @@ function untouchedDefaultScreen(def) {
 }
 
 function applyAddScreen(draftWrap, args) {
-    if ((draftWrap.def.screens || []).length >= LIMITS.MAX_SCREENS) {
-        return { error: `The app already has ${LIMITS.MAX_SCREENS} screens (the maximum). Remove or merge screens first.` };
+    const maxScreens = appBudgets().screens;
+    if ((draftWrap.def.screens || []).length >= maxScreens) {
+        return { error: `The app already has ${maxScreens} screens, this installation's limit (${BUDGET_ENV.screens}). Remove or merge screens first.` };
     }
     const reuse = untouchedDefaultScreen(draftWrap.def);
     // The person's own screen count is a ceiling the model cannot talk past.

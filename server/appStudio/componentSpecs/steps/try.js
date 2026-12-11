@@ -19,7 +19,7 @@ module.exports = {
     },
     childSlots: [{ field: 'steps' }, { field: 'catch' }, { field: 'finally' }],
     retrySafe: true,
-    policy: { click: 'browser', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'browser' },
+    policy: { click: 'browser', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'browser', test: 'run', egress: 'internal' },
     summary: (/** @type {Record<string, unknown>} */ s) => `try{…}${Array.isArray(s.catch) ? '!catch' : ''}${Array.isArray(s.finally) ? '+finally' : ''}`,
     description: 'Runs steps and, when one fails, runs catch instead of stopping. One handler for a whole group of steps: { kind: "try", steps: [...], catch: [{ kind: "toast", message: "Could not save", tone: "danger" }], finally: [{ kind: "set_variable", name: "busy", value: { kind: "static", value: false } }] }. `catch` decides what a failure does: with a catch (even an empty list, which carries on silently) the failure is handled and the action goes on after the try, without one the failure still ends the action once `finally` ran. `finally` always runs last, also when a return, break or continue leaves the try. A step keeps its own retry and onError: it is retried first, and a step whose own onError handled the failure does not reach catch. A failed transaction (nothing saved) and a raise_error are caught like any other failure. In catch, read error.message, error.step and error.code. A failure inside catch or finally ends the action unless another try surrounds it. A declined confirm is not a failure: catch is skipped, finally still runs.',
 };

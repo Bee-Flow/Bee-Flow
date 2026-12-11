@@ -11,7 +11,7 @@
  *     an ownsApp() check on studio_apps.user_id.
  *
  * saveDataModel's owner path runs through makeDataModelSaver with the real
- * client and a no-op migration (the per-app engine is not under test here; an
+ * client and a no-op migration (testUtils/pgliteDataModelSaver.js) (the per-app engine is not under test here; an
  * unchanged model plans no DDL).
  *
  * Run: cd server && node --test stores/studioAppDataStore.idor.test.js
@@ -22,13 +22,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { usePglitePool } = require('../testUtils/pglitePool');
-
-const { pg, close } = usePglitePool();
-const db = require('../db');
-const appStore = require('./studioAppStore');
+const { pg, close, saveDataModel, init } = require('../testUtils/pgliteDataModelSaver').pgliteDataModelSaver();
 const store = require('./studioAppDataStore');
-const { makeDataModelSaver } = require('./studioAppData/dataModel');
 
 const VALID_MODEL = {
     modelVersion: 1,
@@ -41,23 +36,15 @@ const VALID_MODEL = {
 };
 const incoming = () => structuredClone(VALID_MODEL);
 
-const { saveDataModel } = makeDataModelSaver({
-    getClient: () => db.getClient(),
-    ready: () => store.initDB(),
-    applyMigration: async () => ({ applied: 0, skipped: [], probed: [] }),
-    isPg: () => false,
-    recountRows: async () => {},
-});
-
 test.before(async () => {
-    await appStore.initDB();
-    await store.initDB();
+    await init();
     await pg.query("INSERT INTO studio_apps (id, user_id, name) VALUES ('app-alice', 'alice', 'A'), ('app-bob', 'bob', 'B')");
     await pg.query(
-        `INSERT INTO studio_app_data_meta (app_id, owner_user_id, model, model_version, data_versions, row_counts)
-         VALUES ('app-alice', 'alice', $1::jsonb, 1, '{"people": 3}'::jsonb, '{"people": 2}'::jsonb)`,
+        `INSERT INTO studio_app_data_meta (app_id, owner_user_id, model, model_version)
+         VALUES ('app-alice', 'alice', $1::jsonb, 1)`,
         [JSON.stringify(VALID_MODEL)],
     );
+    await pg.query("INSERT INTO studio_app_table_stats (app_id, table_key, data_version, row_count) VALUES ('app-alice', 'people', 3, 2)");
     await pg.exec(`
         INSERT INTO studio_app_datasets (id, app_id, owner_user_id, name) VALUES ('ds-alice', 'app-alice', 'alice', 'A'), ('ds-bob', 'app-bob', 'bob', 'B');
         INSERT INTO studio_app_members (app_id, user_id, role_key) VALUES ('app-alice', 'm1', 'editor');
@@ -69,7 +56,10 @@ test.before(async () => {
 test.after(close);
 
 const one = async (sql, params) => (await pg.query(sql, params)).rows[0];
-const meta = (appId) => one('SELECT owner_user_id, model_version, data_versions, row_counts FROM studio_app_data_meta WHERE app_id = $1', [appId]);
+const meta = (appId) => one(`SELECT owner_user_id, model_version,
+    (SELECT jsonb_object_agg(table_key, data_version) FROM studio_app_table_stats WHERE app_id = m.app_id) AS data_versions,
+    (SELECT jsonb_object_agg(table_key, row_count) FROM studio_app_table_stats WHERE app_id = m.app_id) AS row_counts
+    FROM studio_app_data_meta m WHERE app_id = $1`, [appId]);
 
 // ── saveDataModel ─────────────────────────────────────────────────
 

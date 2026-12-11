@@ -1,6 +1,9 @@
 import { Database, FileInput, Link2, Loader2, Plus, Table2 } from 'lucide-react';
 import TableDesigner from './TableDesigner';
+import type { LiveTypeChange } from './LiveTypeNotice';
 import DerivedFieldsSection from './derive/DerivedFieldsSection';
+import FieldChangesSection from './FieldChangesSection';
+import { InPlaceNotice } from './MigrationPreviewDialog';
 import { modeLabel, sourceIsWritable, sourceLabel } from './tablesManagerModel';
 import type { ModelTable, TableSource } from './tablesManagerModel';
 import type { FieldFocus } from './useEngineMove';
@@ -115,18 +118,30 @@ interface TableDetailProps extends GeneratorsProps {
     derive?: { appId: string | null; onSplit: (() => void) | null; offerBackfill: boolean } | null;
     /** The field the designer opens (the data model's "Edit field"). */
     focusField?: FieldFocus | null;
+    /** The safe change of a field and the removed fields of a saved table (FieldChangesSection). */
+    fieldChanges?: { appId: string; onChangeSafely: () => void; onModelChanged: () => void; inPlaceNotice?: boolean } | null;
+    /** The app is live: a type change in the designer offers the safe route first. */
+    live?: LiveTypeChange | null;
+    /** The new fields of field changes on their way. */
+    changing?: ReadonlySet<string> | null;
 }
 
 /** The selected table: where its rows live, its fields, its derived fields, and the generators. */
-export default function TableDetail({ table, tables, savedTable, onChange, roles, derive = null, focusField = null, ...gen }: TableDetailProps) {
+export default function TableDetail({ table, tables, savedTable, onChange, roles, derive = null, focusField = null, fieldChanges = null, live = null, changing = null, ...gen }: TableDetailProps) {
     return (
         <div className="flex flex-col gap-4">
             <SourceStrip source={gen.source} />
-            <TableDesigner table={table} tables={tables} savedTable={savedTable} onChange={onChange} roles={roles} disabled={gen.saving} focusField={focusField} />
+            <TableDesigner table={table} tables={tables} savedTable={savedTable} onChange={onChange} roles={roles} disabled={gen.saving} focusField={focusField}
+                live={live} changing={changing} />
             {derive && !gen.source ? (
                 <DerivedFieldsSection table={table} tables={tables} onChange={onChange} onSplit={derive.onSplit} appId={derive.appId} isSaved={gen.isSaved}
                     savedTable={savedTable} offerBackfill={derive.offerBackfill} disabled={gen.saving} />
             ) : null}
+            {fieldChanges && gen.isSaved && !gen.source ? (
+                <FieldChangesSection appId={fieldChanges.appId} table={savedTable || table} dirty={gen.dirty}
+                    onChangeSafely={fieldChanges.onChangeSafely} onModelChanged={fieldChanges.onModelChanged} />
+            ) : null}
+            {fieldChanges?.inPlaceNotice ? <InPlaceNotice /> : null}
             <Generators {...gen} />
         </div>
     );

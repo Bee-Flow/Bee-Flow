@@ -172,7 +172,11 @@ const ConversationsBody = bodyOf({
 
 // ── Blueprint packaging ──────────────────────────────────────────────
 
-const ExportBody = bodyOf({ save: flag('save is true or false.').optional() }, 'Exporting a Blueprint');
+const ExportBody = bodyOf({
+    save: flag('save is true or false.').optional(),
+    // The saved tests of the apps travel only on this choice: they can hold values from the apps' rows.
+    withTests: flag('withTests is true or false.').optional(),
+}, 'Exporting a Blueprint');
 
 // Either a saved Blueprint's id, or the manifest of a file. The handler says
 // so when neither is there; the manifest's own shape is the installer's.

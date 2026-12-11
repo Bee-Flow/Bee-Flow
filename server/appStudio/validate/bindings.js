@@ -248,6 +248,9 @@ function validateBinding(key, value, path, ctx) {
             checkDatasetParamFormulas(value.params, `${path}.params`, ctx);
         }
     }
+    if (value.kind === 'measures') {
+        require('./measureBinding.mts').validateMeasureBinding(value, path, ctx, (/** @type {unknown} */ expr, /** @type {string} */ at) => validateFormula(expr, at, ctx, FORMULA_SCOPE_ROOTS));
+    }
     if (value.kind === 'connector') {
         checkConnectorRef(value.connectorId, `${path}.connectorId`, ctx, 'connector binding');
         if (value.params !== undefined && value.params !== null) validateConnectorParams(value.params, `${path}.params`, ctx);

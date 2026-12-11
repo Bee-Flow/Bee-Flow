@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "admin_server_licence.billing_monthly": "Maandelijks",
+    "admin_server_licence.billing_yearly": "Jaarlijks",
+    "admin_server_licence.expires_in_days": "{date} · nog {n} dagen",
+    "admin_server_licence.expires_in_one_day": "{date} · nog 1 dag",
+    "admin_server_licence.expires_today": "{date} · verloopt vandaag"
+  },
+  "sameAsEnglish": []
+}

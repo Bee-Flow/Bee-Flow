@@ -33,16 +33,53 @@ const WORK_MODE_PREFIX = '[WORK MODE — machine-generated]';
 const IMAGE_NOTE_PREFIX = '[IMAGE NOTE — machine-generated]';
 // What became of a change held for the user's confirmation (./heldChanges.mts).
 const CONFIRMATION_PREFIX = '[CONFIRMATION — machine-generated]';
+// The outcome of the app's tests at the end of the last turn (./testReport.mts).
+const TEST_REPORT_PREFIX = '[TEST REPORT — machine-generated]';
 
 const MACHINE_PREFIXES = [
     VALIDATION_NOTE_PREFIX, DRAFT_STATE_PREFIX, EDITOR_CONTEXT_PREFIX,
-    APPROVED_PLAN_PREFIX, PLAN_POLICY_PREFIX, WORK_MODE_PREFIX, IMAGE_NOTE_PREFIX, CONFIRMATION_PREFIX,
+    APPROVED_PLAN_PREFIX, PLAN_POLICY_PREFIX, WORK_MODE_PREFIX, IMAGE_NOTE_PREFIX, CONFIRMATION_PREFIX, TEST_REPORT_PREFIX,
     // 2026-09-17: the owner's automations/documents moved out of the system
     // prompt into a per-turn note (prefix-cache discipline: the system
     // prompt is now identical across users). Re-rendered every turn, so it
     // is stripped from history like the draft state.
     OWNER_CONTEXT_PREFIX,
 ];
+
+/**
+ * The saved conversation a turn continues: its user and assistant lines without the loop's own
+ * notes, each assistant line with its step rows and what it changed (./turnRecord.mts), so the
+ * next save keeps them and a reload shows every turn as it ran. The model reads sanitizeHistory's
+ * copy of it, never this one.
+ * @param {unknown} history
+ * @returns {Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown }>}
+ */
+function keptHistory(history) {
+    if (!Array.isArray(history)) return [];
+    return history
+        .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+        .filter((m) => !MACHINE_PREFIXES.some((p) => m.content.startsWith(p)))
+        .map((m) => {
+            /** @type {{ role: string, content: string, toolCalls?: unknown[], changes?: unknown }} */
+            const out = { role: m.role, content: m.content };
+            if (m.role === 'assistant' && Array.isArray(m.toolCalls) && m.toolCalls.length) out.toolCalls = m.toolCalls;
+            if (m.role === 'assistant' && m.changes && typeof m.changes === 'object') out.changes = m.changes;
+            return out;
+        });
+}
+
+/**
+ * A turn that wrote no text is saved for its step rows only (./turnRecord.mts assistantEntry). An
+ * empty reply is no history a provider takes, and leaving it out puts two user lines in a row; the
+ * model reads one line that names the steps instead. Null: a line with neither text nor steps.
+ * @param {{ content: string, toolCalls?: unknown[] }} m
+ */
+function stepsOnlyReply(m) {
+    const names = (Array.isArray(m.toolCalls) ? m.toolCalls : [])
+        .map((s) => (s && typeof s === 'object' ? String(/** @type {{ name?: unknown }} */ (s).name ?? '') : ''))
+        .filter(Boolean);
+    return names.length ? `(No reply text this turn; it ran: ${[...new Set(names)].join(', ')}.)` : null;
+}
 
 /**
  * Prose-only history from a session snapshot; loop-internal notes stripped.
@@ -55,11 +92,13 @@ const MACHINE_PREFIXES = [
  * the front so the prefix survives between evictions.
  */
 function sanitizeHistory(history) {
-    if (!Array.isArray(history)) return [];
-    return history
-        .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-        .filter((m) => !MACHINE_PREFIXES.some((p) => m.content.startsWith(p)))
-        .map((m) => ({ role: m.role, content: m.content }));
+    /** @type {Array<{ role: string, content: string }>} */
+    const out = [];
+    for (const m of keptHistory(history)) {
+        const content = m.role === 'assistant' && m.content.trim() === '' ? stepsOnlyReply(m) : m.content;
+        if (content !== null) out.push({ role: m.role, content });
+    }
+    return out;
 }
 
 // Tools that legitimately take NO arguments — empty args must not be treated
@@ -142,10 +181,12 @@ module.exports = {
     WORK_MODE_PREFIX,
     IMAGE_NOTE_PREFIX,
     CONFIRMATION_PREFIX,
+    TEST_REPORT_PREFIX,
     OWNER_CONTEXT_PREFIX,
     MACHINE_PREFIXES,
     PARAMLESS_TOOLS,
     sanitizeHistory,
+    keptHistory,
     parseToolArgs,
     truncationRetryMessages,
     emptyReplyRetryMessages,

@@ -2,6 +2,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { appCodeRuntime } from './vite.appCodeRuntime.mjs'
 import { cmsReactRuntime } from './vite.cmsReactRuntime.mjs'
 
 /**
@@ -71,7 +72,8 @@ export default defineConfig(() => {
     return {
         // cmsReactRuntime: the React runtime an App Studio react_block's frame runs, as text
         // (virtual:cms-react-runtime); inlined into the one file like every lazy import.
-        plugins: [react(), utilitiesWithIndexCss(), stubPdfEngine(), cmsReactRuntime()],
+        // appCodeRuntime: the same for the frame of a code component (virtual:app-code-runtime).
+        plugins: [react(), utilitiesWithIndexCss(), stubPdfEngine(), cmsReactRuntime(), appCodeRuntime()],
         // No public/ passthrough: the app's static assets (logos, fonts,
         // module shims) belong to the SPA build. The contract here is exactly
         // two files; anything else in dist-runtime is a bug.

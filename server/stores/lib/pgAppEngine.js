@@ -4,8 +4,9 @@
  * facade contract (see that file's ENGINE FACADE CONTRACT block). Where the
  * sqlite blob engine materialises one data.db blob per app, this engine keeps
  * each app's tables in a dedicated Postgres SCHEMA (`app_<appId>`) inside the
- * EXISTING beeflow_core database — no blob, no flush pipeline, no replica
- * clobbering: Postgres itself is the multi-replica story.
+ * EXISTING beeflow_core database, or in a database of its own when
+ * STUDIO_APP_DATABASE_URL names one (stores/appDataDb.mts) — no blob, no flush
+ * pipeline, no replica clobbering: Postgres itself is the multi-replica story.
  *
  *   query/exec/batch    one transaction each:
  *                       BEGIN → ownership+engine interlock → SET LOCAL
@@ -61,7 +62,9 @@ const log = require('../../telemetry/log');
 const {
     SIZE_TTL_MS, toDollarParams, normalizeRows, dateOnlyString, mapPgError, normalizeParams,
 } = require('./pgAppEngineHelpers');
-const { makeTx, makeStatements, makeMigration } = require('./pgAppEnginePartsTx');
+const { makeTx, makeStatements } = require('./pgAppEnginePartsTx');
+const { makeMigration } = require('./pgAppEnginePartsMigration');
+const { DEFAULT_STATEMENT_ROW_CAP } = require('./appEngineLimits.mts');
 // db.withTransaction's runner over the injected getClient (see DEPENDENCY INJECTION above).
 const { runTransaction } = require('../../utils/txRollback');
 
@@ -138,7 +141,7 @@ function makeInspect({ schemaFor, runQuery, logPrefix, sizeCache, mirrorSizeFn, 
 }
 
 /** reset / flush / invalidate / closeAll: lifecycle and cache control. */
-function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, sizeCache, ownershipCache }) {
+function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, sizeCache, ownershipCache, zoneCache }) {
     /** Drop the app schema entirely and zero the studio_apps size metadata. */
     async function reset(ownerId, appId) {
         const tx = await getClient();
@@ -165,19 +168,30 @@ function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, s
     // surface is identical across engines.
     async function flush(_ownerId, _appId) { /* no-op */ }
 
-    /** Drop cached facts for one app (ownership + size). */
+    /** Drop cached facts for one app (ownership, size, data zone). */
     async function invalidate(appId) {
         ownershipCache.delete(appId);
         sizeCache.delete(appId);
+        zoneCache.delete(appId);
+    }
+
+    /**
+     * Drop the cached data zone of one app, after a write that may change it (a publish, a draft
+     * or data model save). The other cached facts stay.
+     * @param {string} appId
+     */
+    function forgetTimeZone(appId) {
+        zoneCache.delete(appId);
     }
 
     /** Clear every cache. No handles to close — the pool belongs to db.js. */
     async function closeAll() {
         ownershipCache.clear();
         sizeCache.clear();
+        zoneCache.clear();
     }
 
-    return { reset, flush, invalidate, closeAll };
+    return { reset, flush, invalidate, forgetTimeZone, closeAll };
 }
 
 /**
@@ -190,6 +204,10 @@ function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, s
  *   mirrorSize?: (entityId: string, ownerId: string, bytes: number) => void,
  *   clearMeta?: (client: DbQueryable, entityId: string, ownerId: string) => Promise<unknown>,
  *   engineMigrating?: () => boolean,
+ *   timeZoneFor?: (entityId: string) => Promise<string | null>,
+ *   rowCap?: () => number,
+ *   ownershipQuery?: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }>,
+ *   dataLocation?: () => string | null,
  * }} config
  *   runQuery: pooled, OUTSIDE any app transaction (metadata mirrors like db_size); the wrapper
  *   passes db.run. getClient: a pg client with query() + release(), one checkout per app call.
@@ -212,6 +230,21 @@ function makeLifecycle({ getClient, schemaIdent, assertOwnership, clearMetaFn, s
  * engineMigrating (App Studio only): is this server still moving apps to Postgres at start? While
  *   it is, an app that is not on this engine yet answers { code: 'engine_migrating', status: 503 }
  *   with a sentence for the person waiting, instead of engine_not_moved.
+ *
+ * timeZoneFor (App Studio only): the app's data zone (appTimeZone.mts), set in every transaction on
+ *   its schema. Without it, or when it answers null, a transaction keeps the session's zone.
+ *
+ * rowCap: the most rows one statement hands back, asked per statement (Infinity = no cap). Without
+ *   it, DEFAULT_STATEMENT_ROW_CAP (appEngineLimits.mts); App Studio passes its own settings.
+ *
+ * ownershipQuery (App Studio, app data in its own database): where the ownership check reads
+ *   studio_apps, the core database's pool, because `getClient` then hands out connections to
+ *   the app database, which has no platform table. Same check, same cache. Without it the check
+ *   reads on the transaction's own client, as before.
+ * dataLocation (App Studio): the database this engine serves ('core' or 'app', stores/appDataDb.mts),
+ *   or null to leave it unasked. The check then also reads studio_apps.data_database and refuses an
+ *   app whose data is in the other database (503: data_not_moved, data_elsewhere, or
+ *   engine_migrating while the move runs).
  */
 function createPgAppEngine({
     runQuery, getClient, logPrefix, entityLabel, schemaFor,
@@ -219,6 +252,10 @@ function createPgAppEngine({
     mirrorSize: mirrorSizeFn,
     clearMeta: clearMetaFn,
     engineMigrating: engineMigratingFn,
+    timeZoneFor: timeZoneFn,
+    rowCap = () => DEFAULT_STATEMENT_ROW_CAP,
+    ownershipQuery,
+    dataLocation: dataLocationFn,
 } = /** @type {NonNullable<Parameters<typeof createPgAppEngine>[0]>} */ ({})) {
     if (typeof runQuery !== 'function' || typeof getClient !== 'function'
         || !logPrefix || !entityLabel || typeof schemaFor !== 'function') {
@@ -229,10 +266,13 @@ function createPgAppEngine({
     const ownershipCache = new Map();
     // appId → { bytes, ts } — the 30 s sizeBytes cache.
     const sizeCache = new Map();
+    // appId → { zone, ts } — the app's data zone, cached as long as the ownership facts.
+    const zoneCache = new Map();
 
     const ctx = {
         runQuery, getClient, logPrefix, entityLabel, schemaFor,
-        assertAccessFn, mirrorSizeFn, clearMetaFn, ownershipCache, sizeCache, engineMigratingFn,
+        assertAccessFn, mirrorSizeFn, clearMetaFn, ownershipCache, sizeCache, engineMigratingFn, timeZoneFn, zoneCache, rowCap,
+        ownershipQuery, dataLocationFn,
     };
     const tx = makeTx(ctx);
     const txCtx = { ...ctx, ...tx };
@@ -245,6 +285,7 @@ function createPgAppEngine({
         query: statements.query,
         exec: statements.exec,
         batch: statements.batch,
+        transaction: statements.transaction,
         applyMigration: migration.applyMigration,
         getSchemaStamp: migration.getSchemaStamp,
         schema: inspect.schema,
@@ -252,6 +293,7 @@ function createPgAppEngine({
         reset: lifecycle.reset,
         flush: lifecycle.flush,
         invalidate: lifecycle.invalidate,
+        forgetTimeZone: lifecycle.forgetTimeZone,
         closeAll: lifecycle.closeAll,
         // Test-only
         _ownershipCache: ownershipCache,

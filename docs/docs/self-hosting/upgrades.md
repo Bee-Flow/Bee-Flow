@@ -60,6 +60,10 @@ Two rules follow from how releases are cut:
    done
    ```
 
+   With `STUDIO_APP_DATABASE_URL` set, back up the app database in the same run: once the server
+   has moved them, the records of App Studio apps are only there. Restore it together with
+   `beeflow_core`, from the same backup ([Backups](docker-compose.md#backups)).
+
    Uploaded documents and meeting recordings live in object storage (the `rustfs-data` volume),
    not in Postgres — include that volume if you want a complete point-in-time copy.
 

@@ -78,7 +78,29 @@ async function loadDataRefs(appId, ownerId) {
     };
 }
 
+/**
+ * The rows of the Studio gallery: each app sanitised, with the caller's part in building it and its
+ * storage use (dbRatio is computed here, so the client never needs the cap). Best-effort: a size
+ * lookup hiccup drops the usage, never the app list.
+ * @template {{ id: string }} A
+ * @param {A[]} apps
+ * @param {(app: A) => 'owner' | 'builder'} roleOf
+ */
+async function galleryRows(apps, roleOf) {
+    const studioAppQuota = require('../../appStudio/studioAppQuota');
+    const { DATA_LIMITS } = require('../../appStudio/dataModel');
+    /** @type {Record<string, number>} */
+    let sizes = {};
+    try { sizes = await studioAppQuota.appDbSizes(apps.map((a) => a.id)); } catch (err) { require('../../utils/bestEffort').fallback('routes/studioApps/crud:anon', err); /* usage optional */ }
+    const cap = DATA_LIMITS.MAX_DB_BYTES;
+    return apps.map((a) => {
+        const dbBytes = sizes[a.id] || 0;
+        return { ...sanitizeAppRow(a), buildRole: roleOf(a), usage: { dbBytes, dbRatio: cap > 0 ? dbBytes / cap : 0 } };
+    });
+}
+
 module.exports = {
+    galleryRows,
     managedOf,
     MAX_CATEGORY_LEN,
     sanitizeAppRow,

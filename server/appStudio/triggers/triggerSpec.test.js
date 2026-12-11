@@ -169,7 +169,8 @@ test('contract: nothing that needs a page or a visitor runs unattended, and an u
 });
 
 test('contract: the other execution forms of the base kinds are what they were', () => {
-    const forms = (kind) => { const { unattended: _u, ...rest } = STEP_META[kind].policy; return rest; };
+    // egress is not an execution form: componentSpecs/stepRegistry.test.js pins it.
+    const forms = (kind) => { const { unattended: _u, test: _t, egress: _e, ...rest } = STEP_META[kind].policy; return rest; };
     assert.deepEqual(forms('send_email'), { click: 'step', background: 'run', mailboxHook: 'refuse', mcpRun: 'draft', mcpDryRun: 'skip', public: 'step' });
     assert.deepEqual(forms('run_automation'), { click: 'step', background: 'run', mailboxHook: 'refuse', mcpRun: 'refuse', mcpDryRun: 'skip', public: 'step' });
     assert.deepEqual(forms('request_approval'), forms('run_automation'));

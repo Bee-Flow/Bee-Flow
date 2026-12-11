@@ -36,7 +36,7 @@ const RICH_INPUT_SPECS = {
     input_dataset: {
         parts: ['root', 'label', 'button', 'selected', 'remove', 'error'],
         label: 'Dataset upload', category: 'Input', isInput: true,
-        description: 'Pick or upload a LARGE dataset (a multi-GB genome VCF). Uploads stream in resumable parts and index in the background, with progress shown; the ready dataset\'s descriptor becomes the form value — the shape dataset_query and the AI steps\' `datasets` binding take. Needs the large_datasets licence feature.',
+        description: 'One very large data file, not the saved dataset of a chart. A person picks or uploads it (many gigabytes, such as a VCF) and a dataset_query step reads it in slices. Uploads stream in resumable parts and index in the background, with progress shown; the ready dataset\'s descriptor becomes the form value — the shape dataset_query and the AI steps\' `datasets` binding take. Needs the large_datasets licence feature.',
         props: {
             name: { type: 'string', required: true, maxLen: 60, default: 'dataset' },
             label: { type: 'string', required: true, maxLen: 120, default: 'Genome file' },

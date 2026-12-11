@@ -48,6 +48,8 @@ export interface AppRendererProps {
     screenParams?: Record<string, unknown> | null;
     /** Passed to the runtime context as is; only an object counts. Default null. */
     initialUi?: InitialUi | null;
+    /** The live surface's navigation, handed to components that open a screen themselves (a code component). */
+    navigate?: RuntimeValue['navigate'];
 }
 
 /** A boolean-or-formula flag as it is stored: a boolean, a bare string, or `{ kind, expr }`. */

@@ -32,7 +32,11 @@ vi.mock('./studioAppsApi', () => {
 
 import AppStudioSection from './index';
 import { studioAppsApi } from './studioAppsApi';
+import { collabApi } from './collab/collabApi';
 import { asMock } from '@/test/mocks';
+import toast from '@/components/shared/Toast';
+
+const notFound = () => Object.assign(new Error('App not found'), { status: 404 });
 
 const APP_ROW = {
     id: 'app-1',
@@ -47,6 +51,8 @@ const APP_ROW = {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.spyOn(collabApi, 'getDraft').mockRejectedValue(notFound());
     asMock(studioAppsApi.listAccessible).mockResolvedValue({ apps: [APP_ROW] });
     asMock(studioAppsApi.listMine).mockResolvedValue({ apps: [APP_ROW] });
     asMock(studioAppsApi.getApp).mockResolvedValue({
@@ -137,15 +143,50 @@ describe('AppStudioSection', () => {
         expect(await screen.findByText('editing:Updated name')).toBeInTheDocument();
     });
 
+    it('a builder opens an app that is not published: GET /:id knows them and says they build it', async () => {
+        asMock(studioAppsApi.getApp).mockResolvedValue({ app: { id: 'app-1', name: 'Their tracker', isPublished: false, buildRole: 'builder', definition: { schemaVersion: 1 } } });
+        render(<AppStudioSection initialAppId="app-1" />);
+        expect(await screen.findByText('editing:Their tracker')).toBeInTheDocument();
+        expect(studioAppsApi.getApp).toHaveBeenCalledWith('app-1');
+    });
+
     it('surfaces a friendly error and stays on the list when the app cannot be opened', async () => {
-        const err: Error & { status?: number } = new Error('App not found');
-        err.status = 404;
-        asMock(studioAppsApi.getApp).mockRejectedValue(err);
+        asMock(studioAppsApi.getApp).mockRejectedValue(notFound());
         const onEditingChange = vi.fn();
         render(<AppStudioSection initialAppId="nope" onEditingChange={onEditingChange} />);
 
         expect(await screen.findByText('My tracker')).toBeInTheDocument();
         expect(screen.queryByTestId('editor-shell')).not.toBeInTheDocument();
         expect(onEditingChange).not.toHaveBeenCalledWith(true);
+    });
+
+    it('says in plain words that the app could not be opened, never the request error itself', async () => {
+        const toastError = vi.spyOn(toast, 'error');
+        asMock(studioAppsApi.getApp).mockRejectedValue(new TypeError('Failed to fetch'));
+        vi.spyOn(collabApi, 'getDraft').mockRejectedValue(new TypeError('Failed to fetch'));
+        render(<AppStudioSection initialAppId="app-1" />);
+        await waitFor(() => expect(toastError).toHaveBeenCalled());
+        expect(toastError.mock.calls[0][0]).toBe('Could not open the app.');
+    });
+
+    it('someone the app is only published to gets the app to use, never an empty editor', async () => {
+        const toastInfo = vi.spyOn(toast, 'info');
+        asMock(studioAppsApi.getApp).mockResolvedValue({ app: { id: 'app-1', name: 'Their tracker', isPublished: true }, readOnly: true, noLongerBuilds: true });
+        const onNavigate = vi.fn();
+        render(<AppStudioSection initialAppId="app-1" onNavigate={onNavigate} />);
+        await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('apps/app-1'));
+        expect(screen.queryByTestId('editor-shell')).not.toBeInTheDocument();
+        expect(toastInfo.mock.calls[0][0]).toBe('You no longer build this app. It opens for you as an app to use.');
+    });
+
+    it('a builder taken off an app they cannot use lands on the Studio list with the sentence that says why', async () => {
+        const toastInfo = vi.spyOn(toast, 'info');
+        asMock(studioAppsApi.getApp).mockRejectedValue(Object.assign(new Error('You no longer build this app.'), { status: 403, code: 'no_longer_builder' }));
+        const onNavigate = vi.fn();
+        render(<AppStudioSection initialAppId="app-1" onNavigate={onNavigate} />);
+        await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('studio/apps'));
+        expect(toastInfo.mock.calls[0][0]).toBe('You no longer build this app.');
+        expect(await screen.findByText('My tracker')).toBeInTheDocument();
+        expect(screen.queryByTestId('editor-shell')).not.toBeInTheDocument();
     });
 });

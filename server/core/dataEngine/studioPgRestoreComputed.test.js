@@ -19,6 +19,9 @@ const path = require('node:path');
 
 const { newPglite } = require('../../testUtils/pgliteTemplate');
 const { pgliteQuery } = require('../../testUtils/pglitePool');
+const { TABLE_STATS_DDL } = require('../../stores/studioAppData/tableStatsSchema.mts');
+const { TABLE_JOBS_DDL } = require('../../stores/studioAppData/tableJobsSchema.mts');
+const { CONNECTOR_SYNC_DDL } = require('../../stores/studioAppData/connectorSyncSchema.mts');
 const { createPgAppEngine } = require('../../stores/lib/pgAppEngine');
 const { makeDataModelSaver } = require('../../stores/studioAppDataStore');
 const dataModel = require('../../appStudio/dataModel');
@@ -107,7 +110,9 @@ const inApp = async (sql) => {
         await query('COMMIT');
     }
 };
-const storedModel = async () => (await query('SELECT model, model_version, data_versions FROM studio_app_data_meta WHERE app_id = $1', [APP])).rows[0];
+const storedModel = async () => (await query(`SELECT model, model_version,
+    COALESCE((SELECT jsonb_object_agg(table_key, data_version) FROM studio_app_table_stats WHERE app_id = m.app_id), '{}'::jsonb) AS data_versions
+    FROM studio_app_data_meta m WHERE app_id = $1`, [APP])).rows[0];
 
 before(async () => {
     engineFlag._setForTests('pg');
@@ -119,6 +124,10 @@ before(async () => {
         INSERT INTO studio_apps (id, user_id, name) VALUES ('${APP}', '${OWNER}', 'Bike shop');
         INSERT INTO studio_apps (id, user_id, name, engine) VALUES ('notes1', '${OWNER}', 'Notes', 'sqlite');
     `);
+    await pg.exec(TABLE_STATS_DDL);
+    // What a save that restructures a table asks: whether a job or a sync is writing into it.
+    for (const sql of TABLE_JOBS_DDL) await pg.exec(sql);
+    await pg.exec(CONNECTOR_SYNC_DDL);
     await engine.applyMigration(OWNER, APP, dataModel.migrationPlan({ tables: [] }, DEMOTED, { dialect: 'pg' }));
     // The rows hold what the move copied; the plain columns no longer follow the row.
     await inApp(`INSERT INTO orders (id, name, qty, price, total, double_qty, label, code, note) VALUES ('o1', 'saddle', 3, 2.5, 7.5, 6, 'SADDLE', '736164646C65', 1)`);

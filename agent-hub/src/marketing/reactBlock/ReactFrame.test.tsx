@@ -82,19 +82,33 @@ describe('ReactFrame', () => {
     });
 
     it('rebuilds the document when the code, the css or the theme change, with the props of that moment', () => {
-        const { frame, rerender } = setup();
+        const { frame, rerender, container } = setup();
+        const current = () => container.querySelector('iframe') as HTMLIFrameElement;
         rerender(<ReactFrame {...BASE} props={{ title: 'Later' }} />);
+        expect(current()).toBe(frame);
         const first = frame.getAttribute('srcdoc');
         expect(first).toContain('"title":"Hello"');
 
         rerender(<ReactFrame {...BASE} props={{ title: 'Later' }} compiled="module.exports.default = function () { return 1; };" />);
-        expect(frame.getAttribute('srcdoc')).not.toBe(first);
-        expect(frame.getAttribute('srcdoc')).toContain('"title":"Later"');
+        expect(current().getAttribute('srcdoc')).not.toBe(first);
+        expect(current().getAttribute('srcdoc')).toContain('"title":"Later"');
 
-        const second = frame.getAttribute('srcdoc');
+        // The website's block keeps its element: a new theme never shows an empty frame meanwhile.
+        const second = current();
         rerender(<ReactFrame {...BASE} props={{ title: 'Later' }} compiled="module.exports.default = function () { return 1; };" theme=":root{--bf-primary:#000;}" />);
-        expect(frame.getAttribute('srcdoc')).not.toBe(second);
-        expect(frame.getAttribute('srcdoc')).toContain('--bf-primary:#000;');
+        expect(current()).toBe(second);
+        expect(current().getAttribute('srcdoc')).toContain('--bf-primary:#000;');
+    });
+
+    it('sealed: a new document never goes into the element that holds (or still loads) the old one', () => {
+        // A browser can keep the first document of a frame whose srcdoc changed before it loaded.
+        const { rerender, container } = setup({ policy: 'sealed' });
+        const first = container.querySelector('iframe') as HTMLIFrameElement;
+        rerender(<ReactFrame {...BASE} policy="sealed" theme=":root{--bf-primary:#000;}" />);
+        const second = container.querySelector('iframe') as HTMLIFrameElement;
+        expect(second).not.toBe(first);
+        expect(first.isConnected).toBe(false);
+        expect(second.getAttribute('srcdoc')).toContain('--bf-primary:#000;');
     });
 
     it('sealed: answers an event that carries an id with one boolean, to its own frame only', async () => {
@@ -146,6 +160,30 @@ describe('ReactFrame', () => {
         await act(async () => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'bf-react-event', event: 'save', id: 1 }, source: frame.contentWindow })); });
         expect(onFrameEvent).not.toHaveBeenCalled();
         expect(answersOf(spy)).toEqual([]);
+    });
+
+    it('sealed with onFrameLog: builds the frame listening and hands its console lines on; without it the frame keeps them', () => {
+        const onFrameLog = vi.fn();
+        const { frame } = setup({ policy: 'sealed', onFrameLog });
+        expect(frame.getAttribute('srcdoc')).toContain('&quot;log&quot;:true');
+        post({ type: 'bf-react-log', level: 'warn', text: 'careful' }, frame.contentWindow);
+        post({ type: 'bf-react-log', level: 'error', text: 'not mine' }, window);
+        post({ type: 'bf-react-log', level: 'error', text: 42 }, frame.contentWindow);
+        expect(onFrameLog.mock.calls).toEqual([[{ level: 'warn', text: 'careful' }]]);
+
+        const quiet = setup({ policy: 'sealed' });
+        expect(quiet.frame.getAttribute('srcdoc')).not.toContain('&quot;log&quot;');
+    });
+
+    it('sealed: hands a failed draw (with its message) and a drawn one of its own frame on; nothing else is a failed draw', () => {
+        const onFrameDraw = vi.fn();
+        const { frame } = setup({ policy: 'sealed', onFrameDraw });
+        post({ type: 'bf-react-render-failed', message: 'broken while drawing' }, frame.contentWindow);
+        post({ type: 'bf-react-error', message: 'a rejected promise' }, frame.contentWindow);
+        post({ type: 'bf-react-render-failed', message: 'not mine' }, window);
+        post({ type: 'bf-react-render-failed', message: 42 }, frame.contentWindow);
+        post({ type: 'bf-react-drawn' }, frame.contentWindow);
+        expect(onFrameDraw.mock.calls).toEqual([[{ ok: false, message: 'broken while drawing' }], [{ ok: true }]]);
     });
 
     it('holds its space without a document while the runtime loads', () => {

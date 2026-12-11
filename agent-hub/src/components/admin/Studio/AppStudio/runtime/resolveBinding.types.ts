@@ -1,4 +1,5 @@
 /** Types of the App Studio binding resolver (resolveBinding.ts). */
+import type { MeasureColumnInfo } from './measureBinding';
 
 /** A filter / aggregate-shape value: a literal, or `{ kind: 'formula', expr }` resolved against the scope. */
 type FilterValue = FormulaValue | string | number | boolean | null | undefined | (unknown[] & { kind?: undefined; expr?: undefined });
@@ -31,8 +32,18 @@ interface FormulaBinding {
 }
 
 export interface DataBinding {
-    kind: 'record' | 'records' | 'aggregate' | 'dataset';
+    kind: 'record' | 'records' | 'aggregate' | 'dataset' | 'measures';
     tableId?: string | null;
+    /** measures only: the keys of the data model's measures to read. */
+    measures?: unknown;
+    /** measures only: `[{ path }]` or `[{ date, level }]`, the groups of the answer. */
+    by?: unknown;
+    /** measures only: `[{ field, op, value }]`, a value may be a formula. */
+    filters?: unknown;
+    /** measures only: the period read, a relative word ("thisFiscalYear") or `{ from, to }`. */
+    range?: unknown;
+    /** measures only: `{ n, by, others? }`, the first n groups of the one split. */
+    topN?: unknown;
     datasetId?: string | null;
     filter?: unknown;
     /** How the top-level filters join: every one (default) or any one. */
@@ -53,7 +64,7 @@ export interface DataBinding {
     groupFilter?: unknown;
     pick?: PickSpec | null;
     path?: unknown;
-    /** dataset only: values for the parameters the dataset declares (literals or formulas). */
+    /** dataset: values for the parameters the dataset declares; measures: the calc parameters (literals or formulas). */
     params?: unknown;
 }
 
@@ -73,6 +84,12 @@ export interface ResolveResult<V = unknown> {
     isLoading: boolean;
     error: unknown;
     errorCode: string | null;
+    /** A measures binding: when its numbers were computed (ISO time), or null before the first answer. */
+    asOf?: string | null;
+    /** A measures binding that reads one measure's number: that measure's `format` { style, currency?, decimals? }. */
+    measureFormat?: Record<string, unknown>;
+    /** A measures binding: what the answer says about each column (its split level, its name, a share or change in %). */
+    measureColumns?: Readonly<Record<string, MeasureColumnInfo>>;
 }
 
 /** `pick`: which row ('last' or the first) and which column of a row-shaped result. */

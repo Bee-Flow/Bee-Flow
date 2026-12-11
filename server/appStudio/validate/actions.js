@@ -521,7 +521,7 @@ function validateStep(step, path, depth, counter, ctx) {
     // step may not carry a data-mutation field.
     const isMutating = DATA_MUTATING_STEP_KINDS.includes(step.kind);
     for (const k of Object.keys(step)) {
-        if (k === 'kind' || k in spec.fields) continue;
+        if (k === 'kind' || k === 'sid' || k in spec.fields) continue;
         if (RESERVED_DATA_FIELDS.has(k) && !isMutating) {
             pushE({ code: 'action.step_partition', severity: 'error', path: `${path}.${k}`, message: `Client-only step "${step.kind}" may not carry the data-mutation field "${k}".`, hint: `Only ${DATA_MUTATING_STEP_KINDS.join(', ')} may read or write data.` });
         } else {

@@ -135,7 +135,7 @@ function DataGridBody({ node, source: resolved, search }: NodeProps<DataGridProp
     const divider = minimal || cards ? '' : ' border-b';
 
     const { cols, columns } = useGridColumns({
-        colDefs, baseRows, isRun, onRowSelect: node.onRowSelect, runAction, now, clampLines, commitEdit,
+        colDefs, baseRows, isRun, onRowSelect: node.onRowSelect, runAction, now, clampLines, commitEdit, measureColumns: resolved.measureColumns, t,
     });
 
     const table = useTable({

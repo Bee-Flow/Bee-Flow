@@ -6,6 +6,7 @@ import { renderWithClient } from '@/test/render';
 import { jsonAnswer } from '@/test/http';
 import type { AppDefinition } from '../../inspector/appDefinition';
 import PublicPageTab from './PublicPageTab';
+import { asBuilder } from '../../collab/buildRights.testkit';
 
 /**
  * The public page tab against the real routes' shapes (a stubbed fetch): the
@@ -110,6 +111,16 @@ describe('settings', () => {
         renderWithClient(<Harness initial={{ ...DEF, publicAccess: { entryScreenId: 'scr_home01', screenIds: ['scr_home01'], roleKey: 'public' } }} readOnly />);
         expect(screen.getByRole('switch', { name: /open a public page/i })).toBeDisabled();
         expect(within(screen.getByTestId('public-page-screens')).getByRole('checkbox', { name: /back office/i })).toBeDisabled();
+    });
+});
+
+describe('a builder', () => {
+    it('is told that the owner decides about the public page, and reads nothing of its links', async () => {
+        routeFetch(defaultRoutes([PAGE]));
+        renderWithClient(asBuilder(<Harness initial={DEF} />));
+        expect(screen.getByRole('note')).toHaveTextContent('The owner of the app decides about its public page and its links.');
+        expect(screen.queryByRole('switch', { name: /open a public page/i })).toBeNull();
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });
 

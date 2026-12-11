@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import LinkedFieldEditor from './LinkedFieldEditor';
@@ -81,7 +81,13 @@ describe('TableIndexesEditor', () => {
         const two = onChange.mock.lastCall![0];
         expect(two.indexes).toEqual([{ fields: ['fld_a', 'created_at'] }]);
         rerender(<TableIndexesEditor table={two} onChange={onChange} disabled={false} />);
-        await user.click(screen.getByText('Remove index'));
+        const calls = onChange.mock.calls.length;
+        await user.click(screen.getByRole('button', { name: 'Remove index' }));
+        // Removing asks first, naming the columns; nothing changes until it is confirmed.
+        const dialog = await screen.findByRole('dialog');
+        expect(dialog.textContent).toContain('Amount, created_at');
+        expect(onChange.mock.calls.length).toBe(calls);
+        await user.click(within(dialog).getByRole('button', { name: 'Remove index' }));
         expect(Object.hasOwn(onChange.mock.lastCall![0], 'indexes')).toBe(false);
     });
 

@@ -252,7 +252,8 @@ async function consistentCut({ devProject, options, blueprintStore, deps }) {
     for (let attempt = 1; attempt <= MAX_CUT_ATTEMPTS; attempt++) {
         const before = await readCutState(devProject);
         const { refs, connSlots } = await allocateLedger(devProject.id, before, blueprintStore);
-        const captured = await capture({ project: devProject, refs, connSlots, pipeline: true, exportedAt: null });
+        // A release to the Solution's own stages stays in this organisation: the apps' tests go with it, as before.
+        const captured = await capture({ project: devProject, refs, connSlots, pipeline: true, exportedAt: null, withTests: true });
         if (!captured || captured.ok === false) {
             throw new HttpError(422, 'capture_failed', 'This Solution could not be read.', { errors: captured?.errors || [] });
         }

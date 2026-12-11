@@ -108,6 +108,8 @@ test('dryRun is the default: client steps skipped, a record write not executed, 
     assert.equal(out.dryRun, true);
     assert.equal(out.ok, true);
     assert.deepEqual(out.steps.map((s) => [s.kind, s.status]), [['toast', 'skipped'], ['create_record', 'skipped'], ['ai_generate', 'ok'], ['navigate', 'skipped']]);
+    // What kind of skip each is, as a code the run log says in a person's language (never the English reason).
+    assert.deepEqual(out.steps.map((s) => s.code ?? null), ['skip_client_step', 'skip_dry_run', null, 'skip_client_step']);
     assert.deepEqual(kindsRun(), ['ai_generate'], 'only the AI step reached the executor');
     assert.equal(executed[0].step.writeTo, undefined, 'writeTo is stripped in dryRun');
     assert.deepEqual(out.vars, { summary: 'a summary' });
@@ -122,6 +124,7 @@ test('a server step whose guard is false is reported as skipped and never simula
     const held = await run({ kind: 'sequence', steps }, { scope: { vars: { go: false } } });
     assert.deepEqual(held.steps.map((s) => [s.kind, s.status]), [['create_record', 'skipped'], ['ai_generate', 'skipped']]);
     assert.match(held.steps[0].error, /^guard: /);
+    assert.equal(held.steps[0].code, 'skip_guard');
     assert.equal(held.steps[0].result, undefined, 'no wouldWrite for a step the server would skip');
     assert.deepEqual(kindsRun(), []);
     const open = await run({ kind: 'sequence', steps }, { scope: { vars: { go: true } } });

@@ -18,8 +18,8 @@ import { useTranslation } from '@/hooks/useTranslation';
 import scopedStorage from '@/utils/scopedStorage';
 import SegmentedControl from '@/components/shared/SegmentedControl';
 import { SectionNote, hintTextClass, textareaClass } from '../formPrimitives';
-import { lineRange, markersFor } from './codeMarkers';
-import { EDITOR_PREF_KEY, MONACO_MOUNT_DEADLINE_MS, MonacoEditor, monacoOptions, monacoTheme } from './monaco';
+import { buildMarkersOf, markersFor, revealTextareaLine } from './codeMarkers';
+import { codeModelOf, configureTsx, EDITOR_PREF_KEY, MONACO_MOUNT_DEADLINE_MS, MonacoEditor, monacoOptions, monacoTheme, type MonacoTsNs } from './monaco';
 import { logger } from '@/utils/logger';
 
 export interface CodeEditorHandle {
@@ -81,15 +81,30 @@ interface CodeEditorFieldProps {
     handleRef?: MutableRefObject<CodeEditorHandle | null>;
     /** Fill the parent's height (the large editor) instead of a fixed 280px box. */
     fill?: boolean;
+    /** Read, never typed in: both editors refuse typing (a person who may read the code but not change it). */
+    readOnly?: boolean;
+    /**
+     * The file of an app's code this edits ("components/X/index.tsx"): a .ts or .tsx file is edited
+     * as TypeScript with JSX. Its semantic checks stay off (the editor lacks the app's types); the
+     * build's `problems` of this file are its marks instead. Absent: an automation's JavaScript.
+     */
+    path?: string;
+    problems?: ReadonlyArray<{ line: number; col: number; message: string }>;
 }
 
-export default function CodeEditorField({ value, onChange, analysis = null, handleRef, fill = false }: CodeEditorFieldProps) {
+export default function CodeEditorField({ value, onChange, analysis = null, handleRef, fill = false, readOnly = false, path, problems }: CodeEditorFieldProps) {
     const { t } = useTranslation();
     const choice = useEditorChoice();
     const editorRef = useRef<EditorLike | null>(null);
     const monacoRef = useRef<MonacoLike | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-    const markers = useMemo(() => markersFor(analysis, (key, english) => (key ? t(key, english) : english)), [analysis, t]);
+    const markers = useMemo(() => [
+        ...markersFor(analysis, (key, english) => (key ? t(key, english) : english)),
+        ...buildMarkersOf(problems ?? []),
+    ], [analysis, problems, t]);
+    const model = codeModelOf(path);
+    const restoreTs = useRef<(() => void) | null>(null);
+    useEffect(() => () => { restoreTs.current?.(); restoreTs.current = null; }, []);
 
     useEffect(() => {
         const model = editorRef.current?.getModel?.();
@@ -109,21 +124,25 @@ export default function CodeEditorField({ value, onChange, analysis = null, hand
                     return;
                 }
                 const ta = textareaRef.current;
-                if (!ta) return;
-                const { start, end } = lineRange(ta.value, line);
-                ta.focus();
-                ta.setSelectionRange(start, end);
+                // A selection alone does not scroll the box: the line is brought into view, wrapped rows counted.
+                if (ta) revealTextareaLine(ta, line);
             },
         };
     }, [handleRef, choice.plain]);
 
+    // TypeScript with JSX for a file of an app's code, before the editor makes its model.
+    const beforeMount = (monaco: unknown) => {
+        if (model.language !== 'typescript') return;
+        restoreTs.current?.();
+        restoreTs.current = configureTsx(monaco as MonacoTsNs);
+    };
     const onMount = (editor: unknown, monaco: unknown) => {
         if (!editor) { choice.setFailure(prev => prev || 'stalled'); return; }
         editorRef.current = editor as EditorLike;
         monacoRef.current = monaco as MonacoLike;
         choice.setMounted(true);
     };
-    const label = t('code_step.editor.aria', 'JavaScript code');
+    const label = model.language === 'typescript' ? t('studio_code.editor_aria', 'TypeScript code') : t('code_step.editor.aria', 'JavaScript code');
 
     return (
         <div className={fill ? 'flex flex-col min-h-0 h-full gap-1.5' : 'space-y-1.5'}>
@@ -145,6 +164,7 @@ export default function CodeEditorField({ value, onChange, analysis = null, hand
                     rows={fill ? undefined : 14}
                     aria-label={label}
                     value={value}
+                    readOnly={readOnly}
                     onChange={(e) => onChange(e.target.value)}
                     className={`${textareaClass()} font-mono ${fill ? 'flex-1 min-h-0 resize-none' : ''}`}
                     spellCheck={false}
@@ -154,13 +174,15 @@ export default function CodeEditorField({ value, onChange, analysis = null, hand
                     <Suspense fallback={<div className={`${hintTextClass()} p-3`}>{t('code_step.editor.loading', 'Loading the code editor…')}</div>}>
                         <MonacoEditor
                             height={fill ? '100%' : '280px'}
-                            language="javascript"
+                            language={model.language}
+                            path={model.path}
+                            beforeMount={beforeMount}
                             value={value}
                             onChange={(v) => onChange(v ?? '')}
                             onMount={onMount}
                             onUnavailable={choice.onUnavailable}
                             theme={monacoTheme()}
-                            options={monacoOptions(label)}
+                            options={{ ...monacoOptions(label), readOnly }}
                         />
                     </Suspense>
                 </div>

@@ -16,6 +16,9 @@
  *                   (customBlock/blockShape.mts)
  *   reactBlock      the whole of a react_block: source, stylesheet, inputs, events, compile outcome
  *                   (customBlock/reactBlockShape.mts)
+ *   codeValues      a plain name -> value map of a code_component instance (values, events, vars,
+ *                   targets); kept as written, judged by validate/codeComponentChecks.mts
+ *                   (code/codeComponents.mts)
  */
 
 'use strict';
@@ -24,6 +27,7 @@ const { cleanFormatOptions } = require('../../shared/format/formatClean.mjs');
 const { cleanCellStyle } = require('./styleRuleShape');
 const { cleanCustomBlock } = require('../customBlock/blockShape.mts');
 const { cleanReactBlock } = require('../customBlock/reactBlockShape.mts');
+const { cleanCodeValues } = require('../code/codeComponents.mts');
 
 /**
  * @typedef {(raw: unknown, push: (code: string, path: string, message: string) => void, path: string) => unknown} ObjectCleaner
@@ -36,6 +40,7 @@ const OBJECT_SHAPES = Object.freeze({
     cellStyle: Object.freeze({ clean: cleanCellStyle }),
     customBlock: Object.freeze({ clean: cleanCustomBlock }),
     reactBlock: Object.freeze({ clean: cleanReactBlock }),
+    codeValues: Object.freeze({ clean: cleanCodeValues }),
 });
 
 /**

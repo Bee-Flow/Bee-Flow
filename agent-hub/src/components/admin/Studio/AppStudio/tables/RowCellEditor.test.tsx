@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import RowCellEditor from './RowCellEditor';
 import type { ComponentProps } from 'react';
 import { stub } from '@/test/mocks';
+import { dictionaryTranslation } from '@/test/i18n';
+import { TranslationContext } from '@/hooks/useTranslation';
 
 /**
  * The cell editor is where a column's declared type has to survive contact with
@@ -60,5 +62,59 @@ describe('RowCellEditor', () => {
         renderCell(field, 'Retired');
         expect([...(screen.getByLabelText('Status') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['', 'Open', 'Retired']);
         expect((screen.getByLabelText('Status') as HTMLInputElement).value).toBe('Retired');
+    });
+
+    it('in a Dutch session reads 12,5 and 12.5 as twelve and a half, and refuses another language\'s signs with a sentence', async () => {
+        const user = userEvent.setup();
+        const onCommit = vi.fn();
+        const onProblem = vi.fn();
+        render(
+            <TranslationContext.Provider value={dictionaryTranslation({}, 'nl')}>
+                <RowCellEditor field={{ key: 'jaaromzet', name: 'Jaaromzet', type: 'number' }} value={1250.5} onCommit={onCommit} onProblem={onProblem} />
+            </TranslationContext.Provider>,
+        );
+        const input = screen.getByLabelText('Jaaromzet') as HTMLInputElement;
+        expect(input.value).toBe('1250,5');
+        await user.clear(input);
+        await user.type(input, '12,5');
+        fireEvent.blur(input);
+        expect(onCommit).toHaveBeenLastCalledWith(12.5);
+
+        await user.clear(input);
+        await user.type(input, '12.5');
+        fireEvent.blur(input);
+        expect(onCommit).toHaveBeenLastCalledWith(12.5);
+        await user.clear(input);
+        await user.type(input, '1,250.5');
+        fireEvent.blur(input);
+        expect(onCommit).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('alert').textContent).toContain('“1,250.5” is written with the signs of another language');
+        expect(onProblem).toHaveBeenLastCalledWith(expect.stringContaining('1.234,5'));
+        // A field that may go below zero gets the keyboard with a minus key; a screen reader hears a number box.
+        expect([input.getAttribute('role'), input.getAttribute('inputmode')]).toEqual(['spinbutton', 'text']);
+    });
+
+    it('refuses decimals in a whole-number field, naming the field', async () => {
+        const user = userEvent.setup();
+        const { onCommit } = renderCell({ key: 'amount', name: 'Amount', type: 'number', subtype: 'integer' }, 12);
+        const input = screen.getByLabelText('Amount');
+        await user.clear(input);
+        await user.type(input, '9999.5');
+        fireEvent.blur(input);
+        expect(onCommit).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert').textContent).toBe('“Amount” takes whole numbers only, without decimals.');
+    });
+
+    it('in the new-row line holds the problem back until the cell is left', async () => {
+        const user = userEvent.setup();
+        const onProblem = vi.fn();
+        renderCell({ key: 'qty', name: 'Quantity', type: 'number', validation: { min: 0 } }, null, { live: true, onProblem });
+        const input = screen.getByLabelText('Quantity');
+        expect(input.getAttribute('inputmode')).toBe('decimal');
+        await user.type(input, '3x');
+        expect(onProblem).toHaveBeenLastCalledWith('“3x” is not a number');
+        expect(screen.queryByRole('alert')).toBeNull();
+        fireEvent.blur(input);
+        expect(screen.getByRole('alert').textContent).toBe('“3x” is not a number');
     });
 });

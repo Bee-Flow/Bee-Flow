@@ -13,6 +13,7 @@ interface ChromeInputs {
     commitTurn: EditorChrome['commitTurn'];
     markSaved: EditorChrome['markSaved'];
     flush: EditorChrome['flush'];
+    adoptServerDefinition: EditorChrome['adoptServerDefinition'];
     appId: string | null;
     undo: () => void;
 }
@@ -28,7 +29,7 @@ interface ChromeInputs {
  * whole turn). The live build is state here because the pane and the canvas
  * are siblings under the shell (see BuildCueContext.js).
  */
-export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, appId, undo }: ChromeInputs) {
+export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo }: ChromeInputs) {
     const { setOpen: setChatOpen } = chatPane;
     // Reach the AI composer from anywhere (⌘K's "Ask the AI builder"): open
     // the chat pane FIRST — focus() inside a display:none subtree is a no-op,
@@ -56,8 +57,8 @@ export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, appId
 
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
     const chrome = useMemo(
-        () => ({ commitTurn, markSaved, flush, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue }),
-        [commitTurn, markSaved, flush, appId, undo, focusAiChat, askAi, aiDraft],
+        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue }),
+        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft],
     );
     return { chrome, buildCue };
 }

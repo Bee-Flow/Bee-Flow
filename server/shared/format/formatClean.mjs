@@ -84,11 +84,16 @@ export function cleanLanguage(v) {
     }
 }
 
-/** An IANA time zone this engine knows ("Europe/Amsterdam", "UTC"), as written. @param {unknown} v */
+/**
+ * An IANA time zone this engine knows ("Europe/Amsterdam", "UTC"), as written. An offset ("+01:00")
+ * is refused: the database that computes the app's days reads it the other way round.
+ * @param {unknown} v
+ */
 export function cleanTimeZone(v) {
     if (typeof v !== 'string') return undefined;
     const zone = v.trim();
     if (!zone || zone.length > FORMAT_LIMITS.MAX_TIME_ZONE_LEN) return undefined;
+    if (zone.startsWith('+') || zone.startsWith('-')) return undefined;
     try {
         new Intl.DateTimeFormat('en-US', { timeZone: zone });
         return zone;

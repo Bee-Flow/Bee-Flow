@@ -6,23 +6,29 @@
  *     css?: '.sim { … }',                                          // the block's stylesheet
  *     inputs?: { rate: { kind: 'formula', expr: 'vars.rate' } },   // name -> binding: all the component sees
  *     events?: { pick: 'act_x' },                                  // event name -> action (null: not wired)
- *     compiled?: '…',          // what app_edit_react_block compiled from `source` (shared/cmsReact)
+ *     compiled?: '…',          // what the SERVER compiled from `source` (shared/cmsReact)
  *     compileError?: '…',      // why that compile failed
- *     compiledFor?: 'k3-1x9a', // sourceStamp(source) of the source the two above belong to
+ *     compiledFor?: 'sha256:…@esbuild-…', // buildStamp(source, toolchain): what the two above belong to
  *   }
  *
  * This is the objectShape `reactBlock` (componentSpecs/objectShapes.js). The stylesheet, the
  * inputs and the events follow the custom_block's rules (./blockShape.mts). The canonicalizer is
  * synchronous and runs everywhere a definition is read (also on the phone), so it does not
- * compile: app_edit_react_block compiles on save and writes `compiled` with `compiledFor`. When
+ * compile. The server compiles every block itself on each way a definition comes in (the
+ * editor's save, an import, a template, a Solution, every builder tool:
+ * appStudio/code/reactBlockBuild.mts) and throws away whatever `compiled` came with it. When
  * the source changed by any other way, the stamp no longer matches and the compile outcome is
- * left out, so a block never draws code that belongs to an older source.
+ * left out, so a block never draws code that belongs to another source.
  *
- * The stamp is no security boundary, and does not need to be one: whoever can write `compiled`
- * can write `source`, and both run in the same sealed frame (no network, no same-origin, data
- * only through the declared inputs; agent-hub …/runtime/components/reactBlock/).
+ * The stamp is sha256 over the compiler's name and version and the source, with that
+ * toolchain written after the hash, so a stamp from an older compiler still proves which
+ * source it belongs to. A stamp in the older short form (length and FNV-1a, `sourceStamp`)
+ * is still read, so blocks compiled before the server built them keep drawing until their next
+ * save. Neither is a secret: what keeps a forged `compiled` out is that every write path
+ * compiles again, never the stamp.
  */
 
+import { createHash } from 'node:crypto';
 import { cleanBlockParts, reportUnknownKeys, type BlockParts } from './blockShape.mts';
 import { reactSourceMaxChars } from './blockLimits.mts';
 
@@ -45,8 +51,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
 }
 
 /**
- * A short fingerprint of a source text (its length and an FNV-1a hash of its UTF-16 units).
- * Pure, so the phone and the browser could compute it too.
+ * The older, short fingerprint of a source text (its length and an FNV-1a hash of its UTF-16
+ * units). Only read: a block stored with it keeps drawing until the server compiles it again.
  */
 export function sourceStamp(source: string): string {
     let hash = 0x811c9dc5;
@@ -55,6 +61,44 @@ export function sourceStamp(source: string): string {
         hash = Math.imul(hash, 0x01000193) >>> 0;
     }
     return `${source.length.toString(36)}-${hash.toString(36)}`;
+}
+
+const STAMP_PREFIX = 'sha256:';
+const HEX64 = 64;
+const TOOLCHAIN_MAX = 80;
+
+/** A toolchain name a stamp can carry: letters, digits, '.', '+', '-', '_'. */
+function isToolchain(text: string): boolean {
+    if (!text || text.length > TOOLCHAIN_MAX) return false;
+    for (const ch of text) {
+        const ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch === '.' || ch === '+' || ch === '-' || ch === '_';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+/** `sha256:<hex>@<toolchain>`: sha256 over the toolchain and the source, the toolchain after it. */
+export function buildStamp(source: string, toolchain: string): string {
+    if (!isToolchain(toolchain)) throw new Error(`Not a toolchain name: ${JSON.stringify(toolchain)}`);
+    const hex = createHash('sha256').update(`${toolchain}\n${source}`, 'utf8').digest('hex');
+    return `${STAMP_PREFIX}${hex}@${toolchain}`;
+}
+
+/** The toolchain a stamp names, or '' for the older short stamp and anything else. */
+export function stampToolchain(stamp: unknown): string {
+    if (typeof stamp !== 'string' || !stamp.startsWith(STAMP_PREFIX)) return '';
+    const at = stamp.indexOf('@');
+    if (at !== STAMP_PREFIX.length + HEX64) return '';
+    const toolchain = stamp.slice(at + 1);
+    return isToolchain(toolchain) ? toolchain : '';
+}
+
+/** Whether `stamp` belongs to `source`: a sha256 stamp of any toolchain, or the older short one. */
+export function stampMatches(source: string, stamp: unknown): boolean {
+    if (!source || typeof stamp !== 'string') return false;
+    const toolchain = stampToolchain(stamp);
+    if (toolchain) return buildStamp(source, toolchain) === stamp;
+    return stamp === sourceStamp(source);
 }
 
 function cleanSource(raw: unknown, path: string, push: Push): string {
@@ -77,17 +121,24 @@ function usableOutcome(raw: Record<string, unknown>, path: string, push: Push): 
     return out;
 }
 
-/** `compiled`, `compileError` and `compiledFor`, kept only while they belong to `source`. */
+/**
+ * `compiled`, `compileError` and `compiledFor`, kept only while they belong to `source`. Every
+ * write path builds the blocks after this (code/reactBlockBuild.mts), so an outcome that does
+ * not belong is dropped quietly when it carries no code (a compile error, or the reason the
+ * editor was shown while code in apps is off); compiled code that does not belong is reported,
+ * because nobody but the server should send it.
+ */
 function cleanCompiled(raw: Record<string, unknown>, source: string, path: string, push: Push): CompileParts {
     if (raw.compiled === undefined && raw.compileError === undefined && raw.compiledFor === undefined) return {};
-    const stamp = source ? sourceStamp(source) : '';
-    if (!stamp || raw.compiledFor !== stamp) {
-        push('block.stale_compile', `${path}.compiled`, 'The compiled code belongs to another source and was left out. Save the source with app_edit_react_block to compile it.');
+    if (!stampMatches(source, raw.compiledFor)) {
+        if (typeof raw.compiled === 'string' && raw.compiled) {
+            push('block.stale_compile', `${path}.compiled`, 'The compiled code belongs to another source and was left out; the server compiles the block from its source when it saves. Send only the source.');
+        }
         return {};
     }
     const out = usableOutcome(raw, path, push);
     if (out.compiled === undefined && out.compileError === undefined) return {};
-    out.compiledFor = stamp;
+    out.compiledFor = raw.compiledFor as string;
     return out;
 }
 

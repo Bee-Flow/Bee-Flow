@@ -71,6 +71,8 @@ export interface ConnectorsManagerProps {
     onSave?: (() => unknown) | null;
     /** The app's actions (definition.actions). */
     actions?: Record<string, HookAction> | null;
+    /** Opens the Sources tab, where a connector that loads into the app's data is a source. */
+    onOpenSources?: (() => void) | null;
 }
 
 interface PickerSelection {
@@ -100,7 +102,7 @@ function PickPrompt({ onPick, disabled }: { onPick: () => void; disabled?: boole
 }
 
 export default function ConnectorsManager({
-    connectors, onChange, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, onSplitColumn = null, saved = true, onSave = null, actions = null,
+    connectors, onChange, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, onSplitColumn = null, saved = true, onSave = null, actions = null, onOpenSources,
 }: ConnectorsManagerProps) {
     const { t } = useTranslation();
     const list = useMemo(() => (Array.isArray(connectors) ? connectors : []), [connectors]);
@@ -183,7 +185,7 @@ export default function ConnectorsManager({
                         saved={saved}
                         onSave={onSave}
                         catalog={catalog}
-                        actions={actions}
+                        actions={actions} onOpenSources={onOpenSources}
                     />
                 ) : <PickPrompt onPick={() => setPicking(true)} disabled={disabled} />}
             </div>

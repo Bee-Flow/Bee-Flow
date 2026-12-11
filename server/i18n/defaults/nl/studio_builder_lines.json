@@ -1,0 +1,14 @@
+{
+  "translations": {
+    "studio_builder_lines.held_for_owner": "Deze wijziging wacht op de eigenaar van de app, die hem bevestigt bij Rollen → Bouwers: {reasons}",
+    "studio_builder_lines.phase_pause": "Ik heb gepauzeerd tussen twee fasen om binnen het bouwbudget te blijven. Ga verder om de volgende fase te bouwen.",
+    "studio_builder_lines.repeated_added": "Ik heb die onderdelen één keer toegevoegd en werd daarna drie keer gevraagd ze opnieuw toe te voegen. Ze staan één keer in de app ({list}). Alles wat tot nu toe is gebouwd, is opgeslagen. Zeg wat er nu moet komen, bijvoorbeeld de actie die het formulier opslaat, of een ander scherm.",
+    "studio_builder_lines.repeated_same": "Ik heb dezelfde wijziging drie keer geprobeerd en de bouwer weigerde hem elke keer ({tool}: {reason}). Alles wat tot nu toe is gebouwd, is opgeslagen. Zeg hoe je verder wilt, bijvoorbeeld met een andere tabel, kolom of een ander scherm.",
+    "studio_builder_lines.repeated_streak": "Ik heb {tool} {count} keer achter elkaar geprobeerd en de bouwer weigerde het elke keer (laatste reden: {reason}). Alles wat tot nu toe is gebouwd, is opgeslagen. Zeg hoe je verder wilt, bijvoorbeeld met een andere tabel, kolom of een ander scherm.",
+    "studio_builder_lines.saved": "De app is in orde en opgeslagen zoals hij nu is. Zeg wat ik hierna moet aanpassen.",
+    "studio_builder_lines.saved_budget": "Mijn bouwbeurten zijn op, maar de app is in orde en opgeslagen zoals hij is. Zeg wat ik hierna moet aanpassen.",
+    "studio_builder_lines.vision_many": "⚠️ Het gekozen model ({model}) kan geen afbeeldingen zien, dus je {count} bijgevoegde afbeeldingen zijn genegeerd. Kies een model dat afbeeldingen ziet, of beschrijf in woorden wat je wilt.",
+    "studio_builder_lines.vision_one": "⚠️ Het gekozen model ({model}) kan geen afbeeldingen zien, dus je bijgevoegde afbeelding is genegeerd. Kies een model dat afbeeldingen ziet, of beschrijf in woorden wat je wilt."
+  },
+  "sameAsEnglish": []
+}

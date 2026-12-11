@@ -23,4 +23,11 @@ describe('ui/StatusPill', () => {
         expect(failed.className).toContain('text-[var(--ui-text)]');
         expect(failed.querySelector('[aria-hidden="true"]')?.className).toContain('bg-[var(--ui-danger)]');
     });
+
+    it('takes the word of an item that names its own states, and keeps the colour of the status', () => {
+        const { container } = render(<StatusPill status="done" label="Passed" />);
+        expect(screen.getByText('Passed')).toBeInTheDocument();
+        expect(screen.queryByText('Done')).not.toBeInTheDocument();
+        expect(container.querySelector('[data-status="done"] [aria-hidden="true"]')?.className).toContain('bg-[var(--ui-success)]');
+    });
 });

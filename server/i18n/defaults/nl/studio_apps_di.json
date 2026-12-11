@@ -27,7 +27,9 @@
     "studio_apps_di.indexes": "Indexen",
     "studio_apps_di.index_hint": "Maakt filteren en sorteren op deze kolommen snel bij grote tabellen. Een index toevoegen of verwijderen verandert nooit een rij.",
     "studio_apps_di.add_index": "Index toevoegen",
-    "studio_apps_di.remove_index": "Index verwijderen"
+    "studio_apps_di.remove_index": "Index verwijderen",
+    "studio_apps_di.remove_index_title": "Index {n} verwijderen?",
+    "studio_apps_di.remove_index_body": "Zonder deze index kunnen filters en sorteringen op {columns} traag worden bij grote tabellen. Er verandert geen rij, en je kunt de index weer toevoegen."
   },
   "sameAsEnglish": [
     "studio_apps_di.index_n"

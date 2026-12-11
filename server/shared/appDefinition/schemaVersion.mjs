@@ -49,7 +49,7 @@ import { queryShapeSince } from './schemaVersionQuery.mjs';
 /** The version every definition written before `since` existed has. */
 export const SCHEMA_VERSION_BASE = 2;
 /** The newest version this build reads. A definition above it is refused, never normalised. */
-export const SCHEMA_VERSION_CURRENT = 3;
+export const SCHEMA_VERSION_CURRENT = 4;
 
 /**
  * @typedef {Record<string, number>} SinceMap

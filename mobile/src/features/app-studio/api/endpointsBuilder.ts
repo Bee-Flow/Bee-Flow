@@ -25,7 +25,7 @@ const BUILDER_BASE = `${STUDIO_BASE}/builder`;
  */
 const BUILDER_IDLE_TIMEOUT_MS = 90_000;
 
-/** The snapshot to rehydrate the chat from; null when the app has none yet (404). */
+/** The snapshot to rehydrate the chat from; null when the app has none yet (`{ snapshot: null }`), or the app is not the caller's (404). */
 export async function getBuilderSession(appId: string, signal?: AbortSignal): Promise<BuilderSession | null> {
     try {
         return readBuilderSession(

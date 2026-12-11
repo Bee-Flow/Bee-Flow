@@ -1,5 +1,5 @@
 import { INPUT_CLS } from '../kit';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import FilterRowsEditor from '@/components/admin/Studio/AppStudio/bi/FilterRowsEditor';
 import useAppTables, { fieldsForTable } from '@/components/admin/Studio/AppStudio/bi/useAppTables';
 import type { BindingDraft, TableBindingProps } from '../BindingField.types';
@@ -9,22 +9,69 @@ import { MatchMode, SearchOption } from './ReadOptions';
 import { RelatedFields } from './RelatedFields';
 import { relationFilterFields } from '@/components/admin/Studio/AppStudio/bi/relationRead';
 
-export function TableBinding({ binding, onChange, appId, disabled, definition, node, singleValue = false }: TableBindingProps) {
+/**
+ * How many rows the binding reads: a limit, or a single row (`record`). A plain read (a code
+ * component's query) has the limit only.
+ */
+function RowCount({ binding, onChange, disabled, plainRead }: { binding: BindingDraft; onChange: (next: BindingDraft) => void; disabled: boolean; plainRead: boolean }) {
     const { t } = useTranslation();
-    const { tables, isLoading } = useAppTables(appId);
     const isSingle = binding.kind === 'record';
-    const tableId = binding.tableId || '';
-    const fields = fieldsForTable(tables, tableId);
+    return (
+        <div className="flex items-center gap-2">
+            {plainRead ? null : (
+                <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                    <input
+                        type="checkbox"
+                        checked={isSingle}
+                        onChange={(e) => onChange({ ...binding, kind: e.target.checked ? 'record' : 'records' })}
+                        disabled={disabled}
+                        className="accent-[var(--accent-primary)]"
+                    />
+                    {t('studio_apps_panels.binding.single_row', 'Single row')}
+                </label>
+            )}
+            {!isSingle ? (
+                <input
+                    type="number"
+                    className={`${INPUT_CLS} flex-1`}
+                    value={binding.limit ?? ''}
+                    min={1}
+                    onChange={(e) => {
+                        const n = Number(e.target.value);
+                        onChange({ ...binding, limit: e.target.value === '' || !Number.isFinite(n) ? undefined : Math.max(1, Math.round(n)) });
+                    }}
+                    placeholder={t('studio_apps_panels.binding.row_limit_placeholder', 'Row limit (optional)')}
+                    disabled={disabled}
+                    aria-label={t('studio_apps_panels.binding.row_limit', 'Row limit')}
+                />
+            ) : null}
+        </div>
+    );
+}
 
-    if (!appId) {
-        return <p className="text-xs text-[var(--text-secondary)]">{t('studio_apps_panels.binding.open_app_use_table', 'Open the app to use one of its tables.')}</p>;
-    }
-    if (isLoading) {
-        return <p className="text-xs text-[var(--text-secondary)]">{t('studio_apps_panels.binding.loading_tables', 'Loading tables…')}</p>;
-    }
-    if (!tables.length) {
-        return <p className="text-xs text-[var(--text-secondary)]">{t('studio_apps_panels.binding.no_tables', 'This app has no data tables yet. Add one in the data model first.')}</p>;
-    }
+/** What the picker says instead of offering tables: no app open, still loading, no table (or none that fits). */
+function tablesNotice(t: TranslateFn, { appId, isLoading, offered, all, noneFit }: { appId: string | null; isLoading: boolean; offered: number; all: number; noneFit?: string }): string | null {
+    if (!appId) return t('studio_apps_panels.binding.open_app_use_table', 'Open the app to use one of its tables.');
+    if (isLoading) return t('studio_apps_panels.binding.loading_tables', 'Loading tables…');
+    if (offered) return null;
+    return all && noneFit ? noneFit : t('studio_apps_panels.binding.no_tables', 'This app has no data tables yet. Add one in the data model first.');
+}
+
+/** The tables offered: those `offerTable` allows (every table without it), and the binding's own. */
+function offeredTables<T extends { id: string }>(all: T[], offerTable: ((table: T) => boolean) | undefined, tableId: unknown): T[] {
+    return offerTable ? all.filter((tbl) => offerTable(tbl) || tbl.id === tableId) : all;
+}
+
+export function TableBinding({ binding, onChange, appId, disabled, definition, node, singleValue = false, offerTable, noneFit, plainRead = false }: TableBindingProps) {
+    const { t } = useTranslation();
+    const { tables: allTables, isLoading } = useAppTables(appId);
+    // A code component reads only the tables its shape fits (offerTable); the binding's own table stays listed.
+    const tables = offeredTables(allTables, offerTable, binding.tableId);
+    const tableId = binding.tableId || '';
+    const fields = fieldsForTable(allTables, tableId);
+
+    const notice = tablesNotice(t, { appId, isLoading, offered: tables.length, all: allTables.length, noneFit });
+    if (notice) return <p className="text-xs text-[var(--text-secondary)]">{notice}</p>;
 
     const patch = (p: Partial<BindingDraft>) => onChange({ ...binding, ...p });
 
@@ -44,7 +91,7 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
             {tableId ? (
                 <>
                     <FilterRowsEditor
-                        fields={[...fields, ...relationFilterFields(tables, tableId)]}
+                        fields={[...fields, ...relationFilterFields(allTables, tableId)]}
                         filters={Array.isArray(binding.filter) ? binding.filter : []}
                         onChange={(filter) => patch({ filter: filter.length ? filter : undefined })}
                         allowFormula
@@ -55,7 +102,7 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
                         node={node}
                     />
 
-                    {Array.isArray(binding.filter) && binding.filter.length > 1 ? (
+                    {!plainRead && Array.isArray(binding.filter) && binding.filter.length > 1 ? (
                         <MatchMode match={binding.match} onChange={(match) => patch({ match })} disabled={disabled} />
                     ) : null}
                     <SearchOption
@@ -71,6 +118,7 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
                         binding={binding}
                         fields={fields}
                         disabled={disabled}
+                        maxLevels={plainRead ? 1 : undefined}
                         onPatch={({ sort, orderBy }) => {
                             // `orderBy` exists only on a binding that sorts on several columns.
                             const { orderBy: _dropped, ...rest } = binding;
@@ -78,9 +126,9 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
                         }}
                     />
 
-                    <RelatedFields
+                    {plainRead ? null : <RelatedFields
                         binding={binding}
-                        tables={tables}
+                        tables={allTables}
                         fields={fields}
                         disabled={disabled}
                         onPatch={(p) => {
@@ -90,35 +138,9 @@ export function TableBinding({ binding, onChange, appId, disabled, definition, n
                             if (next.fields === undefined) delete next.fields;
                             onChange(next);
                         }}
-                    />
+                    />}
 
-                    <div className="flex items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                            <input
-                                type="checkbox"
-                                checked={isSingle}
-                                onChange={(e) => onChange({ ...binding, kind: e.target.checked ? 'record' : 'records' })}
-                                disabled={disabled}
-                                className="accent-[var(--accent-primary)]"
-                            />
-                            {t('studio_apps_panels.binding.single_row', 'Single row')}
-                        </label>
-                        {!isSingle ? (
-                            <input
-                                type="number"
-                                className={`${INPUT_CLS} flex-1`}
-                                value={binding.limit ?? ''}
-                                min={1}
-                                onChange={(e) => {
-                                    const n = Number(e.target.value);
-                                    patch({ limit: e.target.value === '' || !Number.isFinite(n) ? undefined : Math.max(1, Math.round(n)) });
-                                }}
-                                placeholder={t('studio_apps_panels.binding.row_limit_placeholder', 'Row limit (optional)')}
-                                disabled={disabled}
-                                aria-label={t('studio_apps_panels.binding.row_limit', 'Row limit')}
-                            />
-                        ) : null}
-                    </div>
+                    <RowCount binding={binding} onChange={onChange} disabled={disabled} plainRead={plainRead} />
 
                     {/* A tile bound to a TABLE had no way to name the column,
                         although the runtime applies `pick` to record/records

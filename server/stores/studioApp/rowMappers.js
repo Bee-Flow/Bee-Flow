@@ -64,6 +64,8 @@ function mapVersionMetaRow(r) {
         id: r.id,
         appId: r.app_id,
         summary: r.summary || '',
+        // The lane: a publication or a checkpoint (stores/studioApp/goLiveSchema.mts).
+        lane: r.lane === 'published' ? 'published' : 'checkpoint',
         createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
     };
 }

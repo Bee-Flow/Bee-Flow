@@ -8,7 +8,7 @@
 'use strict';
 
 const MAX_SQL_BYTES = 500_000;   // mirrors sqliteBlobEngine
-const MAX_RESULT_ROWS = 10_000;  // mirrors sqliteBlobEngine
+// The row cap of a statement is appEngineLimits.mts engineRowCap(), shared with sqliteBlobEngine.
 const { MAX_BATCH_STATEMENTS } = require('./appEngineLimits.mts');
 const OWNERSHIP_TTL_MS = 60_000;
 const SIZE_TTL_MS = 30_000;
@@ -296,7 +296,6 @@ function computedTriggerSite(err) {
 module.exports = {
     MAX_SQL_BYTES,
     computedTriggerSite,
-    MAX_RESULT_ROWS,
     MAX_BATCH_STATEMENTS,
     OWNERSHIP_TTL_MS,
     SIZE_TTL_MS,

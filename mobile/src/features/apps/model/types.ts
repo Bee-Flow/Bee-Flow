@@ -76,6 +76,26 @@ export interface AppAction {
     message?: string;
     url?: string;
     screenId?: string;
+    /**
+     * Schema 4, a sequence only: the shape of the result its run hands back to the code component
+     * that started it. The phone runs no sequence, so it keeps the word and does nothing with it.
+     */
+    resultShape?: ResultShape;
+}
+
+/** Schema 4: one value type of a result shape (SHAPE_FIELD_TYPES on the server). */
+export type ShapeFieldType = 'string' | 'number' | 'boolean' | 'date' | 'json' | 'string[]';
+
+/** Schema 4: a result shape as the server cleans it (code/codeComponents.mts cleanResultShape). */
+export type ResultShape = { type: ShapeFieldType } | { fields: Record<string, ShapeFieldType> };
+
+/** Schema 4: what a code component declares; the phone reads only what it shows instead of one. */
+export interface CodeComponentDecl {
+    phone?: 'notice' | 'hide' | string;
+    /** Per event: `returns` true when the code waits for the result of the run it starts. */
+    events?: Record<string, { returns?: boolean } | undefined>;
+    /** Per query: the params the code passes in, by name and type. */
+    queries?: Record<string, { params?: Record<string, string> } | undefined>;
 }
 
 export interface AppDefinition {
@@ -85,6 +105,8 @@ export interface AppDefinition {
     homeScreenId?: string;
     screens?: AppScreen[];
     actions?: Record<string, AppAction>;
+    /** Schema 4: the app's code components; the phone reads only what it shows instead of one. */
+    codeComponents?: Record<string, CodeComponentDecl | undefined>;
 }
 
 /** GET /api/studio-apps/:id/runtime. */

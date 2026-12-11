@@ -2,7 +2,9 @@
  * Blueprint install and the definition gate (appStudio/definitionGate.mts): an
  * app is stored and stamped as the Blueprint carries it, an app this
  * installation must not store is skipped, and validator errors ride along on
- * the installed entry.
+ * the installed entry. An app whose data model a newer installation wrote (a
+ * modelVersion above what this one reads) is skipped too, and a stage deploy
+ * blocks on it before its first write.
  *
  * Run: cd server && node --test projects/packaging/install.definitionGate.test.js
  */
@@ -15,6 +17,8 @@ const assert = require('node:assert');
 const { reset, called, install } = require('./installTestHarness');
 const { installApps } = require('./install/parts/apps');
 const { emptyDefinition, SCHEMA_VERSION_CURRENT } = require('../../appStudio/componentSpecs');
+const { gateReleaseApps } = require('../appDefinitionGate.mts');
+const { DATA_MODEL_VERSION } = require('../../core/dataEngine/dataModel/vocabularySince.js');
 
 
 /** installApps with a recording context: the part under test, without the manifest reader in front of it. */
@@ -104,4 +108,27 @@ test('through installBlueprint: the report carries the findings of an app that h
     const result = await install({ apps: [{ ref: 'app_1', name: 'Desk', definition: { actions: {} } }] });
     assert.strictEqual(result.ok, true);
     assert.ok(result.report.installed.apps[0].findings.errors.length > 0);
+});
+
+const newerModel = { modelVersion: DATA_MODEL_VERSION + 1, tables: [] };
+
+test('install: an app with a newer data model is skipped and nothing of it is created, stamped or saved', async () => {
+    reset();
+    const { report, stamps } = await runInstallApps([
+        { ref: 'app_1', name: 'Later', definition: emptyDefinition('Later'), dataModel: newerModel },
+        { ref: 'app_2', name: 'Now', definition: emptyDefinition('Now') },
+    ]);
+    assert.deepStrictEqual(report.skipped.map((s) => [s.ref, s.kind]), [['app_1', 'app']]);
+    assert.match(report.skipped[0].why, /newer version of Bee Flow/);
+    assert.deepStrictEqual(report.installed.apps.map((a) => a.ref), ['app_2'], 'one refused app does not stop the next');
+    assert.strictEqual(called('createStudioApp').length, 1);
+    assert.deepStrictEqual(stamps.map((s) => s.ref), ['app_2']);
+});
+
+test('stage deploy: a newer data model is a blocking finding', () => {
+    const out = gateReleaseApps([
+        { ref: 'app_1', kind: 'app', entity: { definition: emptyDefinition('Later'), dataModel: newerModel } },
+        { ref: 'app_2', kind: 'app', entity: { definition: emptyDefinition('Now'), dataModel: { modelVersion: DATA_MODEL_VERSION, tables: [] } } },
+    ]);
+    assert.deepStrictEqual(out.blocking, [{ code: 'app.data_model_newer', severity: 'blocking', ref: 'app_1' }]);
 });

@@ -11,10 +11,16 @@ const studioAppDataStore = require('../../stores/studioAppDataStore');
 const rlsGateway = require('../../appStudio/rlsGateway');
 const { validateDataModel, canonicalizeIndexRefs } = require('../../appStudio/dataModel');
 const { loadOwnedApp, handleErr } = require('./appDataContext');
+const { sessionUser } = require('../../core/http/sessionUser');
 const { bestEffort } = require('../../utils/bestEffort');
 const { validateDatasetParams } = require('../../appStudio/datasetParams.mts');
 const { engineFieldsOf, saveByMoving, ANSWERED } = require('./appDataMove.mts');
 const { importTargetsOf } = require('../../appStudio/emptyAppData.mts');
+const { isDataModelNewer, dataModelNewerBody } = require('../../core/dataEngine/dataModel/modelVersion.mts');
+const { definitionForViewer } = require('../../appStudio/codePolicy.mts');
+const { hiddenMeasuresByRole } = require('../../core/dataEngine/measures/measureAccess.mts');
+const { isMeasureDescriptor, measureDescriptorErrors } = require('../../appStudio/measureDataset.mts');
+const { canonicalMeasureSave } = require('../../appStudio/measureSave.mts');
 
 /**
  * A descriptor's parameters checked before it is stored: answered 422 here and
@@ -26,6 +32,22 @@ function refuseBadParams(res, descriptor) {
     const errors = validateDatasetParams(descriptor);
     if (!errors.length) return false;
     res.status(422).json({ error: 'Dataset parameters failed validation', errors });
+    return true;
+}
+
+/**
+ * A dataset descriptor the save refuses (422): a measure query that does not compile over the
+ * app's data model (appStudio/measureDataset.mts), or the parameters of an aggregation.
+ * @param {import('express').Response} res
+ * @param {{ id: string, userId: string }} app
+ * @param {unknown} descriptor
+ */
+async function refuseBadDescriptor(res, app, descriptor) {
+    if (!isMeasureDescriptor(descriptor)) return refuseBadParams(res, descriptor);
+    const meta = await studioAppDataStore.getDataModel(app.id, app.userId);
+    const errors = measureDescriptorErrors(meta ? meta.model : { tables: [] }, descriptor);
+    if (!errors.length) return false;
+    res.status(422).json({ error: 'The measure query does not read', errors });
     return true;
 }
 
@@ -51,7 +73,7 @@ async function createDataset(req, res) {
         const app = await loadOwnedApp(req, res);
         if (!app) return;
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
-        if (refuseBadParams(res, body.descriptor)) return;
+        if (await refuseBadDescriptor(res, app, body.descriptor)) return;
         const dataset = await studioAppDataStore.createDataset(app.id, app.userId, {
             name: typeof body.name === 'string' ? body.name : undefined,
             tableId: typeof body.tableId === 'string' ? body.tableId : null,
@@ -72,7 +94,7 @@ async function updateDataset(req, res) {
         const app = await loadOwnedApp(req, res);
         if (!app) return;
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
-        if (body.descriptor !== undefined && refuseBadParams(res, body.descriptor)) return;
+        if (body.descriptor !== undefined && await refuseBadDescriptor(res, app, body.descriptor)) return;
         const updates = {};
         if (body.name !== undefined) updates.name = body.name;
         if (body.tableId !== undefined) updates.tableId = body.tableId;
@@ -112,13 +134,42 @@ async function getSchema(req, res) {
         // reconcile: lazily heals a SQLite-ahead-of-Postgres drift window on
         // editor open (best-effort inside the store — never fails the read).
         const meta = await studioAppDataStore.getDataModel(app.id, app.userId, { reconcile: true });
+        const measures = meta && meta.model && Array.isArray(meta.model.measures) && meta.model.measures.length > 0;
         res.json({
             model: meta ? meta.model : null,
             modelVersion: meta ? meta.modelVersion : 0,
+            // Per role, the measures it may not see: the server's own rule (measureAccess.mts), so
+            // the editor shows what the read does.
+            ...(measures ? { hiddenMeasures: hiddenMeasuresByRole(meta.model) } : {}),
             // Where the data is, and per field why its move to Postgres failed (appDataMove.mts).
             ...(await engineFieldsOf(app)),
         });
     } catch (err) { handleErr(res, err, 'schema.get'); }
+}
+
+/**
+ * Every declared rowFilter must translate to the bounded SQL subset (the ONLY free-form input a
+ * data model carries): the errors refuse the save. The warnings are advice about a rule that is
+ * valid (viewer.orgId over viewer.organizationId): sent back with the save, never a reason to
+ * refuse it.
+ * @param {{ tables?: unknown }} model
+ * @returns {{ errors: string[], warnings: string[] }}
+ */
+function rowFilterCheck(model) {
+    /** @type {string[]} */
+    const errors = [];
+    /** @type {string[]} */
+    const warnings = [];
+    for (const t of (Array.isArray(model.tables) ? model.tables : [])) {
+        const rf = t && t.access && typeof t.access.rowFilters === 'object' ? t.access.rowFilters : null;
+        if (!rf) continue;
+        for (const roleKey of Object.keys(rf)) {
+            const { ok, errors: rfErr } = rlsGateway.validateRowFilter(rf[roleKey], t);
+            if (!ok) errors.push(`table "${t.key}" role "${roleKey}": ${rfErr.join('; ')}`);
+            for (const w of rlsGateway.rowFilterWarnings(rf[roleKey], t)) warnings.push(`table "${t.key}" role "${roleKey}": ${w}`);
+        }
+    }
+    return { errors, warnings };
 }
 
 /**
@@ -133,29 +184,21 @@ async function putSchema(req, res) {
         if (!body.model || typeof body.model !== 'object' || Array.isArray(body.model)) {
             return res.status(400).json({ error: 'model (object) is required' });
         }
+        // A model a newer installation wrote: refused before anything is read or written.
+        if (isDataModelNewer(body.model)) return res.status(422).json(dataModelNewerBody(body.model));
         // An index that still names a removed field must not refuse the save of that removal.
-        const { model } = canonicalizeIndexRefs(body.model);
+        // A measure or calendar made by hand is stored as the builder stores it (measureSave.mts).
+        const model = canonicalMeasureSave(canonicalizeIndexRefs(body.model).model);
 
         // Shape validation first, then every declared rowFilter must translate to
         // the bounded SQL subset (the ONLY free-form input a data model carries).
         const { errors } = validateDataModel(model);
-        /** @type {string[]} */
-        const rowFilterErrors = [];
-        // Advice about a rule that is valid (viewer.orgId over viewer.organizationId): sent back
-        // with the save, never a reason to refuse it.
-        /** @type {string[]} */
-        const rowFilterWarnings = [];
-        for (const t of (Array.isArray(model.tables) ? model.tables : [])) {
-            const rf = t && t.access && typeof t.access.rowFilters === 'object' ? t.access.rowFilters : null;
-            if (!rf) continue;
-            for (const roleKey of Object.keys(rf)) {
-                const { ok, errors: rfErr } = rlsGateway.validateRowFilter(rf[roleKey], t);
-                if (!ok) rowFilterErrors.push(`table "${t.key}" role "${roleKey}": ${rfErr.join('; ')}`);
-                for (const w of rlsGateway.rowFilterWarnings(rf[roleKey], t)) rowFilterWarnings.push(`table "${t.key}" role "${roleKey}": ${w}`);
-            }
-        }
+        const { errors: rowFilterErrors, warnings: rowFilterWarnings } = rowFilterCheck(model);
         const allErrors = [...errors, ...rowFilterErrors];
         if (allErrors.length) return res.status(422).json({ error: 'Data model failed validation', errors: allErrors });
+        // A new or changed link to a Studio table needs the saver's own grade on that table.
+        const linkRefused = await require('../../appStudio/linkedTables').linkRefusal({ model, appId: app.id, ownerId: app.userId, saverId: sessionUser(req).id });
+        if (linkRefused) return res.status(linkRefused.status).json(linkRefused.body);
 
         // An app whose data is not on Postgres yet on a Postgres server: the save moves it.
         const moved = await saveByMoving(res, app, model, body);
@@ -174,7 +217,8 @@ async function putSchema(req, res) {
             return res.json({ dryRun: true, currentVersion: preview.currentVersion, report: preview.report });
         }
         const expectedVersion = Number.isInteger(body.expectedVersion) ? body.expectedVersion : null;
-        const result = moved || await studioAppDataStore.saveDataModel(app.id, app.userId, model, { expectedVersion, convertTypes: true, onUnconvertible });
+        const goLive = { acks: body.goLiveAcks || [], reasons: body.removedNameReasons || [], actorId: sessionUser(req).id };
+        const result = moved || await studioAppDataStore.saveDataModel(app.id, app.userId, model, { expectedVersion, convertTypes: true, onUnconvertible, goLive });
         if (migrationRefusal(res, result)) return;
         if (result.invalid) return res.status(422).json({ error: 'Data model failed validation', errors: result.errors });
         if (result.notFound) return res.status(404).json({ error: 'App not found' });
@@ -205,10 +249,31 @@ async function putSchema(req, res) {
 
         res.json({
             success: true, version: result.version, report: result.report,
+            // The save rewrote the definition (what it refers to changed): the editor adopts and
+            // draws it, so it goes through the code switch of the app's organisation.
+            ...('definitionVersion' in result && typeof result.definitionVersion === 'number'
+                ? { definitionVersion: result.definitionVersion, definition: await definitionForViewer(result.definition, app.organizationId) } : {}),
             ...(moved ? { moved: true } : {}),
             ...(rowFilterWarnings.length ? { warnings: rowFilterWarnings } : {}),
         });
-    } catch (err) { handleErr(res, err, 'schema.put'); }
+    } catch (err) {
+        if (goLiveRefusal(res, err)) return;
+        handleErr(res, err, 'schema.put');
+    }
+}
+
+/**
+ * The check before publication refused the save (appStudio/goLive/modelGate.mts): its code,
+ * sentence and lines go back whole (handleErr drops the details), so the dialog can show them
+ * and send the acknowledgements. True when answered.
+ * @param {import('express').Response} res
+ * @param {unknown} err
+ */
+function goLiveRefusal(res, err) {
+    const e = /** @type {{ status?: number, code?: string, message?: string, details?: unknown }} */ (err || {});
+    if (typeof e.code !== 'string' || !e.code.startsWith('golive.') || typeof e.status !== 'number') return false;
+    res.status(e.status).json({ error: e.message, code: e.code, goLive: e.details || null });
+    return true;
 }
 
 /**

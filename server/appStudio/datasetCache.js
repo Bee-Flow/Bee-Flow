@@ -97,21 +97,18 @@ function computeViewerScopeKey(role, accessFilter, related) {
     return sha256('viewerscope:v1:' + stableStringify(identity));
 }
 
-/** Fingerprint of the query descriptor — only the fields that shape the SQL. */
+/**
+ * Fingerprint of the query descriptor: the WHOLE descriptor, every key at every
+ * depth. A list of "the keys that shape the SQL" goes stale the day the compiler
+ * learns a new one, and two descriptors that differ only in that key would then
+ * share one cache entry and serve each other's numbers. A key that does not change
+ * the SQL costs at most a separate entry. A top-level key that is null or absent
+ * is the same to the compiler (readDescriptor.mts), so it is the same here.
+ */
 function computeParamsHash(tableKey, descriptor) {
     const d = descriptor && typeof descriptor === 'object' ? descriptor : {};
-    const norm = {
-        table: tableKey || null,
-        filters: d.filters ?? null,
-        groupBy: d.groupBy ?? null,
-        aggregates: d.aggregates ?? null,
-        sort: d.sort ?? null,
-        limit: d.limit ?? null,
-        // Only when the descriptor has one: a descriptor without it keeps its hash.
-        ...(d.orderBy !== undefined && d.orderBy !== null ? { orderBy: d.orderBy } : {}),
-        ...(d.groupFilter !== undefined && d.groupFilter !== null ? { groupFilter: d.groupFilter } : {}),
-    };
-    return sha256('params:v1:' + stableStringify(norm));
+    const present = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null && v !== undefined));
+    return sha256('params:v2:' + stableStringify({ table: tableKey || null, descriptor: present }));
 }
 
 function resolveTable(model, tableRef) {

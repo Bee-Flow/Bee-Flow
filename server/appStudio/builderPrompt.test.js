@@ -421,8 +421,9 @@ test('the core prompt never instructs a tool the core menu lacks', () => {
     const { APP_CORE_TOOL_NAMES } = require('./builderModelProfiles');
     const core = buildSystemPrompt({ toolset: 'core', catalogText: 'CATALOG' });
     const named = new Set(core.match(/\bapp_[a-z_]+/g) || []);
-    // Named ON PURPOSE, inside a clause that checks the menu first.
-    const CONDITIONAL = new Set([]);
+    // Named ON PURPOSE, inside a clause that checks the menu first; the measure tools join every
+    // menu (builderPrompt/measuresMenu.mts).
+    const CONDITIONAL = new Set(require('./builderPrompt/measuresMenu.mts').MEASURE_TOOL_NAMES);
     const leaked = [...named].filter((t) => !APP_CORE_TOOL_NAMES.has(t) && !CONDITIONAL.has(t));
     assert.deepEqual(leaked, [], 'a NEW tool the core build cannot call leaked into its prompt');
     // app_screenshot spelled out: it is documented in TWO full-only pieces
@@ -837,8 +838,11 @@ test('the form-save shot is byte-true: theme, table (key derived from name), com
  * Lowered to 35_600 on 2026-11-10 (the prompt diet, 34_506 measured): the compact catalog lost
  * 2_500 chars (catalogRender.test.js); the core prose kept every rule and gained two clauses that
  * make it agree with its own catalog (depth, step onError).
+ * Raised to 36_100 on 2026-12-11 (measures on the small menu): the prompt said a small model has
+ * no measure, calendar or variant, so it refused them and changed the app's format instead; the
+ * measures binding kind and one paragraph (builderPrompt/measuresMenu.mts, ~500 chars) fix that.
  */
-const CORE_PROMPT_CHAR_CEILING = 35_600;
+const CORE_PROMPT_CHAR_CEILING = 36_100;
 
 test(`the core system prompt with the compact catalog stays under ${CORE_PROMPT_CHAR_CEILING} chars`, () => {
     const core = buildSystemPrompt({ toolset: 'core', catalogMode: 'filtered' });
@@ -855,7 +859,8 @@ test('the core prompt (with its real catalog) names no tool off the core menu', 
     const { APP_CORE_TOOL_NAMES } = require('./builderModelProfiles');
     const core = buildSystemPrompt({ toolset: 'core', catalogMode: 'filtered' });
     const named = [...new Set(core.match(/\bapp_[a-z_]+/g) || [])];
-    assert.deepEqual(named.filter((t) => !APP_CORE_TOOL_NAMES.has(t)), [], 'an off-menu tool leaked into the core prompt or its catalog');
+    const { MEASURE_TOOL_NAMES } = require('./builderPrompt/measuresMenu.mts');
+    assert.deepEqual(named.filter((t) => !APP_CORE_TOOL_NAMES.has(t) && !MEASURE_TOOL_NAMES.includes(t)), [], 'an off-menu tool leaked into the core prompt or its catalog');
     // And every mutating tool on the menu is at least mentioned — a tool the
     // prompt never names is one a small model never reaches for.
     for (const t of ['app_set_meta', 'app_set_theme', 'app_add_screen', 'app_add_components', 'app_update_component', 'app_set_action', 'app_bind_action', 'app_link_datatable', 'app_upsert_table', 'app_seed_records', 'app_query_data', 'app_set_plan', 'app_finalize', 'app_inspect_catalog', 'app_read_document']) {

@@ -71,6 +71,7 @@ const allMutations = () => mock.mutations();
 // ── Mutations are owner-scoped ────────────────────────────────────
 
 test('updateStudioApp carries user_id and refuses a foreign app', async () => {
+    await store.initDB(); // the schema's own backfills are not this call's writes
     reset();
     const out = await store.updateStudioApp('app-bob', { name: 'hax' }, 'alice');
     assert.strictEqual(out, null, 'foreign app must not update');

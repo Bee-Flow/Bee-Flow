@@ -1,4 +1,40 @@
 {
+    "app_code_build": {
+        "key": "studio_code.act_build",
+        "en": "Built the code"
+    },
+    "app_code_component": {
+        "key": "studio_code.act_component",
+        "en": "Declared a code component"
+    },
+    "app_code_delete": {
+        "key": "studio_code.act_delete",
+        "en": "Deleted a code file"
+    },
+    "app_code_edit": {
+        "key": "studio_code.act_edit",
+        "en": "Changed a code file"
+    },
+    "app_code_list": {
+        "key": "studio_code.act_list",
+        "en": "Listed the code files"
+    },
+    "app_code_promote_block": {
+        "key": "studio_code.act_promote_block",
+        "en": "Turned a React block into a code component"
+    },
+    "app_code_read": {
+        "key": "studio_code.act_read",
+        "en": "Read a code file"
+    },
+    "app_code_types": {
+        "key": "studio_code.act_types",
+        "en": "Showed the types of a component"
+    },
+    "app_code_write": {
+        "key": "studio_code.act_write",
+        "en": "Wrote a code file"
+    },
     "app_edit_block": {
         "key": "studio_apps_block.act_edit_block",
         "en": "Edited the custom block"
@@ -11,9 +47,29 @@
         "key": "studio_apps_tab.act_get_run",
         "en": "Read a run"
     },
+    "app_inspect_impact": {
+        "key": "studio_tests.act_inspect_impact",
+        "en": "Checked what changes"
+    },
+    "app_inspect_source": {
+        "key": "studio_warehouse.act_inspect_source",
+        "en": "Inspected a source"
+    },
+    "app_list_data_runs": {
+        "key": "studio_warehouse.act_list_data_runs",
+        "en": "Looked at the loads of the sources"
+    },
     "app_list_runs": {
         "key": "studio_apps_tab.act_list_runs",
         "en": "Read the run log"
+    },
+    "app_list_saved_connections": {
+        "key": "studio_warehouse.act_list_saved_connections",
+        "en": "Listed saved connections"
+    },
+    "app_list_tests": {
+        "key": "studio_tests.act_list_tests",
+        "en": "Read the tests"
     },
     "app_list_triggers": {
         "key": "studio_apps_schedule.act_list_triggers",
@@ -27,13 +83,33 @@
         "key": "studio_mail_import.act_preview_mailbox_import",
         "en": "Previewed a mail file import"
     },
+    "app_propose_expectation": {
+        "key": "studio_tests.act_propose_expectation",
+        "en": "Proposed a test change"
+    },
+    "app_propose_field_change": {
+        "key": "studio_tests.act_propose_field_change",
+        "en": "Proposed a field change"
+    },
+    "app_query_measures": {
+        "key": "studio_measures.act_query_measures",
+        "en": "Read measures"
+    },
     "app_remove_dataset": {
         "key": "studio_apps_tab.act_remove_dataset",
         "en": "Removed a dataset"
     },
+    "app_remove_measure": {
+        "key": "studio_measures.act_remove_measure",
+        "en": "Removed a measure"
+    },
     "app_remove_section": {
         "key": "studio_apps_tab.act_remove_section",
         "en": "Removed a section"
+    },
+    "app_remove_source": {
+        "key": "studio_warehouse.act_remove_source",
+        "en": "Removed a source"
     },
     "app_remove_trigger": {
         "key": "studio_apps_schedule.act_remove_trigger",
@@ -47,6 +123,10 @@
         "key": "studio_apps_tab.act_run_action",
         "en": "Test-ran an action"
     },
+    "app_run_data_job": {
+        "key": "studio_warehouse.act_run_data_job",
+        "en": "Loaded or tested a source"
+    },
     "app_run_derive": {
         "key": "studio_derive_tool.act_run_derive",
         "en": "Ran the derive rules"
@@ -58,6 +138,10 @@
     "app_save_test": {
         "key": "studio_apps_tab.act_save_test",
         "en": "Saved a test"
+    },
+    "app_set_calendar": {
+        "key": "studio_measures.act_set_calendar",
+        "en": "Set the calendar"
     },
     "app_set_mailbox_import": {
         "key": "studio_mail_import.act_set_mailbox_import",
@@ -82,6 +166,22 @@
     "app_update_step": {
         "key": "studio_apps_tab.act_update_step",
         "en": "Changed a step"
+    },
+    "app_upsert_measure": {
+        "key": "studio_measures.act_upsert_measure",
+        "en": "Saved a measure"
+    },
+    "app_upsert_measure_dataset": {
+        "key": "studio_measures.act_upsert_measure_dataset",
+        "en": "Saved a measure dataset"
+    },
+    "app_upsert_source": {
+        "key": "studio_warehouse.act_upsert_source",
+        "en": "Saved a source"
+    },
+    "app_upsert_test": {
+        "key": "studio_tests.act_upsert_test",
+        "en": "Wrote a test"
     },
     "app_wrap_nodes": {
         "key": "studio_apps_tab.act_wrap_nodes",

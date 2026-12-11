@@ -10,6 +10,7 @@ import StatInspector from './StatInspector';
 import { EditorChromeContext } from '../../editor/EditorChromeContext';
 import { findNode } from '../../state/definitionOps';
 import { asMock, stub } from '@/test/mocks';
+import { asBuilder } from '../../collab/buildRights.testkit';
 
 vi.mock('@/utils/helpers', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
@@ -53,14 +54,14 @@ const NODES = {
     stat: { id: 'cmp_st', type: 'stat', visible: true, props: { label: 'Open', value: { kind: 'static', value: '0' }, caption: null, icon: null }, style: { span: 3 } },
 };
 
-function renderInspector(Comp: unknown, node: { id: string } & Record<string, unknown>, { appId = 'app-1' } = {}) {
+function renderInspector(Comp: unknown, node: { id: string } & Record<string, unknown>, { appId = 'app-1', builder = false } = {}) {
     const Panel = stub<ComponentType<Record<string, unknown>>>(Comp);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const onCommit = vi.fn();
     const utils = render(
         <QueryClientProvider client={client}>
             <EditorChromeContext.Provider value={appId ? { appId } : null}>
-                <Panel node={node} definition={defWith(node)} onCommit={onCommit} disabled={false} />
+                {builder ? asBuilder(<Panel node={node} definition={defWith(node)} onCommit={onCommit} disabled={false} />) : <Panel node={node} definition={defWith(node)} onCommit={onCommit} disabled={false} />}
             </EditorChromeContext.Provider>
         </QueryClientProvider>,
     );
@@ -100,6 +101,14 @@ describe('chart / data grid — one Data block', () => {
             xKey: 'month',
             series: [{ key: 'open_count', label: 'Open', color: '#22c55e' }],
         });
+    });
+
+    it('a builder picks a saved view; building a new one (a saved dataset) is the owner\'s', () => {
+        asMock(authFetch).mockResolvedValue({ ok: true, status: 200, json: async () => ({ datasets: [] }) });
+        const node = { ...NODES.chart, props: { ...NODES.chart.props, source: { kind: 'dataset', datasetId: null } } };
+        const { queryByText, getByRole } = renderInspector(ChartInspector, node, { builder: true });
+        expect(queryByText('Build a new view…')).toBeNull();
+        expect(getByRole('note').textContent).toBe('The owner of the app builds new views of its data. You can pick a saved one.');
     });
 
     it('picking a table writes the source binding', async () => {

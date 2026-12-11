@@ -32,6 +32,7 @@ export const DATA_FAMILIES = Object.freeze([
     { family: 'fieldTypes', table: 'FIELD_TYPES', prefix: 'fieldType' },
     { family: 'fieldOptions', table: null, prefix: 'fieldOption' },
     { family: 'tableOptions', table: null, prefix: 'tableOption' },
+    { family: 'modelOptions', table: null, prefix: 'modelOption' },
     { family: 'filterOps', table: 'FILTER_OPS', prefix: 'filterOp' },
     { family: 'aggFns', table: 'AGG_FNS', prefix: 'aggFn' },
     { family: 'dateBuckets', table: 'DATE_BUCKETS', prefix: 'dateBucket' },

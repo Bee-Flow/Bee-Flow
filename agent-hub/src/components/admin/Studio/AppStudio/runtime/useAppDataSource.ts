@@ -8,6 +8,7 @@ import { dataCacheKey } from './resolveBinding';
 import { apiUrl } from '@/api/typedRequest';
 import { studioAppFetch } from '@/api/queries/studioApps';
 import type { ConnectorBinding, DataBinding } from './resolveBinding.types';
+import { measureQuery } from './measureBinding';
 
 /** The bindings this hook fetches: a data read, or a connector run. */
 type FetchBinding = DataBinding | ConnectorBinding;
@@ -50,7 +51,7 @@ const SAMPLE_LIMIT = 50;
  * exactly as it always has. Connectors and the org directory never batch.
  */
 
-const DATA_KINDS = new Set<string | undefined>(['record', 'records', 'aggregate', 'dataset', 'connector']);
+const DATA_KINDS = new Set<string | undefined>(['record', 'records', 'aggregate', 'dataset', 'connector', 'measures']);
 
 export function qs(params: ArrayLike<unknown>|{ [s: string]: unknown; }) {
     const usp = new URLSearchParams();
@@ -130,6 +131,7 @@ function batchDescriptor(id: string, binding: FetchBinding, limit: unknown) {
         return { id, kind: 'dataset', datasetId: binding.datasetId, ...(params ? { params } : {}) };
     }
     if (binding.kind === 'aggregate') return { id, kind: 'aggregate', ...aggregateQuery(binding) };
+    if (binding.kind === 'measures') return { id, kind: 'measures', ...measureQuery(binding) };
     // record + records are one query; which of the rows the caller wants is a
     // client-side concern, exactly as it is on the single-request path.
     return {
@@ -172,6 +174,8 @@ async function fetchBatched(appId: string | null, binding: FetchBinding, key: st
     if (binding.kind === 'aggregate') {
         return Array.isArray(body?.rows) ? body.rows : [];
     }
+    // The whole answer (rows, columns, asOf): the resolver takes the value and the moment from it.
+    if (binding.kind === 'measures') return body ?? null;
     if (binding.kind === 'dataset') {
         if (body === undefined) return null;
         return (body as ReadBody).result !== undefined ? (body as ReadBody).result : body;
@@ -224,6 +228,8 @@ export async function fetchBinding(appId: string | null, binding: FetchBinding, 
     // runs exactly as it always has.
     const batched = await fetchBatched(appId, binding, cacheKey, { sample, limit });
     if (batched !== NOT_BATCHED) return batched;
+    // Measures are read only through the batch: a transport without one cannot read them.
+    if (binding.kind === 'measures') throw Object.assign(new Error('Measures cannot be read here'), { status: 501 });
 
     const signal = actionRead ? AbortSignal.timeout(30_000) : undefined;
     if (binding.kind === 'aggregate') {

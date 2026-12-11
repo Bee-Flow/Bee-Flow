@@ -178,6 +178,9 @@ function policyLists(table) {
         mcpDryRunKinds: where(server, 'mcpDryRun', 'mock', 'run'),
         mcpMockableKinds: where(server, 'mcpDryRun', 'mock'),
         publicDeniedKinds: where(server, 'public', 'refuse'),
+        // A saved app test (appTests/): which kinds need a mocked answer, and which only record what they would do.
+        testMockKinds: where(kinds, 'test', 'mock'),
+        testCaptureKinds: where(kinds, 'test', 'capture'),
         heavyStepKinds: Object.freeze(server.filter((k) => table[k].budget === 'heavy' || table[k].budget === 'ai')),
         aiStepKinds: Object.freeze(server.filter((k) => table[k].budget === 'ai')),
         recordWriteKinds: Object.freeze(kinds.filter((k) => table[k].writesRecords === true)),
@@ -242,7 +245,8 @@ function stepMetaOf(kind) {
 
 /**
  * What an execution form does with a step of `kind`. A kind nobody declared,
- * or a row without that form, is refused (a dry run skips it).
+ * or a row without that form, is refused (a dry run skips it, a test records it
+ * and never runs it, and its egress counts as outbound).
  *
  * @param {unknown} kind
  * @param {keyof import('./stepMeta').StepPolicy} form
@@ -251,6 +255,8 @@ function stepMetaOf(kind) {
 function stepPolicy(kind, form) {
     const value = stepMetaOf(kind)?.policy?.[form];
     if (typeof value === 'string' && POLICY_FORMS[form].includes(value)) return value;
+    if (form === 'test') return 'capture';
+    if (form === 'egress') return 'outbound';
     return form === 'mcpDryRun' ? 'skip' : 'refuse';
 }
 

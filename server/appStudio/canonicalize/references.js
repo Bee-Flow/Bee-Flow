@@ -54,6 +54,16 @@ function rewriteStepScreenRefs(steps, ren) {
     }
 }
 
+/** A code component names its actions and screens in plain maps (props.events, props.targets). */
+function renameCodeComponentRefs(node, ren) {
+    if (node.type !== 'code_component' || !isObject(node.props)) return;
+    for (const key of ['events', 'targets']) {
+        const map = node.props[key];
+        if (!isObject(map)) continue;
+        for (const name of Object.keys(map)) map[name] = ren(map[name]) || map[name];
+    }
+}
+
 function rewriteAndResolve(def, renameMap, push) {
     const ren = (id) => (typeof id === 'string' && renameMap.has(id) ? renameMap.get(id) : null);
 
@@ -68,6 +78,7 @@ function rewriteAndResolve(def, renameMap, push) {
                 if (Array.isArray(node[ev])) node[ev] = node[ev].map((id) => ren(id) || id);
             }
             rewriteActionResults(node.props, renameMap);
+            renameCodeComponentRefs(node, ren);
         });
         // actionResult bindings can also live inside action steps/effects/mappings.
         rewriteActionResults(def.actions, renameMap);

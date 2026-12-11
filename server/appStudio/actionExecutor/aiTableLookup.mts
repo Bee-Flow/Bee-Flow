@@ -15,6 +15,7 @@
 import { createRequire } from 'node:module';
 import type { LookupTarget } from '../../core/dataEngine/tableLookup.mts';
 import { traceLookup, traceLookupRefused } from '../runLog/lookupTrace.mts';
+import { layerRowsRefusal } from '../warehouse/aiRowGate.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const core = nodeRequire('../../core/dataEngine/tableLookup.mts') as typeof import('../../core/dataEngine/tableLookup.mts');
@@ -31,7 +32,8 @@ type Who = { viewer: Obj; role: string | null };
 /** `readOnly`: the tool only reads, so the calls of one round run together (aiRuntime.toolTables). */
 export type LookupTool = { def: Obj; execute: (args?: Obj) => Promise<Obj>; readOnly: true };
 export type LookupStats = { calls: number; lookups: number };
-export type TableLookupDeps = { targetFor(app: AppRef, model: Model, table: TableDef, who: Who): Promise<LookupTarget> };
+/** `listed`: every table the step lists; the target's measures read nothing outside them. */
+export type TableLookupDeps = { targetFor(app: AppRef, model: Model, table: TableDef, who: Who, listed: TableDef[]): Promise<LookupTarget> };
 
 /** The most tables one step may list (componentSpecs/aiLookupTablesField.js). */
 export const MAX_LOOKUP_TABLES = 4;
@@ -39,8 +41,11 @@ export const LOOKUP_TOOL_NAME = 'lookup_table';
 
 function defaultDeps(): TableLookupDeps {
     return {
-        targetFor: (app, model, table, who) => (nodeRequire('../tableLookupTarget.mts') as typeof import('../tableLookupTarget.mts'))
-            .appTableTarget(app as never, model, table as never, who),
+        targetFor: async (app, model, table, who, listed) => {
+            const t = nodeRequire('../tableLookupTarget.mts') as typeof import('../tableLookupTarget.mts');
+            const target = await t.appTableTarget(app as never, model, table as never, who);
+            return { ...target, ...t.stepMeasures({ app: app as never, model, table: table as never, who, listed: listed as never }) };
+        },
     };
 }
 
@@ -56,6 +61,8 @@ function listedTables(model: Model, raw: unknown): TableDef[] {
     for (const name of names.slice(0, MAX_LOOKUP_TABLES)) {
         const t = tables.find((x) => x && (x.id === name || x.key === name));
         if (!t) throw badRequest(`lookupTables names "${name}", which is not a table of this app.`);
+        const layer = layerRowsRefusal(t);
+        if (layer) throw badRequest(`lookupTables names ${layer.error}`);
         if (!out.includes(t)) out.push(t);
     }
     return out;
@@ -72,13 +79,15 @@ async function describeTable(t: TableDef, target: LookupTarget): Promise<string>
         name: target.table.name,
         description: typeof t.description === 'string' ? t.description : '',
         columns: core.describeColumns(target.tableMeta, usable, { ...target, profile: core.profileFor(cached.profile, usable) }),
+        // The app's measures, read with the `measures` option: the numbers its screens show.
+        ...(target.measures ? { lines: [`measures: ${target.measures.keys.slice(0, 40).join(', ')}`] } : {}),
     });
 }
 
 /** `- id "x" — Name`: the tool description names the tables; their columns are in the prompt line only (paid once per round, not twice). */
 const shortLine = (id: string, target: LookupTarget): string => `- id "${id}" — ${target.table.name}`;
 
-function toolDef(ids: string[], short: string[]): Obj {
+function toolDef(ids: string[], short: string[], measures: boolean): Obj {
     return {
         type: 'function',
         function: {
@@ -94,6 +103,8 @@ function toolDef(ids: string[], short: string[]): Obj {
                 idParam: 'table', ids, maxLookups: core.STEP_MAX_LOOKUPS,
                 maxLimit: core.LOOKUP_MAX_LIMIT, lookupMaxLimit: core.LOOKUP_MAX_LIMIT,
                 idRequired: ids.length > 1,
+                // Offered only when one of the step's tables has measures it may read.
+                measures,
             }),
         },
     };
@@ -126,7 +137,7 @@ export async function buildTableLookupTools(
     const lines: string[] = [];
     const short: string[] = [];
     for (const t of tables) {
-        const target = await d.targetFor(app, model, t, who);
+        const target = await d.targetFor(app, model, t, who, tables);
         targets.set(idOf(t), target);
         lines.push(await describeTable(t, target));
         short.push(shortLine(idOf(t), target));
@@ -134,7 +145,8 @@ export async function buildTableLookupTools(
     const ids = [...targets.keys()];
     const stats: LookupStats = { calls: 0, lookups: 0 };
     const execute = lookupExecutor(targets, stats, activityReporter(ctx.onAiActivity));
-    return { tools: [{ def: toolDef(ids, short), execute, readOnly: true }], promptLine: promptLineOf(lines), stats };
+    const measures = [...targets.values()].some((target) => !!target.measures);
+    return { tools: [{ def: toolDef(ids, short, measures), execute, readOnly: true }], promptLine: promptLineOf(lines), stats };
 }
 
 function lookupExecutor(targets: Map<string, LookupTarget>, stats: LookupStats, activity: ActivityReporter): (args?: Obj) => Promise<Obj> {

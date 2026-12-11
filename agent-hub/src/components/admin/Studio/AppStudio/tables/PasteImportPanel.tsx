@@ -4,8 +4,10 @@ import type { RowRecord } from './recordsApi';
 import { Button, ImportPreview, ImportResult, PREVIEW_ROWS, type ImportTally, type PausedImport } from './PasteImportParts';
 import { buildImportRows, importableFields, parsePasted, suggestMapping } from './spreadsheetPaste';
 import type { ImportRow, ImportTable } from './spreadsheetPaste';
+import type { OptionPair } from './rowValues';
+import { refusalText } from './fieldChangeText';
 import useTranslation, { TranslateParams } from '@/hooks/useTranslation';
-import { errorStatus, messageOf } from '@/utils/caughtError';
+import { errorStatus } from '@/utils/caughtError';
 
 /**
  * App Studio — "paste from a spreadsheet": a block copied out of Excel or
@@ -34,6 +36,8 @@ interface PasteImportPanelProps {
     onCreate: (values: Record<string, unknown>) => Promise<{ record?: RowRecord } | null | undefined>;
     onImported?: (created: RowRecord[]) => void;
     onClose: () => void;
+    /** Per relation field key: the rows it can point at, by the names the rows view shows (a pasted name finds its row). */
+    relationChoices?: Record<string, OptionPair[]> | null;
 }
 
 /** The Retry-After seconds recordsApi puts on a 429 error, or undefined. */
@@ -42,8 +46,8 @@ function retryAfterOf(err: unknown): number | undefined {
     return typeof err.retryAfter === 'number' ? err.retryAfter : undefined;
 }
 
-export default function PasteImportPanel({ table, onCreate, onImported, onClose }: PasteImportPanelProps) {
-    const { t } = useTranslation();
+export default function PasteImportPanel({ table, onCreate, onImported, onClose, relationChoices = null }: PasteImportPanelProps) {
+    const { t, resolvedLocale } = useTranslation();
     const fields = useMemo(() => importableFields(table?.fields), [table]);
     const [text, setText] = useState('');
     const parsed = useMemo(() => parsePasted(text), [text]);
@@ -65,8 +69,8 @@ export default function PasteImportPanel({ table, onCreate, onImported, onClose 
     }
 
     const built = useMemo(
-        () => buildImportRows(parsed, mapping, fields, t),
-        [parsed, mapping, fields, t],
+        () => buildImportRows(parsed, mapping, fields, t, { locale: resolvedLocale, relations: relationChoices }),
+        [parsed, mapping, fields, t, resolvedLocale, relationChoices],
     );
     const mappedCount = mapping.filter((k) => k !== NO_IMPORT).length;
     const badRows = built.filter((r) => r.problems.length > 0).length;
@@ -109,7 +113,7 @@ export default function PasteImportPanel({ table, onCreate, onImported, onClose 
                     setImporting(false);
                     return;
                 }
-                skipped.push({ line: row.line, message: messageOf(err, t('studio_apps_tables.paste.row_rejected', 'The app would not take this row.')) });
+                skipped.push({ line: row.line, message: refusalText(t, err, t('studio_apps_tables.paste.row_rejected', 'The app would not take this row.')) });
             }
             setDone(i + 1);
         }

@@ -119,6 +119,7 @@ const { convertBeforePlan } = require('../core/dataEngine/storedComputedConvert.
 const { validateDataModel } = require('./dataModel/modelValidate');
 const { canonicalizeDataModel, emptyDataModel } = require('./dataModel/canonicalize');
 const { canonicalizeIndexRefs, unknownIndexRefs } = require('../core/dataEngine/dataModel/indexRefs.mts');
+const { isDataModelNewer, dataModelNewerMessage, newerWorkMessage, DATA_MODEL_NEWER } = require('../core/dataEngine/dataModel/modelVersion.mts');
 
 module.exports = {
     // Enums / limits
@@ -171,6 +172,28 @@ module.exports = {
     emptyDataModel,
     canonicalizeIndexRefs,
     unknownIndexRefs,
+    // A model a newer installation wrote (core/dataEngine/dataModel/modelVersion.mts)
+    isDataModelNewer,
+    dataModelNewerMessage,
+    newerWorkMessage,
+    DATA_MODEL_NEWER,
+    // The model with the version its words need (warehouse words: core/dataEngine/dataModel/warehouseWords.mts;
+    // measures: dataModel/measureCanonical.mts).
+    withNeededVersion: (/** @type {Record<string, unknown>} */ m) => {
+        const model = require('../core/dataEngine/dataModel/warehouseWords.mts').withNeededVersion(m);
+        const needed = require('./dataModel/measureCanonical.mts').measuresModelVersion(model);
+        return needed > 1 && !(Number(model.modelVersion) >= needed) ? { ...model, modelVersion: needed } : model;
+    },
+    // A save that adds or changes warehouse words (warehouse/saveGate.mts): the switch, the consent, the engine.
+    warehouseSaveRefusal: (/** @type {Parameters<typeof import('./warehouse/saveGate.mts').warehouseSaveRefusal>[0]} */ ctx) => require('./warehouse/saveGate.mts').warehouseSaveRefusal(ctx),
+    // After that save, in its transaction: the sources' schedules onto their rows (warehouse/sourceState.mts).
+    warehouseAfterSave: (/** @type {Parameters<typeof import('./warehouse/saveGate.mts').warehouseAfterSave>[0]} */ ctx) => require('./warehouse/saveGate.mts').warehouseAfterSave(ctx),
+    // The calendar's part of every save (dataModel/measureCalendarSave.mts), for the store's measure audit wrapper.
+    calendarSaveHooks: {
+        check: (/** @type {unknown} */ before, /** @type {unknown} */ after, /** @type {unknown} */ opts) => require('./dataModel/measureCalendarSave.mts').checkZoneChange(before, after, opts),
+        engine: (/** @type {Parameters<typeof import('./dataModel/measureCalendarSave.mts').checkMeasureEngine>[0]} */ input) => require('./dataModel/measureCalendarSave.mts').checkMeasureEngine(input),
+        after: (/** @type {Parameters<typeof import('./dataModel/measureCalendarSave.mts').afterCalendarSave>[0]} */ input) => require('./dataModel/measureCalendarSave.mts').afterCalendarSave(input),
+    },
     // DDL
     sqliteType,
     pgType,

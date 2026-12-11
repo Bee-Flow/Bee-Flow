@@ -1216,23 +1216,23 @@ test('persistDraft creates the row on first mutation (org backfilled), then CAS-
     assert.strictEqual(row2.description, 'Updated.', 'card meta stays in sync');
 });
 
-test('persistDraft: one conflict is retried and adopted; persistent conflict errors', async () => {
+test('persistDraft: a conflict rebases once; one that keeps losing stops and keeps the newer version', async () => {
     const wrap = freshWrap();
     await applyToolCall('app_set_meta', { name: 'Conflict app' }, wrap);
     await persistDraft(wrap);
-
     state.conflictOnce = true;
     await applyToolCall('app_set_meta', { description: 'v2' }, wrap);
     const retried = await persistDraft(wrap);
-    assert.ok(retried.ok, `retry after one conflict succeeds: ${JSON.stringify(retried)}`);
+    assert.ok(retried.ok && retried.rebased, `the change was applied again on the newer version: ${JSON.stringify(retried)}`);
     const row = await mockStudioAppStore.getStudioApp(wrap.appId);
-    assert.strictEqual(row.definition.meta.description, 'v2', 'builder def won the retry');
+    assert.strictEqual(row.definition.meta.description, 'v2', 'the builder change is in the saved version');
     assert.strictEqual(wrap.version, row.definitionVersion, 'adopted the server version');
 
     state.conflictAlways = true;
+    await applyToolCall('app_set_meta', { description: 'v3' }, wrap);
     const stuck = await persistDraft(wrap);
     state.conflictAlways = false;
-    assert.ok(stuck.error && /close other/i.test(stuck.error), 'persistent conflict surfaces the close-other-tabs error');
+    assert.ok(stuck.stopped && /newer version is kept/.test(stuck.error) && wrap.def.meta.description === 'v2', JSON.stringify(stuck));
 });
 
 test('persistDraft maps definition_too_large to a friendly error result', async () => {
@@ -3104,7 +3104,7 @@ function fakeDatatables(rows) {
             async listDatatablesForScope(scope) { return scope.kind === 'org' ? rows : []; },
             async getDatatable(id, scope) { return scope.kind === 'org' ? (byId.get(id) || null) : null; },
             async getTableMeta(scope, id) { const dt = byId.get(id); return dt ? { id, key: dt.key, name: dt.name, fields: dt._fields || [] } : null; },
-            async listGrants() { return []; },
+            async listGrantsForTables(ids) { return new Map(ids.map((id) => [id, []])); },
         },
         access: {
             async resolveDatatablePrincipalForUser(userId) { return { userId, orgId: 'orgA', organizationId: 'orgA', orgRole: 'member', groupIds: [] }; },
@@ -3133,9 +3133,9 @@ test('resolveLinkableDatatable: by id, key, title, title-as-key; ambiguity and m
     assert.match((await resolveLinkableDatatable({ ownerId: 'u1', name: 'Facturen', mode: 'write' }, deps)).error, /mode must be one of read, readwrite/);
 });
 
-test('resolveLinkableDatatable: no grade → refused; readwrite needs editor; an unreadable identity is an availability error', async () => {
+test('resolveLinkableDatatable: no grade → not there; readwrite needs editor; an unreadable identity is an availability error', async () => {
     const noAccess = fakeDatatables([{ ...FACTUREN, _grade: null }]);
-    assert.match((await resolveLinkableDatatable({ ownerId: 'u1', name: 'Facturen' }, noAccess)).error, /no access to the Studio table/);
+    assert.match((await resolveLinkableDatatable({ ownerId: 'u1', name: 'Facturen' }, noAccess)).error, /No Studio table called "Facturen"/);
     const viewerOnly = fakeDatatables([{ ...FACTUREN, _grade: 'viewer' }]);
     assert.ok(!(await resolveLinkableDatatable({ ownerId: 'u1', name: 'Facturen', mode: 'read' }, viewerOnly)).error, 'read is fine for a viewer');
     assert.match((await resolveLinkableDatatable({ ownerId: 'u1', name: 'Facturen', mode: 'readwrite' }, viewerOnly)).error, /needs editor access/);

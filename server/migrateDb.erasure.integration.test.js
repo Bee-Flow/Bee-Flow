@@ -196,7 +196,21 @@ test('deleting the account erases its content and detaches it from the organisat
              VALUES ($1, $2, 'leaver@example.test', 'Lea Ver', 'in_app', 'Help', '192.0.2.1', 'UA')`, [ORG, LEAVER]);
     await q(`INSERT INTO config (key, value) VALUES ($1, '"x"'), ($2, '"y"')`, [`afas_token_user_${LEAVER}`, `github_token_user_${LEAVER}`]);
 
+    // The warehouse: a source of a colleague's app the leaver confirmed, their leave for the AI to
+    // read a source's person values, and the organisation's acceptance of the declaration.
+    await q(`INSERT INTO studio_apps (id, user_id, organization_id) VALUES ('app2', $1, $2)`, [HEIR, ORG]);
+    await q(`INSERT INTO studio_app_wh_sources (app_id, source_id, confirmed_owner, confirmed_at) VALUES ('app2', 'conn_1', $1, NOW())`, [LEAVER]);
+    await q(`INSERT INTO studio_app_wh_ai_values (app_id, object_id, enabled_by) VALUES ('app2', 'conn_1', $1)`, [LEAVER]);
+    await q(`INSERT INTO studio_org_wh_consent (org_id, accepted_by, statement_version) VALUES ($1, $2, 1)`, [ORG, LEAVER]);
+
     assert.strictEqual(await users.deleteUser(LEAVER), true);
+
+    // The warehouse names the person nowhere: the source waits for its owner, the leave is gone,
+    // the acceptance stays the organisation's.
+    assert.strictEqual(await count('studio_app_wh_sources', 'confirmed_owner'), 0);
+    assert.strictEqual(await count('studio_app_wh_sources', 'app_id', 'app2'), 1, 'the source itself stays');
+    assert.strictEqual(await count('studio_app_wh_ai_values', 'enabled_by'), 0);
+    assert.strictEqual(await count('studio_org_wh_consent', 'accepted_by', HEIR), 1, 'the acceptance is the oldest admin\'s now');
 
     // Personal knowledge base, its documents, snapshots and chunks.
     assert.strictEqual(await count('knowledge_bases', 'id', '00000000-0000-4000-8000-0000000000a1'), 0);

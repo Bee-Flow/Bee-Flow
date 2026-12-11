@@ -226,7 +226,6 @@ module.exports = {
     'studio_apps_runtime.inputs.add_to': 'Add to {label}',
     'studio_apps_runtime.inputs.all_selected': 'All options selected',
     'studio_apps_runtime.inputs.amount': 'Amount',
-    'studio_apps_runtime.inputs.bad_number': 'Enter a number — use a dot as the decimal separator.',
     'studio_apps_runtime.inputs.choice': 'Choice',
     'studio_apps_runtime.inputs.choices': 'Choices',
     'studio_apps_runtime.inputs.choose': 'Choose…',
@@ -399,4 +398,7 @@ module.exports = {
     'studio_apps_runtime.background.lost_track': 'Lost track of the run; it continues on the server.',
     'studio_apps_runtime.background.not_found': 'This run can no longer be found.',
     'studio_apps_runtime.background.start_failed': 'The run could not be started. Try again.',
+    'studio_apps_runtime.inputs.not_number': 'Enter a number, such as {example}.',
+    'studio_apps_runtime.inputs.number_other_signs': 'This is written with the signs of another language. Write decimals with “{decimal}”, such as {example}.',
+    'studio_apps_runtime.inputs.number_too_long': 'This number has more digits than can be kept exactly. Use at most 15 digits.',
 };

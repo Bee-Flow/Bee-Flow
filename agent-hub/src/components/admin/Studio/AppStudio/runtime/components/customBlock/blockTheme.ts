@@ -117,13 +117,21 @@ function appearanceOf(host: HTMLElement, background: string): 'light' | 'dark' {
     return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 < 0.5 ? 'dark' : 'light';
 }
 
+/**
+ * The window whose stylesheets style `el`: a block in the device preview sits in a frame's
+ * document, whose rules the outer window does not apply.
+ */
+function viewOf(el: Element): Window {
+    return el.ownerDocument.defaultView ?? window;
+}
+
 /** The first of `names` the page defines where the probe sits, as the browser resolves it (a plain colour). */
 function resolveColor(probe: HTMLElement, names: readonly string[], styles: CSSStyleDeclaration): string | null {
     for (const name of names) {
         const raw = styles.getPropertyValue(name).trim();
         if (!raw) continue;
         probe.style.color = `var(${name})`;
-        const resolved = window.getComputedStyle(probe).color || raw;
+        const resolved = viewOf(probe).getComputedStyle(probe).color || raw;
         // A value that is still a reference means nothing inside the frame: the fallback stands in.
         return resolved.includes('var(') ? null : resolved;
     }
@@ -135,7 +143,7 @@ function resolveShadow(probe: HTMLElement, name: string, styles: CSSStyleDeclara
     const raw = styles.getPropertyValue(name).trim();
     if (!raw) return null;
     probe.style.boxShadow = `var(${name})`;
-    const resolved = window.getComputedStyle(probe).boxShadow || raw;
+    const resolved = viewOf(probe).getComputedStyle(probe).boxShadow || raw;
     return resolved.includes('var(') ? null : resolved;
 }
 
@@ -149,8 +157,8 @@ function plainStack(styles: CSSStyleDeclaration, name: string): string | null {
 export function resolveBlockTheme(host: HTMLElement | null): BlockTheme {
     if (!host || typeof window === 'undefined') return FALLBACK_THEME;
     try {
-        const styles = window.getComputedStyle(host);
-        const probe = document.createElement('span');
+        const styles = viewOf(host).getComputedStyle(host);
+        const probe = host.ownerDocument.createElement('span');
         probe.hidden = true;
         host.appendChild(probe);
         const theme: BlockTheme = { ...FALLBACK_THEME };

@@ -4,6 +4,7 @@ import path from 'path'
 import react from '@vitejs/plugin-react'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig, loadEnv } from 'vite'
+import { appCodeRuntime } from './vite.appCodeRuntime.mjs'
 import { cmsReactRuntime } from './vite.cmsReactRuntime.mjs'
 import { lucideEntryTest } from './vite.lucideChunks.mjs'
 
@@ -177,6 +178,7 @@ export default defineConfig(({ mode }) => {
             // `virtual:cms-react-runtime`: the self-hosted React of the CMS's
             // react-component block, inlined into its sandboxed frame.
             cmsReactRuntime(),
+            appCodeRuntime(), // `virtual:app-code-runtime`: that React plus the Bee Flow modules, for App Studio code components
             ...(enableAnalyzer ? [visualizer({
                 filename: 'dist/stats.html',
                 template: 'treemap',

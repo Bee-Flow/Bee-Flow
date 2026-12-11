@@ -35,7 +35,7 @@ vi.mock('@/components/shared/Toast', () => {
 vi.mock('@/hooks/useTranslation', () => {
     const NL: Record<string, string> = {
         'app_studio.publish.title': 'App publiceren',
-        'app_studio.publish.apply': 'Toepassen',
+        'studio_golive.publish_button': 'Publiceren',
         'app_studio.publish.currently': 'Nu:',
         'app_studio.publish.audience_org': 'Iedereen in je organisatie',
         'app_studio.publish.check': 'Controleer deze app',
@@ -111,7 +111,7 @@ function rejection(errors: unknown[], warnings: unknown[] = []) {
 const refuse = (errors: unknown[], warnings?: Parameters<typeof rejection>[1]) => asMock(studioAppsApi.publish).mockRejectedValue(rejection(errors, warnings));
 const openAndApply = (extra = {}) => {
     render(<PublishModal open app={orgApp} definition={partial<ComponentProps<typeof PublishModal>['definition']>(DEFINITION)} onClose={vi.fn()} onPublished={vi.fn()} {...extra} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Toepassen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publiceren' }));
 };
 
 beforeEach(() => {

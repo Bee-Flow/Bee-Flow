@@ -21,6 +21,8 @@ const dns = require('dns');
 const { fetch: undiciFetch, Agent, buildConnector } = require('undici');
 const canonical = require('./ssrfGuard');
 const { fetchWithTimeout } = require('../../utils/outboundTimeout.mts');
+// A saved app test never reaches outside Bee Flow, an admin's endpoint included.
+const { refuseInTestWorld } = require('../../utils/testWorld.mts');
 
 const METADATA_NAMES = new Set(['metadata.google.internal', 'metadata.goog', 'instance-data']);
 
@@ -94,6 +96,7 @@ let shared = null;
  */
 async function fetchConfiguredEndpoint(url, opts = {}) {
     const parsed = new URL(String(url));
+    refuseInTestWorld('fetch', parsed.hostname);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('Only http(s) URLs are allowed.');
     if (isBlocked(parsed.hostname)) throw refusal();
     const dispatcherFor = shared || (shared = createDispatcher());

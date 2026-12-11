@@ -46,8 +46,10 @@ describe('ReactComponent section', () => {
         expect(frame).not.toBeNull();
         expect(frame.getAttribute('height')).toBe('320');
         expect(container.querySelector('.react-component-block__full')).not.toBeNull();
-        await waitFor(() => expect(frame.getAttribute('srcdoc')).toContain('__bfReactMount=')); // the runtime arrived
-        const html = frame.getAttribute('srcdoc') || '';
+        // The runtime arrived: its document goes into a frame element of its own.
+        const loaded = () => container.querySelector('iframe[data-cms-frame="react"]') as HTMLIFrameElement;
+        await waitFor(() => expect(loaded().getAttribute('srcdoc')).toContain('__bfReactMount='));
+        const html = loaded().getAttribute('srcdoc') || '';
         expect(html).toContain('--bf-primary:');
         expect(html).toContain('.card{gap:4px}');
         expect(html).toContain(`"photo":"${window.location.origin}/api/cms/asset/cms/a.png"`);

@@ -77,7 +77,11 @@ test('lookup_table is offered for the named tables and the prompt names them', a
     assert.deepStrictEqual(fn.parameters.properties.table.enum, ['tbl_prices', 'tbl_notes']);
     assert.deepStrictEqual(fn.parameters.required, ['table']);
     assert.strictEqual(fn.parameters.properties.lookups.maxItems, 25);
+    assert.strictEqual(fn.parameters.properties.measures, undefined, 'no measures option without measures to read');
     assert.match(r.promptLine, /lookup_table/);
+    const withMeasures = { targetFor: async (...a) => ({ ...(await deps.targetFor(...a)), measures: { keys: ['m'], read: async () => ({}) } }) };
+    const m = await buildTableLookupTools(APP, MODEL, { lookupTables: ['tbl_prices'] }, ctx(), withMeasures);
+    assert.deepStrictEqual(m.tools[0].def.function.parameters.properties.measures.required, ['measures']);
     assert.match(r.promptLine, /Prices/);
     assert.match(r.promptLine, /Notes/);
     assert.match(r.promptLine, /description.*word search/);

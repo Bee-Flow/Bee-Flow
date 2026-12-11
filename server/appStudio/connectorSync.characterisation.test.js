@@ -11,10 +11,12 @@
  * run time, the duration and the retention cutoff are fixed.
  *
  * Scenarios reach each branch: no sync block, a missing table, a claim that
- * is taken (with and without force), upsert and replace, the three
+ * is taken, a claim the caller holds, a claim lost mid-run, an owner who may
+ * not sync, upsert and replace, the three
  * incremental tiers with and without a stored watermark, a mailbox, grains
  * and child tables at several levels (missing table, missing grain, a parent
- * level that was not written), thread mode, the row cap, retention, the
+ * level that was not written), thread mode, the row cap (in source order and
+ * oldest stamp first), retention, the
  * hook on a first and a later run, a partial result and every failure path
  * (the error streak, a retry-after, a failing finish).
  *
@@ -30,6 +32,7 @@ const path = require('path');
 test.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-01T10:00:00.000Z') });
 
 const connectorSync = require('./connectorSync');
+const { withSyncFakes } = require('../testUtils/syncUpsertFake');
 
 const GOLDEN = path.join(__dirname, 'connectorSync.characterisation.golden.json');
 
@@ -104,7 +107,12 @@ const CASES = {
     // the claim
     claimTaken: { connector: connector(upsert()), env: { claim: null } },
     claimTakenWithReason: { connector: connector(upsert()), opts: { reason: 'view' }, env: { claim: null } },
-    claimTakenForced: { connector: connector(upsert(), MAILBOX), opts: { force: true, reason: 'manual' }, env: { claim: null, result: { rows: ROWS } } },
+    claimHeldByTheCaller: { connector: connector(upsert(), MAILBOX), opts: { claim: { ...CLAIMED, claimToken: 'tok-1' }, reason: 'schedule' }, env: { claim: null, result: { rows: ROWS } } },
+    claimLostMidRun: { connector: connector(upsert()), env: { claim: { watermark: null, claimToken: 'tok-1' }, touchFails: true, result: { rows: ROWS } } },
+    claimLostBeforeTheFinish: { connector: connector(upsert({ incremental: { field: 'receivedAt' } })), env: { claim: { ...CLAIMED, claimToken: 'tok-1' }, finishAnswersNull: true, result: { rows: ROWS } } },
+    // the owner
+    ownerInactive: { connector: connector(upsert()), env: { ownerRefusal: { code: 'owner_inactive', message: 'The account that owns the app is not active, so its connectors do not sync.' }, result: { rows: ROWS } } },
+    ownerWithoutAppStudio: { connector: connector(upsert()), opts: { claim: { claimToken: 'tok-1' } }, env: { ownerRefusal: { code: 'capability_off', message: 'App Studio is not available to the owner of this app right now, so its connectors do not sync.' }, result: { rows: ROWS } } },
     // writes
     upsertInsertsAndUpdates: { connector: connector(upsert()), env: { result: { rows: ROWS }, existing: { m2: 'rec_old_2' } } },
     upsertUnchangedRow: { connector: connector(upsert()), env: { result: { rows: ROWS }, existing: { m1: 'rec_old_1', m2: 'rec_old_2' }, noChanges: true } },
@@ -123,6 +131,9 @@ const CASES = {
     resultPartialTruthy: { connector: connector(upsert()), env: { result: { rows: ROWS, partial: 'yes' } } },
     resultPartialFalse: { connector: connector(upsert()), env: { result: { rows: ROWS, partial: false } } },
     rowCap: { connector: connector(upsert()), env: { result: { rows: Array.from({ length: connectorSync.MAX_SYNC_ROWS + 3 }, (_, i) => ({ id: `r${i}` })) } } },
+    rowCapOldestFirst: { connector: connector(upsert({ incremental: { field: 'receivedAt' } })), env: { claim: CLAIMED, result: { rows: Array.from({ length: connectorSync.MAX_SYNC_ROWS + 2 }, (_, i) => ({ id: `r${i}`, receivedAt: new Date(Date.parse('2026-02-28T00:00:00Z') - i * 60_000).toISOString() })) } } },
+    rowCapWithChildrenKeepsTheWatermark: { connector: connector(upsert({ incremental: { field: 'receivedAt' }, children: [CHILD_MESSAGES] })), env: { claim: CLAIMED, result: { grains: [{ level: 0, rows: Array.from({ length: connectorSync.MAX_SYNC_ROWS + 1 }, (_, i) => ({ id: `t${i}`, receivedAt: '2026-02-27T00:00:00Z' })) }, GRAINS[1]] } } },
+    sourceSaysTruncated: { connector: connector(upsert({ incremental: { field: 'receivedAt' } })), env: { claim: CLAIMED, result: { rows: ROWS, truncated: true } } },
     // incremental tiers
     requestTier: { connector: connector(upsert({ incremental: { param: 'since', field: 'receivedAt' } })), env: { claim: CLAIMED, result: { rows: ROWS } } },
     requestTierUnix: { connector: connector(upsert({ incremental: { param: 'after', format: 'unix', field: 'receivedAt' } })), env: { claim: CLAIMED, result: { rows: ROWS } } },
@@ -183,7 +194,9 @@ const CASES = {
     runFailsMailboxFloor: { connector: connector(upsert({ schedule: { everyMinutes: 1 } }), { kind: 'mailbox' }), env: { runThrows: new Error('down') } },
     runThrowsAString: { connector: connector(upsert()), env: { runThrows: 'plain text' } },
     runThrowsNothing: { connector: connector(upsert()), env: { runThrows: null } },
-    runFailsForced: { connector: connector(upsert()), opts: { force: true }, env: { claim: null, runThrows: new Error('down') } },
+    runFailsOnAHeldClaim: { connector: connector(upsert()), opts: { claim: { claimToken: 'tok-1', consecutiveErrors: 1 } }, env: { claim: null, runThrows: new Error('down') } },
+    runFailsRateLimited: { connector: connector(upsert()), env: { runThrows: Object.assign(new Error('connector fetch failed (429)'), { status: 429, code: 'rate_limited', retryAfterMs: 120_000 }) } },
+    runFailsWithAnOddCode: { connector: connector(upsert()), env: { runThrows: Object.assign(new Error('odd'), { code: 'ECONNRESET' }) } },
     writeFails: { connector: connector(upsert()), env: { result: { rows: ROWS }, batchThrows: new Error('quota exceeded') } },
     finishFails: { connector: connector(upsert()), env: { result: { rows: ROWS }, finishThrows: 'ok' } },
     failureFinishFails: { connector: connector(upsert()), env: { runThrows: new Error('down'), finishThrows: 'error' } },
@@ -243,6 +256,7 @@ function depsFor(env, calls) {
         writeRecordBatch: async (/** @type {any} */ a, /** @type {any} */ m, /** @type {any} */ t, /** @type {any[]} */ rows, /** @type {any} */ opts) => {
             record('writeRecordBatch', a, m, t, rows, opts);
             if (env.batchThrows) throw env.batchThrows;
+            if (opts && opts.before && opts.before.length) store.clear(); // a replace empties the table in the same write
             const ids = rows.map(() => `rec_${nextId++}`);
             rows.forEach((r, i) => { if (r.ext_id !== undefined && r.ext_id !== null) store.set(String(r.ext_id), ids[i]); });
             return ids;
@@ -261,7 +275,10 @@ function depsFor(env, calls) {
         finishSync: async (/** @type {string} */ a, /** @type {string} */ c, /** @type {any} */ state) => {
             record('finishSync', a, c, state);
             if (env.finishThrows === state.status) throw new Error(`finish ${state.status} failed`);
+            return env.finishAnswersNull ? null : { status: state.status };
         },
+        touchSync: async (/** @type {unknown[]} */ ...a) => { record('touchSync', ...a); return !env.touchFails; },
+        ownerRefusal: async (/** @type {any} */ a) => { record('ownerRefusal', a); return env.ownerRefusal || null; },
         runNewRecordHook: async (/** @type {any} */ a, /** @type {any} */ m, /** @type {any} */ c, /** @type {any} */ news) => {
             record('runNewRecordHook', a, m, c.id, news);
             if (env.hookThrows) throw new Error('hook failed');
@@ -275,7 +292,7 @@ function depsFor(env, calls) {
     for (const name of ['getSyncState', 'bumpDataVersion', 'listAttachments', 'deleteAttachment', 'deleteFile', 'buildAttachmentKey']) {
         deps[name] = async (/** @type {unknown[]} */ ...a) => { record(name, ...a); return []; };
     }
-    return deps;
+    return withSyncFakes(deps);
 }
 
 /** @param {string} name */

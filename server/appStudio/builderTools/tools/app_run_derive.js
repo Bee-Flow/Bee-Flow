@@ -39,6 +39,7 @@ module.exports = {
     dataModel: true,
     // It reads the definition and writes rows, never the definition: no draft save after it.
     rowsOnly: true,
+    rebaseExempt: 'rows',
     core: false,
     mcp: true,
     verb: { key: 'studio_derive_tool.act_run_derive', en: 'Ran the derive rules' },

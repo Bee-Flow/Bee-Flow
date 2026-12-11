@@ -31,6 +31,7 @@ const dns = require('dns');
 const { fetch: undiciFetch } = require('undici');
 const canonical = require('../core/http/ssrfGuard');
 const { fetchWithTimeout } = require('./outboundTimeout.mts');
+const { refuseInTestWorld } = require('./testWorld.mts');
 
 const PRIVATE_ADDRESS_ERROR_CODE = 'EPRIVATEADDRESS';
 const PRIVATE_ADDRESS_ERROR_MESSAGE = 'Refused: target resolves to a private/internal address.';
@@ -156,6 +157,7 @@ function defaultDispatcher() {
  */
 async function safeFetch(url, opts = {}) {
     const parsed = new URL(typeof url === 'string' ? url : String(url));
+    refuseInTestWorld('fetch', parsed.hostname);
     if (isPrivateHostname(parsed.hostname)) throw privateAddressError(parsed.hostname);
     const { dispatcher, ...init } = opts || {};
     return fetchWithTimeout(

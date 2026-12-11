@@ -58,6 +58,16 @@ const BINDINGS: unknown[] = [
     { kind: 'records', tableId: 't2', pick: { column: 'x' } },
     { kind: 'aggregate', tableId: 't1', groupBy: f('vars.dim'), aggregates: f('vars.none'), limit: 3 },
     { kind: 'aggregate', tableId: 't1', groupBy: ['status'] },
+    // measures: one number, groups, pick, a formula filter and a calc parameter
+    { kind: 'measures', measures: ['revenue'] },
+    { kind: 'measures', measures: ['revenue', 'order_count'], by: [{ path: 'customer.region' }] },
+    { kind: 'measures', measures: ['revenue'], by: [{ date: 'ordered_on', level: 'month' }], pick: { row: 'last', column: 'revenue' } },
+    { kind: 'measures', measures: ['revenue'], filters: [{ field: 'owner', op: 'eq', value: f('currentUser.id') }], params: { rate: f('vars.n') } },
+    { kind: 'measures', measures: ['revenue'], filters: [{ field: 'x', op: 'eq', value: f('vars.none'), required: true }] },
+    // measures with variants, a share, a range and a top N: one number by its `as`, by the answer's only measure column, or rows
+    { kind: 'measures', measures: [{ measure: 'revenue', variant: { accumulate: 'ytd', compare: 'previousYear', as: 'changePct', toDate: true }, as: 'order_count' }], range: 'thisFiscalYear' },
+    { kind: 'measures', measures: [{ measure: 'revenue', variant: { compare: 'previousYear' } }], range: { from: '2026-01-01', to: '2026-03-31' } },
+    { kind: 'measures', measures: ['revenue', { measure: 'revenue', share: 'total', ignore: ['customer.region'] }], by: [{ path: 'customer.region' }], topN: { n: 3, by: 'revenue', others: true } },
     { kind: 'aggregate', tableId: 't1', groupBy: [{ field: 'customer', relatedField: 'region' }], aggregates: [{ fn: 'countDistinct', field: 'customer', as: 'n' }], groupFilter: [{ field: 'n', op: 'gt', value: 1 }] },
     { kind: 'aggregate', tableId: 't1', aggregates: [{ fn: 'count', as: 'n' }], groupFilter: null, orderBy: [{ field: 'n' }] },
     { kind: 'records', tableId: 't1', filter: [{ field: 'customer.region', op: 'eq', value: f('vars.q') }], expand: [{ field: 'customer', pick: ['name'] }], fields: ['title'] },
@@ -93,7 +103,14 @@ function dataStateFor(): Record<string, unknown> {
         const statuses = ['success', 'loading', 'error', 'running'];
         data[key] = {
             status: statuses[n % 4],
-            result: [{ title: 'A', v: 1 }, { title: 'B', v: 2 }],
+            // A measure query answers with its rows, its columns (a split with its level and name,
+            // a measure with its format) and the moment they were computed.
+            result: key.startsWith('measures:')
+                ? {
+                    rows: [{ revenue: 30, order_count: 2 }, { revenue: 100, order_count: 1 }], asOf: '2026-12-10T09:30:00.000Z',
+                    columns: [{ key: 'month', kind: 'by', level: 'month', name: 'Ordered on' }, { key: 'revenue', kind: 'measure', format: { style: 'currency', currency: 'EUR' } }],
+                }
+                : [{ title: 'A', v: 1 }, { title: 'B', v: 2 }],
             error: n % 4 === 2 ? 'bad' : undefined,
             errorCode: n % 4 === 2 ? 'connection_required' : undefined,
         };

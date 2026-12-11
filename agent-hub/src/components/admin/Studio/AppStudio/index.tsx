@@ -7,12 +7,58 @@ import AppEditorShell from './editor/AppEditorShell';
 import type { HeaderApp } from './editor/header/headerModel';
 import { studioAppsApi } from './studioAppsApi';
 import useTranslation from '@/hooks/useTranslation';
-import { errorStatus, messageOf } from '@/utils/caughtError';
+import type { TranslateFn } from '@/hooks/useTranslation';
+import { errorStatus } from '@/utils/caughtError';
 import toast from '@/components/shared/Toast';
+import { askForBuilders } from './collab/useWaitingCount';
+import { mayDo } from './collab/buildRights';
+import { isLostAccess } from './collab/errorText';
+
+/**
+ * What opening an app comes to: the editor for its owner and its builders (GET /:id answers them the
+ * whole row, published or not, with `buildRole`); the app itself for someone it is only published to
+ * (the answer is its published copy, read-only: there is no draft to edit, and an editor without one
+ * looks like an empty app); `noLongerBuilds` when that someone built it before and was taken off it.
+ */
+type Opening = { edit: HeaderApp } | { use: string; noLongerBuilds: boolean } | null;
+
+async function appToOpen(id: string): Promise<Opening> {
+    const res: { app?: HeaderApp; readOnly?: boolean; noLongerBuilds?: boolean } | null = await studioAppsApi.getApp(id);
+    if (!res?.app?.id) return null;
+    if (res.readOnly) return { use: res.app.id, noLongerBuilds: res.noLongerBuilds === true };
+    return { edit: res.app };
+}
+
+/**
+ * What opening an app comes to for this person: the editor (a builder opens the app from its draft,
+ * published or not), or where they go instead with what they are told: the app to use for someone
+ * it is only published to, the Studio's list for someone taken off its builders. Null after a
+ * refusal said in plain words (the request's own text, "Failed to fetch" or a status line, says
+ * nothing to a person).
+ */
+async function openingOf(id: string, t: TranslateFn): Promise<{ edit: HeaderApp } | { goTo: string } | null> {
+    try {
+        const opening = await appToOpen(id);
+        if (!opening) throw new Error(t('studio_apps_edit.index.not_found', 'App not found'));
+        if ('edit' in opening) return opening;
+        if (opening.noLongerBuilds) toast.info(t('studio_builders.no_longer_builder_use', 'You no longer build this app. It opens for you as an app to use.'));
+        return { goTo: `apps/${opening.use}` };
+    } catch (err) {
+        if (isLostAccess(err)) {
+            toast.info(t('studio_builders.no_longer_builder', 'You no longer build this app.'));
+            return { goTo: 'studio/apps' };
+        }
+        const status = errorStatus(err);
+        toast.error(status === 404 || status === 403
+            ? t('studio_apps_edit.index.not_available', 'This app is not available to you.')
+            : t('studio_apps_edit.index.open_failed', 'Could not open the app.'));
+        return null;
+    }
+}
 
 export interface AppStudioSectionProps {
     initialAppId?: string | null;
-    /** The view the deep-linked app opens on: 'data' opens its data model (studio/apps/<id>/data). */
+    /** The view the deep-linked app opens on: 'data' its data model (studio/apps/<id>/data), 'builders' its builders. */
     initialAppView?: string | null;
     onNavigate?: (path: string) => void;
     onEditingChange?: (editing: boolean) => void;
@@ -42,7 +88,7 @@ export default function AppStudioSection({
     const [opening, setOpening] = useState(false);
     // What the editor opens with: the prompt of a "Remix with AI" open for the builder composer, and the
     // view (the data model for a deep link that asks for it, else the canvas).
-    const [openWith, setOpenWith] = useState<{ prompt: string; view: 'data' | null }>({ prompt: '', view: null });
+    const [openWith, setOpenWith] = useState<{ prompt: string; view: 'data' | 'roles' | null }>({ prompt: '', view: null });
     const didAutoOpen = useRef(false);
 
     // Refs for the callbacks so an unstable identity from the parent never
@@ -61,19 +107,16 @@ export default function AppStudioSection({
         return () => { if (editing) onEditingChangeRef.current?.(false); };
     }, [editing]);
 
-    const openById = useCallback(async (id: string, { prompt = '', view = null }: { prompt?: string; view?: 'data' | null } = {}) => {
+    const openById = useCallback(async (id: string, { prompt = '', view = null }: { prompt?: string; view?: 'data' | 'roles' | null } = {}) => {
         setOpening(true);
         try {
-            const res = await studioAppsApi.getApp(id);
-            const app = res?.app;
-            if (!app?.id) throw new Error(t('studio_apps_edit.index.not_found', 'App not found'));
-            setOpenWith({ prompt: prompt || '', view });
-            setOpenApp(app);
-            onNavigateRef.current?.(`studio/apps/${app.id}`);
-        } catch (err) {
-            toast.error(errorStatus(err) === 404
-                ? t('studio_apps_edit.index.not_available', 'This app is not available to you.')
-                : messageOf(err, t('studio_apps_edit.index.open_failed', 'Could not open the app.')));
+            const out = await openingOf(id, t);
+            if (out && 'goTo' in out) onNavigateRef.current?.(out.goTo);
+            else if (out) {
+                setOpenWith({ prompt: prompt || '', view });
+                setOpenApp(out.edit);
+                onNavigateRef.current?.(`studio/apps/${out.edit.id}`);
+            }
         } finally {
             setOpening(false);
         }
@@ -84,7 +127,9 @@ export default function AppStudioSection({
     useEffect(() => {
         if (!initialAppId || didAutoOpen.current) return;
         didAutoOpen.current = true;
-        openById(initialAppId, { view: initialAppView === 'data' ? 'data' : null });
+        // studio/apps/<id>/builders (a notice that changes wait): the Roles view on its Builders tab.
+        if (initialAppView === 'builders') askForBuilders(initialAppId);
+        openById(initialAppId, { view: initialAppView === 'data' ? 'data' : initialAppView === 'builders' ? 'roles' : null });
     }, [initialAppId, initialAppView, openById]);
 
     const handleOpenFromList = useCallback((app: { id?: string } | null | undefined, openOptions: { remix?: boolean; prompt?: string } = {}) => {
@@ -108,9 +153,10 @@ export default function AppStudioSection({
             <AppEditorShell
                 app={openApp}
                 initialView={openWith.view}
-                onClose={handleClose}
-                onAppUpdated={handleAppUpdated}
-                chatSlot={<BuilderChatPane appId={openApp.id} initialPrompt={openWith.prompt} onAppUpdated={handleAppUpdated} />}
+                onClose={handleClose} onAppUpdated={handleAppUpdated}
+                onOpenAsViewer={() => { const id = openApp.id; setOpenApp(null); onNavigateRef.current?.(`apps/${id}`); }}
+                // The AI builder is the owner's (server: appStudio/buildRights.mts ai_builder): a builder gets no pane.
+                chatSlot={mayDo(openApp, 'ai_builder') ? <BuilderChatPane appId={openApp.id} initialPrompt={openWith.prompt} onAppUpdated={handleAppUpdated} /> : undefined}
             />
         );
     }
@@ -124,8 +170,8 @@ export default function AppStudioSection({
                     role="status"
                     aria-live="polite"
                 >
-                    <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
-                    <span className="sr-only">{t('studio_apps_edit.index.opening', 'Opening…')}</span>
+                    <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
+                    <span className="ml-2 text-sm text-[var(--text-secondary)]">{t('studio_apps_edit.index.opening', 'Opening…')}</span>
                 </div>
             )}
         </div>

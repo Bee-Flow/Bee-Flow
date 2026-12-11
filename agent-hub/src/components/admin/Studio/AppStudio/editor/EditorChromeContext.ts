@@ -23,6 +23,10 @@ export interface EditorChromeValue extends EditorChrome {
  *       locks the stream: locking pauses autosave (cancelling the debounce),
  *       and the builder reads the definition from the DB, so an unsaved local
  *       edit would otherwise be invisible to the AI and then overwritten.
+ *   adoptServerDefinition(definition, version) — adopt a definition the server
+ *       rewrote while saving another part of the app (a data model save), as
+ *       the saved state; refused (false) while this tab has unsaved edits, whose
+ *       save then meets the newer version and opens the conflict dialog.
  *   undoTurn() — the shell's history.undo. A whole AI turn is committed as ONE
  *       history entry, so the chat pane's "Undo turn" affordance reverts the
  *       last turn with a single undo.

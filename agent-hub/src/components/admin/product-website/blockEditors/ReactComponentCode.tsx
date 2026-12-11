@@ -3,7 +3,7 @@
 // monospace textarea when Monaco cannot load or never mounts.
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { MONACO_MOUNT_DEADLINE_MS, MonacoEditor, monacoOptions, monacoTheme } from '@/components/automation/Builder/flow/settings/codeStep/monaco';
+import { configureTsx, MONACO_MOUNT_DEADLINE_MS, MonacoEditor, monacoOptions, monacoTheme, type MonacoTsNs } from '@/components/automation/Builder/flow/settings/codeStep/monaco';
 import { MonoTextarea } from '../primitives';
 import type { EditorMarker } from './reactComponentModel';
 
@@ -14,60 +14,12 @@ export interface ReactCodeEditorProps {
     ariaLabel: string;
 }
 
-type TsDefaults = {
-    getCompilerOptions?: () => Record<string, unknown>;
-    setCompilerOptions?: (o: Record<string, unknown>) => void;
-    getDiagnosticsOptions?: () => Record<string, unknown>;
-    setDiagnosticsOptions?: (o: Record<string, unknown>) => void;
-};
-type TsNamespace = {
-    typescriptDefaults?: TsDefaults;
-    JsxEmit?: { ReactJSX?: number };
-    ScriptTarget?: { ES2020?: number };
-    ModuleKind?: { ESNext?: number };
-};
-type MonacoNs = {
-    typescript?: TsNamespace;
-    languages?: { typescript?: TsNamespace };
+type MonacoNs = MonacoTsNs & {
     editor?: { setModelMarkers?: (model: unknown, owner: string, markers: EditorMarker[]) => void };
 };
 type EditorLike = { getModel?: () => unknown };
 
 const MARKER_OWNER = 'cms-react';
-
-/** The TypeScript namespace: top level since Monaco 0.55, under `languages` before. */
-function tsOf(monaco: MonacoNs | null): TsNamespace | null {
-    const ns = monaco?.typescript?.typescriptDefaults ? monaco.typescript : monaco?.languages?.typescript;
-    return ns && ns.typescriptDefaults ? ns : null;
-}
-
-/**
- * TSX without false alarms: JSX on, and no semantic checks (the editor has no
- * React types, so every import would be red). Syntax errors stay, and the
- * compiler's own errors arrive as markers. The settings are global to Monaco,
- * so the previous ones come back when this editor goes.
- */
-function configureTsx(monaco: MonacoNs | null): (() => void) | null {
-    const ts = tsOf(monaco);
-    const defaults = ts?.typescriptDefaults;
-    if (!ts || !defaults?.setCompilerOptions || !defaults.setDiagnosticsOptions) return null;
-    const prevCompiler = defaults.getCompilerOptions?.() || {};
-    const prevDiagnostics = defaults.getDiagnosticsOptions?.() || {};
-    defaults.setCompilerOptions({
-        ...prevCompiler,
-        jsx: ts.JsxEmit?.ReactJSX,
-        target: ts.ScriptTarget?.ES2020,
-        module: ts.ModuleKind?.ESNext,
-        allowNonTsExtensions: true,
-        allowJs: true,
-        esModuleInterop: true,
-    });
-    defaults.setDiagnosticsOptions({ ...prevDiagnostics, noSemanticValidation: true, noSyntaxValidation: false });
-    return () => {
-        defaults.setCompilerOptions?.(prevCompiler);
-        defaults.setDiagnosticsOptions?.(prevDiagnostics);
-    };
-}
 
 export default function ReactComponentCode({ value, onChange, markers, ariaLabel }: ReactCodeEditorProps) {
     const { t } = useTranslation();

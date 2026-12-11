@@ -1,5 +1,6 @@
 import useTranslation from '@/hooks/useTranslation';
-import { NumberField, SelectField, TextField } from '../inspector/panels/kit';
+import { SelectField, TextField } from '../inspector/panels/kit';
+import LocaleNumberField from './LocaleNumberField';
 import { DYNAMIC_DEFAULT_BY_TYPE, RULES_BY_TYPE, validationOf, withDynamicDefault, withRule } from './fieldRules';
 import type { FieldValidation } from './fieldRules';
 import type { ModelField } from './tablesManagerModel';
@@ -24,8 +25,8 @@ function NumberRules({ field, v, update, disabled }: PartProps) {
     const { t } = useTranslation();
     return (
         <div className="grid grid-cols-2 gap-2">
-            <NumberField label={t('studio_apps_validation.min', 'Minimum')} value={v.min ?? null} onChange={(n) => update(withRule(field, 'min', n))} disabled={disabled} />
-            <NumberField label={t('studio_apps_validation.max', 'Maximum')} value={v.max ?? null} onChange={(n) => update(withRule(field, 'max', n))} disabled={disabled} />
+            <LocaleNumberField label={t('studio_apps_validation.min', 'Minimum')} value={v.min ?? null} onChange={(n) => update(withRule(field, 'min', n))} disabled={disabled} />
+            <LocaleNumberField label={t('studio_apps_validation.max', 'Maximum')} value={v.max ?? null} onChange={(n) => update(withRule(field, 'max', n))} disabled={disabled} />
         </div>
     );
 }
@@ -35,8 +36,8 @@ function TextRules({ field, v, update, disabled }: PartProps) {
     return (
         <>
             <div className="grid grid-cols-2 gap-2">
-                <NumberField label={t('studio_apps_validation.min_length', 'Minimum length')} value={v.minLength ?? null} step={1} onChange={(n) => update(withRule(field, 'minLength', n))} disabled={disabled} />
-                <NumberField label={t('studio_apps_validation.max_length', 'Maximum length')} value={v.maxLength ?? null} step={1} onChange={(n) => update(withRule(field, 'maxLength', n))} disabled={disabled} />
+                <LocaleNumberField label={t('studio_apps_validation.min_length', 'Minimum length')} value={v.minLength ?? null} integer onChange={(n) => update(withRule(field, 'minLength', n))} disabled={disabled} />
+                <LocaleNumberField label={t('studio_apps_validation.max_length', 'Maximum length')} value={v.maxLength ?? null} integer onChange={(n) => update(withRule(field, 'maxLength', n))} disabled={disabled} />
             </div>
             <TextField
                 label={t('studio_apps_validation.pattern', 'Pattern')}

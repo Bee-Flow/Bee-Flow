@@ -59,6 +59,66 @@ export const MonacoEditor = lazy(() => import('@monaco-editor/react')
         return { default: MonacoUnavailable };
     })) as unknown as ComponentType<MonacoProps>;
 
+type TsDefaults = {
+    getCompilerOptions?: () => Record<string, unknown>;
+    setCompilerOptions?: (o: Record<string, unknown>) => void;
+    getDiagnosticsOptions?: () => Record<string, unknown>;
+    setDiagnosticsOptions?: (o: Record<string, unknown>) => void;
+};
+type TsNamespace = {
+    typescriptDefaults?: TsDefaults;
+    JsxEmit?: { ReactJSX?: number };
+    ScriptTarget?: { ES2020?: number };
+    ModuleKind?: { ESNext?: number };
+};
+/** The part of the Monaco namespace the TSX set-up reads. */
+export type MonacoTsNs = { typescript?: TsNamespace; languages?: { typescript?: TsNamespace } };
+
+/** The TypeScript namespace: top level since Monaco 0.55, under `languages` before. */
+function tsOf(monaco: MonacoTsNs | null): TsNamespace | null {
+    const ns = monaco?.typescript?.typescriptDefaults ? monaco.typescript : monaco?.languages?.typescript;
+    return ns && ns.typescriptDefaults ? ns : null;
+}
+
+/**
+ * TSX without false alarms: JSX on, and no semantic checks. The editor has neither the app's typed
+ * contract nor React's types, so its own type checker would mark correct code (every import, every
+ * prop) as wrong; whoever owns the real check (the build, the compiler of a website block) sends its
+ * problems as markers instead. Syntax errors stay. The settings are global to Monaco, so the previous
+ * ones come back with the function this returns (null when this Monaco has no TypeScript).
+ */
+export function configureTsx(monaco: MonacoTsNs | null): (() => void) | null {
+    const ts = tsOf(monaco);
+    const defaults = ts?.typescriptDefaults;
+    if (!ts || !defaults?.setCompilerOptions || !defaults.setDiagnosticsOptions) return null;
+    const prevCompiler = defaults.getCompilerOptions?.() || {};
+    const prevDiagnostics = defaults.getDiagnosticsOptions?.() || {};
+    defaults.setCompilerOptions({
+        ...prevCompiler,
+        jsx: ts.JsxEmit?.ReactJSX,
+        target: ts.ScriptTarget?.ES2020,
+        module: ts.ModuleKind?.ESNext,
+        allowNonTsExtensions: true,
+        allowJs: true,
+        esModuleInterop: true,
+    });
+    defaults.setDiagnosticsOptions({ ...prevDiagnostics, noSemanticValidation: true, noSyntaxValidation: false });
+    return () => {
+        defaults.setCompilerOptions?.(prevCompiler);
+        defaults.setDiagnosticsOptions?.(prevDiagnostics);
+    };
+}
+
+/**
+ * The editor model of a file of an app's code: TypeScript for .ts and .tsx (the extension of the
+ * model's URI tells the worker when JSX is allowed), JavaScript for anything else (an automation's
+ * code step, which has no file).
+ */
+export function codeModelOf(path: string | null | undefined): { language: 'typescript' | 'javascript'; path?: string } {
+    if (!path || !(path.endsWith('.ts') || path.endsWith('.tsx'))) return { language: 'javascript' };
+    return { language: 'typescript', path: `file:///app-code/${path}` };
+}
+
 /** Which editor the user picked last, remembered per user. */
 export const EDITOR_PREF_KEY = 'automation.codeStep.editor';
 

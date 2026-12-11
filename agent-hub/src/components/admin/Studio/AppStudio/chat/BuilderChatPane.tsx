@@ -12,6 +12,7 @@ import { useBuilderTurn } from './useBuilderTurn';
 import type { AppMetaUpdate, TurnEnd } from './useBuilderTurn';
 import type { AppBuilderSendOptions } from '@/hooks/useAppBuilderStream';
 import { useTurnControls } from './useTurnControls';
+import { restoredTurnChange } from './restoredChange';
 import ValidationNotice from './ValidationNotice';
 import useAppTables from '../bi/useAppTables';
 import useModelTierSelection from '@/hooks/useModelTierSelection';
@@ -116,6 +117,8 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
 
     const { stream, lastChange, setLastChange, changeOpen, setChangeOpen, reveal, doneInfoRef, beginTurn } = useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, onTurnEnd, onAppUpdated });
     const { messages, running, send, stop, lastValidation, pendingPlan, reviewQuestions, phases, checkpoints, continuation, turn, engine, toolDraft, todos } = stream;
+    // After a reload the live summary is gone: the last reply's saved ids give it back (./restoredChange.ts).
+    const shownChange = useMemo(() => lastChange ?? restoredTurnChange(messages, definition), [lastChange, messages, definition]);
 
     // A turn is being prepared (the pre-turn flush is still saving). The canvas
     // isn't locked yet, so this is what keeps the UI closed until it is.
@@ -138,7 +141,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
     // "What changed" click-to-select: jump to a node the turn touched. Resolve
     // its screen from the final draft so the canvas follows.
     const selectChangedNode = useCallback((nodeId: string) => {
-        const def = lastChange?.finalDef;
+        const def = shownChange?.finalDef;
         if (!def || !nodeId) return;
         const found = findNode(def, nodeId);
         if (found) {
@@ -148,7 +151,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
             // The id is a screen itself (a brand-new screen) — just go there.
             dispatch({ type: 'set_screen', screenId: nodeId });
         }
-    }, [lastChange, dispatch]);
+    }, [shownChange, dispatch]);
 
     // "Undo turn" is good for exactly one click: the turn's single history
     // entry. Once it is undone the summary describes state that no longer
@@ -207,8 +210,8 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
                         <BuilderTranscript
                             messages={messages} running={running} busy={busy} pendingPlan={pendingPlan}
                             currentPhase={currentPhase} continuation={continuation}
-                            lastChange={lastChange} changeOpen={changeOpen} onToggleChange={() => setChangeOpen((o) => !o)}
-                            onSelectChanged={selectChangedNode} onUndoTurn={chrome?.undoTurn ? undoTurn : null}
+                            lastChange={shownChange} changeOpen={changeOpen} onToggleChange={() => setChangeOpen((o) => !o)}
+                            onSelectChanged={selectChangedNode} onUndoTurn={lastChange && chrome?.undoTurn ? undoTurn : null}
                             onRevert={checkpoints.length ? revertToCheckpoint : null} onRetry={retryLastTurn}
                             onApprovePlan={approvePlan} onDiscussPlan={focusComposer} waitingForFirstToken={waitingForFirstToken}
                             reviewQuestions={reviewQuestions} onAnswerQuestions={(text) => startTurn(text)}

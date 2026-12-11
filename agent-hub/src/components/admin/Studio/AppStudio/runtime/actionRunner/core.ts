@@ -53,8 +53,12 @@ export interface RunOpts {
      * when a step failed, the server refused one, a confirm was declined or the action does not
      * exist. A caller that must report the outcome (a react_block's emit) reads it here, because
      * runAction itself resolves to nothing. Never sent anywhere: runAction takes it off first.
+     * `result` is THIS run's result (the sequence's last result, or what its return step gave),
+     * never the action's shared state: two runs of one action at once each get their own.
      */
-    onSettled?: (ok: boolean) => void;
+    onSettled?: (ok: boolean, result?: unknown) => void;
+    /** Internal: where a run reports its own result (useActionRunner sets it per call for onSettled). */
+    onResult?: (result: unknown) => void;
 }
 
 /** What an event slot holds: one action id, or (schema 3) a list of them run in order. */

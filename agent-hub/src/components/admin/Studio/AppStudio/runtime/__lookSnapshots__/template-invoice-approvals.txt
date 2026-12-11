@@ -507,19 +507,19 @@
                             <div class="flex flex-col gap-1 text-left">
                               <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_iadf06-input">
                                 "Net"
-                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_iadf06-input" name="amount_excl_vat" step="0.01" type="number" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" autocomplete="off" id="cmp_iadf06-input" inputmode="text" name="amount_excl_vat" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                           <div class="app-node app-span-4 min-w-0" data-app-type="input_number" data-node-id="cmp_iadf07" style="grid-column: span 4 / span 4">
                             <div class="flex flex-col gap-1 text-left">
                               <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_iadf07-input">
                                 "VAT"
-                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_iadf07-input" name="vat_amount" step="0.01" type="number" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" autocomplete="off" id="cmp_iadf07-input" inputmode="text" name="vat_amount" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                           <div class="app-node app-span-4 min-w-0" data-app-type="input_number" data-node-id="cmp_iadf08" style="grid-column: span 4 / span 4">
                             <div class="flex flex-col gap-1 text-left">
                               <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_iadf08-input">
                                 "Gross total"
                                 <span class="[color:var(--error)]" aria-hidden="true">
                                   "*"
-                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_iadf08-input" name="amount_total" step="0.01" type="number" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" autocomplete="off" id="cmp_iadf08-input" inputmode="text" name="amount_total" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                           <div class="app-node app-span-8 min-w-0" data-app-type="input_select" data-node-id="cmp_iadf09" style="grid-column: span 8 / span 8">
                             <div class="flex flex-col gap-1 text-left">
                               <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_iadf09-input">
@@ -599,7 +599,7 @@
                                 "Gross total"
                                 <span class="[color:var(--error)]" aria-hidden="true">
                                   "*"
-                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_iadsn4-input" min="0" name="amount_total" step="0.01" type="number" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" aria-valuemin="0" autocomplete="off" id="cmp_iadsn4-input" inputmode="decimal" name="amount_total" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                           <div class="app-node app-span-5 min-w-0" data-app-type="input_select" data-node-id="cmp_iadsn5" style="grid-column: span 5 / span 5">
                             <div class="flex flex-col gap-1 text-left">
                               <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_iadsn5-input">
@@ -1039,7 +1039,7 @@
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_iasun5-input">
                       "Payment terms (days)"
-                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_iasun5-input" max="365" min="0" name="payment_terms_days" step="1" type="number" value="30" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-valuemax="365" aria-valuemin="0" aria-valuenow="30" autocomplete="off" id="cmp_iasun5-input" inputmode="decimal" name="payment_terms_days" role="spinbutton" spellcheck="false" type="text" value="30" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                 <div class="app-node app-span-4 min-w-0" data-app-type="input_select" data-node-id="cmp_iasun6" style="grid-column: span 4 / span 4">
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_iasun6-input">

@@ -10,21 +10,23 @@ import type { RuleTable, AccessPerm } from './rowRuleModel.types';
 import type { Filed } from '../../Solutions/useAddFiling';
 import type { DataModelTable } from './useAppRoles';
 import type { TranslateParams } from '@/hooks/useTranslation';
-import type { RolesManagerProps, SectionHeaderProps } from './RolesManager.types';
+import type { RolesManagerProps } from './RolesManager.types';
+import SectionHeader from './RolesSectionHeader';
+import { useEditorChrome } from '../editor/EditorChromeContext';
+import useBuilders from '../collab/useBuilders';
+import { useMayDo } from '../collab/buildRights';
+import { adoptRewritten } from './rolesAdopt';
 
 /**
- * RolesManager — CRUD the per-app roles and decide who lands in each one.
- *
- * Three levers, mirroring the server's viewer-role resolution order:
- *   1. Roles          — the app's role vocabulary ({ key, label }).
- *   2. Default + group — model.roleMapping: a fallback role for everyone, and
- *                        org GROUP → role overrides.
- *   3. Members         — specific USER → role assignments (highest precedence).
- *
- * Roles + mapping are staged locally and persisted together (one whole-model
- * PUT); member add/remove hit their own endpoint immediately. Saving also
- * mirrors the roles into def.roles via onCommit so screen/node role references
- * resolve. Row security is server-enforced — this only decides identities.
+ * RolesManager — CRUD the per-app roles and decide who lands in each one. Three levers, in the
+ * server's viewer-role resolution order: 1. Roles (the vocabulary { key, label }); 2. Default +
+ * group (model.roleMapping: a fallback role, org GROUP → role overrides); 3. Members (USER → role,
+ * highest precedence). Roles + mapping are staged and persisted together (one whole-model PUT);
+ * members hit their own endpoint at once. Saving mirrors the roles into def.roles via onCommit (onto the
+ * definition the save rewrote, if so). The builders have a tab of their own (collab/BuildersTab.tsx). Row security is server-enforced.
+ * A builder of the app sees the roles and who gets them, marked as the owner's: nothing to change, no
+ * form that cannot be saved. People are picked by name (the administrator's directory, else the
+ * app's own list of names), never typed in as an id.
  */
 
 // The "No access" choice of the default-role select. The server reads a BLANK
@@ -135,7 +137,17 @@ export default function RolesManager({ appId, definition = null, onCommit = null
         roles, roleMapping, members, tables = [], isLoading, hasModel,
         saveRoles, assignMember, removeMember, savingRoles, savingMember,
     } = useAppRoles(appId);
-    const directory = useOrgDirectory(!!appId);
+    // The administrator's directory is for changing who gets a role, the owner's part: a builder does
+    // not ask for it (it would answer them 403) and reads names from the builders list instead.
+    const mayChangeRoles = useMayDo('roles');
+    const directory = useOrgDirectory(!!appId && mayChangeRoles);
+    const chrome = useEditorChrome();
+    const builders = useBuilders(appId);
+    // Roles and who gets them are the owner's (server: appStudio/buildRights.mts `roles`).
+    const ownerOnly = builders.data?.role === 'builder';
+    const people = useMemo(() => (directory.users.length
+        ? directory.users.map((u) => ({ id: u.id, name: String(u.displayName || u.username || u.email || u.id) }))
+        : (builders.data?.directory ?? [])), [directory.users, builders.data?.directory]);
 
     // ---- staged roles + mapping (persisted together) -----------------------
     const [draftRoles, setDraftRoles] = useState<{ key: string; label: string; }[]>([]);
@@ -226,10 +238,11 @@ export default function RolesManager({ appId, definition = null, onCommit = null
         const cleaned = draftRoles.map((r) => ({ key: r.key, label: (r.label || '').trim() || r.key }));
         const mapping = { default: draftDefault === NO_ACCESS ? '' : draftDefault, byGroup: draftByGroup };
         try {
-            await saveRoles(cleaned, mapping);
-            if (onCommit && definition) {
-                const next = setDefinitionRoles(definition, cleaned);
-                if (next !== definition) onCommit(next);
+            await chrome?.flush?.(); // the editor's edits first: a rewrite of the definition starts from them
+            const base = adoptRewritten(await saveRoles(cleaned, mapping), chrome) ?? definition;
+            if (onCommit && base) {
+                const next = setDefinitionRoles(base, cleaned);
+                if (next !== base) onCommit(next);
             }
             setDirty(false);
             toast.success(t('studio_apps_edit.roles.saved_toast', 'Roles saved.'));
@@ -264,10 +277,7 @@ export default function RolesManager({ appId, definition = null, onCommit = null
         }
     };
 
-    const userLabel = (userId: string) => {
-        const u = directory.users.find((x) => x.id === userId);
-        return u ? String(u.displayName || u.username || u.email || u.id) : userId;
-    };
+    const userLabel = (userId: string) => people.find((x) => x.id === userId)?.name ?? userId;
 
     if (isLoading) {
         return (
@@ -281,6 +291,12 @@ export default function RolesManager({ appId, definition = null, onCommit = null
 
     return (
         <div className="flex flex-col gap-6" data-testid="roles-manager">
+            {ownerOnly ? (
+                <p className="text-xs text-[var(--text-secondary)]" data-testid="roles-owner-only">
+                    {t('studio_builders.roles_owner_only', 'Only the owner changes roles and who gets them. You see them here as they are.')}
+                </p>
+            ) : null}
+            <fieldset disabled={ownerOnly} className="contents">
             {!hasModel ? (
                 <p
                     className="rounded-md border border-dashed px-3 py-2 text-xs border-[var(--border-default)] text-[var(--text-tertiary)]"
@@ -292,14 +308,14 @@ export default function RolesManager({ appId, definition = null, onCommit = null
             {/* ── Roles ─────────────────────────────────────────────── */}
             <section className="flex flex-col gap-2">
                 <SectionHeader icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />} title={t('studio_apps_edit.roles.roles', 'Roles')}>
-                    <button
+                    {ownerOnly ? null : <button
                         type="button"
                         onClick={addRole}
                         className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium hover:bg-[var(--bg-tertiary)] border-[var(--border-default)] text-[var(--text-primary)]"
                     >
                         <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
                         {t('studio_apps_edit.roles.add_role', 'Add role')}
-                    </button>
+                    </button>}
                 </SectionHeader>
 
                 {draftRoles.length === 0 ? (
@@ -316,15 +332,14 @@ export default function RolesManager({ appId, definition = null, onCommit = null
                                     aria-label={t('studio_apps_edit.roles.role_name_aria', 'Role name ({key})', { key: r.key })}
                                     className="flex-1 rounded border px-2 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
                                 />
-                                <code className="shrink-0 text-[11px] text-[var(--text-tertiary)]">{r.key}</code>
-                                <button
+                                {ownerOnly ? null : <button
                                     type="button"
                                     onClick={() => deleteRole(r.key)}
                                     aria-label={t('studio_apps_edit.roles.delete_role_aria', 'Delete role {name}', { name: r.label || r.key })}
                                     className="shrink-0 rounded p-1 hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]"
                                 >
                                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
+                                </button>}
                             </li>
                         ))}
                     </ul>
@@ -380,7 +395,7 @@ export default function RolesManager({ appId, definition = null, onCommit = null
                     )}
                 </div>
 
-                <div className="flex justify-end">
+                {ownerOnly ? null : <div className="flex justify-end">
                     <button
                         type="button"
                         onClick={doSave}
@@ -390,7 +405,7 @@ export default function RolesManager({ appId, definition = null, onCommit = null
                         {savingRoles ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
                         {dirty ? t('studio_apps_edit.roles.save_roles', 'Save roles') : t('studio_apps_edit.roles.saved', 'Saved')}
                     </button>
-                </div>
+                </div>}
             </section>
 
             {/* ── Members (specific people) ─────────────────────────── */}
@@ -410,22 +425,22 @@ export default function RolesManager({ appId, definition = null, onCommit = null
                                     >
                                         {m.roleKey || m.role_key}
                                     </span>
-                                    <button
+                                    {ownerOnly ? null : <button
                                         type="button"
                                         onClick={() => removeMember(String(m.userId || m.user_id))}
                                         aria-label={t('studio_apps_edit.roles.remove_person', 'Remove {name}', { name: userLabel(String(m.userId || m.user_id)) })}
                                         className="rounded p-1 hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]"
                                     >
                                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                    </button>
+                                    </button>}
                                 </span>
                             </li>
                         ))}
                     </ul>
                 )}
 
-                <div className="flex items-center gap-2 pt-1">
-                    {directory.users.length ? (
+                {ownerOnly ? null : people.length ? (
+                    <div className="flex items-center gap-2 pt-1">
                         <select
                             value={newMemberUser}
                             onChange={(e) => setNewMemberUser(e.target.value)}
@@ -433,40 +448,32 @@ export default function RolesManager({ appId, definition = null, onCommit = null
                             className="flex-1 rounded border px-2 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
                         >
                             <option value="">{t('studio_apps_edit.roles.choose_person', 'Choose a person…')}</option>
-                            {directory.users.map((u) => (
-                                <option key={u.id} value={u.id}>{String(u.displayName || u.username || u.email || u.id)}</option>
-                            ))}
+                            {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                         </select>
-                    ) : (
-                        <input
-                            value={newMemberUser}
-                            onChange={(e) => setNewMemberUser(e.target.value)}
-                            placeholder={t('studio_apps_edit.roles.user_id', 'User id')}
-                            aria-label={t('studio_apps_edit.roles.user_id_aria', 'User id to assign')}
-                            className="flex-1 rounded border px-2 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
-                        />
-                    )}
-                    <select
-                        value={newMemberRole}
-                        onChange={(e) => setNewMemberRole(e.target.value)}
-                        aria-label={t('studio_apps_edit.roles.role_to_assign', 'Role to assign')}
-                        disabled={!roleOptions.length}
-                        className="rounded border px-2 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] disabled:opacity-50 [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
-                    >
-                        {roleOptions.length === 0 ? <option value="">{t('studio_apps_edit.roles.no_roles_option', 'No roles')}</option>
-                            : roleOptions.map((r) => <option key={r.key} value={r.key}>{r.label || r.key}</option>)}
-                    </select>
-                    <button
-                        type="button"
-                        onClick={doAddMember}
-                        disabled={!newMemberUser.trim() || !newMemberRole || memberRoleUnsaved || savingMember}
-                        className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-50 border-[var(--border-default)] text-[var(--text-primary)]"
-                    >
-                        {savingMember ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-                        {t('studio_apps_edit.roles.assign', 'Assign')}
-                    </button>
-                </div>
-                {roleOptions.length === 0 ? (
+                        <select
+                            value={newMemberRole}
+                            onChange={(e) => setNewMemberRole(e.target.value)}
+                            aria-label={t('studio_apps_edit.roles.role_to_assign', 'Role to assign')}
+                            disabled={!roleOptions.length}
+                            className="rounded border px-2 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] disabled:opacity-50 [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
+                        >
+                            {roleOptions.length === 0 ? <option value="">{t('studio_apps_edit.roles.no_roles_option', 'No roles')}</option>
+                                : roleOptions.map((r) => <option key={r.key} value={r.key}>{r.label || r.key}</option>)}
+                        </select>
+                        <button
+                            type="button"
+                            onClick={doAddMember}
+                            disabled={!newMemberUser.trim() || !newMemberRole || memberRoleUnsaved || savingMember}
+                            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-50 border-[var(--border-default)] text-[var(--text-primary)]"
+                        >
+                            {savingMember ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                            {t('studio_apps_edit.roles.assign', 'Assign')}
+                        </button>
+                    </div>
+                ) : (
+                    <p className="text-[11px] italic text-[var(--text-tertiary)]">{t('studio_builders.no_people', 'There is nobody to choose from yet.')}</p>
+                )}
+                {!ownerOnly && roleOptions.length === 0 ? (
                     <p className="text-[11px] italic text-[var(--text-tertiary)]">{t('studio_apps_edit.roles.add_role_first', 'Add a role above before assigning people.')}</p>
                 ) : null}
                 {memberRoleUnsaved ? (
@@ -476,6 +483,7 @@ export default function RolesManager({ appId, definition = null, onCommit = null
                 ) : null}
             </section>
 
+            </fieldset>
             <ConfirmDialog
                 open={!!pendingDelete}
                 title={t('studio_apps_edit.roles.delete_title', 'Delete “{name}”?', { name: draftRoles.find((r) => r.key === pendingDelete?.key)?.label || pendingDelete?.key })}
@@ -503,16 +511,4 @@ function deleteConsequence(usage: { key: string; groupNames: string[]; isDefault
         parts.push(t('studio_apps_edit.roles.delete_default', 'It is also the default for everyone else; that switches to “No access”, so they {access}.', { access: describeRoleAccess(null, tables, t) }));
     }
     return parts.join(' ');
-}
-
-function SectionHeader({ icon, title, children }: SectionHeaderProps) {
-    return (
-        <div className="flex items-center justify-between">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
-                <span className="text-[var(--text-tertiary)]">{icon}</span>
-                {title}
-            </h3>
-            {children}
-        </div>
-    );
 }

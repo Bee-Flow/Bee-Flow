@@ -39,8 +39,19 @@ const chartTypes = (t: TranslateFn) => [
     { value: 'donut', label: t('studio_apps_bi.chart.type_donut', 'Donut') },
 ];
 
+/** The other kinds the chart component draws (componentSpecs analyticsSpecs), on a row of their own. */
+const moreChartTypes = (t: TranslateFn) => [
+    { value: 'combo', label: t('studio_apps_lk20.chart.type_combo', 'Combo') },
+    { value: 'scatter', label: t('studio_apps_lk20.chart.type_scatter', 'Scatter') },
+    { value: 'funnel', label: t('studio_apps_lk20.chart.type_funnel', 'Funnel') },
+    { value: 'radar', label: t('studio_apps_lk20.chart.type_radar', 'Radar') },
+];
+
+/** Kinds that draw one value per name: one value series, picked from the name column. */
+const SINGLE_SERIES = new Set(['pie', 'donut', 'funnel']);
+
 function isPieType(chartType: string | undefined): boolean {
-    return chartType === 'pie' || chartType === 'donut';
+    return SINGLE_SERIES.has(chartType || '');
 }
 
 /** A column looks numeric if its first non-null value coerces to a finite number. */
@@ -79,7 +90,8 @@ export default function ChartDataPanel({ columns = [], rows = [], value, onChang
     const { t } = useTranslation();
     const mapping = value || deriveChartMapping(columns, rows);
     const cols = (Array.isArray(columns) ? columns : []).filter((c) => typeof c === 'string' && c);
-    const isPie = isPieType(mapping.chartType);
+    const shownType = mapping.chartType || 'bar';
+    const isPie = isPieType(shownType);
     const seriesKeys = new Set((mapping.series || []).map((s) => s.key));
 
     const set = (patch: Partial<ChartMapping>) => onChange?.({ ...mapping, ...patch });
@@ -118,13 +130,23 @@ export default function ChartDataPanel({ columns = [], rows = [], value, onChang
         <fieldset disabled={disabled} className="flex flex-col gap-3 min-w-0">
             <FormField label={t('studio_apps_bi.chart.chart_type', 'Chart type')}>
                 <SegmentedControl
-                    value={mapping.chartType || 'bar'}
+                    value={shownType}
                     onChange={setChartType}
                     options={chartTypes(t)}
                     size="sm"
                     fullWidth
                     ariaLabel={t('studio_apps_bi.chart.chart_type', 'Chart type')}
                 />
+                <div className="mt-1.5">
+                    <SegmentedControl
+                        value={shownType}
+                        onChange={setChartType}
+                        options={moreChartTypes(t)}
+                        size="sm"
+                        fullWidth
+                        ariaLabel={t('studio_apps_lk20.chart.more_types', 'More chart types')}
+                    />
+                </div>
             </FormField>
 
             <FormField label={isPie ? t('studio_apps_bi.chart.name_column', 'Name column') : t('studio_apps_bi.chart.x_axis_column', 'X-axis column')}>

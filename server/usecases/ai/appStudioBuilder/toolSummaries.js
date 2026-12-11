@@ -125,7 +125,8 @@ const SUMMARISERS = {
     app_upsert_table: (_args, result) => `Table "${result.key}" (${result.tableId}) — ${countOf(result.fields)} field(s), ${result.migration || 'saved'}`,
     app_link_datatable: summariseLinkedTable,
     app_set_plan: summarisePlan,
-    app_remove_table: (_args, result) => `Removed table ${result.removed}${noteSuffix(result.note)}`,
+    // A removal that waits for the owner answers its tableId and no `removed` (builderTools/dataToolsRoles.js).
+    app_remove_table: (_args, result) => (result.tableId && !result.removed ? `Table ${result.tableId}${noteSuffix(result.note)}` : `Removed table ${result.removed}${noteSuffix(result.note)}`),
     app_set_roles: (_args, result) => `Roles: ${Array.isArray(result.roles) ? result.roles.join(', ') : '?'}`,
     app_seed_records: (args, result) => `Inserted ${result.inserted ?? 0} row(s) into ${result.tableId || args.tableId}${Array.isArray(result.failed) ? `, ${result.failed.length} failed` : ''}`,
     app_upsert_dataset: (_args, result) => `Dataset "${result.name}" (${result.datasetId}) — ${result.rowCount ?? 0} preview row(s)`,
@@ -156,7 +157,10 @@ const SUMMARISERS = {
 function summariseToolResult(name, args, result) {
     if (result && typeof result === 'object' && result.error) return cap(result.error);
     if (!Object.hasOwn(SUMMARISERS, name)) return '';
-    return cap(SUMMARISERS[name](args ?? {}, result ?? /** @type {ToolResult} */ ({})));
+    const said = SUMMARISERS[name](args ?? {}, result ?? /** @type {ToolResult} */ ({}));
+    // A builder's change that waits for the owner (./builderSaves.mts markHeldForOwner) is not done yet.
+    const waits = !!result && typeof result === 'object' && Array.isArray(result.waitsForOwner) && result.waitsForOwner.length > 0;
+    return cap(waits ? `Waits for the owner: ${said}` : said);
 }
 
 module.exports = { summariseToolResult };

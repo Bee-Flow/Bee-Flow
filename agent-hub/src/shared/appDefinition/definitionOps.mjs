@@ -60,6 +60,9 @@ export {
 // duplicateScreen): structureOps.mjs.
 export { updateSection, moveSection, duplicateSection, moveScreen, duplicateScreen } from './structureOps.mjs';
 
+// Code components (renameCodeProp): codeOps.mjs.
+export { renameCodeProp } from './codeOps.mjs';
+
 // ---------------------------------------------------------------------------
 // Node ops
 // ---------------------------------------------------------------------------

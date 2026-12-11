@@ -306,3 +306,14 @@ test('resolveDryRunFilters: any groups resolve against the synthetic scope; requ
     });
     assert.deepStrictEqual(resolveDryRunFilters({ filter: [{ any: [{ field: 'x', op: 'eq', value: { kind: 'formula', expr: 'item.x' } }] }] }, scope), { skipped: true });
 });
+
+test('a dry run asked by a builder reads a dataset as the builder; the owner stays the data scope', async () => {
+    const seen = [];
+    const deps = {
+        ...depsReturning([]),
+        getDataset: async (datasetId, appId, ownerId) => { seen.push({ ownerId }); return { id: datasetId, tableId: 'tbl_task01', descriptor: {} }; },
+        runDataset: async (_app, _model, _ds, viewer) => { seen.push({ viewer: viewer.id }); return { rows: [] }; },
+    };
+    await appDryRun({ def: appWithDataset('ds_1'), dataModel: tasksModel(), datasets: ['ds_1'], app: APP, ownerId: OWNER, viewerId: 'builder-1', deps }, {});
+    assert.deepStrictEqual(seen, [{ ownerId: OWNER }, { viewer: 'builder-1' }]);
+});

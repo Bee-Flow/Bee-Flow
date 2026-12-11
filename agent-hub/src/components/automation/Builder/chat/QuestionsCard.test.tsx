@@ -166,3 +166,26 @@ describe('QuestionsCard — sending', () => {
         await waitFor(() => expect(screen.getByText('Question 3 of 3')).toBeTruthy());
     });
 });
+
+describe('QuestionsCard: a confirmation card of a test change', () => {
+    it('shows every change it applies, one row each, with the test, the path, before and after', () => {
+        const changes = Array.from({ length: 20 }, (_, i) => ({ test: `test ${i}`, path: `vars.v${i}`, before: `is ${i}`, after: `is ${i + 1}` }));
+        render(<QuestionsCard questions={[{ id: 'confirm_1', header: 'Confirm test change', prompt: 'Change what 20 test(s) expect?', options: ['Apply this change', 'Leave it as it is'], changes }]} onAnswer={vi.fn()} />);
+        const rows = screen.getAllByTestId('question-change');
+        expect(rows).toHaveLength(20);
+        expect(rows[19].textContent).toContain('test 19');
+        expect(rows[19].textContent).toContain('vars.v19');
+        expect(rows[19].textContent).toContain('is 19');
+        expect(rows[19].textContent).toContain('is 20');
+    });
+
+    it('renders a change as plain text, never as markdown', () => {
+        render(<QuestionsCard questions={[{ id: 'c', prompt: 'Change?', options: ['Apply', 'Leave'], changes: [{ test: '**bold**', path: 'vars.a', before: 'is "x"', after: 'is "y"' }] }]} onAnswer={vi.fn()} />);
+        expect(screen.getByTestId('question-change').textContent).toContain('**bold**');
+    });
+
+    it('a question without changes draws no change list', () => {
+        render(<QuestionsCard questions={THREE} onAnswer={vi.fn()} />);
+        expect(screen.queryByTestId('question-changes')).toBeNull();
+    });
+});

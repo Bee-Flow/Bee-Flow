@@ -1,0 +1,129 @@
+/**
+ * Steps 2 to 4 of "Add a source". (2) the first page with a profile per column, the columns that
+ * identify a row, and what each load does in one sentence; a column renamed because the table keeps
+ * its name for itself is said. (3) the raw table: per column whether to keep it, its type, how it
+ * writes dates and numbers (asked when the values fit more than one way), and whether it is
+ * personal data; deletes, and a schedule except for an uploaded file, which never changes. (4) what
+ * a test load found.
+ */
+import useTranslation from '@/hooks/useTranslation';
+import { Checkbox, Select, TextField } from '@/ui/fields';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+import Labeled from './Labeled';
+import PreviewGrid, { profilesOf } from './query/PreviewGrid';
+import { dateOrderText, decimalText, personalKindText, strategyNoteText, strategyText, typeText } from './sourcesModel';
+import { WIZARD_FIELD_TYPES, needsFormat, setField, toggleField, toggleKey, togglePersonal } from './sourceWizardModel';
+import type { Strategy, WizardField, WizardState } from './sourceWizardModel';
+import TrialSummary from './TrialSummary';
+import type { WizardInspection, WizardTrial } from './useSourceWizard';
+
+type T = ReturnType<typeof useTranslation>['t'];
+type Set = (fn: (s: WizardState) => WizardState) => void;
+
+const MUTED = 'text-xs text-[var(--text-tertiary)]';
+const NOTE = 'text-xs text-[var(--text-secondary)]';
+
+export function PreviewStep({ inspection: insp, state: s, set, t }: { inspection: WizardInspection; state: WizardState; set: Set; t: T }) {
+    const strategies = (['full', 'incremental', 'append'] as const).map((id) => ({ id, label: strategyText(id, t) }));
+    const unchecked = insp.scanUnavailable?.columns ?? [];
+    return (
+        <>
+            <p className={MUTED}>{t('studio_warehouse.wizard.preview_note_owner', '{n} rows read{more}. Columns with personal data show only their kind and counts.', { n: insp.read, more: insp.more ? t('studio_warehouse.wizard.more', ' (there are more)') : '' })}</p>
+            {unchecked.length ? <p className={NOTE} role="status">{t('studio_warehouse.wizard.scan_unavailable_owner', 'The scan for personal data could not run, so these columns could not be checked: {columns}. You see their values; the AI treats them as personal until you say on the next step which ones are not.', { columns: unchecked.join(', ') })}</p> : null}
+            {(insp.renamed ?? []).map((r) => <p key={r.from} className={NOTE} role="status">{t('studio_warehouse.wizard.renamed', 'The column "{from}" is kept as "{to}": the table uses "{from}" for itself.', { from: r.from, to: r.to })}</p>)}
+            {s.skipped.length ? <p className={NOTE} role="status">{t('studio_warehouse.wizard.skipped', 'These columns cannot be kept under their name and are left out: {columns}.', { columns: s.skipped.join(', ') })}</p> : null}
+            <PreviewGrid columns={profilesOf(insp.columns, insp.personalColumns, insp.read, unchecked)} rows={insp.rows} maxRows={20} />
+            <fieldset className="flex flex-col gap-1">
+                <legend className="mb-1 text-xs font-medium text-[var(--text-primary)]">{t('studio_warehouse.wizard.key', 'Which columns identify a row?')}</legend>
+                {s.fields.map((f) => (
+                    <label key={f.key} className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                        <Checkbox checked={s.key.includes(f.key)} onChange={() => set((x) => toggleKey(x, f.key))} />{f.key}
+                    </label>
+                ))}
+            </fieldset>
+            <SegmentedControl options={strategies} value={s.strategy} label={t('studio_warehouse.wizard.strategy', 'What each load does')} onChange={(strategy: Strategy) => set((x) => ({ ...x, strategy }))} />
+            <p className={MUTED}>{strategyNoteText(s.strategy, t)}</p>
+            {s.strategy === 'incremental' ? (
+                <Labeled label={t('studio_warehouse.wizard.cursor', 'Change column: a column whose value goes up with every change (for example "changed on")')}>{(id) => (
+                    <Select id={id} value={s.cursor} onChange={(e) => { const cursor = e.target.value; set((x) => ({ ...x, cursor })); }}>
+                        <option value="" />
+                        {(insp.cursorCandidates.length ? insp.cursorCandidates : s.fields.map((f) => f.key)).map((k) => <option key={k} value={k}>{k}</option>)}
+                    </Select>
+                )}</Labeled>
+            ) : null}
+        </>
+    );
+}
+
+export function TableStep({ state: s, set, t }: { state: WizardState; set: Set; t: T }) {
+    return (
+        <>
+            <Labeled label={t('studio_warehouse.wizard.table_key', 'Technical name of the table')}>{(id) => <TextField id={id} value={s.tableKey} onChange={(e) => { const tableKey = e.target.value; set((x) => ({ ...x, tableKey })); }} />}</Labeled>
+            <ul className="flex flex-col gap-2" aria-label={t('studio_warehouse.wizard.columns', 'Columns')}>
+                {s.fields.map((f) => <ColumnRow key={f.key} field={f} set={set} t={t} />)}
+            </ul>
+            {s.strategy === 'full' ? (
+                <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <Checkbox checked={s.reconcile} onChange={(e) => { const reconcile = e.target.checked; set((x) => ({ ...x, reconcile })); }} />
+                    {t('studio_warehouse.wizard.reconcile', 'Mark rows the source no longer has as deleted')}
+                </label>
+            ) : null}
+            {s.kind === 'file'
+                ? <p className={MUTED}>{t('studio_warehouse.wizard.file_no_schedule', 'An uploaded file does not change, so it loads only when you choose. To load new rows, add the new file as a source.')}</p>
+                : <Labeled label={t('studio_warehouse.wizard.schedule', 'Load every … minutes (empty: only when you choose)')}>{(id) => <TextField id={id} value={s.everyMinutes} inputMode="numeric" onChange={(e) => { const everyMinutes = e.target.value.trim(); set((x) => ({ ...x, everyMinutes })); }} />}</Labeled>}
+        </>
+    );
+}
+
+/** One column on step 3: keep it, its type, how it writes dates and numbers, and whether it is personal data. */
+function ColumnRow({ field: f, set, t }: { field: WizardField; set: Set; t: T }) {
+    return (
+        <li className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
+            <span className="flex items-center gap-2">
+                <Checkbox checked={f.include} aria-label={t('studio_warehouse.wizard.keep', 'Keep {key}', { key: f.key })} onChange={() => set((x) => toggleField(x, f.key))} />
+                <span className="min-w-0 flex-1 truncate">{f.key}</span>
+                <Select value={f.type} aria-label={t('studio_warehouse.wizard.type_of', 'Type of {key}', { key: f.key })} onChange={(e) => { const type = e.target.value; set((x) => setField(x, f.key, { type })); }}>
+                    {WIZARD_FIELD_TYPES.map((ty) => <option key={ty} value={ty}>{typeText(ty, t)}</option>)}
+                </Select>
+                <FormatSelect field={f} set={set} t={t} />
+            </span>
+            {f.include ? <PersonalMark field={f} set={set} t={t} /> : null}
+        </li>
+    );
+}
+
+function FormatSelect({ field: f, set, t }: { field: WizardField; set: Set; t: T }) {
+    const date = f.type === 'date' || f.type === 'datetime';
+    if (!date && f.type !== 'number') return null;
+    const value = date ? f.format?.date ?? (f.askFormat ? '' : 'ymd') : f.format?.decimal ?? (f.askFormat ? '' : '.');
+    const options = date ? ['dmy', 'mdy', 'ymd'].map((o) => [o, dateOrderText(o, t)]) : [',', '.'].map((o) => [o, decimalText(o, t)]);
+    const label = date ? t('studio_warehouse.wizard.date_order_of', 'How {key} writes a date', { key: f.key }) : t('studio_warehouse.wizard.decimal_of', 'Decimal sign of {key}', { key: f.key });
+    const onChange = (v: string) => set((x) => setField(x, f.key, { format: date ? { date: v as 'dmy' } : { decimal: v as ',' } }));
+    return (
+        <Select value={value} aria-label={label} aria-invalid={needsFormat(f) || undefined} onChange={(e) => onChange(e.target.value)}>
+            {value === '' ? <option value="">{t('studio_warehouse.wizard.choose', 'Choose…')}</option> : null}
+            {options.map(([o, text]) => <option key={o} value={o}>{text}</option>)}
+        </Select>
+    );
+}
+
+/** The owner's answer to "is this personal data" for one column; what the scan or the column's name found stays marked. */
+function PersonalMark({ field: f, set, t }: { field: WizardField; set: Set; t: T }) {
+    const note = f.found && f.personal ? t('studio_warehouse.wizard.personal_found', 'Found: {kind}', { kind: personalKindText(f.personal, t) }) : null;
+    return (
+        <label className="flex items-center gap-2 pl-6">
+            <Checkbox checked={!!f.marked} disabled={!!f.found} onChange={() => set((x) => togglePersonal(x, f.key))} />
+            {t('studio_warehouse.wizard.personal_mark', 'Personal data')}
+            {note ? <span className="text-[var(--text-tertiary)]">· {note}</span> : null}
+        </label>
+    );
+}
+
+export function ReviewStep({ trial, t }: { trial: WizardTrial; t: T }) {
+    return (
+        <>
+            <TrialSummary trial={trial} where="wizard" />
+            <p className={MUTED}>{t('studio_warehouse.wizard.draft_note', 'The source is added as a draft. It loads nothing until you confirm it on the Sources tab.')}</p>
+        </>
+    );
+}
