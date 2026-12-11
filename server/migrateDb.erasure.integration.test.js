@@ -195,6 +195,10 @@ test('deleting the account erases its content and detaches it from the organisat
     await q(`INSERT INTO support_threads (organization_id, requester_user_id, requester_email, requester_name, source, subject, requester_ip, requester_ua)
              VALUES ($1, $2, 'leaver@example.test', 'Lea Ver', 'in_app', 'Help', '192.0.2.1', 'UA')`, [ORG, LEAVER]);
     await q(`INSERT INTO config (key, value) VALUES ($1, '"x"'), ($2, '"y"')`, [`afas_token_user_${LEAVER}`, `github_token_user_${LEAVER}`]);
+    // A custom role the leaver made, held by the leaver and (assigned by the leaver) by the heir.
+    await q(`INSERT INTO org_custom_roles (id, org_id, label, created_by) VALUES ('role_00000000-0000-4000-8000-00000000e001', $1, 'Erasure role', $2)`, [ORG, LEAVER]);
+    await q(`INSERT INTO org_role_assignments (org_id, role_id, user_id, created_by) VALUES
+             ($1, 'role_00000000-0000-4000-8000-00000000e001', $2, $3), ($1, 'role_00000000-0000-4000-8000-00000000e001', $3, $2)`, [ORG, LEAVER, HEIR]);
 
     assert.strictEqual(await users.deleteUser(LEAVER), true);
 
@@ -233,6 +237,12 @@ test('deleting the account erases its content and detaches it from the organisat
     assert.strictEqual(await count('guardrail_events', 'user_id'), 0);
     assert.strictEqual(await count('project_tasks', 'created_by'), 0);
     assert.strictEqual(await count('project_tasks', 'created_by', HEIR), 1, 'the task is the project owner\'s now');
+    // Organisation roles: the leaver's own assignment goes, the role and the heir's assignment stay without the leaver.
+    assert.strictEqual(await count('org_role_assignments', 'user_id'), 0);
+    assert.strictEqual(await count('org_role_assignments', 'created_by'), 0);
+    assert.strictEqual(await count('org_role_assignments', 'user_id', HEIR), 1);
+    assert.strictEqual(await count('org_custom_roles', 'created_by'), 0);
+    assert.strictEqual(await count('org_custom_roles', 'org_id', ORG), 1);
 });
 
 test('deleting the organisation afterwards leaves no row keyed by it', async () => {
@@ -262,6 +272,7 @@ test('deleting the organisation afterwards leaves no row keyed by it', async () 
     for (const table of ['iso_risks', 'guardrail_events', 'transcriptions', 'automations', 'studio_apps', 'playbooks']) {
         assert.strictEqual(await count(table, 'organization_id', ORG), 0, table);
     }
+    for (const table of ['org_custom_roles', 'org_role_assignments']) assert.strictEqual(await count(table, 'org_id', ORG), 0, table);
     assert.strictEqual(await count('users', 'id', HEIR), 0);
 });
 

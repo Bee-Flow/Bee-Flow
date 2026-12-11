@@ -131,6 +131,9 @@ const ERASURE_COVERAGE = Object.freeze({
     consent_acceptances: { mode: 'deleted', column: 'user_id' },
     consumer_subscriptions: { mode: 'deleted', column: 'user_id' },
     azure_sync_memberships: { mode: 'deleted', column: 'user_id' },
+    // The person's additional organisation roles go with them (the foreign key says the same); a role someone else
+    // received from them stays, without naming who assigned it.
+    org_role_assignments: { mode: 'deleted', column: 'user_id', detach: 'created_by' },
     azure_service_usage_log: { mode: 'deleted', column: 'user_id' },
     integration_activity_log: { mode: 'deleted', column: 'user_id' },
     skill_activations: { mode: 'deleted', column: 'user_id' },
@@ -194,6 +197,8 @@ const ERASURE_COVERAGE = Object.freeze({
     support_messages: { mode: 'detached', column: 'author_user_id' },
     support_canned_responses: { mode: 'detached', column: 'created_by' },
     org_house_styles: { mode: 'detached', column: 'created_by' },
+    // A custom role is the organisation's: it stays, without the name of who made it.
+    org_custom_roles: { mode: 'detached', column: 'created_by' },
     dsr_requests: { mode: 'detached', column: 'created_by' },
     compliance_custom_frameworks: { mode: 'detached', column: 'created_by' },
     compliance_incidents: { mode: 'detached', column: 'created_by' },

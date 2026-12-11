@@ -638,6 +638,10 @@
       "gate": "platform",
       "via": "superAdmin"
     },
+    "DELETE /auth/org-roles/:roleId": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
     "DELETE /auth/organizations/:id": {
       "gate": "platform",
       "via": "superAdmin"
@@ -4249,6 +4253,13 @@
         "manage_users"
       ]
     },
+    "GET /auth/org-roles/assignments": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_users"
+      ]
+    },
     "GET /auth/organizations": {
       "gate": "auth"
     },
@@ -4678,6 +4689,10 @@
     },
     "PATCH /auth/mfa/security-keys/:id": {
       "gate": "auth"
+    },
+    "PATCH /auth/org-roles/:roleId": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
     },
     "POST /agents": {
       "gate": "permission",
@@ -7701,6 +7716,10 @@
     "POST /auth/opaque/register/start": {
       "gate": "auth"
     },
+    "POST /auth/org-roles": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
+    },
     "POST /auth/organizations": {
       "gate": "platform",
       "via": "superAdmin"
@@ -8654,6 +8673,9 @@
     "PUT /auth/groups/:id/access": {
       "gate": "auth"
     },
+    "PUT /auth/groups/:id/org-roles": {
+      "gate": "auth"
+    },
     "PUT /auth/me/active-features": {
       "gate": "auth"
     },
@@ -8716,6 +8738,10 @@
       "via": "superAdmin"
     },
     "PUT /auth/users/:id": {
+      "gate": "scope",
+      "via": "orgAdminOfTargetUser"
+    },
+    "PUT /auth/users/:id/org-roles": {
       "gate": "scope",
       "via": "orgAdminOfTargetUser"
     },

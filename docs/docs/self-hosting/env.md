@@ -674,6 +674,15 @@ internet access keeps its last copy and shows the error on the status page.
 | `SANCTIONS_MAX_DOWNLOAD_MB` | `200` | Largest list file accepted. A larger download is refused and the stored list is kept. `0` = no limit. |
 | `SANCTIONS_PARSE_MEMORY_MB` | `1024` | Memory limit of the worker thread that parses one list. A parse that needs more stops, and the stored list is kept. `0` = no limit. |
 
+## Organisation roles
+
+Optional; empty means the default. An organisation admin defines the organisation's own roles and gives people and groups additional roles under Admin → People → Roles.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `ORG_CUSTOM_ROLES_MAX` | `50` | Custom roles one organisation may define. A new one beyond it is refused with `409 custom_role_limit`; roles that already exist stay. `0` = unlimited. |
+| `ORG_EXTRA_ROLES_MAX` | `20` | Additional roles one user or one group may hold in an organisation, next to their main role. `0` = unlimited. |
+
 ## Everything else
 
 OAuth client credentials, SMTP, licensing, retention windows, rate limits,

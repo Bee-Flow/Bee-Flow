@@ -7,6 +7,7 @@ import { ApiError } from '@/api/mutate';
 import { approvePendingUser } from '../useOrgMemberRoles';
 import { costLimitToInput, parseCostLimitInput } from './costLimitInput';
 import { apiFetch, apiRequest } from '@/api/typedRequest';
+import useSaveExtraRoles from './useSaveExtraRoles';
 import { EMPTY_IMAGE_LIMITS_INPUT, imageLimitsToInput, parseImageLimitsInput } from '@/utils/imageLimits';
 import type { ImageLimits } from '@/utils/imageLimits';
 
@@ -50,7 +51,7 @@ function workAccountFields(user: AdminUser): Pick<UserFormData, 'passwordSignInA
 }
 
 /** The create endpoint has neither the budget nor the image limits; the form values stay out of its body. */
-function withoutLimits({ monthlyCostLimit: _typed, imageLimits: _typedImages, workAccount: _shown, ...rest }: UserFormData) {
+function withoutLimits({ monthlyCostLimit: _typed, imageLimits: _typedImages, workAccount: _shown, extraRoles: _extra, ...rest }: UserFormData) {
     return rest;
 }
 
@@ -112,6 +113,33 @@ export default function useUserActions({ loadData, setMessage, askConfirm, t, is
     const [userData, setUserData] = useState<UserFormData>(EMPTY_USER);
     const [storedRole, setStoredRole] = useState('');
     const [platformRoleRefusal, setPlatformRoleRefusal] = useState<string | null>(null);
+    const saveExtraRoles = useSaveExtraRoles(userData.organizationId, t).forUser;
+
+    /** The additional roles were refused: say so; the form stays open over the status line. */
+    const showRolesRefused = (text: string) => {
+        setMessage({ type: 'error', text });
+        toast.error(text);
+    };
+
+    /** After the user was saved: the additional roles (unless saved already), then the message. The form stays open when they are refused. */
+    const finishUpdate = async (rolesSaved: boolean) => {
+        const refusal = rolesSaved ? null : await saveExtraRoles(userData.id, userData.extraRoles);
+        loadData();
+        if (refusal) {
+            const text = t('admin_role_pick.saved_user_partial', 'The user was saved, but the additional roles were not: {reason}', { reason: refusal });
+            showRolesRefused(text);
+            return;
+        }
+        setMessage({ type: 'success', text: 'User updated successfully' });
+        setShowEditUser(false);
+    };
+
+    /** The additional roles before the user itself; false (and said) when they were refused, so nothing else is saved. */
+    const saveRolesFirst = async () => {
+        const refusal = await saveExtraRoles(userData.id, userData.extraRoles);
+        if (refusal) showRolesRefused(t('admin_role_pick.not_saved_roles', 'Nothing was saved: the additional roles were refused: {reason}', { reason: refusal }));
+        return !refusal;
+    };
 
     const closeUserModal = () => { setShowAddUser(false); setShowEditUser(false); };
 
@@ -144,9 +172,13 @@ export default function useUserActions({ loadData, setMessage, askConfirm, t, is
         try {
             const res = await apiFetch('POST /auth/users', { body: withoutLimits(userData) });
             if (res.ok) {
-                setMessage({ type: 'success', text: 'User created successfully' });
+                const created = await res.json().catch(() => ({})) as { user?: { id?: string } };
+                const extrasRefusal = await saveExtraRoles(created.user?.id || '', userData.extraRoles);
                 setShowAddUser(false);
                 loadData();
+                setMessage(extrasRefusal
+                    ? { type: 'error', text: t('admin_role_pick.created_user_partial', 'The user was created, but the additional roles were not saved: {reason}', { reason: extrasRefusal }) }
+                    : { type: 'success', text: 'User created successfully' });
             } else {
                 const data = await res.json();
                 setMessage({ type: 'error', text: data.error || 'Failed to create user' });
@@ -169,6 +201,9 @@ export default function useUserActions({ loadData, setMessage, askConfirm, t, is
             return;
         }
         setPlatformRoleRefusal(null);
+        // Stepping down as admin: after that save this admin may no longer manage roles here, so the additional roles go first.
+        const rolesFirst = extra.confirmSelfDemotion === true;
+        if (rolesFirst && !(await saveRolesFirst())) return;
         try {
             const rest = withoutLimits(userData);
             const res = await apiFetch('PUT /auth/users/{id}', {
@@ -176,9 +211,7 @@ export default function useUserActions({ loadData, setMessage, askConfirm, t, is
                 body: { ...rest, ...limits.fields, ...extra },
             });
             if (res.ok) {
-                setMessage({ type: 'success', text: 'User updated successfully' });
-                setShowEditUser(false);
-                loadData();
+                await finishUpdate(rolesFirst);
                 return;
             }
             const data = await res.json();

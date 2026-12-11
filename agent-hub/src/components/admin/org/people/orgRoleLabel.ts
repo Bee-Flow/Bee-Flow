@@ -27,5 +27,13 @@ const ROLE_LABELS: Readonly<Record<string, readonly [key: string, fallback: stri
  */
 export function orgRoleLabel(t: TranslateFn, role: string | null | undefined): string {
     const entry = ROLE_LABELS[role || 'user'];
-    return entry ? t(entry[0], entry[1]) : String(role);
+    if (entry) return t(entry[0], entry[1]);
+    // A custom role is named by its catalogue row; its id (role_<uuid>) means nothing to a person.
+    if (isCustomRoleId(role)) return t('admin_role_pick.custom_unnamed', 'Custom role');
+    return String(role);
+}
+
+/** A custom role of an organisation: its id looks like role_<uuid>. */
+export function isCustomRoleId(role: string | null | undefined): boolean {
+    return typeof role === 'string' && role.startsWith('role_');
 }

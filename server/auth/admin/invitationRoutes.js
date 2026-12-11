@@ -19,6 +19,8 @@ const { validate } = require('../../core/http/validate');
 const { HttpError } = require('../../core/http/errors');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
+const { isCustomRoleId, roleExistsInOrg, labelOf } = require('../orgRoleCatalog.mts');
+const { rejectUngrantableOrgRole } = require('./grantableRoleGuards');
 
 const EMAIL_TEXT = 'Email is required';
 // `role` is checked against the installation's own org-role list inside the
@@ -91,14 +93,27 @@ async function invitationOrgId(req, user) {
     return resolveChosenOrgId(req, user.organizationId || null);
 }
 
+/**
+ * An invitation with a custom role: it must be a role of the inviting organisation, and the inviter must hold
+ * there every permission it carries (the rule for assigning it to a member).
+ * @param {import('express').Request} req @param {string} role @param {string} orgId
+ */
+async function assertCustomInvitationRole(req, role, orgId) {
+    if (!(await roleExistsInOrg(role, orgId))) throw new HttpError(400, 'unknown_role', `Unknown role: ${role.slice(0, 64)}`);
+    const refusal = await rejectUngrantableOrgRole({ userId: req.session.user?.id, session: req.session, requested: role, orgId });
+    if (refusal) throw new HttpError(403, 'role_not_grantable', refusal);
+}
+
 // Create invitation + send email
 router.post('/invitations', requireAuth, invitationInviterLimiter, validate({ body: InvitationBody }), async (req, res) => {
     const { email, role } = req.body;
     // The role travels to the invitee — it is shown on the invite screen and
     // named in the e-mail — so a value this installation does not define is a
     // promise nobody can keep.
-    if (role !== undefined && role !== 'user' && !Object.prototype.hasOwnProperty.call(getOrgRolePermissions(), role)) {
-        throw new HttpError(400, 'unknown_role', `Unknown role: ${role.slice(0, 64)}`);
+    // A custom role (role_<uuid>) is a role of one organisation: checked once that organisation is known.
+    const customRole = isCustomRoleId(role);
+    if (role !== undefined && role !== 'user' && !customRole && !Object.prototype.hasOwnProperty.call(getOrgRolePermissions(), role)) {
+        throw new HttpError(400, 'unknown_role', `Unknown role: ${String(role).slice(0, 64)}`);
     }
 
     const userId = req.session?.user?.id;
@@ -111,6 +126,8 @@ router.post('/invitations', requireAuth, invitationInviterLimiter, validate({ bo
     if (!(await isOrgAdminForOrg(req, orgId))) {
         return res.status(403).json({ error: 'Only organisation admins can send invitations' });
     }
+
+    if (customRole) await assertCustomInvitationRole(req, /** @type {string} */ (role), orgId);
 
     // Per-org daily cap. Sits after the auth checks so unauthenticated
     // traffic doesn't pollute the bucket.
@@ -206,7 +223,7 @@ router.post('/invitations', requireAuth, invitationInviterLimiter, validate({ bo
         orgName,
         inviterName,
         inviteUrl,
-        role: role || 'user',
+        role: (customRole ? await labelOf(role, orgId) : role) || 'user',
     });
 
     if (!emailResult.success) {

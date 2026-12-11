@@ -1,7 +1,7 @@
 // @typecheck strict
 /**
  * Tenant-isolation fixtures: what an organisation administers under /auth
- * (its groups, invitations, Nextcloud pairing and connector key) and a
+ * (its groups, custom roles, invitations, Nextcloud pairing and connector key) and a
  * person's own security key. What a fixture is and how the matrix drives it
  * is in testUtils/tenantFixtures.js, which puts these in its list.
  *
@@ -33,12 +33,31 @@ const FIXTURES = [
         params: { userId: 'u-matrix-b' },
         routes: [
             'PUT /auth/groups/:id', 'PUT /auth/groups/:id/access', 'POST /auth/groups/:id/members',
-            'DELETE /auth/groups/:id/members/:userId', 'DELETE /auth/groups/:id',
+            'DELETE /auth/groups/:id/members/:userId', 'PUT /auth/groups/:id/org-roles', 'DELETE /auth/groups/:id',
         ],
         bodies: {
             'PUT /auth/groups/:id': { description: 'A description that must not land here' },
             'PUT /auth/groups/:id/access': { granted: [] },
             'POST /auth/groups/:id/members': { userId: 'u-matrix-b' },
+            'PUT /auth/groups/:id/org-roles': { roleIds: [] },
+        },
+        orgAdminCaller: true,
+    },
+    {
+        // A custom role of org B (auth/admin/orgCustomRoleRoutes.js, and PUT in groupRoleRoutes.js): looked up in the
+        // caller's own organisation (requirePrimaryOrgAdmin), where another organisation's role does not exist.
+        kind: 'orgCustomRole',
+        mount: '/auth',
+        router: () => require('../../auth/adminRoutes'),
+        create: async ({ orgId, userId, index }) => {
+            await makeOwnerOrgAdmin(userId);
+            const role = await require('../../stores/orgRoleStore.mts').createCustomRole({ orgId, label: `Matrix role ${index}`, permissions: ['use_forms'] });
+            return role.id;
+        },
+        routes: ['PATCH /auth/org-roles/:roleId', 'PUT /auth/org-roles/:roleId', 'DELETE /auth/org-roles/:roleId'],
+        bodies: {
+            'PATCH /auth/org-roles/:roleId': { description: 'A description that must not land here' },
+            'PUT /auth/org-roles/:roleId': { permissions: [] },
         },
         orgAdminCaller: true,
     },

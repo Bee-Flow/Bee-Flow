@@ -222,7 +222,11 @@ test('the router loaded with its dependencies stubbed', () => {
 
 test('the sole org admin cannot demote themselves — the exact pentest request', async () => {
     resetFx();
-    const res = await dispatch({ method: 'PUT', url: '/users/jan', body: { orgRole: 'owner' }, session: JAN });
+    // 'owner' is no role of this product: refused by value before any guard runs.
+    const invented = await dispatch({ method: 'PUT', url: '/users/jan', body: { orgRole: 'owner' }, session: JAN });
+    assert.strictEqual(invented.statusCode, 400);
+    assert.strictEqual(invented.body.code, 'unknown_org_role');
+    const res = await dispatch({ method: 'PUT', url: '/users/jan', body: { orgRole: 'member' }, session: JAN });
     assert.strictEqual(res.statusCode, 409);
     assert.strictEqual(res.body.code, 'last_org_admin');
     assert.deepEqual(fx.updates, [], 'nothing may be written');
@@ -230,7 +234,7 @@ test('the sole org admin cannot demote themselves — the exact pentest request'
 
 test('confirmSelfDemotion does NOT buy a way past the sole-admin guard', async () => {
     resetFx();
-    const res = await dispatch({ method: 'PUT', url: '/users/jan', body: { orgRole: 'owner', confirmSelfDemotion: true }, session: JAN });
+    const res = await dispatch({ method: 'PUT', url: '/users/jan', body: { orgRole: 'member', confirmSelfDemotion: true }, session: JAN });
     assert.strictEqual(res.statusCode, 409);
     assert.strictEqual(res.body.code, 'last_org_admin');
     assert.deepEqual(fx.updates, []);
@@ -288,7 +292,7 @@ test('the sole founder of a one-person org can demote THEMSELVES', async () => {
     fx.users = fx.users.filter((u) => u.id !== 'eva');   // jan alone in orgA
     const res = await dispatch({
         method: 'PUT', url: '/users/jan',
-        body: { orgRole: 'owner', confirmSelfDemotion: true }, session: JAN,
+        body: { orgRole: 'member', confirmSelfDemotion: true }, session: JAN,
     });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.deepEqual(fx.updates.map((u) => u[0]), ['jan'], 'written once, not written then reverted');
@@ -432,14 +436,14 @@ test('an org admin keeping their role while editing their profile is not blocked
 test('self-demotion is refused without confirmSelfDemotion, and says why', async () => {
     resetFx();
     user('eva').orgRole = 'org_admin';
-    const res = await dispatch({ method: 'PUT', url: '/users/jan', body: { orgRole: 'owner' }, session: JAN });
+    const res = await dispatch({ method: 'PUT', url: '/users/jan', body: { orgRole: 'member' }, session: JAN });
     assert.strictEqual(res.statusCode, 409);
     assert.strictEqual(res.body.code, 'confirm_self_demotion');
     assert.deepEqual(fx.updates, [], 'nothing may be written before the client confirms');
     // The hint keeps the shape the SPA already renders.
     assert.strictEqual(res.body.hint.kind, 'role_downgrade');
     assert.strictEqual(res.body.hint.from, 'org_admin');
-    assert.strictEqual(res.body.hint.to, 'owner');
+    assert.strictEqual(res.body.hint.to, 'member');
     assert.ok(typeof res.body.hint.message === 'string' && res.body.hint.message.length > 0);
 });
 
@@ -459,15 +463,19 @@ test('demoting SOMEONE ELSE never asks the caller to confirm a self-demotion', a
     assert.strictEqual(res.statusCode, 200);
 });
 
-test('a role the product does not define ranks as a downgrade, not a sideways move', async () => {
+test('a role the product does not define is refused, and still ranks as a downgrade', async () => {
     resetFx();
     user('eva').orgRole = 'org_admin';
-    // 'owner' exists nowhere in config/orgRoles.json. The old hard-coded ladder
-    // scored unknown roles as "member" and stayed silent; it must warn.
+    // 'owner' exists nowhere in config/orgRoles.json: no longer written at all, for a platform admin either.
     const res = await dispatch({ method: 'PUT', url: '/users/eva', body: { orgRole: 'owner' }, session: SUPER });
-    assert.strictEqual(res.statusCode, 200);
-    assert.strictEqual(res.body.hint.kind, 'role_downgrade');
-    assert.strictEqual(res.body.hint.to, 'owner');
+    assert.strictEqual(res.statusCode, 400);
+    assert.strictEqual(res.body.code, 'unknown_org_role');
+    assert.deepEqual(fx.updates, []);
+    // The old hard-coded ladder scored unknown roles as "member" and stayed silent; a stored one must warn.
+    const { buildRoleDowngradeHint } = require('./admin/userSupportRoutes');
+    const hint = await buildRoleDowngradeHint('org_admin', 'owner', 'orgA');
+    assert.strictEqual(hint?.kind, 'role_downgrade');
+    assert.strictEqual(hint?.to, 'owner');
 });
 
 // ═══ L-04 — unpermitted fields are named, not silently dropped ═══════

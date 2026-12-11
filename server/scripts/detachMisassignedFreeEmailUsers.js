@@ -183,6 +183,8 @@ async function main() {
                 groups: remaining,
                 status: 'active',
             });
+            // Additional roles of the old organisation would grant again if the account ever came back.
+            await require('../stores/orgRoleStore.mts').dropForeignAssignments(u.id, null);
             console.log('    ✔ detached');
         } else {
             console.log('    → would detach (organizationId → "", orgRole → "", status → active)');

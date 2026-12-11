@@ -4,6 +4,8 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AdminGroup, AdminMessage, AskConfirm, GroupFormData } from './types';
 import { costLimitToInput, parseCostLimitInput } from './costLimitInput';
 import { type ApiBody, apiFetch } from '@/api/typedRequest';
+import useSaveExtraRoles from './useSaveExtraRoles';
+import { toast } from '@/components/shared/Toast';
 import { EMPTY_IMAGE_LIMITS_INPUT, imageLimitsToInput, parseImageLimitsInput } from '@/utils/imageLimits';
 
 const EMPTY_GROUP: GroupFormData = {
@@ -34,7 +36,7 @@ function groupToForm(group: AdminGroup): GroupFormData {
  */
 function requestBody(form: GroupFormData, isSelfHosted: boolean, setMessage: Dispatch<SetStateAction<AdminMessage | null>>, t: TranslateFn, editing: boolean) {
     // Creating takes neither the inherited role nor the tiers, and updating takes neither the id nor the name.
-    const { perUserCostLimit: typed, perUserImageLimits: typedImages, allowedTiers, orgRole, id: _id, name, ...common } = form;
+    const { perUserCostLimit: typed, perUserImageLimits: typedImages, allowedTiers, orgRole, extraRoles: _extra, id: _id, name, ...common } = form;
     const perUserImageLimits = parseImageLimitsInput(typedImages);
     if (perUserImageLimits === undefined) {
         setMessage({ type: 'error', text: t('image_limits.invalid', 'An image limit is a whole number from 0 to 1,000,000, or empty.') });
@@ -76,6 +78,7 @@ export default function useGroupActions({ loadData, setMessage, askConfirm, t, i
     const [showAddGroup, setShowAddGroup] = useState(false);
     const [showEditGroup, setShowEditGroup] = useState(false);
     const [groupData, setGroupData] = useState<GroupFormData>(EMPTY_GROUP);
+    const saveExtraRoles = useSaveExtraRoles(groupData.organizationId, t).forGroup;
 
     const closeGroupModal = () => { setShowAddGroup(false); setShowEditGroup(false); };
 
@@ -112,9 +115,17 @@ export default function useGroupActions({ loadData, setMessage, askConfirm, t, i
         try {
             const res = await apiFetch('PUT /auth/groups/{id}', { params: { id: groupData.id }, body: body as ApiBody<'PUT /auth/groups/{id}'> });
             if (res.ok) {
-                setMessage({ type: 'success', text: 'Group updated successfully' });
-                setShowEditGroup(false);
+                // The main role is saved; the additional roles are a second write. A refusal keeps the form open.
+                const extrasRefusal = await saveExtraRoles(groupData.id, groupData.extraRoles);
                 loadData();
+                if (extrasRefusal) {
+                    const text = t('admin_role_pick.saved_group_partial', 'The group was saved, but the additional roles were not: {reason}', { reason: extrasRefusal });
+                    setMessage({ type: 'error', text });
+                    toast.error(text); // the form stays open over the status line
+                } else {
+                    setMessage({ type: 'success', text: 'Group updated successfully' });
+                    setShowEditGroup(false);
+                }
             } else {
                 const data = await res.json();
                 setMessage({ type: 'error', text: data.error || 'Failed to update group' });

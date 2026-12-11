@@ -241,3 +241,15 @@ describe('PeopleDirectory', () => {
         expect(screen.getByRole('group', { name: /Acme B\.V\./ })).toBeInTheDocument();
     });
 });
+
+describe('PeopleDirectory role chips', () => {
+    beforeEach(cleanup);
+
+    it('names a custom main role and shows +N for the additional roles of a person', () => {
+        renderDir({ roleDisplay: { names: { role_a: 'Reviewer', role_b: 'Archivist' }, userExtras: { u_jan: ['role_a', 'role_b'] }, groupExtras: {} } });
+        const jan = screen.getAllByTestId('people-row').find((r) => within(r).queryByText('Jan de Vries'));
+        expect(within(jan as HTMLElement).getByText('+2')).toHaveAccessibleName('Also: Reviewer, Archivist');
+        const eva = screen.getAllByTestId('people-row').find((r) => within(r).queryByText('Eva Bakker'));
+        expect(within(eva as HTMLElement).queryByText(/^\+/)).not.toBeInTheDocument();
+    });
+});

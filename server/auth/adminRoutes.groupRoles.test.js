@@ -167,6 +167,20 @@ Module._resolveFilename = originalResolve;
 
 const { terminalErrorHandler } = require('../core/http/terminalErrorHandler');
 
+// The permission catalogue the listing reads (auth/permissionsCatalog.js) is wired by the real permissions module.
+require('./permissions');
+
+// The organisation's own roles (stores/orgRoleStore.mts) on a stand-in database: no custom roles, two people
+// with Member as their main role and one with it as an additional role.
+require('../stores/orgRoleStore.mts')._setOrgRoleStoreForTests({
+    run: async (sql) => {
+        if (/FROM users WHERE/.test(sql)) return { rows: [{ role_id: 'member', n: 2 }] };
+        if (/FROM org_role_assignments WHERE org_id = \$1 GROUP BY/.test(sql)) return { rows: [{ role_id: 'member', users: 1, groups: 0 }] };
+        return { rows: [] };
+    },
+    withTransaction: async () => { throw new Error('no writes in this test'); },
+});
+
 function dispatch({ method, url, body = {}, session }) {
     return new Promise((resolve, reject) => {
         const request = {
@@ -240,12 +254,19 @@ test('GET /org-roles returns the effective mapping and what may be changed', asy
     resetFx();
     const res = await dispatch({ method: 'GET', url: '/org-roles', session: JAN });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(res.body.roles, [
+    assert.deepStrictEqual(res.body.roles.map(({ id, permissions }) => ({ id, permissions })), [
         { id: 'org_admin', permissions: ['org_admin', 'manage_users', 'use_approvals', 'use_notebooks'] },
         { id: 'member', permissions: ['use_approvals', 'use_apps', 'use_notebooks'] },
     ]);
     assert.ok(res.body.editablePermissions.includes('use_notebooks'),
         'the screen must be told what a PUT will accept, not guess');
+    // Each row also says whether it is built in, its name and who holds it.
+    const member = res.body.roles.find((r) => r.id === 'member');
+    assert.strictEqual(member.custom, false);
+    assert.strictEqual(member.label, 'Member');
+    assert.deepStrictEqual(member.counts, { mainUsers: 2, mainGroups: 0, extraUsers: 1, extraGroups: 0, invitations: 0 });
+    assert.strictEqual(res.body.roles.find((r) => r.id === 'org_admin').counts.mainUsers, 0);
+    assert.ok(Array.isArray(res.body.customGrantable));
 });
 
 test('PUT /org-roles/:roleId stores the org choice and GET reflects it', async () => {

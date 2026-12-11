@@ -13,6 +13,7 @@ const router = express.Router();
 router.use(require('./admin/userRoutes'));
 router.use(require('./admin/orgRoutes'));
 router.use(require('./admin/groupRoleRoutes'));
+router.use(require('./admin/orgCustomRoleRoutes'));
 router.use(require('./admin/appPasswordRoutes'));
 router.use(require('./admin/featureAccessRoutes'));
 router.use(require('./admin/leaveOrgRoutes'));

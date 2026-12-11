@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2104 operations. */
+/** 2110 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -8114,6 +8114,9 @@ export interface ApiOperations {
         userId: string;
     }>;
     'DELETE /auth/groups/{id}/members/{userId}': Op<{ id: string | number; userId: string | number }>;
+    'PUT /auth/groups/{id}/org-roles': Op<{ id: string | number }, UndeclaredQuery, {
+        roleIds: Array<string>;
+    }>;
     'GET /auth/integrations/credentials': Op;
     'DELETE /auth/integrations/credentials/{provider}': Op<{ provider: string | number }>;
     'GET /auth/invitations': Op;
@@ -8279,9 +8282,22 @@ export interface ApiOperations {
     }>;
     'GET /auth/opaque/status': Op;
     'GET /auth/org-roles': Op;
+    'POST /auth/org-roles': Op<NoParams, UndeclaredQuery, {
+        copyOf?: string;
+        description?: string;
+        label: string;
+        permissions?: Array<string>;
+    }>;
+    'GET /auth/org-roles/assignments': Op;
     'PUT /auth/org-roles/{roleId}': Op<{ roleId: string | number }, UndeclaredQuery, {
         permissions: Array<string>;
     }>;
+    'PATCH /auth/org-roles/{roleId}': Op<{ roleId: string | number }, UndeclaredQuery, {
+        description?: string;
+        label?: string;
+        permissions?: Array<string>;
+    }>;
+    'DELETE /auth/org-roles/{roleId}': Op<{ roleId: string | number }>;
     'GET /auth/organizations': Op;
     'POST /auth/organizations': Op<NoParams, UndeclaredQuery, {
         address?: string;
@@ -8468,6 +8484,9 @@ export interface ApiOperations {
     'POST /auth/users/{id}/avatar': Op<{ id: string | number }>;
     'DELETE /auth/users/{id}/avatar': Op<{ id: string | number }>;
     'POST /auth/users/{id}/mfa/reset': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'PUT /auth/users/{id}/org-roles': Op<{ id: string | number }, UndeclaredQuery, {
+        roleIds: Array<string>;
+    }>;
     'GET /auth/verify-email/{token}': Op<{ token: string | number }>;
     'POST /auth/webhook/nc-user-sync': Op;
     'POST /execute': Op<NoParams, UndeclaredQuery, {

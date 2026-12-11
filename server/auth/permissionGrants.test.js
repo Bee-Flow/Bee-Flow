@@ -132,17 +132,63 @@ test('the org-wide grants are asked for the home organisation with the normalise
     assert.deepEqual(permissionsOfGrants(grants), ['manage_agents', 'manage_knowledge', 'use_meeting_notes']);
 });
 
+test('additional roles: a user row holds in the home organisation, a group row in the group\'s, after the group orgRoles', async () => {
+    /** @type {unknown[]} */
+    const asked = [];
+    const grants = await collectPermissionGrants(
+        { orgRole: 'member', organizationId: 'orgA' },
+        sources({
+            groupIds: ['gB', 'g0'],
+            allGroups: [{ id: 'gB', organizationId: 'orgB', orgRole: 'dpo' }, { id: 'g0', permissions: [] }],
+            permsForRoleInOrg: async (/** @type {string} */ role, /** @type {unknown} */ orgId) => { asked.push([role, orgId]); return [`${role}_in_${orgId}`]; },
+            extraRoles: async () => [
+                { orgId: 'orgA', roleId: 'agent_editor', userId: 'u', groupId: null },
+                { orgId: 'orgB', roleId: 'isms_auditor', userId: 'u', groupId: null }, // not the home organisation
+                { orgId: 'orgB', roleId: 'agent_admin', userId: null, groupId: 'gB' },
+                { orgId: 'orgA', roleId: 'agent_admin', userId: null, groupId: 'gB' }, // not the group's organisation
+                { orgId: 'orgA', roleId: 'agent_admin', userId: null, groupId: 'g0' }, // a group without one
+                { orgId: 'orgB', roleId: 'agent_admin', userId: null, groupId: 'gX' }, // not the user's group
+            ],
+        }),
+    );
+    assert.deepEqual(grants.map((g) => [g.orgId, g.permissions]), [
+        ['orgA', ['member_in_orgA']],
+        ['orgB', ['dpo_in_orgB']],
+        ['orgA', ['agent_editor_in_orgA']],
+        ['orgB', ['agent_admin_in_orgB']],
+    ]);
+    assert.deepEqual(asked.slice(2), [['agent_editor', 'orgA'], ['agent_admin', 'orgB']]);
+});
+
+test('additional roles: an unknown id grants nothing, and org_admin is never an additional role', async () => {
+    const grants = await collectPermissionGrants(
+        { organizationId: 'orgA' },
+        sources({
+            permsForRoleInOrg: async (/** @type {string} */ role) => (role === 'org_admin' ? ['org_admin', 'manage_users'] : null),
+            extraRoles: async () => [
+                { orgId: 'orgA', roleId: 'role_00000000-0000-4000-8000-0000000000ff', userId: 'u', groupId: null },
+                { orgId: 'orgA', roleId: 'org_admin', userId: 'u', groupId: null },
+                { orgId: 'orgA', roleId: 'admin', userId: 'u', groupId: null },
+            ],
+        }),
+    );
+    assert.deepEqual(grants, []);
+});
+
 // ── The store-backed form ───────────────────────────────────────────────────
 
 // The collaborators go in through the permissions modules' own seam
 // (auth/permissionsDeps.js), the one auth/permissions.js wires in production.
-const fx = { users: {}, groups: [], roles: [], throwUser: false };
+/** @type {{ users: Record<string, any>, groups: any[], roles: any[], throwUser: boolean, assignments: any[], custom: Record<string, Record<string, string[]>> }} */
+const fx = { users: {}, groups: [], roles: [], throwUser: false, assignments: [], custom: {} };
 const fakeUserStore = {
     getUser: async (/** @type {string} */ id) => { if (fx.throwUser) throw new Error('down'); return fx.users[id] || null; },
     getAllGroups: async () => fx.groups,
     getAllRoles: async () => fx.roles,
     getOrganization: async () => null,
     getOrgBetaEveryone: async () => [],
+    getOrgRoleAssignmentsFor: async (/** @type {string} */ userId, /** @type {string[]} */ groupIds) =>
+        fx.assignments.filter((a) => a.userId === userId || groupIds.includes(a.groupId)),
 };
 require('./permissionsDeps').wireDeps({
     userStore: () => fakeUserStore,
@@ -152,12 +198,16 @@ require('./permissionsDeps').wireDeps({
         getOrgRoleOverrides: async () => ({}),
         resolveOrgRolePermissions: async (/** @type {unknown} */ _orgId, /** @type {Record<string, string[]>} */ defaults) => defaults,
     }),
+    // A custom role holds only in the organisation that defined it.
+    orgRoleCatalog: () => ({
+        rolePermissionsInOrg: async (/** @type {string} */ roleId, /** @type {string} */ orgId) => fx.custom[orgId]?.[roleId] || null,
+    }),
 });
 const perms = require('./permissionsResolve');
 const { invalidateAllPermissionCaches } = require('./permissionsCache');
 
 beforeEach(async () => {
-    fx.users = {}; fx.groups = []; fx.roles = []; fx.throwUser = false;
+    fx.users = {}; fx.groups = []; fx.roles = []; fx.throwUser = false; fx.assignments = []; fx.custom = {};
     await invalidateAllPermissionCaches();
 });
 
@@ -212,4 +262,37 @@ test('the flat permission list is the union of the per-organisation grants', asy
     assert.equal(byOrg.holds('manage_skills', 'orgA'), true, 'an org-less group holds at home');
     assert.equal(byOrg.holds('use_apps', 'orgA'), true, 'the direct role holds at home');
     assert.equal(byOrg.holds('manage_agents', 'orgA'), true, 'the orgRole holds at home');
+});
+
+const CUSTOM_A = 'role_00000000-0000-4000-8000-0000000000a1';
+const CUSTOM_B = 'role_00000000-0000-4000-8000-0000000000b1';
+
+test('a custom MAIN role resolves in its own organisation, and grants nothing as a main role elsewhere', async () => {
+    fx.custom = { orgA: { [CUSTOM_A]: ['manage_knowledge'] } };
+    fx.users.c = { id: 'c', role: 'user', orgRole: CUSTOM_A, organizationId: 'orgA', groups: ['gB'] };
+    fx.groups = [{ id: 'gB', organizationId: 'orgB', orgRole: CUSTOM_A }];
+    const byOrg = await perms.resolvePermissionsByOrg('c');
+    assert.equal(byOrg.holds('manage_knowledge', 'orgA'), true);
+    assert.equal(byOrg.holds('manage_knowledge', 'orgB'), false, 'orgA\'s role named on a group of orgB is unknown there');
+    assert.deepEqual((await perms.getUserPermissions('c')).sort(), ['manage_knowledge', 'page_chat']);
+});
+
+test('additional roles from the store hold in the right organisation only', async () => {
+    fx.custom = { orgA: { [CUSTOM_A]: ['manage_skills'] }, orgB: { [CUSTOM_B]: ['use_solutions'] } };
+    fx.users.d = { id: 'd', role: 'user', orgRole: 'member', organizationId: 'orgA', groups: ['gB'] };
+    fx.groups = [{ id: 'gB', organizationId: 'orgB' }];
+    fx.assignments = [
+        { orgId: 'orgA', roleId: CUSTOM_A, userId: 'd', groupId: null },
+        { orgId: 'orgA', roleId: 'dpo', userId: 'd', groupId: null },
+        { orgId: 'orgB', roleId: CUSTOM_B, userId: null, groupId: 'gB' },
+        { orgId: 'orgB', roleId: CUSTOM_A, userId: null, groupId: 'gB' }, // orgA's role, assigned in orgB: unknown there
+        { orgId: 'orgB', roleId: 'agent_admin', userId: 'd', groupId: null }, // a user row outside the home organisation
+    ];
+    const byOrg = await perms.resolvePermissionsByOrg('d');
+    assert.equal(byOrg.holds('manage_skills', 'orgA'), true);
+    assert.equal(byOrg.holds('dpo', 'orgA'), true, 'a built-in additional role');
+    assert.equal(byOrg.holds('use_solutions', 'orgB'), true);
+    assert.equal(byOrg.holds('manage_skills', 'orgB'), false);
+    assert.equal(byOrg.holds('agent_admin', 'orgB'), false);
+    assert.equal(byOrg.holds('agent_admin', 'orgA'), false);
 });

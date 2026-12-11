@@ -3,13 +3,14 @@
 
 import { Building, Image, Smile } from 'lucide-react';
 import { useId, type Dispatch, type ReactNode, type SetStateAction } from 'react';
-import { ORG_ROLES } from '@/config/orgRoles';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { API_BASE } from '@/utils/helpers';
 import { Button, BUTTON_VARIANT_CLASSES } from '@/ui/Button';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { Checkbox, FIELD, Select } from '@/ui/fields';
 import type { AdminGroup, AdminOrganization, UserFormData } from './types';
+import UserRoleFields from './UserRoleFields';
+import { isCustomRoleId } from '../people/orgRoleLabel';
 
 const EMOJI_CHOICES = ['😀', '😎', '🤖', '👨', '👩', '👤', '🧑‍💻', '👨‍💼', '👩‍💼', '🦸', '🧙', '👷', '🎅', '🐝', '🦊', '🐱', '🐶', '🐻', '🦁', '🐸', '🌟', '⭐', '🔥', '💡', '🎯', '🚀', '💻', '🛡️', '🎨', '📊', '🔧', '⚡'];
 
@@ -124,7 +125,7 @@ export function OrgAssignment({ userData, setUserData, isPlatformAdmin, organiza
         const newGroups = newOrgId
             ? [...otherGroups, ...(orgGroups.length > 0 ? [orgGroups[0].id] : [])]
             : otherGroups;
-        setUserData(p => ({ ...p, organizationId: newOrgId, groups: newGroups, orgRole: newOrgId ? (p.orgRole || 'member') : '' }));
+        setUserData(p => ({ ...p, organizationId: newOrgId, groups: newGroups, orgRole: newOrgId ? (!p.orgRole || isCustomRoleId(p.orgRole) ? 'member' : p.orgRole) : '', extraRoles: undefined }));
     };
     return (
         <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4">
@@ -153,38 +154,7 @@ export function OrgAssignment({ userData, setUserData, isPlatformAdmin, organiza
                 )}
             </div>
 
-            {userData.organizationId && (
-                <div>
-                    <span className={cx('mb-1.5 block font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_org.user_modal_org_role', 'Organisation Role')}</span>
-                    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('admin_org.user_modal_org_role', 'Organisation Role')}>
-                        {ORG_ROLES.map((r) => {
-                            const isSelected = userData.orgRole === r.id;
-                            return (
-                                <button
-                                    key={r.id}
-                                    type="button"
-                                    onClick={() => setUserData(p => ({ ...p, orgRole: r.id }))}
-                                    role="radio"
-                                    aria-checked={isSelected}
-                                    className={cx(
-                                        'flex items-start gap-2 rounded-[var(--ui-radius-md)] border p-2.5 text-left transition-colors',
-                                        isSelected ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)]' : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)] hover:bg-[var(--ui-bg-hover)]',
-                                        FOCUS_RING,
-                                    )}
-                                >
-                                    <span aria-hidden="true" className={cx('mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full border-2', isSelected ? 'border-[var(--ui-text)]' : 'border-[var(--ui-border-strong)]')}>
-                                        {isSelected && <span className="size-1.5 rounded-full bg-[var(--ui-text)]" />}
-                                    </span>
-                                    <span>
-                                        <span className={cx('block font-medium text-[var(--ui-text)]', TEXT_SM)}>{r.label}</span>
-                                        <span className={cx('block text-[var(--ui-text-muted)]', TEXT_XS)}>{r.description}</span>
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
+            {userData.organizationId && <UserRoleFields userData={userData} setUserData={setUserData} t={t} />}
 
             {!userData.organizationId && (
                 <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('admin_org.user_modal_select_org', 'Select an organisation to assign this user and set their role.')}</p>

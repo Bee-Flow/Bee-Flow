@@ -20,6 +20,8 @@ const usersStore = read('stores/user/users.js');
 const invitations = read('auth/admin/invitationRoutes.js');
 const invitationStore = read('stores/invitationStore.js');
 const groups = read('auth/admin/groupRoleRoutes.js');
+// The org-roles list rows (built-in first, then the organisation's custom roles), built for groupRoleRoutes.js.
+const orgRoleRows = read('auth/admin/orgCustomRoleRules.mts');
 const groupStore = read('stores/user/groups.js');
 const tiers = read('routes/ai/config/modelTiers.js');
 const providers = read('routes/ai/providers.js');
@@ -94,9 +96,15 @@ describe('groups and roles (auth/admin/groupRoleRoutes.js)', () => {
         expectAll(groups, [
             'userId: worded(MEMBER_TEXT)',
             'permissions: z.array(worded(PERMISSIONS_TEXT)',
-            'roles: Object.entries(mapping).map(([id, permissions]) => ({ id, permissions }))',
+            '...(await orgRolesListing(orgId, mapping))',
             'editablePermissions: orgRolePolicy.EDITABLE_PERMISSIONS',
             'res.json({ id: roleId, permissions: stored })',
+        ]);
+        expectAll(orgRoleRows, [
+            'Object.entries(mapping).map(([id, permissions]) => ({',
+            'roles: [...builtin, ...custom]',
+            'id: role.id,',
+            'permissions: sanitizeCustomPermissions(role.permissions)',
         ]);
         expectAll(groupStore, ['allowedTiers: parseJSON(g.allowedTiers, [])', 'orgRole', 'source', 'perUserCostLimit: g.per_user_cost_limit ?? null']);
     });

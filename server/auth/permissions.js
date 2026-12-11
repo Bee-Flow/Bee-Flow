@@ -56,6 +56,7 @@ require('./permissionsDeps').wireDeps({
     userStoreNow: () => require('../stores/userStore'),
     microsoftSession: () => require('./microsoftSession'),
     orgRolePolicy: () => require('./orgRolePolicy'),
+    orgRoleCatalog: () => require('./orgRoleCatalog.mts'),
     authConfigStore: () => require('../stores/authConfigStore'),
 });
 
