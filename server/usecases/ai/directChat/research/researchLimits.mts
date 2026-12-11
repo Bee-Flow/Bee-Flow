@@ -1,6 +1,10 @@
 /**
  * The limits and the model routing of one Investigate turn (the `swarm` chat tier), read from the environment.
  *
+ * These are the INSTANCE values: the default and the ceiling. An organisation may lower them in the admin dashboard
+ * (researchOrgLimits.mts researchLimitsFor, which every chat turn and app run reads); the character caps and
+ * RESEARCH_CALL_TIMEOUT_MS stay env-only.
+ *
  * Numbers: 0 means unlimited unless the name is a switch. Every value is read with envInt (utils/envNumber.mts):
  * unset, empty or invalid gives the default.
  *

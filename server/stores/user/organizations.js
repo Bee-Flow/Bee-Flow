@@ -419,6 +419,7 @@ function orgConfigKeys(orgId) {
         `${TRAINING_GATES}${orgId}`,
         `${require('../lib/orgConfigKeyPrefixes').AUTOMATION_IMAGE_AI_CONFIG_KEY_PREFIX}${orgId}`, // images to AI in automations: chosen here, dies here
         `${require('../lib/orgConfigKeyPrefixes').RICH_VISUALS_CONFIG_KEY_PREFIX}${orgId}`, // rich visuals in chat: chosen here, dies here
+        `${require('../lib/orgConfigKeyPrefixes').RESEARCH_LIMITS_CONFIG_KEY_PREFIX}${orgId}`, // Investigate limits: chosen here, die here
         // Whether members may edit project notebooks and pages together, and
         // how the AI may join conversations by itself: both chosen for THIS
         // organisation, so both die with it.

@@ -69,3 +69,13 @@ test('a free slot puts the run on the turn; its release frees the slot once', as
     turn.research.release();
     assert.equal(runningFor('open-user'), 0);
 });
+
+test("without limits handed in, the run gets its organisation's limits (researchLimitsFor)", async () => {
+    const asked = [];
+    const turn = fakeTurn({ userId: 'org-limits-user', userOrgForTiers: 'org-b' });
+    const gate = { ...deps(true), limitsFor: async (orgId) => { asked.push(orgId); return limits({ concurrentPerUser: 1, maxSteps: 2 }); } };
+    assert.equal(await openResearch(turn, undefined, gate), true);
+    assert.deepEqual(asked, ['org-b']);
+    assert.equal(turn.research.limits.maxSteps, 2);
+    turn.research.release();
+});

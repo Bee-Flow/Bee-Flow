@@ -3,14 +3,17 @@
  *
  *   assertResearchAllowed   the `swarm` beta must be on for the person: a 403 `research_not_enabled` with a
  *                           translated sentence otherwise, before anything of the turn runs
- *   acquireResearchSlot     at most RESEARCH_CONCURRENT_PER_USER runs per person on this replica (0 = no limit)
- *   acquireAppResearchSlot  at most RESEARCH_CONCURRENT_PER_APP runs per App Studio app on this replica (0 = no
+ *   acquireResearchSlot     at most concurrentPerUser runs per person on this replica (0 = no limit; the
+ *                           organisation's value, at most RESEARCH_CONCURRENT_PER_USER)
+ *   acquireAppResearchSlot  at most concurrentPerApp runs per App Studio app on this replica (0 = no
  *                           limit): its own count, so an app used by many people never takes its owner's chat slots
- *   openResearch            the slot, or the `research_busy` error on the open stream; then the run on the turn
+ *   openResearch            the limits of the turn's organisation (researchOrgLimits.mts), the slot, or the
+ *                           `research_busy` error on the open stream; then the run on the turn
  */
 
 import { createRequire } from 'node:module';
-import { researchLimits, type ResearchLimits } from './researchLimits.mts';
+import type { ResearchLimits } from './researchLimits.mts';
+import { researchLimitsFor } from './researchOrgLimits.mts';
 import { createResearchRun, type ResearchTurn } from './researchRun.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -22,6 +25,8 @@ export interface GateDeps {
     hasBeta: (userId: string, session: unknown) => Promise<boolean>;
     translate: Translate;
     locale: (req: unknown, userId: string) => Promise<string>;
+    /** The limits of an organisation's turn; default researchLimitsFor (a test seam). */
+    limitsFor?: (orgId: string | null) => Promise<ResearchLimits>;
 }
 
 function defaultDeps(): GateDeps {
@@ -86,11 +91,19 @@ export function runningForApp(appId: string): number {
     return runningApps.get(appId) ?? 0;
 }
 
+/** The organisation a turn runs in: the one its tiers come from (set by the turn's setup), else its own. */
+function turnOrgId(turn: ResearchTurn): string | null {
+    for (const v of [turn.userOrgForTiers, turn.userOrgId]) if (typeof v === 'string' && v) return v;
+    return null;
+}
+
 /**
  * Take a slot and put the run on the turn. Returns false after it ended the response with `research_busy`;
- * nothing of the turn has run then (no conversation, no gate, no model call).
+ * nothing of the turn has run then (no conversation, no gate, no model call). Without `given` limits the run gets
+ * those of the turn's organisation.
  */
-export async function openResearch(turn: ResearchTurn, limits: ResearchLimits = researchLimits(), deps?: GateDeps): Promise<boolean> {
+export async function openResearch(turn: ResearchTurn, given?: ResearchLimits, deps?: GateDeps): Promise<boolean> {
+    const limits = given ?? await (deps?.limitsFor ?? researchLimitsFor)(turnOrgId(turn));
     const release = acquireResearchSlot(turn.userId, limits.concurrentPerUser);
     if (!release) {
         const error = await researchText(turn.req, turn.userId, 'busy', deps);

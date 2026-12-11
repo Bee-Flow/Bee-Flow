@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2105 operations. */
+/** 2107 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -4265,6 +4265,34 @@ export interface ApiOperations {
         ttlSeconds?: number;
     }>;
     'DELETE /api/org-integration-cache/{orgId}/entries': Op<{ orgId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/org-investigate/{orgId}': Op<{ orgId: string | number }>;
+    'PUT /api/org-investigate/{orgId}': Op<{ orgId: string | number }, UndeclaredQuery, {
+        numbers?: {
+            callsPerRound?: number | null;
+            concurrentPerApp?: number | null;
+            concurrentPerUser?: number | null;
+            followUpSteps?: number | null;
+            maxMinutes?: number | null;
+            maxSteps?: number | null;
+            maxTokens?: number | null;
+            parallel?: number | null;
+            workerOutputTokens?: number | null;
+            workerRounds?: number | null;
+        };
+        switches?: {
+            clarify?: boolean | null;
+            review?: boolean | null;
+        };
+        tiers?: {
+            analysis?: string | null;
+            lookup?: string | null;
+            planner?: string | null;
+            reviewer?: string | null;
+            writer?: string | null;
+            writerComplex?: string | null;
+            writerLight?: string | null;
+        };
+    }>;
     'GET /api/org-memory/{orgId}': Op<{ orgId: string | number }>;
     'PUT /api/org-memory/{orgId}': Op<{ orgId: string | number }, UndeclaredQuery, {
         enabled?: boolean;

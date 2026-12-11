@@ -100,6 +100,10 @@ const FIXTURES = [
         adminRoutes: ['PUT /api/org-rich-visuals/:orgId'],
         bodies: { 'PUT /api/org-rich-visuals/:orgId': { enabled: false } },
     }),
+    ...orgArea('orgInvestigate', '/api/org-investigate', () => require('../../routes/orgInvestigate.mts').orgInvestigateRouter, {
+        adminRoutes: ['GET /api/org-investigate/:orgId', 'PUT /api/org-investigate/:orgId'],
+        bodies: { 'PUT /api/org-investigate/:orgId': { numbers: { maxSteps: 2 } } },
+    }),
     ...orgArea('orgIntegrationCache', '/api/org-integration-cache', () => require('../../routes/orgIntegrationCache'), {
         memberReads: ['GET /api/org-integration-cache/:orgId'],
         adminRoutes: ['PUT /api/org-integration-cache/:orgId', 'DELETE /api/org-integration-cache/:orgId/entries'],

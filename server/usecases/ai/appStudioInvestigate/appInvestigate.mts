@@ -8,7 +8,8 @@
  *             model on that tier; otherwise the step FAILS with the reason (never a quiet plain call). Not on a
  *             public page (no person to bill the minutes to) and not for ai_extract (it fills fields, it does not
  *             write an answer).
- *   slot      at most RESEARCH_CONCURRENT_PER_APP runs per app on this replica, a count of its own (never the
+ *   limits    those of the owner's organisation (researchOrgLimits.mts): the RESEARCH_* values, or lower.
+ *   slot      at most concurrentPerApp runs per app on this replica, a count of its own (never the
  *             owner's chat slots); a full app fails the step at once with `research_busy`, retryable.
  *   run       the step's material is read for the Investigate tier's model, then plan, researchers on the step's
  *             own tools, gap check (researchPhase.mts investigate), never a clarifying question; then the answer is
@@ -17,7 +18,7 @@
  *             with `sources` beside the text.
  *   models    per role as in chat (researchModels.mts): the owner's tier map, the owner's group permissions, the
  *             same ladder; the Investigate tier's model is the fallback and the routing boundary.
- *   job       the run is a job (investigateJobs.mts) cut at the run's limit: RESEARCH_MAX_MINUTES, the hard-stop
+ *   job       the run is a job (investigateJobs.mts) cut at the run's limit: its maxMinutes, the hard-stop
  *             grace, the writer's calls and a margin for reading the material. The browser's /step (ctx.investigate
  *             'defer') gets the job id at once and polls; every other caller awaits it.
  */
@@ -25,7 +26,8 @@
 import { createRequire } from 'node:module';
 import type { InvestigateRequest, StepModel, StepResult, InvestigateIo, GenerateInput } from '../../../appStudio/actionExecutor/investigatePort.mts';
 import { investigateMode } from '../../../appStudio/actionExecutor/investigatePort.mts';
-import { researchLimits, type ResearchLimits } from '../directChat/research/researchLimits.mts';
+import type { ResearchLimits } from '../directChat/research/researchLimits.mts';
+import { researchLimitsFor } from '../directChat/research/researchOrgLimits.mts';
 import { acquireAppResearchSlot, researchText } from '../directChat/research/researchGate.mts';
 import { createResearchRun, clientStopped, abortError, type ResearchRun, type ResearchTurn } from '../directChat/research/researchRun.mts';
 import { investigate, type Investigation } from '../directChat/research/researchPhase.mts';
@@ -56,7 +58,8 @@ export interface AppInvestigateDeps extends HostDeps {
     /** A sentence of the chat_research namespace in this person's language. */
     text: (userId: string, key: string) => Promise<string>;
     describeError: (e: unknown, step: Obj) => StepResult;
-    limits: () => ResearchLimits;
+    /** The limits of the owner's organisation (researchOrgLimits.mts researchLimitsFor). */
+    limits: (orgId: string | null) => ResearchLimits | Promise<ResearchLimits>;
     timers?: JobTimers;
 }
 
@@ -78,7 +81,7 @@ export function defaultDeps(): AppInvestigateDeps {
         tierOptions: (key, settings, modelId) => tierChatOptions(key, settings, modelId) as unknown as Record<string, unknown>,
         text: (userId, key) => researchText(null, userId, key),
         describeError: describeStepError,
-        limits: researchLimits,
+        limits: researchLimitsFor,
     };
 }
 
@@ -234,7 +237,7 @@ export async function runAppInvestigation(request: InvestigateRequest, deps: App
     const app = request.app as HostApp;
     const swarm = await swarmModel(app, deps);
     if (!swarm) return failure(await said(deps, request, 'app_no_model', 'No model is set up for Investigate in this workspace.'), 'research_no_model');
-    const limits = deps.limits();
+    const limits = await deps.limits(app.organizationId || null);
     const release = acquireAppResearchSlot(app.id, limits.concurrentPerApp);
     if (!release) return failure(await said(deps, request, 'app_busy', 'This app is already investigating. Try again shortly.'), 'research_busy', true);
 

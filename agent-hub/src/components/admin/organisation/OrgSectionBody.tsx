@@ -12,6 +12,7 @@ import OrgAiParticipationEditor from '@/components/admin/org/OrgAiParticipationE
 import OrgCollabEditor from '@/components/admin/org/OrgCollabEditor';
 import OrgCustomTiersPanel from '@/components/admin/org/OrgCustomTiersPanel';
 import OrgImageLimitsSection from '@/components/admin/org/imageLimits/OrgImageLimitsSection';
+import OrgInvestigateEditor from '@/components/admin/org/OrgInvestigateEditor';
 import OrgMemoryEditor from '@/components/admin/org/OrgMemoryEditor';
 import OrgRichVisualsEditor from '@/components/admin/org/OrgRichVisualsEditor';
 import McpLibraryPage from '@/components/mcpLibrary/McpLibraryPage';
@@ -65,11 +66,13 @@ const DIRECT_PANELS: Readonly<Record<string, (p: OrgSectionBodyProps) => ReactNo
     'drive-folders': (p) => <DriveFoldersAdminPanel orgId={p.orgId} homeOrg={p.homeOrg} />,
     // Microsoft 365: the organisation's Microsoft identity, Teams meeting notes and Entra ID group sync.
     azure: (p) => <Microsoft365Panel user={p.user} orgId={p.orgId} />,
-    // How long chats keep their context, and whether rich visuals and MCP apps may show in chat.
+    // How long chats keep their context, whether rich visuals and MCP apps may show in chat, and how far an
+    // investigation (Investigate) may go.
     conversations: (p) => (
         <div className="space-y-8">
             <OrgAiContextEditor orgId={p.orgId} />
             <OrgRichVisualsEditor orgId={p.orgId} />
+            <OrgInvestigateEditor orgId={p.orgId} />
         </div>
     ),
     // "Report a problem": what members reported, and the Privacy Shield's timing.

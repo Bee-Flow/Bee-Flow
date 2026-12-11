@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-242 routes, 132 with a request schema. Back to the [endpoint reference](../reference.md).
+244 routes, 133 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -1096,6 +1096,45 @@ No request schema.
 **Access:** Signed-in user · the handler also checks who the caller is
 
 **Body:** object (no other keys)
+
+## `api/org-investigate`
+
+### `GET /api/org-investigate/:orgId`
+
+**Access:** Signed-in user
+
+No request schema.
+
+### `PUT /api/org-investigate/:orgId`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `numbers` | object |  | no other keys |
+| `numbers.maxSteps` | integer or null |  |  |
+| `numbers.followUpSteps` | integer or null |  |  |
+| `numbers.parallel` | integer or null |  |  |
+| `numbers.workerRounds` | integer or null |  |  |
+| `numbers.callsPerRound` | integer or null |  |  |
+| `numbers.maxMinutes` | integer or null |  |  |
+| `numbers.maxTokens` | integer or null |  |  |
+| `numbers.workerOutputTokens` | integer or null |  |  |
+| `numbers.concurrentPerUser` | integer or null |  |  |
+| `numbers.concurrentPerApp` | integer or null |  |  |
+| `switches` | object |  | no other keys |
+| `switches.review` | boolean or null |  |  |
+| `switches.clarify` | boolean or null |  |  |
+| `tiers` | object |  | no other keys |
+| `tiers.planner` | string or null |  |  |
+| `tiers.reviewer` | string or null |  |  |
+| `tiers.lookup` | string or null |  |  |
+| `tiers.analysis` | string or null |  |  |
+| `tiers.writer` | string or null |  |  |
+| `tiers.writerComplex` | string or null |  |  |
+| `tiers.writerLight` | string or null |  |  |
 
 ## `api/org-memory`
 

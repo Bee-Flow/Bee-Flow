@@ -2615,6 +2615,9 @@
     "GET /api/org-integration-cache/:orgId": {
       "gate": "auth"
     },
+    "GET /api/org-investigate/:orgId": {
+      "gate": "auth"
+    },
     "GET /api/org-memory/:orgId": {
       "gate": "auth"
     },
@@ -8345,6 +8348,9 @@
       "via": "requireAuth"
     },
     "PUT /api/org-integration-cache/:orgId": {
+      "gate": "auth"
+    },
+    "PUT /api/org-investigate/:orgId": {
       "gate": "auth"
     },
     "PUT /api/org-memory/:orgId": {

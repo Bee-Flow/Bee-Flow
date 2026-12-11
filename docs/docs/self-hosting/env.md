@@ -428,6 +428,8 @@ On a self-hosted runtime (Ollama, vLLM, llama.cpp, ...) Auto never moves a conve
 
 **Investigate** (the `swarm` tier, a beta) plans an investigation, runs a few researchers at once over the sources the chat may use (web search, the person's own knowledge bases, mail and files, the files in the conversation), checks their notes for gaps, and writes an answer with sources. The researchers only read: every tool call goes through the chat's own gates. Numbers: `0` means no limit unless the line says otherwise; an empty or invalid value gives the default.
 
+These variables are the **instance** values: the default for every organisation and the ceiling. An admin of an organisation can lower them for that organisation in the admin dashboard (Organisation > Conversations > Investigate): the steps, follow-up steps, researchers at once, rounds, calls per round, minutes, tokens, output tokens per researcher and the two concurrency caps, at or below the value here (`0`, no limit, only where the value here is `0` too); the gap check and the clarifying questions can only be switched off; and the tier of each role below can be set to any tier the organisation has a model for. An empty field there uses the value here. The server clamps an organisation's values again on every run, so lowering a variable here lowers it for every organisation at once, whatever was saved before. The character caps and `RESEARCH_CALL_TIMEOUT_MS` are not offered to organisations.
+
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `RESEARCH_MAX_STEPS` | `5` | Steps (sub-questions) in the first plan. |

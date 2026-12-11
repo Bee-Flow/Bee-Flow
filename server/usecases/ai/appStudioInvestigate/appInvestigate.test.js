@@ -260,3 +260,12 @@ test('the job limit: the run\'s clock, its grace, the writer and reading the mat
     assert.equal(jobLimitMs({ maxMinutes: 0, hardStopGraceMs: 60_000, callTimeoutMs: 600_000 }), 0);
     assert.equal(jobLimitMs({ maxMinutes: 10, hardStopGraceMs: 60_000, callTimeoutMs: 0 }), 0);
 });
+
+test("the run gets the limits of the app owner's organisation (researchLimitsFor)", async () => {
+    const asked = [];
+    const w = world({ over: { limits: async (orgId) => { asked.push(orgId); return limits({ parallel: 1, review: false, concurrentPerApp: 1 }); } } });
+    const result = await runAppInvestigation(w.request, w.deps);
+    assert.equal(result.ok, true);
+    assert.deepEqual(asked, [APP.organizationId]);
+    assert.deepEqual(w.seen.forced.map((t) => t.function.name), ['submit_research_plan'], 'the organisation switched the gap check off');
+});
