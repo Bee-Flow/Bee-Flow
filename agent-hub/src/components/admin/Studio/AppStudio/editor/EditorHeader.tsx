@@ -22,10 +22,8 @@ import { useFlushGuards } from './header/useFlushGuards';
 import type { FlushResult } from './header/useFlushGuards';
 import { useHeaderView } from './header/useHeaderView';
 import { usePendingPublication } from './header/usePendingPublication';
-import VersionHistoryModal from './header/VersionHistoryModal';
 import CommandPalette from './CommandPalette';
 import { countWiredLogic } from './logicRows';
-import PublishModal from './PublishModal';
 import { toSaveNotices } from './saveNotices';
 import type { SavePayload } from './saveNotices';
 import { SaveStatusChip as SaveStatusChipJs } from './SaveStatusPill';
@@ -49,6 +47,9 @@ const SaveStatusChip = SaveStatusChipJs;
 /** The commands of the palette that are an owner's part, by the right they need (collab/buildRights.ts). */
 const OWNER_COMMANDS: Record<string, BuildRight> = { 'cmd-publish': 'publish', 'cmd-versions': 'versions', 'cmd-runs': 'run_log', 'cmd-ai': 'ai_builder' };
 const LogicPane = lazy(() => import('./LogicPane'));
+// The publish dialog (with the check before publication) and the version history load when opened.
+const PublishModal = lazy(() => import('./PublishModal'));
+const VersionHistoryModal = lazy(() => import('./header/VersionHistoryModal'));
 
 /**
  * App Studio editor — the top bar (Studio artboard 1b, row 1), and the rows
@@ -301,37 +302,43 @@ export default function EditorHeader({
                 tree until needed avoids requiring a QueryClient for the whole
                 editor chrome (same rationale as TablesManager in DataView). */}
             {publishOpen ? (
-                <PublishModal
-                    open={publishOpen}
-                    onClose={() => setPublishOpen(false)}
-                    app={app}
-                    managed={isManaged}
-                    onPublished={onAppUpdated}
-                    // The live draft, not app.definition — publish validates what
-                    // the canvas holds, so a blocker's path resolves against it.
-                    definition={definition}
-                    onRevealNode={reveal}
-                    // The public page tab edits the draft; Apply saves it first.
-                    onCommit={onCommit}
-                    onFlush={onFlush}
-                    // Publish told to wait: the header follows it (and the dialog shows it while open).
-                    pending={pending}
-                    onPending={pending.follow}
-                    onPendingSeen={pending.dismiss}
-                />
+                <Suspense fallback={null}>
+                    <PublishModal
+                        open={publishOpen}
+                        onClose={() => setPublishOpen(false)}
+                        app={app}
+                        managed={isManaged}
+                        onPublished={onAppUpdated}
+                        // The live draft, not app.definition — publish validates what
+                        // the canvas holds, so a blocker's path resolves against it.
+                        definition={definition}
+                        onRevealNode={reveal}
+                        // The public page tab edits the draft; Apply saves it first.
+                        onCommit={onCommit}
+                        onFlush={onFlush}
+                        // Publish told to wait: the header follows it (and the dialog shows it while open).
+                        pending={pending}
+                        onPending={pending.follow}
+                        onPendingSeen={pending.dismiss}
+                    />
+                </Suspense>
             ) : null}
 
-            <VersionHistoryModal
-                open={versionsOpen}
-                onClose={() => setVersionsOpen(false)}
-                app={app}
-                isManaged={isManaged}
-                noteRefusal={noteRefusal}
-                onServerDefinition={onServerDefinition}
-                onAppUpdated={onAppUpdated}
-                // The draft on screen is saved first, so the entry kept before the restore holds it.
-                onFlush={onFlush}
-            />
+            {versionsOpen ? (
+                <Suspense fallback={null}>
+                    <VersionHistoryModal
+                        open={versionsOpen}
+                        onClose={() => setVersionsOpen(false)}
+                        app={app}
+                        isManaged={isManaged}
+                        noteRefusal={noteRefusal}
+                        onServerDefinition={onServerDefinition}
+                        onAppUpdated={onAppUpdated}
+                        // The draft on screen is saved first, so the entry kept before the restore holds it.
+                        onFlush={onFlush}
+                    />
+                </Suspense>
+            ) : null}
 
             <ConflictDialog open={!!conflict} onLoadLatest={onConflictLoadLatest} onOverwrite={onConflictOverwrite} onDismiss={onConflictDismiss} />
 
