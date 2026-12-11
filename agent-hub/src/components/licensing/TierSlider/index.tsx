@@ -286,7 +286,7 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, memor
                 >
                     {memory && <MemoryToggle memory={memory} />}
 
-                    <CurrentTier tier={value} meta={currentMeta} tiers={tiers} />
+                    <CurrentTier tier={value} meta={currentMeta} />
 
                     <SingleTierNote stops={stops.length} others={others.length} />
 
@@ -313,15 +313,13 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, memor
     );
 }
 
-function CurrentTier({ tier, meta, tiers }: { tier: string; meta: TierMeta; tiers: NonNullable<TierSliderProps['tiers']> }) {
+function CurrentTier({ tier, meta }: { tier: string; meta: TierMeta }) {
     const { t } = useTranslation();
-    const model = tier === 'auto' ? null : tiers[tier]?.modelId;
     return (
         <div className="mb-3.5 px-[26px] text-center">
             <div className="mb-0.5 text-[11px] text-[var(--text-tertiary)]">{t('chat_state.depth_heading', 'How Bee thinks')}</div>
             <div className="text-[15px] font-semibold text-[var(--text-primary)]">{t(`tier.${tier}`, meta.label)}</div>
             {meta.desc && <div className="mt-0.5 text-xs text-[var(--text-tertiary)]">{tierDesc(t, tier, meta)}</div>}
-            {model && <div className="mt-1 break-all text-xs text-[var(--text-secondary)]">{model}</div>}
         </div>
     );
 }
