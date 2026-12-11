@@ -51,7 +51,7 @@ const MODEL = {
 let world;
 
 before(async () => {
-    world = await openWorld({ mounts: ['auth', 'studioApps'] });
+    world = await openWorld({ mounts: ['auth', 'studioApps', 'datatables'] });
     await world.seedOrg({ id: 'org-app-a', name: 'Apps org A' });
     await world.seedOrg({ id: 'org-app-b', name: 'Apps org B' });
     await world.seedUser({ id: 'app-maker', password: PW, organizationId: 'org-app-a', orgRole: 'org_admin' });
@@ -138,16 +138,27 @@ test('create an app with records and import its design into another organisation
 
 test('export linked tables as local schemas while preserving legacy relations', async () => {
     const maker = await world.login('app-maker', PW);
+    // The two Studio tables the app links: the maker's own, so the save may link them.
+    const own = async (/** @type {string} */ name, /** @type {string} */ key, /** @type {string} */ field) => {
+        const res = await maker.call('POST', '/api/datatables', {
+            body: { name, key, description: `${name} of the invoice desk`, fields: [{ key: field, name: field, type: 'text' }] },
+        });
+        assert.equal(res.status, 200, res.text);
+        return /** @type {string} */ (res.body.datatable.id);
+    };
+    const invoicesDt = await own('Invoices', 'invoices', 'client');
+    const clientsDt = await own('Clients', 'clients', 'label');
     const created = await maker.call('POST', '/api/studio-apps', { body: { name: 'Invoice desk' } });
     const id = created.body.app.id;
     const tables = [{
         id: 'tbl_invoices', key: 'invoices', name: 'Invoices',
-        fields: [{ id: 'fld_client', key: 'client', type: 'relation', relation: { table: 'tbl_dt0002' } }],
-        source: { kind: 'datatable', datatableId: 'tbl_dt0001', mode: 'read' },
+        // A legacy relation: it names the linked Studio table, not the model table.
+        fields: [{ id: 'fld_client', key: 'client', type: 'relation', relation: { table: clientsDt } }],
+        source: { kind: 'datatable', datatableId: invoicesDt, mode: 'read' },
     }, {
         id: 'tbl_clients', key: 'clients', name: 'Clients',
         fields: [{ id: 'fld_label', key: 'label', type: 'text' }],
-        source: { kind: 'datatable', datatableId: 'tbl_dt0002', mode: 'read' },
+        source: { kind: 'datatable', datatableId: clientsDt, mode: 'read' },
     }];
     const schema = await maker.call('PUT', `/api/studio-apps/${id}/schema`, { body: { model: { tables } } });
     assert.equal(schema.status, 200, schema.text);
@@ -157,5 +168,5 @@ test('export linked tables as local schemas while preserving legacy relations', 
     const localTables = exported.body.envelope.template.dataModel.tables;
     assert.ok(localTables.every((table) => table.source === undefined));
     assert.equal(localTables[0].fields[0].relation.table, 'tbl_clients');
-    assert.doesNotMatch(exported.text, /tbl_dt000[12]/);
+    assert.ok(!exported.text.includes(invoicesDt) && !exported.text.includes(clientsDt), 'no linked Studio table id in the file');
 });
