@@ -7,7 +7,7 @@ import { orgRoleLabel } from './orgRoleLabel';
  * theme chip, translated: the same words in the People list, the member rows,
  * the groups and the invitations.
  */
-export default function OrgRoleChip({ role }: { role: string | null | undefined }) {
+export default function OrgRoleChip({ role, label }: { role: string | null | undefined; /** The words to show when the role is custom (its label from the catalogue). */ label?: string }) {
     const { t } = useTranslation();
-    return <span className={CHIP} data-testid="people-role">{orgRoleLabel(t, role)}</span>;
+    return <span className={CHIP} data-testid="people-role">{label || orgRoleLabel(t, role)}</span>;
 }

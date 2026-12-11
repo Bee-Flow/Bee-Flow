@@ -4,7 +4,7 @@ import { mayManageAccount } from '@/utils/adminAccess';
 import { PLATFORM_ADMIN_ROLE } from '../userManagement/PlatformAdminField';
 import type { AdminUser } from '../userManagement/types';
 import { CHIP, CHIP_WARNING } from '@/components/shared/adminUi';
-import OrgRoleChip from './OrgRoleChip';
+import RoleChips, { type RoleDisplay } from './RoleChips';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 import { cx, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
@@ -33,6 +33,8 @@ export interface PeopleRowProps {
      * target's home organisation); a member through a group alone stays listed, read-only.
      */
     viewerHomeOrgId?: string | null;
+    /** Custom role labels and the additional roles per person, shown after the main role. */
+    roleDisplay?: RoleDisplay;
 }
 
 /** The "Pending" chip of an account waiting to be let in. */
@@ -94,7 +96,7 @@ function PendingButtons({ user, onApprove, onReject }: { user: PeopleUser; onApp
  *     cannot execute is worse than not having it; real avatars need
  *     getAllUserAvatars and a second round-trip.
  */
-export default function PeopleRow({ user, orgChips = [], onEdit, onResetMfa, onDelete, onApprove, onReject, canManage = false, viewerIsPlatformAdmin = false, viewerHomeOrgId = null }: PeopleRowProps) {
+export default function PeopleRow({ user, orgChips = [], onEdit, onResetMfa, onDelete, onApprove, onReject, canManage = false, viewerIsPlatformAdmin = false, viewerHomeOrgId = null, roleDisplay }: PeopleRowProps) {
     const { t } = useTranslation();
     const isSystem = user.isSystem || user.id === 'admin';
     const isPlatformAdmin = user.role === PLATFORM_ADMIN_ROLE;
@@ -122,7 +124,7 @@ export default function PeopleRow({ user, orgChips = [], onEdit, onResetMfa, onD
                     {/* The organisation role (its organisation is the section
                         header, or a chip in the flat view) and, apart from it,
                         the platform role: two kinds of admin, told apart. */}
-                    {(user.orgRole || !isPlatformAdmin) && <OrgRoleChip role={user.orgRole || user.role} />}
+                    {(user.orgRole || !isPlatformAdmin) && <RoleChips main={user.orgRole || user.role} extras={roleDisplay?.userExtras[user.id]} names={roleDisplay?.names} />}
                     {isPlatformAdmin && (
                         <span className={PLATFORM_CHIP}>
                             <ServerCog className="h-3 w-3" aria-hidden="true" />

@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { Check, Send, Link2, AlertCircle } from 'lucide-react';
+import { useAdminOrgScope } from '@/api/adminOrgScope';
+import { useOrgRolesCatalog } from '@/api/queries/orgRoles';
 import { ORG_ROLES } from '@/config/orgRoles';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { OrgInvitations } from '../useOrgInvitations';
@@ -17,6 +19,26 @@ const FIELD_LABEL = cx('mb-1 block font-medium text-[var(--ui-text-muted)]', TEX
 
 /** A text link inside the outcome box. */
 const RESULT_LINK = cx('mt-1 flex items-center gap-1 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] underline-offset-2 hover:underline', FOCUS_RING);
+
+/** The role options of an invitation: the built-in roles and the organisation's custom ones. */
+function InviteRoleOptions() {
+    const { t } = useTranslation();
+    const { catalog } = useOrgRolesCatalog(useAdminOrgScope());
+    const custom = catalog.roles.filter(r => r.custom);
+    return (
+        <>
+            <option value="user">{t('admin_org.users_user', 'User')}</option>
+            {ORG_ROLES.map(r => (
+                <option key={r.id} value={r.id}>{r.name}</option>
+            ))}
+            {custom.length > 0 && (
+                <optgroup label={t('admin_role_pick.custom_roles', 'Custom roles')}>
+                    {custom.map(r => <option key={r.id} value={r.id}>{r.label || t('admin_role_pick.custom_unnamed', 'Custom role')}</option>)}
+                </optgroup>
+            )}
+        </>
+    );
+}
 
 /** E-mail + role, and the outcome of the last invite (with its fallbacks). */
 export default function InviteForm({
@@ -50,10 +72,7 @@ export default function InviteForm({
                         onChange={e => setInviteRole(e.target.value)}
                         wrapperClassName="w-full"
                     >
-                        <option value="user">{t('admin_org.users_user', 'User')}</option>
-                        {ORG_ROLES.map(r => (
-                            <option key={r.id} value={r.id}>{r.name}</option>
-                        ))}
+                        <InviteRoleOptions />
                     </Select>
                 </div>
                 <Button variant="primary" icon={Send} busy={sendingInvite} onClick={handleSendInvite} disabled={!inviteEmail.trim()}>

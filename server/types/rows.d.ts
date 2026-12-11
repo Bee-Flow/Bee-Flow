@@ -2532,6 +2532,18 @@ declare namespace DbRow {
         tools_cache: Json;
         updated_at: Date;
     }
+    /** Row of `org_custom_roles`. */
+    interface OrgCustomRoles {
+        copied_from: string | null;
+        created_at: Date;
+        created_by: string | null;
+        description: string;
+        id: string;
+        label: string;
+        org_id: string;
+        permissions: string;
+        updated_at: Date;
+    }
     /** Row of `org_health_events`. */
     interface OrgHealthEvents {
         actor_kind: string;
@@ -2595,6 +2607,15 @@ declare namespace DbRow {
         label: string;
         org_id: string;
         url: string;
+    }
+    /** Row of `org_role_assignments`. */
+    interface OrgRoleAssignments {
+        created_at: Date;
+        created_by: string | null;
+        group_id: string | null;
+        org_id: string;
+        role_id: string;
+        user_id: string | null;
     }
     /** Row of `organization_subscriptions`. */
     interface OrganizationSubscriptions {

@@ -57,8 +57,56 @@ const _permCache = _makeBoundedMap(PERM_CACHE_MAX);
 // pub/sub failures are logged and ignored — the existing Redis-key delete
 // remains the source of truth.
 const PERM_INVALIDATE_CHANNEL = 'bf:perms:invalidate';
+
+// ─── Caches that hang on role definitions ────────────────────────────────────
+// A module that memoises what a role grants (orgRolePolicy's per-org
+// overrides, orgRoleCatalog's custom roles) registers its clear here. Every
+// invalidateAllPermissionCaches runs them on this replica, and the '*' message
+// runs them on every other one, so a role edited on replica A is not served
+// stale from replica B's memo.
+/** @type {Set<() => void>} */
+const _invalidateAllHooks = new Set();
+
+/**
+ * Run `fn` whenever every permission cache is invalidated (here and, through
+ * pub/sub, on the other replicas). Returns the unregister function.
+ * @param {() => void} fn
+ * @returns {() => void}
+ */
+function onInvalidateAll(fn) {
+    _invalidateAllHooks.add(fn);
+    return () => { _invalidateAllHooks.delete(fn); };
+}
+
+function _runInvalidateAllHooks() {
+    for (const fn of _invalidateAllHooks) {
+        try { fn(); } catch (err) { bestEffort('permissionsCache:invalidate-all-hook', err); }
+    }
+}
+
+/** Tests: how many hooks are registered. */
+function _invalidateAllHookCount() { return _invalidateAllHooks.size; }
 const UEX_INVALIDATE_CHANNEL = 'bf:uex:invalidate';
 let _subscriberStarted = false;
+
+/**
+ * What another replica's invalidation does here.
+ * @param {string} channel
+ * @param {string} message a user id, or '*' for everyone
+ */
+function _handleInvalidateMessage(channel, message) {
+    try {
+        if (channel === PERM_INVALIDATE_CHANNEL) {
+            if (message === '*') { _permCache.clear(); _runInvalidateAllHooks(); }
+            else _permCache.delete(message);
+        } else if (channel === UEX_INVALIDATE_CHANNEL) {
+            if (message === '*') _userExistsCache.clear();
+            else _userExistsCache.delete(message);
+        }
+    } catch (e) {
+        log.warn('[Auth] perm invalidate handler error:', e.message);
+    }
+}
 
 function _ensureSubscriber() {
     if (_subscriberStarted) return;
@@ -74,19 +122,7 @@ function _ensureSubscriber() {
             }
             _subscriberStarted = true;
         });
-        sub.on('message', (channel, message) => {
-            try {
-                if (channel === PERM_INVALIDATE_CHANNEL) {
-                    if (message === '*') _permCache.clear();
-                    else _permCache.delete(message);
-                } else if (channel === UEX_INVALIDATE_CHANNEL) {
-                    if (message === '*') _userExistsCache.clear();
-                    else _userExistsCache.delete(message);
-                }
-            } catch (e) {
-                log.warn('[Auth] perm invalidate handler error:', e.message);
-            }
-        });
+        sub.on('message', _handleInvalidateMessage);
     } catch (e) {
         log.warn('[Auth] perm invalidate subscriber setup failed:', e.message);
     }
@@ -140,6 +176,7 @@ async function invalidateUserExistenceCache(userId) {
  */
 async function invalidateAllPermissionCaches() {
     _permCache.clear();
+    _runInvalidateAllHooks();
     const r = getRedis();
     if (r) {
         try {
@@ -169,4 +206,7 @@ module.exports = {
     invalidatePermissionCache,
     invalidateUserExistenceCache,
     invalidateAllPermissionCaches,
+    onInvalidateAll,
+    _invalidateAllHookCount,
+    _handleInvalidateMessage,
 };

@@ -104,6 +104,9 @@ router.post('/users/me/leave-org', requireAuth, validate({ body: LeaveOrgBody })
         orgRole: '',
         groups: [],
     });
+    // Their additional roles were roles of the organisation they left.
+    await require('../../stores/orgRoleStore.mts').dropForeignAssignments(userId, null)
+        .catch((/** @type {unknown} */ e) => log.warn('[LeaveOrg] dropping additional roles failed:', /** @type {Error} */ (e).message));
 
     await invalidatePermissionCache(userId);
 

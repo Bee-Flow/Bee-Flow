@@ -334,4 +334,41 @@ const PENDING_NC_BINDINGS_DDL = [
         )`,
 ];
 
-module.exports = { ACCOUNT_MIGRATIONS, NC_CONNECTOR_COLUMNS, PENDING_NC_BINDINGS_DDL };
+// ── Organisation roles (stores/orgRoleStore.mts, auth/orgRoleCatalog.mts) ──
+// A custom role is an organisation's own role next to the built-in ones of
+// config/orgRoles.json; its id never collides with a built-in key (the CHECK
+// and orgRoleCatalog.test.js). An assignment gives a user or a group one
+// ADDITIONAL role in one organisation, next to the main role in
+// users."orgRole" / groups."orgRole". `role_id` names a built-in or a custom
+// role, so it has no foreign key: a custom role in use cannot be deleted
+// (orgRoleStore deleteCustomRole), and an unknown id grants nothing.
+const ORG_ROLE_DDL = [
+    `CREATE TABLE IF NOT EXISTS org_custom_roles (
+            id          TEXT PRIMARY KEY CHECK (id ~ '^role_[0-9a-f-]{36}$'),
+            org_id      TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            label       TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            permissions TEXT NOT NULL DEFAULT '[]',
+            copied_from TEXT,
+            created_by  TEXT,
+            created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_org_custom_roles_label ON org_custom_roles (org_id, LOWER(label))`,
+    `CREATE TABLE IF NOT EXISTS org_role_assignments (
+            org_id     TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            role_id    TEXT NOT NULL,
+            user_id    TEXT REFERENCES users(id) ON DELETE CASCADE,
+            group_id   TEXT REFERENCES groups(id) ON DELETE CASCADE,
+            created_by TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            CHECK ((user_id IS NULL) <> (group_id IS NULL))
+        )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_org_role_assignments_user ON org_role_assignments (org_id, user_id, role_id) WHERE user_id IS NOT NULL`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_org_role_assignments_group ON org_role_assignments (org_id, group_id, role_id) WHERE group_id IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_org_role_assignments_user_id ON org_role_assignments (user_id) WHERE user_id IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_org_role_assignments_group_id ON org_role_assignments (group_id) WHERE group_id IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_org_role_assignments_role ON org_role_assignments (org_id, role_id)`,
+];
+
+module.exports = { ACCOUNT_MIGRATIONS, NC_CONNECTOR_COLUMNS, PENDING_NC_BINDINGS_DDL, ORG_ROLE_DDL };

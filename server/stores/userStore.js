@@ -89,6 +89,22 @@ const {
     getDefaultOrgPlanId, downgradeOrgToFreePlan,
 } = require('./user/billingLifecycle');
 
+/**
+ * The additional organisation roles of a user and its groups (stores/orgRoleStore.mts), read by the permission
+ * resolver (auth/permissionsResolve.js). A database without the table (one built before ORG_ROLE_DDL ran) has no
+ * additional roles: that grants less, never more. Any other error propagates.
+ * @param {string | null} userId
+ * @param {readonly unknown[]} groupIds
+ */
+async function getOrgRoleAssignmentsFor(userId, groupIds) {
+    try {
+        return await require('./orgRoleStore.mts').assignmentsFor(userId, groupIds);
+    } catch (e) {
+        if (require('../utils/isMissingTable').isMissingTable(e)) return [];
+        throw e;
+    }
+}
+
 module.exports = {
     getAllUsers, getAllUserAvatars, getUserAvatarsByIds, getOrgMembersForDirectory, searchOrgDirectoryNames, directoryNamesByIds, findOrgMembersByIdentity, getUser, getUserByEmail, getUserByPasswordResetToken, getUserByEmailVerificationToken, createUser, updateUser, deleteUser,
     createUserWithSeatCheck, SeatCapExceededError, PlanInUseError, touchLastSeen, replacePasswordHash, completePasswordReset,
@@ -113,6 +129,7 @@ module.exports = {
     listSecurityKeys, addSecurityKey, renameSecurityKey, deleteSecurityKey,
     deleteAllSecurityKeys, recordSecurityKeyUse,
     getAllRoles, createRole, updateRole, deleteRole,
+    getOrgRoleAssignmentsFor,
     getAllPlans, getPlan, getDefaultNcPlan, createPlan, updatePlan, deletePlan,
     getAllOrgSubscriptions, getOrgSubscription, setOrgSubscription, deleteOrgSubscription, getEffectiveLimits, getActiveSeatCount,
     getConsumerSubscription, setConsumerSubscription, deleteConsumerSubscription, getAllConsumerSubscriptions,

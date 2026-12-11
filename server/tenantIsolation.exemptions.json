@@ -275,7 +275,6 @@
     "PUT /api/templates/:id": "behind the templates beta feature, as GET /api/templates/:id says; the template is read under the caller's user id",
     "PUT /apps/:id": "not yet driven by a fixture kind (apps); add it to testUtils/tenantFixtures.js and remove this entry",
     "PUT /auth/microsoft/users/:userId/identity": "platform administration (requireSuperAdmin): a member or an organisation admin of any organisation gets 403, and the platform admin acts across organisations by design",
-    "PUT /auth/org-roles/:roleId": "the role id is one of the fixed organisation roles (getOrgRolePermissions); the choice is saved for the caller's own primary organisation (requirePrimaryOrgAdmin sets req.primaryOrgId), so the id names nothing of another organisation",
     "PUT /auth/providers/:provider": "platform administration (requireSuperAdmin): a member or an organisation admin of any organisation gets 403, and the platform admin acts across organisations by design; the provider is a sign-in provider of the installation",
     "PUT /auth/roles/:id": "platform administration (requireSuperAdmin): a member or an organisation admin of any organisation gets 403, and the platform admin acts across organisations by design; roles are global, not organisation records",
     "PUT /mcp/cms/upload/:ticketId": "not yet driven by a fixture kind (mcp); add it to testUtils/tenantFixtures.js and remove this entry",
