@@ -60,7 +60,8 @@ const { sessionUser } = require('../core/http/sessionUser');
 const { loggedSignedInStep } = require('../appStudio/runLog/clickRuns.mts');
 
 // The action routes' body limit (appStudio/runBodyLimit.mts, STUDIO_APP_RUN_BODY_BYTES).
-const { bodyLimit, runBodyLimit, oversize, oversizeBody } = require('../appStudio/runBodyLimit.mts');
+const { runBodyLimit, oversize, oversizeBody } = require('../appStudio/runBodyLimit.mts');
+const { bodyLimit } = require('../appStudio/runBodyParser.mts');
 const browseBody = bodyLimit(runBodyLimit);
 const jsonBody = browseBody.jsonBody;
 // A browse holds a browser slot up to 90 s + up to 45 s queue wait; the hard

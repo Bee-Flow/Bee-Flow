@@ -97,7 +97,7 @@ const { envInt } = require('../utils/envNumber.mts');
 // req.body because an app-level parser with a bigger limit runs first. A
 // refusal names the part that is too big (code body_too_large).
 const runBodyLimits = require('../appStudio/runBodyLimit.mts');
-const bodyLimit = runBodyLimits.bodyLimit(runBodyLimits.runBodyLimit);
+const bodyLimit = require('../appStudio/runBodyParser.mts').bodyLimit(runBodyLimits.runBodyLimit);
 const jsonBody = bodyLimit.jsonBody;
 const bodySizeGuard = bodyLimit.guard;
 

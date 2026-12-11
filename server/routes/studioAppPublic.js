@@ -137,8 +137,8 @@ const readDescriptorLimiter = perUserRateLimit({
 
 // The public page's body limit (appStudio/runBodyLimit.mts, STUDIO_APP_PUBLIC_RUN_BODY_BYTES, never
 // above the signed-in one). The guard measures what arrived: the app-level 20 MB parser runs first.
-const runBodyLimit = require('../appStudio/runBodyLimit.mts');
-const { jsonBody, guard: bodySizeGuard } = runBodyLimit.bodyLimit(runBodyLimit.publicRunBodyLimit);
+const { publicRunBodyLimit } = require('../appStudio/runBodyLimit.mts');
+const { jsonBody, guard: bodySizeGuard } = require('../appStudio/runBodyParser.mts').bodyLimit(publicRunBodyLimit);
 const guard = uploadGuard({ maxBytes: DATA_LIMITS.MAX_ATTACHMENT_BYTES });
 
 /**
