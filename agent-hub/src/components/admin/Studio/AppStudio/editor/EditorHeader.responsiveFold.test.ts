@@ -17,11 +17,11 @@ import { describe, expect, it } from 'vitest';
  * changed shape with it:
  *
  *   wide      every control with its words
- *   <@6xl     the segment labels go SR-ONLY (icons remain, names
- *             survive for screen readers) and "View as" drops its lead-in
+ *   <@6xl     "View as" drops its lead-in. Below 830px secondary labels fold first,
+ *             followed by the Preview label, then Edit and Data.
  *   <@4xl     the View-as capsule folds away — the ⋯ menu, which is always
  *             mounted, carries "View as role…", ⌘K and version history
- *   Preview   the device switch joins the row, so the labels fold at 1360px
+ *   Preview   the device switch joins the row, so the secondary labels fold at 1160px
  *             and the View-as capsule at 1040px (a labelled row plus the switch
  *             pushed the ⋯ button onto a row of its own at ~1260px)
  *   1440/1180 the publish pill folds its own two words — that logic lives in
@@ -65,11 +65,11 @@ describe('EditorHeader — the responsive fold stays wired', () => {
         expect(src).toMatch(/@container\/edhead[^"]*flex[^"]*flex-nowrap|flex[^"]*flex-nowrap[^"]*@container\/edhead/);
     });
 
-    it('the segments fold to icons below 990px without losing their names', async () => {
+    it('keeps Edit and Data named while the secondary labels collapse', async () => {
         const src = await readHeader();
         // sr-only, not hidden: the segment names (four, five in Advanced mode) must survive the fold.
-        expect(src).toMatch(/@max-\[990px\]\/edhead:sr-only/);
-        expect(src).not.toMatch(/segmentLabel[\s\S]{0,120}@max-\[990px\]\/edhead:hidden/);
+        for (const width of [565, 690, 830]) expect(src).toContain(`@max-[${width}px]/edhead:sr-only`);
+        expect(src).toContain('className={fold[priority]}');
     });
 
     it('the View-as capsule folds away below @4xl and the ⋯ menu can still reach it', async () => {
@@ -85,7 +85,8 @@ describe('EditorHeader — the responsive fold stays wired', () => {
 
     it('the Preview folds the labels and the View-as capsule a stage earlier, for the device switch', async () => {
         const controls = await readSource('header/HeaderControls.tsx');
-        expect(controls).toMatch(/previewing \? '@max-\[1360px\]\/edhead:sr-only'/);
+        for (const width of [820, 955, 1160]) expect(controls).toContain(`@max-[${width}px]/edhead:sr-only`);
+        expect(controls).toContain('previewing ? LABEL_FOLD.preview : LABEL_FOLD.edit');
         const menus = await readSource('header/HeaderMenus.tsx');
         expect(menus).toMatch(/previewing \? '@max-\[1040px\]\/edhead:hidden'/);
         // The switch exists only in the Preview, which is what the early fold is for.

@@ -20,15 +20,15 @@ export function directions(t: TranslateFn, screen: boolean) {
 
 /** Only a stable table reference is supplied to the builder. No field labels or row samples. */
 export function briefText(t: TranslateFn, request: string, direction: Direction, source?: ScreenSource) {
-    const intro = source ? t('studio_workspace.brief_screen', 'Build one screen in this app using table {id}. Use its existing fields and measures. Keep existing screens and permissions intact.', { id: source.id })
+    const intro = source ? t('studio_workspace.brief_screen', 'Build one screen using table {id}. Preserve existing screens and permissions.', { id: source.id })
         : t('studio_workspace.brief_app', 'Build this app in Bee Flow Studio.');
     const look = direction === 'free'
-        ? source ? t('studio_workspace.brief_match', 'Continue the visual language of this app. If it is blank, choose a distinctive design that fits this workflow.')
-            : t('studio_workspace.brief_free', 'Create an original visual identity suited to the people doing this work. Choose the layout, typography, colour and data visualisations.')
-        : source ? t('studio_workspace.brief_inspire', 'Use {preset} as inspiration for this screen. Preserve the theme on the other screens.', { preset: direction })
+        ? source ? t('studio_workspace.brief_match', 'Match this app or choose an original design if blank.')
+            : t('studio_workspace.brief_free', 'Choose a distinctive layout, typography, colour and visualisations for this workflow.')
+        : source ? t('studio_workspace.brief_inspire', 'Take inspiration from {preset} without changing other screens.', { preset: direction })
             : t('studio_workspace.brief_preset', 'Start from the {preset} preset. Adapt the layout, typography and visual details to this workflow.', { preset: direction });
     const data = source?.kind === 'model' || source?.linked ? t('studio_workspace.brief_read', 'Use read-only bindings for this table.') : '';
-    const finish = t('studio_workspace.brief_finish', 'Use Bee Flow data bindings and role checks. Include working interactions, empty states and a layout for narrow screens. Check the result before finishing.');
+    const finish = t('studio_workspace.brief_finish', 'Use Bee Flow bindings and role checks. Test the interactions, empty states and narrow layout.');
     return [intro, request.trim(), [look, data, finish].filter(Boolean).join(' ')].join('\n\n');
 }
 
