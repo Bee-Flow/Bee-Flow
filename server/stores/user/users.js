@@ -237,9 +237,8 @@ async function updateUser(userId, updates) {
 
     // Every path that moves a member out of (or between) organisations ends
     // here: an account that runs a stage of its organisation stays put.
-    if (updates.organizationId !== undefined && (updates.organizationId || '') !== (existing.organizationId || '')) {
-        await assertNotStageRunAs(userId, { organizationId: existing.organizationId || '' });
-    }
+    const orgMoved = updates.organizationId !== undefined && (updates.organizationId || '') !== (existing.organizationId || '');
+    if (orgMoved) await assertNotStageRunAs(userId, { organizationId: existing.organizationId || '' });
 
     // Same choke point as createUser (only names the caller supplied). A new e-mail address is not a verified one.
     updates = { ...updates, ...sanitizeUserNames(updates, { onlyPresent: true }) };
@@ -308,6 +307,7 @@ async function updateUser(userId, updates) {
         const fullColMap = { ...colMap, groups: 'groups', wrappedDEK: 'wrappedDEK', masterWrappedDEK: 'masterWrappedDEK', recoveryWrappedDEK: 'recoveryWrappedDEK' };
         const q = dynamicUpdate('users', userId, updateMap, fullColMap);
         if (q) await run(q.sql, q.params);
+        if (orgMoved) await require('../orgRoleStore.mts').dropForeignAssignments(userId, updates.organizationId || null).catch((err) => bestEffort('stores/user/users:dropForeignRoles', err)); // the old org's extra roles go
 
         // Per-seat plans rebill when the active-user count changes. Creation and
         // deletion already trigger a Stripe seat sync; status transitions

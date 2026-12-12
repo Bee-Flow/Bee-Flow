@@ -8,6 +8,8 @@ const { leavesNoPlatformAdmin, LAST_PLATFORM_ADMIN_REFUSAL } = require('./platfo
 const { z, typeError } = require('../../utils/zod');
 const { worded, costLimit, imageLimits, storedImageLimits } = require('../../core/http/schemaParts');
 const ORG_ROLE_DEFS = require('../../config/orgRoles.json');
+const { rolePermissionsInOrg, labelOf, isCustomRoleId } = require('../orgRoleCatalog.mts');
+const { fallback } = require('../../utils/bestEffort');
 
 /**
  * Envelope-encryption material that must never leave the server in a user list.
@@ -28,36 +30,56 @@ function stripKeyMaterial(user) {
 }
 
 /**
- * How much an orgRole can do, derived from its effective-permission count in
- * config/orgRoles.json so this ladder can never drift from the role model the
- * rest of the product enforces (a hard-coded ladder drifts as roles are added).
+ * How much an orgRole can do in organisation `orgId`: the number of permissions
+ * it resolves to there (auth/orgRoleCatalog.mts: a built-in role with the
+ * organisation's own choices, or a custom role of that organisation), so this
+ * ladder can never drift from what the resolver grants.
  *
- * Anything the role model does not define ranks 0, and that is the point: a
- * pentester set orgRole to 'owner' — a value that exists nowhere in this product
- * — and a ladder that scored unknown roles as 1 ("member") would treat stripping the
+ * Anything that is no role there ranks 0, and that is the point: a pentester
+ * set orgRole to 'owner' — a value that exists nowhere in this product — and a
+ * ladder that scored unknown roles as 1 ("member") would treat stripping the
  * tenant's only administrator down to a role that grants NOTHING as a
  * sideways move and give no warning at all. An unrecognised role resolves to
- * zero permissions at runtime, so moving to one is always a downgrade.
+ * zero permissions at runtime, so moving to one is always a downgrade. When
+ * the resolved list cannot be read, the shipped definition counts.
+ * @param {unknown} orgRole
+ * @param {string | null | undefined} orgId
+ * @returns {Promise<number>}
  */
-function orgRoleRank(orgRole) {
-    const key = isOrgAdminRole(orgRole) ? 'org_admin' : String(orgRole || '');
-    const def = ORG_ROLE_DEFS[key];
-    return Array.isArray(def?.permissions) ? def.permissions.length : 0;
+async function orgRoleRank(orgRole, orgId) {
+    const raw = typeof orgRole === 'string' ? orgRole : '';
+    const key = isOrgAdminRole(raw) ? 'org_admin' : raw;
+    if (!key) return 0;
+    try {
+        return ((await rolePermissionsInOrg(key, orgId || null)) || []).length;
+    } catch (e) {
+        const def = ORG_ROLE_DEFS[key];
+        return fallback('userSupport:orgRoleRank', e, Array.isArray(def?.permissions) ? def.permissions.length : 0);
+    }
 }
 
 /**
  * The soft warning the users panel shows before applying a weaker orgRole.
  * Shared by the confirm-required 409 and the success response so the SPA sees
- * one payload shape either way.
+ * one payload shape either way. `fromOrgId` is where the user held `fromRole`,
+ * `toOrgId` where they will hold `toRole` (the same unless a platform admin
+ * moves them). A custom role is named by its label.
+ * @param {unknown} fromRole
+ * @param {unknown} toRole
+ * @param {string | null | undefined} fromOrgId
+ * @param {string | null | undefined} [toOrgId]
  */
-function buildRoleDowngradeHint(fromRole, toRole) {
+async function buildRoleDowngradeHint(fromRole, toRole, fromOrgId, toOrgId = fromOrgId) {
     if (!fromRole || toRole === undefined || toRole === fromRole) return null;
-    if (orgRoleRank(toRole) >= orgRoleRank(fromRole)) return null;
+    if (await orgRoleRank(toRole, toOrgId) >= await orgRoleRank(fromRole, fromOrgId)) return null;
+    // A custom role by its name (its id means nothing to a person); a built-in one by its id, as before.
+    const nameOf = async (/** @type {unknown} */ role, /** @type {string | null | undefined} */ orgId) => (isCustomRoleId(role)
+        && await labelOf(role, orgId || null).catch((/** @type {unknown} */ e) => fallback('userSupport:roleLabel', e, null))) || String(role);
     return {
         kind: 'role_downgrade',
         from: fromRole,
         to: toRole,
-        message: `Note: '${toRole || 'no role'}' has fewer permissions than '${fromRole}'. The user will lose access to some features immediately.`,
+        message: `Note: '${toRole ? await nameOf(toRole, toOrgId) : 'no role'}' has fewer permissions than '${await nameOf(fromRole, fromOrgId)}'. The user will lose access to some features immediately.`,
     };
 }
 

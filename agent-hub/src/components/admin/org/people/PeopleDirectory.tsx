@@ -12,6 +12,7 @@ import type { AdminGroup, AdminOrganization } from '../userManagement/types';
 import { membershipFor } from './orgMembership';
 import PeopleGroupSection from './PeopleGroupSection';
 import type { PeopleUser } from './PeopleRow';
+import type { RoleDisplay } from './RoleChips';
 import { GROUP_BY, useUserDirectory } from './useUserDirectory';
 import { AddButton, EntitySectionIntro } from '../userManagement/EntityRows';
 import { nOf } from '@/utils/plural';
@@ -33,6 +34,8 @@ interface PeopleDirectoryProps {
      * `organizations` stays the full list, for the names.
      */
     scopeOrgId?: string | null;
+    /** Custom role labels and the additional roles per person, for the role chips of the rows. */
+    roleDisplay?: RoleDisplay;
     onAddUser: () => void;
     onEditUser?: (user: PeopleUser) => void;
     onResetMfa?: (user: PeopleUser) => void;
@@ -124,6 +127,7 @@ export default function PeopleDirectory({
     viewerIsPlatformAdmin,
     viewerHomeOrgId,
     scopeOrgId,
+    roleDisplay,
     onAddUser,
     onEditUser,
     onResetMfa,
@@ -163,6 +167,7 @@ export default function PeopleDirectory({
         canManage: canManageUsers,
         viewerIsPlatformAdmin,
         viewerHomeOrgId,
+        roleDisplay,
         onEdit: onEditUser,
         onResetMfa,
         onDelete: onDeleteUser,

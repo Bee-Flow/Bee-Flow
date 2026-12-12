@@ -79,12 +79,16 @@ const CACHE_TTL_MS = 30_000;
 const _cache = new Map(); // orgId → { at, overrides }
 
 /**
- * @param {string} orgId
+ * @param {string} [orgId] one organisation, or every one without
  */
 function invalidateOrgRoleCache(orgId) {
     if (orgId === undefined) _cache.clear();
     else _cache.delete(String(orgId || ''));
 }
+
+// A role edit calls invalidateAllPermissionCaches, which clears this memo here
+// and on every other replica (auth/permissionsCache.js onInvalidateAll).
+require('./permissionsCache').onInvalidateAll(() => invalidateOrgRoleCache());
 
 /** Drop anything that is not an editable permission id. */
 function sanitizePermissions(/** @type {unknown} */ list) {

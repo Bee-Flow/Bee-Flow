@@ -51,9 +51,10 @@ const FIXTURES = [
             return id;
         },
         routes: [
-            'POST /auth/users/:id/mfa/reset', 'PUT /auth/users/:id', 'DELETE /auth/users/:id',
+            'POST /auth/users/:id/mfa/reset', 'PUT /auth/users/:id', 'PUT /auth/users/:id/org-roles', 'DELETE /auth/users/:id',
             'POST /auth/users/:id/avatar', 'DELETE /auth/users/:id/avatar',
         ],
+        bodies: { 'PUT /auth/users/:id/org-roles': { roleIds: [] } },
         orgAdminCaller: true,
     },
     {

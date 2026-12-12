@@ -2,10 +2,8 @@ import { fireEvent, screen, waitFor, within, cleanup } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { asMock } from '@/test/mocks';
 import { tab, toast } from '@/test/orgUsersPanelMocks';
-import { GROUPS, NOBODY, ORG_ADMIN, USERS, buttonOf, groupCard, jsonRes, renderPanel, resetPanel, row, writes, type Write } from '@/test/orgUsersPanelKit';
-import { authFetch } from '@/utils/helpers';
+import { GROUPS, NOBODY, USERS, buttonOf, groupCard, jsonRes, renderPanel, resetPanel, row, writes } from '@/test/orgUsersPanelKit';
 /**
  * Characterisation suite for the Groups and Roles tabs of OrgUsersPanel, and
  * the group popover of a member row (split from OrgUsersPanel.test.tsx; the
@@ -402,98 +400,11 @@ describe('OrgUsersPanel — group members', () => {
 describe('OrgUsersPanel — roles section', () => {
     beforeEach(() => { tab.section = 'roles'; });
 
-    // The list itself is the six ORG_ROLES; what each one GRANTS comes from
-    // GET /auth/org-roles (the resolver's own answer, merged with the org's
-    // choices) rather than from a hand-kept description that had drifted.
-    // An older server without the route still gets the six rows — and an
-    // honest "could not read" under each, never an invented list.
-
-    it('always renders the six hard-coded ORG_ROLES, even when /auth/org-roles is missing', async () => {
-        await renderPanel({ getOverrides: { '/auth/org-roles': { status: 404, body: {} } } });
-        for (const name of ['Organisation admin', 'Data protection officer', 'ISMS internal auditor', 'Agent admin', 'Agent editor', 'Member']) {
-            expect(screen.getByText(name)).toBeInTheDocument();
-        }
-        await userEvent.click(buttonOf('Agent editor'));
-        expect(screen.getByText('No permissions could be read for this role.')).toBeInTheDocument();
-    });
-
-    it('counts the six roles it lists in the tab badge, whatever the server returned', async () => {
+    // The roles themselves (list, drawers, writes) are tested in roles/.
+    it('counts the six built-in roles in the tab badge, whatever the server returned', async () => {
         // Used to count three hardcoded ids out of the system-role table, so
         // the header read "Roles 3" (or 0) above a list of six.
         await renderPanel({ getOverrides: { '/auth/org-roles': { status: 404, body: {} } } });
         expect(within(buttonOf('Roles')).getByText('6')).toBeInTheDocument();
-    });
-
-    it('shows how many users carry a role, counting orgRole only', async () => {
-        await renderPanel({
-            users: [
-                ...USERS,
-                { id: 'u2', displayName: 'Ans', orgRole: 'org_admin', groups: [] },
-                { id: 'u3', displayName: 'Bas', role: 'org_admin', groups: [] },
-            ],
-        });
-        const adminRow = buttonOf('Organisation admin');
-        expect(within(adminRow).getByText('2 people')).toBeInTheDocument();
-    });
-
-    it('draws the permission chips from the server mapping, as the same neutral theme chip for every role', async () => {
-        await renderPanel();
-        // No role colour: every role's chips are the theme's neutral chip (dpo,
-        // isms_auditor and member included).
-        const dpoRow = buttonOf('Data protection officer');
-        const chip = within(dpoRow).getByText('Compliance Center');
-        expect(chip.style.color).toBe('');
-        expect(chip.className).toContain('border-[var(--ui-border)]');
-        // The role marker id ('dpo') is a permission in the mapping but not a
-        // capability to show a person.
-        expect(within(dpoRow).queryByText('Dpo')).not.toBeInTheDocument();
-
-        const adminRow = buttonOf('Organisation admin');
-        expect(within(adminRow).getByText('Manage Users').className).toBe(chip.className);
-    });
-
-    it('expands a role to its permission descriptions, read-only for someone who may not edit roles', async () => {
-        // ADMIN carries the org_admin PERMISSION but no orgRole, so the panel
-        // offers no toggles: the whole grant is listed under "Permissions".
-        await renderPanel();
-        await userEvent.click(buttonOf('Agent editor'));
-        expect(screen.getByText('Permissions')).toBeInTheDocument();
-        expect(screen.getByText('Create agents and edit, publish and delete every published agent in the organisation. Admins also reach colleagues’ drafts.')).toBeInTheDocument();
-        expect(screen.queryByTestId('role-perm-agent_editor-use_forms')).not.toBeInTheDocument();
-    });
-
-    it('lets an org admin switch the editable half and keeps the rest fixed', async () => {
-        await renderPanel({}, ORG_ADMIN);
-        await userEvent.click(buttonOf('Agent editor'));
-        expect(screen.getByText('What this role may use')).toBeInTheDocument();
-        expect(screen.getByTestId('role-perm-agent_editor-use_forms')).toBeChecked();
-        expect(screen.getByTestId('role-perm-agent_editor-use_webpages')).not.toBeChecked();
-        // admin_agents is not editable, so it is listed once, under the lock,
-        // and never as a toggle.
-        const fixedBox = screen.getByText('Fixed by this role').closest<HTMLElement>('div.overflow-hidden') as HTMLElement;
-        expect(within(fixedBox).getByText('All Agents')).toBeInTheDocument();
-        expect(screen.queryByTestId('role-perm-agent_editor-admin_agents')).not.toBeInTheDocument();
-    });
-
-    it('saves the full editable choice per role and splices it into the chips without a refetch', async () => {
-        await renderPanel({}, ORG_ADMIN);
-        const editorRow = buttonOf('Agent editor');
-        expect(within(editorRow).getByText('Forms')).toBeInTheDocument();
-        await userEvent.click(editorRow);
-        await userEvent.click(screen.getByTestId('role-perm-agent_editor-use_forms'));
-        await userEvent.click(screen.getByTestId('role-save-agent_editor'));
-
-        await waitFor(() => expect(writes()).toHaveLength(1));
-        const [put] = writes() as [Write];
-        expect(put.url).toBe('/auth/org-roles/agent_editor');
-        expect(put.method).toBe('PUT');
-        // The whole editable set, not a delta — and nothing outside it.
-        expect((put.body as { permissions: string[] }).permissions.sort()).toEqual(
-            ['manage_agents', 'manage_knowledge', 'manage_skills', 'use_automations', 'use_datatables', 'use_notebooks'],
-        );
-        await waitFor(() => expect(within(editorRow).queryByText('Forms')).not.toBeInTheDocument());
-        // Only the one role moved, and the fetch count did not grow.
-        expect(within(buttonOf('Member')).getByText('Forms')).toBeInTheDocument();
-        expect(asMock(authFetch).mock.calls.filter(([u]) => u === '/auth/org-roles')).toHaveLength(1);
     });
 });

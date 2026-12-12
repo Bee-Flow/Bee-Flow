@@ -7,7 +7,8 @@ import { Checkbox, Select, TextField } from '@/ui/fields';
 import { FIELD_HINT, FIELD_LABEL, LabelledField } from './UserModalParts';
 import GroupAllowedTiers from '../orgUsers/GroupAllowedTiers';
 import ImageLimitsField from '../imageLimits/ImageLimitsField';
-import { GroupRoleSelect } from '../orgUsers/GroupSettings';
+import GroupAdvancedFields from './GroupAdvancedFields';
+import GroupRoleFields from './GroupRoleFields';
 import type { CustomTierMeta } from '../useOrgDirectory';
 import type { AdminCurrentUser, AdminOrganization, AdminPermission, AdminRole, GroupFormData } from './types';
 
@@ -25,6 +26,8 @@ export interface GroupModalProps {
     permissions: AdminPermission[];
     roles: AdminRole[];
     isFullAdmin: boolean | undefined;
+    /** The viewer is a platform administrator: only then the Advanced part (server-wide roles, single permissions) shows. */
+    isPlatformAdmin?: boolean;
     currentUser?: AdminCurrentUser | null;
     /** Self-hosted server: the per-member AI budget field is shown. */
     isSelfHosted?: boolean;
@@ -37,7 +40,7 @@ export interface GroupModalProps {
 
 /** A large form (permissions, roles, limits, tiers): stays the shared Modal (the kit's Dialog is for one short decision). */
 export default function GroupModal({
-    open, onClose, showEditGroup, groupData, setGroupData, organizations, permissions, roles, isFullAdmin, currentUser, isSelfHosted = false, customTiersMeta = [], onSubmitAdd, onSubmitUpdate, t,
+    open, onClose, showEditGroup, groupData, setGroupData, organizations, permissions, roles, isFullAdmin, isPlatformAdmin = false, currentUser, isSelfHosted = false, customTiersMeta = [], onSubmitAdd, onSubmitUpdate, t,
 }: GroupModalProps) {
     return (
         <Modal
@@ -74,28 +77,9 @@ export default function GroupModal({
                 )}</LabelledField>
 
                 <LabelledField label={t('admin_org.group_modal_description', 'Description')}>{id => <TextField id={id} type="text" value={groupData.description} onChange={e => setGroupData(p => ({ ...p, description: e.target.value }))} className="w-full" placeholder={t('admin_org.group_modal_desc_ph', 'Can edit agents')} />}</LabelledField>
-                {showEditGroup && <GroupInheritanceFields groupData={groupData} setGroupData={setGroupData} customTiersMeta={customTiersMeta} />}
+                {showEditGroup && <GroupInheritanceFields groupData={groupData} setGroupData={setGroupData} customTiersMeta={customTiersMeta} t={t} />}
                 <GroupLimitFields groupData={groupData} setGroupData={setGroupData} isSelfHosted={isSelfHosted} t={t} />
-                <div><span className={cx(FIELD_LABEL, 'mb-2')}>{t('admin_org.group_modal_permissions', 'Permissions')}</span>
-                    <div className="grid max-h-40 grid-cols-2 gap-2 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-2">
-                        {permissions.filter(p => isFullAdmin || (currentUser?.permissions || []).includes(p.id)).map(p => (
-                            <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded-[var(--ui-radius-sm)] p-1 hover:bg-[var(--ui-bg-hover)]">
-                                <Checkbox checked={groupData.permissions.includes(p.id)} onChange={e => setGroupData(prev => ({ ...prev, permissions: e.target.checked ? [...prev.permissions, p.id] : prev.permissions.filter(x => x !== p.id) }))} />
-                                <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>{p.name}</span>
-                            </label>
-                        ))}
-                    </div>
-                </div>
-                <div><span className={cx(FIELD_LABEL, 'mb-2')}>{t('admin_org.group_modal_roles', 'Assigned Roles')}</span>
-                    <div className="grid max-h-40 grid-cols-2 gap-2 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-2">
-                        {roles.filter(r => isFullAdmin || (r.permissions || []).every(rp => (currentUser?.permissions || []).includes(rp))).map(r => (
-                            <label key={r.id} className="flex cursor-pointer items-center gap-2 rounded-[var(--ui-radius-sm)] p-1 hover:bg-[var(--ui-bg-hover)]">
-                                <Checkbox checked={groupData.roles?.includes(r.id)} onChange={e => setGroupData(prev => ({ ...prev, roles: e.target.checked ? [...(prev.roles || []), r.id] : (prev.roles || []).filter(x => x !== r.id) }))} />
-                                <span className={cx('text-[var(--ui-text)]', TEXT_MD)}>{r.name}</span>
-                            </label>
-                        ))}
-                    </div>
-                </div>
+                <GroupAdvancedFields groupData={groupData} setGroupData={setGroupData} permissions={permissions} roles={roles} isFullAdmin={isFullAdmin} currentUser={currentUser} isPlatformAdmin={isPlatformAdmin} t={t} />
                 <div><span className={cx(FIELD_LABEL, 'mb-1')}>{t('admin_org.group_modal_agent_types', 'Allowed Agent Types')}</span>
                     <p className={cx(FIELD_HINT, 'mb-2 mt-0')}>{t('admin_org.group_modal_agent_types_hint', 'Leave all unchecked to allow all types')}</p>
                     <div className="grid max-h-40 grid-cols-2 gap-2 overflow-auto rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-2">
@@ -153,18 +137,16 @@ function GroupCostLimitField({ value, onChange, t }: { value: string; onChange: 
     );
 }
 
-/** Edit only: the organisation role the members inherit and the tiers they may use. */
-function GroupInheritanceFields({ groupData, setGroupData, customTiersMeta }: {
+/** Edit only: the organisation roles the members inherit and the tiers they may use. */
+function GroupInheritanceFields({ groupData, setGroupData, customTiersMeta, t }: {
     groupData: GroupFormData;
     setGroupData: Dispatch<SetStateAction<GroupFormData>>;
     customTiersMeta: CustomTierMeta[];
+    t: TranslateFn;
 }) {
     return (
         <>
-            <GroupRoleSelect
-                group={{ id: groupData.id, orgRole: groupData.orgRole }}
-                onChange={(_id, role) => setGroupData(p => ({ ...p, orgRole: role }))}
-            />
+            <GroupRoleFields groupData={groupData} setGroupData={setGroupData} t={t} />
             <GroupAllowedTiers
                 group={{ id: groupData.id, allowedTiers: groupData.allowedTiers }}
                 customTiersMeta={customTiersMeta}

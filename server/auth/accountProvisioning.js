@@ -401,7 +401,7 @@ async function joinOrgPlacement(intent) {
 
     return {
         organizationId: org.id,
-        orgRole: intent.invite?.data?.role || intent.invite?.data?.org_role || '',
+        orgRole: await require('./admin/orgCustomRoleRules.mts').roleOnArrival(intent.invite?.data?.role || intent.invite?.data?.org_role || '', org.id),
         groups: (invited || org.allowSignup) ? require('./admin/defaultGroupFilter.mts').applicableDefaultGroups(org.defaultGroups, await userStore.getAllGroups(), org.id) : [],
         status: (invited || org.allowSignup) ? 'active' : 'pending',
         orgCreated: false,

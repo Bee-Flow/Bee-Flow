@@ -1818,7 +1818,7 @@ const RUBRICS = {
             "Shows awareness that starting narrow is safe because the role can be widened later."
         ],
         "passScore": 70,
-        "guidance": "Do not pass an answer that gives her Organisation Admin for convenience, that confuses the organisation role with the platform operator role, or that names a role without saying what it carries. An answer arguing for Member plus a group that grants agent building may pass if it explains how she then gets to create the agent and the knowledge base. Vague answers like 'the smallest role' with no named role fail."
+        "guidance": "Do not pass an answer that gives her Organisation Admin for convenience, that confuses the organisation role with the platform operator role, or that names a role without saying what it carries. An answer arguing for Member plus a group that grants agent building may pass if it explains how she then gets to create the agent and the knowledge base. Vague answers like 'the smallest role' with no named role fail. An answer that makes a role of the organisation's own (for example a copy of Agent Editor) may pass if it says what that role holds and what it leaves out."
     },
     "ex-admin-joining-policy": {
         "title": "Joining policy for Van Dijk Groep",
@@ -3209,15 +3209,15 @@ const PRACTICE_TOPICS = {
     },
     "admin-access-control": {
         "title": "Organisation roles and access decisions",
-        "summary": "How the six organisation roles differ, how permissions stack, which screen owns accounts rather than roles, and which access changes cannot be undone.",
+        "summary": "How the six organisation roles differ, how to make a role of your own, how permissions stack, which screen owns accounts rather than roles, and which access changes cannot be undone.",
         "facts": [
-            "On the Users tab of People, Edit user carries the field Organisation Role; it sets the organisation role; the platform operator role cannot be assigned there, and neither can a move to another organisation.",
-            "The six organisation roles are Organisation Admin, Data Protection Officer, ISMS Internal Auditor, Agent Admin, Agent Editor and Member.",
-            "The Organisation roles tab is a read-only catalogue with the subtitle \"These roles define what members can do within your organisation. Assign roles in the Users tab.\"",
-            "Effective permissions are the union of the person's own organisation role, their groups' permissions, roles attached to those groups and any Group Role — grants only add.",
+            "On the Users tab of People, Edit user carries Main role and Additional roles; together they set the organisation role; the platform operator role cannot be assigned there, and neither can a move to another organisation.",
+            "The six built-in organisation roles are Organisation Admin, Data Protection Officer, ISMS Internal Auditor, Agent Admin, Agent Editor and Member; an organisation can add roles of its own.",
+            "The Roles tab of People lists every role with who has it and what it allows; there an administrator makes a role (new or by Duplicate as new role) with only permissions they hold, and assigns it to people and groups. A role in use cannot be deleted; Organisation Admin is only ever a main role.",
+            "Effective permissions are the union of the person's main role, their additional roles, their groups' permissions and the roles of those groups — grants only add.",
             "Agent Editor creates agents, skills and knowledge bases and uses shared tables; Agent Admin adds Manage Datatables and the pipeline configuration.",
             "A change that would leave the organisation with no active Organisation Admin is refused, telling you to give another active member the role first; demoting yourself while another admin remains shows \"Give up your admin rights?\" with the button \"Yes, step down\".",
-            "People has four tabs: Users, Invitations, Groups and Organisation roles. The Users tab alone carries Add new user, Edit user (with the Organisation Role), \"Reset two-factor authentication?\", \"Delete this user?\" (\"The account is removed and cannot be restored.\") and \"Delete this group?\".",
+            "People has four tabs: Users, Invitations, Groups and Roles. The Users tab alone carries Add new user, Edit user (with Main role and Additional roles), \"Reset two-factor authentication?\", \"Delete this user?\" (\"The account is removed and cannot be restored.\") and \"Delete this group?\".",
             "Resetting someone's two-factor authentication is reversible — their authenticator and recovery codes stop working and they enroll again at next sign-in — unlike an admin password reset, set in Edit user as \"New Password (blank to keep)\", which re-keys the account."
         ]
     },

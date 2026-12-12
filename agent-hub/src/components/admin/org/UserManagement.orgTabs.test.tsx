@@ -67,7 +67,7 @@ const open = (user: typeof orgAdmin, section: string, orgChoice?: AdminOrgChoice
 /** The marker each organisation-only tab shows when it works on the viewer's organisation. */
 const TABS: Array<[string, RegExp]> = [
     ['invitations', /new@example\.com/],
-    ['org-roles', /Organisation Roles/],
+    ['org-roles', /plus any additional roles/],
 ];
 
 describe('organisation-only tabs of the Users screen', () => {
@@ -84,7 +84,7 @@ describe('organisation-only tabs of the Users screen', () => {
     it.each(TABS)('%s: a platform admin with "All organisations" is asked to choose one', async (section) => {
         open(platformAdmin, section, choice(null));
         expect(await screen.findByTestId('admin-choose-org')).toHaveTextContent('Choose an organisation above');
-        expect(screen.queryByText('Organisation Roles')).not.toBeInTheDocument();
+        expect(screen.queryByText(/plus any additional roles/)).not.toBeInTheDocument();
     });
 
     it.each(TABS)('%s: a platform admin who chose another organisation works on that one', async (section, marker) => {
@@ -123,7 +123,7 @@ describe('organisation-only tabs of the Users screen', () => {
 
     it('lets a platform admin tell the organisation roles from the server roles', async () => {
         open(platformAdmin, 'users', choice(null));
-        expect(await screen.findByRole('tab', { name: 'Organisation roles' })).toBeInTheDocument();
+        expect(await screen.findByRole('tab', { name: 'Roles' })).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: /Server roles/ })).toBeInTheDocument();
     });
 });

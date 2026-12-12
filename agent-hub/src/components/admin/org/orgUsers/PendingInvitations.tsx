@@ -1,5 +1,7 @@
 import { X, Mail, Clock } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useAdminOrgScope } from '@/api/adminOrgScope';
+import { useOrgRolesCatalog } from '@/api/queries/orgRoles';
 import OrgRoleChip from '../people/OrgRoleChip';
 import type { Invitation } from '../useOrgInvitations';
 import { CHIP_WARNING } from '@/components/shared/adminUi';
@@ -14,6 +16,9 @@ interface PendingInvitationsProps {
 
 export default function PendingInvitations({ pending, onRevoke }: PendingInvitationsProps) {
     const { t } = useTranslation();
+    // A custom role is shown by its name, read only when an invitation carries one.
+    const { catalog } = useOrgRolesCatalog(useAdminOrgScope(), pending.some((inv) => String(inv.role || '').startsWith('role_')));
+    const labelOf = (role: string) => catalog.roles.find((r) => r.id === role)?.label;
     return (
         <div className="border-t border-[var(--ui-border)]">
             <div className="px-5 pb-1 pt-4">
@@ -32,7 +37,7 @@ export default function PendingInvitations({ pending, onRevoke }: PendingInvitat
                                     <Clock className="size-3" aria-hidden="true" />
                                     {t('admin_org.users_invited', 'Invited')}
                                 </span>
-                                {inv.role && inv.role !== 'user' && <OrgRoleChip role={inv.role} />}
+                                {inv.role && inv.role !== 'user' && <OrgRoleChip role={inv.role} label={labelOf(inv.role)} />}
                             </div>
                             <div className={cx('mt-0.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
                                 {t('admin_org.users_invited_by', 'Invited by {name} · Expires {date}', { name: inv.inviterName || t('admin_org.users_unknown', 'Unknown'), date: new Date(inv.expires_at as string).toLocaleDateString() })}

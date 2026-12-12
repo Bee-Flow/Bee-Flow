@@ -60,7 +60,7 @@ export interface Organization {
 }
 
 /** What one org role grants, as GET /auth/org-roles returns it. */
-export interface OrgRolePermissions {
+interface OrgRolePermissions {
     id: string;
     permissions: string[];
 }

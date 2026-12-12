@@ -108,9 +108,27 @@ export interface PermissionCopy {
     description: string;
 }
 
+/** The organisation's own roles, by id, as the last GET /auth/org-roles named them. */
+const customRoles = new Map<string, RoleCopy>();
+
+/** Remember the names of the organisation's custom roles, so every badge and picker says them. */
+export function rememberCustomRoles(roles: readonly OrgRolePermissions[]): void {
+    customRoles.clear();
+    for (const r of roles) {
+        if (r.custom && r.label) customRoles.set(r.id, { name: r.label, description: r.description ?? '' });
+    }
+}
+
+export function isCustomRoleId(id: string): boolean {
+    return id.startsWith('role_');
+}
+
 export function roleCopy(id: string, t: TranslateFn): RoleCopy {
     if (id === PLAIN_USER_ROLE) {
         return { name: t('admin.org_role_user', 'User'), description: '' };
+    }
+    if (isCustomRoleId(id)) {
+        return customRoles.get(id) ?? { name: t('mobile.orgPeople.role_custom', 'Custom role'), description: '' };
     }
     const copy = ROLE_COPY[id];
     if (!copy) return { name: humanise(id), description: '' };

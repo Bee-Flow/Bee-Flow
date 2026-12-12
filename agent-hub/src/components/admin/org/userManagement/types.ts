@@ -139,6 +139,8 @@ export interface UserFormData {
     groups: string[];
     organizationId: string;
     orgRole: string;
+    /** The additional roles when the admin changed them; undefined = as stored (never sent in the user body). */
+    extraRoles?: string[];
     /** Monthly AI budget as typed (self-hosted only); empty = no limit. */
     monthlyCostLimit: string;
     /** The user's own image limits as typed (edit only); empty = not set. */
@@ -180,6 +182,8 @@ export interface GroupFormData {
     allowedTiers?: string[];
     /** The organisation role the members inherit (edit only); empty = none. */
     orgRole?: string;
+    /** The additional roles when the admin changed them; undefined = as stored (never sent in the group body). */
+    extraRoles?: string[];
     /** AI budget per member as typed (self-hosted only); empty = no limit. */
     perUserCostLimit: string;
     /** The image limits per member as typed; empty = not set. */

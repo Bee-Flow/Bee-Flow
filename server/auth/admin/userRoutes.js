@@ -37,7 +37,7 @@ const {
     credentialResetRefusal,
 } = require('./orgAdminGuards');
 const { LAST_PLATFORM_ADMIN_REFUSAL } = require('./platformAdminCount.mts');
-const { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate } = require('./userUpdateSupportRoutes');
+const { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate, mainOrgRoleRefusal } = require('./userUpdateSupportRoutes');
 const { passwordSignInFieldRefusal, passwordSignInPlan, passwordRemovalAfterFactorReset, factorResetAudit, isSsoAccount } = require('./passwordSignInAccess.mts');
 
 /**
@@ -183,6 +183,8 @@ router.post('/users', requireOrgAdminForUser, validate({ body: CreateUserBody })
         });
     }
 
+    const mainRoleRefusal = await mainOrgRoleRefusal(req, { requested: orgRole, orgId: organizationId || null });
+    if (mainRoleRefusal) return res.status(mainRoleRefusal.status).json(mainRoleRefusal.body);
     // A password an admin picks for someone else is still that person's login
     // credential, and this route hashed it unchecked — so the admin panel was a
     // way to mint accounts weaker than anything signup would ever accept. The
@@ -306,6 +308,8 @@ router.put('/users/:id', requireOrgAdminForUser, async (req, res) => {
     const isSuperAdmin = req.session?.isAdmin || req.session?.user?.role === 'admin';
     const updates = { ...userUpdatesFrom(body, prevUser, isSuperAdmin), ...signIn.updates };
     const callerId = req.session?.user?.id;
+    const roleRefused = await mainOrgRoleRefusal(req, { requested: updates.orgRole, existing: prevUser?.orgRole, orgId: updates.organizationId !== undefined ? updates.organizationId : prevUser?.organizationId });
+    if (roleRefused) return res.status(roleRefused.status).json(roleRefused.body);
 
     // The last organisation admin stays, and one's own demotion is confirmed.
     const guard = await orgAdminGuard({ id, prevUser, updates, callerId, confirmSelfDemotion });

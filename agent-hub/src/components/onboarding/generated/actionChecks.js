@@ -1188,7 +1188,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.org-role-set.narrowed.label",
                 "labelFallback": "Someone other than you holds a role narrower than Organisation Admin",
                 "hintKey": "learn.check.org-role-set.narrowed.hint",
-                "hintFallback": "Use Edit user on a colleague's row and pick Member, Agent Editor, Agent Admin, Data Protection Officer or ISMS Internal Auditor.",
+                "hintFallback": "Use Edit user on a colleague's row and set the Main role to Member, Agent Editor, Agent Admin, Data Protection Officer or ISMS Internal Auditor.",
                 "endpoint": "/auth/users"
             }
         ]

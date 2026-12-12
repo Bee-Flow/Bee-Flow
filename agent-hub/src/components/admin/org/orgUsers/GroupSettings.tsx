@@ -8,6 +8,7 @@ import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 import type { CustomTierMeta, OrgGroupRow } from '../useOrgDirectory';
 import type { OrgGroups } from '../useOrgGroups';
 import { orgRoleLabel } from '../people/orgRoleLabel';
+import type { RoleOption } from '../userManagement/roleOptions';
 import { IconButton } from '@/ui/IconButton';
 import { cx, TEXT_SM } from '@/ui/cx';
 import { Select, TextField } from '@/ui/fields';
@@ -48,21 +49,29 @@ function DescriptionEditor({ group, groupsState }: Omit<GroupSettingsProps, 'cus
     );
 }
 
-export function GroupRoleSelect({ group, onChange }: { group: OrgGroupRow; onChange: (groupId: string, role: string) => void }) {
+/** The role picker of a group. `options` adds the organisation's custom roles; without it the built-in roles are offered. */
+export function GroupRoleSelect({ group, onChange, options }: { group: OrgGroupRow; onChange: (groupId: string, role: string) => void; options?: readonly RoleOption[] }) {
     const { t } = useTranslation();
+    const builtIn = options ? options.filter(r => !r.custom) : ORG_ROLES.map(r => ({ id: r.id, label: orgRoleLabel(t, r.id) }));
+    const custom = options ? options.filter(r => r.custom) : [];
     return (
         <div className="flex items-center gap-2">
-            <label className={SETTING_LABEL}>{t('admin_org.users_group_role', 'Group Role')}</label>
+            <label className={SETTING_LABEL}>{t('admin_role_pick.main_role', 'Main role')}</label>
             <Select
                 value={group.orgRole || ''}
                 onChange={e => onChange(group.id, e.target.value)}
-                aria-label={t('admin_org.users_group_role', 'Group Role')}
+                aria-label={t('admin_role_pick.main_role', 'Main role')}
                 wrapperClassName="flex-1"
             >
                 <option value="">{t('admin_org.users_user_default', 'User (default)')}</option>
-                {ORG_ROLES.map(r => (
-                    <option key={r.id} value={r.id}>{orgRoleLabel(t, r.id)}</option>
+                {builtIn.map(r => (
+                    <option key={r.id} value={r.id}>{r.label}</option>
                 ))}
+                {custom.length > 0 && (
+                    <optgroup label={t('admin_role_pick.custom_roles', 'Custom roles')}>
+                        {custom.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+                    </optgroup>
+                )}
             </Select>
             {group.orgRole && (
                 <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
