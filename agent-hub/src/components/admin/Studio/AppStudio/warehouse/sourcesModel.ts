@@ -110,7 +110,13 @@ const WORDS: Record<string, [string, string]> = {
 };
 
 /** The pill of a run: its colour and its word. */
+/** A load can complete while leaving out rows. Surface that distinction in both the list and the map. */
+export function hasRunWarning(run: DataRun | null): boolean {
+    return run?.status === 'done' && (run.errorCode === 'check_warned' || (run.kind === 'load' && (run.rejected > 0 || run.truncated)));
+}
+
 export function runPill(run: DataRun, t: T): { status: Pill; label: string } {
+    if (hasRunWarning(run)) return { status: 'waiting', label: t('studio_workspace.runWarning', 'With warnings') };
     const [key, english] = WORDS[run.status] || [`studio_warehouse.run.status.${run.status}`, run.status];
     return { status: PILLS[run.status] || 'draft', label: t(key, english) };
 }
@@ -203,4 +209,13 @@ export function freshnessText(f: Freshness | undefined, t: T): string | null {
     if (f.state === 'fresh') return `${behind} · ${t('studio_warehouse.fresh.inside', 'inside the goal of {n} min', { n: f.targetMinutes ?? 0 })}`;
     if (f.state === 'late') return `${behind} · ${t('studio_warehouse.fresh.late', 'behind the goal of {n} min', { n: f.targetMinutes ?? 0 })}`;
     return behind;
+}
+
+/** A manually loaded file with no freshness goal is a snapshot, not an overdue job. */
+export function freshnessOfSource(s: SourceView, t: T): string | null {
+    if (s.kind !== 'file' || s.freshness?.targetMinutes) return freshnessText(s.freshness, t);
+    if (s.lastRun?.status !== 'done' || !s.lastRun.endedAt) return null;
+    const at = new Date(s.lastRun.endedAt);
+    if (!Number.isFinite(at.getTime())) return null;
+    return t('studio_workspace.fileSnapshot', 'Loaded {time}', { time: at.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) });
 }

@@ -29,9 +29,9 @@ import SourceSettingsForm from './SourceSettingsForm';
 import RefusalNote from './RefusalNote';
 import TrialSummary from './TrialSummary';
 import PushInbox from './PushInbox';
-import { freshnessText, kindText, originRows, problemText, refusalOf, refusalText, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
+import { freshnessOfSource, kindText, originRows, problemText, refusalOf, refusalText, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
 import type { Refusal } from './sourcesModel';
-import { useAiValues, useWarehouseChange } from './warehouseQueries';
+import { isLive, useAiValues, useWarehouseChange } from './warehouseQueries';
 
 type T = ReturnType<typeof useTranslation>['t'];
 export type PanelTab = 'settings' | 'preview' | 'runs' | 'checks' | 'used';
@@ -68,7 +68,7 @@ export default function SourcePanel({ api, appId, source, tableName, subjectFiel
     let primary;
     if (can.confirm) primary = <Button size="sm" variant="primary" disabled={disabled} busy={confirm.isPending} onClick={() => confirm.mutate(undefined, { onError: failed, onSuccess: () => toast.success(t('studio_warehouse.action.confirmed', 'The source is confirmed: it loads as you from now on.')) })}>{t('studio_warehouse.action.confirm', 'Confirm')}</Button>;
     else if (can.resume) primary = <Button size="sm" variant="primary" disabled={disabled} busy={resume.isPending} onClick={() => resume.mutate(undefined, { onError: failed, onSuccess: () => toast.success(t('studio_warehouse.action.resumed', 'The source loads again.')) })}>{t('studio_warehouse.action.resume', 'Resume')}</Button>;
-    else primary = <Button size="sm" variant="primary" disabled={disabled || !can.run} busy={run.isPending} onClick={() => run.mutate(undefined, { onError: failed, onSuccess: () => { setTab('runs'); toast.success(t('studio_warehouse.action.queued', 'The source will load in a moment.')); } })}>{t('studio_warehouse.action.run', 'Load now')}</Button>;
+    else primary = <Button size="sm" variant="primary" disabled={disabled || isLive(source.lastRun)} busy={run.isPending} onClick={() => run.mutate(undefined, { onError: failed, onSuccess: () => { setTab('runs'); toast.success(t('studio_warehouse.action.queued', 'The source will load in a moment.')); } })}>{t('studio_warehouse.action.run', 'Load now')}</Button>;
     const edit = (
         <AskAiButton disabled={disabled} onClick={() => askAi(t('studio_warehouse.panel.ask', 'Change the source "{name}": ', { name: source.name }), { kind: 'source', sourceId: source.id })}>
             {t('studio_warehouse.panel.edit', 'Edit')}
@@ -116,7 +116,7 @@ function SettingsTab({ api, appId, source: s, tableName, disabled, t }: { api: W
         [t('studio_warehouse.panel.table', 'Loads into'), tableName],
         [t('studio_warehouse.panel.strategy', 'How it loads'), strategyText(s.strategy, t)],
         [t('studio_warehouse.panel.schedule', 'How often'), scheduleText(s, t)],
-        ...(freshnessText(s.freshness, t) ? [[t('studio_warehouse.panel.freshness', 'How fresh'), freshnessText(s.freshness, t) as string] as [string, string]] : []),
+        ...(freshnessOfSource(s, t) ? [[t('studio_warehouse.panel.freshness', 'How fresh'), freshnessOfSource(s, t) as string] as [string, string]] : []),
         [t('studio_warehouse.panel.state', 'State'), sourceStateText(s, t)],
     ];
     return (

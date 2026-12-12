@@ -9,20 +9,19 @@
  * (SourceWizard), a source's name opens its panel (SourcePanel). The api is injectable (tests).
  */
 import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { Cable, Plus, Workflow } from 'lucide-react';
+import { Plus, Plug, ShieldCheck } from 'lucide-react';
 import { ConnectorChoice, SourceChoices } from './ConnectionLibrary';
 import useTranslation from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
 import { errorMessage } from '@/utils/caughtError';
 import { Button } from '@/ui/Button';
-import { StatusPill } from '@/ui/StatusPill';
 import { warehouseApi } from '@/api/studioWarehouse';
-import type { SourceView, WarehouseApi, WarehouseView } from '@/api/studioWarehouse';
+import type { WarehouseApi, WarehouseView } from '@/api/studioWarehouse';
 import SourcePanel from './SourcePanel';
-import SourceRuns from './SourceRuns';
+import SourceCatalogue from './SourceCatalogue';
 import { takeSourceFocus } from './sourceFocus';
 import type { SourceKind } from './sourceWizardModel';
-import { freshnessText, refusalText, runPill, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
+import { refusalText } from './sourcesModel';
 import { useRefreshWarehouse, useWarehouse, useWarehouseChange } from './warehouseQueries';
 import { useMayDo } from '../collab/buildRights';
 import OwnerPart from '../collab/OwnerPart';
@@ -72,12 +71,16 @@ export default function SourcesTab({ appId, disabled = false, api = warehouseApi
 
 interface SourcesProps extends Navigation { view: WarehouseView; api: WarehouseApi; appId: string | undefined; disabled: boolean; focus: string | null; startAdding: SourceKind | null; refetch: () => void; t: T }
 
+function showStorageNoticeFirst(view: WarehouseView) {
+    return !view.available.ok || !view.engine.ok || !view.sources.length || (view.declaration.required && !view.declaration.accepted);
+}
+
 function Sources({ view, api, appId, disabled, focus, startAdding, refetch, t, back, onConnect, onTransform }: SourcesProps) {
     // A link that asked for one source (a connector that loads) opens with it selected and its panel open.
     const [selected, setSelected] = useState<string | null>(focus);
     const [panel, setPanel] = useState<string | null>(focus);
     const [adding, setAdding] = useState<SourceKind | null>(view.available.ok ? startAdding : null);
-    const current = view.sources.find((s) => s.id === selected) || view.sources[0] || null;
+    const attention = showStorageNoticeFirst(view);
     const overlays = { view, api, appId, disabled, panel, adding: adding !== null, kind: adding, onTransform, setPanel, setAdding: () => setAdding(null), onSaved: (id: string) => { setAdding(null); setSelected(id); setPanel(id); refetch(); } };
     return (
         <div className="flex flex-col gap-4" data-testid="warehouse-sources">
@@ -87,6 +90,7 @@ function Sources({ view, api, appId, disabled, focus, startAdding, refetch, t, b
                     <p>{t('studio_workspace.sources_note', 'Connect a source, confirm who loads it and check the first load before transforming the rows.')}</p>
                 </div>
                 {back}
+                {onConnect && view.sources.length ? <Button icon={Plug} disabled={disabled} onClick={onConnect}>{t('studio_workspace.connector', 'App connector')}</Button> : null}
                 {appId && view.available.ok ? <Button icon={Plus} variant="primary" disabled={disabled} onClick={() => setAdding('rest')}>{t('studio_warehouse.wizard.open', 'Add source')}</Button> : null}
             </div>
             {appId && view.available.ok && !view.sources.length ? (
@@ -94,10 +98,10 @@ function Sources({ view, api, appId, disabled, focus, startAdding, refetch, t, b
                     {onConnect ? <ConnectorChoice onConnect={onConnect} disabled={disabled} /> : null}
                 </SourceChoices>
             ) : null}
-            <Availability view={view} api={api} appId={appId} t={t} />
-            <SourceList onTransform={onTransform} view={view} api={api} appId={appId} disabled={disabled} selectedId={current?.id ?? null} onSelect={(id) => { setSelected(id); setPanel(id); }} t={t} />
-            {current ? <SourceRuns api={api} appId={appId} source={current} /> : null}
+            {attention ? <Availability view={view} api={api} appId={appId} t={t} /> : null}
+            <SourceCatalogue onTransform={onTransform} view={view} api={api} appId={appId} disabled={disabled} selectedId={selected} onSelect={(id) => { setSelected(id); setPanel(id); }} t={t} />
             <RawTables view={view} t={t} />
+            {!attention ? <Availability view={view} api={api} appId={appId} t={t} /> : null}
             <Overlays {...overlays} />
         </div>
     );
@@ -137,8 +141,8 @@ function Availability({ view, api, appId, t }: { view: WarehouseView; api: Wareh
             {code ? <p className="text-sm text-[var(--text-secondary)]" role="status">{t(`studio_warehouse.unavailable.${code}`, view.available.message || code)}</p> : null}
             {!view.engine.ok ? <p className="text-sm text-[var(--text-secondary)]">{t('studio_warehouse.engine_pg', "Sources need the app's data on the new database. Move the app's data first; the table designer shows how.")}</p> : null}
             {view.orgId ? (
-                <section className="rounded-lg border p-3 border-[var(--border-default)]" aria-label={t('studio_warehouse.declaration.title', 'Declaration')}>
-                    <h3 className="mb-1 text-sm font-medium text-[var(--text-primary)]">{t('studio_warehouse.declaration.title', 'Declaration')}</h3>
+                <section className="studio-storage-notice" aria-label={t('studio_warehouse.declaration.title', 'Declaration')}>
+                    <h3 className="mb-1 flex items-center gap-2 text-sm font-medium"><ShieldCheck size={16} aria-hidden />{t('studio_warehouse.declaration.title', 'Declaration')}</h3>
                     <p className="mb-2 text-xs text-[var(--text-secondary)]">{t('studio_warehouse.declaration.text', view.declaration.text)}</p>
                     <DeclarationState view={view} api={api} appId={appId} t={t} />
                 </section>
@@ -159,57 +163,6 @@ function DeclarationState({ view, api, appId, t }: { view: WarehouseView; api: W
         <Button size="sm" busy={accept.isPending} onClick={() => accept.mutate(view.orgId as string, {
             onError: (e) => { if ((e as { status?: number }).status === 403) setRefused(true); else toast.error(refusalText(e, t)); },
         })}>{t('studio_warehouse.declaration.accept', 'Accept for the organisation')}</Button>
-    );
-}
-
-interface ListProps extends Navigation { view: WarehouseView; api: WarehouseApi; appId: string | undefined; disabled: boolean; selectedId: string | null; onSelect: (id: string) => void; t: T }
-
-/** One row per source: its name, table, strategy and schedule, its state, and what the owner can do now. */
-function SourceList({ view, api, appId, disabled, selectedId, onSelect, t, onTransform }: ListProps) {
-    const confirm = useWarehouseChange(appId, (ids: string[] | undefined) => api.confirm(appId as string, ids));
-    const pause = useWarehouseChange(appId, ({ id, paused }: { id: string; paused: boolean }) => api.pause(appId as string, id, paused));
-    const run = useWarehouseChange(appId, (id: string) => api.runNow(appId as string, id));
-    const failed = (e: unknown) => toast.error(refusalText(e, t));
-    if (!view.sources.length) return <p className={MUTED}>{t('studio_warehouse.none', 'This app has no sources yet.')}</p>;
-    const tableName = (id: string) => view.tables.find((x) => x.id === id)?.name || id;
-    const busy = disabled || confirm.isPending || pause.isPending || run.isPending;
-    const resumed = () => toast.success(t('studio_warehouse.action.resumed', 'The source loads again.'));
-    return (
-        <ul className="flex flex-col gap-1" aria-label={t('studio_warehouse.sources.aria', 'Sources')}>
-            {view.sources.map((s) => (
-                <SourceRow key={s.id} onTransform={onTransform} source={s} table={tableName(s.target)} selected={s.id === selectedId} busy={busy} t={t}
-                    onSelect={() => onSelect(s.id)}
-                    onConfirm={() => confirm.mutate([s.id], { onError: failed, onSuccess: () => toast.success(t('studio_warehouse.action.confirmed', 'The source is confirmed: it loads as you from now on.')) })}
-                    onPause={() => pause.mutate({ id: s.id, paused: true }, { onError: failed })}
-                    onResume={() => pause.mutate({ id: s.id, paused: false }, { onSuccess: resumed, onError: failed })}
-                    onRun={() => run.mutate(s.id, {
-                        onSuccess: (r) => toast.success(r.existing ? t('studio_warehouse.action.already_queued', 'This source is already loading, or waiting to load.') : t('studio_warehouse.action.queued', 'The source will load in a moment.')),
-                        onError: failed,
-                    })} />
-            ))}
-            <li className={MUTED}>{t('studio_warehouse.confirm_note', 'A source loads only after you confirm it. It then loads on your behalf, with your saved connection.')}</li>
-        </ul>
-    );
-}
-
-interface RowProps extends Navigation { source: SourceView; table: string; selected: boolean; busy: boolean; t: T; onSelect: () => void; onConfirm: () => void; onPause: () => void; onResume: () => void; onRun: () => void }
-
-function SourceRow({ source: s, table, selected, busy, t, onSelect, onConfirm, onPause, onResume, onRun, onTransform }: RowProps) {
-    const can = sourceActions(s);
-    return (
-        <li className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-3 border-[var(--border-default)] ${selected ? 'ring-1 ring-[var(--accent-primary)]' : ''}`}>
-            <span className="studio-data-glyph"><Cable size={17} aria-hidden /></span>
-            <button type="button" className="min-w-0 flex-[1_1_225px] text-left" onClick={onSelect} aria-pressed={selected}>
-                <span className="block truncate text-sm font-medium text-[var(--text-primary)]">{s.name}</span>
-                <span className={MUTED}>{[table, strategyText(s.strategy, t), scheduleText(s, t), freshnessText(s.freshness, t), sourceStateText(s, t)].filter(Boolean).join(' · ')}</span>
-            </button>
-            {can.resume ? <StatusPill status="paused" /> : s.lastRun ? <StatusPill {...runPill(s.lastRun, t)} /> : null}
-            {can.confirm ? <Button size="sm" variant="primary" disabled={busy} onClick={onConfirm}>{t('studio_warehouse.action.confirm', 'Confirm')}</Button> : null}
-            {can.resume ? <Button size="sm" variant="primary" disabled={busy} onClick={onResume}>{t('studio_warehouse.action.resume', 'Resume')}</Button> : null}
-            {can.run ? <Button size="sm" disabled={busy} onClick={onRun}>{t('studio_warehouse.action.run', 'Load now')}</Button> : null}
-            {onTransform && s.lastRun?.status === 'done' ? <Button size="sm" icon={Workflow} disabled={busy} onClick={() => onTransform(s.target)}>{t('studio_workspace.transform', 'Transform')}</Button> : null}
-            {can.pause ? <Button size="sm" variant="ghost" disabled={busy} onClick={onPause}>{t('studio_warehouse.action.pause', 'Pause')}</Button> : null}
-        </li>
     );
 }
 

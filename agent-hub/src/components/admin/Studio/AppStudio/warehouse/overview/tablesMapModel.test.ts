@@ -16,6 +16,7 @@ describe('tablesMapModel status', () => {
 
     it('does not count a run a check held as waiting or failed once its rows no longer wait', () => {
         const run = { status: 'failed', errorCode: 'check_held' };
+        expect(card({ lastRun: { status: 'done', errorCode: 'check_warned' } })?.status).toBe('warning');
         expect(card({ held: true, lastRun: run })?.status).toBe('waiting');
         expect(card({ held: false, lastRun: run })?.status).toBe('fresh');
         expect(card({ held: false, lastRun: { status: 'failed', errorCode: 'refresh_failed' } })?.status).toBe('failed');

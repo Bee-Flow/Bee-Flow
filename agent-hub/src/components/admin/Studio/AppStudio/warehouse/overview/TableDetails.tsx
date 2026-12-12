@@ -27,6 +27,7 @@ const PILL: Record<CardStatus, [Pill, string, string]> = {
     refreshing: ['running', 'studio_table.map.status.refreshing', 'Refreshing'],
     waiting: ['waiting', 'studio_table.map.status.waiting', 'Waiting for you'],
     failed: ['failed', 'studio_table.map.status.failed', 'Failed'],
+    warning: ['waiting', 'studio_workspace.runWarning', 'With warnings'],
     behind: ['paused', 'studio_table.map.status.behind', 'Behind'],
     empty: ['draft', 'studio_table.map.status.empty', 'Not filled yet'],
 };

@@ -35,6 +35,43 @@ describe('SourcesTab', () => {
         expect(screen.getByText(/Orders \(raw\) · 1000 rows/)).toBeInTheDocument();
     });
 
+    it('keeps the load history on a visible source when searching or filtering by status', async () => {
+        const user = userEvent.setup();
+        const api = fakeApi(VIEW({ sources: [
+            SOURCE({ lastRun: RUN({ rejected: 0 }) }),
+            SOURCE({ id: 'products', name: 'Products', kind: 'file', lastRun: RUN({ status: 'failed' }),
+                origin: { file: 'Catalogue.csv', host: null, integration: null, tool: null, connection: null } }),
+            SOURCE({ id: 'stock', name: 'Stock', paused: true, block: 'paused', lastRun: null }),
+        ] }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        const search = await screen.findByRole('searchbox', { name: /Find a source/ });
+        await user.click(screen.getByRole('button', { name: 'Needs attention 1' }));
+        expect(screen.getByText('Loads of Products')).toBeVisible();
+        expect(screen.queryByText('Orders')).toBeNull();
+        await user.type(search, 'catalogue');
+        expect(screen.getByText('Products')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Paused 1' }));
+        expect(screen.queryByText('Loads of Products')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+        expect(screen.getByText('Loads of Orders')).toBeVisible();
+        expect(search).toHaveValue('');
+    });
+
+    it('shows the timestamp of a manual file load and prevents a duplicate load while running', async () => {
+        const user = userEvent.setup();
+        const api = fakeApi(VIEW({ sources: [
+            SOURCE({ kind: 'file', everyMinutes: null, freshness: { lagSeconds: 1000, state: 'none', targetMinutes: null } }),
+            SOURCE({ id: 'totals', name: 'Totals', lastRun: RUN({ status: 'running' }) }),
+        ] }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        const orders = await screen.findByRole('button', { name: /^Orders/ });
+        expect(orders).toHaveTextContent('Loaded ');
+        expect(orders).not.toHaveTextContent('behind');
+        expect(screen.getAllByRole('button', { name: 'Load now' })[1]).toBeDisabled();
+        await user.click(screen.getByText('Totals'));
+        expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Load now' })).toBeDisabled();
+    });
+
     it('a builder is told that the owner adds and loads the sources, and reads nothing of them', async () => {
         const api = fakeApi(VIEW());
         renderWithClient(asBuilder(<SourcesTab appId="app-1" api={api} />));

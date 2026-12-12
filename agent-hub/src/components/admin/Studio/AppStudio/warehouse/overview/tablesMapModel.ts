@@ -16,11 +16,12 @@ import type { AppTable } from '../../bi/useAppTables';
 import type { TableColumn } from '../../inspector/aiFieldMatching';
 import { LAYOUT, layoutTables } from '../../tables/relationOps';
 import type { ModelTable } from '../../tables/tablesManagerModel';
+import { hasRunWarning } from '../sourcesModel';
 import { isLive } from '../warehouseQueries';
 
 export type CardKind = 'source' | 'raw' | 'model' | 'app';
 /** How a table is doing, from its runs: `empty` has never been filled, `behind` is older than its freshness goal. */
-export type CardStatus = 'fresh' | 'refreshing' | 'waiting' | 'failed' | 'behind' | 'empty';
+export type CardStatus = 'fresh' | 'refreshing' | 'waiting' | 'failed' | 'behind' | 'warning' | 'empty';
 
 export interface TableCard {
     id: string;
@@ -64,6 +65,7 @@ function modelStatus(table: ModelTableView): CardStatus {
     if (isLive(table.lastRun)) return 'refreshing';
     // A run a check held is not a failure: its rows wait only while `held` says so.
     if (table.lastRun?.status === 'failed' && table.lastRun.errorCode !== 'check_held') return 'failed';
+    if (hasRunWarning(table.lastRun)) return 'warning';
     if (table.rows === null && !table.refreshedAt && table.lastRun?.status !== 'done') return 'empty';
     if (table.freshness === 'behind' || table.freshness === 'late') return 'behind';
     return 'fresh';
@@ -75,6 +77,7 @@ function sourceStatus(source: SourceView): CardStatus {
     if (isLive(source.lastRun)) return 'refreshing';
     if (source.lastRun?.status === 'failed') return 'failed';
     if (!source.lastRun) return 'empty';
+    if (hasRunWarning(source.lastRun)) return 'warning';
     if (source.freshness?.state === 'late') return 'behind';
     return 'fresh';
 }
