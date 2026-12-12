@@ -42,7 +42,17 @@ Choose **Import app** in the Apps toolbar and select the JSON file. You can give
 
 ## Build with AI
 
-Open **Studio → Apps → New**, then describe the app in the builder chat:
+Open **Studio → Apps → Build with AI**. Describe the people and the task, select a visual
+direction and choose how to build. **Automatic** lets the assistant choose. **Visual editor**
+asks for standard components you can edit directly. **Custom code** requests an interactive
+[code component](./apps-code.md) inside Bee Flow where your organisation allows this.
+
+**Continue to builder** creates a draft app and opens an editable message. Review the
+message before sending it. For a new screen in an existing app, open **Data → Tables**,
+open the table's details and choose **Build a screen with AI**. The prepared message
+references the table by ID. It includes no sample records.
+
+Here is an example of a first request.
 
 > "Build a ticket tracker. Tickets have a title, status (open/in-progress/done),
 > priority, and an assignee. A kanban board grouped by status, a form to file a new
@@ -52,7 +62,8 @@ The AI builds it end to end:
 
 - **Data model** — it designs tables with typed fields (text, number, date, select,
   relation, file, …), relations between tables, and per-role access rules.
-- **Sample data** — it seeds realistic demo rows so the app isn't empty.
+- **Sample data** — the owner can explicitly ask for linked fictional records in app
+  tables. Raw tables are filled by source loads and model tables by refreshes.
 - **Screens & components** — forms, tables, data grids, charts, kanban boards,
   calendars, record-detail views, stats, and more, wired to your data.
 - **Actions** — buttons and forms that create/update records, run one of your
@@ -128,8 +139,9 @@ you hover or select it.
 ### Advanced mode
 
 By default the editor describes an app's behaviour in plain words and lets the AI builder change
-it. Open the **⋯** menu in the header and turn on **Advanced mode** ("Show the step-by-step logic
-editors") to get the step editors. The choice is remembered per user and is off until you turn it on.
+it. Turn on **Advanced mode** in a component's **Behaviour** tab or in the **⋯** menu in the
+header to edit actions and logic step by step. This choice applies throughout the editor
+and is remembered per user.
 
 With Advanced mode off:
 
@@ -252,6 +264,14 @@ tier, tokens and cost (an estimate in the price's own currency; billing is separ
 - The mobile app's runs appear as one run per server step for now.
 
 ## Data tables, roles & access
+
+Open **Data → Tables** to find fields and relationships, or **Sources** and **Transform**
+to [load and shape source data](./apps-warehouse.md). Use **Measures** to [define a
+calculation and create a report](./apps-measures.md).
+
+As the owner, choose a role under **View as**, then **Check data access**. The counts
+use the saved access rules, while the editor's visual preview still uses your own data.
+For rules that refer to a specific person, select a person under **Access and privacy**.
 
 Open **Data** to design the data model directly: add tables and fields, define
 relations, and set **access**:

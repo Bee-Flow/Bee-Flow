@@ -13,6 +13,40 @@ Loading data at scale is off on a new server. The administrator of the server tu
 `STUDIO_WH_ENABLED=1` (see [Environment variables](../self-hosting/env.md)); it needs the app's
 data on Postgres (`STUDIO_APP_ENGINE=pg`, the default).
 
+## From a source to a dashboard
+
+For a sales report, start with two exports, one row per order and one row per customer.
+
+1. In **Data → Sources** add the exports separately. Use the order number as the key for
+   orders and the customer number as the key for customers. Confirm each source and load it.
+2. In **Transform**, start a model table from the orders. Open a column menu to sort the
+   preview or filter by condition. A list of values, where available, comes from the preview.
+   A filter you publish applies to all rows.
+3. Choose **Merge**, select customers and match on the customer number. Check how many
+   orders match. Keep unmatched orders if the total must include customers with missing details.
+   A duplicate customer number can multiply sales, so check the key before grouping.
+4. Keep the region from the customer table. Group by region and sum the order amount.
+   Select any step to see its result. A new step goes after the selected step. You can undo
+   and redo edits in this session. Publish the steps and check the refresh in **Activity**.
+5. Under **Tables**, open the model table's details and choose **Create dashboard**.
+   Select the total and the region, review the chart and choose **Add to app**. The components
+   read the model table under the viewer's access. Search in the grid filters that grid only.
+
+In **Tables**, show **Sources and loaded data** to trace the path from a source to a model.
+A relationship between two tables lets a screen use linked records. A merge combines columns
+in the result of a transformation. Editing the steps leaves the raw input intact.
+
+### Check the next refresh
+
+Open a model in **Transform** and select **Quality checks**. Publish or discard draft steps
+first. You can test for missing values, unique keys, a row count range, allowed values,
+a matching value in another table or a custom condition. Test a rule against the current
+data before saving. Saving a rule changes the checks on future refreshes.
+
+With a warning, the app can use the refreshed rows. A blocking failure keeps the last accepted
+rows available. Open **Activity** to review the held refresh before accepting or rejecting it.
+If someone else changed the model during your edit, review the latest version before saving.
+
 ## Raw tables
 
 A raw table holds what a source delivers, row by row, under the key the source gives each row.
@@ -30,7 +64,10 @@ file source) the row of the file it came from.
 
 ## The Sources tab
 
-Open **Data**, then **Sources**. The Connectors tab of the table designer links there too.
+Open **Data → Sources**. You can also use **Add data** under **Tables**. Choose a source
+when you want Bee Flow to keep a loaded table. Choose an app connector to call a mailbox,
+an integration, an automation or a web address from the app. A blank app table is suitable
+for rows people enter through a form.
 
 Per source you see its table, how it loads (everything, only what changed, or only new rows), its
 schedule and its state, and what you can do now:
@@ -53,7 +90,7 @@ with such a sentence too.
 
 ### Adding a source
 
-**Add source** opens a panel on the right in four steps, without the AI:
+**Add source** takes you through four steps. You can complete them without AI.
 
 1. **Where the rows come from**: a web address with one of your saved connections (the
    credentials stay in Settings → Connections) and how it answers in pages (see Pages below), an
@@ -139,6 +176,13 @@ are read and written a few thousand at a time; the file itself is read once and 
 load runs. A larger export (millions of rows) loads through a web service that answers in pages
 (see Pages above).
 
+For the next export, select the existing source and **Update source file**. Upload the
+replacement and review its columns, matching keys and any rejected or duplicate rows in
+the sample. The file must have the mapped columns and at least one usable row. Review any
+warning about missing rows being marked as deleted. **Use this file** saves the replacement
+for the next load. Confirm the source if needed and choose **Load now**. The table identity,
+column mapping and transformations stay in place.
+
 ## A database as a source
 
 A table or view of a PostgreSQL or Firebird database can be a source (`kind: "database"`). In the
@@ -146,6 +190,11 @@ wizard choose **Database**, then your saved connection (a PostgreSQL database is
 there with **Connect a database**; its password is stored sealed with your other connections and
 is never shown again; a Firebird database uses the connection of Settings → Connections), the
 table or view and the columns to read.
+
+You can search by schema and name and queue additional tables or views from the same
+connection. Check the columns, key and load settings separately for each. Adding one draft
+moves to the next table. Closing the wizard keeps drafts you already added. Confirm each
+source before loading.
 
 - **Read only, and never a query.** Bee Flow builds the statement itself from the table and
   columns you chose: every name is quoted for the database, every value is bound, and the read runs

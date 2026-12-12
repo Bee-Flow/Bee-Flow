@@ -15,11 +15,13 @@ moved.
 
 ## Making a measure
 
-Ask the AI builder, in plain words: "revenue is the total of the amount of paid orders, per order
-date", or "the margin is revenue minus cost". The builder writes the measure into the data model,
-checks it against your tables and can read it for you to show the number. You can change one the same
-way: open it in the **Models** view and click **Edit**; the chat opens with that measure as the
-subject of your request.
+Open **Data → Measures**. For a count, sum or average, select a table and, if needed,
+a numeric field. Give the measure a name, set the format and decimal places, then preview
+and save. Use the same measure in several places to keep totals and formatting consistent.
+
+You can also ask the AI builder to define revenue as the total of paid orders by order date,
+or to calculate margin as revenue minus cost. Open a measure and use **Edit** to prepare a
+request about it in the assistant.
 
 A measure is one of two kinds:
 
@@ -48,6 +50,12 @@ says so.
 
 ## Using a measure on a screen
 
+Choose **Create report** in a table's measure group for a screen with one to three saved,
+parameter-free base measures on that table. Select a breakdown and the first measure for
+the chart. The cards show totals. The chart and grid show up to ten categories or the most
+recent 120 months. Select a group in the chart in Preview to filter the report and clear
+the selection to restore the totals. A measure report uses aggregated values throughout.
+
 In the inspector of a stat, a chart or a table, choose **Measures** as the source (under
 **Something else**). Pick one or more measures, and what to split them by: nothing (one total) or
 a date field per day, week, month, quarter or year. A stat on one measure shows its number; a chart
@@ -57,11 +65,13 @@ Under the number or the chart you see when it was computed ("As of ..."). The an
 short while per group of viewers who see the same rows, and is computed again as soon as one of
 the tables it reads changes.
 
-## In the AI chat of an app
+## In an AI action
 
-The AI's table lookup offers the app's measures by name. When someone asks "what was the revenue
-in March", it reads the measure instead of adding up rows itself, so it gives the number the
-screens show, under the same access.
+On an AI generation or extraction step, select up to four app tables by name to allow
+lookups. The model can receive matching rows within the viewer's access. Raw and model
+tables are unavailable for these lookups. A measure is offered to the step only when
+the tables it needs are allowed. A step can then ask for the measure by name and use the
+same calculation as the screen.
 
 ## Export, import and older installations
 
