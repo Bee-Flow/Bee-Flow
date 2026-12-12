@@ -444,6 +444,17 @@ describe('AppChart - orientation', () => {
         expect(labels).toContain('5');
     });
 
+    it('shows every grouped amount, including the group with an empty category', () => {
+        const value = [{ label: 'East', open: 75 }, { label: null, open: 35 }];
+        const node = chartNode({ orientation: 'horizontal', source: { kind: 'static', value }, series: [{ key: 'open' }] });
+        const { container } = withRuntime(<AppChart node={node} />, { appDesign: { motion: 'none' } });
+        const ticks = container.querySelectorAll('.recharts-yAxis .recharts-cartesian-axis-tick');
+        expect(ticks.length).toBe(2);
+        expect(container.querySelectorAll('.recharts-bar-rectangle').length).toBe(2);
+        const amounts = [...container.querySelectorAll('.recharts-label-list text')].map((t) => t.textContent);
+        expect(amounts).toEqual(['75', '35']);
+    });
+
     it('stacked horizontal bars stack and skip the per-segment labels', () => {
         const { container } = withRuntime(
             <AppChart node={chartNode({ orientation: 'horizontal', stacked: true })} />,
