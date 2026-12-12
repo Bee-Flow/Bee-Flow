@@ -35,11 +35,6 @@ export interface ConnectorLoadProps {
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
 
-/** Whether a connector loads into the app's data: it has a load block. */
-export function loadsIntoApp(connector: { id: string; load?: unknown }): boolean {
-    return isObject(connector.load);
-}
-
 /** What the load block says: where to, what each load does, how often. */
 function loadSummary(load: unknown, tables: ConnectorLoadProps['tables'], t: T): string {
     const l = isObject(load) ? load : {};

@@ -55,6 +55,7 @@ vi.mock('@/hooks/useAutomationApi', () => ({
 }));
 vi.mock('@/utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
 
+import type { Connector } from './connectors/connectorModel';
 import ConnectorsManager, { connectorProblem } from './ConnectorsManager';
 import { authFetch } from '@/utils/helpers';
 import { asMock, partial, stub } from '@/test/mocks';
@@ -67,7 +68,7 @@ import { renderWithClient } from '@/test/render';
  * explicit "Test it", which runs the LAST SAVED connector server-side.
  */
 
-function renderMgr(connectors = [], props = {}) {
+function renderMgr(connectors: Connector[] = [], props = {}) {
     const onChange = vi.fn();
     const utils = renderWithClient(<ConnectorsManager connectors={connectors} onChange={onChange} {...props} />);
     const last = () => onChange.mock.calls.at(-1)?.[0];
@@ -150,6 +151,17 @@ describe('ConnectorsManager — adding one', () => {
         await user.click(getByRole('button', { name: /cancel/i }));
         expect(queryByRole('radiogroup')).toBeNull();
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('identifies a loaded file and leaves testing and removal to Sources', () => {
+        const { getByRole, getByTestId, queryByRole } = renderMgr([{
+            id: 'conn_input', name: 'Monthly sales', kind: 'file', load: { target: 'tbl_in', strategy: 'full' },
+        }]);
+        const kind = getByRole('combobox', { name: 'Connector kind' });
+        expect(kind).toHaveDisplayValue('File');
+        expect(kind).toBeDisabled();
+        expect(getByTestId('connector-load')).toBeVisible();
+        expect(queryByRole('button', { name: /Delete Monthly sales|Test it/ })).toBeNull();
     });
 
     it('opens directly on the source choices without an empty connector list', () => {
