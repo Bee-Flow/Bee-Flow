@@ -104,3 +104,22 @@
 .studio-join-grid strong { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ui-text); }
 .studio-join-grid label:is(:hover, :has(:checked)) { color: var(--studio-blue); border-color: currentColor; background: var(--studio-tint); }
 .studio-join-grid label:has(:focus-visible) { outline: 2px solid var(--studio-blue); outline-offset: 2px; }
+
+.studio-rule-level { display: flex; flex-direction: column; gap: 7px; }
+.studio-rule-level legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.studio-rule-level label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: var(--studio-rule);
+    cursor: pointer;
+}
+.studio-rule-level label:has(input:checked) { background: var(--studio-tint); border-color: var(--studio-blue); }
+.studio-rule-level input { accent-color: var(--studio-blue); }
+.studio-rule-result { border-radius: 8px; padding: 12px; background: color-mix(in srgb, currentColor 8%, transparent); color: var(--studio-teal); }
+.studio-rule-result[data-failed=true] { color: var(--studio-amber); }
+.studio-checks [data-check-kind] { padding-block: 10px; align-items: center; border-bottom: var(--studio-rule); }
+.studio-checks [data-check-kind] > span:first-child { flex: 1 1 180px; }
+.studio-checks [role=alert] { color: var(--ui-danger); }

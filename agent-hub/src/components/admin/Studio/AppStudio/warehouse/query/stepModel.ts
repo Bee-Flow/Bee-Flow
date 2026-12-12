@@ -53,7 +53,7 @@ export type StepDraft =
     | WindowDraft
     | PivotDraft;
 
-export interface RawTableInfo { id: string; name: string; fields: Array<{ key: string; name: string; type: string }> }
+export interface RawTableInfo { id: string; key?: string; name: string; fields: Array<{ key: string; name: string; type: string }> }
 
 const isColumnKind = (kind: string): kind is ColumnStepKind => (COLUMN_STEP_KINDS as readonly string[]).includes(kind);
 

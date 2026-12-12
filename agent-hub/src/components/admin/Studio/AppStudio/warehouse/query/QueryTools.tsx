@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowDownWideNarrow, ArrowLeftRight, BetweenVerticalEnd, Calculator, Columns3, CopyMinus, Filter, Group, Redo2, Undo2, type LucideIcon } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -43,12 +43,13 @@ const QUICK = [
 ] as const satisfies readonly [StepChoice, LucideIcon][];
 
 interface ToolbarProps {
+    children?: ReactNode;
     e: Editor;
     disabled: boolean;
     onAdd: (kind: StepChoice) => void;
 }
 
-export function RecipeToolbar({ e, disabled, onAdd }: ToolbarProps) {
+export function RecipeToolbar({ e, disabled, onAdd, children }: ToolbarProps) {
     const { t } = useTranslation();
     const names = actionNames(t);
     const blocked = disabled || !!e.settings || e.save.isPending;
@@ -67,6 +68,7 @@ export function RecipeToolbar({ e, disabled, onAdd }: ToolbarProps) {
                     <Icon size={15} aria-hidden />{names[id]}
                 </button>
             ))}
+            {children}
         </div>
     );
 }

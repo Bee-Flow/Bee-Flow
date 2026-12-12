@@ -2,8 +2,9 @@
  * The checks of a model table, under its steps: each a sentence about the result and whether it warns
  * or holds the refresh. Every kind the server knows (warehouse/modelChecks.mts CHECK_KINDS) has its
  * sentence: never empty, unique, what one row is, one of a list, a row count between two numbers, a
- * rule every row meets, every value found in another table. A check is added through Edit, the assistant.
+ * rule every row meets, every value found in another table.
  */
+import type { ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { CheckView } from '@/api/studioWarehouseModels';
 
@@ -39,11 +40,12 @@ export function checkText(c: CheckView, tableName: (ref: string) => string, form
 
 export interface ChecksListProps {
     checks: CheckView[];
+    actions?: (c: CheckView, i: number) => ReactNode;
     tableName: (ref: string) => string;
     format: (n: number) => string;
 }
 
-export default function ChecksList({ checks, tableName, format }: ChecksListProps) {
+export default function ChecksList({ checks, tableName, format, actions }: ChecksListProps) {
     const { t } = useTranslation();
     return (
         <section className="flex flex-col gap-1" data-testid="checks" aria-label={t('studio_table.checks.title', 'Checks')}>
@@ -52,12 +54,16 @@ export default function ChecksList({ checks, tableName, format }: ChecksListProp
                 <ul className="flex flex-col gap-1">
                     {checks.map((c, i) => (
                         <li key={i} className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-[var(--text-primary)]" data-check-kind={c.kind}>
-                            <span>{c.name ?? checkText(c, tableName, format, t)}</span>
+                            <span className="flex min-w-0 flex-col wrap-anywhere">
+                                {c.name ? <strong>{c.name}</strong> : null}
+                                {checkText(c, tableName, format, t)}
+                            </span>
                             <span className={MUTED}>{c.severity === 'block' ? t('studio_table.check.holds', 'holds the refresh') : t('studio_table.check.warns', 'warns')}</span>
+                            {actions?.(c, i)}
                         </li>
                     ))}
                 </ul>
-            ) : <p className={MUTED}>{t('studio_table.checks.none', 'No checks yet. Ask for one with Edit: for example that a column is never empty or unique.')}</p>}
+            ) : <p className={MUTED}>{t('studio_workspace.noChecks', 'No checks yet. Open Quality checks to test for missing values or duplicate keys.')}</p>}
         </section>
     );
 }

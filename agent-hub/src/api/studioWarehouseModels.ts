@@ -105,7 +105,9 @@ export function fieldsInUseOf(e: unknown): ImpactItem[] | null {
 export interface ModelTablesView {
     version?: number;
     tables: ModelTableView[];
-    rawTables: Array<{ id: string; name: string; fields: Array<{ key: string; name: string; type: string }> }>;
+    rawTables: Array<{ id: string; key?: string; name: string; fields: Array<{ key: string; name: string; type: string }> }>;
+    /** Local app tables can be targets of a quality rule. */
+    referenceTables?: ModelTablesView['rawTables'];
     /** The app roles the owner can give access to. */
     roles: Array<{ key: string; name: string }>;
     /** Whether the assistant in the query editor is on: the box to describe a column in words shows only then. */

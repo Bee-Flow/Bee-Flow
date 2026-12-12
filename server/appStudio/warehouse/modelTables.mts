@@ -158,7 +158,16 @@ function healthOf(t: Obj, runs: RunsOf, inputs: { lag: number | null; changedAt:
     return { held: runs.held, freshness, checks: checkList.length, checkList, refreshedAt: lastDone?.endedAt ?? null };
 }
 
-export async function modelTablesView(app: ModelApp, deps: ModelDeps = realModelDeps()): Promise<{ version?: number; tables: ModelTableView[]; rawTables: Array<{ id: string; name: string; fields: Array<{ key: string; name: string; type: string }> }>; roles: Array<{ key: string; name: string }>; queryAi: boolean; pivotMax: number }> {
+function inputDetails(t: Obj) {
+    return {
+        id: str(t.id), key: str(t.key), name: str(t.name, str(t.key)),
+        fields: (Array.isArray(t.fields) ? t.fields.filter(isObject) : []).map((f) => ({
+            key: str(f.key), name: str(f.name, str(f.key)), type: str(f.type, 'text'),
+        })),
+    };
+}
+
+export async function modelTablesView(app: ModelApp, deps: ModelDeps = realModelDeps()) {
     await assertWarehouse(app, deps);
     const [{ model, version }, counts, runs, next, queryAi, loads, monthly] = await Promise.all([readSnapshot(app, deps), deps.rowCounts(app), deps.queue.listRuns(app.id, { kind: 'refresh', limit: 200 }), nextTables(app, deps), (deps.queryAi ?? (async (orgId) => (await queryAiAvailability(orgId)).ok))(app.organizationId ?? null), deps.queue.listRuns(app.id, { kind: 'load', limit: 200 }), monthlyTables((sql, params) => deps.read(app, sql, params))]);
     const pushIds = loadSources(model).filter((c) => c.kind === 'push').map((c) => str(c.id));
@@ -172,11 +181,9 @@ export async function modelTablesView(app: ModelApp, deps: ModelDeps = realModel
     return {
         version, queryAi, pivotMax: pivotMaxColumns(),
         tables: tablesOf(model).filter(isModelTable).map((t) => ({ ...viewOf(model as Obj, t, counts, runsOf(str(t.id)), clock), storage: monthly.has(str(t.key)) ? { parts: monthly.get(str(t.key)) as number } : null })),
-        rawTables: tablesOf(model).filter(isRawTable).map((t) => ({
-            id: str(t.id), name: str(t.name, str(t.key)),
-            // The columns of a raw table, so a join or a union can be set up on the screen.
-            fields: (Array.isArray(t.fields) ? t.fields.filter(isObject) : []).map((f) => ({ key: str(f.key), name: str(f.name, str(f.key)), type: str(f.type, 'text') })),
-        })),
+        rawTables: tablesOf(model).filter(isRawTable).map(inputDetails),
+        // The owner may check references to local tables. Recipe inputs stay separate.
+        referenceTables: tablesOf(model).filter((t) => t.source == null && !isModelTable(t) && !isRawTable(t)).map(inputDetails),
         // The app roles the owner can give access to (never the role of public visitors).
         roles: (isObject(model) && Array.isArray(model.roles) ? model.roles.filter(isObject) : [])
             .filter((r) => typeof r.key === 'string' && r.key !== 'public').map((r) => ({ key: str(r.key), name: str(r.name, str(r.key)) })),

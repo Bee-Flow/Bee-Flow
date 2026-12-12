@@ -29,6 +29,7 @@ import AskAiButton from '../../inspector/AskAiButton';
 import useAskAi from '../../inspector/useAskAi';
 import { partsOf } from '../models/modelTablesModel';
 import { refusalText } from '../sourcesModel';
+import QualityControl from './QualityControl';
 import ChecksList from './ChecksList';
 import ColumnDetail from './ColumnDetail';
 import ColumnProposal from './ColumnProposal';
@@ -208,7 +209,7 @@ const columnOf = (e: Editor, key: string) => e.preview.data?.columns.find((c) =>
 
 /** A table by its id or key: a raw table, another model table; the words for loaded data without one. */
 function namer(e: Editor, view: ModelTablesView, t: T): (ref: string) => string {
-    return (ref) => e.inputs.find((r) => r.id === ref)?.name ?? view.tables.find((m) => m.id === ref || m.key === ref)?.name ?? (ref || t('studio_table.words.loaded_data', 'Loaded data'));
+    return (ref) => [...e.inputs, ...(view.referenceTables ?? [])].find((r) => r.id === ref || r.key === ref)?.name ?? view.tables.find((m) => m.id === ref || m.key === ref)?.name ?? (ref || t('studio_table.words.loaded_data', 'Loaded data'));
 }
 
 interface SideProps { api: ModelTablesApi; appId: string; table: ModelTableView; e: Editor; panel: ColumnPanel; disabled: boolean; format: (n: number) => string; name: (ref: string) => string; pivotMax: number; sidePanels: SidePanel[]; t: T }
@@ -249,6 +250,15 @@ interface SidebarProps extends SideProps {
     closeColumn: () => void;
 }
 
+function TransformBar({ api, appId, table, e, name, format, disabled, view, publishing, closeColumn, panel }: StepsTabProps & { view: ModelTablesView; publishing: boolean; closeColumn: () => void }) {
+    return (
+        <RecipeToolbar e={e} disabled={disabled || publishing || panel.open} onAdd={(kind) => { closeColumn(); e.add(kind); }}>
+            <QualityControl api={api} table={table} appId={appId} inputs={[...e.inputs, ...(view.referenceTables ?? [])]} name={name} format={format}
+                changed={e.changed} disabled={disabled || !!e.settings || e.save.isPending} version={view.version} />
+        </RecipeToolbar>
+    );
+}
+
 function QuerySidebar({ publishing, opened, closePublish, closeColumn, ...props }: SidebarProps) {
     const { api, appId, table, name, e, format, disabled, panel } = props;
     if (publishing && e.changed) return <Publish {...props} onDone={closePublish} />;
@@ -278,7 +288,7 @@ export default function QueryEditor({ api, appId, view, table, disabled = false,
         <div className="studio-query flex min-w-0 flex-col gap-3" data-testid="table-screen-body">
             <DraftBar e={e} table={table} panel={panel} heads={heads} disabled={disabled} locale={resolvedLocale} format={format} onPublish={() => { setColumn(null); setPublishing(true); }} t={t} />
             {e.conflict ? <p role="status" className="studio-recipe-conflict">{t('studio_workspace.published_changed', 'Someone changed the published steps while you were editing. Review your draft before publishing. Discarding it restores the latest version.')}</p> : null}
-            <RecipeToolbar e={e} disabled={disabled || publishing || panel.open} onAdd={(kind) => { setColumn(null); e.add(kind); }} />
+            <TransformBar {...props} view={view} publishing={publishing} closeColumn={() => setColumn(null)} />
             <div className="studio-query-grid">
                 <div className="flex min-w-0 flex-col gap-3" data-testid="table-preview">
                     {panel.open ? (
