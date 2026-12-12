@@ -173,7 +173,8 @@ function chart(spec, group, label, { source, xKey, yKey }) {
             title: heading, source, xKey, series: [{ key: yKey, label }],
             chartType: byMonth ? plot : 'bar', ...(byMonth && { xType: 'time' }),
             ...(plot === 'bars' && { orientation: 'horizontal' }),
-            showLegend: false, ...(spec.currency && { valueFormat: 'currency', ...numberFormat(spec) }),
+            showLegend: false, ...(spec.measures && { valueFormat: 'auto' }),
+            ...(spec.currency && { valueFormat: 'currency', ...numberFormat(spec) }),
         },
     };
 }

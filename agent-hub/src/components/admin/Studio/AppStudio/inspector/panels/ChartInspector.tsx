@@ -117,6 +117,8 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
     const isPie = props.chartType === 'pie' || props.chartType === 'donut';
     // A chart over measures is part of a report: what a click does, the drill levels, the screen it opens.
     const isMeasures = (props.source as { kind?: string } | undefined)?.kind === 'measures';
+    const formats = isMeasures || props.valueFormat === 'auto'
+        ? [{ value: 'auto', label: t('studio_apps_panels.common.auto', 'Auto') }, ...VALUE_FORMATS] : VALUE_FORMATS;
 
     return (
         <div className="flex flex-col gap-4">
@@ -190,7 +192,7 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
                 <Toggle label={t('studio_apps_panels.chart.show_grid', 'Show grid')} checked={props.showGrid !== false} onChange={(v) => patch({ showGrid: v })} disabled={disabled} size="sm" />
             ) : null}
             <FormField label={t('studio_apps_panels.chart.value_format', 'Value format')}>
-                <SegmentedControl value={props.valueFormat ?? 'number'} onChange={(v) => patch({ valueFormat: v })} options={VALUE_FORMATS} size="sm" fullWidth disabled={disabled} ariaLabel={t('studio_apps_panels.chart.value_format', 'Value format')} />
+                <SegmentedControl value={props.valueFormat ?? 'number'} onChange={(v) => patch(v === 'auto' ? { valueFormat: v, formatOptions: null } : { valueFormat: v })} options={formats} size="sm" fullWidth disabled={disabled} ariaLabel={t('studio_apps_panels.chart.value_format', 'Value format')} />
             </FormField>
             <FormatOptionsFields kind={props.valueFormat ?? 'number'} value={props.formatOptions} onChange={(next) => patch({ formatOptions: next })} disabled={disabled} />
             <TextField

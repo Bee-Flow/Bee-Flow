@@ -50,7 +50,8 @@ export function useChartAppFormat(appFormat: unknown, columns: unknown): unknown
 
 /** Inherit the saved measure's display only for an unformatted single series. */
 function inheritedFormatter(input: ChartFormatInput): Fmt | null {
-    if (input.valueFormat || input.formatOptions || input.unit || input.seriesKeys.length !== 1) return null;
+    if (input.valueFormat && input.valueFormat !== 'auto') return null;
+    if (input.formatOptions || input.unit || input.seriesKeys.length !== 1) return null;
     const info = input.columns?.[input.seriesKeys[0]];
     if (!info?.format || info.kind !== 'measure' || info.show) return null;
     const app = input.appFormat;
@@ -73,7 +74,8 @@ export function chartFormatters(input: ChartFormatInput): ChartFormatters {
 
 function valueFormatters(input: ChartFormatInput): ChartFormatters {
     const { appFormat } = input;
-    const base = makeValueFormatter(input.valueFormat ?? 'number', { app: appFormat, options: input.formatOptions });
+    const format = !input.valueFormat || input.valueFormat === 'auto' ? 'number' : input.valueFormat;
+    const base = makeValueFormatter(format, { app: appFormat, options: input.formatOptions });
     const valueFmt: Fmt = input.unit ? (v) => `${base(v)} ${input.unit}` : base;
     const percentKeys = new Set(input.seriesKeys.filter((k) => !!input.columns?.[k]?.show));
     if (!percentKeys.size) return { axis: valueFmt, tooltip: (v) => valueFmt(v) };

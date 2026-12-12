@@ -2290,8 +2290,12 @@
                     "values": [
                         "number",
                         "percent",
-                        "currency"
+                        "currency",
+                        "auto"
                     ],
+                    "valuesSince": {
+                        "auto": 3
+                    },
                     "default": "number"
                 },
                 "yMin": {

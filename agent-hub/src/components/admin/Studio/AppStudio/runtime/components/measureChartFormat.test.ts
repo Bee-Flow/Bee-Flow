@@ -20,6 +20,8 @@ describe('a chart on measures', () => {
         const report = chartFormatters(input);
         expect(report.axis(7900)).toMatch(/€\s?7\.900,00/);
         expect(report.tooltip(7900, 'won', undefined)).toBe(report.axis(7900));
+        expect(chartFormatters({ ...input, valueFormat: 'auto' }).axis(7900)).toBe(report.axis(7900));
+        expect(chartFormatters({ ...input, columns: undefined, valueFormat: 'auto' }).axis(7900)).toBe('7.900');
         expect(chartFormatters({ ...input, valueFormat: 'number' }).axis(7900)).toBe('7.900');
     });
 

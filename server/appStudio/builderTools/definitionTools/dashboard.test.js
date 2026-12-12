@@ -143,6 +143,7 @@ test('reuses saved measures by key for the totals and the same grouped report in
     const summary = props('summary');
     assert.deepEqual(chart.source, summary.source);
     assert.equal(chart.source.kind, 'measures');
+    assert.equal(chart.valueFormat, 'auto');
     assert.equal(chart.series[0].key, report.measures[0]);
     assert.deepEqual(summary.source.measures, report.measures);
     assert.deepEqual(summary.source.by, [{ field: 'stage', as: chart.xKey }]);
