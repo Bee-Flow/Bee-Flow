@@ -1,5 +1,6 @@
 import './tableWorkspace.css';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useDesignerExit, useDesignerTarget, useFocusTable } from './useDesignerNavigation';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { ComponentType, Dispatch } from 'react';
 import EmptyTablesDialog from './EmptyTablesDialog';
 import EngineMoveNotice from './EngineMoveNotice';
@@ -136,40 +137,6 @@ async function generateOnScreen(kind: 'form' | 'grid', { t, data, selected, save
 function emptiedMessage(t: TranslateFn, r: EmptyTablesResult): string {
     const rows = r.emptied.reduce((sum, e) => sum + (e.rows || 0), 0);
     return t('studio_apps_tables.empty.done', 'Tables emptied: {rows} rows and {files} files deleted, {connectors} connectors reset.', { rows, files: r.files, connectors: r.connectorsReset });
-}
-
-/** Opened from a card of the Tables tab: that table is selected first, and the model's load keeps a selection it finds. */
-function useFocusTable(open: boolean, tableId: string | null | undefined, select: (id: string) => void) {
-    useEffect(() => { if (open && tableId) select(tableId); }, [open, tableId, select]);
-}
-
-/** Enter a named tool only once per opening, after its table is available. */
-function useDesignerTarget(props: TablesManagerProps, data: DataModelState, canShowRows: boolean) {
-    const entered = useRef(false);
-    useEffect(() => {
-        if (!props.open) { entered.current = false; return; }
-        if (!props.startAt || !data.model || data.loading || entered.current) return;
-        if (props.startAt === 'rows' && !canShowRows) return;
-        entered.current = true;
-        if (props.startAt === 'new') data.addTable();
-        else data.setActiveTab(props.startAt);
-    }, [props.open, props.startAt, data, canShowRows]);
-}
-
-function useDesignerExit({ onClose }: TablesManagerProps, { dirty, saving }: DataModelState) {
-    const [discard, setDiscard] = useState(false);
-    const { t } = useTranslation();
-    const close = () => {
-        if (saving) return;
-        if (dirty) setDiscard(true);
-        else onClose?.();
-    };
-    const dialog = <ConfirmDialog open={discard} destructive
-        title={t('studio_workspace.discard_title', 'Discard table changes?')}
-        description={t('studio_workspace.discard_note', 'Your unsaved changes to tables and connectors will be lost.')}
-        cancelLabel={t('studio_workspace.stay', 'Keep editing')} confirmLabel={t('studio_workspace.discard', 'Discard changes')}
-        onCancel={() => setDiscard(false)} onConfirm={() => { setDiscard(false); onClose?.(); }} />;
-    return { close, dialog };
 }
 
 function useTableIndex(tables: ModelTable[]) {

@@ -174,21 +174,37 @@ function areaPlot({ width, height, data, series, palette, animate, stacked, clic
     );
 }
 
-// Lying-down bars: categories on the Y, values on the X, and the value
-// written right of each bar (LabelList) — the shape "requests per
-// kind" wants when the labels are words. Stacked bars skip the labels:
-// a per-segment number at the segment's end reads as the bar's total.
-function horizontalBarPlot({ width, height, data, xKey, series, palette, animate, stacked, clickable, chartClick, fmt, valueDomain, catLabel, parts }: PlotArgs) {
-    const label = catLabel ?? ((v: unknown) => String(v ?? ''));
-    const longest = data.reduce((m, r) => Math.max(m, label(r?.[xKey]).length), 0);
-    const catAxisWidth = Math.max(60, Math.min(160, 16 + 7 * longest));
+// Allow for the formatted amount at the end of the longest bar. On a narrow chart
+// the tooltip still shows it if there is too little space for readable labels.
+function horizontalLabels({ width, data, series, fmt, stacked, xKey, catLabel }: PlotArgs) {
+    const category = (value: unknown) => (catLabel ? catLabel(value) : String(value ?? '')) || '—';
+    const longest = data.reduce((m, r) => Math.max(m, category(r?.[xKey]).length), 0);
+    const catAxisWidth = Math.max(48, Math.min(160, Math.floor(width * 0.38), 16 + 7 * longest));
+    const maxChars = Math.max(3, Math.floor((catAxisWidth - 10) / 7));
+    const label = (v: unknown) => {
+        const text = category(v);
+        return text.length <= maxChars ? text : text.slice(0, maxChars - 1) + '…';
+    };
+    let length = 0;
+    if (!stacked) for (const row of data) {
+        for (const { key } of series) length = Math.max(length, fmt(row?.[key]).length);
+    }
+    const room = Math.max(30, length * 7 + 16);
+    const show = !stacked && width - catAxisWidth - room >= 88;
+    return { label, catAxisWidth, right: show ? room : 14, show };
+}
+
+// Stacked bars skip the labels. A per-segment number can read as a total.
+function horizontalBarPlot(args: PlotArgs) {
+    const { width, height, data, xKey, series, palette, animate, stacked, clickable, chartClick, fmt, valueDomain, parts } = args;
+    const { catAxisWidth, label, show, right } = horizontalLabels(args);
     return (
         <BarChart
             width={width}
             height={height}
             data={data}
             layout="vertical"
-            margin={{ right: 32 }}
+            margin={{ right }}
             onClick={chartClick}
             style={clickable ? { cursor: 'pointer' } : undefined}
         >
@@ -198,7 +214,7 @@ function horizontalBarPlot({ width, height, data, xKey, series, palette, animate
                 domain={valueDomain}
                 {...CHART_AXIS}
             />
-            <YAxis type="category" dataKey={xKey} width={catAxisWidth} tickFormatter={label} {...CHART_AXIS} />
+            <YAxis type="category" dataKey={xKey} width={catAxisWidth} interval={data.length * 20 < height - 33 ? 0 : undefined} tickFormatter={label} {...CHART_AXIS} />
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => (
                 <Bar
@@ -210,14 +226,14 @@ function horizontalBarPlot({ width, height, data, xKey, series, palette, animate
                     radius={[0, 3, 3, 0]}
                     isAnimationActive={animate}
                 >
-                    {stacked ? null : (
+                    {show ? (
                         <LabelList
                             dataKey={s.key}
                             position="right"
                             formatter={fmt}
                             style={{ fontSize: 11, fill: 'var(--text-secondary)' }}
                         />
-                    )}
+                    ) : null}
                 </Bar>
             ))}
         </BarChart>

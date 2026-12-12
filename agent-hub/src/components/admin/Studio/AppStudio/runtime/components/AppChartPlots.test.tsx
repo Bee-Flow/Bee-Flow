@@ -26,6 +26,14 @@ describe('chartPlot', () => {
         expect(el.props.layout).toBe('vertical');
     });
 
+    it('reserves the space a formatted amount needs and keeps the plot readable when narrow', () => {
+        const large = { horizontal: true, fmt: () => '€ 12.345,67' };
+        const bars = chartPlot(args(large));
+        expect(bars.props.margin.right).toBeGreaterThan(75);
+        expect(chartPlot(args({ ...large, width: 148 })).props.margin.right).toBeLessThan(30);
+        expect(chartPlot(args({ ...large, stacked: true })).props.margin.right).toBeLessThan(30);
+    });
+
     it('names period categories on a horizontal bar chart and on the slices of a pie', () => {
         const catLabel = (v: unknown) => (v === '2026-10' ? 'Oct 2026' : String(v));
         const data = [{ label: '2026-10', v: 1 }];

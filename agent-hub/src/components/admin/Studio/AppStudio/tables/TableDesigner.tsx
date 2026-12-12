@@ -6,8 +6,7 @@ import { RepeatableList } from '@/components/admin/product-website/fields';
 import FormulaField from '../inspector/logic/FormulaField';
 import { TextField } from '../inspector/panels/kit';
 import LocaleNumberField, { WholeNumberHint } from './LocaleNumberField';
-import { fieldTypeWord } from './fieldTypeWords';
-import { FieldIcon } from './FieldIcon';
+import FieldSummary from './FieldSummary';
 import { isWholeNumberField } from './numberInput';
 import { safeTargetTypes } from './fieldConversions';
 import FieldDisplayEditor from './FieldDisplayEditor';
@@ -338,24 +337,6 @@ interface TableDesignerProps {
     live?: LiveTypeChange | null;
     /** The new fields of field changes on their way: they go with their change, so they have no Remove of their own. */
     changing?: ReadonlySet<string> | null;
-}
-
-function FieldSummary({ field, tables }: { field: ModelField; tables: ModelTable[] }) {
-    const { t } = useTranslation();
-    const type = isWholeNumberField(field) ? 'integer' : field.type || 'text';
-    const target = type === 'relation' ? tables.find((table) => table.id === field.relation?.table) : null;
-    const label = target?.name || fieldTypeWord(t, type);
-    return (
-        <span className="studio-field-meta">
-            <code title={field.key}>{field.key}</code>
-            <span className="studio-field-type" title={label}><FieldIcon type={type} />{label}</span>
-            <span className="studio-field-flags">
-                {field.required && <span>{t('studio_apps_tables.designer.required', 'Required')}</span>}
-                {field.unique && <span>{t('studio_apps_tables.designer.unique', 'Unique')}</span>}
-                {field.indexed === true && <span>{t('studio_workspace.indexed', 'Indexed')}</span>}
-            </span>
-        </span>
-    );
 }
 
 export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false, focusField = null, live = null, changing = null }: TableDesignerProps) {

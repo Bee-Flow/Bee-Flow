@@ -6,7 +6,8 @@
 .studio-report-controls > label, .studio-report-controls legend, .studio-report-right h3 {
     font-size: 13px; font-weight: 580; line-height: 1.4; color: var(--ui-text);
 }
-.studio-report-controls :is(select,input[type=text],input:not([type])) { font-weight: 420; margin-top: 5px; width: 100%; }
+.studio-report-controls > label { display: flex; flex-direction: column; min-width: 0; gap: 5px; }
+.studio-report-controls :is(select,input:not([type=checkbox])) { font-weight: 420; width: 100%; }
 .studio-report-controls legend { width: 100%; margin-bottom: 6px; }
 .studio-report-controls legend span { float: right; color: var(--ui-text-muted); font-weight: 440; font-variant-numeric: tabular-nums; }
 .studio-report-controls fieldset, .studio-report-right { min-width: 0; }

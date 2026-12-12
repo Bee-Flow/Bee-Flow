@@ -1,14 +1,14 @@
-// @typecheck
+// @typecheck strict
 /**
  * A starting screen over one table, used by the editor and app_add_screen. Only descriptors
  * cross the boundary. The runtime reads the rows and grouped totals as the signed-in viewer.
  * Every component remains editable, and changing the recipe never alters a saved screen.
  *
- * @typedef {{key: string, type?: string, name?: string, computed?: unknown}} Column
+ * @typedef {{key: string, type: string, name?: string, computed?: unknown}} Column
  * @typedef {{id: string, name?: string, fields: Column[], layer?: string}} Table
  * @typedef {{count?: string, total?: string, average?: string, chart?: string, empty?: string}} Labels
  * @typedef {{value?: string, groupBy?: string, columns: string[], currency?: string, labels?: Labels}} Dashboard
- * @typedef {{type: string, tempId: string, props: Record<string, unknown>, style: {span: number}}} Part
+ * @typedef {{type: string, tempId: string, props: Record<string, unknown>, style: {span: number, height?: string}}} Part
  */
 
 export const DASHBOARD_COLUMNS = 12;
@@ -92,7 +92,7 @@ function chart(table, spec, group, label) {
         limit: byMonth ? 120 : 10,
     };
     return {
-        type: 'chart', tempId: 'breakdown', style: { span: 5 },
+        type: 'chart', tempId: 'breakdown', style: { span: 5, height: 'lg' },
         props: {
             title: heading, source, xKey: 'category', series: [{ key: 'result', label }],
             chartType: byMonth ? 'area' : 'bar', ...(byMonth ? { xType: 'time' } : { orientation: 'horizontal' }),
@@ -111,8 +111,8 @@ const COLUMN_FORMATS = {
 function records(table, spec) {
     const fields = new Map(table.fields.map((f) => [f.key, f]));
     const columns = spec.columns.map((key) => {
-        const field = fields.get(key);
-        return { key, label: fieldName(field), format: COLUMN_FORMATS[field.type] ?? 'text', sortable: true, filterable: true };
+        const field = fields.get(key) ?? { key, type: 'text' };
+        return { key, label: fieldName(field), format: COLUMN_FORMATS[field.type] ?? 'text', sortable: true, truncate: true };
     });
     return {
         type: 'data_grid', tempId: 'records', style: { span: spec.groupBy ? 7 : 12 },

@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 'use strict';
 
 /**
@@ -19,15 +19,23 @@ const FIX = {
     currency: 'For a monetary value use its three-letter uppercase currency code, otherwise omit currency.',
 };
 
+/** @typedef {import('../../builderTools').BuilderDraft} BuilderDraft */
+/** @typedef {import('../../../shared/appDefinition/dashboard.mjs').Dashboard & {tableId: string}} DashboardInput */
+
+/** @param {BuilderDraft} draftWrap @param {DashboardInput} spec */
 function tableFor(draftWrap, spec) {
-    return draftWrap.dataModel?.tables?.find((item) => item?.id === spec?.tableId);
+    const table = draftWrap.dataModel?.tables?.find((item) => item?.id === spec?.tableId);
+    if (!table?.fields || ownerOnlyTable(table)) return null;
+    return { id: table.id, fields: table.fields, name: table.name };
 }
 
+/** @param {BuilderDraft} draftWrap @param {{ name: string, dashboard?: DashboardInput }} args */
 function applyScreenWithLayout(draftWrap, args) {
     if (args?.dashboard === undefined) return applyAddScreen(draftWrap, args);
     const spec = args.dashboard;
     const table = tableFor(draftWrap, spec);
-    const issue = !table || ownerOnlyTable(table) ? 'tableId' : dashboardIssue(table, spec);
+    if (!table) return { error: 'Invalid dashboard.tableId. No screen added.', _fixHint: FIX.tableId };
+    const issue = dashboardIssue(table, spec);
     if (issue) return { error: `Invalid dashboard.${issue}. No screen added.`, _fixHint: FIX[issue] };
 
     const local = { ...draftWrap, _addedBatches: new Map(draftWrap._addedBatches) };
