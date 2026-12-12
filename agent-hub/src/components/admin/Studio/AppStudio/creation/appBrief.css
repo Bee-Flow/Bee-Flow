@@ -36,3 +36,17 @@
     .studio-brief-styles > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .studio-brief-footer button { width: 100%; }
 }
+/* The name and tab strip also live in the modal's scroll area. Keep the primary action reachable. */
+.studio-brief-footer {
+    position: sticky; bottom: -1rem; z-index: 1;
+    background: var(--ui-bg-surface); padding-bottom: 1rem; margin-bottom: -1rem;
+}
+.studio-app-brief :is(button,textarea) { scroll-margin-block-end: 6rem; }
+@media (max-height: 870px) {
+    .studio-app-brief { gap: 9px; }
+    .studio-app-brief textarea { height: calc(3lh + 18px); padding: 8px 12px; }
+    .studio-brief-styles { margin-top: 1px; }
+    .studio-brief-styles > div { padding-top: 6px; }
+    .studio-brief-styles button > svg { max-height: 72px; }
+    .studio-brief-footer { margin-top: 2px; padding-top: 10px; }
+}
