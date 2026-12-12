@@ -507,6 +507,25 @@ function withLinked(source = LINKED.source) {
     asMock(authFetch).mockResolvedValue({ ok: true, status: 200, json: async () => ({ tables: [linked, TABLE] }) });
 }
 
+describe('TablesManager — loaded and transformed tables', () => {
+    it.each(['raw', 'model'])('sends a %s table to the tool that owns it and prevents invalid writes', async (layer) => {
+        const table = { ...TABLE, layer };
+        asMock(studioAppsApi.getSchema).mockResolvedValue({ model: { modelVersion: 5, tables: [table] }, modelVersion: 5 });
+        asMock(authFetch).mockResolvedValue({ ok: true, status: 200, json: async () => ({ tables: [table] }) });
+        const onOpenSources = vi.fn();
+        const onOpenModel = vi.fn();
+        renderManager({ onOpenSources, onOpenModel });
+        await screen.findByTestId('managed-table');
+        expect(screen.getByRole('button', { name: 'Rows' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: /Make a form|Empty all tables|Delete Invoices|Add field/ })).toBeNull();
+        expect(!!screen.queryByRole('button', { name: 'Make a grid' })).toBe(layer === 'model');
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: layer === 'model' ? 'Edit steps' : 'Sources' }));
+        if (layer === 'model') expect(onOpenModel).toHaveBeenCalledWith(TABLE.id);
+        else expect(onOpenSources).toHaveBeenCalledOnce();
+    });
+});
+
 describe('TablesManager — table source (linked vs own storage)', () => {
     it('marks a linked table in the list and leaves an own-storage table’s name alone', async () => {
         withLinked();

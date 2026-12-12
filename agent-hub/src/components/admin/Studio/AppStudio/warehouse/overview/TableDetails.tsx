@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Braces, Cable, CalendarDays, CheckSquare, CircuitBoard, Database, Hash, Link2, Monitor, Network, Rows3, Table2, Type, Workflow, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Cable, Database, Link2, Monitor, Network, Rows3, Table2, Workflow, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -6,15 +6,11 @@ import { Button } from '@/ui/Button';
 import { StatusPill } from '@/ui/StatusPill';
 import type { TableColumn } from '../../inspector/aiFieldMatching';
 import type { DesignerTarget } from '../../tables/TablesManager';
+import { FieldIcon } from '../../tables/FieldIcon';
 import { fieldTypeWord } from '../../tables/fieldTypeWords';
 import type { CardKind, CardStatus, TableCard, TablesMap } from './tablesMapModel';
 
 export const KIND_ICON: Record<CardKind, LucideIcon> = { app: Table2, source: Cable, raw: Database, model: Workflow };
-const TYPES: Record<string, LucideIcon> = {
-    number: Hash, integer: Hash, autonumber: Hash, date: CalendarDays, datetime: CalendarDays, bool: CheckSquare,
-    relation: Link2, lookup: Link2, computed: CircuitBoard, json: Braces,
-};
-
 export function kindText(kind: CardKind, t: TranslateFn): string {
     if (kind === 'source') return t('studio_table.map.kind.source', 'Source');
     if (kind === 'raw') return t('studio_table.map.kind.raw', 'Loaded data');
@@ -44,10 +40,9 @@ export function CardStatusLabel({ card, onActivity }: { card: TableCard; onActiv
 
 export function FieldLine({ field }: { field: TableColumn }) {
     const { t } = useTranslation();
-    const Icon = Object.hasOwn(TYPES, field.type) ? TYPES[field.type] : Type;
     return (
         <span className="studio-field-line">
-            <Icon size={13} aria-hidden />
+            <FieldIcon type={field.type} size={13} />
             <span className="truncate" title={field.name || field.key}>{field.name || field.key}</span>
             <span>{fieldTypeWord(t, field.type)}</span>
         </span>

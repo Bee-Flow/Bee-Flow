@@ -1,3 +1,4 @@
+import './tableWorkspace.css';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, Dispatch } from 'react';
 import EmptyTablesDialog from './EmptyTablesDialog';
@@ -10,7 +11,7 @@ import TableDetail, { NoTableSelected } from './TableDetail';
 import { useDeriveWiring } from './derive/useDeriveWiring';
 import { ManagerFooter, ManagerTabBar, PeopleTab, Spinner, TableList } from './TablesManagerParts';
 import { roleKeysOf } from './fieldAccess';
-import { tableSourceOf } from './tablesManagerModel';
+import { isWarehouseTable, tableSourceOf } from './tablesManagerModel';
 import type { DataModelState, ManagerTab } from './useDataModel';
 import type { ModelTable } from './tablesManagerModel';
 import { fieldsUnsavedOf } from './savedSnapshot';
@@ -69,8 +70,6 @@ export type DesignerTarget = ManagerTab | 'new';
 
 export interface TablesManagerProps {
     open: boolean;
-    /** Asks for the modal chrome to be dropped (the Data view). Not read yet. */
-    inline?: boolean;
     onClose?: () => void;
     appId: string;
     /** The app is published: a save of its data model is live at once. */
@@ -85,6 +84,7 @@ export interface TablesManagerProps {
     dispatch?: Dispatch<AppEditorAction>;
     /** Opens the Sources subtab of the Data view: the Connectors tab links there. */
     onOpenSources?: () => void;
+    onOpenModel?: (tableId: string) => void;
     /** The table selected when the designer opens (a card on the Tables tab was clicked). */
     focusTableId?: string | null;
     startAt?: DesignerTarget;
@@ -106,7 +106,7 @@ interface GenerateInputs extends TablesManagerProps {
  * that one, or committing it would put back what the save rewrote.
  */
 async function generateOnScreen(kind: 'form' | 'grid', { t, data, selected, savedById, definition, screenId, onCommit, dispatch, onClose, onGenerated }: GenerateInputs) {
-    if (!definition || !selected) return;
+    if (!definition || !selected || selected.layer === 'raw' || (kind === 'form' && isWarehouseTable(selected))) return;
     const wasDirty = data.dirty;
     const saved = wasDirty ? await data.saveModel() : null;
     if (saved && !saved.ok) return;
@@ -180,6 +180,26 @@ function useTableIndex(tables: ModelTable[]) {
     }, [tables]);
 }
 
+// Sending no IDs means every table. Name exactly the eligible ones in a mixed model.
+function emptyableIds(tables: ModelTable[], saved: Set<string>) {
+    const ids = tables.filter((t) => saved.has(t.id) && !isWarehouseTable(t) && !tableSourceOf(t)).map((t) => t.id);
+    return ids.length === saved.size ? null : ids;
+}
+
+function useSelectedTable({ tables, selectedId }: DataModelState, savedById: Map<string, ModelTable>) {
+    const selected = tables.find((tbl) => tbl.id === selectedId) || null;
+    // Which of the two kinds is the selected table? Memoised because
+    // tableSourceOf returns a NEW object: without this the effect below runs
+    // again on every render.
+    const selectedSource = useMemo(() => (selected ? tableSourceOf(selected) : null), [selected]);
+
+    // Rows live in the table the SERVER has; a draft table has none yet, and a
+    // draft field is not a column until the model is saved.
+    const selectedSaved = selected ? (savedById.get(selected.id) || null) : null;
+    const canShowRows = !!selectedSaved && !selectedSource && !isWarehouseTable(selected);
+    return { selected, selectedSaved, selectedSource, canShowRows };
+}
+
 export default function TablesManager(props: TablesManagerProps) {
     const { open, appId, appName = '', canEmpty = true } = props;
     const { t } = useTranslation();
@@ -202,16 +222,8 @@ export default function TablesManager(props: TablesManagerProps) {
 
     const { savedById, savedTableIds, savedIds } = useTableIndex(savedTables);
     const roleKeys = useMemo(() => roleKeysOf(model?.roles), [model]);
-    const selected = tables.find((tbl) => tbl.id === selectedId) || null;
-    // Which of the two kinds is the selected table? Memoised because
-    // tableSourceOf returns a NEW object: without this the effect below runs
-    // again on every render.
-    const selectedSource = useMemo(() => (selected ? tableSourceOf(selected) : null), [selected]);
-
-    // Rows live in the table the SERVER has; a draft table has none yet, and a
-    // draft field is not a column until the model is saved.
-    const selectedSaved = selected ? (savedById.get(selected.id) || null) : null;
-    useDesignerTarget(props, data, !!selectedSaved && !selectedSource);
+    const { selected, selectedSaved, selectedSource, canShowRows } = useSelectedTable(data, savedById);
+    useDesignerTarget(props, data, canShowRows);
     const exit = useDesignerExit(props, data);
     // Where values a save takes away go and until when, and the safe route from the designer.
     const { kept, changeSafely, saveLive, confirmDialog } = useSafeRoute(appId, data, change, savedTables, () => save());
@@ -222,13 +234,13 @@ export default function TablesManager(props: TablesManagerProps) {
     // datatable. Showing an empty rows view would claim the table is empty,
     // and that is something else than "not visible here".
     useEffect(() => {
-        if (activeTab === 'rows' && (!selectedSaved || selectedSource)) setActiveTab('tables');
-    }, [activeTab, selectedSaved, selectedSource, setActiveTab]);
+        if (activeTab === 'rows' && !canShowRows) setActiveTab('tables');
+    }, [activeTab, canShowRows, setActiveTab]);
 
     const deletingTable = tables.find((tbl) => tbl.id === data.confirmDeleteId) || null;
     const generate = (kind: 'form' | 'grid') => generateOnScreen(kind, { ...props, t, data, selected, savedById });
 
-    const designer = activeTab === 'rows' && selectedSaved ? (
+    const designer = activeTab === 'rows' && canShowRows && selectedSaved ? (
         <RowsTab key={`${selectedSaved.id}:${rowsEpoch}`} appId={appId} table={selectedSaved} tables={savedTables}
             // Compared with the model as the server last accepted it, in the draft's own shape: the table
             // list of the rows endpoint carries other members, and differed from the draft even unchanged.
@@ -237,6 +249,7 @@ export default function TablesManager(props: TablesManagerProps) {
         <>{held.ids.has(selected.id) ? <HeldTableNote /> : null}
         <TableDetail table={selected} tables={tables} savedTable={savedById.get(selected.id) || null} onChange={data.renameSelected} roles={roleKeys}
             isSaved={savedIds.has(selected.id)} source={selectedSource} onGenerate={generate} onSave={() => void saveLive()} saving={saving} dirty={dirty}
+            onOpenSources={props.onOpenSources} onOpenModel={props.onOpenModel}
             focusField={engineMove.focus}
             live={change.live ? { kept, onChangeSafely: (fieldId, toType) => changeSafely(selected.id, fieldId, toType) } : null}
             changing={change.running}
@@ -254,11 +267,8 @@ export default function TablesManager(props: TablesManagerProps) {
             open={open}
             onClose={exit.close}
             title={t('studio_apps_tables.manager.title', 'Tables')}
+            headerActions={dirty ? <span className="studio-table-unsaved" role="status">{t('studio_workspace.unsaved', 'Unsaved changes')}</span> : null}
             description={t('studio_apps_tables.manager.description', 'Design the data behind your app, then drop a form or grid onto the current screen.')}
-            // 'full', not 'xl'. This dialog holds a table list, a field
-            // designer, a rows grid and the connector editor side by side —
-            // max-w-4xl gave the designer about 616px of usable width, so every
-            // one of those was scrolling inside a column.
             size="full"
             // One height, whatever is inside: a centred dialog sized by its content opened small around the
             // loading spinner, then jumped up when the tables arrived and again with every table picked.
@@ -316,7 +326,7 @@ export default function TablesManager(props: TablesManagerProps) {
                         // With unsaved changes only the sentence: opening Sources closes the designer and would drop them.
                         onDelete={(id: string) => data.askDelete(id, dirty ? undefined : props.onOpenSources)} onAdd={data.addTable} heldIds={held.ids}
                         onEmpty={canEmpty ? (id) => setEmptyTarget({ ids: [id] }) : undefined}
-                        onEmptyAll={canEmpty ? () => setEmptyTarget({ ids: null }) : undefined} />
+                        onEmptyAll={canEmpty ? () => setEmptyTarget({ ids: emptyableIds(tables, savedIds) }) : undefined} />
                     {/* Designer + generators, or the selected table's rows */}
                     <div className="min-w-0 flex-1">{designer}</div>
                 </div>

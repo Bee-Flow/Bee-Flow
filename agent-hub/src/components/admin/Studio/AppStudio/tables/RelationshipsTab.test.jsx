@@ -97,6 +97,20 @@ describe('RelationshipsTab', () => {
         expect(next.find((t) => t.id === 'tbl_msg').fields).toHaveLength(1);
     });
 
+    it('adds a relationship from the keyboard, explaining which table will receive a field', async () => {
+        const user = userEvent.setup();
+        const { onChange } = setup();
+        const add = screen.getByRole('button', { name: 'Add relationship' });
+        expect(add.disabled).toBe(true);
+        await user.selectOptions(screen.getByRole('combobox', { name: /child table/i }), 'tbl_att');
+        const parent = screen.getByRole('combobox', { name: /parent table/i });
+        expect(Array.from(parent.options).map((o) => o.value)).toEqual(['', 'tbl_msg']);
+        await user.selectOptions(parent, 'tbl_msg');
+        expect(screen.getByText(/Creates a link field in Attachments/)).toBeTruthy();
+        await user.click(add);
+        expect(onChange.mock.calls[0][0][1].fields.at(-1).relation).toEqual({ table: 'tbl_msg' });
+    });
+
     it('refuses a self-link and says why, without touching the model', async () => {
         const user = userEvent.setup();
         const { onChange } = setup();

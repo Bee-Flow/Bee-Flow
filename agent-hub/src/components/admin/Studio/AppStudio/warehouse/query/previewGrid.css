@@ -24,8 +24,8 @@
     top: 0;
     z-index: 1;
     vertical-align: top;
-    min-width: 175px;
-    max-width: 245px;
+    min-width: 165px;
+    max-width: 220px;
     padding: 10px 12px;
     border-bottom: 1px solid var(--ui-border);
     background-color: color-mix(in srgb, var(--ui-text) 3%, var(--ui-bg-surface));
@@ -41,11 +41,11 @@
 .studio-preview-grid tbody tr:last-child td { border-bottom: 0; }
 .studio-preview-grid tbody tr:nth-child(even) { background: color-mix(in srgb, var(--ui-text) 2%, transparent); }
 .studio-preview-grid tbody tr:hover { background-color: var(--studio-tint, var(--ui-bg-subtle)); }
-.studio-column-head { width: 100%; max-width: 220px; overflow-wrap: anywhere; }
+.studio-column-head { width: 100%; max-width: 190px; overflow-wrap: anywhere; }
 .studio-column-head > :first-child { color: var(--ui-text); font-size: 13px; font-weight: 650; }
 .studio-column-head button:first-child { color: var(--studio-blue, var(--ui-text)); cursor: pointer; }
 .studio-column-head > :not(:first-child) { font-size: 11.5px; line-height: 16px; }
-.studio-column-head > span:last-child > * { white-space: normal; text-align: left; }
+.studio-column-head > span:last-child > *, .studio-column-head > span:last-child .truncate { white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .studio-column-head progress { display: block; width: 100%; height: 4px; appearance: none; border: 0; margin: 3px 0; }
 .studio-column-head progress::-webkit-progress-bar { background-color: var(--ui-border); border-radius: 4px; }
 .studio-column-head progress::-webkit-progress-value { background: var(--studio-teal, #0d8c79); border-radius: 4px; }

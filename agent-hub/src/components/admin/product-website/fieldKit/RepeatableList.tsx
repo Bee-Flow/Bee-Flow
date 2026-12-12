@@ -13,6 +13,8 @@ interface RepeatableListProps<T> {
     addLabel?: string;
     /** A per-row label (the link's own label, the column's heading) instead of only "#n". */
     itemLabel?: (item: T, idx: number) => unknown;
+    /** Compact non-interactive properties that stay visible on a closed row. */
+    itemMeta?: (item: T) => ReactNode;
     collapsible?: boolean;
     /** Opt-in "Duplicate": returns the clone, inserted directly after the source. */
     duplicateItem?: (item: T) => T;
@@ -101,6 +103,7 @@ interface RowHeaderProps {
     idx: number;
     count: number;
     customLabel: string;
+    meta?: ReactNode;
     collapsible: boolean;
     isCollapsed: boolean;
     onToggle: () => void;
@@ -109,14 +112,15 @@ interface RowHeaderProps {
     onRemove: (() => void) | null;
 }
 
-function RowHeader({ idx, count, customLabel, collapsible, isCollapsed, onToggle, onMove, onDuplicate, onRemove }: RowHeaderProps) {
+function RowHeader({ idx, count, customLabel, meta, collapsible, isCollapsed, onToggle, onMove, onDuplicate, onRemove }: RowHeaderProps) {
     const { t } = useTranslation();
+    const Heading = collapsible ? 'button' : 'span';
     return (
         <div className="flex items-center justify-between mb-2 gap-2 min-w-0">
-            <span
+            <Heading
+                type={collapsible ? 'button' : undefined}
                 className={`text-xs text-[var(--text-muted)] truncate min-w-0 flex items-center gap-1.5 ${collapsible ? 'cursor-pointer select-none' : ''}`}
                 onClick={collapsible ? onToggle : undefined}
-                role={collapsible ? 'button' : undefined}
                 aria-expanded={collapsible ? !isCollapsed : undefined}
             >
                 {collapsible ? (
@@ -129,7 +133,8 @@ function RowHeader({ idx, count, customLabel, collapsible, isCollapsed, onToggle
                 {customLabel ? (
                     <span className="text-[var(--text-secondary)] font-medium truncate">{customLabel}</span>
                 ) : null}
-            </span>
+                {isCollapsed ? meta : null}
+            </Heading>
             <div className="flex items-center gap-1 shrink-0">
                 {/* Bare arrow glyphs have no useful accessible
                     name — a screen reader announced "button, up
@@ -161,7 +166,7 @@ function RowHeader({ idx, count, customLabel, collapsible, isCollapsed, onToggle
  * "Duplicate" button between ↓ and Remove. When omitted, the button isn't
  * rendered — no other repeater sees any change.
  */
-export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, label, addLabel, itemLabel, collapsible = false, duplicateItem, maxItems, openItem = null, canRemove }: RepeatableListProps<T>) {
+export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, label, addLabel, itemLabel, itemMeta, collapsible = false, duplicateItem, maxItems, openItem = null, canRemove }: RepeatableListProps<T>) {
     const { t } = useTranslation();
     const { open, listRef } = useOpenRow(openItem);
     const { collapsedMap, toggleCollapsed, expand } = useCollapsedRows(items, collapsible, open);
@@ -216,6 +221,7 @@ export function RepeatableList<T>({ items = [], onChange, renderItem, makeNew, l
                             idx={idx}
                             count={items.length}
                             customLabel={customLabel}
+                            meta={itemMeta?.(item)}
                             collapsible={collapsible}
                             isCollapsed={isCollapsed}
                             onToggle={() => toggleCollapsed(rowKey)}

@@ -61,7 +61,7 @@ export interface TablesTabProps {
     /** Opens Access and privacy in the Roles area (the owner's): who reads which table is set there. */
     onOpenAccess?: () => void;
     /** Open on the sources or the list (a link that asked for the former Sources or Map subtab). */
-    initial?: 'sources' | 'list' | 'transform' | null;
+    initial?: { modelId: string } | 'sources' | 'list' | 'transform' | null;
     api?: ModelTablesApi;
     runsApi?: WarehouseApi;
     activityApi?: ActivityApi;
@@ -75,6 +75,7 @@ function areaOf(s: Screen): TablesArea {
 }
 
 function firstScreen(initial: TablesTabProps['initial'], owner: boolean): Screen {
+    if (initial && typeof initial === 'object' && owner) return { kind: 'model', id: initial.modelId };
     if (initial === 'sources' && owner) return { kind: 'sources', adding: null };
     if (initial === 'transform' && owner) return { kind: 'transform' };
     return initial === 'list' ? { kind: 'list' } : { kind: 'cards' };

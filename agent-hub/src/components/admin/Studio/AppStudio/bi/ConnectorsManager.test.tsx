@@ -152,9 +152,10 @@ describe('ConnectorsManager — adding one', () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('renders a friendly empty state', () => {
-        const { getByText } = renderMgr([]);
-        expect(getByText(/No connectors yet/i)).toBeTruthy();
+    it('opens directly on the source choices without an empty connector list', () => {
+        const { getByRole, queryByText } = renderMgr([]);
+        expect(getByRole('radiogroup', { name: /where should this get its data/i })).toBeVisible();
+        expect(queryByText(/No connectors yet/i)).toBeNull();
     });
 });
 

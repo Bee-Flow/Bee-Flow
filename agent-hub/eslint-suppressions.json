@@ -4385,11 +4385,6 @@
       "count": 1
     }
   },
-  "src/components/admin/product-website/fieldKit/RepeatableList.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    }
-  },
   "src/components/admin/product-website/fieldKit/basicFields.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1

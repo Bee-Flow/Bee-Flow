@@ -75,13 +75,13 @@ interface DataViewProps {
     onOpenAccess?: () => void;
 }
 
-type Start = 'sources' | 'transform' | 'list' | null;
+type Start = { modelId: string } | 'sources' | 'transform' | 'list' | null;
 const sectionOf = (tab: string): Start => tab === 'map' ? 'list' : tab === 'sources' || tab === 'transform' ? tab : null;
 
 /** A link to "models" from an earlier version still opens Measures. */
 function useDataNavigation(initial: string, warehouseOn: boolean, pending: boolean) {
     const [tab, select] = useState(initial === 'models' ? 'measures' : initial);
-    const [start, setStart] = useState({ screen: sectionOf(initial), key: 0 });
+    const [start, setStart] = useState<{ screen: Start; key: number }>({ screen: sectionOf(initial), key: 0 });
     const [area, setArea] = useState<TablesArea>('tables');
     const { reportDataTab } = useAppPlace();
     const reportDataArea = useEditorChrome()?.reportDataArea;
@@ -93,9 +93,9 @@ function useDataNavigation(initial: string, warehouseOn: boolean, pending: boole
         reportDataArea?.(focus);
         return () => reportDataArea?.(null);
     }, [reportDataArea, focus]);
-    const go = (to: string) => {
+    const go = (to: string, modelId?: string) => {
         select(to);
-        setStart((cur) => ({ screen: sectionOf(to), key: cur.key + 1 }));
+        setStart((cur) => ({ screen: modelId ? { modelId } : sectionOf(to), key: cur.key + 1 }));
     };
     const show = useCallback((next: TablesArea) => { setArea(next); select(next); }, []);
     return { active, go, show, key: start.key, initial: available ? start.screen : null };
@@ -154,9 +154,10 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
                         onAreaChange={nav.show} onOpenDesigner={(tableId, target) => setDesigner({ tableId, target })} onOpenAccess={onOpenAccess} />
                 ) : null}
                 {designer ? (
-                    <TablesManager open inline focusTableId={designer.tableId} startAt={designer.target}
+                    <TablesManager open focusTableId={designer.tableId} startAt={designer.target}
                         onClose={close} appId={app.id} isPublished={app.isPublished} appName={app.name}
                         canEmpty={!disabled && mayEmpty} definition={definition} screenId={screenId} onCommit={onCommit} dispatch={dispatch}
+                        onOpenModel={warehouseOn ? (tableId) => { close(); nav.go('transform', tableId); } : undefined}
                         onGenerated={onLeave} onOpenSources={warehouseOn ? () => { close(); nav.go('sources'); } : undefined} />
                 ) : null}
             </div>

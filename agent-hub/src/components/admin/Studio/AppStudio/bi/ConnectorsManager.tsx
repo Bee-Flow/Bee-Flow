@@ -157,10 +157,10 @@ export default function ConnectorsManager({
     const choosing = adding || list.length === 0;
 
     return (
-        <div className="flex gap-4 min-h-[22rem]">
-            <ConnectorList list={list} grouped={grouped} selectedId={selectedId} adding={adding} choosing={choosing} catalog={catalog}
+        <div className="studio-connection-split flex gap-4 min-h-[22rem]">
+            {list.length ? <ConnectorList list={list} grouped={grouped} selectedId={selectedId} adding={adding} choosing={choosing} catalog={catalog}
                 disabled={disabled} onSelect={(id) => { setAdding(false); setSelectedId(id); }} onRemove={removeConnector}
-                onPick={() => setPicking(true)} onAdd={() => setAdding(true)} />
+                onPick={() => setPicking(true)} onAdd={() => setAdding(true)} /> : null}
 
             {/* Editor */}
             <div className="min-w-0 flex-1">
