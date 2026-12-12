@@ -8,7 +8,7 @@
  *
  * Who it sends to is read from its steps where it has fixed steps (the plan's `recipients`, server
  * core/cowork/planTrust.mts sendsToOf, and what the plan may reach); a task a mail starts drafts its reply to the
- * sender; any other task tells only its owner. Pure: no fetching, no React.
+ * sender; otherwise the saved delivery choices apply. Pure: no fetching, no React.
  */
 import { isMailTriggerItem } from '../mailTrigger';
 import type { Independence, IndependenceState } from '@/api/coworkIndependence';
@@ -46,7 +46,7 @@ export function recipientWord(recipient: string | null | undefined, t: Translate
 }
 
 export interface SendsFacts {
-    item: Pick<CoworkItem, 'triggerKind' | 'trigger'>;
+    item: Pick<CoworkItem, 'triggerKind' | 'trigger' | 'setup'>;
     mode: TaskMode;
     plan: PlanState | null | undefined;
 }
@@ -86,6 +86,8 @@ export function recipientsOf(facts: SendsFacts, t: TranslateFn): string[] {
     const { item, mode, plan } = facts;
     if (isMailTriggerItem({ triggerKind: item.triggerKind ?? null, trigger: item.trigger })) return [t('cowork_task.sends.sender', 'The sender of the mail, as a draft for you to send')];
     if (mode === 'steps' && plan?.draft) return planRecipients(plan, t);
+    const chosen = item.setup?.sendsTo;
+    if (chosen) return [...(chosen.me ? [t('cowork_task.sends.you', 'You')] : []), ...chosen.others];
     return [t('cowork_task.sends.you', 'You')];
 }
 

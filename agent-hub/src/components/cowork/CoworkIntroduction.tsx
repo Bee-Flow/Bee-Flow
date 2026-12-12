@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { introPlan } from './coworkIntroPlan';
 import { coworkIntroStory, type IntroBeat } from './coworkIntroStory';
 import type { OrbStep } from '@/api/coworkPlan.types';
@@ -34,6 +34,7 @@ function evidenceOf(beat?: IntroBeat) {
 /** The tour's clock. Bee moves on by herself; Back and Next only choose where to, and the scene on screen leaves first. */
 function useTour(story: IntroBeat[]) {
     const reduced = useReducedMotion();
+    const [paused, setPaused] = useState(reduced);
     const [scene, setScene] = useState(0);
     const [next, setNext] = useState<number | null>(null);
     const [visible, setVisible] = useState(!document.hidden);
@@ -49,14 +50,14 @@ function useTour(story: IntroBeat[]) {
             const timer = window.setTimeout(() => { setScene(next); setNext(null); }, reduced ? 0 : LEAVE_MS);
             return () => window.clearTimeout(timer);
         }
-        if (!visible || !pause) return;
+        if (paused || !visible || !pause) return;
         const timer = window.setTimeout(() => setNext(scene + 1), pause);
         return () => window.clearTimeout(timer);
-    }, [scene, next, visible, pause, reduced]);
+    }, [scene, next, visible, pause, reduced, paused]);
     const go = (to: number) => setNext(Math.max(0, Math.min(to, story.length)));
     // Skip is an answer, not a scene change: the choice is there at once.
     const skip = () => { setNext(null); setScene(story.length); };
-    return {scene, beat, leaving: next !== null, upcoming: next === null ? beat : story[next], go, skip};
+    return {scene, beat, leaving: next !== null, upcoming: next === null ? beat : story[next], go, skip, paused, toggle: () => setPaused(value => !value)};
 }
 
 interface IntroductionProps {
@@ -81,7 +82,7 @@ function useEscape(onClose: (() => void) | undefined) {
 export default function CoworkIntroduction({ choose, current, onClose }: IntroductionProps) {
     const { t } = useTranslation();
     const story = coworkIntroStory(t);
-    const {scene, beat, leaving, upcoming, go, skip} = useTour(story);
+    const {scene, beat, leaving, upcoming, go, skip, paused, toggle} = useTour(story);
     useEscape(onClose);
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => { close.current?.focus(); }, []);
@@ -112,7 +113,7 @@ export default function CoworkIntroduction({ choose, current, onClose }: Introdu
             <IntroEvidence beat={beat} choose={choose} current={current} />
           </div>
         </div>
-        <IntroFooter scene={scene} story={story} go={to => { asked.current = true; go(to); }} skip={() => { asked.current = true; skip(); }} />
+        <IntroFooter paused={paused} toggle={toggle} scene={scene} story={story} go={to => { asked.current = true; go(to); }} skip={() => { asked.current = true; skip(); }} />
     </div>;
 }
 
@@ -123,7 +124,7 @@ function IntroEvidence({beat, choose, current}: {beat?: IntroBeat} & Pick<Introd
 }
 
 /** Where you are in the tour, a step back or ahead, and the way out. After the tour: the way back in. */
-function IntroFooter({scene, story, go, skip}: {scene: number; story: IntroBeat[]; go: (to: number) => void; skip: () => void}) {
+function IntroFooter({scene, story, go, skip, paused, toggle}: {paused: boolean; toggle: () => void; scene: number; story: IntroBeat[]; go: (to: number) => void; skip: () => void}) {
     const {t} = useTranslation();
     const back = t('cowork_home.tour.back', 'Back');
     const onward = t('cowork_home.tour.next', 'Next');
@@ -131,7 +132,11 @@ function IntroFooter({scene, story, go, skip}: {scene: number; story: IntroBeat[
         <span>{t('cowork_home.tour.change_later', 'You can change this later.')}</span>
         <button type="button" className={LINK_INLINE} onClick={() => go(0)}>{t('cowork_home.tour.replay', 'Watch the intro again')}</button>
     </div>;
+    const action = paused ? t('cowork_guide.play_tour', 'Play intro') : t('cowork_guide.pause_tour', 'Pause intro');
     return <div className="cowork-intro-footer" data-tour>
+        <button type="button" className={LINK_INLINE} onClick={toggle} aria-label={action} title={action}>
+            {paused ? <Play aria-hidden size={16}/> : <Pause aria-hidden size={16}/>}
+        </button>
         <button type="button" className={LINK_INLINE} aria-label={back} title={back} disabled={scene === 0} onClick={() => go(scene - 1)}><ChevronLeft aria-hidden size={16}/></button>
         <ol className="cowork-intro-dots" aria-hidden="true">{story.map((item, index) =>
             <li key={item.id} data-state={index === scene ? 'now' : index < scene ? 'done' : 'ahead'}/>)}</ol>

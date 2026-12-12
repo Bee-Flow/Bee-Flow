@@ -72,7 +72,7 @@ const CAUSE: Readonly<Record<CoworkSetupCause, readonly [string, string]>> = {
 };
 
 /** Without an AI to use, the AI cannot work it out every run either: no fallback that fails the same way. */
-export const otherWaysThanMaking = ({ cause }: { cause?: CoworkSetupCause }): boolean => cause !== 'no_model';
+export const otherWaysThanMaking = ({ cause, keepSteps }: { cause?: CoworkSetupCause; keepSteps?: boolean }): boolean => !keepSteps && cause !== 'no_model';
 
 /** Why the steps could not be made, in a sentence. */
 export function causeWords(cause: CoworkSetupCause | undefined, t: TranslateFn): string {

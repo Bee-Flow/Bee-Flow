@@ -8,7 +8,7 @@ import type { CoworkPayload } from '@/api/cowork.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import CoworkActivity from './CoworkActivity';
 import { schedulePartOf, timeOf, WEEK_DAYS, withTime, type SchedulePart } from './coworkConfirmModel';
-import { advanceByRepeat, COWORK_REPEAT_OPTIONS, resolveWhen, toDateInput } from './coworkSchedule';
+import { advanceByRepeat, COWORK_REPEAT_OPTIONS, resolveWhen, toDateInput, toTimeInput } from './coworkSchedule';
 import CoworkTimeField from './CoworkTimeField';
 import { ALERT, BUTTON_PRIMARY, FIELD, LINK_INLINE, META } from './coworkUi';
 import { SegmentedControl } from '@/ui/SegmentedControl';
@@ -53,13 +53,13 @@ function chosenSchedule(payload: CoworkPayload, repeat: string, day: string, dat
         if (!first || first <= now) return null;
         return { repeatInterval, nextRunAt: first.toISOString(), ...(repeatInterval ? { timeOfDay: time } : {}) };
     }
-    const daysOfWeek = payload.daysOfWeek?.length ? payload.daysOfWeek : day ? [day] : undefined;
+    const daysOfWeek = day ? [day] : payload.daysOfWeek;
     if (weekly(repeat) && !daysOfWeek?.length) return null;
     return schedulePartOf(withTime({ ...payload, repeatInterval, daysOfWeek }, time, now));
 }
 
 /** What is still missing from the answer; 'past': the moment chosen has passed. Null when it is complete. */
-export type ScheduleGap = 'moment' | 'how_often' | 'day' | 'date' | 'time' | 'past' | null;
+export type ScheduleGap = 'moment' | 'how_often' | 'day' | 'date' | 'time' | 'past' | 'invalid' | null;
 
 function gapOf(repeat: string, needsWeekday: boolean, day: string, date: string, time: string): ScheduleGap {
     if (!repeat) return 'moment';
@@ -68,8 +68,10 @@ function gapOf(repeat: string, needsWeekday: boolean, day: string, date: string,
     if (needsWeekday && !day) return 'day';
     if (dated(repeat) && !date) return 'date';
     if (!time) return 'time';
-    const first = dated(repeat) ? resolveWhen('custom', { date, time }) : null;
-    return first && first <= new Date() ? 'past' : null;
+    if (!dated(repeat)) return null;
+    const first = resolveWhen('custom', { date, time });
+    if (!first || toDateInput(first) !== date || toTimeInput(first) !== time) return 'invalid';
+    return first <= new Date() ? 'past' : null;
 }
 
 type ScheduleInput = Pick<Props, 'payload' | 'knownTime' | 'firstDate' | 'once'> & {
@@ -104,11 +106,11 @@ export function useScheduleInput(props: ScheduleInput) {
     const [time, setTime] = useState(start.time);
     const [date, setDate] = useState(start.date);
     // Several days can only be kept as they are: the day field holds one.
-    const keepsDays = !props.change || ((props.payload.daysOfWeek?.length ?? 0) > 1 && weekly(repeat));
+    const keepsDays = weekly(repeat) && (!props.change || (props.payload.daysOfWeek?.length ?? 0) > 1);
     const payload = keepsDays ? props.payload : { ...props.payload, daysOfWeek: undefined };
     const needsWeekday = weekly(repeat) && !payload.daysOfWeek?.length;
     // 'pick': Repeat is chosen, how often not yet.
-    const answer = () => chosenSchedule(payload, repeat === 'pick' ? '' : repeat, day, date, time);
+    const answer = () => gap ? null : chosenSchedule(payload, repeat, needsWeekday ? day : '', date, time);
     const timeOnly = !!cadence && !needsWeekday && (!dated(repeat) || !!props.firstDate);
     const gap = gapOf(repeat, needsWeekday, day, date, time);
     return { cadence, repeat, setRepeat, needsWeekday, day, setDay, date, setDate, time, setTime, timeOnly, answer, gap };
@@ -144,6 +146,7 @@ const asksTime = (repeat: string, knownTime?: string) => !!repeat && !['hourly',
 
 /** The moment chosen has passed: said, with what to do, next to the fields. */
 function PastMoment({ gap, t }: { gap: ScheduleGap; t: TranslateFn }) {
+    if (gap === 'invalid') return <p role="alert" className={`basis-full ${ALERT}`}>{t('cowork_guide.invalid_time', 'That time does not exist on this date. Choose a different time.')}</p>;
     if (gap !== 'past') return null;
     return <p role="alert" className={`basis-full ${ALERT}`}>{t('cowork_home_flow.when.past', 'That moment has passed. Choose a later date or time.')}</p>;
 }
@@ -152,6 +155,7 @@ export function ScheduleFields({ input, knownTime, firstDate }: { input: ReturnT
     const { t, locale } = useTranslation();
     const { cadence, repeat, setRepeat, needsWeekday, day, setDay, date, setDate, time, setTime, timeOnly, gap } = input;
     const timeId = useId();
+    const correct = gap === 'past' || gap === 'invalid';
     return <>
         {!cadence && <MomentChoice repeat={repeat} setRepeat={setRepeat} t={t} />}
         {needsWeekday && <label className="grid gap-1">{t('cowork_home.confirm.which_day', 'Which day?')}
@@ -160,12 +164,12 @@ export function ScheduleFields({ input, knownTime, firstDate }: { input: ReturnT
                 {WEEK_DAYS.map((value, i) => <option key={value} value={value}>{new Date(2024, 0, 8 + i, 12).toLocaleDateString(locale, { weekday: 'long' })}</option>)}
             </select>
         </label>}
-        {dated(repeat) && !firstDate && <label className="grid gap-1">{t('cowork.when.date_aria', 'Date')}
+        {dated(repeat) && (!firstDate || correct || date !== firstDate) && <label className="grid gap-1">{t('cowork.when.date_aria', 'Date')}
             <input required className={FIELD} type="date" min={toDateInput(new Date())} value={date} onChange={event => setDate(event.target.value)} />
         </label>}
-        {asksTime(repeat, knownTime) && <div className="grid gap-1">
+        {asksTime(repeat, correct || (knownTime && knownTime !== time) ? undefined : knownTime) && <div className="grid gap-1">
             <label htmlFor={timeId} className={timeOnly ? 'sr-only' : undefined}>{t('cowork_home.confirm.what_time', 'At what time?')}</label>
-            <CoworkTimeField id={timeId} value={time} onChange={setTime} />
+            <CoworkTimeField id={timeId} value={time} onChange={setTime} onInvalidTime={() => setTime('')} />
         </div>}
         <PastMoment gap={gap} t={t} />
     </>;

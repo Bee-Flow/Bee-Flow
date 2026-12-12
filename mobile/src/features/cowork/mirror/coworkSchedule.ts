@@ -90,11 +90,11 @@ export function repeatLabel(value: string | null | undefined, t: TranslateFn | n
  * The weekdays of a spec in the reader's own locale, in week order (never the order the array arrived in), by their
  * full names: "Monday and Tuesday". Noon on the anchor dates, so a DST jump at midnight names no wrong day.
  */
-function dayNames(days: readonly string[]): string {
+function dayNames(days: readonly string[], locale?: string): string {
     const set = new Set(days.map(d => String(d).toLowerCase().slice(0, 3)));
     const picked = DOW_TOKENS.map((tok, i) => (set.has(tok) ? new Date(2024, 0, 7 + i, 12) : null)).filter((d): d is Date => d !== null);
-    const long = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
-    return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(picked.map(d => long.format(d)));
+    const long = new Intl.DateTimeFormat(locale, { weekday: 'long' });
+    return new Intl.ListFormat(locale, { type: 'conjunction' }).format(picked.map(d => long.format(d)));
 }
 
 /** The days a weekly item runs on: its own list, or the weekday of its next run for a plain "every week". */
@@ -112,14 +112,13 @@ function runDays(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextR
  * "Every 2 weeks on Monday", "Every day 08:00". Shared by the list row (./CoworkRow.tsx) and the detail (./CoworkBrief.tsx).
  * A weekday list wins over the interval, as on the server (aiTaskStore.advanceNextRun): those days, every week.
  */
-export function cadenceLine(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay'>, t: TranslateFn): string {
+export function cadenceLine(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay'>, t: TranslateFn, locale?: string): string {
     const days = runDays(item);
-    const ownDays = Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0;
     let label: string;
-    if (days && item.repeatInterval === 'biweekly' && !ownDays) {
-        label = t('cowork.repeat.biweekly_on', 'Every 2 weeks on {days}', { days: dayNames(days) });
+    if (days && item.repeatInterval === 'biweekly') {
+        label = t('cowork.repeat.biweekly_on', 'Every 2 weeks on {days}', { days: dayNames(days, locale || undefined) });
     } else if (days) {
-        label = t('cowork.repeat.every_day_name', 'Every {day}', { day: dayNames(days) });
+        label = t('cowork.repeat.every_day_name', 'Every {day}', { day: dayNames(days, locale || undefined) });
     } else {
         label = repeatLabel(item.repeatInterval, t) || '';
     }
@@ -182,15 +181,19 @@ export function resolveWhen(presetId: string, { now = new Date(), date = '', tim
     }
 }
 
+export const WORK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
 const DOW_TOKENS: string[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** `from` moved one day at a time until it lands on a permitted weekday. */
-function nextPermittedDay(from: Date, daysOfWeek: unknown[]): Date | null {
+function nextPermittedDay(from: Date, daysOfWeek: unknown[], alternating: boolean): Date | null {
     const d = new Date(from);
     const allowed = new Set(daysOfWeek.map(day => String(day).toLowerCase().slice(0, 3)));
     for (let i = 0; i < 7; i += 1) {
         d.setDate(d.getDate() + 1);
-        if (allowed.has(DOW_TOKENS[d.getDay()] as string)) return d;
+        if (allowed.has(DOW_TOKENS[d.getDay()] as string)) {
+            if (alternating && i + 1 + (from.getDay() + 6) % 7 >= 7) d.setDate(d.getDate() + 7);
+            return d;
+        }
     }
     return null;
 }
@@ -204,9 +207,9 @@ export function advanceByRepeat(from: Date | string | number, interval: string |
     if (Number.isNaN(d.getTime())) return null;
     // Day-of-week mode, as on the server: it wins over the interval, and it
     // repeats without one.
-    if (Array.isArray(daysOfWeek) && daysOfWeek.length > 0) return nextPermittedDay(d, daysOfWeek);
+    if (Array.isArray(daysOfWeek) && daysOfWeek.length > 0) return nextPermittedDay(d, daysOfWeek, interval === 'biweekly');
     switch (interval) {
-        case 'hourly': d.setHours(d.getHours() + 1); break;
+        case 'hourly': d.setTime(d.getTime() + 3_600_000); break;
         case 'daily': d.setDate(d.getDate() + 1); break;
         case 'weekdays':
             do { d.setDate(d.getDate() + 1); }
@@ -244,13 +247,13 @@ export function nextOccurrence(timeOfDay: unknown, daysOfWeek: unknown[] | null 
         ? new Set(daysOfWeek.map(d => String(d).toLowerCase().slice(0, 3)))
         : null;
 
-    const candidate = new Date(now);
-    candidate.setHours(hh, mm, 0, 0);
+
     // Look at today first, then the next seven days — enough to find any
     // weekday in the set, and to roll past a time that has already gone.
     for (let i = 0; i <= 7; i += 1) {
-        const d = new Date(candidate);
+        const d = new Date(now);
         d.setDate(d.getDate() + i);
+        d.setHours(hh, mm, 0, 0);
         if (d <= now) continue;
         if (allowed && !allowed.has(DOW_TOKENS[d.getDay()] as string)) continue;
         return d;
@@ -377,7 +380,7 @@ export function approveLabel(item: ScheduleFacts | null | undefined, t: Translat
     const plain = t('cowork_task.tested.approve', 'Approve');
     if (!item || staysPaused(item) || (item.triggerKind && item.triggerKind !== 'schedule')) return plain;
     const repeats = !!item.repeatInterval || (Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0);
-    if (repeats) return t('cowork_task.tested.approve_repeat', 'Approve and run {cadence}', { cadence: midSentence(cadenceLine(item, t)) });
+    if (repeats) return t('cowork_task.tested.approve_repeat', 'Approve and run {cadence}', { cadence: midSentence(cadenceLine(item, t, locale)) });
     const next = nextRunLine(item, t, locale, { now });
     if (!next) return plain;
     const own = momentWords(new Date(item.nextRunAt ?? ''), t, locale, now) === next;

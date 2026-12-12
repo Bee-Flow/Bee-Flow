@@ -11,6 +11,7 @@ import { takeHandedBrief } from './coworkHandedBrief';
 import type { ComposerSeed } from './coworkSheetPanels';
 import useCoworkApps from './useCoworkApps';
 import useCoworkComposer, { type CoworkDraft, type UseCoworkComposerReturn } from './useCoworkComposer';
+import { useCanReviewMessages } from './useDeliveryReview';
 import { useMayHaveSteps } from './useMayHaveSteps';
 
 /** How long after the last keystroke an edited sentence is read again. */
@@ -54,11 +55,13 @@ function canRead(text: string, atLimit: boolean, cowork: UseCoworkComposerReturn
 /** Start the held test once all required choices are known. */
 function useQuickTest(advanced: boolean, choices: ConfirmChoices, setStarting: (value: boolean) => void) {
     const mayTest = useMayHaveSteps();
+    const canAsk = useCanReviewMessages(mayTest);
     const quick = mayTest && !advanced;
     const { availableApps } = useCoworkApps();
     const prepareTest = (draft: CoworkDraft, sentence: string): CoworkPayload | null => {
         if (!draft.spec || draft.spec.clarification || !canTestDraft(draft.payload)) return null;
         const view = confirmView(draft, choices, sentence, availableApps.filter(app => !app.isStep));
+        if (view.sendsToOthers && !canAsk) return null;
         if (missingDestination(draft, view, choices) || (!choices.schedule && needsScheduleAnswer(draft))) return null;
         const payload = startPayload(view, true);
         if (!isClockPayload(payload)) return null;

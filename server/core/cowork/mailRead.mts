@@ -4,6 +4,7 @@
  * fits what was said before. Through the shared read layer (services/email/fetch.js) with the owner's own connection.
  */
 
+import { mailboxAuth } from './mailAccess.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -68,8 +69,7 @@ const emailFetch = () => nodeRequire('../../services/email/fetch.js') as {
 
 /** The owner's tokens for the provider, the shared mailbox (Outlook only) and the read layer's mailbox; null without a credential. */
 async function access(userId: string, provider: Provider, mailbox: string | null) {
-    const automationAuth = nodeRequire('../../auth/automationAuth.js') as { getProviderAuth: (userId: string, provider: string) => Promise<Row | null> };
-    const cred = await automationAuth.getProviderAuth(userId, provider === 'gmail' ? 'google' : 'microsoft');
+    const cred = await mailboxAuth(userId, provider);
     if (!cred || !cred.accessToken) return null;
     const shared = provider === 'outlook' && !!mailbox && mailbox !== 'me' ? mailbox : null;
     return {

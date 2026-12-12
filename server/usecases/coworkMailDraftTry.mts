@@ -21,7 +21,7 @@ export const TRY_TOOLS: readonly string[] = ['kb_search', 'kb_fetch', 'activate_
 
 export const TRY_NOTE = [
     'THIS IS A TRY with an example email: no mailbox is connected to this run. Do not look for mail tools.',
-    'Write the answer you would save as a draft, and only that, as your reply: the text the colleague would read in Outlook.',
+    'Write the answer you would save as a draft, and only that, as your reply: the text the colleague would read in the draft.',
 ].join('\n');
 
 type Schedule = { id: string; userId: string; agentId?: string | null; planId?: string | null; triggerKind?: string | null; prompt?: string | null; isActive?: boolean | null; conversationId?: string | null };
@@ -71,7 +71,7 @@ export async function tryMailDraft(schedule: Schedule, userId: string, mail: Exa
         outsideText: true,
         notification: ({ agentName }: { agentName: string }) => ({
             title: `${agentName}: try finished for "${message.subject.slice(0, 80)}"`,
-            message: 'The draft it would save is in the run. Nothing was saved in Outlook or sent.',
+            message: 'The draft it would save is in the run. Nothing was saved in the mailbox or sent.',
         }),
     };
     void deps.execute({ ...schedule, conversationId: null }, { trigger })

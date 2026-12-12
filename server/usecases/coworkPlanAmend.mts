@@ -34,7 +34,7 @@ export const MAX_AMEND_ROUNDS = 6;
 /** The whole working out of a change, in ms. */
 export const AMEND_MAX_MS = 150_000;
 
-interface Item { modelTier?: string | null; id: string; userId: string; title?: string | null; triggerKind?: string | null }
+interface Item { enabledApps?: readonly string[] | null; modelTier?: string | null; id: string; userId: string; title?: string | null; triggerKind?: string | null }
 
 export type AmendDeps = LoopDeps & Pick<PlannerDeps, 'ownerRefusal' | 'resolveModel' | 'mayAsk'>;
 
@@ -73,7 +73,7 @@ export async function amendPlan(input: AmendInput, deps: AmendDeps = amendDeps()
     const modelId = await deps.resolveModel({ userOrgId, userId: item.userId, modelTier: item.modelTier });
     if (!modelId) throw new HttpError(409, 'cowork_planner_no_model', 'No AI model is configured for this workspace.');
 
-    const catalog = await deps.builder.catalogFor(item.userId, null);
+    const catalog = await deps.builder.catalogFor(item.userId, null, item.enabledApps);
     const draft = await newDraft({
         userId: item.userId, userOrgId, catalog,
         sessionId: `cwa_${item.id}_${deps.now().toString(36)}`, itemId: item.id,

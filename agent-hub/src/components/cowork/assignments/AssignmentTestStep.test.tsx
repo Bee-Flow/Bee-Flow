@@ -17,7 +17,7 @@ const PASSED: PlanTried = { status: 'passed', tryId: 't1', current: true, requir
 
 function tested(plan: PlanState) {
     const noop = vi.fn();
-    render(<AssignmentTestStep state={{ phase: 'tested', id: 'w1', plan }} steps onStart={noop} onAgain={noop} onStop={noop} onTurnOn={noop}
+    render(<AssignmentTestStep state={{ phase: 'tested', id: 'w1', plan }} onStart={noop} onAgain={noop} onStop={noop} onTurnOn={noop}
         turningOn={false} turnOnError={null} onBack={noop} onReword={noop} onOpen={noop} />, { wrapper: queryWrapper() });
 }
 
@@ -25,6 +25,21 @@ describe('the test of the steps Bee made for a new assignment', () => {
     it('says what Bee said about the steps beside the result', () => {
         tested(planState({ tried: PASSED, job: MADE }));
         expect(screen.getByTestId('cowork-planner-words')).toHaveTextContent(`What Bee said about these steps: ${SAID}`);
+    });
+
+    it('lists every other recipient, including ones picked at run time, alongside a personal sample', () => {
+        const plan = planState({ tried: PASSED, job: MADE });
+        if (plan.draft) plan.draft.recipients = { summary: 'owner', sent: 'team@example.com', copy: '*', duplicate: 'team@example.com' };
+        tested(plan);
+        const notice = screen.getByTestId('cowork-delivery-notice');
+        expect(notice).toHaveTextContent('send messages to team@example.com.');
+        expect(notice).toHaveTextContent('Some recipients are chosen during the run.');
+    });
+
+    it.each([null, { ...PASSED, current: false }, { ...PASSED, status: 'failed' as const }])('does not offer activation without a current, successful test', (tried) => {
+        tested(planState({ tried }));
+        expect(screen.queryByTestId('assignment-turn-on')).toBeNull();
+        expect(screen.getByTestId('assignment-test-again')).toBeEnabled();
     });
 
     it('says nothing of a making from other instructions', () => {

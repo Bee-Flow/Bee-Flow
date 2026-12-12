@@ -166,6 +166,8 @@ describe('the introduction', () => {
         serve();
         renderWithClient(<CoworkPage user={{ id: 'skip-test' }} />);
         expect(await screen.findByText('Meet Bee')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Pause intro' }));
+        expect(screen.getByRole('button', { name: 'Play intro' })).toBeVisible();
         await user.click(screen.getByRole('button', { name: 'Skip intro' }));
         expect(screen.getByRole('button', { name: /Talk to Bee/ })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull();
@@ -235,8 +237,9 @@ describe('Bee on the Cowork home', () => {
         expect(screen.queryByRole('heading', { name: 'Your assignments' })).toBeNull();
         expect(screen.queryByText(/An assignment is a job you give Bee once/)).toBeNull();
         expect(screen.getByRole('heading', { level: 1, name: 'Cowork' })).toHaveAttribute('title', expect.stringContaining('An assignment is a job you give Bee once'));
-        // Nothing under the orb or the input: the header's button says what there is.
+        // The next start is visible without opening the drawer.
         expect(await screen.findByRole('button', { name: 'Assignments 1' })).toBeVisible();
+        expect(await screen.findByTestId('cowork-activity')).toHaveTextContent(/Next: .*Weekly digest/);
         expect(screen.queryByTestId('cowork-status')).toBeNull();
         expect(screen.queryByTestId('cowork-quiet-links')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
@@ -251,6 +254,7 @@ describe('Bee on the Cowork home', () => {
         // What waits is listed once, in the library: not a second time under the orb.
         expect(screen.queryByTestId('cowork-tasks-strip')).toBeNull();
         await user.type(input, 'toon mijn taken{Enter}');
+        expect(screen.queryByTestId('cowork-activity')).toBeNull();
         expect(await bee().findByRole('button', { name: /Weekly digest/ })).toBeVisible();
     });
 
@@ -629,7 +633,8 @@ describe('the Cowork library', () => {
         const { user } = renderPage();
         // A dot on the header's button says something waits; the details are in the panel.
         expect(await screen.findByTestId('cowork-waiting-dot')).toBeInTheDocument();
-        const panel = await openAssignments(user);
+        await user.click(await screen.findByRole('button', { name: 'Waiting for you (3)' }));
+        const panel = within(await screen.findByTestId('cowork-assignments-panel'));
         expect(await panel.findByRole('heading', { name: 'Needs you (3)' })).toBeVisible();
         expect(panel.getByText('2 approvals wait for you')).toBeVisible();
     });
@@ -708,8 +713,8 @@ describe('New assignment', () => {
         input.blur();
         const panel = await openAssignments(user);
         await user.click(panel.getByText('Start from an example'));
-        await user.click(await panel.findByRole('button', { name: 'Summarise last week’s meetings' }));
-        await waitFor(() => expect(input).toHaveValue('Every Monday at 09:00, summarise last week’s meetings with the decisions and action items, and send it to me.'));
+        await user.click(await panel.findByRole('button', { name: 'Set a reminder' }));
+        await waitFor(() => expect(input).toHaveValue('Every Friday at 16:00, remind me to submit my hours and plan next week.'));
         await waitFor(() => expect(input).toHaveFocus());
         expect(onNavigate).not.toHaveBeenCalled();
         expect(calls.some((c) => c.method === 'POST')).toBe(false);

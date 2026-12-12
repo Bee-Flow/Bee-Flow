@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import useCoworkApps from './useCoworkApps';
 import { testQueryClient, withQueryClient } from '../../test/queryWrapper';
+import { APP_DEFS } from '../apps/appCatalog';
 
 /**
  * CHARACTERISATION — the Apps state for ONE cowork item, as it behaves today.
@@ -26,6 +27,8 @@ const world = vi.hoisted(() => ({
     // to "not read yet" (integrationStatus null) or a payload.
     unavailable: false,
     authFetch: null,
+    catalog: null,
+    policy: null,
 }));
 
 vi.mock('../../hooks/useIntegrationStatus', () => ({
@@ -40,7 +43,12 @@ vi.mock('../../hooks/useIntegrationStatus', () => ({
 // reads at module scope.
 vi.mock('../../utils/helpers', async (importOriginal) => {
     const actual = await importOriginal();
-    return { ...actual, authFetch: (...args) => world.authFetch(...args) };
+    return { ...actual, authFetch: (...args) => {
+        const url = String(args[0]);
+        if (url.endsWith('/agents/tool-catalog') && world.catalog) return Promise.resolve(Response.json(world.catalog));
+        if (url.endsWith('/cowork/policy/mine') && world.policy) return Promise.resolve(Response.json(world.policy));
+        return world.authFetch(...args);
+    } };
 });
 
 /** No source contributes anything: every best-effort fetch 404s. */
@@ -75,6 +83,8 @@ beforeEach(() => {
     world.integrationStatus = null;
     world.unavailable = false;
     world.authFetch = emptyNetwork();
+    world.policy = { unattendedApps: null, readOnly: false };
+    world.catalog = { apps: APP_DEFS.map(a => ({ id: a.id, available: true })) };
 });
 
 describe('useCoworkApps — an item with no list of its own', () => {
@@ -184,17 +194,16 @@ describe('useCoworkApps — an item that has its own list', () => {
         expect(onChange).toHaveBeenCalledWith(['google-drive']);
     });
 
-    it('wrat: nothing checks that a toggled id is a real app — garbage lands in the stored list', async () => {
+    it('ignores a deleted app in the stored list or an attempted change', async () => {
         world.integrationStatus = { isGoogleUser: true, enabledApps: null };
         const onChange = vi.fn();
         const { api } = harness({ value: [], onChange });
         await waitFor(() => expect(api.availableApps.length).toBeGreaterThan(0));
 
         api.toggleApp('mcp_deleted-server');
-        expect(onChange).toHaveBeenCalledWith(['mcp_deleted-server']);
-        // …and it then reads back as enabled, though no such app exists.
+        expect(onChange).not.toHaveBeenCalled();
         const { api: reread } = harness({ value: ['mcp_deleted-server'], onChange });
-        expect(reread.isAppEnabled('mcp_deleted-server')).toBe(true);
+        expect(reread.isAppEnabled('mcp_deleted-server')).toBe(false);
     });
 });
 
@@ -287,7 +296,7 @@ describe('useCoworkApps — the empty and the unreadable catalogue', () => {
         await waitFor(() => expect(world.authFetch).toHaveBeenCalled());
 
         expect(api.availableApps).toEqual([]);
-        expect(api.appsKnown).toBe(true);
+        await waitFor(() => expect(api.appsKnown).toBe(true));
         expect(api.appsUnavailable).toBe(false);
     });
 
@@ -329,9 +338,7 @@ describe('useCoworkApps — the empty and the unreadable catalogue', () => {
         expect(api.isAppEnabled('gmail')).toBe(false);
     });
 
-    it('keeps answering from the item\'s OWN list when the workspace read failed', async () => {
-        // A stored list is an answer we have: chosen on purpose, and it only
-        // ever narrows. A broken read must neither widen nor erase it.
+    it('an assignment cannot restore a permission the workspace could not verify', async () => {
         world.integrationStatus = {};
         world.unavailable = true;
         world.authFetch = brokenNetwork();
@@ -339,7 +346,7 @@ describe('useCoworkApps — the empty and the unreadable catalogue', () => {
         await waitFor(() => expect(world.authFetch).toHaveBeenCalled());
 
         expect(api.hasOwnList).toBe(true);
-        expect(api.isAppEnabled('gmail')).toBe(true);
+        expect(api.isAppEnabled('gmail')).toBe(false);
         expect(api.isAppEnabled('google-drive')).toBe(false);
     });
 
@@ -354,7 +361,7 @@ describe('useCoworkApps — the empty and the unreadable catalogue', () => {
         ]);
     });
 
-    it('wrat: a readable-but-empty catalogue still answers "enabled" for ids that are not in it', async () => {
+    it('an empty catalogue grants no apps', async () => {
         // Separate wart, and a separate fix: nothing scopes the answer to the
         // catalogue, so an app the user cannot reach at all still reads as on.
         // It no longer widens on the UNKNOWN case, which is what this file's
@@ -364,19 +371,16 @@ describe('useCoworkApps — the empty and the unreadable catalogue', () => {
         await waitFor(() => expect(world.authFetch).toHaveBeenCalled());
 
         expect(api.availableApps).toEqual([]);
-        expect(api.isAppEnabled('there-is-no-such-app')).toBe(true);
+        expect(api.isAppEnabled('there-is-no-such-app')).toBe(false);
     });
 
-    it('wrat: a toggle that lands before the catalogue does freezes the item on that one app', async () => {
-        // `base` is computed from availableApps, which is [] until the fetches
-        // resolve. Toggle then, and the item's own list becomes exactly the
-        // app you touched — every inherited app silently dropped.
+    it('ignores a toggle until access has been checked', async () => {
         world.integrationStatus = null;
         const onChange = vi.fn();
         const { api } = harness({ value: null, onChange });
 
         api.toggleApp('gmail');
-        expect(onChange).toHaveBeenCalledWith(['gmail']);
+        expect(onChange).not.toHaveBeenCalled();
     });
 });
 
@@ -413,7 +417,7 @@ describe('useCoworkApps — what it passes through from the catalogue', () => {
         expect(ids(api.availableApps)).not.toContain('google-maps');
         // …and yet they answer "enabled", because nothing scopes that answer
         // to the list.
-        expect(api.isAppEnabled('web-search')).toBe(true);
+        expect(api.isAppEnabled('web-search')).toBe(false);
     });
 });
 
@@ -450,7 +454,7 @@ describe('useCoworkApps — what an unreadable workspace read may still OFFER', 
         const { api } = harness({ value: null, onChange: vi.fn() });
 
         await waitFor(() => expect(ids(api.availableApps)).toContain('mcp_x'));
-        expect(api.appsKnown).toBe(true);
+        await waitFor(() => expect(api.appsKnown).toBe(true));
     });
 
     it('offers nothing when the workspace read FAILED, however much the catalogue has', async () => {
@@ -487,29 +491,36 @@ describe('useCoworkApps — what an unreadable workspace read may still OFFER', 
 
         await waitFor(() => expect(api.appsUnavailable).toBe(true));
         api.toggleApp('mcp_x');
-        expect(onChange).toHaveBeenCalledWith(['mcp_x']);
-        // …and the only reason that single id is there is that the caller
-        // named it: nothing was inherited from an unchecked catalogue.
-        expect(onChange.mock.calls[0][0]).toHaveLength(1);
+        expect(onChange).not.toHaveBeenCalled();
     });
 });
 
 describe('useCoworkApps — the organisation\'s apps that may run while nobody watches', () => {
+    it('hides a disconnected Outlook even when old settings and a stored list name it', async () => {
+        world.integrationStatus = { isMicrosoftUser: true, isGoogleUser: true, enabledApps: null };
+        world.catalog = { apps: [{ id: 'outlook', available: false }, { id: 'gmail', available: true }] };
+        const onChange = vi.fn();
+        const { api } = harness({ value: ['outlook'], onChange });
+        await waitFor(() => expect(ids(api.availableApps)).toEqual(['gmail']));
+        expect(api.isAppEnabled('outlook')).toBe(false);
+        api.toggleApp('outlook');
+        expect(onChange).not.toHaveBeenCalled();
+        api.toggleApp('gmail');
+        expect(onChange).toHaveBeenCalledWith(['gmail']);
+    });
+
     it('offers only the apps the policy names, once the policy has answered', async () => {
         world.integrationStatus = { isGoogleUser: true, enabledApps: ['gmail', 'google-docs'] };
-        world.authFetch = vi.fn(async (url) => {
-            if (String(url).includes('/api/cowork/policy/mine')) {
-                return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ ceiling: 'on_its_own', readOnly: false, unattendedApps: ['gmail'] }) };
-            }
-            return { ok: false, status: 404, json: async () => ({}) };
-        });
+        world.policy = { unattendedApps: ['gmail'], readOnly: false };
         const { api } = harness({ value: null, onChange: vi.fn() });
         await waitFor(() => expect(ids(api.availableApps)).toEqual(['gmail']));
     });
 
-    it('a policy that cannot be read hides nothing here: the run itself still leaves the apps out', async () => {
+    it.each(['policy', 'catalog'])('offers nothing when the %s cannot be checked', async (source) => {
         world.integrationStatus = { isGoogleUser: true, enabledApps: ['gmail', 'google-docs'] };
+        world[source] = null;
         const { api } = harness({ value: null, onChange: vi.fn() });
-        await waitFor(() => expect(api.availableApps.length).toBeGreaterThan(1));
+        await waitFor(() => expect(api.appsUnavailable).toBe(true));
+        expect(api.availableApps).toEqual([]);
     });
 });

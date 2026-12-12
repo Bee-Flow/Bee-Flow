@@ -17,6 +17,7 @@ const schedule = { id: 's1', userId: 'u1', agentId: 'a1', isActive: true, trigge
 function fakeDeps(over = {}) {
     const state = { claims: new Set(), ran: [], active: 0, maxActive: 0, recent: 0 };
     const deps = {
+        canRead: async () => true,
         getSchedule: async () => ({ ...schedule }),
         claim: async ({ triggerRef }) => { if (state.claims.has(triggerRef)) return null; state.claims.add(triggerRef); return `run-${triggerRef}`; },
         countRecent: async () => state.recent,
@@ -39,6 +40,20 @@ function fakeDeps(over = {}) {
 }
 
 beforeEach(() => mod._resetQueues());
+
+test('a stale event never reads the message or starts the task after the source or access changes', async () => {
+    let reads = 0;
+    for (const over of [
+        { canRead: async () => false },
+        { getSchedule: async () => ({ ...schedule, trigger: { provider: 'msgraph' } }) },
+    ]) {
+        const { deps, state } = fakeDeps({ ...over, fetchMessage: async () => { reads++; return null; } });
+        await mod.runForEvent(sub, { messageId: 'stale' }, deps);
+        assert.equal(state.claims.size, 0);
+        assert.equal(state.ran.length, 0);
+    }
+    assert.equal(reads, 0);
+});
 
 test('one mail starts one run, with the mail in the metadata and the schedule untouched', async () => {
     const { deps, state } = fakeDeps();

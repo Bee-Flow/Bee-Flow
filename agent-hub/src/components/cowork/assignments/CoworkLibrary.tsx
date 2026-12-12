@@ -28,6 +28,7 @@ import type { TaskFocus } from '../CoworkNeedFrame';
 import { pageName, type CoworkSheetPanel } from '../coworkSheetPanels';
 import { APPROVALS_PATH, useWork } from '../workCounts';
 import { navigate } from '@/router/history';
+import HomeActivity, { ActivitySlot } from './HomeActivity';
 import AssignmentsPanel, { type LibraryFilter } from './AssignmentsPanel';
 
 /** How Cowork is shown, chosen in the "More" menu. */
@@ -90,7 +91,8 @@ export default function CoworkLibrary({ admin, bee, shown, asked, onOpenTask, on
     const { t } = useTranslation();
     const mode = useCoworkMode();
     const panel = usePanel(shown, asked);
-    const { items, waiting, hasApprovals } = useWork();
+    const work = useWork();
+    const { items, waiting, hasApprovals } = work;
     const home = useCoworkHome().data;
     // Bee's input takes the focus only once the panel has closed: closing gives the focus back to the panel's opener.
     const askBee = (sentence?: string) => { panel.close(); setTimeout(() => onAskBee(sentence), 0); };
@@ -119,7 +121,9 @@ export default function CoworkLibrary({ admin, bee, shown, asked, onOpenTask, on
     return (
         <LibraryPage header={header}>
             <section aria-label={t('assignments.ask_bee', 'Ask Bee')} className="cowork-hero" data-testid="cowork-bee" data-tour="cowork-composer">
-                {bee}
+                <ActivitySlot.Provider value={onPage ? null : <HomeActivity work={work} showAll={() => { panel.setFilter('all'); panel.show(); }} open={onOpenTask} />}>
+                    {bee}
+                </ActivitySlot.Provider>
             </section>
             <div className="mb-6 flex flex-col gap-2 empty:hidden"><CoworkHomeNotices budgetPercent={home?.budget?.percent} /></div>
             {onPage ? <div className="mx-auto w-full max-w-[60rem]">{list}</div>

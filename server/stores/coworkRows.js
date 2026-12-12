@@ -89,12 +89,15 @@ function reasonOff(r) {
  * @param {DbRow.CoworkSchedules} r
  */
 function planFieldsOf(r) {
+    const setup = setupViewOf(r.setup_state, r.setup_json);
     return {
         planAutomationId: r.plan_automation_id || null,
         planId: r.plan_id || null,
-        independence: r.independence || null,
+        // Older versions saved askFirst even when the approval check failed. Preserve that request
+        // until the owner explicitly picks a level. The runner refuses a level it cannot honour.
+        independence: r.independence || (setup?.askFirst ? 'asks_before_sending' : null),
         monthlyBudget: r.monthly_budget === null || r.monthly_budget === undefined ? null : Number(r.monthly_budget),
-        setup: setupViewOf(r.setup_state, r.setup_json),
+        setup,
         planBriefHash: r.plan_brief_hash || null,
     };
 }

@@ -25,13 +25,16 @@ const { fallback } = require('../utils/bestEffort');
 let automationStore = REAL_AUTOMATION_STORE;
 /** @type {typeof REAL_TRIGGER_BUS} */
 let triggerBus = REAL_TRIGGER_BUS;
+const { allowedMailProviders } = require('../core/cowork/mailAccess.mts');
+let mailProviders = allowedMailProviders;
 
 /**
- * @param {{ automationStore?: any, triggerBus?: any } | null} [over] omit to restore the real ones
+ * @param {{ automationStore?: any, triggerBus?: any, mailProviders?: typeof allowedMailProviders } | null} [over] omit to restore the real ones
  */
 function _setDepsForTests(over = null) {
     automationStore = over?.automationStore || REAL_AUTOMATION_STORE;
     triggerBus = over?.triggerBus || REAL_TRIGGER_BUS;
+    mailProviders = over?.mailProviders || allowedMailProviders;
 }
 
 /**
@@ -286,22 +289,6 @@ function watchesSharedMailbox(event, filter) {
 const COWORK_MAIL_EVENTS = { gmail: 'mail.new', msgraph: 'mail.new' };
 
 /**
- * Does this session hold a token of `provider`'s own account? The legacy
- * `accessToken` belongs to `oauthProvider`: a Microsoft token is not a Gmail
- * connection (and the other way round). A session that does not say whose
- * token it is counts for both, as it did before.
- * @param {Record<string, any> | null | undefined} session  triggerBus.loadSession
- * @param {string} provider
- */
-function hasMailCredentials(session, provider) {
-    if (!session) return false;
-    const owner = provider === 'msgraph' ? 'microsoft' : 'google';
-    return !!((session.oauthProvider === owner && session.accessToken)
-        || session.automationProviders?.[owner]?.accessToken
-        || (!session.oauthProvider && session.accessToken));
-}
-
-/**
  * The mail apps this user can start an agent from: the same question
  * assertMailTriggerReady asks at save time, so what the composer offers and
  * what a save accepts cannot differ. Ids only, nothing about the account.
@@ -310,7 +297,7 @@ function hasMailCredentials(session, provider) {
  */
 async function connectedMailProviders(userId) {
     const session = await triggerBus.loadSession(userId).catch((e) => fallback('automation/subscriptionSync:connectedMailProviders', e, null));
-    return Object.keys(COWORK_MAIL_EVENTS).filter((provider) => hasMailCredentials(session, provider));
+    return mailProviders(userId, session);
 }
 
 /**
@@ -325,9 +312,8 @@ async function assertMailTriggerReady(userId, trigger) {
     if (!Object.hasOwn(COWORK_MAIL_EVENTS, provider) || COWORK_MAIL_EVENTS[/** @type {'gmail'|'msgraph'} */ (provider)] !== trigger?.event) {
         throw new HttpError(400, 'unsupported_mail_trigger', 'Only a new mail in Gmail or Outlook can start an agent.');
     }
-    const session = await triggerBus.loadSession(userId).catch((e) => fallback('automation/subscriptionSync:assertMailTriggerReady', e, null));
-    if (!hasMailCredentials(session, provider)) {
-        throw new HttpError(409, 'mail_not_connected', `Connect your ${provider === 'gmail' ? 'Gmail' : 'Outlook'} account first, then save the trigger again.`);
+    if (!(await connectedMailProviders(userId)).includes(provider)) {
+        throw new HttpError(409, 'mail_not_connected', 'This mailbox is unavailable. Check your connection and permissions before saving.');
     }
 }
 

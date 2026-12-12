@@ -369,3 +369,12 @@ test('a run that ends while the reaper closes a silent run of the item never lea
         await coworkStore.deleteSchedule(schedule.id);
     }
 });
+
+test('a saved request for approval survives an older empty level until the owner chooses a level', () => {
+    const { rowToSchedule } = require('./coworkRows');
+    const row = { is_active: true, setup_json: JSON.stringify({ askFirst: true }) };
+    assert.strictEqual(rowToSchedule(row).independence, 'asks_before_sending');
+    assert.strictEqual(rowToSchedule({ ...row, independence: 'asks_everything' }).independence, 'asks_everything');
+    assert.strictEqual(rowToSchedule({ ...row, independence: 'on_its_own' }).independence, 'on_its_own');
+    assert.strictEqual(rowToSchedule({ ...row, setup_json: null }).independence, null);
+});

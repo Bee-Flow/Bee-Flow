@@ -11,6 +11,7 @@
  * draft is not stored here: the caller decides what becomes of it.
  */
 
+import { catalogForAssignment } from './coworkCatalog.mts';
 import { createRequire } from 'node:module';
 import type { Definition, PlanFinding, PlanStep, ToolLookups } from '../core/cowork/plan/planTypes.mts';
 import { stepsOf } from '../core/cowork/plan/planWalk.mts';
@@ -52,7 +53,7 @@ export interface BuilderPort {
     /** The builder's own validation of a definition: its errors. */
     errorsOf: (def: Definition) => ValidationRecord[];
     persistDraft: (draft: DraftWrap, opts: { finalize: boolean }) => Promise<{ id?: string; error?: string } | null>;
-    catalogFor: (userId: string, session: unknown) => Promise<Catalog>;
+    catalogFor: typeof catalogForAssignment;
     datatablesFor: (userId: string) => Promise<unknown>;
     inputSchemasByTool: (catalog: Catalog) => Record<string, unknown>;
     renderCatalog: (catalog: Catalog) => string;
@@ -80,7 +81,7 @@ export function builderPort(): BuilderPort {
             const { getDeliverableEvents } = nodeRequire('../automation/deliverableEvents.js') as { getDeliverableEvents: () => unknown };
             return validateDefinition(def, { deliverableEvents: getDeliverableEvents() }).errors ?? [];
         },
-        catalogFor: (userId, session) => (nodeRequire('../automation/builderCatalog.js') as { buildCatalogForUser: BuilderPort['catalogFor'] }).buildCatalogForUser(userId, session),
+        catalogFor: catalogForAssignment,
         datatablesFor: (userId) => (nodeRequire('../automation/builderDatatableCatalog.js') as { buildDatatableCatalogForUser: BuilderPort['datatablesFor'] }).buildDatatableCatalogForUser(userId),
         inputSchemasByTool: (catalog) => (nodeRequire('../automation/builderCatalog.js') as { inputSchemasByTool: BuilderPort['inputSchemasByTool'] }).inputSchemasByTool(catalog),
         renderCatalog: (catalog) => render().renderCatalogSlim(catalog) || render().emptyCatalogLine(catalog),
@@ -126,7 +127,7 @@ export async function newDraft(spec: DraftSpec, deps: Pick<LoopDeps, 'tiersFor' 
     const { userId, userOrgId, catalog } = spec;
     const [tiers, datatables] = await Promise.all([
         deps.tiersFor({ userOrgId, userId }),
-        deps.builder.datatablesFor(userId).catch((err: Error) => {
+        catalog.tablesAllowed === false ? [] : deps.builder.datatablesFor(userId).catch((err: Error) => {
             log.warn(`[CoworkPlanner] datatable catalog unavailable: ${err.message}`);
             return null;
         }),
@@ -145,7 +146,7 @@ export async function newDraft(spec: DraftSpec, deps: Pick<LoopDeps, 'tiersFor' 
         _documents: [],
         _documentDiscoveryRequired: true,
         _inputSchemasByTool: deps.builder.inputSchemasByTool(catalog),
-        _availableToolNames: catalog.toolNames instanceof Set ? catalog.toolNames : null,
+        _availableToolNames: catalog.toolNames instanceof Set ? catalog.toolNames : new Set<string>(),
         _inspectedTools: new Set<string>(),
         // An AI step may only name a tier its owner has; an unreadable tier map threw above.
         _allowedModelTiers: new Set(['auto', ...Object.keys(tiers).filter((k) => k !== 'swarm' && k !== 'standard')]),

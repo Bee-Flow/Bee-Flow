@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import useCoworkApps from '../useCoworkApps';
 import TaskSetSendsTo from './TaskSetSendsTo';
 import { targetLine } from './TaskSetTarget';
+import { requiresApproval } from '@/utils/coworkTaskState';
 import TaskSetUses, { howWords } from './TaskSetUses';
 import TaskSetWhat from './TaskSetWhat';
 import TaskSetWhen, { whenWords } from './TaskSetWhen';
@@ -129,7 +130,7 @@ export default function CoworkTaskSettings(props: CoworkTaskSettingsProps) {
                     {words.startQuery.isPending ? <p role="status">{t('cowork_pages.loading', 'Loading…')}</p> : words.startQuery.isError ? <button onClick={() => void words.startQuery.refetch()}>{t('cowork_task.retry', 'Try again')}</button> : <TaskSetWhen form={form('when')} onOpenTask={onOpenTask} t={t} />}
                 </SettingRow>
                 <SettingRow {...row('uses')} label={t('cowork_task.set.uses', 'Uses')} {...words.uses}>
-                    <TaskSetUses form={form('uses')} stepApps={words.stepApps} agents={words.agents} mayPlan={mayPlan} limit={words.limit} locale={locale} t={t} />
+                    <TaskSetUses keepSteps={requiresApproval(item)} form={form('uses')} stepApps={words.stepApps} agents={words.agents} mayPlan={mayPlan} limit={words.limit} locale={locale} t={t} />
                 </SettingRow>
                 <SettingRow {...row('sends')} label={t('cowork_task.set.sends', 'Sends to')} value={words.sends.value} note={words.sends.note}>
                     <TaskSetSendsTo onEdit={props.focused ? props.onRecipients : undefined} coworkId={item.id} mode={mode} hasApprovedSteps={words.hasApprovedSteps} asks={words.sends.asks} recipients={words.sends.recipients} t={t} />

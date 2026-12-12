@@ -25,6 +25,17 @@ test('the steps stay on a task that starts on an event and has no agent', () => 
     assert.doesNotThrow(() => assertMayLoseSteps({ triggerKind: 'schedule' }));
 });
 
+test('an approval choice cannot disappear when the owner changes how the task runs', async () => {
+    for (const independence of ['asks_everything', 'asks_before_sending']) {
+        const item = { id: 's1', userId: 'u1', independence, planAutomationId: 'plan' };
+        await assert.rejects(removePlan({ item }, /** @type {any} */ ({})), refused);
+        await assert.rejects(chooseMode({ item, mode: 'ai' }, /** @type {any} */ ({})), refused);
+    }
+    const setup = { askFirst: true };
+    assert.throws(() => assertMayLoseSteps({ setup }), refused);
+    assert.doesNotThrow(() => assertMayLoseSteps({ setup, independence: 'on_its_own' }));
+});
+
 test('the agent stays on a task that starts on an event and has no steps, nor is getting any', () => {
     for (const triggerKind of EVENTS) assert.throws(() => assertMayLoseAgent({ triggerKind, agentId: 'a1' }), refused, triggerKind);
     for (const over of [{ planId: 'p' }, { planAutomationId: 'a' }, { setup: { steps: 'wanted' } }]) assert.doesNotThrow(() => assertMayLoseAgent({ triggerKind: 'row', ...over }));

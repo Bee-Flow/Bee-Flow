@@ -18,6 +18,7 @@ import { Button, useToast } from '@/shared/ui';
 
 import { useDeleteSchedule, useRunScheduleNow, useStopSchedule, useToggleSchedule } from '../hooks/mutations';
 import { useSaveAsTemplate } from '../hooks/templates';
+import { waitsForSteps } from '../model/taskState';
 import { canSwitch, isLiveStatus, type TaskStatus } from '../model/taskStatus';
 import type { CoworkSchedule } from '../model/types';
 
@@ -96,7 +97,7 @@ export function TaskActions({ schedule, status, actions }: { schedule: CoworkSch
     return (
         <View style={styles.actions}>
             {live ? <LiveButtons status={status} actions={actions} /> : null}
-            {!live && !byEvent ? (
+            {!live && !byEvent && !waitsForSteps(schedule) ? (
                 <Button
                     label={t('cowork_task.action.run_now', 'Run now')}
                     variant="secondary"
@@ -108,7 +109,7 @@ export function TaskActions({ schedule, status, actions }: { schedule: CoworkSch
                 <Button
                     label={paused ? t('cowork_task.action.resume', 'Resume') : t('cowork_task.action.pause', 'Pause')}
                     variant="secondary"
-                    onPress={() => actions.toggle.mutate()}
+                    onPress={() => actions.toggle.mutate(paused)}
                     loading={actions.toggle.isPending}
                 />
             ) : null}

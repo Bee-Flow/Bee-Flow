@@ -207,7 +207,7 @@ export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps
 
     const owner = { userId: item.userId, organizationId: userOrgId };
     const [catalog, approvals] = await Promise.all([
-        deps.builder.catalogFor(item.userId, input.session ?? null),
+        deps.builder.catalogFor(item.userId, input.session ?? null, item.enabledApps),
         deps.mayAsk(owner),
     ]);
     const draft = await newDraft({

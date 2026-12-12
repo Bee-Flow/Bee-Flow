@@ -16,7 +16,18 @@
 import type { SendsTo, SetupCause, TaskSetup } from '../../stores/coworkSetup.mts';
 import { isAiUnavailable } from './aiUnavailable.mts';
 
-interface SetupItem { planId?: string | null; planAutomationId?: string | null; setup?: Pick<TaskSetup, 'steps' | 'cause' | 'since'> | null; planJob?: { status: string } | null }
+interface ApprovalChoice {
+    independence?: unknown;
+    setup?: { askFirst?: boolean | null } | null;
+}
+
+/** A prompt run cannot ask before acting. An explicit later choice of independence overrides the original request. */
+export function requiresApproval(item: ApprovalChoice): boolean {
+    if (item.independence === 'on_its_own') return false;
+    return item.setup?.askFirst === true || item.independence === 'asks_before_sending' || item.independence === 'asks_everything';
+}
+
+interface SetupItem { independence?: unknown; planId?: string | null; planAutomationId?: string | null; setup?: (Pick<TaskSetup, 'steps' | 'cause' | 'since'> & { askFirst?: boolean | null }) | null; planJob?: { status: string } | null }
 
 /** A task that was made to get steps, and whose making was never started (the request was lost), after this long: the making is a job from its first moment, so it is only the way of the second request. */
 export const SETUP_GRACE_MS = 20_000;
@@ -28,7 +39,7 @@ export const MAX_ADDRESS = 320;
 /** It waits for its owner: it wants fixed steps, and none is approved. */
 export function heldForSetup(item: SetupItem): boolean {
     const steps = item.setup?.steps;
-    return (steps === 'wanted' || steps === 'failed') && !item.planId;
+    return !item.planId && (steps === 'wanted' || steps === 'failed' || requiresApproval(item));
 }
 
 /**

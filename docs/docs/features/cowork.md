@@ -18,16 +18,22 @@ automations, and letting a task ask you first needs one with approvals. See [Tie
 
 ## Start
 
-On your first visit, Bee demonstrates a weekly digest using example data. Bee walks through the steps and shows the sample result automatically. Choose **Talk to Bee** or **Advanced**; Cowork remembers your choice. To change it later, open the three-dot menu: **View** marks the one you have. **Watch the intro again** is there too.
+On your first visit, Bee demonstrates a weekly digest with sample data. You can pause the introduction or play it again from the three-dot menu. Choose **Talk to Bee** or **Advanced**. Cowork remembers your choice. You can change it under **View**.
 
-1. Open **Cowork** and tell Bee what should happen and when. You can also ask Bee to show your tasks or find a template.
-2. Bee asks what it cannot do without, then reads back what it understood: what it does, when, and who gets the result. Change a row there, tell Bee what should be different, or choose **Change my request** to get your sentence back. Nothing is made before you choose **Set up and test**.
-3. Setting up runs on the server and usually takes one to two minutes. You can leave the page, stop it, or ask Bee something else meanwhile; it shows as **Testing** under **Assignments**. When it is ready while you watch, the task opens. If it did not work, the reason and your sentence are still there, with **Try again**.
-4. Review the test result and approve the steps before the first real run.
+1. Tell Bee what you want done and when. Choosing an example only fills in the box. You can edit the text before sending it.
+2. Check the proposed work, the first run, the repeat pattern and the recipients. Choose **Change** on a row or **Change my request** to return to your text. If new mail starts the task, check the mailbox. When two are available, choose the one Bee should use.
+3. Check how Bee will deliver the result. If your workspace supports message approval, you can have Bee show you each message first. If it cannot ask before sending, review the addresses and explicitly allow automatic delivery, or remove the recipients.
+4. Choose how to start based on what your workspace supports.
+
+**Set up and test** saves a task that waits for approval. The test can read real data. It simulates changes and delivery. You can leave the page or stop the test. Find it under **Assignments** and review the steps, the test result and any recipients before approving the first real run. If setup fails, open the saved task and try again there.
+
+**Turn on** and **Run now** start a task without a test. **Turn on** enables the schedule or event. **Run now** starts work immediately. The task can change data and send messages when it runs.
 
 The orb shows the task’s steps in execution order. It draws app icons as coloured networks. As each step starts, its icon moves forward and the previous step recedes. With reduced motion enabled, the current step appears in a still frame.
 
-The apps and the model are under **Apps and model** on the readback. Workspaces without fixed steps read back the task too, and ask before starting it.
+Under **Apps and model**, you can limit the apps for an assignment. The picker checks your connections, access and organisation rules. A saved choice cannot grant access to a disconnected app. When you need only text, choose **Use no apps**.
+
+The home page highlights work waiting for you, a task in progress, the next scheduled run or a recent result. You can pause a scheduled task directly in **Assignments**. Open the task to resume it. Use **Stop** to interrupt work already in progress.
 
 **Assignments** at the top right lists your tasks: what needs you first, then the rest, with the filters **On**, **Paused**, **Finished** and **Shared with me**. In **Advanced** that list stands on the page, under Bee. **Set it up yourself**, templates, **Teamwork** and your **Cowork preferences** are in the three-dot menu. Administrators can also open **Admin rules** there.
 

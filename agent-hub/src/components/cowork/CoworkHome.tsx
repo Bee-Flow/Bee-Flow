@@ -255,7 +255,7 @@ interface HomeSectionsProps extends Pick<TasksSectionProps, 'list' | 'cards' | '
 /** The whole column under the form: notices, what needs the member, their tasks, shared ones, mail drafts, Teamwork. */
 function HomeSections({ flash, needs, list, items, cards, home, sharedRows, onOpenTask, onOpenPanel }: HomeSectionsProps) {
     const { t } = useTranslation();
-    const mailDrafts = useMailDraftsOffered(items);
+    const mailDrafts = useMailDraftsOffered();
     return <div className="cowork-home-sections flex flex-col gap-9">
         <FlashLine flash={flash} />
         <CoworkHomeNotices budgetPercent={home?.budget?.percent} />

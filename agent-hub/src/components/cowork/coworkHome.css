@@ -22,3 +22,17 @@
 
 /* The readback and its box fit a laptop screen together: Bee makes room for what she understood. */
 .cowork-viewport .cowork-hero .cowork-bee-dialog:has([data-testid="cowork-confirm"]) > .cowork-welcome-orb { width: min(100%, 14cqh, 8rem); }
+
+/* Narrow panes keep the example labels aligned and give each example its own tap target. */
+@container cowork (max-width: 33rem) {
+    .cowork-start-options { width: min(100%, 22rem); flex-direction: column; }
+    .cowork-start-options > button { justify-content: flex-start; text-align: start; min-height: 2.75rem; }
+}
+
+[data-testid="cowork-assignments"] { container-type: inline-size; }
+@container (max-width: 32rem) {
+    .cowork-pause-label { display: none; }
+    [data-testid="assignment-row"] > div { flex-wrap: wrap; gap: .125rem .5rem; padding-block-end: .375rem; }
+    [data-testid="assignment-row"] > div > :has([data-row-meta]) { min-width: calc(100% - 2rem); }
+    [data-testid="assignment-row"] > div > :last-child { flex-wrap: wrap; max-width: 100%; margin-inline-start: 1.75rem; }
+}
