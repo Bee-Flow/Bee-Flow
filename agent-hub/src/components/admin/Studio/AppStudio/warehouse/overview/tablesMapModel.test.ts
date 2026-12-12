@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapFromAppTables, mapFromGraph, nextStepOf, placeCards, visibleMap } from './tablesMapModel';
+import { CARD, READABLE_SCALE, mapFromAppTables, mapFromGraph, nextStepOf, placeCards, visibleMap } from './tablesMapModel';
 import type { TableCard, TablesMap } from './tablesMapModel';
 
 /** The Tables tab without React: the app's own tables as cards and links, the next step, and where cards sit. */
@@ -65,6 +65,26 @@ describe('tablesMapModel', () => {
         expect(at.e.y).toBe(at.a.y);
         expect(at.f.x).toBe(at.e.x);
         expect(at.f.y).toBe(at.b.y);
+    });
+
+    it('wraps within the space left by the inspector and keeps unrelated tables out of the parent links', () => {
+        const input = mapFromAppTables([
+            ...TABLES.slice(1), { ...TABLES[0], fields: [] },
+            { id: 'products', key: 'p' }, { id: 'staff', key: 's' },
+        ]);
+        input.lines.push({ kind: 'links', from: 't_inv', to: 'products', field: 'product' });
+        for (const available of [310, 540, 740, 1280]) {
+            const { at, width } = placeCards(input, available);
+            expect(at.t_note.y).toBeGreaterThan(at.t_inv.y);
+            expect(at.t_inv.y).toBeGreaterThan(Math.max(at.t_cust.y, at.products.y));
+            expect(width * READABLE_SCALE).toBeLessThanOrEqual(available);
+            const cards = Object.values(at);
+            cards.forEach((card, i) => {
+                for (const other of cards.slice(i + 1)) {
+                    expect(Math.abs(card.x - other.x) >= CARD.width || Math.abs(card.y - other.y) >= CARD.height).toBe(true);
+                }
+            });
+        }
     });
 
     it('puts a table below the one it links to and wraps a long row', () => {

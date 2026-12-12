@@ -161,6 +161,7 @@ export function visibleMap(map: TablesMap, flow: boolean): TablesMap {
 
 /** At most this many cards side by side; a longer row wraps. */
 const PER_ROW = 4;
+export const READABLE_SCALE = 0.82;
 const GAP_X = 64;
 const GAP_Y = 80;
 const PAD = 32;
@@ -169,7 +170,7 @@ export const CARD = { width: LAYOUT.NODE_W + 20, height: 172 };
 export interface Placed { x: number; y: number }
 
 /** In lineage view, a foreign key connects tables. Only a read or a load determines their depth. */
-function levels(map: TablesMap, flow: boolean) {
+function levels(map: TablesMap, flow: boolean, perRow: number) {
     const parents = new Map<string, string[]>(map.cards.map((c) => [c.id, []]));
     for (const l of map.lines) {
         if (flow && l.kind === 'links') continue;
@@ -185,11 +186,21 @@ function levels(map: TablesMap, flow: boolean) {
         byDepth.set(p.y, [...(byDepth.get(p.y) ?? []), c.id]);
     }
     const levels: string[][] = [];
+    // Keep an unrelated table out of the path between a parent and its children when wrapping.
+    const connected = new Set(map.lines.flatMap((line) => [line.from, line.to]));
+    const separate: string[] = [];
+    const append = (ids: string[]) => {
+        for (let i = 0; i < ids.length; i += perRow) levels.push(ids.slice(i, i + perRow));
+    };
     for (const y of [...byDepth.keys()].sort((a, b) => a - b)) {
         const ids = (byDepth.get(y) ?? []).sort((a, b) => (raw[a]?.x ?? 0) - (raw[b]?.x ?? 0));
         if (flow) levels.push(ids);
-        else for (let i = 0; i < ids.length; i += PER_ROW) levels.push(ids.slice(i, i + PER_ROW));
+        else {
+            append(ids.filter((id) => connected.has(id)));
+            separate.push(...ids.filter((id) => !connected.has(id)));
+        }
     }
+    append(separate);
     return levels;
 }
 
@@ -215,20 +226,24 @@ function placeFlow(columns: string[][], lines: CardLine[]) {
     return { at, width, height };
 }
 
-/** A relationship map grows down from the parent, with a wrap after four siblings. */
-export function placeCards(map: TablesMap) {
+// Keep lanes stable in lineage view. Wrap relationship cards at a readable scale before adding a scrollbar.
+export function placeCards(map: TablesMap, available = Infinity) {
     const flow = map.lines.some((l) => l.kind !== 'links');
-    const rows = levels(map, flow);
+    const perRow = Math.max(1, Math.min(PER_ROW, Math.floor(available / ((CARD.width + 40) * READABLE_SCALE))));
+    const rows = levels(map, flow, perRow);
     if (flow) return placeFlow(rows, map.lines);
     const widest = Math.max(1, ...rows.map((r) => r.length));
-    const width = PAD * 2 + widest * CARD.width + (widest - 1) * GAP_X;
+    const compact = rows.length > 2 || widest * (CARD.width + GAP_X) * READABLE_SCALE > available;
+    const pad = compact ? 20 : PAD;
+    const xStep = CARD.width + (compact ? 40 : GAP_X);
+    const yGap = compact ? 48 : GAP_Y;
+    const width = widest * xStep;
     const at: Record<string, Placed> = {};
     rows.forEach((ids, r) => {
-        const rowWidth = ids.length * CARD.width + (ids.length - 1) * GAP_X;
-        const left = (width - rowWidth) / 2;
-        ids.forEach((id, i) => { at[id] = { x: left + i * (CARD.width + GAP_X), y: PAD + r * (CARD.height + GAP_Y) }; });
+        const left = pad + (widest - ids.length) * xStep / 2;
+        ids.forEach((id, i) => { at[id] = { x: left + i * xStep, y: pad + r * (CARD.height + yGap) }; });
     });
-    return { at, width, height: PAD * 2 + rows.length * CARD.height + Math.max(0, rows.length - 1) * GAP_Y };
+    return { at, width, height: pad * 2 + rows.length * CARD.height + Math.max(0, rows.length - 1) * yGap };
 }
 
 /** Where a line from the middle of card `a` towards the middle of card `b` leaves `a`'s edge. */

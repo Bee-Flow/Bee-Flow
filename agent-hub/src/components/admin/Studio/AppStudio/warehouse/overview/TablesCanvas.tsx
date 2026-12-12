@@ -6,7 +6,7 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn as T } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import TableDetails, { CardStatusLabel, FieldLine, KIND_ICON, kindText, type SelectionActions } from './TableDetails';
-import { CARD, edgePoint, placeCards } from './tablesMapModel';
+import { CARD, edgePoint } from './tablesMapModel';
 import type { CardLine, Placed, TableCard, TablesMap } from './tablesMapModel';
 import { useMapViewport } from './useMapViewport';
 
@@ -42,8 +42,8 @@ function Card({ card, at, active, select, onOpen, onActivity }: CardProps) {
         <foreignObject x={at.x} y={at.y} width={CARD.width} height={CARD.height} overflow="visible">
             <div data-testid="table-card" data-card-kind={card.kind} data-layer={card.kind} data-status={card.status ?? ''}
                 data-draft={card.draft ? 'true' : undefined} data-selected={active} className="studio-table-node">
-                <button type="button" className="studio-node-open" data-testid="table-card-open" onClick={() => onOpen(card)}>
-                    <span className="studio-node-title">
+                <div className="studio-node-head">
+                    <button type="button" className="studio-node-open" data-testid="table-card-open" onClick={() => onOpen(card)}>
                         <span className="studio-data-glyph"><Icon size={17} aria-hidden /></span>
                         <span className="min-w-0">
                             <strong className="block truncate" title={card.name}>{card.name}</strong>
@@ -51,21 +51,21 @@ function Card({ card, at, active, select, onOpen, onActivity }: CardProps) {
                                 {[kindText(card.kind, t), card.draft ? t('studio_table.draft.on_card', 'Draft') : null].filter(Boolean).join(' · ')}
                             </span>
                         </span>
-                    </span>
-                    <span className="studio-node-fields">
-                        {fields.slice(0, 3).map((field) => <FieldLine key={field.key} field={field} />)}
-                        {card.kind === 'source' ? <LoadDetails load={card.load} t={t} /> : null}
-                        {fields.length === 0 && card.kind === 'app' ? <span>{t('studio_workspace.open_fields', 'Open the field designer')}</span> : null}
-                    </span>
-                    <span className="studio-node-foot">
-                        <span className="min-w-0 truncate" title={summary}>{summary}</span>
-                        {fields.length > 3 && !card.status ? <span>{t('studio_workspace.more', '+{n} more', { n: fields.length - 3 })}</span> : null}
-                    </span>
-                </button>
-                <button type="button" className="studio-node-details studio-plain-icon" aria-label={details} title={details} aria-pressed={active} onClick={() => select(card.id)}>
-                    <PanelRight size={15} aria-hidden />
-                </button>
-                <CardStatusLabel card={card} onActivity={onActivity} />
+                    </button>
+                    <button type="button" className="studio-node-details studio-plain-icon" aria-label={details} title={details} aria-pressed={active} onClick={() => select(card.id)}>
+                        <PanelRight size={15} aria-hidden />
+                    </button>
+                </div>
+                <div className="studio-node-fields">
+                    {fields.slice(0, 3).map((field) => <FieldLine key={field.key} field={field} />)}
+                    {card.kind === 'source' ? <LoadDetails load={card.load} t={t} /> : null}
+                    {fields.length === 0 && card.kind === 'app' ? <span>{t('studio_workspace.open_fields', 'Open the field designer')}</span> : null}
+                </div>
+                <div className="studio-node-foot">
+                    <span className="min-w-0 truncate" title={summary}>{summary}</span>
+                    {fields.length > 3 && !card.status ? <span>{t('studio_workspace.more', '+{n} more', { n: fields.length - 3 })}</span> : null}
+                    <CardStatusLabel card={card} onActivity={onActivity} />
+                </div>
             </div>
         </foreignObject>
     );
@@ -137,8 +137,8 @@ function searchMap(map: TablesMap, words: string): TablesMap {
 function Viewport({ shown, selected, select, p }: { shown: TablesMap; selected?: string; select: (id: string) => void; p: CanvasProps }) {
     const { t } = useTranslation();
     const arrow = `tables-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-    const { at, width, height } = useMemo(() => placeCards(shown), [shown]);
-    const v = useMapViewport(width, height);
+    const v = useMapViewport(shown);
+    const { at, width, height } = v.layout;
     const name = (id: string) => shown.cards.find((c) => c.id === id)?.name ?? id;
     return (
         <div className="studio-plot">
