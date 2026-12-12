@@ -145,7 +145,7 @@ function records(table, spec) {
     return {
         type: 'data_grid', tempId: 'records', style: { span: spec.groupBy && spec.layout !== 'stacked' ? 7 : 12 },
         props: {
-            columns, source: { kind: 'records', tableId: table.id, limit: 50 },
+            columns, source: { kind: 'records', tableId: table.id, fields: [...spec.columns], limit: 50 },
             pagination: 'loadMore', pageSize: 10, density: 'compact', searchable: true, look: 'striped',
             emptyText: title(spec.labels?.empty, 'No records to show.', 200),
         },

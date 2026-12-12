@@ -52,6 +52,7 @@ test('a dashboard stays inside one app and uses ordinary role-scoped bindings wi
     assert.equal(props('breakdown').source.groupBy[0].field, 'stage');
     assert.equal(props('breakdown').source.limit, 10);
     assert.equal(props('records').source.kind, 'records');
+    assert.deepEqual(props('records').source.fields, dashboard.columns);
     assert.equal(props('records').pagination, 'loadMore');
     assert.deepEqual(props('records').columns.map((c) => c.key), dashboard.columns);
     assert.equal(props('records').columns[2].format, 'currency');

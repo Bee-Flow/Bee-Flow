@@ -59,6 +59,7 @@ describe('addDashboard', () => {
         const children = made?.def.screens?.[1].sections?.[0].children;
         expect(children?.map((node) => node.type)).toEqual(['page_header', 'stat', 'data_grid']);
         expect(children?.[2].props?.columns).toMatchObject([{ key: 'name' }]);
+        expect(children?.[2].props?.source).toMatchObject({ fields: ['name'] });
     });
 
     it('does not silently substitute different fields or invent a title', () => {
