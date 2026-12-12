@@ -1,3 +1,4 @@
+import useContainerWidth from '@/components/shared/useContainerWidth';
 import { appDesignProps, NAV_STYLES, NAV_DEFAULT_STYLE, type AppDesign } from './appDesign';
 import './app-tokens.css';
 import Brand from './shell/Brand';
@@ -64,8 +65,8 @@ interface AppShellProps {
      * link to a screen this role may not open is left out. Null/'owner' shows everything.
      */
     previewRole?: string | null;
-    /** The editor canvas's say over a sidebar's collapse (NavSidebar collapsedDefault); the run view passes none. */
-    sidebarCollapsed?: boolean;
+    /** The edit canvas follows its own width, separate from the viewer's navigation preferences. */
+    editorSidebar?: boolean;
     children?: React.ReactNode;
 }
 
@@ -77,7 +78,7 @@ export default function AppShell({
     appId = null,
     onExit = null,
     previewRole = null,
-    sidebarCollapsed,
+    editorSidebar,
     children,
 }: AppShellProps) {
     const screens = definition?.screens || [];
@@ -87,6 +88,10 @@ export default function AppShell({
     const navStyle = NAV_STYLES.includes(definition?.nav?.style)
         ? ((definition as ShellDefinition).nav as { style?: string; }).style
         : NAV_DEFAULT_STYLE;
+    // Measure the shell, which can be much narrower than the window when embedded.
+    // Automatic folding never replaces the viewer's saved preference for larger screens.
+    const [shellRef, width] = useContainerWidth(navStyle === 'sidebar');
+    const narrow = width !== null && width < 880;
     // Design layer (App Design v2) — identity in, nothing out.
     const design = appDesignProps(definition);
 
@@ -127,7 +132,7 @@ export default function AppShell({
 
     if (navStyle === 'sidebar' || navStyle === 'rail') {
         return (
-            <div className={rootClass('flex-row')} data-app-appearance={appearance} style={rootStyle}>
+            <div ref={shellRef} className={rootClass('flex-row')} data-app-appearance={appearance} style={rootStyle}>
                 <NavSidebar
                     definition={definition}
                     model={model}
@@ -138,7 +143,7 @@ export default function AppShell({
                     onExit={onExit}
                     railed={navStyle === 'rail'}
                     items={opts.items}
-                    collapsedDefault={sidebarCollapsed}
+                    collapsedDefault={editorSidebar || narrow ? narrow : undefined}
                 />
                 <div className={`flex flex-col flex-1 min-w-0 min-h-0${opts.headerHidden ? ' relative' : ''}`}>
                     {opts.headerHidden ? <div className="sm:hidden">{corner(true)}</div> : (

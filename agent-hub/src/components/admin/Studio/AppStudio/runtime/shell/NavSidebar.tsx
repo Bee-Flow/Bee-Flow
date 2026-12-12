@@ -70,9 +70,9 @@ function useSidebarCollapse(appId: string | null, railed: boolean, collapsedDefa
     // The host's default moved (the canvas column crossed its width): it wins over a toggle made
     // before, the same way a fresh mount would. Adjusted during render, so no frame shows the old state.
     const [followedDefault, setFollowedDefault] = useState(collapsedDefault);
-    if (hostDecides && collapsedDefault !== followedDefault) {
+    if (collapsedDefault !== followedDefault) {
         setFollowedDefault(collapsedDefault);
-        setCollapsed(collapsedDefault);
+        setCollapsed(collapsedDefault ?? readCollapsed(storageKey));
     }
     const toggleCollapsed = () => {
         setCollapsed((prev) => {
