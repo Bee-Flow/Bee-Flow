@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { WIZARD_FIELD_TYPES, connectionOf, fileFormatOf, initialWizard, setField, sourceArgs, stepProblems, tableKeyOf, toggleField, togglePersonal, trialProblems, withInspection } from './sourceWizardModel';
+import { WIZARD_FIELD_TYPES, chooseSource, connectionOf, fileFormatOf, initialWizard, setField, sourceArgs, stepProblems, tableKeyOf, toggleField, togglePersonal, trialProblems, withInspection } from './sourceWizardModel';
 import { INSPECTION } from './warehouse.testkit';
 
 describe('sourceWizardModel', () => {
+    it('switching origins drops versioning, keys and destructive load settings', () => {
+        const initial = initialWizard();
+        const state = chooseSource({
+            ...initial, strategy: 'push', kind: 'push', key: ['event_id'], reconcile: true, everyMinutes: '5',
+        }, 'database');
+        expect(state).toMatchObject({ kind: 'database', strategy: 'full', key: [], reconcile: false, everyMinutes: '' });
+    });
+
     it('a table key from a name ends in _raw and starts with a letter', () => {
         expect(tableKeyOf('Orders 2026')).toBe('orders_2026_raw');
         expect(tableKeyOf('2026 orders')).toBe('src_2026_orders_raw');

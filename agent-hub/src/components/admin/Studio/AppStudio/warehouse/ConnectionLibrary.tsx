@@ -59,7 +59,7 @@ export interface LibraryActions {
     disabled: boolean;
 }
 
-export function AppChoices({ warehouse, onAdd, onTable, onConnect, onExample, disabled }: LibraryActions) {
+export function AppChoices({ warehouse, onAdd, onTable, onConnect, onExample, disabled, onBrowse }: LibraryActions & { onBrowse?: () => void }) {
     const { t } = useTranslation();
     return (
         <div className="studio-choices">
@@ -67,7 +67,7 @@ export function AppChoices({ warehouse, onAdd, onTable, onConnect, onExample, di
                 note={t('studio_workspace.new_note', 'Define fields, then add or paste rows in the app.')} />
             {warehouse ? <ChoiceButton id="upload" title={t('studio_table.map.empty.upload', 'Upload a file')} icon={FileSpreadsheet} run={() => onAdd('file')} disabled={disabled}
                 note={t('studio_workspace.file_note', 'Upload Excel, CSV, OpenDocument or JSON.')} /> : null}
-            {warehouse ? <ChoiceButton id="connect" title={t('studio_table.map.empty.connect', 'Connect a source')} icon={Cable} run={() => onAdd('rest')} disabled={disabled}
+            {warehouse && onBrowse ? <ChoiceButton id="connect" title={t('studio_table.map.empty.connect', 'Connect a source')} icon={Cable} run={onBrowse} disabled={disabled}
                 note={t('studio_workspace.connect_note', 'Use a database, web API, integration or incoming feed.')} /> : null}
             {onConnect ? <ConnectorChoice onConnect={onConnect} disabled={disabled} /> : null}
             {onExample ? <ChoiceButton id="example" title={t('studio_table.map.empty.example', 'Start from an example')} icon={Sparkles} disabled={disabled} run={onExample}

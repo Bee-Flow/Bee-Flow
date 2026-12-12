@@ -76,11 +76,12 @@ export default function ProfileHeader({ profile, onOpen }: { profile: ColumnProf
         profile.distinct !== undefined ? t('studio_warehouse.grid.distinct', '{n} different', { n: format(profile.distinct) }) : null,
     ].filter(Boolean).join(' · ');
     return (
-        <div className="flex min-w-[8rem] flex-col gap-0.5 text-left">
+        <div className="studio-column-head flex min-w-[8rem] flex-col gap-1 text-left">
             {onOpen ? (
-                <button type="button" className="truncate text-left text-xs font-medium text-[var(--text-primary)] underline decoration-dotted underline-offset-2" onClick={onOpen}>{profile.key}</button>
-            ) : <span className="truncate text-xs font-medium text-[var(--text-primary)]">{profile.key}</span>}
+                <button type="button" title={profile.key} className="truncate text-left text-xs font-medium text-[var(--text-primary)] underline decoration-dotted underline-offset-2" onClick={onOpen}>{profile.key}</button>
+            ) : <span title={profile.key} className="truncate text-xs font-medium text-[var(--text-primary)]">{profile.key}</span>}
             {facts ? <span className="text-[10px] font-normal text-[var(--text-secondary)]">{facts}</span> : null}
+            {pct !== null ? <progress max={100} value={pct} aria-label={t('studio_workspace.filled', 'Filled values in {key}', { key: profile.key })} /> : null}
             <Extremes profile={profile} t={t} locale={resolvedLocale} />
             <span className="flex flex-wrap gap-1">
                 {profile.personal ? <Tag label={t('studio_warehouse.grid.personal', 'Personal: {kind}', { kind: personalKindText(profile.personal, t) })} /> : null}

@@ -1,0 +1,54 @@
+.studio-preview-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    color: var(--ui-text-muted);
+    font-size: 12px;
+}
+.studio-preview-controls .studio-search { margin-right: auto; }
+.studio-preview-grid {
+    overflow: auto;
+    border-radius: 9px;
+    border: 1px solid var(--ui-border);
+    max-height: 52dvh;
+    min-width: 0;
+    max-width: 100%;
+    overscroll-behavior: contain;
+    font-variant-numeric: tabular-nums;
+}
+.studio-preview-grid table { border-collapse: separate; border-spacing: 0; }
+.studio-preview-grid th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    vertical-align: top;
+    min-width: 175px;
+    max-width: 245px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ui-border);
+    background-color: color-mix(in srgb, var(--ui-text) 3%, var(--ui-bg-surface));
+}
+.studio-preview-grid th + th, .studio-preview-grid td + td { border-left: 1px solid var(--ui-border); }
+.studio-preview-grid td {
+    border-bottom: 1px solid var(--ui-border);
+    color: var(--ui-text);
+    font-size: 13px;
+    padding: 7px 12px;
+}
+.studio-preview-grid td[data-type=number] { text-align: right; }
+.studio-preview-grid tbody tr:last-child td { border-bottom: 0; }
+.studio-preview-grid tbody tr:nth-child(even) { background: color-mix(in srgb, var(--ui-text) 2%, transparent); }
+.studio-preview-grid tbody tr:hover { background-color: var(--studio-tint, var(--ui-bg-subtle)); }
+.studio-column-head { width: 100%; max-width: 220px; overflow-wrap: anywhere; }
+.studio-column-head > :first-child { color: var(--ui-text); font-size: 13px; font-weight: 650; }
+.studio-column-head button:first-child { color: var(--studio-blue, var(--ui-text)); cursor: pointer; }
+.studio-column-head > :not(:first-child) { font-size: 11.5px; line-height: 16px; }
+.studio-column-head > span:last-child > * { white-space: normal; text-align: left; }
+.studio-column-head progress { display: block; width: 100%; height: 4px; appearance: none; border: 0; margin: 3px 0; }
+.studio-column-head progress::-webkit-progress-bar { background-color: var(--ui-border); border-radius: 4px; }
+.studio-column-head progress::-webkit-progress-value { background: var(--studio-teal, #0d8c79); border-radius: 4px; }
+.studio-column-head progress::-moz-progress-bar { background: var(--studio-teal, #0d8c79); border-radius: 4px; }
+.studio-preview-grid[data-profiles=false] .studio-column-head > :not(:first-child, :last-child) { display: none; }
+.studio-preview-grid[data-profiles=false] th { min-width: 150px; }

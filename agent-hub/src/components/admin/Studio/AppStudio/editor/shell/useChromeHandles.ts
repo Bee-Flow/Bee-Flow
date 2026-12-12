@@ -56,14 +56,17 @@ export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adopt
     }, [focusAiChat]);
 
     // The open tab of the Data area: a ref, so switching tabs re-renders nothing; a turn reads it when it starts.
+    const dataFocusRef = useRef<DraftContext | null>(null);
+    const reportDataFocus = useCallback((focus: DraftContext | null) => { dataFocusRef.current = focus; }, []);
+    const dataFocus = useCallback(() => dataFocusRef.current, []);
     const dataAreaRef = useRef<string | null>(null);
     const reportDataArea = useCallback((tab: string | null) => { dataAreaRef.current = tab; }, []);
     const dataArea = useCallback(() => dataAreaRef.current, []);
 
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
     const chrome = useMemo(
-        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea }),
-        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea],
+        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, reportDataFocus, dataFocus }),
+        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, reportDataFocus, dataFocus],
     );
     return { chrome, buildCue };
 }

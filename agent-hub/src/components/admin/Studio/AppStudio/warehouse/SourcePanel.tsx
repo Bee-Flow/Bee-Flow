@@ -10,6 +10,7 @@
  * which asks first before it turns on.
  */
 import { useId, useState } from 'react';
+import { useDataFocus } from './useDataFocus';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import useTranslation from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
@@ -56,6 +57,7 @@ const PREFIX = 'wh-source';
 export default function SourcePanel({ api, appId, source, tableName, subjectFields = [], fields = [], personalByName, disabled = false, onClose, onTransform }: SourcePanelProps) {
     const { t } = useTranslation();
     const askAi = useAskAi();
+    useDataFocus({ kind: 'source', sourceId: source.id });
     const [tab, setTab] = useState<PanelTab>('settings');
     const can = sourceActions(source);
     const confirm = useWarehouseChange(appId, () => api.confirm(appId, [source.id]));

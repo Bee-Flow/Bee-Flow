@@ -10,6 +10,18 @@ import { openWizard, planned } from './wizard.testkit';
  * schedule and no test load; both take a goal for how far behind the table may be.
  */
 describe('SourceWizard: a database and a source that is sent rows', () => {
+    it('clearing a relation clears its columns and cannot silently choose the first table', async () => {
+        const { user, wizard, next } = openWizard();
+        await user.click(wizard.getByRole('radio', { name: 'Database' }));
+        await user.selectOptions(await wizard.findByLabelText('Saved connection'), 'Orders database');
+        const relation = await wizard.findByLabelText('Table or view');
+        await user.selectOptions(relation, 'public.orders');
+        expect(await wizard.findByRole('checkbox', { name: /OrderId/ })).toBeChecked();
+        await user.selectOptions(relation, '');
+        expect(wizard.queryByRole('checkbox', { name: /OrderId/ })).not.toBeInTheDocument();
+        expect(next()).toBeDisabled();
+    });
+
     it('a database source is chosen by its connection, its table or view and its columns: no query is typed, and the first look reads only those', async () => {
         const { user, api, wizard, next } = openWizard();
         await user.click(wizard.getByRole('radio', { name: 'Database' }));
@@ -44,7 +56,7 @@ describe('SourceWizard: a database and a source that is sent rows', () => {
         const save = wizard.getByRole('button', { name: 'Save connection' });
         expect(save).toBeDisabled();
         await user.type(wizard.getByLabelText('Server'), 'db.example.com');
-        await user.type(wizard.getByLabelText('Database'), 'orders');
+        await user.type(wizard.getByRole('textbox', { name: 'Database' }), 'orders');
         await user.type(wizard.getByLabelText('User name'), 'reader');
         await user.type(wizard.getByLabelText('Password'), 'sekret-pw-123');
         expect(wizard.getByLabelText('Password')).toHaveAttribute('type', 'password');

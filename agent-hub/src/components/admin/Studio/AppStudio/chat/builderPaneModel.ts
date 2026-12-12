@@ -54,6 +54,9 @@ export interface EditorChrome {
     reportDataArea?: (tab: string | null) => void;
     /** The open tab of the Data area, or null outside it. */
     dataArea?: () => string | null;
+    /** A published recipe step or source, kept separate from row values and unsaved form input. */
+    reportDataFocus?: (focus: DraftContext | null) => void;
+    dataFocus?: () => DraftContext | null;
 }
 
 /**

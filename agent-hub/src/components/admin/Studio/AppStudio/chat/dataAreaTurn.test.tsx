@@ -59,8 +59,16 @@ describe('a turn started while the Data area is open', () => {
         await act(() => result.current.startTurn('What does revenue count?'));
         expect(send.mock.calls[0][1].context).toMatchObject({ screenId: 'home', dataView: 'models' });
 
+        shell.current.chrome.reportDataArea('tables');
+        const step = { kind: 'recipeStep', tableId: 'orders', stepIndex: 2, stepKind: 'filter' } as const;
+        shell.current.chrome.reportDataFocus(step);
+        await act(() => result.current.startTurn('Check the filter'));
+        expect(send.mock.calls[1][1].context).toMatchObject({ dataView: 'tables', ...step });
+        await act(() => result.current.startTurn('Check the source', { kind: 'source', sourceId: 'source1' }));
+        expect(send.mock.calls[2][1].context).not.toHaveProperty('tableId');
         shell.current.chrome.reportDataArea(null);
         await act(() => result.current.startTurn('Add a button'));
-        expect(send.mock.calls[1][1].context).not.toHaveProperty('dataView');
+        expect(send.mock.calls[3][1].context).not.toHaveProperty('dataView');
+        expect(send.mock.calls[3][1].context).not.toHaveProperty('tableId');
     });
 });

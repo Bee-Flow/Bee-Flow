@@ -120,7 +120,7 @@ export default function TablesHome(p: HomeProps) {
                     <span className="studio-data-glyph"><CirclePlus size={22} aria-hidden /></span>
                     <h3>{t('studio_table.map.empty.title', 'This app has no tables yet')}</h3>
                     <p>{t('studio_workspace.start_note', 'Choose how to start. You can combine tables and add more data later.')}</p>
-                    <AppChoices {...library.actions} />
+                    <AppChoices {...library.actions} onBrowse={library.launch} />
                 </section>
             ) : (
                 <div className="studio-model-frame">

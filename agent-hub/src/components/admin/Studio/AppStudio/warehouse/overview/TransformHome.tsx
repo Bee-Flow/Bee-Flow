@@ -27,7 +27,7 @@ function RecipeRow({ table, card, draft, open }: { table: ModelTableView; card?:
                         {table.from ? t('studio_warehouse.models.from', 'From {name}', { name: table.from.name }) : null}
                     </span>
                 </span>
-                <span>{t('studio_workspace.steps', '{n} steps', { n: table.steps.length })}</span>
+                <span>{table.steps.length === 1 ? t('studio_workspace.step', '1 step') : t('studio_workspace.steps', '{n} steps', { n: table.steps.length })}</span>
                 <span>{table.rows === null ? null : t('studio_warehouse.models.rows', '{n} rows', { n: table.rows.toLocaleString(resolvedLocale) })}</span>
                 {draft ? <strong>{t('studio_table.draft.on_card', 'Draft')}</strong> : null}
                 {card ? <CardStatusLabel card={card} /> : null}

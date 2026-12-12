@@ -1,0 +1,107 @@
+/* Keep the import steps and sample data legible inside the docked dialog. */
+.studio-source-wizard { container: source-wizard / inline-size; }
+.studio-wizard-progress {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    outline: none;
+}
+.studio-wizard-progress li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 0 12px;
+    color: var(--ui-text-muted);
+    border-bottom: 2px solid var(--ui-border);
+    font-size: 13px;
+    font-weight: 550;
+}
+.studio-wizard-progress li span {
+    display: grid;
+    place-items: center;
+    width: 23px;
+    height: 23px;
+    font-size: 12px;
+    border-radius: 50%;
+    background: var(--ui-bg-subtle, var(--studio-tint));
+}
+.studio-wizard-progress li[aria-current] { color: var(--studio-blue); border-color: currentColor; }
+.studio-wizard-progress li[aria-current] span { background: var(--studio-blue); color: var(--studio-surface); }
+.studio-wizard-progress li[data-complete=true] { color: var(--studio-teal); border-color: currentColor; }
+.studio-wizard-kinds {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+    gap: 8px;
+    min-width: 0;
+}
+.studio-wizard-kinds label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 14px 6px;
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    border: var(--studio-rule);
+    border-radius: 9px;
+}
+.studio-wizard-kinds label:hover, .studio-wizard-kinds [data-selected=true] {
+    color: var(--studio-blue);
+    border-color: currentColor;
+    background: var(--studio-tint);
+}
+.studio-wizard-kinds label:focus-within, .studio-wizard-file:focus-within {
+    outline: 2px solid var(--studio-blue);
+    outline-offset: 2px;
+}
+.studio-wizard-file {
+    display: grid;
+    position: relative;
+    place-items: center;
+    gap: 8px;
+    padding: 32px 12px;
+    border: 1px dashed var(--studio-blue);
+    color: var(--studio-blue);
+    border-radius: 10px;
+    background: var(--studio-tint);
+    font-size: 14px;
+}
+.studio-wizard-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.studio-key-picker { min-width: 0; padding: 12px; border: var(--studio-rule); border-radius: 10px; }
+.studio-key-picker legend { padding-inline: 5px; font-size: 13px; font-weight: 600; }
+.studio-key-suggestions, .studio-key-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 10px; font-size: 12px; }
+.studio-key-suggestions button { color: var(--studio-blue); font-weight: 600; cursor: pointer; padding: 3px 6px; border-radius: 5px; background: var(--studio-tint); }
+.studio-key-options { max-height: 165px; overflow-y: auto; padding: 3px; }
+.studio-key-options label { cursor: pointer; padding: 6px 9px; border-radius: 6px; border: var(--studio-rule); overflow-wrap: anywhere; }
+.studio-key-options label:has(input:checked) { border-color: var(--studio-blue); background: var(--studio-tint); }
+.studio-import-columns, .studio-load-summary {
+    display: flex;
+    flex-direction: column;
+    border: var(--studio-rule);
+    border-radius: 10px;
+    padding-inline: 12px;
+    font-size: 13px;
+}
+.studio-import-columns li, .studio-load-summary > div { padding: 10px 0; }
+.studio-import-columns li + li, .studio-load-summary > div + div { border-top: var(--studio-rule); }
+.studio-import-columns li > span > :first-child { flex-shrink: 0; }
+.studio-import-columns li select { width: auto; }
+.studio-load-summary > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; }
+.studio-load-summary dt { color: var(--ui-text-muted); }
+.studio-load-summary dd { overflow-wrap: anywhere; font-weight: 550; }
+#source-wizard-problems { border-inline-start: 3px solid var(--studio-amber); padding: 6px 12px; }
+#source-wizard-problems p { color: var(--ui-text); }
+@container source-wizard (max-width: 510px) {
+    .studio-wizard-progress li { flex-direction: column; font-size: 11px; overflow-wrap: anywhere; }
+    .studio-wizard-kinds label { flex-direction: row; font-size: 12px; padding: 10px 4px; }
+    .studio-import-columns li > span { flex-wrap: wrap; }
+}

@@ -165,13 +165,13 @@ describe('TablesTab', () => {
         const panel = await screen.findByTestId('model-panel');
         await user.click(within(panel).getByRole('tab', { name: 'Access' }));
         const door = await within(panel).findByTestId('access-door');
-        expect(within(panel).queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(within(door).queryByRole('checkbox')).not.toBeInTheDocument();
         await user.click(within(door).getByRole('button', { name: 'Access and privacy' }));
         expect(onOpenAccess).toHaveBeenCalledTimes(2);
         expect(api.setAccess).not.toHaveBeenCalled();
     });
 
-    it('offers three starts on an empty app: a file, a source, an example', async () => {
+    it('starts a file or example directly and lets the maker pick from all five sources', async () => {
         const user = userEvent.setup();
         const ask = vi.fn();
         setup({ graph: { nodes: [], edges: [], screens: [] }, tables: [], ask });
@@ -183,6 +183,11 @@ describe('TablesTab', () => {
         expect(await screen.findByRole('radio', { name: 'File' })).toBeChecked();
         await user.click(screen.getByRole('button', { name: '‹ Tables' }));
         await user.click(within(await screen.findByTestId('tables-empty')).getByRole('button', { name: /Connect a source/ }));
-        expect(await screen.findByRole('radio', { name: 'Web address' })).toBeChecked();
+        const library = within(await screen.findByRole('dialog', { name: 'Add data' }));
+        for (const type of ['File', 'Database', 'Integration', 'Web address', 'Sent to you']) {
+            expect(library.getByRole('button', { name: new RegExp('^' + type) })).toBeEnabled();
+        }
+        await user.click(library.getByRole('button', { name: /^Database/ }));
+        expect(await screen.findByRole('radio', { name: 'Database' })).toBeChecked();
     });
 });

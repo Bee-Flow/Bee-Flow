@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { Inspection, TrialResult, WarehouseApi } from '@/api/studioWarehouse';
 import type { Refusal } from './sourcesModel';
-import { defaultVersionField, fileFormatOf, initialWizard, inspectionOfSample, sampleEvent, sourceArgs, stepProblems, trialProblems, withInspection } from './sourceWizardModel';
+import { defaultVersionField, fileFormatOf, fileLabel, initialWizard, replaceFile, inspectionOfSample, sampleEvent, sourceArgs, stepProblems, trialProblems, withInspection } from './sourceWizardModel';
 import type { SourceKind, WizardState, WizardStep } from './sourceWizardModel';
 
 export type WizardInspection = Omit<Inspection, 'sourceId'>;
@@ -79,13 +79,15 @@ export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sour
 
     /** Store the file; its format follows its name (a .xls is read as .xls, not as .xlsx). An empty file is not sent. */
     async function upload(file: File, texts: { unsupported: string; empty: string }, failed: (e: unknown) => string): Promise<void> {
+        setState(replaceFile);
         const format = fileFormatOf(file.name);
         if (!format) { setError({ text: texts.unsupported, details: null }); return; }
         if (file.size === 0) { setError({ text: texts.empty, details: null }); return; }
         const stored = await call(() => api.uploadFile(appId, file), (e) => ({ text: failed(e), details: null }));
         if (!stored) return;
-        setState((s) => ({ ...s, name: s.name || file.name.replace(/\.[^.]+$/, ''), file: { ...s.file, attachmentId: stored.id, fileName: file.name, format } }));
+        setState((s) => ({ ...s, name: s.name || fileLabel(file.name), file: { ...s.file, attachmentId: stored.id, fileName: file.name, format } }));
     }
 
-    return { state, setState, step, inspection, trial, busy, error, next, back, upload, problems, dirty };
+    const update = (fn: (s: WizardState) => WizardState) => { setError(null); setState(fn); };
+    return { state, setState: update, step, inspection, trial, busy, error, next, back, upload, problems, dirty };
 }

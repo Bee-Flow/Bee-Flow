@@ -81,6 +81,29 @@ export function initialWizard(): WizardState {
     };
 }
 
+/** Origin-specific choices stay in their own form. Never carry a push version, schedule or
+ * destructive reconciliation setting to another source. */
+export function chooseSource(s: WizardState, kind: SourceKind): WizardState {
+    if (s.kind === kind) return s;
+    const { fields, skipped, key, cursor, tableKey, strategy, reconcile, everyMinutes, freshnessMinutes } = initialWizard();
+    const name = s.kind === 'file' && s.name === fileLabel(s.file.fileName) ? '' : s.name;
+    return {
+        ...s, kind, name: name || (kind === 'file' ? fileLabel(s.file.fileName) : ''),
+        fields, skipped, key, cursor, tableKey, strategy, reconcile, everyMinutes, freshnessMinutes,
+    };
+}
+
+export const fileLabel = (name: string) => name.replace(/\.[^.]+$/, '');
+
+/** A replacement that fails to upload must not allow Next to inspect the previous file. */
+export function replaceFile(s: WizardState): WizardState {
+    const name = s.name === fileLabel(s.file.fileName) ? '' : s.name;
+    return {
+        ...s, name, tableKey: '', key: [], cursor: '', fields: [], strategy: 'full', reconcile: false,
+        file: { ...s.file, attachmentId: '', fileName: '', sheet: '' },
+    };
+}
+
 /** A file's format by its name, or null for a file the source cannot read. */
 export function fileFormatOf(name: string): FileFormat | null {
     const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';

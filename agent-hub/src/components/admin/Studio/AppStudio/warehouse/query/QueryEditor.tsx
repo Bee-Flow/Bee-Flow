@@ -41,6 +41,8 @@ import StepList from './StepList';
 import StepEffect from './StepEffect';
 import StepSettings from './StepSettings';
 import { SHOWN_COLUMNS, askText, typedExamples } from './columnProposalModel';
+import { useDataFocus } from '../useDataFocus';
+import { ColumnTools, RecipeToolbar, useConflictReview } from './QueryTools';
 import { draftReady } from './stepModel';
 import { useColumnPanel, type ColumnPanel } from './useColumnPanel';
 import { useQueryEditor } from './useQueryEditor';
@@ -111,11 +113,11 @@ function DraftBar({ e, table, panel, heads, disabled, locale, format, onPublish,
             <div className="flex flex-wrap items-center gap-2">
                 {e.changed ? (
                     <>
-                        <Button size="sm" variant="ghost" onClick={e.undo}>{t('studio_table.draft.discard', 'Discard draft')}</Button>
-                        <Button size="sm" variant="primary" disabled={disabled} onClick={onPublish}>{t('studio_table.draft.publish', 'Publish changes')}</Button>
+                        <Button size="sm" variant="ghost" disabled={disabled || !!e.settings || e.save.isPending} onClick={e.discard}>{t('studio_table.draft.discard', 'Discard draft')}</Button>
+                        <Button size="sm" variant="primary" disabled={disabled || !!e.settings || e.save.isPending} onClick={onPublish}>{t('studio_table.draft.publish', 'Publish changes')}</Button>
                     </>
                 ) : null}
-                <AskAiButton disabled={disabled || e.changed || !kind} onClick={() => askAi(askFor(e, table, panel, heads, t), { kind: 'recipeStep', tableId: table.id, stepIndex: e.selected, stepKind: kind })}>
+                <AskAiButton disabled={disabled || !!e.settings || e.changed || !kind} onClick={() => askAi(askFor(e, table, panel, heads, t), { kind: 'recipeStep', tableId: table.id, stepIndex: e.selected, stepKind: kind })}>
                     {t('studio_query.edit', 'Edit')}
                 </AskAiButton>
             </div>
@@ -132,11 +134,12 @@ function RowsSection({ e, table, format, heads, onOpenColumn, t }: RowsProps) {
     return (
         <section aria-label={t('studio_warehouse.models.preview_title', 'Rows of {name}', { name: table.name })} className="flex min-w-0 flex-col gap-1">
             <h3 className="text-sm font-medium text-[var(--text-primary)]">{t('studio_table.preview.after', 'The table after step {n} of {of}', { n: e.selected + 1, of: e.steps.length })}</h3>
+            {e.preview.isPending ? <p role="status" className={MUTED}>{t('studio_workspace.loading_sample', 'Reading sample rows…')}</p> : null}
             {errors.length ? <p className="text-xs text-[var(--text-secondary)]" role="status">{t('studio_warehouse.models.preview_errors', 'These steps cannot run yet: {errors}', { errors: errors.join(' ') })}</p> : null}
             {e.preview.error ? <p className="text-xs text-[var(--text-secondary)]" role="alert">{refusalText(e.preview.error, t)}</p> : null}
             {e.preview.data && !errors.length ? (
                 <>
-                    <PreviewGrid columns={heads} rows={rows} maxRows={PREVIEW_ROWS} onOpenColumn={onOpenColumn} />
+                    <PreviewGrid columns={heads} rows={rows} maxRows={PREVIEW_ROWS} onOpenColumn={e.settings ? undefined : onOpenColumn} />
                     <p className={MUTED}>{t('studio_warehouse.models.preview_note', '{n} rows shown{more}. Nothing is saved by looking.', { n: format(Math.min(rows.length, PREVIEW_ROWS)), more: e.preview.data.truncated || rows.length > PREVIEW_ROWS ? t('studio_warehouse.models.preview_more', ', there are more') : '' })}</p>
                     <p className={MUTED}>{t('studio_table.preview.header_hint', 'Click the name of a column for its panel: its figures, where it comes from and what uses it.')}</p>
                     <ProfileNote profile={e.profile.data} loading={e.profile.isFetching} format={format} t={t} />
@@ -151,7 +154,7 @@ interface SettingsBlockProps { api: ModelTablesApi; appId: string; table: ModelT
 /** The form of the step being added or changed, with what the server says of a formula as it is typed. */
 function SettingsBlock({ api, appId, table, e, disabled, format, pivotMax }: SettingsBlockProps) {
     if (!e.settings) return null;
-    const after = e.settings.index !== null ? e.settings.index - 1 : e.steps.length - 1;
+    const after = e.selected;
     return (
         <StepSettings draft={e.settings.draft} onChange={e.setDraft} columns={e.columns} rawTables={e.inputs} ready={draftReady(e.settings.draft, e.columns)} adding={e.settings.index === null}
             onApply={e.apply} onCancel={e.cancel} disabled={disabled} rows={e.preview.data?.rows ?? []} pivotMax={pivotMax}
@@ -167,14 +170,14 @@ function StepsTab({ api, appId, table, e, panel, disabled, format, name, pivotMa
     const last = e.steps.length - 1;
     const at = (upTo: number | null) => Math.min(Math.max(upTo ?? 0, 0), last);
     const renderAfter = (i: number) => proposals.filter((p) => at(p.upTo) === i).map((p) => (
-        <ProposedStep key={p.at} proposal={{ step: p.step, after: i, rows: p.rows, filled: p.filled, capped: p.capped }} rawName={name} format={format} disabled={disabled}
+        <ProposedStep key={p.at} proposal={{ step: p.step, after: i, rows: p.rows, filled: p.filled, capped: p.capped }} rawName={name} format={format} disabled={disabled || !!e.settings}
             onApply={() => { e.insert(p.step, i); dismissColumnProposal(p); }} onDismiss={() => dismissColumnProposal(p)} />
     ));
     return (
         <div className="flex flex-col gap-3">
+            <SettingsBlock api={api} appId={appId} table={table} e={e} disabled={disabled || e.preview.isPending} format={format} pivotMax={pivotMax} />
             <StepList steps={e.steps} hasColumns={e.columns.length > 0} selected={e.selected} editing={e.settings?.index ?? null} measures={e.measure.data?.steps} format={format}
-                onSelect={e.select} onEdit={e.edit} onMove={e.move} onRemove={e.remove} onAdd={e.add} onExample={panel.show} rawName={name} disabled={disabled} renderAfter={renderAfter} onOpenPictures={onOpenPictures} />
-            <SettingsBlock api={api} appId={appId} table={table} e={e} disabled={disabled} format={format} pivotMax={pivotMax} />
+                onSelect={e.settings ? undefined : e.select} onEdit={e.edit} onMove={e.move} onRemove={e.remove} onAdd={e.add} onExample={panel.show} rawName={name} disabled={disabled || !!e.settings} renderAfter={renderAfter} onOpenPictures={onOpenPictures} />
             <ChecksList checks={table.checkList ?? []} tableName={name} format={format} />
         </div>
     );
@@ -184,6 +187,7 @@ interface PublishProps { api: ModelTablesApi; appId: string; table: ModelTableVi
 
 /** The publish summary, and the publish itself (with the question when it drops fields in use). */
 function Publish({ api, appId, table, e, disabled, format, onDone, t }: PublishProps) {
+    const conflict = useConflictReview(e, table, (ref) => e.inputs.find((x) => x.id === ref)?.name ?? ref);
     const send = (confirm = false) => e.save.mutate({ s: e.steps, confirm }, {
         onSuccess: () => { toast.success(t('studio_table.publish.done', 'Published. The table is refreshed with the new steps in a moment.')); onDone(); },
         // Steps that drop or rename fields other parts use: the list of what breaks, and the owner's choice.
@@ -191,9 +195,10 @@ function Publish({ api, appId, table, e, disabled, format, onDone, t }: PublishP
     });
     return (
         <>
+            {conflict.review}
             <ImpactConfirm items={e.inUse} onCancel={() => e.setInUse(null)} onConfirm={() => { e.setInUse(null); send(true); }} />
             <PublishSummary api={api} appId={appId} tableId={table.id} tableName={table.name} steps={e.steps} changedSteps={e.changedSteps} format={format}
-                busy={e.save.isPending} disabled={disabled} onPublish={() => send()} onBack={onDone} />
+                busy={e.save.isPending} disabled={disabled || conflict.blocked} onPublish={() => send()} onBack={onDone} />
         </>
     );
 }
@@ -211,8 +216,9 @@ interface SideProps { api: ModelTablesApi; appId: string; table: ModelTableView;
 /** The tabs of the right-hand panel: Steps, then the ones the screen gives. */
 function SideTabs({ sidePanels, t, ...steps }: SideProps) {
     const [side, setSide] = useState('steps');
-    const tabs = [{ id: 'steps', label: t('studio_warehouse.mpanel.tab.steps', 'Steps') }, ...sidePanels.map((p) => ({ id: p.id, label: p.label }))];
-    const tab = tabs.some((x) => x.id === side) ? side : 'steps';
+    const tabs = [{ id: 'steps', label: t('studio_warehouse.mpanel.tab.steps', 'Steps') },
+        ...sidePanels.map((p) => ({ id: p.id, label: p.label, disabled: !!steps.e.settings }))];
+    const tab = !steps.e.settings && tabs.some((x) => x.id === side) ? side : 'steps';
     return (
         <>
             {/* Six tabs do not fit the panel on one line: they wrap, so every tab stays in sight. */}
@@ -229,9 +235,34 @@ function SideTabs({ sidePanels, t, ...steps }: SideProps) {
 /** How many values a pivot step may turn into columns (0 = no cap). */
 const pivotMaxOf = (view: ModelTablesView): number => view.pivotMax ?? 0;
 
+function useRecipeFocus(tableId: string, e: Editor) {
+    const current = e.steps[e.selected];
+    useDataFocus(e.changed || !current ? { tableId } : {
+        kind: 'recipeStep', tableId, stepIndex: e.selected, stepKind: partsOf(current).kind,
+    });
+}
+
+interface SidebarProps extends SideProps {
+    publishing: boolean;
+    opened?: ColumnProfile;
+    closePublish: () => void;
+    closeColumn: () => void;
+}
+
+function QuerySidebar({ publishing, opened, closePublish, closeColumn, ...props }: SidebarProps) {
+    const { api, appId, table, name, e, format, disabled, panel } = props;
+    if (publishing && e.changed) return <Publish {...props} onDone={closePublish} />;
+    if (!opened) return <SideTabs {...props} />;
+    const actions = <ColumnTools e={e} column={opened.key} disabled={disabled || panel.open}
+        onStart={(draft) => { closeColumn(); e.start(draft); }} />;
+    return <ColumnDetail api={api} appId={appId} tableId={table.id} profile={opened} column={columnOf(e, opened.key)}
+        tableName={name} format={format} actions={actions} onClose={closeColumn} />;
+}
+
 export default function QueryEditor({ api, appId, view, table, disabled = false, onChangedChange, sidePanels = [] }: QueryEditorProps) {
     const { t, resolvedLocale } = useTranslation();
     const e = useQueryEditor(api, appId, view, table);
+    useRecipeFocus(table.id, e);
     useEffect(() => { onChangedChange?.(e.changed); }, [onChangedChange, e.changed]);
     const panel = useColumnPanel(e.selected);
     const [column, setColumn] = useState<string | null>(null);
@@ -242,14 +273,13 @@ export default function QueryEditor({ api, appId, view, table, disabled = false,
     const heads = headsOf(e.preview.data?.columns ?? [], e.profile.data);
     const opened = column ? heads.find((h) => h.key === column) : undefined;
     const openColumn = (key: string) => { setPublishing(false); setColumn(key); };
-    // The right-hand panel: the publish summary, else a column's panel, else the tabs.
-    let right: ReactNode = <SideTabs api={api} appId={appId} table={table} e={e} panel={panel} disabled={disabled} format={format} name={name} pivotMax={pivotMaxOf(view)} sidePanels={sidePanels} t={t} />;
-    if (publishing && e.changed) right = <Publish api={api} appId={appId} table={table} e={e} disabled={disabled} format={format} onDone={() => setPublishing(false)} t={t} />;
-    else if (opened) right = <ColumnDetail api={api} appId={appId} tableId={table.id} profile={opened} column={columnOf(e, opened.key)} tableName={name} format={format} onClose={() => setColumn(null)} />;
+    const props = { api, appId, table, e, disabled, format, name, panel, t, sidePanels, pivotMax: pivotMaxOf(view) };
     return (
-        <div className="flex min-w-0 flex-col gap-3" data-testid="table-screen-body">
+        <div className="studio-query flex min-w-0 flex-col gap-3" data-testid="table-screen-body">
             <DraftBar e={e} table={table} panel={panel} heads={heads} disabled={disabled} locale={resolvedLocale} format={format} onPublish={() => { setColumn(null); setPublishing(true); }} t={t} />
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+            {e.conflict ? <p role="status" className="studio-recipe-conflict">{t('studio_workspace.published_changed', 'Someone changed the published steps while you were editing. Review your draft before publishing. Discarding it restores the latest version.')}</p> : null}
+            <RecipeToolbar e={e} disabled={disabled || publishing || panel.open} onAdd={(kind) => { setColumn(null); e.add(kind); }} />
+            <div className="studio-query-grid">
                 <div className="flex min-w-0 flex-col gap-3" data-testid="table-preview">
                     {panel.open ? (
                         <ColumnProposal api={api} appId={appId} tableId={table.id} steps={e.steps} selected={e.selected} rows={e.preview.data?.rows ?? []} heads={heads}
@@ -262,8 +292,8 @@ export default function QueryEditor({ api, appId, view, table, disabled = false,
                         {e.quarantine.error ? <p className={MUTED} role="alert">{refusalText(e.quarantine.error, t)}</p> : null}
                     </section>
                 </div>
-                <aside className="flex min-w-0 flex-col gap-3 lg:border-l lg:pl-4 border-[var(--border-default)]" data-testid="table-side" aria-label={t('studio_table.side.aria', 'Steps and checks of {name}', { name: table.name })}>
-                    {right}
+                <aside className="studio-query-panel" data-testid="table-side" aria-label={t('studio_table.side.aria', 'Steps and checks of {name}', { name: table.name })}>
+                    <QuerySidebar {...props} publishing={publishing} opened={opened} closeColumn={() => setColumn(null)} closePublish={() => setPublishing(false)} />
                 </aside>
             </div>
         </div>

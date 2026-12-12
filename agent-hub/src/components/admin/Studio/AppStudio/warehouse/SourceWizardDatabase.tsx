@@ -73,14 +73,14 @@ function RelationFields({ api, appId, db, setDb, t }: { api: WarehouseApi; appId
         <>
             <Labeled label={t('studio_warehouse.db.relation', 'Table or view')}>{(id) => (
                 <Select id={id} value={at >= 0 ? String(at) : ''} disabled={relations.isPending}
-                    onChange={(e) => { const r = list[Number(e.target.value)]; setDb({ schema: r?.schema ?? '', relation: r?.name ?? '', columns: [] }); }}>
+                    onChange={(e) => { const r = e.target.value ? list[Number(e.target.value)] : undefined; setDb({ schema: r?.schema ?? '', relation: r?.name ?? '', columns: [] }); }}>
                     <option value="">{relations.isPending ? t('studio_warehouse.db.reading', 'Reading the list…') : t('studio_warehouse.wizard.choose', 'Choose…')}</option>
                     {list.map((r, i) => <option key={`${r.schema ?? ''}.${r.name}`} value={String(i)}>{relationText(r, t)}</option>)}
                 </Select>
             )}</Labeled>
             {relations.isError ? <p className={NOTE} role="alert">{refusalText(relations.error, t)}</p> : null}
             {relations.isSuccess && !list.length ? <p className={NOTE} role="status">{t('studio_warehouse.db.no_relations', 'This connection shows no tables or views it may read.')}</p> : null}
-            {db.relation ? <ColumnFields api={api} appId={appId} db={db} setDb={setDb} t={t} /> : null}
+            {db.relation ? <ColumnFields key={JSON.stringify([db.engine, db.connection, db.schema, db.relation])} api={api} appId={appId} db={db} setDb={setDb} t={t} /> : null}
         </>
     );
 }

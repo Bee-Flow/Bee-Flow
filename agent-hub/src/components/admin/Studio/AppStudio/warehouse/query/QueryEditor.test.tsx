@@ -51,6 +51,37 @@ async function publish(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('QueryEditor', () => {
+    it('starts on the clicked column and undoes and redoes a filter without publishing', async () => {
+        const { user, api } = open();
+        const grid = await screen.findByTestId('preview-grid');
+        await user.click(within(grid).getByRole('button', { name: 'amount' }));
+        const panel = within(await screen.findByTestId('column-detail'));
+        await user.click(panel.getByRole('button', { name: 'Filter' }));
+        const form = within(await screen.findByTestId('step-settings'));
+        expect(form.getByLabelText('Column')).toHaveValue('amount');
+        await user.selectOptions(form.getByLabelText('Condition'), 'gte');
+        await user.type(form.getByLabelText('Value'), '3');
+        await user.click(form.getByRole('button', { name: 'Add this step' }));
+        const phrase = 'Keep the rows where amount is at least 3';
+        expect(await screen.findByText(phrase)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Undo step change' }));
+        expect(screen.queryByText(phrase)).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Redo step change' }));
+        expect(await screen.findByText(phrase)).toBeInTheDocument();
+        expect(api.setRecipe).not.toHaveBeenCalled();
+    });
+
+    it('turns the cleanup of a text column into an editable, reviewable formula', async () => {
+        const { user, api } = open();
+        const grid = await screen.findByTestId('preview-grid');
+        await user.click(within(grid).getByRole('button', { name: 'email' }));
+        await user.click(screen.getByRole('button', { name: 'Trim whitespace' }));
+        const form = within(await screen.findByTestId('step-settings'));
+        expect(form.getByDisplayValue('trim(email)')).toBeInTheDocument();
+        expect(form.getByDisplayValue('email_trim')).toBeInTheDocument();
+        expect(api.setRecipe).not.toHaveBeenCalled();
+    });
+
     it('shows the steps as sentences with the rows each leaves, in the session language', async () => {
         const { api } = open([FROM, FILTER]);
         expect(await screen.findByText('Start with Contacts (raw)')).toBeInTheDocument();
