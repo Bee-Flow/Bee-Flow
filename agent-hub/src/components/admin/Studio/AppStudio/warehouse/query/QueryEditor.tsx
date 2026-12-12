@@ -17,6 +17,8 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import ColumnMenu from './ColumnMenu';
+import { columnAction } from './recipeActions';
 import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import { dismissColumnProposal, useColumnProposals } from '@/hooks/appBuilderStream/columnProposals';
@@ -34,7 +36,7 @@ import ChecksList from './ChecksList';
 import ColumnDetail from './ColumnDetail';
 import ColumnProposal from './ColumnProposal';
 import FormulaCheck from './FormulaCheck';
-import PreviewGrid from './PreviewGrid';
+import PreviewGrid, { type PreviewGridProps } from './PreviewGrid';
 import ProposedStep from './ProposedStep';
 import PublishSummary from './PublishSummary';
 import QuarantineList from './QuarantineList';
@@ -44,7 +46,7 @@ import StepSettings from './StepSettings';
 import { SHOWN_COLUMNS, askText, typedExamples } from './columnProposalModel';
 import { useDataFocus } from '../useDataFocus';
 import { ColumnTools, RecipeToolbar, useConflictReview } from './QueryTools';
-import { draftReady } from './stepModel';
+import { draftReady, stepOf } from './stepModel';
 import { useColumnPanel, type ColumnPanel } from './useColumnPanel';
 import { useQueryEditor } from './useQueryEditor';
 import type { ColumnProfile } from './ProfileHeader';
@@ -128,9 +130,9 @@ function DraftBar({ e, table, panel, heads, disabled, locale, format, onPublish,
     );
 }
 
-interface RowsProps { e: Editor; table: ModelTableView; format: (n: number) => string; heads: ColumnProfile[]; onOpenColumn: (key: string) => void; t: T }
+interface RowsProps { e: Editor; table: ModelTableView; format: (n: number) => string; heads: ColumnProfile[]; onOpenColumn: (key: string) => void; t: T; columnMenu?: PreviewGridProps['columnMenu'] }
 
-function RowsSection({ e, table, format, heads, onOpenColumn, t }: RowsProps) {
+function RowsSection({ e, table, format, heads, onOpenColumn, t, columnMenu }: RowsProps) {
     const rows = e.preview.data?.rows ?? [];
     const errors = e.preview.data?.errors ?? [];
     return (
@@ -142,7 +144,7 @@ function RowsSection({ e, table, format, heads, onOpenColumn, t }: RowsProps) {
             {e.preview.error ? <p className="text-xs text-[var(--text-secondary)]" role="alert">{refusalText(e.preview.error, t)}</p> : null}
             {e.preview.data && !errors.length ? (
                 <>
-                    <PreviewGrid columns={heads} rows={rows} maxRows={PREVIEW_ROWS} onOpenColumn={e.settings ? undefined : onOpenColumn} />
+                    <PreviewGrid columns={heads} rows={rows} maxRows={PREVIEW_ROWS} onOpenColumn={e.settings ? undefined : onOpenColumn} columnMenu={columnMenu} />
                     <p className={MUTED}>{t('studio_warehouse.models.preview_note', '{n} rows shown{more}. Nothing is saved by looking.', { n: format(Math.min(rows.length, PREVIEW_ROWS)), more: e.preview.data.truncated || rows.length > PREVIEW_ROWS ? t('studio_warehouse.models.preview_more', ', there are more') : '' })}</p>
                     <p className={MUTED}>{t('studio_table.preview.header_hint', 'Click the name of a column for its panel: its figures, where it comes from and what uses it.')}</p>
                     <ProfileNote profile={e.profile.data} loading={e.profile.isFetching} format={format} t={t} />
@@ -267,6 +269,15 @@ function QuerySidebar({ publishing, opened, closePublish, closeColumn, ...props 
         tableName={name} format={format} actions={actions} onClose={closeColumn} />;
 }
 
+function columnActions({ e, disabled, publishing, panel, closeColumn }: Pick<SidebarProps, 'e' | 'disabled' | 'publishing' | 'panel' | 'closeColumn'>): RowsProps['columnMenu'] {
+    if (disabled || publishing || panel.open || e.settings || e.save.isPending) return undefined;
+    return (head, rows) => (
+        <ColumnMenu key={e.selected} column={head} rows={rows}
+            onAdd={(draft) => { closeColumn(); e.insert(stepOf(draft, e.columns), e.selected); }}
+            onConfigure={(key) => { closeColumn(); e.start(columnAction('filter', key, e.columns, e.inputs)); }} />
+    );
+}
+
 export default function QueryEditor({ api, appId, view, table, disabled = false, onChangedChange, sidePanels = [] }: QueryEditorProps) {
     const { t, resolvedLocale } = useTranslation();
     const e = useQueryEditor(api, appId, view, table);
@@ -281,6 +292,7 @@ export default function QueryEditor({ api, appId, view, table, disabled = false,
     const heads = headsOf(e.preview.data?.columns ?? [], e.profile.data);
     const opened = column ? heads.find((h) => h.key === column) : undefined;
     const openColumn = (key: string) => { setPublishing(false); setColumn(key); };
+    const menu = columnActions({ e, disabled, publishing, panel, closeColumn: () => setColumn(null) });
     const props = { api, appId, table, e, disabled, format, name, panel, t, sidePanels, pivotMax: pivotMaxOf(view) };
     return (
         <div className="studio-query flex min-w-0 flex-col gap-3" data-testid="table-screen-body">
@@ -295,7 +307,7 @@ export default function QueryEditor({ api, appId, view, table, disabled = false,
                         <ColumnProposal api={api} appId={appId} tableId={table.id} steps={e.steps} selected={e.selected} rows={e.preview.data?.rows ?? []} heads={heads}
                             panel={panel} queryAi={view.queryAi} format={format} onUse={e.insert} disabled={disabled || e.changed} />
                     ) : null}
-                    <RowsSection e={e} table={table} format={format} heads={heads} onOpenColumn={openColumn} t={t} />
+                    <RowsSection e={e} table={table} format={format} heads={heads} onOpenColumn={openColumn} columnMenu={menu} t={t} />
                     <section aria-label={t('studio_query.quarantine.title', 'Rows that did not fit')} className="flex flex-col gap-1">
                         <h3 className="text-sm font-medium text-[var(--text-primary)]">{t('studio_query.quarantine.title', 'Rows that did not fit')}</h3>
                         {e.quarantine.data ? <QuarantineList view={e.quarantine.data} format={format} /> : null}

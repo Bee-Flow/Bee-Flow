@@ -4,6 +4,7 @@
  * panel, and later by the model table and the query editor.
  */
 import useTranslation from '@/hooks/useTranslation';
+import type { ReactNode } from 'react';
 import { Tag } from '@/ui/Tag';
 import { personalKindText, typeText } from '../sourcesModel';
 
@@ -65,7 +66,7 @@ function Extremes({ profile, t, locale }: { profile: ColumnProfile; t: ReturnTyp
 }
 
 /** `onOpen`: the column's name is a button that opens its panel. */
-export default function ProfileHeader({ profile, onOpen }: { profile: ColumnProfile; onOpen?: () => void }) {
+export default function ProfileHeader({ profile, onOpen, menu }: { profile: ColumnProfile; onOpen?: () => void; menu?: ReactNode }) {
     const { t, resolvedLocale } = useTranslation();
     const pct = filledPercent(profile);
     const format = (n: number) => new Intl.NumberFormat(resolvedLocale).format(n);
@@ -78,7 +79,10 @@ export default function ProfileHeader({ profile, onOpen }: { profile: ColumnProf
     return (
         <div className="studio-column-head flex min-w-[8rem] flex-col gap-1 text-left">
             {onOpen ? (
-                <button type="button" title={profile.key} className="truncate text-left text-xs font-medium text-[var(--text-primary)] underline decoration-dotted underline-offset-2" onClick={onOpen}>{profile.key}</button>
+                <div className="flex items-center justify-between gap-1">
+                    <button type="button" title={profile.key} className="truncate text-left text-[var(--text-primary)] underline decoration-dotted underline-offset-2" onClick={onOpen}>{profile.key}</button>
+                    {menu}
+                </div>
             ) : <span title={profile.key} className="truncate text-xs font-medium text-[var(--text-primary)]">{profile.key}</span>}
             {facts ? <span className="text-[10px] font-normal text-[var(--text-secondary)]">{facts}</span> : null}
             {pct !== null ? <progress max={100} value={pct} aria-label={t('studio_workspace.filled', 'Filled values in {key}', { key: profile.key })} /> : null}

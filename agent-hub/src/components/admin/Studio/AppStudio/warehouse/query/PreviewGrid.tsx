@@ -3,7 +3,7 @@
  * comes from the server as a profile only, so its cells say "hidden" instead of a value. Built once
  * for the source wizard and panel, and reused by the model table and the query editor.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Checkbox, SearchField } from '@/ui/fields';
 import './previewGrid.css';
 import useTranslation from '@/hooks/useTranslation';
@@ -19,6 +19,7 @@ export interface PreviewGridProps {
     caption?: string;
     /** A click on a column's name opens its panel. */
     onOpenColumn?: (key: string) => void;
+    columnMenu?: (column: ColumnProfile, rows: Row[]) => ReactNode;
 }
 
 const CELL = 'max-w-[14rem] truncate px-2 py-1 text-left align-top';
@@ -78,7 +79,7 @@ function ProfileControls({ profiles, toggle, search, setSearch, many }: {
     );
 }
 
-export default function PreviewGrid({ columns, rows, maxRows = 50, caption, onOpenColumn }: PreviewGridProps) {
+export default function PreviewGrid({ columns, rows, maxRows = 50, caption, onOpenColumn, columnMenu }: PreviewGridProps) {
     const { t } = useTranslation();
     const [profiles, toggle] = useState(true);
     const [search, setSearch] = useState('');
@@ -95,7 +96,12 @@ export default function PreviewGrid({ columns, rows, maxRows = 50, caption, onOp
                         {caption ? <caption className="px-2 py-1 text-left text-[var(--text-tertiary)]">{caption}</caption> : null}
                         <thead>
                             <tr className="border-b border-[var(--border-default)]">
-                                {shown.map((c) => <th key={c.key} scope="col" className="px-2 py-1.5 align-bottom"><ProfileHeader profile={c} onOpen={onOpenColumn ? () => onOpenColumn(c.key) : undefined} /></th>)}
+                                {shown.map((c) => (
+                                    <th key={c.key} scope="col" className="px-2 py-1.5 align-bottom">
+                                        <ProfileHeader profile={c} menu={columnMenu?.(c, rows.slice(0, maxRows))}
+                                            onOpen={onOpenColumn ? () => onOpenColumn(c.key) : undefined} />
+                                    </th>
+                                ))}
                             </tr>
                         </thead>
                         <tbody>
