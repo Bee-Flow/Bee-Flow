@@ -121,7 +121,7 @@ function ScreenActions({ card, actions, map }: Pick<DetailsProps, 'card' | 'acti
                     fields: dashboardFields(fields, card.linked ? [] : map.cards.filter((c) => !c.linked && (c.kind === 'app' || c.kind === 'model'))) })}>
                 {t('studio_workspace.dashboard_make', 'Create dashboard')}
             </Button>}
-            <ScreenBrief key={card.id} source={{ id: card.id, name: card.name, kind: card.kind, linked: card.linked }} onEdit={actions.onEdit} />
+            <ScreenBrief key={card.id} source={{ id: card.id, name: card.name, kind: card.kind, linked: card.linked, aiLookupEligible: card.aiLookupEligible }} onEdit={actions.onEdit} />
         </div>
     );
 }

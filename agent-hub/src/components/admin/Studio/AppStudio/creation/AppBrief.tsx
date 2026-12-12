@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Code2, PanelsTopLeft, Sparkles, WandSparkles } from 'lucide-react';
+import SegmentedControl from '@/components/shared/SegmentedControl';
 import { Button } from '@/ui/Button';
 import useTranslation from '@/hooks/useTranslation';
 import { APP_DESIGN_PRESETS } from '../runtime/appDesignPresets';
-import { briefText, directions, starterIdeas, type Direction, type ScreenSource } from './designBrief';
+import { briefText, directions, starterIdeas, type BuildMethod, type Direction, type ScreenSource } from './designBrief';
 import DesignPreview from './DesignPreview';
 import './appBrief.css';
 
 interface Props {
     source?: ScreenSource;
+    canCode?: boolean;
     busy?: boolean;
     onContinue: (prompt: string) => void;
 }
@@ -30,15 +32,40 @@ function DesignChoices({ selected, onSelect, screen }: { selected: Direction; on
     );
 }
 
+function MethodPicker({ canCode, value, onChange, busy }: { canCode: boolean; value: BuildMethod; onChange: (choice: BuildMethod) => void; busy: boolean }) {
+    const { t } = useTranslation();
+    const title = t('studio_workspace.method', 'How to build');
+    const hints = {
+        auto: t('studio_workspace.method_auto_help', 'The assistant chooses how to build each part of the screen.'),
+        visual: t('studio_workspace.method_visual_help', 'Use components you can adjust in the visual editor.'),
+        code: t('studio_workspace.method_code_help', 'Custom interactions in the Bee Flow sandbox, if your organisation allows code.'),
+    };
+    return (
+        <fieldset className="studio-brief-method">
+            <legend>{title}</legend>
+            <div>
+                <SegmentedControl<BuildMethod> value={value} onChange={onChange} ariaLabel={title} disabled={busy} size="sm" options={[
+                    { value: 'auto', label: t('studio_workspace.method_auto', 'Automatic'), icon: <WandSparkles size={14} aria-hidden /> },
+                    { value: 'visual', label: t('studio_workspace.method_visual', 'Visual editor'), icon: <PanelsTopLeft size={14} aria-hidden /> },
+                    ...(canCode ? [{ value: 'code' as const, label: t('studio_workspace.method_code', 'Custom code'), icon: <Code2 size={14} aria-hidden /> }] : []),
+                ]} />
+                <p role="status">{hints[value]}</p>
+            </div>
+        </fieldset>
+    );
+}
+
 /** New app and existing table share this step. Continue only prepares an editable composer message. */
-export default function AppBrief({ source, busy = false, onContinue }: Props) {
+export default function AppBrief({ source, busy = false, canCode = !source, onContinue }: Props) {
     const { t } = useTranslation();
     const [look, setLook] = useState<Direction>('free');
+    const [preferredMethod, choose] = useState<BuildMethod>('auto');
+    const method = preferredMethod === 'code' && !canCode ? 'auto' : preferredMethod;
     const ideas = starterIdeas(t, source);
     const [request, setRequest] = useState(source ? ideas[0][1] : '');
     const isCustom = !!request.trim() && !ideas.some(([, idea]) => request === idea);
     const example = (text: string) => isCustom ? request.trimEnd() + '\n' + text : text;
-    const prompt = briefText(t, request, look, source);
+    const prompt = briefText(t, request, look, source, method);
     const ready = !!request.trim() && !busy;
     return (
         <div className="studio-app-brief">
@@ -53,6 +80,7 @@ export default function AppBrief({ source, busy = false, onContinue }: Props) {
                     disabled={busy || example(text).length > 4000 || (isCustom && request.includes(text))} onClick={() => setRequest(example(text))}>{title}</button>)}
             </div>
             <DesignChoices selected={look} onSelect={setLook} screen={!!source} />
+            <MethodPicker canCode={canCode} value={method} onChange={choose} busy={busy} />
             <div className="studio-brief-footer">
                 <p><Sparkles size={16} aria-hidden />
                     {source

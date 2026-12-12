@@ -40,6 +40,7 @@ export interface TableCard {
     load?: Pick<SourceView, 'kind' | 'strategy' | 'everyMinutes'>;
     screens?: string[];
     linked?: boolean;
+    aiLookupEligible?: boolean;
     steps?: number;
     /** A model table whose changed steps are kept as a draft, not published yet (query/recipeDraft.ts). */
     draft?: boolean;
@@ -115,7 +116,7 @@ export function mapFromGraph(graph: DataGraph, models?: ModelTablesView | null, 
         const card = graphCard(node, graph, models, warehouse);
         const app = node.kind === 'app' ? byId.get(node.id) : null;
         const screens = graph.screens.filter((s) => s.tables.includes(node.id)).map((s) => s.name);
-        return { ...card, screens, ...(app ? { fields: app.fields, linked: !!app.source } : {}) };
+        return { ...card, screens, ...(app ? { fields: app.fields, linked: !!app.source, aiLookupEligible: app.aiLookupEligible } : {}) };
     });
     const lines = graph.edges.map((e): CardLine => ({ from: e.from, to: e.to, kind: e.kind, field: e.field ?? null }));
     return { cards, lines };
@@ -134,7 +135,7 @@ export function mapFromAppTables(tables: AppTable[]): TablesMap {
     const cards = tables.map((t): TableCard => ({
         id: t.id, name: t.name || t.key, kind: t.layer === 'raw' ? 'raw' : 'app', status: null,
         rows: typeof t.rowCount === 'number' ? t.rowCount : null, rowPer: null, sourceId: null,
-        fields: t.fields, linked: !!t.source,
+        fields: t.fields, linked: !!t.source, aiLookupEligible: t.aiLookupEligible,
     }));
     const lines: CardLine[] = [];
     const seen = new Set<string>();

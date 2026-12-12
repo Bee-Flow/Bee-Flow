@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,15 +7,19 @@ import { EditorChromeContext } from '../editor/EditorChromeContext';
 import ScreenBrief from './ScreenBrief';
 import type { ScreenSource } from './designBrief';
 
-function setup(source: Partial<ScreenSource>, allowed = true) {
+function setup(source: Partial<ScreenSource>, allowed = true, code = { on: false, allowed: true }) {
+    const client = new QueryClient();
+    client.setQueryData(['app-code', 'example'], { off: code.on ? null : 'disabled' });
     const askAi = vi.fn();
     const onEdit = vi.fn();
     render(
-        <BuildRightsContext.Provider value={{ rights: { ai_builder: allowed } }}>
-            <EditorChromeContext.Provider value={{ askAi }}>
-                <ScreenBrief source={{ id: 'deals', name: 'Private label', kind: 'app', ...source }} onEdit={onEdit} />
-            </EditorChromeContext.Provider>
-        </BuildRightsContext.Provider>,
+        <QueryClientProvider client={client}>
+            <BuildRightsContext.Provider value={{ rights: { ai_builder: allowed, code_write: code.allowed } }}>
+                <EditorChromeContext.Provider value={{ askAi, appId: 'example' }}>
+                    <ScreenBrief source={{ id: 'deals', name: 'Private label', kind: 'app', ...source }} onEdit={onEdit} />
+                </EditorChromeContext.Provider>
+            </BuildRightsContext.Provider>
+        </QueryClientProvider>,
     );
     return { askAi, onEdit, user: userEvent.setup() };
 }
@@ -30,6 +35,7 @@ describe('ScreenBrief', () => {
         await user.click(screen.getByRole('button', { name: 'Build a screen with AI' }));
         const modal = within(screen.getByRole('dialog'));
         expect(modal.queryByRole('button', { name: 'Data entry' })).toBeNull();
+        expect(modal.queryByRole('button', { name: 'AI summary' })).toBeNull();
         await user.click(modal.getByRole('button', { name: 'Worklist' }));
         await user.click(modal.getByRole('button', { name: 'Editorial' }));
         expect(askAi).not.toHaveBeenCalled();
@@ -51,5 +57,29 @@ describe('ScreenBrief', () => {
         await user.click(screen.getByRole('button', { name: 'Data entry' }));
         await user.click(screen.getByRole('button', { name: 'Continue to builder' }));
         expect(askAi.mock.calls[0][0]).toContain('Use a copper accent.\nAdd a validated form');
+    });
+
+    it.each([{ on: true, allowed: false }, { on: false, allowed: true }])('requires both the right and code availability (%j)', async (code) => {
+        const { user, askAi } = setup({}, true, code);
+        await user.click(screen.getByRole('button'));
+        expect(screen.queryByRole('radio', { name: 'Custom code' })).toBeNull();
+        await user.click(screen.getByRole('radio', { name: 'Visual editor' }));
+        await user.click(screen.getByRole('button', { name: 'Continue to builder' }));
+        expect(askAi.mock.calls[0][0]).toContain('only standard Bee Flow components');
+    });
+
+    it('can request a custom screen with a user-triggered AI step on an eligible table, leaving an editable draft', async () => {
+        const { user, askAi } = setup({ aiLookupEligible: true }, true, { on: true, allowed: true });
+        await user.click(screen.getByRole('button'));
+        await user.click(screen.getByRole('radio', { name: 'Custom code' }));
+        await user.click(screen.getByRole('button', { name: 'AI summary' }));
+        await user.click(screen.getByRole('button', { name: 'Light workspace' }));
+        expect(askAi).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Continue to builder' }));
+        const message = askAi.mock.calls[0][0];
+        expect(message).toContain('only on click');
+        expect(message).toContain('code components');
+        expect(message).toContain('apply the cloud preset');
+        expect(message).not.toContain('Private label');
     });
 });

@@ -3,7 +3,7 @@
     --brief-tint: color-mix(in srgb, var(--brief-accent) 6%, var(--ui-bg-surface));
     display: flex; flex-direction: column; gap: 14px; container: app-brief / inline-size;
 }
-.studio-app-brief label, .studio-brief-styles legend { font-weight: 590; font-size: 14px; line-height: 1.45; color: var(--ui-text); }
+.studio-app-brief label, .studio-app-brief legend { font-weight: 590; font-size: 14px; line-height: 1.45; color: var(--ui-text); }
 .studio-app-brief textarea {
     display: block; width: 100%; background: var(--ui-bg-surface); padding: 12px 14px; resize: vertical; font-size: 14px;
     font-weight: 400; line-height: 1.5; border: 1px solid var(--ui-border); border-radius: 9px; margin-top: 7px;
@@ -25,6 +25,10 @@
     color: var(--brief-accent); border-color: var(--brief-accent); background: var(--brief-tint);
 }
 .studio-brief-styles button[aria-pressed=true] { box-shadow: 0 0 0 1px var(--brief-accent); }
+.studio-brief-method { min-width: 0; }
+.studio-brief-method > div { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding-top: 6px; }
+.studio-brief-method [role=radiogroup] { max-width: 100%; flex-wrap: wrap; }
+.studio-brief-method p { flex: 1 1 260px; color: var(--ui-text-muted); font-size: 13px; line-height: 1.45; }
 .studio-brief-footer { border-top: 1px solid var(--ui-border); display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding-top: 16px; margin-top: 8px; }
 .studio-brief-footer p { max-width: 57ch; display: flex; align-items: center; gap: 10px; flex: 1 1 285px; font-size: 13px; color: var(--ui-text-muted); line-height: 1.45; }
 .studio-brief-footer p svg { flex-shrink: 0; color: var(--brief-accent); }

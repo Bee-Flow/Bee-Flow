@@ -5,8 +5,10 @@ export interface ScreenSource {
     name: string;
     kind: 'app' | 'model';
     linked?: boolean;
+    aiLookupEligible?: boolean;
 }
 
+export type BuildMethod = 'auto' | 'visual' | 'code';
 export type Direction = 'free' | 'cloud' | 'midnight' | 'paper';
 
 export function directions(t: TranslateFn, screen: boolean) {
@@ -18,8 +20,14 @@ export function directions(t: TranslateFn, screen: boolean) {
     ] as const;
 }
 
+function implementation(t: TranslateFn, method: BuildMethod) {
+    if (method === 'visual') return t('studio_workspace.brief_visual', 'Use only standard Bee Flow components and actions so I can edit every part visually.');
+    if (method === 'code') return t('studio_workspace.brief_code', 'Design a custom interactive component with Bee Flow code components. Use typed bindings and events, check the build and test with fictional data. If code is unavailable, explain that and use standard components.');
+    return '';
+}
+
 /** Only a stable table reference is supplied to the builder. No field labels or row samples. */
-export function briefText(t: TranslateFn, request: string, direction: Direction, source?: ScreenSource) {
+export function briefText(t: TranslateFn, request: string, direction: Direction, source?: ScreenSource, method: BuildMethod = 'auto') {
     const intro = source ? t('studio_workspace.brief_screen', 'Build one screen using table {id}. Preserve existing screens and permissions.', { id: source.id })
         : t('studio_workspace.brief_app', 'Build this app in Bee Flow Studio.');
     const look = direction === 'free'
@@ -27,9 +35,11 @@ export function briefText(t: TranslateFn, request: string, direction: Direction,
             : t('studio_workspace.brief_free', 'Choose a distinctive layout, typography, colour and visualisations for this workflow.')
         : source ? t('studio_workspace.brief_inspire', 'Take inspiration from {preset} without changing other screens.', { preset: direction })
             : t('studio_workspace.brief_preset', 'Start from the {preset} preset. Adapt the layout, typography and visual details to this workflow.', { preset: direction });
+    const first = direction !== 'free' && source
+        ? t('studio_workspace.brief_first', 'If the app is blank, apply the {preset} preset to it.', { preset: direction }) : '';
     const data = source?.kind === 'model' || source?.linked ? t('studio_workspace.brief_read', 'Use read-only bindings for this table.') : '';
     const finish = t('studio_workspace.brief_finish', 'Use Bee Flow bindings and role checks. Test the interactions, empty states and narrow layout.');
-    return [intro, request.trim(), [look, data, finish].filter(Boolean).join(' ')].join('\n\n');
+    return [intro, request.trim(), [look, first, implementation(t, method), data, finish].filter(Boolean).join(' ')].join('\n\n');
 }
 
 export function starterIdeas(t: TranslateFn, source?: ScreenSource) {
@@ -37,6 +47,7 @@ export function starterIdeas(t: TranslateFn, source?: ScreenSource) {
         [t('studio_workspace.screen_dashboard', 'Dashboard'), t('studio_workspace.screen_dashboard_text', 'Show the most useful totals and a clear visual breakdown, with a searchable table of the underlying records.')],
         [t('studio_workspace.screen_worklist', 'Worklist'), t('studio_workspace.screen_worklist_text', 'Create a searchable, sortable worklist with filters and a detail view of the selected record.')],
         ...(source.kind === 'app' && !source.linked ? [[t('studio_workspace.screen_intake', 'Data entry'), t('studio_workspace.screen_intake_text', 'Add a validated form to create a record, a clear success message and a list of recent records.')]] : []),
+        ...(source.kind === 'app' && source.aiLookupEligible ? [[t('studio_workspace.screen_summary', 'AI summary'), t('studio_workspace.screen_summary_text', 'Add a button to summarise this table with a Bee Flow AI action. Allow it to search only this table within the viewer’s access. Run it only on click. Display the result and handle missing data or errors.')]] : []),
     ];
     return [
         [t('studio_workspace.idea_sales', 'Sales'), t('studio_workspace.idea_sales_text', 'Build a CRM for a sales team with companies, contacts and opportunities. Show the pipeline, expected revenue and next follow-ups. Let the team update a deal.')],
