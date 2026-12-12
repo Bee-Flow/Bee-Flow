@@ -6,7 +6,7 @@
  * of components go through their existing checks together. A rejection leaves the screen,
  * the default Home and the bookkeeping for the following component calls untouched.
  */
-const { dashboardIssue, dashboardParts, dashboardMetrics } = require('../../../shared/appDefinition/dashboard.mjs');
+const { dashboardIssue, dashboardParts, dashboardMetrics, dashboardFields } = require('../../../shared/appDefinition/dashboard.mjs');
 const { ownerOnlyTable } = require('../../layerReadRole.mts');
 const { applyAddScreen } = require('./screens');
 const { applyAddComponents } = require('./addComponents');
@@ -16,7 +16,7 @@ const FIX = {
     columns: 'Choose 1 to 12 different column keys from the table. Leave out files, rich text and JSON.',
     measures: 'Use 1 to 3 saved base measure keys for this table, without parameters. Omit columns, value and currency.',
     value: 'Pick a stored number field for the sum and average, or omit value for a count.',
-    groupBy: 'Group by a text, select, date, datetime or boolean field, or omit groupBy.',
+    groupBy: 'Group by a text, select, date, datetime or boolean field, or omit groupBy. For records you may also use a single local relation with a display field.',
     currency: 'For a monetary value use its three-letter uppercase currency code, otherwise omit currency.',
     chart: 'Choose area or line with dates, bars or columns with other groups. Omit chart to use the default.',
     heading: 'Use split, banner or spotlight for the heading.',
@@ -31,7 +31,8 @@ function tableFor(draftWrap, spec) {
     const table = draftWrap.dataModel?.tables?.find((item) => item?.id === spec?.tableId);
     if (!table?.fields || ownerOnlyTable(table)) return null;
     const metrics = dashboardMetrics(table, draftWrap.dataModel?.measures);
-    return { id: table.id, fields: table.fields, name: table.name, metrics };
+    const fields = dashboardFields(table.fields, table.source ? [] : draftWrap.dataModel?.tables || []);
+    return { id: table.id, fields, name: table.name, metrics };
 }
 
 /** @param {BuilderDraft} draftWrap @param {{ name: string, dashboard?: DashboardInput }} args */

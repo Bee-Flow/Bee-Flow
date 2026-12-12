@@ -21,6 +21,31 @@ const dashboard = {
     currency: 'EUR', labels: { count: 'Verkoopkansen', total: 'Omzet', average: 'Gemiddelde', chart: 'Omzet per fase' },
 };
 
+test('a CRM dashboard groups by the local display field and requests only that label for a selected relation', () => {
+    const wrap = draft();
+    const [deals] = wrap.dataModel.tables;
+    const target = { id: 'tbl_cust01', key: 'customers', fields: [{ key: 'title', type: 'text' }, { key: 'region', type: 'text' }] };
+    wrap.dataModel.tables.push(target);
+    const relation = { table: target.id, displayField: 'title' };
+    deals.fields.push({ key: 'customer', type: 'relation', relation }, { key: 'supplier', type: 'relation', relation });
+    const spec = { ...dashboard, columns: ['amount', 'customer'], groupBy: 'customer', relatedField: 'region' };
+    const result = applyAddScreen(wrap, { name: 'Accounts', dashboard: spec });
+    assert.ok(!result.error, result.error);
+    const nodes = wrap.def.screens[0].sections[0].children;
+    const grid = nodes.find((n) => n.type === 'data_grid');
+    assert.deepEqual(grid.props.source.expand, [{ field: 'customer' }]);
+    assert.deepEqual(grid.props.source.fields, ['amount', 'customer']);
+    assert.equal(grid.props.columns[1].format, 'relation');
+    assert.deepEqual(nodes.find((n) => n.type === 'chart').props.source.groupBy, [
+        { field: 'customer', as: 'category', relatedField: 'title' },
+    ]);
+    assert.ok(validateAppDefinition(wrap.def, { dataModel: wrap.dataModel }).ok);
+    for (const patch of [{ layer: 'raw' }, { source: { kind: 'linked' } }, { fields: [] }]) {
+        wrap.dataModel.tables[1] = { ...target, ...patch };
+        assert.match(applyAddScreen(wrap, { name: 'No', dashboard: spec }).error, /groupBy/);
+    }
+});
+
 test('a dashboard stays inside one app and uses ordinary role-scoped bindings with editable ids', () => {
     const wrap = draft('model');
     const before = structuredClone(wrap.dataModel);

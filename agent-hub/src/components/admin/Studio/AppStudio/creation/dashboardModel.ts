@@ -26,6 +26,7 @@ export function defaultDashboard(table: DashboardSource): DashboardSpec {
     const groups = dashboardGroups(table, measures);
     const group = groups.find((f) => f.type === 'select')
         ?? groups.find((f) => f.type === 'date' || f.type === 'datetime')
+        ?? groups.find((f) => f.type === 'relation')
         ?? groups.find((f) => f.type === 'bool');
     if (measures) return { measures, groupBy: group?.key ?? groups[0]?.key };
     return {

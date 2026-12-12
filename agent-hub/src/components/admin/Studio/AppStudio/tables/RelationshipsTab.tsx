@@ -17,6 +17,7 @@ import type { Connector } from '../bi/connectors/connectorModel';
 import { isWarehouseTable, type ModelField, type ModelTable } from './tablesManagerModel';
 import RelationshipPicker from './RelationshipPicker';
 import { fieldTypeWord } from './fieldTypeWords';
+import RelationDisplayField from './RelationDisplayField';
 import { useFieldRemoval } from './useFieldRemoval';
 
 /**
@@ -264,6 +265,7 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled, savedTabl
 }
 
 function CanvasSection({ selected, from, to, tr, disabled, onChange, tables, deleteSelected, dangling, error }: { selected: RelationEdge | null; from: ModelTable | null | undefined; to: ModelTable | null | undefined; tr: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; disabled: boolean | undefined; onChange: (nextTables: ModelTable[]) => void; tables: ModelTable[]; deleteSelected: () => void; dangling: RelationEdge[]; error: string | null; }) {
+    const link = from?.fields?.find((f) => f.id === selected?.fieldId);
     return <div className="min-w-0 flex flex-col gap-2">
         {selected && from && to ? (
             <div className="rounded-lg border p-3 flex flex-col gap-2 border-[var(--border-default)] bg-[var(--bg-secondary)]">
@@ -305,6 +307,10 @@ function CanvasSection({ selected, from, to, tr, disabled, onChange, tables, del
                         ))}
                     </select>
                 </label>
+                {link && <RelationDisplayField field={link} tables={tables} disabled={disabled}
+                    set={(patch) => onChange(tables.map((table) => table !== from ? table : {
+                        ...table, fields: table.fields?.map((field) => field === link ? { ...field, ...patch } : field),
+                    }))} />}
                 <button
                     type="button"
                     onClick={deleteSelected}

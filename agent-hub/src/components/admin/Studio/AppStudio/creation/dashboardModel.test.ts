@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { collectIds } from '../state/definitionOps';
+import { dashboardFields, displayExpansions } from '@shared/appDefinition/dashboard.mjs';
 import { addDashboard, chooseMetrics, dashboardGroups, defaultDashboard, type DashboardSource } from './dashboardModel';
 
 const table: DashboardSource = {
@@ -11,6 +12,20 @@ const table: DashboardSource = {
 const start = { id: 'scr_home1', name: 'Home', sections: [{ id: 'sec_home1', children: [] }], visibleToRoles: ['finance'] };
 
 describe('addDashboard', () => {
+    it('uses the single relation label as a dimension, without adding unauthorised or ambiguous lookups', () => {
+        const account = { id: 'tbl_acct01', fields: [{ key: 'name', type: 'text' }] };
+        const relation = { table: account.id, displayField: 'name' };
+        const link = { type: 'relation', key: 'company', relation };
+        const fields = dashboardFields([link, { ...link, key: 'staff', relation: { ...relation, many: true } }], [account]);
+        const source = { ...table, fields };
+        expect(defaultDashboard(source).groupBy).toBe('company');
+        expect(dashboardGroups(source, ['revenue'])).toEqual([]);
+        expect(displayExpansions(fields, ['company', 'staff'])).toEqual({ expand: [{ field: 'company' }] });
+        expect(displayExpansions([...fields, { key: 'company_record' }], ['company'])).toEqual({});
+        const links = Array.from({ length: 8 }, (_, i) => ({ key: 'link' + i, labelKey: 'name' }));
+        expect(displayExpansions(links, links.map((x) => x.key)).expand).toHaveLength(5);
+    });
+
     it('makes a grouped report from up to three saved measures and never includes individual records', () => {
         const report = { ...table, metrics: ['revenue', 'count', 'volume', 'cost'].map((key) => ({ key })) };
         const spec = defaultDashboard(report);

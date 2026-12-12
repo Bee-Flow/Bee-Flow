@@ -94,6 +94,14 @@ describe('buildFormForTable', () => {
 });
 
 describe('buildGridForTable', () => {
+    it('expands just the declared local label, skipping external tables', () => {
+        const table = { id: 'tbl_orders', fields: [{ key: 'buyer', type: 'relation', relation: { table: 'tbl_client', displayField: 'name' } }] };
+        const clients = { id: 'tbl_client', fields: [{ key: 'name', type: 'text' }] };
+        const grid = (target) => buildGridForTable(table, { tables: [target] }).node.props.source;
+        expect(grid(clients).expand).toEqual([{ field: 'buyer' }]);
+        expect(grid({ ...clients, source: { kind: 'linked' } }).expand).toBeUndefined();
+    });
+
     it('binds a data_grid to the table records with one column per field', () => {
         const { node } = buildGridForTable(TABLE);
 

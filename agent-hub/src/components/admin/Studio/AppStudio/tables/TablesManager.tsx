@@ -63,7 +63,7 @@ const SafeFieldChangeWizard = lazy(() => import('./SafeFieldChangeWizard'));
 // mistype what this module passes.
 type Generated = { node: AppNode | null; actions?: Record<string, AppAction> };
 const buildFormForTable = buildFormJs as unknown as (table: ModelTable, opts: { taken: unknown }) => Generated;
-const buildGridForTable = buildGridJs as unknown as (table: ModelTable, opts: { taken: unknown }) => Generated;
+const buildGridForTable = buildGridJs as unknown as (table: ModelTable, opts: { taken: unknown; tables: ModelTable[] }) => Generated;
 const ConnectorsManager = ConnectorsManagerJs;
 const RowsTab = RowsTabJs as unknown as ComponentType<{ appId: string; table: ModelTable; tables: ModelTable[]; fieldsUnsaved: boolean }>;
 
@@ -116,7 +116,7 @@ async function generateOnScreen(kind: 'form' | 'grid', { t, data, selected, save
     const taken = collectIds(base);
     const built = kind === 'form'
         ? buildFormForTable(tableMeta, { taken })
-        : buildGridForTable(tableMeta, { taken });
+        : buildGridForTable(tableMeta, { taken, tables: tableMeta.source ? [] : data.tables });
 
     let def = base;
     if (built.actions) def = { ...def, actions: { ...(def.actions || {}), ...built.actions } };

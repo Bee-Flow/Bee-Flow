@@ -1,4 +1,4 @@
-import { canDisplay } from '@shared/appDefinition/dashboard.mjs';
+import { canDisplay, dashboardFields } from '@shared/appDefinition/dashboard.mjs';
 import type { DashboardSource } from '../../creation/dashboardModel';
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Cable, ChartNoAxesCombined, Database, Link2, Monitor, Network, Rows3, Table2, Workflow, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -110,14 +110,15 @@ function Connections({ map, card, select }: Pick<DetailsProps, 'map' | 'card' | 
     );
 }
 
-function ScreenActions({ card, actions }: { card: TableCard; actions: SelectionActions }) {
+function ScreenActions({ card, actions, map }: Pick<DetailsProps, 'card' | 'actions' | 'map'>) {
     const { t } = useTranslation();
     const fields = card.fields;
     if (!actions.onEdit || !fields?.length || (card.kind !== 'app' && card.kind !== 'model')) return null;
     return (
         <div className="flex flex-wrap gap-2">
             {actions.onDashboard && fields.some(canDisplay) && <Button icon={ChartNoAxesCombined} size="sm"
-                onClick={() => actions.onDashboard?.({ id: card.id, name: card.name, fields })}>
+                onClick={() => actions.onDashboard?.({ id: card.id, name: card.name,
+                    fields: dashboardFields(fields, card.linked ? [] : map.cards.filter((c) => !c.linked && (c.kind === 'app' || c.kind === 'model'))) })}>
                 {t('studio_workspace.dashboard_make', 'Create dashboard')}
             </Button>}
             <ScreenBrief key={card.id} source={{ id: card.id, name: card.name, kind: card.kind, linked: card.linked }} onEdit={actions.onEdit} />
@@ -138,7 +139,7 @@ export default function TableDetails({ map, card, actions, select, close }: Deta
                 </div>
                 <button className="studio-plain-icon" type="button" onClick={close} aria-label={t('studio_workspace.close_details', 'Hide details')}><X size={16} aria-hidden /></button>
             </div>
-            <ScreenActions card={card} actions={actions} />
+            <ScreenActions card={card} actions={actions} map={map} />
             <QuickActions card={card} actions={actions} />
             {card.fields?.length ? <section>
                 <h4>{t('studio_workspace.columns', '{n} columns', { n: card.fields.length })}</h4>

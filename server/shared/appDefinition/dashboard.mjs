@@ -4,7 +4,9 @@
  * cross the boundary. The runtime reads the rows and grouped totals as the signed-in viewer.
  * Every component remains editable, and changing the recipe never alters a saved screen.
  *
- * @typedef {{key: string, type: string, name?: string, computed?: unknown}} Column
+ * @typedef {{key: string, type: string, name?: string, computed?: unknown, labelKey?: string}} Column
+ * @typedef {{key?: string, type?: string, relation?: unknown, computed?: unknown}} ModelField
+ * @typedef {{id?: string, source?: unknown, layer?: unknown, fields?: ModelField[]}} ModelTable
  * @typedef {{key: string, name?: string, grain?: string}} Metric
  * @typedef {{id: string, name?: string, fields: Column[], layer?: string, metrics?: Metric[]}} Table
  * @typedef {{count?: string, total?: string, average?: string, chart?: string, empty?: string}} Labels
@@ -26,6 +28,41 @@ export const DASHBOARD_CHARTS = ['bars', 'columns', 'area', 'line'];
 const DIMENSIONS = new Set(['text', 'select', 'date', 'datetime', 'bool']);
 const DATES = new Set(['date', 'datetime']);
 
+/**
+ * Use only an explicitly configured label of a local, single-valued relation, never
+ * fields supplied in the tool arguments. Authorisation is applied at read time.
+ * @param {ModelField} field @param {ModelTable[]} tables
+ */
+function displayKey(field, tables) {
+    if (field.type !== 'relation' || !field.relation || typeof field.relation !== 'object') return;
+    const ref = /** @type {{table?: string, many?: boolean, displayField?: string}} */ (field.relation);
+    if (!ref.table || !ref.displayField || ref.many) return;
+    const target = tables.find((t) => t.id === ref.table);
+    if (!target || target.source || target.layer === 'raw') return;
+    const label = target.fields?.find((f) => f.key === ref.displayField);
+    if (label && !label.computed && ['text', 'number', 'select', 'autonumber'].includes(label.type || '')) return label.key;
+}
+
+/** @template {ModelField} Field
+ * @param {Field[]} fields @param {ModelTable[]} tables
+ * @returns {(Field & {labelKey?: string})[]}
+ */
+export function dashboardFields(fields, tables) {
+    return fields.map((f) => ({ ...f, labelKey: displayKey(f, tables) }));
+}
+
+/**
+ * The engine expands up to five links. Without a pick it selects just the display field.
+ * Leave ambiguous aliases alone so an existing field can never be overwritten.
+ * @param {{key?: string, labelKey?: string}[]} fields @param {string[]} keys
+ */
+export function displayExpansions(fields, keys) {
+    const all = new Map(fields.map((f) => [f.key, f]));
+    const expand = keys.filter((key) => all.get(key)?.labelKey && !all.has(key + '_record')
+        && /^[A-Za-z][A-Za-z0-9_]{0,55}$/.test(key)).slice(0, 5).map((field) => ({ field }));
+    return expand.length ? { expand } : {};
+}
+
 /** @param {Column | undefined} field @returns {Chart[]} */
 export function dashboardCharts(field) {
     if (!field || !canGroup(field)) return [];
@@ -33,7 +70,7 @@ export function dashboardCharts(field) {
 }
 
 /** @param {Column} field */
-export const canGroup = (field) => !field.computed && DIMENSIONS.has(field.type);
+export const canGroup = (field) => !field.computed && (DIMENSIONS.has(field.type) || (field.type === 'relation' && !!field.labelKey));
 
 /** @param {Column} field */
 export const canSum = (field) => !field.computed && field.type === 'number';
@@ -57,7 +94,7 @@ export function dashboardMetrics(table, measures) {
 
 /** @param {Column} field @param {Metric[]} metrics */
 export function canSplitReport(field, metrics) {
-    if (!canGroup(field)) return false;
+    if (!canGroup(field) || field.type === 'relation') return false;
     return !DATES.has(field.type) || !metrics.some((m) => m.grain === 'quarter' || m.grain === 'year');
 }
 
@@ -153,7 +190,7 @@ function chartRead(table, spec, group) {
     const byMonth = DATES.has(group.type);
     return {
         kind: 'aggregate', tableId: table.id,
-        groupBy: [{ field: group.key, as: 'category', ...(byMonth ? { bucket: 'month' } : {}) }],
+        groupBy: [{ field: group.key, as: 'category', ...(byMonth && { bucket: 'month' }), ...(group.labelKey && { relatedField: group.labelKey }) }],
         aggregates: [aggregate(spec.value ? 'sum' : 'count', spec)],
         sort: { field: byMonth ? 'category' : 'result', dir: 'desc' },
         limit: byMonth ? 120 : 10,
@@ -197,7 +234,8 @@ function records(table, spec) {
     return {
         type: 'data_grid', tempId: 'records', style: { span: spec.groupBy && spec.layout !== 'stacked' ? 7 : 12 },
         props: {
-            columns, source: { kind: 'records', tableId: table.id, fields: columns.map((c) => c.key), limit: 50 },
+            columns, source: { kind: 'records', tableId: table.id, fields: columns.map((c) => c.key), limit: 50,
+                ...displayExpansions(table.fields, spec.columns || []) },
             pagination: 'loadMore', pageSize: 10, density: 'compact', searchable: true, look: 'striped',
             emptyText: title(spec.labels?.empty, 'No records to show.', 200),
         },

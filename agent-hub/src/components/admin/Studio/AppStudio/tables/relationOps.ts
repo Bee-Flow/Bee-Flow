@@ -73,6 +73,13 @@ export function relationKeyFor(table: ModelTable, target: ModelTable) {
     return `${base}_${n}`;
 }
 
+// The picker uses the first text field automatically. Save its key for a new
+// link so a grid can request the very same label with the viewer's rights.
+function displayColumn(target?: ModelTable) {
+    const displayField = !target?.source && target?.fields?.find((f) => f.type === 'text' && !f.computed)?.key;
+    return displayField ? { displayField } : {};
+}
+
 /**
  * Link `fromTableId` → `toTableId` by adding a relation column to the FROM table.
  * Returns { tables, error } — `error` is a sentence for the author, and `tables`
@@ -97,16 +104,21 @@ export function addRelation(tables: ModelTable[], { fromTableId, toTableId }: { 
         type: 'relation',
         required: false,
         unique: false,
-        relation: { table: toTableId },
+        relation: { table: toTableId, ...displayColumn(to) },
     };
     return { tables: tables.map((t) => (t.id === fromTableId ? { ...t, fields: [...(t.fields || []), field] } : t)) };
 }
 
 /** Point an existing relation column at a different table. */
 export function retargetRelation(tables: ModelTable[], { tableId, fieldId, toTableId }: { tableId: string; fieldId: string | undefined; toTableId: string }) {
+    const target = tables.find((t) => t.id === toTableId);
     return (tables || []).map((t) => (t.id !== tableId ? t : {
         ...t,
-        fields: (t.fields || []).map((f) => (f.id !== fieldId ? f : { ...f, relation: { table: toTableId } })),
+        fields: (t.fields || []).map((f) => {
+            if (f.id !== fieldId) return f;
+            const { displayField: _old, ...settings } = f.relation || {};
+            return { ...f, relation: { ...settings, table: toTableId, ...displayColumn(target) } };
+        }),
     }));
 }
 
