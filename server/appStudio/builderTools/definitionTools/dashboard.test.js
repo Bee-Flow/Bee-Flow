@@ -118,3 +118,70 @@ test('the starter respects the same total screen budget as any custom screen', (
     assert.equal(denied.screenLimit, 1);
     assert.deepEqual(wrap.def, before);
 });
+
+const report = { tableId: dashboard.tableId, measures: ['turnover', 'volume'], groupBy: 'stage' };
+
+function measuredDraft() {
+    const wrap = draft('model');
+    wrap.dataModel.measures = [
+        { id: 'msr_000001', key: 'turnover', name: 'Sales', table: dashboard.tableId, agg: { fn: 'sum', field: 'amount' }, format: { style: 'currency', currency: 'EUR' } },
+        { id: 'msr_000002', key: 'volume', name: 'Volume', table: 'deals', agg: { fn: 'count' } },
+    ];
+    return wrap;
+}
+
+test('reuses saved measures by key for the totals and the same grouped report in both visuals', () => {
+    const wrap = measuredDraft();
+    const result = applyAddScreen(wrap, { name: 'Report', dashboard: report });
+    assert.ok(!result.error, result.error);
+    const nodes = wrap.def.screens[0].sections.flatMap((s) => s.children);
+    const props = (key) => nodes.find((n) => n.id === result.ids[key]).props;
+    assert.equal(nodes.length, 5);
+    assert.deepEqual(props('metric_1').value, { kind: 'measures', measures: ['turnover'] });
+    assert.equal(props('metric_2').label, 'Volume');
+    const chart = props('breakdown');
+    const summary = props('summary');
+    assert.deepEqual(chart.source, summary.source);
+    assert.equal(chart.source.kind, 'measures');
+    assert.equal(chart.series[0].key, report.measures[0]);
+    assert.deepEqual(summary.source.measures, report.measures);
+    assert.deepEqual(summary.source.by, [{ field: 'stage', as: chart.xKey }]);
+    assert.deepEqual(summary.columns.map((c) => c.key), [chart.xKey, ...report.measures]);
+    assert.equal(JSON.stringify(nodes).includes('amount'), false);
+    const verdict = validateAppDefinition(wrap.def, { dataModel: wrap.dataModel });
+    assert.equal(verdict.ok, true, JSON.stringify(verdict.errors));
+});
+
+test('a date split stays distinct from a measure named category and totals can also stand alone', () => {
+    for (const groupBy of ['closed', undefined]) {
+        const wrap = measuredDraft();
+        wrap.dataModel.measures[0].key = 'category';
+        const made = applyAddScreen(wrap, { name: 'Totals', dashboard: { ...report, measures: ['category'], groupBy } });
+        assert.ok(!made.error, made.error);
+        const nodes = wrap.def.screens[0].sections.flatMap((s) => s.children);
+        assert.equal(nodes.length, groupBy ? 4 : 2);
+        if (!groupBy) continue;
+        const { source, xKey } = nodes.find((n) => n.type === 'chart').props;
+        assert.notEqual(xKey, 'category');
+        assert.deepEqual(source.by, [{ date: groupBy, level: 'month', as: xKey }]);
+        assert.equal(source.sort[0].by, xKey);
+    }
+});
+
+test('reports reject mixed sources, unknown keys, parameters and invalid time levels atomically', () => {
+    for (const change of [{ measures: [] }, { measures: ['volume', 'volume'] }, { measures: ['missing'] },
+        { measures: ['calc'] }, { measures: ['param'] }, { measures: ['other'] }, { measures: 'volume' },
+        { columns: ['name'] }, { currency: 'USD' }, { value: 'amount' }, { groupBy: 'closed' }]) {
+        const wrap = measuredDraft();
+        const base = wrap.dataModel.measures[0];
+        base.grain = 'year';
+        wrap.dataModel.measures.push(
+            { key: 'calc', calc: 'turnover - 1' }, { ...base, key: 'param', params: [{ name: 'from' }] },
+            { ...base, key: 'other', table: 'elsewhere' },
+        );
+        const before = structuredClone(wrap);
+        const result = applyAddScreen(wrap, { name: 'No', dashboard: { ...report, ...change } });
+        assert.ok(result.error && result._fixHint);
+        assert.deepEqual(wrap, before);
+    }
+});

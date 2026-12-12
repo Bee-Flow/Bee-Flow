@@ -30,6 +30,18 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('MeasuresView', () => {
+    it('passes only the chosen table and its base measure descriptors into a new report', async () => {
+        const onDashboard = vi.fn();
+        const user = userEvent.setup();
+        renderWithClient(<MeasuresView appId="app1" onDashboard={onDashboard} />);
+        await user.click(await screen.findByRole('button', { name: 'Create report for Staff' }));
+        expect(onDashboard).toHaveBeenCalledWith({
+            id: 'tbl_stf001', name: 'Staff', fields: [{ key: 'salary', type: 'number' }],
+            metrics: [{ key: 'salary_total', name: 'Salaries' }],
+        });
+        expect(screen.getAllByRole('button', { name: /Create report for/ })).toHaveLength(1);
+    });
+
     it('lists the measures per table, calculations last', async () => {
         renderWithClient(<MeasuresView appId="app1" />);
         const rows = await screen.findAllByTestId('measure-row');

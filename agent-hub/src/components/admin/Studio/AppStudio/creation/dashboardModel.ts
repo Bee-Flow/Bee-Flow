@@ -1,4 +1,4 @@
-import { canDisplay, canGroup, canSum, dashboardIssue, dashboardParts } from '@shared/appDefinition/dashboard.mjs';
+import { DASHBOARD_MEASURES, canDisplay, canGroup, canSplitReport, canSum, dashboardIssue, dashboardParts, type Metric } from '@shared/appDefinition/dashboard.mjs';
 import { untouchedDefaultScreen } from '@shared/appDefinition/definitionOps.mjs';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { TableColumn } from '../inspector/aiFieldMatching';
@@ -6,14 +6,28 @@ import type { AppDefinition } from '../inspector/appDefinition';
 import { addScreen, collectIds, findScreen, insertNode, updateScreen } from '../state/definitionOps';
 import { makeNode } from '../state/generators';
 
-export interface DashboardSource { id: string; name: string; fields: TableColumn[] }
+export interface DashboardSource { id: string; name: string; fields: TableColumn[]; metrics?: Metric[] }
 export type DashboardSpec = Parameters<typeof dashboardParts>[1];
 
+export function dashboardGroups(table: DashboardSource, measures?: string[]) {
+    if (!measures) return table.fields.filter(canGroup);
+    const metrics = table.metrics?.filter((m) => measures.includes(m.key)) ?? [];
+    return table.fields.filter((field) => canSplitReport(field, metrics));
+}
+
+/** Recheck the time level when a measure is added, without disturbing other choices. */
+export function chooseMetrics(table: DashboardSource, spec: DashboardSpec, measures: string[]): Partial<DashboardSpec> {
+    if (!spec.groupBy || dashboardGroups(table, measures).some((f) => f.key === spec.groupBy)) return { measures };
+    return { measures, groupBy: undefined, chart: undefined };
+}
+
 export function defaultDashboard(table: DashboardSource): DashboardSpec {
-    const groups = table.fields.filter(canGroup);
+    const measures = table.metrics?.slice(0, DASHBOARD_MEASURES).map((m) => m.key);
+    const groups = dashboardGroups(table, measures);
     const group = groups.find((f) => f.type === 'select')
         ?? groups.find((f) => f.type === 'date' || f.type === 'datetime')
         ?? groups.find((f) => f.type === 'bool');
+    if (measures) return { measures, groupBy: group?.key ?? groups[0]?.key };
     return {
         columns: table.fields.filter(canDisplay).slice(0, 5).map((field) => field.key),
         value: table.fields.find(canSum)?.key,
@@ -21,14 +35,17 @@ export function defaultDashboard(table: DashboardSource): DashboardSpec {
     };
 }
 
+const displayName = (item?: { name?: string; key: string }) => item?.name || item?.key || '';
+
 export function dashboardLabels(table: DashboardSource, spec: DashboardSpec, t: TranslateFn) {
     const value = table.fields.find((f) => f.key === spec.value);
     const group = table.fields.find((f) => f.key === spec.groupBy);
-    const column = value?.name || value?.key || '';
+    const column = displayName(value);
     const count = t('studio_workspace.dashboard_count', 'Records');
     const total = t('studio_workspace.dashboard_total', 'Total {column}', { column });
-    const label = value ? total : count;
-    const dimension = group?.name || group?.key || '';
+    const lead = table.metrics?.find((metric) => metric.key === spec.measures?.[0]);
+    const label = displayName(lead) || (value ? total : count);
+    const dimension = displayName(group);
     const chart = group?.type === 'date' || group?.type === 'datetime'
         ? t('studio_workspace.dashboard_time', '{label} by month', { label })
         : t('studio_workspace.dashboard_groups', '{label} by {dimension} · Top 10', { label, dimension });

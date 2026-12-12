@@ -12,6 +12,8 @@
 import { useState } from 'react';
 import { CalendarDays, Plus, Search, Sigma } from 'lucide-react';
 import { measureWriter } from './measureFormat';
+import MeasureReport from './MeasureReport';
+import type { DashboardSource } from '../creation/dashboardModel';
 import MeasureStarter from './MeasureStarter';
 import './measureWorkspace.css';
 import { useQuery } from '@tanstack/react-query';
@@ -42,6 +44,7 @@ export interface MeasuresViewProps {
     definition?: unknown;
     disabled?: boolean;
     onTables?: () => void;
+    onDashboard?: (source: DashboardSource) => void;
 }
 
 const GROUP_HEAD = 'px-2 py-1 text-sm font-semibold text-[var(--text-primary)]';
@@ -151,6 +154,7 @@ function MeasureRow({ m, depth, model, value, selected, onSelect, onOpen, defini
 }
 
 interface MeasureListProps {
+    onDashboard?: MeasuresViewProps['onDashboard'];
     groups: ReturnType<typeof measuresByTable>;
     model: RowProps['model'];
     definition?: unknown;
@@ -160,7 +164,7 @@ interface MeasureListProps {
     openMeasure: (measure: Measure, drill: Drill | null) => void;
 }
 
-function MeasureList({ groups, model, definition, selected, values, select, openMeasure }: MeasureListProps) {
+function MeasureList({ groups, model, definition, selected, values, select, openMeasure, onDashboard }: MeasureListProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
     const match = query.trim().toLocaleLowerCase();
@@ -179,9 +183,12 @@ function MeasureList({ groups, model, definition, selected, values, select, open
             {!shown.length && <p role="status">{t('studio_workspace.no_measures', 'No matching measures.')}</p>}
             {shown.map((group) => (
                 <section key={group.table ?? '__calc'} className="studio-measure-group">
-                    <h4 className="px-2 py-1 text-xs font-medium text-[var(--text-secondary)]">
-                        {group.table ? group.label : t('studio_measures.calcs', 'Calculations')}
-                    </h4>
+                    <header>
+                        <h4 className="min-w-0 truncate text-[var(--text-secondary)]">
+                            {group.table ? group.label : t('studio_measures.calcs', 'Calculations')}
+                        </h4>
+                        <MeasureReport group={group} model={model} onDashboard={onDashboard} />
+                    </header>
                     <ul aria-label={t('studio_measures.list_aria', 'Measures of this app')} className="flex flex-col">
                         {withVersionsUnder(group.measures).map(({ measure: m, depth }) => (
                             <MeasureRow key={m.key} m={m} depth={depth} model={model} definition={definition} value={values?.[m.key]}
@@ -194,7 +201,7 @@ function MeasureList({ groups, model, definition, selected, values, select, open
     );
 }
 
-export default function MeasuresView({ appId, definition, disabled = false, onTables }: MeasuresViewProps) {
+export default function MeasuresView({ appId, definition, disabled = false, onTables, onDashboard }: MeasuresViewProps) {
     const { t } = useTranslation();
     const askAi = useAskAi();
     const q = useMeasureModel(appId);
@@ -234,7 +241,8 @@ export default function MeasuresView({ appId, definition, disabled = false, onTa
                         disabled={disabled}
                     />
                 ) : null}
-                <MeasureList groups={groups} model={q.data} definition={definition} selected={selected} values={values.data} select={select} openMeasure={openMeasure} />
+                <MeasureList groups={groups} model={q.data} definition={definition} selected={selected} values={values.data} select={select} openMeasure={openMeasure}
+                    onDashboard={disabled ? undefined : onDashboard} />
                 </section>
                 {q.isSuccess && <aside>
                     <MeasureStarter model={q.data} disabled={disabled} onNew={newMeasure} onTables={onTables} />

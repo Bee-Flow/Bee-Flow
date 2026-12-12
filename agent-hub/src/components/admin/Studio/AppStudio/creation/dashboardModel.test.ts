@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { collectIds } from '../state/definitionOps';
-import { addDashboard, defaultDashboard, type DashboardSource } from './dashboardModel';
+import { addDashboard, chooseMetrics, dashboardGroups, defaultDashboard, type DashboardSource } from './dashboardModel';
 
 const table: DashboardSource = {
     id: 'tbl_odo001', name: 'Invoices', fields: [
@@ -11,6 +11,26 @@ const table: DashboardSource = {
 const start = { id: 'scr_home1', name: 'Home', sections: [{ id: 'sec_home1', children: [] }], visibleToRoles: ['finance'] };
 
 describe('addDashboard', () => {
+    it('makes a grouped report from up to three saved measures and never includes individual records', () => {
+        const report = { ...table, metrics: ['revenue', 'count', 'volume', 'cost'].map((key) => ({ key })) };
+        const spec = defaultDashboard(report);
+        expect(spec).toEqual({ groupBy: 'status', measures: ['revenue', 'count', 'volume'] });
+        const screen = addDashboard({ screens: [start] }, report, 'Forecast', spec)?.def.screens?.[0];
+        const nodes = screen?.sections?.[0].children;
+        expect(nodes?.map((node) => node.type)).toEqual(['page_header', 'stat', 'stat', 'stat', 'chart', 'data_grid']);
+        expect(nodes?.at(-1)?.props?.source).toMatchObject({ kind: 'measures', measures: spec.measures, by: [{ field: 'status' }] });
+        expect(JSON.stringify(nodes)).not.toContain('records"');
+        expect(addDashboard({}, report, 'Unused', { ...spec, measures: [] })).toBeNull();
+    });
+
+    it('unsets a monthly chart if a yearly measure is added', () => {
+        const report = { ...table, metrics: [{ key: 'income' }, { key: 'annual', grain: 'year' }] };
+        const keys = ['income', 'annual'];
+        expect(dashboardGroups(report, keys).map((field) => field.key)).toEqual(['name', 'status']);
+        expect(chooseMetrics(report, { groupBy: 'date', chart: 'area' }, keys)).toStrictEqual({ measures: keys, groupBy: undefined, chart: undefined });
+        expect(chooseMetrics(report, { groupBy: 'status', chart: 'bars' }, keys)).toStrictEqual({ measures: keys });
+    });
+
     it('reuses an empty Home atomically, retaining role gates and giving each component its own id', () => {
         const app = { screens: [start], homeScreenId: start.id };
         const spec = defaultDashboard(table);

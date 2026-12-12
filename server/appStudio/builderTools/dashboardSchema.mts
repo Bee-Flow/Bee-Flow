@@ -1,14 +1,16 @@
-import { DASHBOARD_CHARTS, DASHBOARD_COLUMNS, DASHBOARD_HEADINGS, DASHBOARD_LAYOUTS } from '../../shared/appDefinition/dashboard.mjs';
+import { DASHBOARD_CHARTS, DASHBOARD_COLUMNS, DASHBOARD_HEADINGS, DASHBOARD_LAYOUTS, DASHBOARD_MEASURES } from '../../shared/appDefinition/dashboard.mjs';
 
-export const DASHBOARD_GUIDE = 'For one existing table, app_add_screen {name,dashboard:{tableId,columns,value,groupBy,currency,labels}} adds live totals, chart and grid. Use field keys, localise labels and refine by id. For saved measures or custom layouts compose directly.';
+export const DASHBOARD_GUIDE = 'For one existing table, app_add_screen {name,dashboard:{tableId,columns,value,groupBy,currency,labels}} adds live totals, chart and grid. Or use {tableId,measures,groupBy} for an interactive report. Use real keys, localise labels and refine by id. For custom layouts compose directly.';
 
 /** The optional layout in app_add_screen. Display strings are plain component labels. */
 export const dashboard = {
     type: 'object',
-    description: 'Optional editable starter on one table: heading, count, sum and average of value, breakdown by groupBy (monthly for dates, top 10 otherwise), searchable paged grid. Use real field keys and localise labels. Omit for a custom layout.',
+    description: 'One editable screen over an existing table. Either columns for a searchable grid with count, sum and average of value, or measures for a report. Optional groupBy chart, monthly for dates, top 10 otherwise.',
     properties: {
         tableId: { type: 'string' },
         columns: { type: 'array', minItems: 1, maxItems: DASHBOARD_COLUMNS, items: { type: 'string' } },
+        measures: { type: 'array', minItems: 1, maxItems: DASHBOARD_MEASURES, items: { type: 'string' },
+            description: 'Saved base measure keys on this table without parameters. Omit columns, value and currency. With groupBy the first measure drives a chart and the grid shows grouped measures.' },
         value: { type: 'string', description: 'Number field.' },
         groupBy: { type: 'string' },
         currency: { type: 'string' },
@@ -17,5 +19,5 @@ export const dashboard = {
         chart: { type: 'string', enum: [...DASHBOARD_CHARTS], description: 'With groupBy only. Dates use area or line. Categories use bars or columns.' },
         labels: { type: 'object', properties: { count: { type: 'string' }, total: { type: 'string' }, average: { type: 'string' }, chart: { type: 'string' }, empty: { type: 'string' } } },
     },
-    required: ['tableId', 'columns'],
+    required: ['tableId'],
 };

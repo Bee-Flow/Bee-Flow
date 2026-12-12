@@ -146,7 +146,7 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
         <div className="studio-data flex min-h-0 min-w-0 flex-1 flex-col" data-editor-view="data">
             <DataNavigation active={nav.active} go={nav.go} warehouseOn={warehouseOn} count={listVariables(definition).length} />
             <div className="studio-data-page min-h-0 flex-1 overflow-y-auto">
-                {nav.active === 'measures' ? <MeasuresView onTables={() => nav.go('tables')} appId={app.id} definition={definition} disabled={disabled} /> : null}
+                {nav.active === 'measures' ? <MeasuresView onDashboard={dashboard.open} onTables={() => nav.go('tables')} appId={app.id} definition={definition} disabled={disabled} /> : null}
                 <div hidden={nav.active !== 'variables'} className="mx-auto max-w-5xl p-5">
                     <p className="mb-3 text-sm text-[var(--text-secondary)]">
                         {t('app_studio.views.variables_desc', 'Named values your screens and actions share — formulas read them as vars.<name>.')}

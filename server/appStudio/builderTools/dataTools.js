@@ -385,7 +385,7 @@ module.exports = {
 
 /** @typedef {{ id: string, name?: string, kind?: string, params?: Array<{ key?: string }>, sync?: import('../connectorSync').SyncBlock }} DataConnector */
 
-/** @typedef {{ modelVersion?: number, connectors?: DataConnector[], tables?: DataTable[], roles?: Array<{ key: string, label: string }>, roleMapping?: { default?: string, byGroup?: Record<string, string> }, directory?: { orgMembers: boolean } }} DataModel */
+/** @typedef {{ modelVersion?: number, connectors?: DataConnector[], tables?: DataTable[], measures?: unknown[], roles?: Array<{ key: string, label: string }>, roleMapping?: { default?: string, byGroup?: Record<string, string> }, directory?: { orgMembers: boolean } }} DataModel */
 
 /** @typedef {{ id: string, props?: unknown, children?: RefNode[] }} RefNode */
 

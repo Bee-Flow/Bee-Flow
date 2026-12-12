@@ -12,7 +12,7 @@
 .studio-measure-inputs label, .studio-measure-appearance label { font-size: 12px; font-weight: 540; display: grid; gap: 5px; min-width: 0; }
 .studio-measure-inputs select, .studio-measure-appearance select { min-width: 0; font-weight: 400; }
 .studio-measure-list { display: flex; flex-direction: column; gap: 16px; }
-.studio-measure-group h4 { padding: 7px 10px; font-size: 13px; font-weight: 630; border-radius: 6px; background: var(--studio-tint); }
+.studio-measure-group header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; font-weight: 630; border-radius: 6px; background: var(--studio-tint); }
 .studio-measure-group li { padding-block: 8px; align-items: center; }
 .studio-measure-group li + li { border-top: var(--studio-rule); }
 .studio-measure-group input, .studio-measure-group button { margin-top: 0; }

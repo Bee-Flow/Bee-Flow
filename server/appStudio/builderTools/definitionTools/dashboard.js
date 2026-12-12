@@ -6,7 +6,7 @@
  * of components go through their existing checks together. A rejection leaves the screen,
  * the default Home and the bookkeeping for the following component calls untouched.
  */
-const { dashboardIssue, dashboardParts } = require('../../../shared/appDefinition/dashboard.mjs');
+const { dashboardIssue, dashboardParts, dashboardMetrics } = require('../../../shared/appDefinition/dashboard.mjs');
 const { ownerOnlyTable } = require('../../layerReadRole.mts');
 const { applyAddScreen } = require('./screens');
 const { applyAddComponents } = require('./addComponents');
@@ -14,6 +14,7 @@ const { applyAddComponents } = require('./addComponents');
 const FIX = {
     tableId: 'Use an existing app or model table ID, never a source or a raw table.',
     columns: 'Choose 1 to 12 different column keys from the table. Leave out files, rich text and JSON.',
+    measures: 'Use 1 to 3 saved base measure keys for this table, without parameters. Omit columns, value and currency.',
     value: 'Pick a stored number field for the sum and average, or omit value for a count.',
     groupBy: 'Group by a text, select, date, datetime or boolean field, or omit groupBy.',
     currency: 'For a monetary value use its three-letter uppercase currency code, otherwise omit currency.',
@@ -29,7 +30,8 @@ const FIX = {
 function tableFor(draftWrap, spec) {
     const table = draftWrap.dataModel?.tables?.find((item) => item?.id === spec?.tableId);
     if (!table?.fields || ownerOnlyTable(table)) return null;
-    return { id: table.id, fields: table.fields, name: table.name };
+    const metrics = dashboardMetrics(table, draftWrap.dataModel?.measures);
+    return { id: table.id, fields: table.fields, name: table.name, metrics };
 }
 
 /** @param {BuilderDraft} draftWrap @param {{ name: string, dashboard?: DashboardInput }} args */
@@ -55,7 +57,7 @@ function applyScreenWithLayout(draftWrap, args) {
     draftWrap._addedBatches = local._addedBatches;
     return {
         ...screen, ids: batch.ids, added: batch.added,
-        _hints: [...(screen._hints || []), ...(batch._hints || []), 'These components are already bound. Use their ids to customise the screen. Grid search only narrows the records.'],
+        _hints: [...(screen._hints || []), ...(batch._hints || []), 'These components are already bound. Use their ids to customise the screen.'],
     };
 }
 

@@ -5,16 +5,18 @@
  * Every component remains editable, and changing the recipe never alters a saved screen.
  *
  * @typedef {{key: string, type: string, name?: string, computed?: unknown}} Column
- * @typedef {{id: string, name?: string, fields: Column[], layer?: string}} Table
+ * @typedef {{key: string, name?: string, grain?: string}} Metric
+ * @typedef {{id: string, name?: string, fields: Column[], layer?: string, metrics?: Metric[]}} Table
  * @typedef {{count?: string, total?: string, average?: string, chart?: string, empty?: string}} Labels
  * @typedef {'bars'|'columns'|'area'|'line'} Chart
  * @typedef {'split'|'stacked'} Layout
  * @typedef {'split'|'banner'|'spotlight'} Heading
- * @typedef {{value?: string, groupBy?: string, columns: string[], currency?: string, labels?: Labels, chart?: Chart, layout?: Layout, heading?: Heading}} Dashboard
+ * @typedef {{value?: string, groupBy?: string, columns?: string[], measures?: string[], currency?: string, labels?: Labels, chart?: Chart, layout?: Layout, heading?: Heading}} Dashboard
  * @typedef {{type: string, tempId: string, props: Record<string, unknown>, style: {span: number, height?: string}}} Part
  */
 
 export const DASHBOARD_COLUMNS = 12;
+export const DASHBOARD_MEASURES = 3;
 /** @type {readonly Layout[]} */
 export const DASHBOARD_LAYOUTS = ['split', 'stacked'];
 /** @type {readonly Heading[]} */
@@ -39,6 +41,42 @@ export const canSum = (field) => !field.computed && field.type === 'number';
 /** @param {Column} field */
 export const canDisplay = (field) => !['file', 'json', 'richtext'].includes(field.type ?? '');
 
+/** Base measures on this table that do not need app-specific parameters.
+ * @param {{id?: string, key?: string, layer?: string, source?: unknown}} table
+ * @param {unknown} measures
+ * @returns {Metric[]}
+ */
+export function dashboardMetrics(table, measures) {
+    if (!Array.isArray(measures) || table.layer === 'raw' || table.source != null) return [];
+    return measures.flatMap((m) => {
+        if (!m?.key || typeof m.key !== 'string' || m.calc || m.params?.length) return [];
+        if (!m.table || (m.table !== table.id && m.table !== table.key)) return [];
+        return [{ key: m.key, name: m.name, grain: m.grain }];
+    });
+}
+
+/** @param {Column} field @param {Metric[]} metrics */
+export function canSplitReport(field, metrics) {
+    if (!canGroup(field)) return false;
+    return !DATES.has(field.type) || !metrics.some((m) => m.grain === 'quarter' || m.grain === 'year');
+}
+
+/** @param {Table} table @param {Dashboard} spec @returns {Metric[]} */
+function selectedMetrics(table, spec) {
+    const available = new Map((table.metrics || []).map((m) => [m.key, m]));
+    return (spec.measures || []).flatMap((key) => available.get(key) ?? []);
+}
+
+/** @param {Table} table @param {Dashboard} spec */
+function reportIssue(table, spec) {
+    const keys = spec.measures;
+    if (!Array.isArray(keys) || !keys.length || keys.length > DASHBOARD_MEASURES || new Set(keys).size !== keys.length) return 'measures';
+    const metrics = selectedMetrics(table, spec);
+    if (metrics.length !== keys.length || spec.columns !== undefined || spec.value || spec.currency) return 'measures';
+    if (spec.groupBy && !table.fields.some((f) => f.key === spec.groupBy && canSplitReport(f, metrics))) return 'groupBy';
+    return presentationIssue(table, spec);
+}
+
 /** @param {Table} table @param {unknown} columns */
 function validColumns(table, columns) {
     if (!Array.isArray(columns) || !columns.length || columns.length > DASHBOARD_COLUMNS) return false;
@@ -49,6 +87,12 @@ function validColumns(table, columns) {
 /** @param {Table} table @param {Dashboard} spec */
 export function dashboardIssue(table, spec) {
     if (!table?.id || table.layer === 'raw' || !Array.isArray(table.fields)) return 'tableId';
+    if (spec?.measures !== undefined) return reportIssue(table, spec);
+    return fieldIssue(table, spec);
+}
+
+/** @param {Table} table @param {Dashboard} spec */
+function fieldIssue(table, spec) {
     if (!validColumns(table, spec?.columns)) return 'columns';
     if (spec.value && !table.fields.some((f) => f.key === spec.value && canSum(f))) return 'value';
     if (spec.groupBy && !table.fields.some((f) => f.key === spec.groupBy && canGroup(f))) return 'groupBy';
@@ -104,22 +148,29 @@ function tile(table, spec, fn, label, icon) {
     };
 }
 
-/** @param {Table} table @param {Dashboard} spec @param {Column} group @param {string} label @returns {Part} */
-function chart(table, spec, group, label) {
+/** @param {Table} table @param {Dashboard} spec @param {Column} group */
+function chartRead(table, spec, group) {
     const byMonth = DATES.has(group.type);
-    const plot = spec.chart ?? dashboardCharts(group)[0];
-    const heading = title(spec.labels?.chart, byMonth ? fieldName(group) : fieldName(group) + ' · Top 10', 120);
-    const source = {
+    return {
         kind: 'aggregate', tableId: table.id,
         groupBy: [{ field: group.key, as: 'category', ...(byMonth ? { bucket: 'month' } : {}) }],
         aggregates: [aggregate(spec.value ? 'sum' : 'count', spec)],
         sort: { field: byMonth ? 'category' : 'result', dir: 'desc' },
         limit: byMonth ? 120 : 10,
     };
+}
+
+/** @param {Dashboard} spec @param {Column} group @param {string} label
+ * @param {{source: object, xKey: string, yKey: string}} read @returns {Part}
+ */
+function chart(spec, group, label, { source, xKey, yKey }) {
+    const byMonth = DATES.has(group.type);
+    const plot = spec.chart ?? dashboardCharts(group)[0];
+    const heading = title(spec.labels?.chart, byMonth ? fieldName(group) : fieldName(group) + ' · Top 10', 120);
     return {
         type: 'chart', tempId: 'breakdown', style: { span: spec.layout === 'stacked' ? 12 : 5, height: 'lg' },
         props: {
-            title: heading, source, xKey: 'category', series: [{ key: 'result', label }],
+            title: heading, source, xKey, series: [{ key: yKey, label }],
             chartType: byMonth ? plot : 'bar', ...(byMonth && { xType: 'time' }),
             ...(plot === 'bars' && { orientation: 'horizontal' }),
             showLegend: false, ...(spec.currency && { valueFormat: 'currency', ...numberFormat(spec) }),
@@ -136,7 +187,7 @@ const COLUMN_FORMATS = {
 /** @param {Table} table @param {Dashboard} spec @returns {Part} */
 function records(table, spec) {
     const fields = new Map(table.fields.map((f) => [f.key, f]));
-    const columns = spec.columns.map((key) => {
+    const columns = (spec.columns || []).map((key) => {
         const field = fields.get(key) ?? { key, type: 'text' };
         const money = key === spec.value && spec.currency;
         const display = money ? { format: 'currency', ...numberFormat(spec) } : { format: COLUMN_FORMATS[field.type] ?? 'text' };
@@ -145,7 +196,7 @@ function records(table, spec) {
     return {
         type: 'data_grid', tempId: 'records', style: { span: spec.groupBy && spec.layout !== 'stacked' ? 7 : 12 },
         props: {
-            columns, source: { kind: 'records', tableId: table.id, fields: [...spec.columns], limit: 50 },
+            columns, source: { kind: 'records', tableId: table.id, fields: columns.map((c) => c.key), limit: 50 },
             pagination: 'loadMore', pageSize: 10, density: 'compact', searchable: true, look: 'striped',
             emptyText: title(spec.labels?.empty, 'No records to show.', 200),
         },
@@ -170,10 +221,59 @@ export function dashboardParts(table, spec, name) {
         type: 'page_header', tempId: 'heading', style: { span: 12 },
         props: { title: heading, look: spec.heading ?? 'split', showDivider: true, icon: 'ChartNoAxesCombined' },
     }];
+    if (spec.measures) return [...parts, ...reportParts(table, spec, group)];
     if (value) parts.push(tile(table, spec, 'sum', total, 'Sigma'));
     parts.push(tile(table, spec, 'count', count, 'Rows3'));
     if (value) parts.push(tile(table, spec, 'avg', average, 'ChartNoAxesColumn'));
-    if (group) parts.push(chart(table, spec, group, value ? total : count));
+    if (group) parts.push(chart(spec, group, value ? total : count, { source: chartRead(table, spec, group), xKey: 'category', yKey: 'result' }));
     parts.push(records(table, spec));
     return parts;
+}
+
+/** @param {Metric} m */
+const metricLabel = (m) => title(m.name, m.key);
+
+/** @param {Metric[]} metrics @param {Column} group */
+function reportRead(metrics, group) {
+    const measures = metrics.map((m) => m.key);
+    // Keep the dimension distinct even if a measure has the same name as a field.
+    let as = 'category';
+    while (measures.includes(as)) as += '_group';
+    const byMonth = DATES.has(group.type);
+    const source = {
+        kind: 'measures', measures,
+        by: [byMonth ? { date: group.key, level: 'month', as } : { field: group.key, as }],
+        sort: [{ by: byMonth ? as : measures[0], dir: 'desc' }], limit: byMonth ? 120 : 10,
+    };
+    return { source, xKey: as, yKey: measures[0] };
+}
+
+/**
+ * Use the report runtime's own queries for all visuals. Selecting a chart bar can filter the
+ * other visuals. The grid holds the same grouped numbers, never the source table's records.
+ * @param {Table} table @param {Dashboard} spec @param {Column | undefined} group @returns {Part[]}
+ */
+function reportParts(table, spec, group) {
+    const metrics = selectedMetrics(table, spec);
+    /** @type {Part[]} */
+    const tiles = metrics.map((metric, i) => ({
+        type: 'stat', tempId: 'metric_' + (i + 1), style: { span: 12 / metrics.length },
+        props: {
+            label: metricLabel(metric), icon: i ? 'ChartNoAxesColumn' : 'Sigma', look: i ? 'tile' : 'gradient',
+            value: { kind: 'measures', measures: [metric.key] },
+        },
+    }));
+    if (!group || !metrics.length) return tiles;
+    const read = reportRead(metrics, group);
+    const columns = [
+        { key: read.xKey, label: fieldName(group), format: 'text', sortable: true },
+        ...metrics.map((metric) => ({ key: metric.key, label: metricLabel(metric), sortable: true })),
+    ];
+    return [...tiles, chart(spec, group, metricLabel(metrics[0]), read), {
+        type: 'data_grid', tempId: 'summary', style: { span: spec.layout === 'stacked' ? 12 : 7 },
+        props: {
+            columns, source: read.source, look: 'striped', density: 'compact', pageSize: 10,
+            emptyText: title(spec.labels?.empty, 'No records to show.', 200),
+        },
+    }];
 }
