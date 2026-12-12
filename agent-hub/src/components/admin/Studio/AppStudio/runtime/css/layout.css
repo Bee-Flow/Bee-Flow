@@ -420,7 +420,9 @@
 
 .app-runtime[data-app-screen-kind='dashboard'] > div > .app-grid > .app-node[data-app-type='stat'] { container: studio-metric / inline-size; }
 @container studio-metric (max-width: 242px) {
-    .app-stat .bfa-stat__icon { display: none; }
-    .app-stat .bfa-stat__label { overflow-wrap: anywhere; }
-    .app-stat .bfa-stat__value { font-size: clamp(16px, 9.5cqi, 22px); font-variant-numeric: tabular-nums; }
+    /* AppStat keeps the optional icon beside one column containing the label and amount.
+       Leave the existing app markup and its public styling hooks intact. */
+    .app-stat > span:has(> svg) { display: none; }
+    .app-stat > div > :first-child { overflow-wrap: anywhere; }
+    .app-stat > div > .items-baseline > .truncate { font-size: clamp(16px, 9.5cqi, 22px); font-variant-numeric: tabular-nums; }
 }
