@@ -17,6 +17,7 @@ import {
     listModelOptions,
 } from '../api/endpoints';
 import { peopleKeys } from '../api/keys';
+import { rememberCustomRoles } from '../model/roles';
 
 const FIVE_MINUTES = 5 * 60_000;
 
@@ -50,7 +51,11 @@ export function useInvitations(enabled: boolean) {
 export function useOrgRoles(enabled: boolean) {
     return useQuery({
         queryKey: peopleKeys.roles,
-        queryFn: ({ signal }) => getOrgRoles(signal),
+        queryFn: async ({ signal }) => {
+            const roles = await getOrgRoles(signal);
+            rememberCustomRoles(roles.roles);
+            return roles;
+        },
         enabled,
         retry: false,
         staleTime: FIVE_MINUTES,

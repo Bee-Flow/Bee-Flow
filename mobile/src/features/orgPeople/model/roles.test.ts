@@ -9,6 +9,7 @@ import {
     orderedRoleIds,
     permissionCopy,
     permissionsForRole,
+    rememberCustomRoles,
     roleChoice,
     roleCopy,
     roleOptions,
@@ -38,6 +39,18 @@ describe('role order and copy', () => {
         expect(roleCopy('custom_role', translate)).toEqual({ name: 'Custom role', description: '' });
         expect(permissionCopy('use_notebooks', translate).label).toBe('Notebooks');
         expect(permissionCopy('zzz_new', translate).label).toBe('Zzz new');
+    });
+
+    it('names the organisation’s own roles by their label, never by their id', () => {
+        expect(roleCopy('role_abc', translate)).toEqual({ name: 'Custom role', description: '' });
+        rememberCustomRoles([
+            { id: 'member', permissions: [] },
+            { id: 'role_abc', permissions: [], custom: true, label: 'Sales', description: 'Sees the leads' },
+        ]);
+        expect(roleCopy('role_abc', translate)).toEqual({ name: 'Sales', description: 'Sees the leads' });
+        expect(roleChoice('role_abc', translate).label).toBe('Sales');
+        rememberCustomRoles([]);
+        expect(roleCopy('role_abc', translate).name).toBe('Custom role');
     });
 });
 

@@ -78,7 +78,13 @@ export const readInviteResult: (raw: unknown) => InviteResult = shapeOf({
     inviteUrl: field.strOrNull,
 });
 
-const readRoleRows = shapeListOf({ id: field.str(''), permissions: field.strArray });
+const readRoleRows = shapeListOf({
+    id: field.str(''),
+    permissions: field.strArray,
+    custom: field.bool(false),
+    label: field.optStr,
+    description: field.optStr,
+});
 
 export function readOrgRoles(raw: unknown): OrgRoles {
     return {

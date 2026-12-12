@@ -60,9 +60,12 @@ describe('people readers', () => {
 
     it('reads the org-role mapping and what a save stored', () => {
         expect(readOrgRoles({ roles: [{ id: 'member', permissions: ['use_apps', 3] }, { permissions: [] }], editablePermissions: ['use_apps'] })).toEqual({
-            roles: [{ id: 'member', permissions: ['use_apps'] }],
+            roles: [{ id: 'member', permissions: ['use_apps'], custom: false }],
             editablePermissions: ['use_apps'],
         });
+        expect(readOrgRoles({ roles: [{ id: 'role_1', permissions: [], custom: true, label: 'Sales', description: 'Leads' }] }).roles).toEqual([
+            { id: 'role_1', permissions: [], custom: true, label: 'Sales', description: 'Leads' },
+        ]);
         expect(readOrgRoles(null)).toEqual({ roles: [], editablePermissions: [] });
         expect(readSavedRolePermissions({ id: 'member', permissions: ['a'] })).toEqual(['a']);
         expect(readSavedRolePermissions({})).toBeNull();

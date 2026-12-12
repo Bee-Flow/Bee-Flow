@@ -71,6 +71,10 @@ export interface InviteResult {
 export interface OrgRolePermissions {
     id: string;
     permissions: string[];
+    /** A role the organisation made itself (`role_<uuid>`): its name and description come from the server. */
+    custom?: boolean;
+    label?: string;
+    description?: string;
 }
 
 export interface OrgRoles {
