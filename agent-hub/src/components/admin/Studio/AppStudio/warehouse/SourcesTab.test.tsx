@@ -35,6 +35,26 @@ describe('SourcesTab', () => {
         expect(screen.getByText(/Orders \(raw\) · 1000 rows/)).toBeInTheDocument();
     });
 
+    it('shows only the current source columns, keeps unconnected tables findable and collapses wide schemas', async () => {
+        const user = userEvent.setup();
+        const base = VIEW().tables[0];
+        const fields = Array.from({ length: 10 }, (_, index) => ({ key: 'column_' + index, type: 'number' }));
+        const api = fakeApi(VIEW({ tables: [
+            { ...base, fields },
+            { ...base, id: 'tbl_items', key: 'items', name: 'Items', fields: [{ key: 'description', type: 'text' }] },
+        ] }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        expect(await screen.findByText('column_7')).toBeVisible();
+        expect(screen.queryByText('column_8')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show 2 more' }));
+        expect(screen.getByText('column_9')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Show less' }));
+        expect(screen.queryByText('column_9')).toBeNull();
+        expect(screen.getByText('description')).toBeVisible();
+        await user.type(screen.getByRole('searchbox'), 'Orders');
+        expect(screen.queryByText('description')).toBeNull();
+    });
+
     it('keeps the load history on a visible source when searching or filtering by status', async () => {
         const user = userEvent.setup();
         const api = fakeApi(VIEW({ sources: [

@@ -455,6 +455,14 @@ describe('AppChart - orientation', () => {
         expect(amounts).toEqual(['75', '35']);
     });
 
+    it('keeps missing and boolean groups when a maker switches to vertical columns', () => {
+        const value = [false, null, true].map((label, i) => ({ label, open: i + 1 }));
+        const node = chartNode({ source: { kind: 'static', value }, series: [{ key: 'open' }] });
+        const { container } = withRuntime(<AppChart node={node} />, { appDesign: { motion: 'none' } });
+        expect(container.querySelectorAll('.recharts-xAxis .recharts-cartesian-axis-tick')).toHaveLength(3);
+        expect(container.querySelectorAll('.recharts-bar-rectangle')).toHaveLength(3);
+    });
+
     it('stacked horizontal bars stack and skip the per-segment labels', () => {
         const { container } = withRuntime(
             <AppChart node={chartNode({ orientation: 'horizontal', stacked: true })} />,

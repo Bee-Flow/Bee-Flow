@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Cable, Clock3, FileSearch, History, Search, Workflow } from 'lucide-react';
+import { Cable, Clock3, Database, FileSearch, History, Search, Workflow } from 'lucide-react';
 import type { SourceView, WarehouseApi, WarehouseView } from '@/api/studioWarehouse';
 import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn as T } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { StatusPill } from '@/ui/StatusPill';
+import { FieldIcon } from '../tables/FieldIcon';
+import { fieldTypeWord } from '../tables/fieldTypeWords';
 import { sourceChoices } from './ConnectionLibrary';
 import SourceRuns from './SourceRuns';
 import { freshnessOfSource, hasRunWarning, kindText, originRows, refusalText, runPill, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
@@ -64,40 +66,72 @@ function useCatalogue({ view, t, selectedId }: Catalogue) {
             ))}
         </div>
     );
-    return { controls, visible, current, clear: () => { setFilter('all'); setQuery(''); } };
+    const connected = new Set(sources.map((source) => source.target));
+    const detached = filter === 'all' ? view.tables.filter((table) => !connected.has(table.id)
+        && [table.key, table.name].some((text) => text.toLocaleLowerCase().includes(needle))) : [];
+    return { controls, visible, current, detached, tables, clear: () => { setFilter('all'); setQuery(''); } };
+}
+
+function LoadedTable({ table, t }: { table: RawTable; t: T }) {
+    const [expanded, setExpanded] = useState(false);
+    const fields = table.fields || [];
+    const shown = expanded ? fields : fields.slice(0, 8);
+    return (
+        <section className="studio-loaded-table" aria-label={t('studio_warehouse.tables.title', 'Raw data')}>
+            <h4>
+                <Database size={16} aria-hidden />
+                {table.name}{table.rows != null ? ` · ${t('studio_warehouse.tables.rows', '{n} rows', { n: table.rows })}` : ''}
+                {!!fields.length && <span>{t('studio_workspace.columns', '{n} columns', { n: fields.length })}</span>}
+            </h4>
+            {!!fields.length && <ul>
+                {shown.map((column) => <li key={column.key}>
+                    <FieldIcon type={column.type} />
+                    <span title={column.key}>{column.name || column.key}</span>
+                    <span>{fieldTypeWord(t, column.type)}</span>
+                </li>)}
+                {fields.length > 8 && <li><Button size="sm" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                    {expanded ? t('studio_workspace.showLess', 'Show less') : t('studio_workspace.moreFields', 'Show {n} more', { n: fields.length - 8 })}
+                </Button></li>}
+            </ul>}
+        </section>
+    );
 }
 
 export default function SourceCatalogue(props: Catalogue) {
     const { api, appId, t, view } = props;
-    const { controls, visible, current, clear } = useCatalogue(props);
-    if (!view.sources.length) return <p className="text-sm text-[var(--ui-text-muted)]">{t('studio_warehouse.none', 'This app has no sources yet.')}</p>;
+    const { controls, visible, current, clear, detached, tables } = useCatalogue(props);
+    const selectedTable = current ? tables.get(current.target) : undefined;
     return <>
-        <div className="studio-source-catalogue">
+        {!view.sources.length ? <p className="text-sm text-[var(--ui-text-muted)]">{t('studio_warehouse.none', 'This app has no sources yet.')}</p> : <div className="studio-source-catalogue">
             {controls}
-            {current ? <SourceList {...props} visible={visible} selectedId={current.id} /> : (
+            {current ? <SourceList {...props} tables={tables} visible={visible} selectedId={current.id} /> : (
                 <div className="flex flex-wrap items-center justify-center gap-3 p-6 text-sm">
                     <FileSearch size={18} aria-hidden />
                     {t('studio_workspace.noSources', 'No sources match these filters.')}
                     <Button size="sm" onClick={clear}>{t('studio_workspace.resetFilters', 'Clear filters')}</Button>
                 </div>
             )}
-        </div>
+        </div>}
         {current ? <div className="studio-source-history">
             <History className="float-left mr-2 mt-0.5 text-[var(--studio-blue)]" size={16} aria-hidden />
             <SourceRuns api={api} appId={appId} source={current} />
+            {selectedTable && <LoadedTable key={selectedTable.id} table={selectedTable} t={t} />}
         </div> : null}
+        {!!detached.length && <div className="studio-source-history">
+            <h3>{t('studio_workspace.detachedTables', 'Tables without a source')}</h3>
+            {detached.map((table) => <LoadedTable key={table.id} table={table} t={t} />)}
+        </div>}
     </>;
 }
 
-interface ListProps extends Catalogue { visible: SourceView[]; }
+interface ListProps extends Catalogue { visible: SourceView[]; tables: Map<string, RawTable> }
 
 /** One row per source: its name, table, strategy and schedule, its state, and what the owner can do now. */
-function SourceList({ view, visible, api, appId, disabled, selectedId, onSelect, t, onTransform }: ListProps) {
+function SourceList({ tables, visible, api, appId, disabled, selectedId, onSelect, t, onTransform }: ListProps) {
     const confirm = useWarehouseChange(appId, (ids: string[] | undefined) => api.confirm(appId as string, ids));
     const pause = useWarehouseChange(appId, ({ id, paused }: { id: string; paused: boolean }) => api.pause(appId as string, id, paused));
     const run = useWarehouseChange(appId, (id: string) => api.runNow(appId as string, id));
     const failed = (e: unknown) => toast.error(refusalText(e, t));
-    const tables = new Map(view.tables.map((tb) => [tb.id, tb]));
     const busy = disabled || confirm.isPending || pause.isPending || run.isPending;
     const resumed = () => toast.success(t('studio_warehouse.action.resumed', 'The source loads again.'));
     return (

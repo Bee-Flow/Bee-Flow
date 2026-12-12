@@ -100,7 +100,6 @@ function Sources({ view, api, appId, disabled, focus, startAdding, refetch, t, b
             ) : null}
             {attention ? <Availability view={view} api={api} appId={appId} t={t} /> : null}
             <SourceCatalogue onTransform={onTransform} view={view} api={api} appId={appId} disabled={disabled} selectedId={selected} onSelect={(id) => { setSelected(id); setPanel(id); }} t={t} />
-            <RawTables view={view} t={t} />
             {!attention ? <Availability view={view} api={api} appId={appId} t={t} /> : null}
             <Overlays {...overlays} />
         </div>
@@ -163,20 +162,5 @@ function DeclarationState({ view, api, appId, t }: { view: WarehouseView; api: W
         <Button size="sm" busy={accept.isPending} onClick={() => accept.mutate(view.orgId as string, {
             onError: (e) => { if ((e as { status?: number }).status === 403) setRefused(true); else toast.error(refusalText(e, t)); },
         })}>{t('studio_warehouse.declaration.accept', 'Accept for the organisation')}</Button>
-    );
-}
-
-function RawTables({ view, t }: { view: WarehouseView; t: T }) {
-    return (
-        <section aria-label={t('studio_warehouse.tables.title', 'Raw data')}>
-            <h3 className="mb-1 text-sm font-medium text-[var(--text-primary)]">{t('studio_warehouse.tables.title', 'Raw data')}</h3>
-            {!view.tables.length ? <p className={MUTED}>{t('studio_warehouse.tables.none', 'No raw data yet.')}</p> : (
-                <ul className="flex flex-col gap-0.5 text-xs text-[var(--text-secondary)]">
-                    {view.tables.map((tb) => (
-                        <li key={tb.id}>{tb.name}{tb.rows !== null ? ` · ${t('studio_warehouse.tables.rows', '{n} rows', { n: tb.rows })}` : ''}</li>
-                    ))}
-                </ul>
-            )}
-        </section>
     );
 }

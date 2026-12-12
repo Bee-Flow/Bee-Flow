@@ -95,6 +95,12 @@
 .studio-connector-kinds [role=radio] { padding: 18px; align-items: flex-start; min-height: 116px; }
 .studio-connector-kinds [role=radio] svg { width: 18px; height: 18px; color: var(--studio-blue); }
 .studio-connector-kinds [role=radio][aria-checked=true] { border-color: var(--studio-blue); background: var(--studio-tint); }
+@container table-editor (max-width: 1050px) {
+    .studio-connector-rail { width: 184px; }
+    .studio-connector-kinds { margin-top: 0; gap: 12px; }
+    .studio-connector-kinds [role=radiogroup] { grid-template-columns: repeat(auto-fit, minmax(min(248px, 100%), 1fr)); gap: 8px; }
+    .studio-connector-kinds [role=radio] { padding: 12px; min-height: 100px; }
+}
 @container table-fields (max-width: 775px) {
     .studio-field-editor button[aria-expanded] { grid-template-columns: 12px 26px 1fr 1.2fr; }
     .studio-field-meta { grid-template-columns: 1fr 1fr; }

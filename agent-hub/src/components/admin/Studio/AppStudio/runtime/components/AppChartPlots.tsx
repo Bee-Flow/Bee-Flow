@@ -194,17 +194,20 @@ function horizontalLabels({ width, data, series, fmt, stacked, xKey, catLabel }:
     return { label, catAxisWidth, right: show ? room : 14, show };
 }
 
-// Stacked bars skip the labels. A per-segment number can read as a total.
-function horizontalBarPlot(args: PlotArgs) {
-    const { width, height, data, xKey, series, palette, animate, stacked, clickable, chartClick, fmt, valueDomain, parts } = args;
-    const { catAxisWidth, label, show, right } = horizontalLabels(args);
-    // Recharts drops null and boolean category ticks. Provide a display key without
-    // changing the row that drill-down and click handlers receive.
-    const categoryKey = (row: ChartRow) => {
+// Recharts drops null and boolean category ticks on either axis. Provide a display
+// key without changing the row that drill-down and click handlers receive.
+export function categoryKey(xKey: string) {
+    return (row: ChartRow) => {
         const value = row[xKey];
         if (value == null || value === '') return '—';
         return typeof value === 'boolean' ? String(value) : value;
     };
+}
+
+// Stacked bars skip the labels. A per-segment number can read as a total.
+function horizontalBarPlot(args: PlotArgs) {
+    const { width, height, data, xKey, series, palette, animate, stacked, clickable, chartClick, fmt, valueDomain, parts } = args;
+    const { catAxisWidth, label, show, right } = horizontalLabels(args);
     return (
         <BarChart
             width={width}
@@ -221,7 +224,7 @@ function horizontalBarPlot(args: PlotArgs) {
                 domain={valueDomain}
                 {...CHART_AXIS}
             />
-            <YAxis type="category" dataKey={categoryKey} width={catAxisWidth} interval={data.length * 20 < height - 33 ? 0 : undefined} tickFormatter={label} {...CHART_AXIS} />
+            <YAxis type="category" dataKey={categoryKey(xKey)} width={catAxisWidth} interval={data.length * 20 < height - 33 ? 0 : undefined} tickFormatter={label} {...CHART_AXIS} />
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => (
                 <Bar

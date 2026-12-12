@@ -13,7 +13,7 @@ import { resolveBinding } from '../resolveBinding';
 import { useRuntime } from '../RuntimeContext';
 import { isFill } from '../styleResolver.helpers';
 import { EmptyText, ErrorText, SkeletonLines, useStickyBinding } from '../uiBits';
-import { chartPlot, chartReferences, type ValueDomain } from './AppChartPlots';
+import { categoryKey, chartPlot, chartReferences, type ValueDomain } from './AppChartPlots';
 import type { NodeProps } from './appNode.types';
 import MeasureAsOf from './MeasureAsOf';
 import useChartReport from './useChartReport';
@@ -297,7 +297,7 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
             {...CHART_AXIS}
         />
     ) : (
-        <XAxis dataKey={effectiveXKey} {...periodAxis(categories.label)} {...CHART_AXIS} />
+        <XAxis dataKey={categoryKey(effectiveXKey)} {...periodAxis(categories.label)} {...CHART_AXIS} />
     );
 
     const hasYMin = Number.isFinite(Number(yMin));
@@ -307,11 +307,9 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
         <YAxis
             tickFormatter={fmt}
             domain={valueDomain}
-            // recharts reserves 60px for the y-axis, which a unit suffix
-            // overruns: "132 mmHg" wrapped onto two lines and collided with the
-            // plot. Widen by roughly the suffix, capped so a long unit cannot
-            // eat the chart it is labelling.
-            width={unit ? Math.min(60 + unit.length * 8, 120) : undefined}
+            // Measure actual ticks, including currency symbols and localized decimals.
+            // Keep a cap for long, author-supplied unit suffixes.
+            width={unit && unit.length > 7 ? 120 : 'auto'}
             {...CHART_AXIS}
         />
     );

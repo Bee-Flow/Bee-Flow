@@ -38,7 +38,7 @@ function comboPlot({ width, height, data, series, palette, stacked, clickable, c
         <ComposedChart width={width} height={height} data={data} onClick={chartClick} style={clickable ? { cursor: 'pointer' } : undefined}>
             {parts.xAxis}
             {parts.yAxis}
-            {second ? <YAxis yAxisId={SECOND_AXIS} orientation="right" tickFormatter={fmtSecond ?? fmt} {...CHART_AXIS} /> : null}
+            {second ? <YAxis width="auto" yAxisId={SECOND_AXIS} orientation="right" tickFormatter={fmtSecond ?? fmt} {...CHART_AXIS} /> : null}
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => comboSeries(s, i, palette, stacked))}
         </ComposedChart>
@@ -60,7 +60,7 @@ function scatterPlot({ width, height, data, xKey, series, palette, clickable, em
     return (
         <ScatterChart width={width} height={height}>
             <XAxis type="number" dataKey="x" name={xKey} domain={['auto', 'auto']} {...CHART_AXIS} />
-            <YAxis type="number" dataKey="y" tickFormatter={fmt} domain={valueDomain} {...CHART_AXIS} />
+            <YAxis type="number" width="auto" dataKey="y" tickFormatter={fmt} domain={valueDomain} {...CHART_AXIS} />
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => (
                 <Scatter
