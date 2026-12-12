@@ -203,6 +203,26 @@ describe('CoworkHomeComposer', () => {
         await waitFor(() => expect(created()?.body).toMatchObject({ daysOfWeek: ['mon'], timeOfDay: '11:15' }));
     });
 
+    it('an invalid time in Advanced keeps the review open, even on blur or if the last good time is typed again', async () => {
+        serve(WEEKLY);
+        renderComposer();
+        const { user, card } = await write('Summarise the meetings on Monday at nine');
+        const time = within(card).getByLabelText('At what time?');
+        const start = within(card).getByRole('button', { name: 'Set up and test' });
+        await user.clear(time);
+        await user.paste('26:70');
+        await user.tab();
+        expect(time).toHaveValue('26:70');
+        expect(time).toHaveAttribute('aria-invalid', 'true');
+        expect(start).toBeDisabled();
+        await user.click(start);
+        expect(created()).toBeUndefined();
+        await user.clear(time);
+        await user.paste('09:00');
+        expect(start).toBeEnabled();
+        expect(time).toHaveAttribute('aria-invalid', 'false');
+    });
+
     it('a sentence that says when: no question, every row can be changed, and Cancel makes nothing', async () => {
         serve({ ...WEEKLY, delivery: { quote: 'send it to me', to: ['me'] } });
         renderComposer();

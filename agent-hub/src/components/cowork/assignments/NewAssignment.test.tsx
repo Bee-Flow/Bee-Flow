@@ -15,7 +15,7 @@ afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, '', A
 const READ = { composed: true, title: 'Weekly summary', prompt: 'Summarise the week.', repeatInterval: 'weekly', daysOfWeek: ['mon'], timeOfDay: '09:00' };
 const UNREAD = { composed: false, title: null, prompt: null, repeatInterval: null, daysOfWeek: null, timeOfDay: null };
 
-async function describeIt(specs: unknown[]) {
+async function describeIt(specs: unknown[], target = 'assignment-review') {
     window.history.replaceState(null, '', '/app/cowork/new');
     const calls = stubRecordingFetch(({ url, method }) => {
         if (url.endsWith('/my-entitlements')) return jsonResponse({ tier: 'full', effective: { core: [] } });
@@ -27,9 +27,17 @@ async function describeIt(specs: unknown[]) {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('What should Bee do for you?'), 'Every Friday at 15:00 write three lines and send them to me');
     await user.click(screen.getByTestId('assignment-describe-next'));
-    await screen.findByTestId('assignment-review');
+    if (target === 'assignment-describe') await screen.findByText(/cannot use a mailbox/);
+    else await screen.findByTestId(target);
     return Object.assign(user, { calls });
 }
+
+it('keeps the original request editable when there is no usable mailbox', async () => {
+    const { calls } = await describeIt([{ ...READ, startsOn: 'new_mail' }], 'assignment-describe');
+    expect(screen.getByLabelText('What should Bee do for you?')).toHaveValue('Every Friday at 15:00 write three lines and send them to me');
+    expect(screen.queryByTestId('assignment-review')).toBeNull();
+    expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/api/cowork'))).toBe(false);
+});
 
 describe('the step in the address', () => {
     it('without a safe test, waits for an explicit start and creates exactly once, with no live trial', async () => {

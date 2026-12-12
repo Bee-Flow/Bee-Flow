@@ -142,6 +142,7 @@ function useDraftOfSentence(modelTier: string) {
     if (cowork.draft !== seen) {
         setSeen(cowork.draft);
         if (cowork.draft) setStep((s) => (s === 'describe' ? 'review' : s));
+        else if (step === 'review') setStep('describe');
     }
     const read = (sentence: string) => { void cowork.submit(sentence, { modelTier }); };
     // A sentence handed over from chat is read once, on arrival.

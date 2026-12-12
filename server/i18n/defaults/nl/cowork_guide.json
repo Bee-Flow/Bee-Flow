@@ -25,6 +25,7 @@
         "cowork_guide.mail_agent": "De gekozen agent verwerkt elk nieuw bericht met de eigen hulpmiddelen.",
         "cowork_guide.mail_live": "Zodra je dit inschakelt, kan een nieuw bericht de agent zonder proefronde starten.",
         "cowork_guide.mail_steps": "Controleer na de test de stappen en eventuele ontvangers. Bee volgt bij elk nieuw bericht de stappen die jij goedkeurt.",
+        "cowork_guide.mail_unavailable": "Ik kan voor deze opdracht geen mailbox gebruiken. Controleer bij Instellingen → Koppelingen of je mailbox gekoppeld is en of je die in Cowork mag gebruiken. Je kunt je verzoek ook aanpassen.",
         "cowork_guide.mail_web": "Open Cowork in de browser om te kiezen welke mailbox deze opdracht start.",
         "cowork_guide.mailbox": "Mailbox",
         "cowork_guide.next_start": "Verder naar starten",

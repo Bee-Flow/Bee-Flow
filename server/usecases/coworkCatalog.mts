@@ -2,6 +2,8 @@
 import { createRequire } from 'node:module';
 import { policyOfOwner, runRefusalOf, type CoworkPolicy } from '../core/entitlements/coworkPolicy.mts';
 import { canonicalIntegrationId } from '../core/integrations/integrationIdAliases.mts';
+import { aiToolsOf, stepsOf } from '../core/cowork/plan/planWalk.mts';
+import type { Definition } from '../core/cowork/plan/planTypes.mts';
 import type { Catalog } from './coworkDraftLoop.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -33,6 +35,29 @@ export function planningCatalog(source: Resolved, policy: CoworkPolicy, selected
         apps.push({ ...app, actions });
     }
     return { apps, toolNames, tablesAllowed: allowed('datatables') && chosen('datatables') };
+}
+
+/** Saved choices can outlive a credential or grant. Only describe the current selection in the generated brief. */
+export function selectedApps(catalog: Catalog, selected?: List) {
+    if (!Array.isArray(selected)) return null;
+    const available = Array.isArray(catalog.apps) ? catalog.apps.map(app => canonicalIntegrationId(app.id)) : [];
+    if (catalog.tablesAllowed === true) available.push('datatables');
+    return selected.filter(id => available.includes(canonicalIntegrationId(id)));
+}
+
+export function toolsOfCatalog(catalog: Catalog): ReadonlySet<string> {
+    return catalog.toolNames instanceof Set ? catalog.toolNames : new Set<string>();
+}
+
+/** A repair includes the old steps in full. Stop before sending the model a step whose app has gone away. */
+export function canDescribePlan(plan: Definition, catalog: Catalog): boolean {
+    const tools = toolsOfCatalog(catalog);
+    return stepsOf(plan).every(({ type, step }) => {
+        if (type === 'integration_action') return typeof step.tool === 'string' && tools.has(step.tool);
+        if (type === 'ai_step') return aiToolsOf(step).every(name => tools.has(name));
+        if (type === 'datatable') return catalog.tablesAllowed !== false;
+        return true;
+    });
 }
 
 /** Resolve again for a repair and a goal check as well as the first draft. */

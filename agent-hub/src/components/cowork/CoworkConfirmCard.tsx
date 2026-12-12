@@ -45,6 +45,7 @@ function DayPicker({ current, onPick, onLeave, t, locale }: { current: DayChoice
 }
 
 interface WhenFieldProps {
+    setTimeInvalid: (invalid: boolean) => void;
     payload: CoworkPayload | CoworkTriggerPayload;
     asking: boolean;
     setChanging: (changing: boolean) => void;
@@ -52,7 +53,7 @@ interface WhenFieldProps {
 }
 
 /** When: the day (or "Which day?"), the time, and Change. */
-function WhenField({ payload, asking, setChanging, onChoose }: WhenFieldProps) {
+function WhenField({ payload, asking, setChanging, setTimeInvalid, onChoose }: WhenFieldProps) {
     const { t, locale } = useTranslation();
     const clock = isClockPayload(payload) ? payload : null;
     const showTime = hasTimeOfDay(payload);
@@ -67,7 +68,10 @@ function WhenField({ payload, asking, setChanging, onChoose }: WhenFieldProps) {
             {clock && showTime && (
                 <>
                     <label htmlFor="cowork-confirm-time" className="sr-only">{t('cowork_home.confirm.what_time', 'At what time?')}</label>
-                    <CoworkTimeField id="cowork-confirm-time" value={timeOf(clock)} onChange={(time) => onChoose({ schedule: schedulePartOf(withTime(clock, time)) })} />
+                    <CoworkTimeField id="cowork-confirm-time" value={timeOf(clock)} onInvalidTime={() => setTimeInvalid(true)} onChange={(time) => {
+                        setTimeInvalid(false);
+                        onChoose({ schedule: schedulePartOf(withTime(clock, time)) });
+                    }} />
                 </>
             )}
             {clock && !asking && <button type="button" className={LINK_INLINE} onClick={() => setChanging(true)}>{t('cowork_home.confirm.change', 'Change')}</button>}
@@ -104,9 +108,9 @@ export interface CoworkConfirmCardProps {
     model?: { tiers: ModelTierMap; value: string; onChange: (tier: string) => void };
 }
 
-interface RowsProps { view: ConfirmView; steps: boolean; asking: boolean; setChanging: (changing: boolean) => void; onChoose: (change: Partial<ConfirmChoices>) => void; catalogue: ReadonlyArray<{ id: string; label: string }>; t: TranslateFn }
+interface RowsProps { setTimeInvalid: WhenFieldProps['setTimeInvalid']; view: ConfirmView; steps: boolean; asking: boolean; setChanging: (changing: boolean) => void; onChoose: (change: Partial<ConfirmChoices>) => void; catalogue: ReadonlyArray<{ id: string; label: string }>; t: TranslateFn }
 
-function ConfirmRows({ view, steps, asking, setChanging, onChoose, catalogue, t }: RowsProps) {
+function ConfirmRows({ view, steps, asking, setChanging, setTimeInvalid, onChoose, catalogue, t }: RowsProps) {
     const clock = isClockPayload(view.payload);
     return (
         <dl className="grid grid-cols-1 sm:grid-cols-[88px_minmax(0,1fr)] gap-x-4 gap-y-1 sm:gap-y-3 items-start m-0">
@@ -115,7 +119,7 @@ function ConfirmRows({ view, steps, asking, setChanging, onChoose, catalogue, t 
                 <input id="cowork-confirm-name" type="text" maxLength={500} className={FIELD_WIDE} value={view.title} onChange={(e) => onChoose({ title: e.target.value })} data-testid="cowork-confirm-name" />
             </dd>
             <dt className={ROW_LABEL}>{t('cowork_home.confirm.when', 'When')}</dt>
-            <dd className={ROW_VALUE}><WhenField payload={view.payload} asking={asking} setChanging={setChanging} onChoose={onChoose} /><MailSource view={view} onChoose={onChoose} /></dd>
+            <dd className={ROW_VALUE}><WhenField setTimeInvalid={setTimeInvalid} payload={view.payload} asking={asking} setChanging={setChanging} onChoose={onChoose} /><MailSource view={view} onChoose={onChoose} /></dd>
             <dt className={ROW_LABEL}>{t('cowork_home.confirm.uses', 'Uses')}</dt>
             <dd className={ROW_VALUE}><UsesRow view={view} onChoose={onChoose} t={t} catalogue={catalogue} /></dd>
             {view.deliveryRequested && clock ? <>
@@ -219,7 +223,8 @@ function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps
     // A task on a new mail without an agent runs as its fixed steps, set up and tested like a clock task.
     const fixed = steps && (isClockPayload(view.payload) || !view.payload.agentId);
     const delivery = useDeliveryReview(view, fixed);
-    const busy = cowork.submitting || rereading || delivery.blocked;
+    const [timeInvalid, setTimeInvalid] = useState(false);
+    const busy = cowork.submitting || rereading || delivery.blocked || (advanced && hasTimeOfDay(view.payload) && timeInvalid);
     if (!advanced) return <CoworkActivity message={fixed ? view.title : t('cowork_home.confirm.start_question', 'Start “{title}” on this schedule?', { title: view.title })} work={{ action: 'ask' }} tone="rest" testId="cowork-confirm">
         <div className="grid gap-3 text-center">
             <ReviewSummary view={view} steps={delivery.canAsk} t={t} />
@@ -236,7 +241,7 @@ function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps
     return (
         <section className={`${CARD} ${ENTER} p-4 flex flex-col gap-4`} aria-labelledby="cowork-confirm-heading" data-testid="cowork-confirm" data-tour="cowork-options">
             <h2 id="cowork-confirm-heading" className="m-0 text-[16px] leading-6 font-semibold text-[var(--text-primary)]">{t('cowork_home.confirm.heading', 'Review your assignment')}</h2>
-            <ReviewFields view={view} steps={fixed} asking={changing} setChanging={setChanging} onChoose={onChoose} catalogue={catalogue} t={t} />
+            <ReviewFields setTimeInvalid={setTimeInvalid} view={view} steps={fixed} asking={changing} setChanging={setChanging} onChoose={onChoose} catalogue={catalogue} t={t} />
             <CoworkConfirmAgent view={view} spec={draft.spec} chosen={choices.agentId} steps={steps} onChoose={onChoose} t={t} />
             <button type="button" aria-expanded={advanced} className={LINK_INLINE + ' self-start'} onClick={onAdvanced}>{t('cowork_overview.advanced', 'Advanced')}</button>
             {delivery.confirmation}

@@ -28,6 +28,8 @@
 
 import { createRequire } from 'node:module';
 import { asStartedBy } from '../core/cowork/startKinds.mts';
+import { selectedApps, toolsOfCatalog } from './coworkCatalog.mts';
+import { hintsOf, type RoutineSignals } from '../core/cowork/routineSignals.mts';
 import { briefForPlanner } from '../core/cowork/taskSetup.mts';
 import type { TaskSetup } from '../stores/coworkSetup.mts';
 import type { AttachOptions } from '../stores/coworkPlans.mts';
@@ -126,7 +128,7 @@ export interface MakeInput {
     signal?: AbortSignal | null;
     onProgress?: (progress: PlannerProgress) => void;
     /** What the item's past runs did (usecases/coworkRoutine.mts): "make it routine". */
-    hints?: string | null;
+    hints?: RoutineSignals | null;
     /** The making this is (./coworkPlanJob.mts): one that was stopped or taken over changes the item no more. */
     jobId?: string | null;
     /** The steps are stored and named as the item's plan. */
@@ -155,16 +157,15 @@ const REFUSAL_TEXT = Object.freeze({
 });
 
 /**
- * The brief of an item that may get a plan made for it; throws the reason when it may not. What its owner chose on
- * the confirmation closes it (core/cowork/taskSetup.mts): the apps to build with, and who it sends to as its last
- * line, so the plan is drafted for exactly them.
+ * Check the original brief before the stream opens. Add the owner's app choices and recipients only after
+ * resolving current access, since an app selected on confirmation may have been disconnected since.
  */
 function briefOf(item: Item, replaceId?: string): string {
     if (replaceId && item.planAutomationId !== replaceId) throw new HttpError(409, 'cowork_plan_refused', 'The plan changed. Open the task again.');
     if (item.planAutomationId && !replaceId) throw new HttpError(409, 'cowork_plan_refused', 'This item already has a plan. Take it off to make a new one.');
     const brief = typeof item.prompt === 'string' ? item.prompt.trim() : '';
     if (!brief) throw new HttpError(422, 'cowork_plan_refused', 'Write what this work should do first: a plan is made from that.');
-    return briefForPlanner(brief, item);
+    return brief;
 }
 
 /**
@@ -221,7 +222,9 @@ export async function makePlan(input: MakeInput, deps: PlannerDeps = plannerDeps
     const blockingOf = async (def: Definition) => [...checkPlan(asStartedBy(def, item), deps.lookups), ...refFindings(def, deps.lookups), ...await licenceFindings(def, owner, async () => approvals)];
     const findingsOf = async (def: Definition) => [...checkPlan(asStartedBy(def, item), deps.lookups), ...draftFindings(def, deps.lookups), ...await licenceFindings(def, owner, async () => approvals)];
     const system = plannerSystemPrompt({
-        title: draft.title, brief, approvals, hints: input.hints ?? null, startsOnMail: item.triggerKind === 'app_event',
+        title: draft.title, approvals, startsOnMail: item.triggerKind === 'app_event',
+        brief: briefForPlanner(brief, { ...item, enabledApps: selectedApps(catalog, item.enabledApps) }),
+        hints: input.hints ? hintsOf(input.hints, toolsOfCatalog(catalog)) : null,
         catalog: deps.builder.renderCatalog(catalog),
         datatables: deps.builder.renderDatatables(catalog.datatables),
     });

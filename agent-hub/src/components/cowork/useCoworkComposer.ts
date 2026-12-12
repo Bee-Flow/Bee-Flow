@@ -283,9 +283,14 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
 
             const useRepeat = touched.repeat ? repeatInterval : (spec?.repeatInterval || '');
             const useAgent = touched.agent ? agentId : (spec?.agentId || '');
-            // "When a client mail arrives…": a start on each new mail, where that can work; otherwise the clock, and why.
+            // A missing mailbox must not turn a request about incoming mail into an unrelated timer.
             const mail = touched.when || touched.repeat ? null : await mailStartFor(spec, { text, agentId: useAgent, steps: hasSteps, modelTier, enabledApps });
             if (stopped()) return null;
+            if (mail?.spec.mailStartGap === 'no_mail_app') {
+                setDraft(null);
+                setError(t('cowork_guide.mail_unavailable', 'I cannot use a mailbox for this assignment. Check your mailbox under Settings, Connections and your access to it in Cowork, or change your request.'));
+                return null;
+            }
             if (mail?.payload) return await finish(mail.payload, mail.spec, confirm || (mail.spec.mailProviders?.length ?? 0) > 1);
             if (mail?.spec) spec = mail.spec;
             const useDays = carried?.daysOfWeek ?? (touched.when ? null : (spec?.daysOfWeek || null));

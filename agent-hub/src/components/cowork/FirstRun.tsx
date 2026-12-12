@@ -9,7 +9,8 @@ export default function FirstRun({ schedule }: { schedule: Pick<CoworkPayload, '
     const at = new Date(schedule.nextRunAt);
     if (!Number.isFinite(at.getTime())) return null;
     const moment = at.toLocaleString(locale || 'en', {
-        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
+        weekday: 'short', day: 'numeric', month: 'short', year: at.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
     });
-    return <span className={`block ${META}`} data-testid="cowork-first-run">{t('cowork_guide.first', 'First run on {moment}', { moment })}</span>;
+    return <span className={`block text-pretty ${META}`} data-testid="cowork-first-run">{t('cowork_guide.first', 'First run on {moment}', { moment })}</span>;
 }

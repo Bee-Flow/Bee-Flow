@@ -13,6 +13,7 @@
  * Its AI is booked on the run that set it off (`bookOn`), so it counts on the item's budget.
  */
 
+import { canDescribePlan } from './coworkCatalog.mts';
 import { createRequire } from 'node:module';
 import type { Definition } from '../core/cowork/plan/planTypes.mts';
 import { asStartedBy } from '../core/cowork/startKinds.mts';
@@ -74,6 +75,9 @@ export async function amendPlan(input: AmendInput, deps: AmendDeps = amendDeps()
     if (!modelId) throw new HttpError(409, 'cowork_planner_no_model', 'No AI model is configured for this workspace.');
 
     const catalog = await deps.builder.catalogFor(item.userId, null, item.enabledApps);
+    if (!canDescribePlan(input.approved, catalog)) {
+        throw new HttpError(409, 'cowork_plan_refused', 'An app in this plan is no longer available. Check your connections and permissions before changing it.');
+    }
     const draft = await newDraft({
         userId: item.userId, userOrgId, catalog,
         sessionId: `cwa_${item.id}_${deps.now().toString(36)}`, itemId: item.id,

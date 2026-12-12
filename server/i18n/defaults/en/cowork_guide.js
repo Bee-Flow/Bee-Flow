@@ -26,6 +26,7 @@ module.exports = {
     "cowork_guide.mail_agent": "The selected agent handles each new message using its own tools.",
     "cowork_guide.mail_live": "Once you turn this on, a new message can start the agent without a test.",
     "cowork_guide.mail_steps": "Check the steps and any recipients after the test. Bee follows the steps you approve for each new message.",
+    "cowork_guide.mail_unavailable": "I cannot use a mailbox for this assignment. Check your mailbox under Settings, Connections and your access to it in Cowork, or change your request.",
     "cowork_guide.mail_web": "Open Cowork on the web to choose which mailbox starts this assignment.",
     "cowork_guide.mailbox": "Mailbox",
     "cowork_guide.next_start": "Next, confirm start",

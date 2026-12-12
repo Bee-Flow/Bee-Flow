@@ -162,13 +162,13 @@ function StartRow({ fixed, mail, immediate, busy, error, waits, start, onReword,
         : immediate ? t('cowork_guide.run_now', 'Run now') : t('assignments.turn_on', 'Turn on');
     return <div className="mt-4 grid justify-items-center gap-2 text-center">
         {error && <p role="alert" className={ALERT}>{error}</p>}
+        <p id={hint} className={`m-0 max-w-[34rem] text-pretty ${META}`}>{waits ?? nextWords(fixed, mail, t)}</p>
         <div className="flex flex-wrap items-center justify-center gap-2">
             <button type="button" className={BUTTON_PRIMARY} disabled={busy || !start} aria-describedby={hint} onClick={() => start?.()} data-testid="cowork-readback-start">
                 {error ? t('cowork_task.retry', 'Try again') : label}
             </button>
             <button type="button" className={BUTTON_SECONDARY} onClick={onReword}>{t('cowork_home_flow.readback.reword', 'Change my request')}</button>
         </div>
-        <p id={hint} className={`m-0 max-w-[34rem] ${META}`}>{waits ?? nextWords(fixed, mail, t)}</p>
     </div>;
 }
 

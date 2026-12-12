@@ -45,7 +45,7 @@ export default function CoworkTimeField({ id, value, onChange, onInvalidTime }: 
         // Every text that reads as a time is handed on at once, so a save by Enter never sends the time before it.
         const time = parseTime(text);
         if (!time) onInvalidTime?.();
-        if (time && time !== value) onChange(time);
+        if (time && (invalid || time !== value)) onChange(time);
     };
     return (
         <>
