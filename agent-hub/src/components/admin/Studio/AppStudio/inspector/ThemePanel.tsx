@@ -10,6 +10,7 @@ import { APP_COLOR_PRESETS } from '../runtime/themeVars';
 import { updateTheme, updateMeta, updateScreen, updateNav, updateDesign, updateAiBrowsing } from '../state/definitionOps';
 import { updateAiWebSearch } from '../state/aiWebSearchOps';
 import DesignPresetGallery from './DesignPresetGallery';
+import { DashboardSettingsPanel } from './DashboardSettingsPanel';
 import { applyAppPreset } from '../state/appPreset';
 import AutomaticBehaviour from './AutomaticBehaviour';
 import ScreenTriggers from './ScreenTriggers';
@@ -188,6 +189,7 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
 
     return (
         <div className="p-4 flex flex-col gap-4" data-testid="theme-panel">
+            <DashboardSettingsPanel definition={definition} onCommit={onCommit} disabled={disabled} screen={screen} appId={appId} />
             <ScreenSettings screen={screen} onCommit={commitScreen} disabled={disabled} />
             {advanced ? <ScreenTriggers definition={definition} screenId={screenId} onCommit={onCommit} disabled={disabled} /> : null}
             <AutomaticBehaviour definition={definition} appId={appId} disabled={disabled} />

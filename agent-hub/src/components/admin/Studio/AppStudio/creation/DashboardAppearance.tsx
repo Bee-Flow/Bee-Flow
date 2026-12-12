@@ -17,7 +17,7 @@ interface Options<T extends string> {
     title: string;
     keys: readonly T[];
     choices: Record<T, Item>;
-    selected: T;
+    selected?: T;
     onChange: (choice: T) => void;
 }
 
@@ -43,12 +43,21 @@ function DisplayOptions<T extends string>({ title, keys, choices, selected, onCh
 }
 
 export function DashboardAppearance({ table, spec, patch }: Choices) {
-    const { t } = useTranslation();
     const charts = dashboardCharts(table.fields.find((f) => f.key === spec.groupBy));
+    const selection = { heading: spec.heading ?? 'split', chart: spec.chart ?? charts[0], layout: spec.layout ?? 'split' };
+    return <DashboardStyles spec={selection} charts={charts} patch={patch} />;
+}
+
+interface StyleProps extends Omit<Choices, 'table'> {
+    charts: ReturnType<typeof dashboardCharts>;
+}
+
+export function DashboardStyles({ spec, charts, patch }: StyleProps) {
+    const { t } = useTranslation();
     return (
         <>
             <DisplayOptions title={t('studio_workspace.dashboard_heading', 'Header')}
-                keys={DASHBOARD_HEADINGS} selected={spec.heading ?? 'split'} onChange={(heading) => patch({ heading })}
+                keys={DASHBOARD_HEADINGS} selected={spec.heading} onChange={(heading) => patch({ heading })}
                 choices={{
                     split: { label: t('studio_workspace.dashboard_simple', 'Simple'), icon: Heading1 },
                     banner: { label: t('studio_workspace.dashboard_banner', 'Banner'), icon: PanelTop },
@@ -56,7 +65,7 @@ export function DashboardAppearance({ table, spec, patch }: Choices) {
                 }} />
             {charts.length ? <>
                 <DisplayOptions title={t('studio_workspace.dashboard_graph', 'Chart')}
-                    keys={charts} selected={spec.chart ?? charts[0]} onChange={(chart) => patch({ chart })}
+                    keys={charts} selected={spec.chart} onChange={(chart) => patch({ chart })}
                     choices={{
                         bars: { label: t('studio_workspace.dashboard_bars', 'Bars'), icon: ChartBar },
                         columns: { label: t('studio_workspace.dashboard_cols', 'Columns'), icon: ChartColumn },
@@ -64,7 +73,7 @@ export function DashboardAppearance({ table, spec, patch }: Choices) {
                         line: { label: t('studio_workspace.dashboard_line', 'Line'), icon: ChartLine },
                     }} />
                 <DisplayOptions title={t('studio_workspace.dashboard_layout', 'Chart and table')}
-                    keys={DASHBOARD_LAYOUTS} selected={spec.layout ?? 'split'} onChange={(layout) => patch({ layout })}
+                    keys={DASHBOARD_LAYOUTS} selected={spec.layout} onChange={(layout) => patch({ layout })}
                     choices={{
                         split: { label: t('studio_workspace.dashboard_split', 'Side by side'), icon: Columns2 },
                         stacked: { label: t('studio_workspace.dashboard_stacked', 'Stacked'), icon: Rows2 },
