@@ -91,9 +91,9 @@ function useDataNavigation(initial: string, warehouseOn: boolean, pending: boole
     const focus = active === 'measures' ? 'models' : active === 'variables' ? active : area === 'transform' ? 'tables' : area;
     useEffect(() => { reportDataTab(active); }, [active, reportDataTab]);
     useEffect(() => {
-        reportDataArea?.(focus);
+        reportDataArea?.(focus, active);
         return () => reportDataArea?.(null);
-    }, [reportDataArea, focus]);
+    }, [reportDataArea, focus, active]);
     const go = (to: string, modelId?: string) => {
         select(to);
         setStart((cur) => ({ screen: modelId ? { modelId } : sectionOf(to), key: cur.key + 1 }));

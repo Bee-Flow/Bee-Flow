@@ -51,7 +51,9 @@ export interface EditorChrome {
     /** The last drafted request; `n` counts them, so the same text twice still lands. */
     aiDraft?: { text: string; n: number; context?: DraftContext } | null;
     /** The Data area reports its open tab (null when it closes); a turn sends it as `dataView`. */
-    reportDataArea?: (tab: string | null) => void;
+    reportDataArea?: (tab: string | null, visibleTab?: string) => void;
+    /** The tab the user sees, independent of which server tool set handles its turns. */
+    dataTab?: string | null;
     /** The open tab of the Data area, or null outside it. */
     dataArea?: () => string | null;
     /** A published recipe step or source, kept separate from row values and unsaved form input. */

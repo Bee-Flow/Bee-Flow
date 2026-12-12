@@ -2,6 +2,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
+import { EditorChromeContext } from '../editor/EditorChromeContext';
+import { BuildRightsContext } from '../collab/buildRights';
 import AppAssistantWelcome, { isEmptyApp, welcomeIdeas } from './AppAssistantWelcome';
 
 vi.mock('@/hooks/useTranslation', () => {
@@ -14,6 +16,34 @@ afterEach(cleanup);
 const t = (_k: string, d: string) => d;
 
 describe('AppAssistantWelcome', () => {
+    it('offers drafts specific to the data tab without sending a builder turn', async () => {
+        const user = userEvent.setup();
+        const onPick = vi.fn();
+        const askAi = vi.fn();
+        const welcome = (dataTab: string) => (
+            <EditorChromeContext.Provider value={{ dataTab, askAi }}>
+                <AppAssistantWelcome definition={BLANK_APP} tableCount={1} onPick={onPick} />
+            </EditorChromeContext.Provider>
+        );
+        const view = render(welcome('tables'));
+        await user.click(screen.getByText('Start with example data'));
+        expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('example rows'));
+        view.rerender(welcome('transform'));
+        await user.click(screen.getByText('Find matching columns'));
+        expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('unmatched rows'));
+        view.rerender(welcome('sources'));
+        await user.click(screen.getByText('Choose a connection'));
+        expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('Never ask for credentials'));
+        view.rerender(welcome('measures'));
+        expect(screen.getByText('Compare periods')).toBeTruthy();
+        expect(onPick).not.toHaveBeenCalled();
+        view.rerender(<BuildRightsContext.Provider value={{ buildRole: 'builder', rights: { ai_builder: true } }}>
+            {welcome('tables')}
+        </BuildRightsContext.Provider>);
+        expect(screen.queryByText('Start with example data')).toBeNull();
+        expect(screen.getByText('Check relationships')).toBeTruthy();
+    });
+
     it('an empty app asks what it should do and offers three briefs that send in the chosen mode', async () => {
         const user = userEvent.setup();
         const onPick = vi.fn();

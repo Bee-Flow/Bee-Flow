@@ -55,18 +55,22 @@ export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adopt
         focusAiChat();
     }, [focusAiChat]);
 
-    // The open tab of the Data area: a ref, so switching tabs re-renders nothing; a turn reads it when it starts.
+    // Keep fine-grained focus in refs. Only switching Data tabs updates the assistant's suggestions.
+    const [dataTab, setDataTab] = useState<string | null>(null);
     const dataFocusRef = useRef<DraftContext | null>(null);
     const reportDataFocus = useCallback((focus: DraftContext | null) => { dataFocusRef.current = focus; }, []);
     const dataFocus = useCallback(() => dataFocusRef.current, []);
     const dataAreaRef = useRef<string | null>(null);
-    const reportDataArea = useCallback((tab: string | null) => { dataAreaRef.current = tab; }, []);
+    const reportDataArea = useCallback((tab: string | null, visibleTab?: string) => {
+        dataAreaRef.current = tab;
+        setDataTab(visibleTab ?? tab);
+    }, []);
     const dataArea = useCallback(() => dataAreaRef.current, []);
 
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
     const chrome = useMemo(
-        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, reportDataFocus, dataFocus }),
-        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, reportDataFocus, dataFocus],
+        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus }),
+        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus],
     );
     return { chrome, buildCue };
 }
