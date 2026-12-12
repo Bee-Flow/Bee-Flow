@@ -55,6 +55,15 @@
 .studio-related:hover { background: var(--studio-tint); }
 .studio-related strong { font-weight: 520; }
 .studio-related small { display: block; font-size: 12px; color: var(--ui-text-muted); }
+.studio-model-legend {
+    position: absolute; right: 16px; bottom: 19px; display: flex; gap: 12px; align-items: center;
+    font-size: 12px; line-height: 1.5; color: var(--ui-text-muted); pointer-events: none;
+    border-radius: 6px; background: var(--studio-surface); padding: 3px 8px; border: var(--studio-rule);
+}
+.studio-model-legend span { display: flex; align-items: center; gap: 6px; }
+.studio-model-legend span::before { content: ''; width: 23px; border-top: 2px dashed var(--studio-teal); }
+.studio-model-legend span + span::before { border-top: 2px solid var(--studio-blue); }
+@container studio-data (max-width: 660px) { .studio-model-legend { display: none; } }
 .studio-zoom {
     position: absolute; bottom: 14px; left: 14px; padding: 2px; display: flex; align-items: center; gap: 2px;
     border-radius: 8px; border: var(--studio-rule); background: var(--studio-surface); box-shadow: 0 2px 7px rgb(23 39 62 / .08);

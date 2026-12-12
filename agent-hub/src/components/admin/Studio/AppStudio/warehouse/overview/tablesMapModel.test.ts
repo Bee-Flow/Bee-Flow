@@ -46,6 +46,26 @@ describe('tablesMapModel', () => {
         expect(nextStepOf({ ...flat, cards: [...flat.cards, card('held', { status: 'waiting', columns: 2 })] })).toMatchObject({ kind: 'waiting' });
     });
 
+    it('keeps parallel loads aligned when model tables also have a relationship', () => {
+        const card = (id: string, kind: TableCard['kind']): TableCard => ({
+            id, name: id, kind, status: null, rows: null, rowPer: null, sourceId: null,
+        });
+        const { at } = placeCards({
+            cards: [card('a', 'source'), card('b', 'source'), card('d', 'raw'), card('c', 'raw'), card('e', 'model'), card('f', 'model')],
+            lines: [
+                { kind: 'loads', from: 'a', to: 'c', field: null }, { kind: 'loads', from: 'b', to: 'd', field: null },
+                { kind: 'reads', from: 'c', to: 'e', field: null }, { kind: 'reads', from: 'd', to: 'f', field: null },
+                { kind: 'links', from: 'f', to: 'e', field: 'company' },
+            ],
+        });
+        expect(at.a.x).toBeLessThan(at.c.x);
+        expect(at.c.x).toBeLessThan(at.e.x);
+        expect(at.e.y).toBe(at.c.y);
+        expect(at.e.y).toBe(at.a.y);
+        expect(at.f.x).toBe(at.e.x);
+        expect(at.f.y).toBe(at.b.y);
+    });
+
     it('puts a table below the one it links to and wraps a long row', () => {
         const many = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, key: `t${i}`, name: `T${i}`, fields: [] }));
         const { at } = placeCards(visibleMap(mapFromAppTables(many), false));

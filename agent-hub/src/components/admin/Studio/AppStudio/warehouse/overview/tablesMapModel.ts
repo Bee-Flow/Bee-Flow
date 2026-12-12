@@ -36,6 +36,7 @@ export interface TableCard {
     /** How many columns a model table has. */
     columns?: number;
     fields?: TableColumn[];
+    load?: Pick<SourceView, 'kind' | 'strategy' | 'everyMinutes'>;
     screens?: string[];
     linked?: boolean;
     steps?: number;
@@ -95,7 +96,10 @@ function graphCard(node: DataGraph['nodes'][number], graph: DataGraph, models?: 
     }
     if (node.kind === 'source') {
         const s = warehouse?.sources.find((x) => x.id === node.id);
-        return { ...base, status: s ? sourceStatus(s) : null };
+        if (!s) return base;
+        const { kind, strategy, everyMinutes } = s;
+        const rows = warehouse?.tables.find((table) => table.id === s.target)?.rows ?? base.rows;
+        return { ...base, status: sourceStatus(s), rows, load: { kind, strategy, everyMinutes } };
     }
     if (node.kind !== 'raw') return base;
     const raw = models?.rawTables?.find((x) => x.id === node.id);
@@ -160,14 +164,11 @@ export const CARD = { width: LAYOUT.NODE_W + 20, height: 172 };
 
 export interface Placed { x: number; y: number }
 
-/**
- * Where each card sits (top left, from 0,0), and the size of the whole. A table sits below the one it
- * links to, and below what it is made from or loaded by (the designer's layout, by depth); a row wider
- * than PER_ROW cards wraps.
- */
-export function placeCards(map: TablesMap): { at: Record<string, Placed>; width: number; height: number } {
+/** In lineage view, a foreign key connects tables. Only a read or a load determines their depth. */
+function levels(map: TablesMap, flow: boolean) {
     const parents = new Map<string, string[]>(map.cards.map((c) => [c.id, []]));
     for (const l of map.lines) {
+        if (flow && l.kind === 'links') continue;
         // The table holding a link sits below the one it points at; a table sits below what fills it.
         const [child, parent] = l.kind === 'links' ? [l.from, l.to] : [l.to, l.from];
         parents.get(child)?.push(parent);
@@ -179,11 +180,42 @@ export function placeCards(map: TablesMap): { at: Record<string, Placed>; width:
         const p = raw[c.id] ?? { x: 0, y: 0 };
         byDepth.set(p.y, [...(byDepth.get(p.y) ?? []), c.id]);
     }
-    const rows: string[][] = [];
+    const levels: string[][] = [];
     for (const y of [...byDepth.keys()].sort((a, b) => a - b)) {
         const ids = (byDepth.get(y) ?? []).sort((a, b) => (raw[a]?.x ?? 0) - (raw[b]?.x ?? 0));
-        for (let i = 0; i < ids.length; i += PER_ROW) rows.push(ids.slice(i, i + PER_ROW));
+        if (flow) levels.push(ids);
+        else for (let i = 0; i < ids.length; i += PER_ROW) levels.push(ids.slice(i, i + PER_ROW));
     }
+    return levels;
+}
+
+/** Lay out each source → loaded data → model chain left to right with its inputs on the same row. */
+function placeFlow(columns: string[][], lines: CardLine[]) {
+    const at: Record<string, Placed> = {};
+    const tallest = Math.max(1, ...columns.map((col) => col.length));
+    const gap = 62;
+    const height = 2 * PAD + tallest * CARD.height + (tallest - 1) * gap;
+    const width = 2 * PAD + columns.length * CARD.width + (columns.length - 1) * GAP_X;
+    const parents = new Map<string, string[]>();
+    for (const line of lines) if (line.kind !== 'links') parents.set(line.to, [...(parents.get(line.to) ?? []), line.from]);
+    const inputY = (id: string) => {
+        const inputs = parents.get(id) ?? [];
+        return inputs.reduce((sum, p) => sum + (at[p]?.y ?? 0), 0) / (inputs.length || 1);
+    };
+    columns.forEach((column, i) => {
+        const top = PAD + (tallest - column.length) * (CARD.height + gap) / 2;
+        [...column].sort((a, b) => inputY(a) - inputY(b)).forEach((id, row) => {
+            at[id] = { x: PAD + i * (CARD.width + GAP_X), y: top + row * (CARD.height + gap) };
+        });
+    });
+    return { at, width, height };
+}
+
+/** A relationship map grows down from the parent, with a wrap after four siblings. */
+export function placeCards(map: TablesMap) {
+    const flow = map.lines.some((l) => l.kind !== 'links');
+    const rows = levels(map, flow);
+    if (flow) return placeFlow(rows, map.lines);
     const widest = Math.max(1, ...rows.map((r) => r.length));
     const width = PAD * 2 + widest * CARD.width + (widest - 1) * GAP_X;
     const at: Record<string, Placed> = {};

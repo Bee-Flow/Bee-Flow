@@ -93,6 +93,8 @@
         "studio_workspace.kept": "{kept} van {total} kolommen",
         "studio_workspace.key_note": "Kies een vaste waarde zoals een ordernummer. Kies meerdere kolommen als alleen de combinatie uniek is.",
         "studio_workspace.key_recommendation": "Gebruik {keys}",
+        "studio_workspace.legend_input": "Gegevensstroom",
+        "studio_workspace.legend_link": "Relatie",
         "studio_workspace.link_drag": "Je kunt ook van de bovenkant van de onderliggende tabel naar de onderkant van de bovenliggende tabel slepen.",
         "studio_workspace.link_from": "Onderliggende tabel (veel)",
         "studio_workspace.link_layer": "Koppel modeltabellen op sleutel via Transformeren. Maak van brongegevens eerst een modeltabel.",

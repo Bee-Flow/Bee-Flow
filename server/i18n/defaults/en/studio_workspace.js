@@ -95,6 +95,8 @@ module.exports = {
     "studio_workspace.kept": "{kept} of {total} columns",
     "studio_workspace.key_note": "Pick a stable identifier such as an order number. Select multiple columns if only the combination is unique.",
     "studio_workspace.key_recommendation": "Use {keys}",
+    "studio_workspace.legend_input": "Data flow",
+    "studio_workspace.legend_link": "Relationship",
     "studio_workspace.link_drag": "You can also drag from the top of the child table to the bottom of its parent.",
     "studio_workspace.link_from": "Child table (many)",
     "studio_workspace.link_layer": "Use Transform to link model tables by key. A raw table must be transformed first.",

@@ -1,3 +1,4 @@
+import { kindText as sourceType, scheduleText, strategyText } from '../sourcesModel';
 import './modelCanvas.css';
 import { useId, useMemo, useState } from 'react';
 import { Maximize, Minus, PanelRight, Plus } from 'lucide-react';
@@ -19,6 +20,15 @@ interface CanvasProps extends SelectionActions {
 interface CardProps {
     card: TableCard; at: Placed; active: boolean; select: (id: string) => void;
     onOpen: CanvasProps['onOpen']; onActivity: CanvasProps['onActivity'];
+}
+
+function LoadDetails({ load, t }: { load: TableCard['load']; t: T }) {
+    if (!load) return <span>{t('studio_workspace.source_hint', 'Open connection and load history')}</span>;
+    return <span className="flex flex-col gap-1">
+        <strong className="block truncate text-[var(--ui-text)]">{sourceType(load.kind, t)}</strong>
+        <span className="block truncate">{strategyText(load.strategy, t)}</span>
+        <span className="block truncate">{scheduleText(load, t)}</span>
+    </span>;
 }
 
 function Card({ card, at, active, select, onOpen, onActivity }: CardProps) {
@@ -44,7 +54,7 @@ function Card({ card, at, active, select, onOpen, onActivity }: CardProps) {
                     </span>
                     <span className="studio-node-fields">
                         {fields.slice(0, 3).map((field) => <FieldLine key={field.key} field={field} />)}
-                        {card.kind === 'source' ? <span>{t('studio_workspace.source_hint', 'Open connection and load history')}</span> : null}
+                        {card.kind === 'source' ? <LoadDetails load={card.load} t={t} /> : null}
                         {fields.length === 0 && card.kind === 'app' ? <span>{t('studio_workspace.no_fields', 'Open the field designer')}</span> : null}
                     </span>
                     <span className="studio-node-foot">
@@ -80,7 +90,7 @@ function Line({ line, at, arrow, name, t }: { line: CardLine; at: Record<string,
     const b = at[line.to];
     if (!a || !b) return null;
     const link = line.kind === 'links';
-    const { from, to, path, one, many } = linePath(a, b);
+    const { from, to, path, one, many } = linePath(a, b, !link);
     return (
         <g data-line={line.kind} data-from={line.from} data-to={line.to}>
             <path d={path} stroke="currentColor" strokeWidth={1.6} fill="none" strokeDasharray={link ? undefined : '5 4'}
@@ -95,7 +105,14 @@ function Line({ line, at, arrow, name, t }: { line: CardLine; at: Record<string,
 }
 
 /** Separate sibling ports so the two ends of a one-to-many link are legible at normal zoom. */
-function linePath(a: Placed, b: Placed) {
+function linePath(a: Placed, b: Placed, flow: boolean) {
+    if (flow && b.x > a.x) {
+        const from = { x: a.x + CARD.width, y: a.y + CARD.height / 2 };
+        const to = { x: b.x, y: b.y + CARD.height / 2 };
+        const mid = (from.x + to.x) / 2;
+        const path = `M${from.x} ${from.y} C${mid} ${from.y}, ${mid} ${to.y}, ${to.x} ${to.y}`;
+        return { from, to, path, one: to, many: from };
+    }
     const direction = Math.sign(b.y - a.y);
     const side = Math.sign(b.x - a.x);
     const offset = Math.min(68, Math.abs(b.x - a.x) * 0.3) * side;
@@ -137,6 +154,10 @@ function Viewport({ shown, selected, select, p }: { shown: TablesMap; selected?:
                     {shown.cards.map((c) => <Card key={c.id} card={c} at={at[c.id]} active={selected === c.id} select={select} onOpen={p.onOpen} onActivity={p.onActivity} />)}
                 </svg>
             </div>
+            {shown.lines.some((l) => l.kind !== 'links') && <div className="studio-model-legend">
+                <span>{t('studio_workspace.legend_input', 'Data flow')}</span>
+                {shown.lines.some((l) => l.kind === 'links') && <span>{t('studio_workspace.legend_link', 'Relationship')}</span>}
+            </div>}
             <div className="studio-zoom">
                 <button type="button" disabled={!v.smaller} onClick={() => v.change(-0.15)} aria-label={t('studio_workspace.zoom_out', 'Zoom out')}><Minus size={15} /></button>
                 <button type="button" onClick={v.reset} title={t('studio_workspace.zoom_reset', 'Reset zoom')}>{Math.round(v.scale * 100)}%</button>
