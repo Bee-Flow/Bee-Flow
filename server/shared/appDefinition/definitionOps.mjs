@@ -202,6 +202,21 @@ export function updateNav(def, patch) {
 // ---------------------------------------------------------------------------
 
 /**
+ * The untouched default screen a new app starts with: the only screen, still
+ * called Home, and nothing on it. A build's FIRST screen takes its place
+ * (measured 2026-09-14: every playbook app kept an empty "Home" beside the
+ * screens the model added — the person opened the app on a blank page).
+ */
+export function untouchedDefaultScreen(def) {
+    const screens = Array.isArray(def?.screens) ? def.screens : [];
+    if (screens.length !== 1) return null;
+    const scr = screens[0];
+    if (!scr || String(scr.name || '').trim().toLowerCase() !== 'home') return null;
+    const empty = (scr.sections || []).every((sec) => !sec || !Array.isArray(sec.children) || sec.children.length === 0);
+    return empty ? scr : null;
+}
+
+/**
  * Append a new screen (with one empty section). Returns { def, screenId }.
  * @param def
  * @param {{ name?: string }} [opts]

@@ -26,8 +26,9 @@
 'use strict';
 
 const { applySetMeta, applySetTheme, applySetNavGroups } = require('./metaTheme');
+const { applyScreenWithLayout: applyAddScreen } = require('./dashboard');
 const {
-    applyAddScreen, applyUpdateScreen, applyRemoveScreen, applyAddSection, applyUpdateSection,
+    applyUpdateScreen, applyRemoveScreen, applyAddSection, applyUpdateSection,
 } = require('./screens');
 const { resolveParent } = require('./componentPlacement');
 const { COMPONENT_ENTRY_KEYS, buildComponentNode } = require('./componentNodes');

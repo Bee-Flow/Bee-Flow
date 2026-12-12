@@ -1,3 +1,4 @@
+import { useDashboardEditor } from '../creation/DashboardModal';
 import { useCallback, useEffect, useState } from 'react';
 import { Braces, Cable, ChartNoAxesCombined, Table2, Workflow } from 'lucide-react';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
@@ -125,6 +126,14 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
     const q = useWarehouse(warehouse, mayOwn ? app.id : undefined);
     const warehouseOn = mayOwn && !!q.data && q.data.available.code !== 'warehouse_off';
     const nav = useDataNavigation(initialTab, warehouseOn, q.isLoading);
+    const dashboard = useDashboardEditor({
+        appId: app.id, definition, disabled,
+        onCreate: (def, id) => {
+            onCommit(def);
+            dispatch({ type: 'set_screen', screenId: id });
+            onLeave?.();
+        },
+    });
     const [designer, setDesigner] = useState<{ tableId: string | null; target?: DesignerTarget } | null>(null);
     const close = () => {
         setDesigner(null);
@@ -151,8 +160,9 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
                 </div>
                 {nav.active !== 'measures' && nav.active !== 'variables' && !q.isLoading ? (
                     <TablesTab key={nav.key} appId={app.id} disabled={disabled} warehouseOn={warehouseOn} initial={nav.initial} runsApi={warehouse}
-                        onEdit={onLeave} onAreaChange={nav.show} onOpenDesigner={(tableId, target) => setDesigner({ tableId, target })} onOpenAccess={onOpenAccess} />
+                        onEdit={onLeave} onDashboard={dashboard.open} onAreaChange={nav.show} onOpenDesigner={(tableId, target) => setDesigner({ tableId, target })} onOpenAccess={onOpenAccess} />
                 ) : null}
+                {dashboard.modal}
                 {designer ? (
                     <TablesManager open focusTableId={designer.tableId} startAt={designer.target}
                         onClose={close} appId={app.id} isPublished={app.isPublished} appName={app.name}

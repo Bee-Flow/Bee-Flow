@@ -1,3 +1,4 @@
+import type { DashboardSource } from '../../creation/dashboardModel';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Activity, CirclePlus, Database, List, Network, Plus, Search, ShieldCheck, TableProperties, X } from 'lucide-react';
@@ -25,6 +26,7 @@ interface HomeProps extends ModelInputs {
     onMakeModel: (id: string) => void;
     onAccess?: () => void;
     onEdit?: () => void;
+    onDashboard?: (source: DashboardSource) => void;
 }
 
 function Toolbar({ p, map, onLibrary, children }: { p: HomeProps; map: TablesMap; onLibrary: () => void; children: ReactNode }) {
@@ -127,7 +129,7 @@ export default function TablesHome(p: HomeProps) {
                 <div className="studio-model-frame">
                     <ViewControls p={p} search={search} setSearch={setSearch} />
                     {shown.cards.length ? <TablesCanvas map={shown} search={search} onOpen={p.onOpen} onActivity={p.onActivity}
-                        onDesigner={p.onDesigner} onCreate={model.create} onEdit={p.disabled ? undefined : p.onEdit} onReset={() => setSearch('')} /> :
+                        onDesigner={p.onDesigner} onCreate={model.create} onEdit={p.disabled ? undefined : p.onEdit} onDashboard={p.onDashboard} onReset={() => setSearch('')} /> :
                         <p className="p-4 text-sm">{t('studio_table.map.folded', 'So far there are only sources and loaded data. Press F to show them, or make a model table from the loaded data.')}</p>}
                 </div>
             )}

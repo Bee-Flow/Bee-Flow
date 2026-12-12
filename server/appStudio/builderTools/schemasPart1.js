@@ -9,6 +9,20 @@ const { FORMAT_LIMITS } = require('../../shared/format/formatClean.mjs');
 const { NAV_STYLES, MAX_NAV_GROUPS, STYLE_KNOBS, SCREEN_SPEC, EVENT_NAMES, LIMITS } = require('../componentSpecs');
 const { MAX_COMPONENTS_PER_CALL, TEMP_ID_MAX, MAX_BATCH_PATCHES_PER_CALL, orList, PRESET_IDS, STYLE_HINT, BASE_STYLE_KNOBS, SECTION_HEIGHT_MODES, BASE_SECTION_HEIGHT_MODES, unitList, SIZING_HINT, ADD_NODE_LOGIC_PROPS, UPDATE_COMPONENT_PATCH_PROPS, ACTION_OBJECT_SCHEMA, batchHint } = require('./schemaFragments');
 
+const dashboard = {
+    type: 'object',
+    description: 'Optional editable starter on one table: heading, count, sum and average of value, breakdown by groupBy (monthly for dates, top 10 otherwise), searchable paged grid. Use real field keys and localise labels. Omit for a custom layout.',
+    properties: {
+        tableId: { type: 'string' },
+        columns: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'string' } },
+        value: { type: 'string', description: 'Number field.' },
+        groupBy: { type: 'string' },
+        currency: { type: 'string' },
+        labels: { type: 'object', properties: { count: { type: 'string' }, total: { type: 'string' }, average: { type: 'string' }, chart: { type: 'string' }, empty: { type: 'string' } } },
+    },
+    required: ['tableId', 'columns'],
+};
+
 const actionIds = {
     type: 'array', minItems: 1, maxItems: LIMITS.MAX_ACTIONS_PER_EVENT, items: { type: 'string' },
     description: 'Action ids in order. Runs the next action after the previous one succeeds. Use instead of actionId.',
@@ -104,11 +118,12 @@ const TOOL_SCHEMAS_PART_1 = [
         type: 'function',
         function: {
             name: 'app_add_screen',
-            description: 'Add a new screen (a page). Returns { screenId, sectionId } — the sectionId is the screen\'s first (empty) section, ready for app_add_components. Navigation is automatic: every screen with showInNav appears in the app\'s nav.',
+            description: 'Add a new screen (a page). Returns { screenId, sectionId } for app_add_components. With dashboard the section is already built and ids maps each component to its editable id. Navigation is automatic: every screen with showInNav appears in the app\'s nav.',
             parameters: {
                 type: 'object',
                 properties: {
                     name: { type: 'string', description: 'Screen name (labels the nav entry).' },
+                    dashboard,
                     icon: { type: 'string', description: 'Lucide icon name for the nav entry.' },
                     description: { type: 'string', description: 'One line (≤120 chars) saying what the screen is for — shown in the mega menu, the mobile drawer and the collapsed sidebar. Write it for every screen.' },
                     showInNav: { type: 'boolean', description: 'Show in the app navigation (default true). Use false for detail/thanks screens reached via actions.' },

@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { collectIds } from '../state/definitionOps';
+import { addDashboard, defaultDashboard, type DashboardSource } from './dashboardModel';
+
+const table: DashboardSource = {
+    id: 'tbl_odo001', name: 'Invoices', fields: [
+        { key: 'name', type: 'text' }, { key: 'date', type: 'date' }, { key: 'metadata', type: 'json' },
+        { key: 'status', type: 'select' }, { key: 'amount', type: 'number' }, { key: 'contract', type: 'file' },
+    ],
+};
+const start = { id: 'scr_home1', name: 'Home', sections: [{ id: 'sec_home1', children: [] }], visibleToRoles: ['finance'] };
+
+describe('addDashboard', () => {
+    it('reuses an empty Home atomically, retaining role gates and giving each component its own id', () => {
+        const app = { screens: [start], homeScreenId: start.id };
+        const spec = defaultDashboard(table);
+        expect(spec).toEqual({ value: 'amount', groupBy: 'status', columns: ['name', 'date', 'status', 'amount'] });
+        const made = addDashboard(app, table, 'Accounts', { ...spec, currency: 'EUR' });
+        expect(made?.screenId).toBe(start.id);
+        expect(made?.def.screens).toHaveLength(1);
+        const first = made?.def.screens?.[0];
+        expect(first?.visibleToRoles).toEqual(['finance']);
+        expect(first?.sections?.[0].children?.map((node) => node.type)).toEqual(['page_header', 'stat', 'stat', 'stat', 'chart', 'data_grid']);
+        expect(collectIds(made?.def).size).toBe(8);
+        expect(start.sections[0].children).toEqual([]);
+        expect(start.name).toBe('Home');
+    });
+
+    it('adds beside a named screen without touching that screen or adding a chart for ungrouped data', () => {
+        const original = { ...start, name: 'Queue' };
+        const made = addDashboard({ screens: [original] }, table, 'Activity', { columns: ['name'] });
+        expect(made?.def.screens?.[0]).toBe(original);
+        expect(made?.def.screens?.[1].id).toBe(made?.screenId);
+        const children = made?.def.screens?.[1].sections?.[0].children;
+        expect(children?.map((node) => node.type)).toEqual(['page_header', 'stat', 'data_grid']);
+        expect(children?.[2].props?.columns).toMatchObject([{ key: 'name' }]);
+    });
+
+    it('does not silently substitute different fields or invent a title', () => {
+        const spec = { columns: ['name'] };
+        expect(addDashboard({}, table, ' ', spec)).toBeNull();
+        expect(addDashboard({}, table, 'Activity', { ...spec, value: 'removed' })).toBeNull();
+        expect(addDashboard({}, table, 'Activity', { ...spec, columns: [] })).toBeNull();
+    });
+});

@@ -1,0 +1,51 @@
+// @typecheck
+'use strict';
+
+/**
+ * One optional starting layout in app_add_screen. An ordinary screen and an ordinary batch
+ * of components go through their existing checks together. A rejection leaves the screen,
+ * the default Home and the bookkeeping for the following component calls untouched.
+ */
+const { dashboardIssue, dashboardParts } = require('../../../shared/appDefinition/dashboard.mjs');
+const { ownerOnlyTable } = require('../../layerReadRole.mts');
+const { applyAddScreen } = require('./screens');
+const { applyAddComponents } = require('./addComponents');
+
+const FIX = {
+    tableId: 'Use an existing app or model table ID, never a source or a raw table.',
+    columns: 'Choose 1 to 12 different column keys from the table. Leave out files, rich text and JSON.',
+    value: 'Pick a stored number field for the sum and average, or omit value for a count.',
+    groupBy: 'Group by a text, select, date, datetime or boolean field, or omit groupBy.',
+    currency: 'For a monetary value use its three-letter uppercase currency code, otherwise omit currency.',
+};
+
+function tableFor(draftWrap, spec) {
+    return draftWrap.dataModel?.tables?.find((item) => item?.id === spec?.tableId);
+}
+
+function applyScreenWithLayout(draftWrap, args) {
+    if (args?.dashboard === undefined) return applyAddScreen(draftWrap, args);
+    const spec = args.dashboard;
+    const table = tableFor(draftWrap, spec);
+    const issue = !table || ownerOnlyTable(table) ? 'tableId' : dashboardIssue(table, spec);
+    if (issue) return { error: `Invalid dashboard.${issue}. No screen added.`, _fixHint: FIX[issue] };
+
+    const local = { ...draftWrap, _addedBatches: new Map(draftWrap._addedBatches) };
+    const screen = applyAddScreen(local, { icon: 'ChartNoAxesCombined', maxWidth: 'wide', ...args });
+    if (screen.error) return screen;
+    const components = dashboardParts(table, spec, args.name);
+    const batch = applyAddComponents(local, { parentId: screen.sectionId, components });
+    if (batch.error || batch.failed?.length || batch.added?.length !== components.length) {
+        return { error: 'Could not build this dashboard. No screen added.', _fixHint: batch.error || 'Build a custom screen using smaller groups of components.' };
+    }
+    draftWrap.def = local.def;
+    draftWrap._lastTouchedScreenId = local._lastTouchedScreenId;
+    draftWrap._lastAddedScreenId = local._lastAddedScreenId;
+    draftWrap._addedBatches = local._addedBatches;
+    return {
+        ...screen, ids: batch.ids, added: batch.added,
+        _hints: [...(screen._hints || []), ...(batch._hints || []), 'These components are already bound. Use their ids to customise the screen. Grid search only narrows the records.'],
+    };
+}
+
+module.exports = { applyScreenWithLayout };

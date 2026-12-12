@@ -64,7 +64,7 @@ function uniqueId(kind: string, taken: Set<string>) {
 }
 
 /** Build a component node from the registry defaults with prop overrides. */
-function makeNode(type: string, taken: Set<string>, propOverrides: Record<string, unknown> | null | undefined) {
+export function makeNode(type: string, taken: Set<string>, propOverrides: Record<string, unknown> | null | undefined) {
     const entry = APP_COMPONENT_TYPES[type];
     if (!entry) return null;
     const node: AppNode = {
