@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import {
-    ChartArea, ChartBar, ChartColumn, ChartLine, Columns2, Heading1, PanelTop, Rows2, SquareStack, type LucideIcon,
+    ChartArea, ChartBar, ChartColumn, ChartLine, Columns2, Heading1, PanelsTopLeft, PanelTop, StretchHorizontal, Rows2, SquareStack, type LucideIcon,
 } from 'lucide-react';
-import { DASHBOARD_HEADINGS, DASHBOARD_LAYOUTS, dashboardCharts } from '@shared/appDefinition/dashboard.mjs';
+import { DASHBOARD_FRAMES, DASHBOARD_HEADINGS, DASHBOARD_LAYOUTS, dashboardCharts } from '@shared/appDefinition/dashboard.mjs';
 import useTranslation from '@/hooks/useTranslation';
 import type { DashboardSource, DashboardSpec } from './dashboardModel';
 
@@ -44,7 +44,7 @@ function DisplayOptions<T extends string>({ title, keys, choices, selected, onCh
 
 export function DashboardAppearance({ table, spec, patch }: Choices) {
     const charts = dashboardCharts(table.fields.find((f) => f.key === spec.groupBy));
-    const selection = { heading: spec.heading ?? 'split', chart: spec.chart ?? charts[0], layout: spec.layout ?? 'split' };
+    const selection = { heading: spec.heading ?? 'split', chart: spec.chart ?? charts[0], layout: spec.layout ?? 'split', framing: spec.framing ?? 'panels' };
     return <DashboardStyles spec={selection} charts={charts} patch={patch} />;
 }
 
@@ -62,6 +62,12 @@ export function DashboardStyles({ spec, charts, patch }: StyleProps) {
                     split: { label: t('studio_workspace.dashboard_simple', 'Simple'), icon: Heading1 },
                     banner: { label: t('studio_workspace.dashboard_banner', 'Banner'), icon: PanelTop },
                     spotlight: { label: t('studio_workspace.dashboard_spot', 'Bold'), icon: SquareStack },
+                }} />
+            <DisplayOptions title={t('studio_workspace.dashboard_frame', 'Background')}
+                keys={DASHBOARD_FRAMES} selected={spec.framing} onChange={(framing) => patch({ framing })}
+                choices={{
+                    panels: { label: t('studio_workspace.dashboard_panels', 'Panels'), icon: PanelsTopLeft },
+                    plain: { label: t('studio_workspace.dashboard_plain', 'Plain'), icon: StretchHorizontal },
                 }} />
             {charts.length ? <>
                 <DisplayOptions title={t('studio_workspace.dashboard_graph', 'Chart')}

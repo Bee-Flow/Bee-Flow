@@ -1,4 +1,4 @@
-import { DASHBOARD_HEADINGS, dashboardFields, displayExpansions } from '@shared/appDefinition/dashboard.mjs';
+import { DASHBOARD_FRAMES, DASHBOARD_HEADINGS, dashboardFields, dashboardFrame, displayExpansions } from '@shared/appDefinition/dashboard.mjs';
 import type { AppTable } from '../bi/useAppTables';
 import type { DashboardSpec } from '../creation/dashboardModel';
 import { updateNodeProps, updateNodeStyle } from '../state/definitionOps';
@@ -39,7 +39,8 @@ export function dashboardSettings(screen?: AppScreen | null) {
     if (!plot) return null;
     const charts: Plot[] = plot === 'area' || plot === 'line' ? ['area', 'line'] : ['bars', 'columns'];
     const heading = DASHBOARD_HEADINGS.find((key) => key === header.props?.look);
-    const spec = { layout: layoutOf(chart, grid), heading, chart: plot };
+    const framing = DASHBOARD_FRAMES.find((key) => [chart, grid].every((n) => (n.props?.framed === true) === dashboardFrame(key).framed));
+    const spec = { layout: layoutOf(chart, grid), heading, chart: plot, framing };
     return { spec, parts, charts };
 }
 
@@ -51,6 +52,11 @@ export function styleDashboard(def: AppDefinition, { header, chart, grid }: Part
         next = updateNodeProps(next, chart.id, { chartType: changes.chart });
     } else if (changes.chart) {
         next = updateNodeProps(next, chart.id, { orientation: changes.chart === 'bars' ? 'horizontal' : 'vertical' });
+    }
+    if (changes.framing) {
+        const frame = dashboardFrame(changes.framing);
+        next = updateNodeProps(next, chart.id, frame);
+        next = updateNodeProps(next, grid.id, frame);
     }
     if (changes.layout) {
         const split = changes.layout === 'split';

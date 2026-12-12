@@ -13,7 +13,8 @@
  * @typedef {'bars'|'columns'|'area'|'line'} Chart
  * @typedef {'split'|'stacked'} Layout
  * @typedef {'split'|'banner'|'spotlight'} Heading
- * @typedef {{value?: string, groupBy?: string, columns?: string[], measures?: string[], currency?: string, labels?: Labels, chart?: Chart, layout?: Layout, heading?: Heading}} Dashboard
+ * @typedef {'panels'|'plain'} Framing
+ * @typedef {{value?: string, groupBy?: string, columns?: string[], measures?: string[], currency?: string, labels?: Labels, chart?: Chart, layout?: Layout, heading?: Heading, framing?: Framing}} Dashboard
  * @typedef {{type: string, tempId: string, props: Record<string, unknown>, style: {span: number, height?: string}}} Part
  */
 
@@ -23,6 +24,12 @@ export const DASHBOARD_MEASURES = 3;
 export const DASHBOARD_LAYOUTS = ['split', 'stacked'];
 /** @type {readonly Heading[]} */
 export const DASHBOARD_HEADINGS = ['split', 'banner', 'spotlight'];
+/** @type {readonly Framing[]} */
+export const DASHBOARD_FRAMES = ['panels', 'plain'];
+/** @param {Framing} [framing] */
+export function dashboardFrame(framing) {
+    return { framed: framing !== 'plain' };
+}
 /** @type {readonly Chart[]} */
 export const DASHBOARD_CHARTS = ['bars', 'columns', 'area', 'line'];
 const DIMENSIONS = new Set(['text', 'select', 'date', 'datetime', 'bool']);
@@ -139,6 +146,7 @@ function fieldIssue(table, spec) {
 
 /** @param {Table} table @param {Dashboard} spec */
 function presentationIssue(table, spec) {
+    if (spec.framing !== undefined && !DASHBOARD_FRAMES.includes(spec.framing)) return 'framing';
     if (spec.heading !== undefined && !DASHBOARD_HEADINGS.includes(spec.heading)) return 'heading';
     if (spec.layout !== undefined && !DASHBOARD_LAYOUTS.includes(spec.layout)) return 'layout';
     const group = table.fields.find((f) => f.key === spec.groupBy);
@@ -207,7 +215,7 @@ function chart(spec, group, label, { source, xKey, yKey }) {
     return {
         type: 'chart', tempId: 'breakdown', style: { span: spec.layout === 'stacked' ? 12 : 5, height: 'lg' },
         props: {
-            title: heading, source, xKey, series: [{ key: yKey, label }],
+            ...dashboardFrame(spec.framing), title: heading, source, xKey, series: [{ key: yKey, label }],
             chartType: byMonth ? plot : 'bar', ...(byMonth && { xType: 'time' }),
             ...(plot === 'bars' && { orientation: 'horizontal' }),
             showLegend: false, ...(spec.measures && { valueFormat: 'auto' }),
@@ -234,7 +242,7 @@ function records(table, spec) {
     return {
         type: 'data_grid', tempId: 'records', style: { span: spec.groupBy && spec.layout !== 'stacked' ? 7 : 12 },
         props: {
-            columns, source: { kind: 'records', tableId: table.id, fields: columns.map((c) => c.key), limit: 50,
+            ...dashboardFrame(spec.framing), columns, source: { kind: 'records', tableId: table.id, fields: columns.map((c) => c.key), limit: 50,
                 ...displayExpansions(table.fields, spec.columns || []) },
             pagination: 'loadMore', pageSize: 10, density: 'compact', searchable: true, look: 'striped',
             emptyText: title(spec.labels?.empty, 'No records to show.', 200),
@@ -312,7 +320,7 @@ function reportParts(table, spec, group) {
         type: 'data_grid', tempId: 'summary', style: { span: spec.layout === 'stacked' ? 12 : 7 },
         props: {
             // The runtime identifies a visual by binding identity. Only the chart ignores its own filter.
-            columns, source: { ...read.source }, look: 'striped', density: 'compact', pageSize: 10,
+            ...dashboardFrame(spec.framing), columns, source: { ...read.source }, look: 'striped', density: 'compact', pageSize: 10,
             emptyText: title(spec.labels?.empty, 'No records to show.', 200),
         },
     }];

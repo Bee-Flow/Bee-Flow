@@ -19,6 +19,7 @@ const FIX = {
     groupBy: 'Group by a text, select, date, datetime or boolean field, or omit groupBy. For records you may also use a single local relation with a display field.',
     currency: 'For a monetary value use its three-letter uppercase currency code, otherwise omit currency.',
     chart: 'Choose area or line with dates, bars or columns with other groups. Omit chart to use the default.',
+    framing: 'Use panels or plain for the chart and grid.',
     heading: 'Use split, banner or spotlight for the heading.',
     layout: 'Use split for a side-by-side layout or stacked for a full-width grid.',
 };

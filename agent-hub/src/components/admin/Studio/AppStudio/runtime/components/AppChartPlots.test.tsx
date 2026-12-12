@@ -41,6 +41,15 @@ describe('chartPlot', () => {
         expect(chartPlot(args({ ...large, stacked: true })).props.margin.right).toBeLessThan(30);
     });
 
+    it('uses the second line of a sparse chart to preserve distinct category names', () => {
+        const labels = ['Transport contract 2026', 'Transport contract 2027'];
+        const data = labels.map((label, v) => ({ label, v }));
+        const bars = chartPlot(args({ horizontal: true, width: 410, data }));
+        const category = bars.props.children.find((c: { props?: { type?: string } }) => c?.props?.type === 'category');
+        expect(labels.map((label) => category.props.tickFormatter(label))).toEqual(labels);
+        expect(category.props.tick.maxLines).toBe(2);
+    });
+
     it('names period categories on a horizontal bar chart and on the slices of a pie', () => {
         const catLabel = (v: unknown) => (v === '2026-10' ? 'Oct 2026' : String(v));
         const data = [{ label: '2026-10', v: 1 }];

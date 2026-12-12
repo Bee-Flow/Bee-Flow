@@ -24,16 +24,16 @@ function makeDashboard() {
 describe('dashboard inspector', () => {
     it('can change appearance while retaining permissions, data, captions and the original for undo', () => {
         const { parts, definition, spec } = makeDashboard();
-        expect(spec).toEqual({ chart: 'bars', layout: 'split', heading: 'split' });
+        expect(spec).toEqual({ chart: 'bars', layout: 'split', heading: 'split', framing: 'panels' });
         const before = structuredClone(definition);
-        const next = styleDashboard(definition, parts, { layout: 'stacked', chart: 'columns', heading: 'banner' });
+        const next = styleDashboard(definition, parts, { layout: 'stacked', chart: 'columns', heading: 'banner', framing: 'plain' });
         const screen = next.screens?.[0];
         expect(screen?.visibleToRoles).toEqual(['finance']);
         expect(dashboardSettings(screen)).toMatchObject({
-            spec: { chart: 'columns', layout: 'stacked', heading: 'banner' },
+            spec: { chart: 'columns', layout: 'stacked', heading: 'banner', framing: 'plain' },
             parts: {
                 chart: { style: { span: 12 }, props: { source: parts.chart.props?.source, title: parts.chart.props?.title } },
-                grid: { style: { span: 12 }, props: parts.grid.props },
+                grid: { style: { span: 12 }, props: { ...parts.grid.props, framed: false } },
             },
         });
         expect(definition).toEqual(before);

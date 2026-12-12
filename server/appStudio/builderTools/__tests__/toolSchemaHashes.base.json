@@ -3,7 +3,7 @@
         "app_set_meta": "bae5e517354ea1b5df6a7b034d301e4f9ca15ed306535f7021b2f0fea87b3c1e",
         "app_set_theme": "e7f4aa0557e4748e65ff42aff2c63e8bdb7f6bcebaec0ac102a42ca6d467ef37",
         "app_set_nav_groups": "b97336f6b9acd04fdbe2e7eb78fcbd81b0ba3f974fdd5680eb760b873df14c52",
-        "app_add_screen": "f85bf6755ca11bb3a6a982dedca9ea8f89d65a69133a112ac8a4579eb690f4ba",
+        "app_add_screen": "9ed8d1f5af2d07a8958619d463d1c7b2594d5e82debecc6eee776ddf498d6e6e",
         "app_update_screen": "eecdbe6d6e11688f57d436c2c69bcc29621b313f64c0479ea04f7c46245c08df",
         "app_remove_screen": "2cd829f77a38989bbd5040f9b02f745917410cf352a928b003f8e3cc83ed1de9",
         "app_add_section": "c6064c3d0da07c980ed0768b7c8075bc992d4d1bcac5564ffde6f4a51acf174b",
@@ -51,7 +51,7 @@
     "core": {
         "app_set_meta": "bae5e517354ea1b5df6a7b034d301e4f9ca15ed306535f7021b2f0fea87b3c1e",
         "app_set_theme": "6d4ca04c2b646a4e24e725dff8b132c1faf32866b607a9bd6dc1bfada76ef4bc",
-        "app_add_screen": "b71b0a5e728b2ba222341324c7091933c931df05720362bda9e04f10ef497caa",
+        "app_add_screen": "e12fb13cfe6b408bd904d9af0cac9d6a2bb36cde5776dd4f3b0a172bb1d60c36",
         "app_add_components": "f7241d4e8985580a119e4b31f752005a56ce8b804c83cec5c1b9cd8c4266c1da",
         "app_update_component": "c70c5b026903c815bac26bc0029f547edc9f2564c6e07d40837a5cf3cfa7cb0c",
         "app_move_node": "618af92fdfa9533d6f3594eb32308a992796f74a618e8d921032d0c685b06318",

@@ -385,3 +385,42 @@
     bottom: var(--app-sticky-offset, 0px);
     align-self: end;
 }
+
+/*
+ * A dashboard runs inside its own viewport. A wide browser can still leave it
+ * very little room beside the builder or navigation. Keep an automatic row of
+ * three metrics together and stack its chart and grid before labels get lost.
+ * Manual grids, authored breakpoints and the edit canvas keep their placements.
+ */
+.app-runtime[data-app-screen-kind='dashboard']:not([data-app-edit]) > div >
+    .app-grid:not(.app-grid--manual, [class*="app-cols-"], :has(> [class*="app-span-md-"], > [class*="app-span-sm-"])) {
+    container: studio-report / inline-size;
+}
+
+@container studio-report (max-width: 860px) {
+    .app-runtime > div > .app-grid > .app-span-5[data-app-type='chart']:has(+ .app-span-7[data-app-type='data_grid']),
+    .app-runtime > div > .app-grid > .app-span-5[data-app-type='chart'] + .app-span-7[data-app-type='data_grid'] {
+        grid-column: 1 / -1 !important;
+    }
+}
+
+@media (min-width: 640px) {
+    @container studio-report (min-width: 540px) {
+        .app-runtime > div > .app-grid:has(> .app-span-4 + .app-span-4 + .app-span-4) > [data-app-type='stat'].app-span-4 {
+            grid-column: span 4 / span 4 !important;
+        }
+    }
+}
+
+@container studio-report (max-width: 539.98px) {
+    .app-runtime > div > .app-grid > [data-app-type='stat']:is(.app-span-4, .app-span-6) {
+        grid-column: 1 / -1 !important;
+    }
+}
+
+.app-runtime[data-app-screen-kind='dashboard'] > div > .app-grid > .app-node[data-app-type='stat'] { container: studio-metric / inline-size; }
+@container studio-metric (max-width: 242px) {
+    .app-stat .bfa-stat__icon { display: none; }
+    .app-stat .bfa-stat__label { overflow-wrap: anywhere; }
+    .app-stat .bfa-stat__value { font-size: clamp(16px, 9.5cqi, 22px); font-variant-numeric: tabular-nums; }
+}

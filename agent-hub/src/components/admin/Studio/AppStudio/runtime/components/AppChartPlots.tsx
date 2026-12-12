@@ -177,11 +177,13 @@ function areaPlot({ width, height, data, series, palette, animate, stacked, clic
 
 // Allow for the formatted amount at the end of the longest bar. On a narrow chart
 // the tooltip still shows it if there is too little space for readable labels.
-function horizontalLabels({ width, data, series, fmt, stacked, xKey, catLabel }: PlotArgs) {
+function horizontalLabels({ width, height, data, series, fmt, stacked, xKey, catLabel }: PlotArgs) {
     const category = (value: unknown) => (catLabel ? catLabel(value) : String(value ?? '')) || '—';
     const longest = data.reduce((m, r) => Math.max(m, category(r?.[xKey]).length), 0);
     const catAxisWidth = Math.max(48, Math.min(160, Math.floor(width * 0.38), 16 + 7 * longest));
-    const maxChars = Math.max(3, Math.floor((catAxisWidth - 10) / 7));
+    const twoLines = data.length * 38 <= height - 33;
+    const perLine = Math.max(3, Math.floor((catAxisWidth - 12) / 7));
+    const maxChars = twoLines ? perLine * 2 : perLine;
     const label = (v: unknown) => {
         const text = category(v);
         return text.length <= maxChars ? text : text.slice(0, maxChars - 1) + '…';
@@ -192,7 +194,7 @@ function horizontalLabels({ width, data, series, fmt, stacked, xKey, catLabel }:
     }
     const room = Math.max(30, length * 7 + 16);
     const show = !stacked && width - catAxisWidth - room >= 88;
-    return { label, catAxisWidth, right: show ? room : 14, show };
+    return { label, catAxisWidth, right: show ? room : 14, show, twoLines };
 }
 
 // Recharts drops null and boolean category ticks on either axis. Provide a display
@@ -208,7 +210,7 @@ export function categoryKey(xKey: string) {
 // Stacked bars skip the labels. A per-segment number can read as a total.
 function horizontalBarPlot(args: PlotArgs) {
     const { width, height, data, xKey, series, palette, animate, stacked, clickable, chartClick, fmt, valueDomain, parts } = args;
-    const { catAxisWidth, label, show, right } = horizontalLabels(args);
+    const { catAxisWidth, label, show, right, twoLines } = horizontalLabels(args);
     return (
         <BarChart
             width={width}
@@ -225,7 +227,8 @@ function horizontalBarPlot(args: PlotArgs) {
                 domain={valueDomain}
                 {...CHART_AXIS}
             />
-            <YAxis type="category" dataKey={categoryKey(xKey)} width={catAxisWidth} interval={data.length * 20 < height - 33 ? 0 : undefined} tickFormatter={label} {...CHART_AXIS} />
+            <YAxis type="category" dataKey={categoryKey(xKey)} width={catAxisWidth} interval={data.length * 20 < height - 33 ? 0 : undefined} tickFormatter={label}
+                {...CHART_AXIS} tick={{ ...CHART_AXIS.tick, width: catAxisWidth - 12, maxLines: twoLines ? 2 : 1 }} />
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => (
                 <Bar

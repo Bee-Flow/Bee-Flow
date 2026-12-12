@@ -65,6 +65,8 @@ test('a dashboard stays inside one app and uses ordinary role-scoped bindings wi
     const nodes = screen.sections.flatMap((s) => s.children);
     const props = (key) => nodes.find((n) => n.id === result.ids[key]).props;
     assert.equal(nodes.length, 6);
+    assert.equal(props('breakdown').framed, true);
+    assert.equal(props('records').framed, true);
     assert.equal(props('count').label, 'Verkoopkansen');
     for (const fn of ['sum', 'avg', 'count']) {
         const { value } = props(fn);
@@ -90,7 +92,7 @@ test('a custom layout keeps exactly the requested chart and header in ordinary, 
     for (const [groupBy, chart, heading, type] of [['stage', 'columns', 'banner', 'bar'], ['closed', 'line', 'spotlight', 'line']]) {
         const wrap = draft();
         const result = applyAddScreen(wrap, {
-            name: 'Report', dashboard: { ...dashboard, groupBy, chart, heading, layout: 'stacked' },
+            name: 'Report', dashboard: { ...dashboard, groupBy, chart, heading, layout: 'stacked', framing: 'plain' },
         });
         assert.ok(!result.error, result.error);
         const nodes = wrap.def.screens[0].sections.flatMap((s) => s.children);
@@ -99,6 +101,7 @@ test('a custom layout keeps exactly the requested chart and header in ordinary, 
         assert.equal(graph.props.chartType, type);
         assert.notEqual(graph.props.orientation, 'horizontal');
         assert.equal(graph.style.span, 12);
+        assert.equal(graph.props.framed, false);
         assert.equal(nodes.at(-1).style.span, 12);
         const verdict = validateAppDefinition(wrap.def, { dataModel: wrap.dataModel });
         assert.equal(verdict.ok, true, JSON.stringify(verdict.errors));
@@ -123,7 +126,7 @@ test('a missing table, a raw table, invalid types, columns and field references 
     for (const [layer, change] of [['raw', {}], [null, { tableId: 'tbl_foreign' }],
         [null, { groupBy: 'amount' }], [null, { value: 'invoiced' }], [null, { columns: ['name', 'name'] }],
         [null, { currency: '100' }], [null, { columns: ['private'] }], [null, { columns: ['contract'] }],
-        [null, { chart: 'area' }], [null, { groupBy: 'closed', chart: 'bars' }], [null, { layout: 'unknown' }],
+        [null, { chart: 'area' }], [null, { groupBy: 'closed', chart: 'bars' }], [null, { layout: 'unknown' }], [null, { framing: 'unknown' }],
         [null, { heading: { kind: 'static' } }], [null, { groupBy: undefined, chart: 'line' }],
         [null, { columns: [] }], [null, { value: 'name' }]]) {
         const wrap = draft(layer);

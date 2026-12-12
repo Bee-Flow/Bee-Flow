@@ -1742,6 +1742,12 @@
                 "onRowSelect"
             ],
             "props": {
+                "framed": {
+                    "type": "boolean",
+                    "default": false,
+                    "since": 3,
+                    "description": "Show a panel with theme colours, corners and a subtle shadow."
+                },
                 "showViewOptions": {
                     "type": "boolean",
                     "since": 3,
@@ -2179,6 +2185,12 @@
             ],
             "description": "A bar/line/area/pie/donut chart over an array of objects. x-axis from xKey, one or more series by key. xType:\"time\" spaces points by date rather than evenly, so a gap in the data reads as a gap. referenceLines/referenceBands draw a target or healthy range behind the series; unitLabel suffixes the axis and tooltip. onRowClick fires with the clicked row.",
             "props": {
+                "framed": {
+                    "type": "boolean",
+                    "default": false,
+                    "since": 3,
+                    "description": "Show a panel with theme colours, corners and a subtle shadow."
+                },
                 "chartType": {
                     "type": "enum",
                     "values": [

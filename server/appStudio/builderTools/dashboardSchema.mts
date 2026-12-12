@@ -1,4 +1,4 @@
-import { DASHBOARD_CHARTS, DASHBOARD_COLUMNS, DASHBOARD_HEADINGS, DASHBOARD_LAYOUTS, DASHBOARD_MEASURES } from '../../shared/appDefinition/dashboard.mjs';
+import { DASHBOARD_CHARTS, DASHBOARD_COLUMNS, DASHBOARD_FRAMES, DASHBOARD_HEADINGS, DASHBOARD_LAYOUTS, DASHBOARD_MEASURES } from '../../shared/appDefinition/dashboard.mjs';
 
 export const DASHBOARD_GUIDE = 'For one existing table, app_add_screen {name,dashboard:{tableId,columns,value,groupBy,currency,labels}} adds live totals, chart and grid. Or use {tableId,measures,groupBy} for an interactive report. Use real keys, localise labels and refine by id. For custom layouts compose directly.';
 
@@ -14,6 +14,7 @@ export const dashboard = {
         value: { type: 'string', description: 'Number field.' },
         groupBy: { type: 'string' },
         currency: { type: 'string' },
+        framing: { type: 'string', enum: [...DASHBOARD_FRAMES], description: 'Panels around the chart and grid by default. Choose plain to let the page show through.' },
         heading: { type: 'string', enum: [...DASHBOARD_HEADINGS] },
         layout: { type: 'string', enum: [...DASHBOARD_LAYOUTS], description: 'Chart beside the grid or above it.' },
         chart: { type: 'string', enum: [...DASHBOARD_CHARTS], description: 'With groupBy only. Dates use area or line. Categories use bars or columns.' },
