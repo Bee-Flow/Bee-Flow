@@ -6,7 +6,7 @@
  * to say.
  */
 import { createRequire } from 'node:module';
-import type { ModelApp } from './modelTables.mts';
+import type { ModelApp, ModelDeps } from './modelTables.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../../core/http/errors') as { HttpError: new (status: number, code: string, message: string, details?: unknown) => Error };
@@ -34,8 +34,18 @@ export function refusalErrors(out: SaveResult): string[] {
     return ['The data model could not be saved.'];
 }
 
-export async function saveOrThrow(app: ModelApp, model: Obj, deps: { saveModel(app: ModelApp, model: Obj): Promise<SaveResult> }): Promise<void> {
-    const out = await deps.saveModel(app, model);
+export type ModelSnapshot = { model: Obj | null; version?: number };
+
+export async function readSnapshot(app: ModelApp, deps: ModelDeps, expectedVersion?: number): Promise<ModelSnapshot> {
+    const snapshot: ModelSnapshot = deps.getSnapshot ? await deps.getSnapshot(app) : { model: await deps.getModel(app) };
+    if (expectedVersion !== undefined && snapshot.version !== expectedVersion) {
+        throw new HttpError(409, 'conflict', 'The data model changed. Review the current version and retry.');
+    }
+    return snapshot;
+}
+
+export async function saveOrThrow(app: ModelApp, model: Obj, deps: Pick<ModelDeps, 'saveModel'>, expectedVersion?: number): Promise<void> {
+    const out = await deps.saveModel(app, model, expectedVersion);
     if (out.conflict) throw new HttpError(409, 'conflict', 'The data model changed meanwhile. Load it again and retry.');
     if (out.notFound) throw new HttpError(404, 'app_not_found', 'This app has no data model of yours.');
     if (out.ok) return;

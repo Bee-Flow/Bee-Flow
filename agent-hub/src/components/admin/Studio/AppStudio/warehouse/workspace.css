@@ -1,5 +1,5 @@
 /* Scoped to Studio. Dialogs are portalled outside .studio-data, so each surface owns its tokens. */
-:where(.studio-data, .studio-library, .studio-source-wizard, .studio-table-editor, .studio-query) {
+:where(.studio-data, .studio-source-panel, .studio-library, .studio-source-wizard, .studio-table-editor, .studio-query) {
     --studio-blue: color-mix(in srgb, #1975c6 73%, var(--ui-text));
     --studio-teal: color-mix(in srgb, #008573 76%, var(--ui-text));
     --studio-amber: color-mix(in srgb, #bc7110 73%, var(--ui-text));

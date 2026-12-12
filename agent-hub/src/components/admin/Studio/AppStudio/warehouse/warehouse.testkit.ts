@@ -76,6 +76,10 @@ export function fakeApi(view: WarehouseView, runs: DataRun[] = [RUN(), RUN({ job
         setAiValues: vi.fn(async (_a: string, objectId: string, enabled: boolean) => ({ objectId, enabled })),
         // A generic method cannot be a vi.fn and keep its type: planSpy records, the method answers.
         plan: async (appId, step, source) => { planSpy(appId, step, source); return answers[step]; },
+        updateFile: vi.fn(async (_app: string, _source: string, input: import('@/api/studioWarehouse').FileUpdateInput): Promise<import('@/api/studioWarehouse').FileReview> => ({
+            saved: input.action === 'save', version: 3, compatible: true, read: 8, more: false, accepted: 8, rejected: 0,
+            duplicates: 0, extra: 0, missing: [], keys: ['ext_id'], reconciles: false,
+        })),
         uploadFile: vi.fn(async () => ({ id: 'att_001' })),
         remove: vi.fn(async (_a: string, sourceId: string, _reason?: string) => ({ removed: true as const, sourceId, tableId: 'tbl_raw001', cancelledRuns: 0 })),
         erase: vi.fn(async (_a: string, _table: string, _subject: string) => ({ keys: 1, rows: 2 })),

@@ -67,6 +67,7 @@ export function modelApi(view: ModelTablesView) {
         quarantine: vi.fn(async () => QUARANTINE()),
         columnCheck: vi.fn(async (_a: string, input: { name: string; expr: string }) => CHECK({ name: input.name, expr: input.expr, step: { derive: { [input.name]: input.expr } } })),
         columnSuggest: vi.fn(async () => SUGGESTIONS()),
+        check: vi.fn(async (_a: string, _t: string, input: import('@/api/studioWarehouseModels').CheckInput) => ({ saved: input.action !== 'review', failures: 2 })),
         setRecipe: vi.fn(async (_a: string, _t: string, _steps: RecipeStep[], _opts?: RecipeSaveOptions) => ({ tableId: 'tbl_mod001', jobId: '10' })),
         refresh: vi.fn(async () => ({ jobId: '11', existing: false })),
         setAccess: vi.fn(async () => ({ tableId: 'tbl_mod001', roles: ['staff'] })),

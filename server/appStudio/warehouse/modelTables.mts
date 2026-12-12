@@ -44,7 +44,7 @@ import { rowIdKeyOf } from './rawRows.mts';
 import { timeViewOf, type TimeView } from './modelHistory.mts';
 import { nextTables } from './modelCatalogue.mts';
 import { monthlyTables } from './monthParts.mts';
-import { saveOrThrow, type SaveResult } from './modelSave.mts';
+import { readSnapshot, saveOrThrow, type ModelSnapshot, type SaveResult } from './modelSave.mts';
 
 export { saveOrThrow };
 
@@ -62,7 +62,8 @@ export type ModelApp = { id: string; userId: string; organizationId?: string | n
 
 export interface ModelDeps {
     getModel(app: ModelApp): Promise<Obj | null>;
-    saveModel(app: ModelApp, model: Obj): Promise<SaveResult>;
+    getSnapshot?(app: ModelApp): Promise<ModelSnapshot>;
+    saveModel(app: ModelApp, model: Obj, expectedVersion?: number): Promise<SaveResult>;
     availability(orgId: string | null): Promise<Availability>;
     appEngine(appId: string): Promise<string | null>;
     serverEngine(): string;
@@ -157,9 +158,9 @@ function healthOf(t: Obj, runs: RunsOf, inputs: { lag: number | null; changedAt:
     return { held: runs.held, freshness, checks: checkList.length, checkList, refreshedAt: lastDone?.endedAt ?? null };
 }
 
-export async function modelTablesView(app: ModelApp, deps: ModelDeps = realModelDeps()): Promise<{ tables: ModelTableView[]; rawTables: Array<{ id: string; name: string; fields: Array<{ key: string; name: string; type: string }> }>; roles: Array<{ key: string; name: string }>; queryAi: boolean; pivotMax: number }> {
+export async function modelTablesView(app: ModelApp, deps: ModelDeps = realModelDeps()): Promise<{ version?: number; tables: ModelTableView[]; rawTables: Array<{ id: string; name: string; fields: Array<{ key: string; name: string; type: string }> }>; roles: Array<{ key: string; name: string }>; queryAi: boolean; pivotMax: number }> {
     await assertWarehouse(app, deps);
-    const [model, counts, runs, next, queryAi, loads, monthly] = await Promise.all([deps.getModel(app), deps.rowCounts(app), deps.queue.listRuns(app.id, { kind: 'refresh', limit: 200 }), nextTables(app, deps), (deps.queryAi ?? (async (orgId) => (await queryAiAvailability(orgId)).ok))(app.organizationId ?? null), deps.queue.listRuns(app.id, { kind: 'load', limit: 200 }), monthlyTables((sql, params) => deps.read(app, sql, params))]);
+    const [{ model, version }, counts, runs, next, queryAi, loads, monthly] = await Promise.all([readSnapshot(app, deps), deps.rowCounts(app), deps.queue.listRuns(app.id, { kind: 'refresh', limit: 200 }), nextTables(app, deps), (deps.queryAi ?? (async (orgId) => (await queryAiAvailability(orgId)).ok))(app.organizationId ?? null), deps.queue.listRuns(app.id, { kind: 'load', limit: 200 }), monthlyTables((sql, params) => deps.read(app, sql, params))]);
     const pushIds = loadSources(model).filter((c) => c.kind === 'push').map((c) => str(c.id));
     const waiting = pushIds.length && deps.waitingAges ? await deps.waitingAges(app, pushIds) : null;
     const clock = clockOf(model as Obj, loads, waiting);
@@ -169,7 +170,7 @@ export async function modelTablesView(app: ModelApp, deps: ModelDeps = realModel
         return { last, lastDone: mine.find((r) => r.status === 'done') ?? null, held: last?.errorCode === 'check_held' && next.has(nextTableName(id)) };
     };
     return {
-        queryAi, pivotMax: pivotMaxColumns(),
+        version, queryAi, pivotMax: pivotMaxColumns(),
         tables: tablesOf(model).filter(isModelTable).map((t) => ({ ...viewOf(model as Obj, t, counts, runsOf(str(t.id)), clock), storage: monthly.has(str(t.key)) ? { parts: monthly.get(str(t.key)) as number } : null })),
         rawTables: tablesOf(model).filter(isRawTable).map((t) => ({
             id: str(t.id), name: str(t.name, str(t.key)),
@@ -305,9 +306,10 @@ export function recipeImpact(model: Obj | null, tableId: string, input: { steps:
     return planRecipe(model, next).errors.length ? [] : droppedFieldsImpact(model, def, t, next);
 }
 
-export async function setModelRecipe(app: ModelApp, tableId: string, input: { steps: unknown[]; keep?: string[]; confirm?: boolean; publish?: boolean }, userId: string, deps: ModelDeps = realModelDeps()): Promise<{ tableId: string; jobId: string }> {
+export async function setModelRecipe(app: ModelApp, tableId: string, input: { steps: unknown[]; keep?: string[]; confirm?: boolean; publish?: boolean; expectedVersion?: number }, userId: string, deps: ModelDeps = realModelDeps()): Promise<{ tableId: string; jobId: string }> {
     await assertWarehouse(app, deps);
-    await saveOrThrow(app, modelWithRecipe(await deps.getModel(app), tableId, input, app.definition), deps);
+    const { model, version } = await readSnapshot(app, deps, input.expectedVersion);
+    await saveOrThrow(app, modelWithRecipe(model, tableId, input, app.definition), deps, version);
     return afterRecipeSaved(app, tableId, { steps: input.steps.length, published: input.publish === true }, userId, deps);
 }
 
@@ -375,13 +377,18 @@ export async function previewRecipe(app: ModelApp, input: { tableId?: string; st
 
 export function realModelDeps(): ModelDeps {
     const dataStore = () => nodeRequire('../../stores/studioAppDataStore') as {
-        getDataModel: (a: string, o: string) => Promise<{ model?: Obj; version?: number } | null>;
+        getDataModel: (a: string, o: string) => Promise<{ model?: Obj; modelVersion?: number } | null>;
         saveDataModel: (a: string, o: string, m: Obj, opts?: Obj) => Promise<SaveResult>;
         getRowCounts: (a: string, o: string) => Promise<Record<string, number>>;
     };
+    const getSnapshot = async (app: ModelApp) => {
+        const row = await dataStore().getDataModel(app.id, app.userId);
+        return { model: row?.model ?? null, version: row?.modelVersion };
+    };
     return {
-        getModel: async (app) => (await dataStore().getDataModel(app.id, app.userId))?.model ?? null,
-        saveModel: (app, model) => dataStore().saveDataModel(app.id, app.userId, model, { convertTypes: true, onUnconvertible: 'refuse' }),
+        getSnapshot,
+        getModel: async (app) => (await getSnapshot(app)).model,
+        saveModel: (app, model, expectedVersion) => dataStore().saveDataModel(app.id, app.userId, model, { expectedVersion, convertTypes: true, onUnconvertible: 'refuse' }),
         availability: (orgId) => warehouseAvailability(orgId),
         appEngine: async (appId) => ((await (nodeRequire('../../core/dataEngine/studioPgMigrationIo.mts') as { readEngineState: (id: string) => Promise<{ engine?: string } | null> }).readEngineState(appId))?.engine ?? null),
         serverEngine: () => (nodeRequire('../../utils/engineFlag') as { getDialect(): string }).getDialect(),

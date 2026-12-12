@@ -34,7 +34,9 @@ export function useQueryEditor(api: ModelTablesApi, appId: string, view: ModelTa
     const preview = useRecipePreview(api, appId);
     // Publishing, after the summary: `confirm` when the owner saw what dropping or renaming fields in use breaks
     // (409 model_fields_in_use) and publishes anyway. The refresh it starts is not held for this change.
-    const save = useModelChange(appId, ({ s, confirm }: { s: RecipeStep[]; confirm?: boolean }) => api.setRecipe(appId, table.id, s, confirm ? { confirm: true, publish: true } : { publish: true }));
+    const save = useModelChange(appId, ({ s, confirm }: { s: RecipeStep[]; confirm?: boolean }) => api.setRecipe(appId, table.id, s, {
+        publish: true, ...(confirm && { confirm: true }), ...(view.version !== undefined && { expectedVersion: view.version }),
+    }));
     const [inUse, setInUse] = useState<ImpactItem[] | null>(null);
     const inputs = inputTablesOf(view, table);
     const measure = useStepMeasure(api, appId, table.id, steps);
@@ -60,7 +62,7 @@ export function useQueryEditor(api: ModelTablesApi, appId: string, view: ModelTa
         setSettings(null);
     };
     return {
-        ...history, settings, preview, measure, profile, quarantine, save, columns, apply, inUse, setInUse, inputs,
+        ...history, version: view.version, settings, preview, measure, profile, quarantine, save, columns, apply, inUse, setInUse, inputs,
         insert,
         add: (kind: StepChoice) => start(newDraft(kind, columns, inputs)),
         start,

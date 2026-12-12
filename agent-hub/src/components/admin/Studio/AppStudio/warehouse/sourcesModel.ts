@@ -146,6 +146,10 @@ export type Refusal = { text: string; details: string | null };
  * a source still in use), with the server's own text under Details; else "That did not work" with that text.
  */
 export function refusalOf(e: unknown, t: T): Refusal {
+    const code = (e as { body?: { code?: string } } | null)?.body?.code;
+    if (code === 'conflict' || code === 'review_outdated') return { text: t('studio_workspace.modelChanged', 'The data model changed. Review the current version and try again.'), details: null };
+    if (code === 'invalid_check') return { text: t('studio_workspace.checkInvalid', 'Check the columns, values and expression in this rule.'), details: null };
+    if (code === 'check_unavailable') return { text: t('studio_workspace.checkUnavailable', 'Check the rule or refresh the table before testing it.'), details: null };
     const problem = (e as { body?: { details?: { problem?: RunProblem } } } | null)?.body?.details?.problem;
     const own = ownMessage(e);
     if (problem && typeof problem.key === 'string') return { text: problemText(problem, t), details: own || null };

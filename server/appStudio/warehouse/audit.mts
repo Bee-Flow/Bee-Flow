@@ -21,6 +21,7 @@
  *                                  only; never the address or an account)
  *   studio_wh_inbox_secret         the owner made the inbox of a push source, or a new secret for it
  *   studio_wh_model_created        the owner made a model table from a raw table (modelTables.mts)
+ *   studio_wh_model_check          the owner added, edited or removed a quality check
  *   studio_wh_model_recipe         the owner changed the steps of a model table's recipe
  *   studio_wh_model_access         the owner gave roles access to a model table, after a confirmation
  *                                  (modelAccess.mts): the roles, how many row rules, the hidden fields
@@ -68,10 +69,11 @@ export const WAREHOUSE_AUDIT_EVENTS: Readonly<Record<string, DetailKeys>> = Obje
     studio_wh_access_refused: ['tableId'],
     studio_wh_source_removed: ['sourceId', 'tableId'],
     studio_wh_ai_values: ['objectId', 'enabled'],
-    studio_wh_source_saved: ['sourceId', 'tableId', 'created'],
+    studio_wh_source_saved: ['sourceId', 'tableId', 'created', 'fileChanged'],
     studio_wh_connection_saved: ['connectionId', 'engine'],
     studio_wh_inbox_secret: ['sourceId', 'rotated'],
     studio_wh_model_created: ['tableId', 'from'],
+    studio_wh_model_check: ['tableId', 'action', 'kind', 'severity'],
     studio_wh_model_recipe: ['tableId', 'steps'],
     studio_wh_model_access: ['tableId', 'roles', 'rowRules', 'fields'],
     studio_wh_refresh_queued: ['tableId', 'jobId', 'trigger'],

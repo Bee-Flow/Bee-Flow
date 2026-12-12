@@ -50,15 +50,17 @@ export function useRecipeHistory(appId: string, tableId: string, saved: RecipeSt
     const published = stableText(saved);
     const [history, setHistory] = useState(() => {
         const kept = readDraft(appId, tableId);
-        return start(published, kept?.steps ?? saved, kept?.at);
+        const initial = start(published, kept?.steps ?? saved, kept?.at);
+        initial.conflict = !!kept?.conflict || (kept?.base !== undefined && kept.base !== published);
+        return initial;
     });
     if (history.published !== published) setHistory(follow(history, published, saved));
     const { present, at, past, future } = history;
     const { steps, selected } = present;
     const changed = stableText(steps) !== published;
     useEffect(() => {
-        writeDraft(appId, tableId, changed ? { steps, at: at ?? 0 } : null);
-    }, [appId, tableId, steps, changed, at]);
+        writeDraft(appId, tableId, changed ? { steps, at: at ?? 0, base: published, conflict: history.conflict } : null);
+    }, [appId, tableId, steps, changed, at, published, history.conflict]);
 
     const commit = (next: RecipeStep[], index: number) => {
         if (stableText(steps) === stableText(next)) return;

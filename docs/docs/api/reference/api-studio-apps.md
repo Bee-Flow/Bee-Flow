@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-226 routes, 191 with a request schema. Back to the [endpoint reference](../reference.md).
+228 routes, 193 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -2239,6 +2239,37 @@ No request schema.
 |-------|------|:--------:|-------|
 | `bridge` | boolean | yes |  |
 
+### `POST /api/studio-apps/:id/warehouse/models/:tableId/checks`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `tableId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `action` | one of `"review"`, `"add"`, `"edit"`, `"remove"` | yes |  |
+| `expectedVersion` | integer | yes | min 0; max 9007199254740991 |
+| `index` | integer |  | min 0; max 49 |
+| `check` | object |  | no other keys |
+| `check.kind` | one of `"not_null"`, `"unique"`, `"allowed_values"`, `"row_count"`, `"expression"`, `"relationship"` | yes |  |
+| `check.severity` | one of `"warn"`, `"block"` | yes |  |
+| `check.name` | string |  | min length 1; max length 120 |
+| `check.field` | string |  | min length 1; max length 200 |
+| `check.fields` | array of string |  | min items 1; max items 8 |
+| `check.values` | array of string or number or boolean |  | min items 1; max items 100 |
+| `check.min` | integer |  | min 0; max 9007199254740991 |
+| `check.max` | integer |  | min 0; max 9007199254740991 |
+| `check.expr` | string |  | min length 1; max length 4000 |
+| `check.table` | string |  | min length 1; max length 200 |
+| `check.toField` | string |  | min length 1; max length 200 |
+
 ### `POST /api/studio-apps/:id/warehouse/models/:tableId/compare`
 
 **Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
@@ -2463,6 +2494,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `steps` | array of object | yes | min items 1; max items 100 |
+| `expectedVersion` | integer |  | min 0; max 9007199254740991 |
 | `keep` | array of string |  | max items 400 |
 | `confirm` | boolean |  |  |
 | `publish` | boolean |  |  |
@@ -2794,6 +2826,27 @@ No request schema.
 |-------|------|:--------:|-------|
 | `sourceId` | string |  | min length 1; max length 200 |
 | `limit` | integer |  | min 1; max 200 |
+
+### `POST /api/studio-apps/:id/warehouse/sources/:sourceId/file`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+| `sourceId` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `action` | one of `"review"`, `"save"` | yes |  |
+| `attachmentId` | string | yes | min length 1; max length 100 |
+| `format` | one of `"csv"`, `"xlsx"`, `"xls"`, `"ods"`, `"json"` | yes |  |
+| `fileName` | string | yes | min length 1; max length 255 |
+| `expectedVersion` | integer |  | min 0; max 9007199254740991 |
 
 ### `POST /api/studio-apps/:id/warehouse/sources/:sourceId/inbox`
 

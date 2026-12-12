@@ -30,6 +30,8 @@
  *   POST /:id/warehouse/sources/:sourceId/remove   { reason? }  200 { removed, sourceId, tableId, cancelledRuns }: the source and its
  *        raw table go in one save (the panel asked first); 409 source_in_use while a relation or a measure reads the table;
  *        422 reason_required when the table was part of the published app and no reason was given (overview: `wasLive`)
+ *   POST /:id/warehouse/sources/:sourceId/file  { action, attachmentId, format, fileName, expectedVersion? }
+ *        review a file against the current mapping or save the reviewed attachment for the next load
  *   POST /:id/warehouse/sources/:sourceId/settings { name?, everyMinutes?, fields?, formats?, subjectFields?, notPersonal? }
  *        200 the saved source: what the owner changes by hand in the source panel (wizard.mts wizardSettings)
  *   GET  /:id/warehouse/databases/connections   200 { connections }: the owner's saved database connections (id, label, engine, server, database; never a secret)
@@ -51,7 +53,9 @@
  *        `from` (a raw table as it is), queued for its first refresh; it starts with the owner
  *   POST /:id/warehouse/models/preview          { tableId?, steps, upTo? }  200 { columns, rows, errors, truncated }:
  *        the rows of a recipe up to a step, read as the owner (for the owner's eyes, not the AI's); nothing is saved
- *   POST /:id/warehouse/models/:tableId/recipe  { steps, keep?, confirm?, publish? }  200 { tableId, jobId }: new steps, queued for a
+ *   POST /:id/warehouse/models/:tableId/checks  { action, check?, index?, expectedVersion }  200 { saved, failures? }
+ *        review a quality rule or add, change or remove one for the next refresh
+ *   POST /:id/warehouse/models/:tableId/recipe  { steps, keep?, confirm?, publish?, expectedVersion? }  200 { tableId, jobId }: new steps, queued for a
  *        refresh; 409 model_fields_in_use with `details.impact` when they drop or rename fields other parts use, until confirm;
  *        `publish`: the owner confirmed the summary of /compare, and the refresh it starts is not held for that change
  *   POST /:id/warehouse/models/:tableId/compare { steps }  200 { rowsLive, rowsNext, changed, added, removed, byGroup }: what
@@ -135,6 +139,15 @@ const FIELD_TEXT = 'fields lists { key, type } for columns of the raw table, at 
 const FORMATS_TEXT = 'formats names per column { date?: "dmy" | "mdy" | "ymd", decimal?: "," | "." }.';
 const SUBJECT_FIELDS_TEXT = 'subjectFields lists at most 20 column keys the owner marks as personal.';
 const NOT_PERSONAL_TEXT = 'notPersonal lists at most 200 column keys the owner decided hold no personal data.';
+const FILE_NAME = 'fileName is the name of the uploaded file, at most 255 characters.';
+const FILE_FORMAT = 'format names the file format.';
+const FileUpdateBody = bodyOf({
+    action: z.enum(['review', 'save']),
+    attachmentId: idOf('attachmentId identifies a file of this app.').max(100),
+    format: z.enum(['csv', 'xlsx', 'xls', 'ods', 'json'], { error: FILE_FORMAT }),
+    fileName: worded(FILE_NAME).trim().min(1, FILE_NAME).max(255, FILE_NAME),
+    expectedVersion: wholeNumber('expectedVersion is the version that was reviewed.', { min: 0 }).optional(),
+}, 'A new file for a source');
 const SettingsBody = bodyOf({
     name: worded(NAME_TEXT).trim().min(1, NAME_TEXT).max(200, NAME_TEXT).optional(),
     everyMinutes: wholeNumber(EVERY_TEXT, { min: 1, max: 10080 }).nullable().optional(),
@@ -179,7 +192,27 @@ export const steps = z.array(z.record(z.string().max(40), z.unknown(), { error: 
 const KEEP_TEXT = 'keep lists the columns of the recipe the model table keeps, at most 400.';
 const RECIPE_CONFIRM_TEXT = 'confirm is true when the owner saw what dropping or renaming fields breaks and saves anyway.';
 const RECIPE_PUBLISH_TEXT = 'publish is true when the owner saw the summary of what the steps change and publishes them.';
-const RecipeBody = bodyOf({ steps, keep: idList(KEEP_TEXT, 400).optional(), confirm: flag(RECIPE_CONFIRM_TEXT).optional(), publish: flag(RECIPE_PUBLISH_TEXT).optional() }, 'The recipe of a model table');
+const MODEL_VERSION = wholeNumber('expectedVersion identifies the model as it was reviewed.', { min: 0 });
+const CHECK_COLUMN = idOf('A column of the model table.');
+const CheckBody = bodyOf({
+    action: z.enum(['review', 'add', 'edit', 'remove']),
+    expectedVersion: MODEL_VERSION,
+    index: wholeNumber('index identifies the rule to edit or remove.', { min: 0, max: 49 }).optional(),
+    check: closedObject({
+        kind: z.enum(['not_null', 'unique', 'allowed_values', 'row_count', 'expression', 'relationship']),
+        severity: z.enum(['warn', 'block']),
+        name: z.string().trim().min(1).max(120).optional(),
+        field: CHECK_COLUMN.optional(),
+        fields: z.array(CHECK_COLUMN).min(1).max(8).optional(),
+        values: z.array(z.union([z.string().max(500), z.number(), z.boolean()])).min(1).max(100).optional(),
+        min: z.number().int().nonnegative().optional(),
+        max: z.number().int().nonnegative().optional(),
+        expr: z.string().trim().min(1).max(4000).optional(),
+        table: idOf('The linked table.').optional(),
+        toField: CHECK_COLUMN.optional(),
+    }, 'A model table check').optional(),
+}, 'A change to the quality checks');
+const RecipeBody = bodyOf({ steps, expectedVersion: MODEL_VERSION.optional(), keep: idList(KEEP_TEXT, 400).optional(), confirm: flag(RECIPE_CONFIRM_TEXT).optional(), publish: flag(RECIPE_PUBLISH_TEXT).optional() }, 'The recipe of a model table');
 const CompareBody = bodyOf({ steps }, 'Draft steps of a model table');
 const HELD_TEXT = 'decision is "approve" (the held rows take the table\'s place) or "reject" (they go).';
 const HeldBody = bodyOf({ decision: z.enum(['approve', 'reject'], { error: HELD_TEXT }) }, 'Held rows of a model table');
@@ -306,6 +339,11 @@ function wizardRoutes(app: import('express').Router, deps: WarehouseRouteDeps, g
         owned(deps, async (a, req, res) => { res.json(await w.wizardInspect(a, String(req.params.sourceId), wd)); }));
     app.post('/:id/warehouse/sources/:sourceId/trial', ...gated('run'), json, validate({ params: SourceParams, body: NoBody }),
         owned(deps, async (a, req, res) => { res.json(await w.wizardTrial(a, String(req.params.sourceId), wd)); }));
+    app.post('/:id/warehouse/sources/:sourceId/file', ...gated('change'), json, validate({ params: SourceParams, body: FileUpdateBody }),
+        owned(deps, async (a, req, res) => {
+            const files = nodeRequire('../appStudio/warehouse/fileUpdate.mts') as typeof import('../appStudio/warehouse/fileUpdate.mts');
+            res.json(await files.updateSourceFile(a, String(req.params.sourceId), req.body, wd));
+        }));
     app.post('/:id/warehouse/sources/:sourceId/settings', ...gated('change'), json, validate({ params: SourceParams, body: SettingsBody }),
         owned(deps, async (a, req, res) => { res.json(await w.wizardSettings(a, String(req.params.sourceId), req.body as import('../appStudio/warehouse/wizard.mts').SettingsInput, wd)); }));
     app.post('/:id/warehouse/sources/:sourceId/remove', ...gated('change'), json, validate({ params: SourceParams, body: RemoveBody }),
@@ -342,8 +380,13 @@ function modelRoutes(app: import('express').Router, deps: WarehouseRouteDeps, ga
     // A preview is a read: it follows every step the owner clicks, so it has the read limiter.
     app.post('/:id/warehouse/models/preview', ...gated('read'), json, validate({ params: AppParams, body: PreviewBody }),
         owned(deps, async (a, req, res) => { res.json(await m.previewRecipe(a, req.body as { tableId?: string; steps: unknown[]; upTo?: number }, md)); }));
+    app.post('/:id/warehouse/models/:tableId/checks', ...gated('change'), json, validate({ params: ModelParams, body: CheckBody }),
+        owned(deps, async (a, req, res) => {
+            const checks = nodeRequire('../appStudio/warehouse/modelCheckEditor.mts') as typeof import('../appStudio/warehouse/modelCheckEditor.mts');
+            res.json(await checks.editModelCheck(a, String(req.params.tableId), req.body, md));
+        }));
     app.post('/:id/warehouse/models/:tableId/recipe', ...gated('change'), json, validate({ params: ModelParams, body: RecipeBody }),
-        owned(deps, async (a, req, res) => { res.json(await m.setModelRecipe(a, String(req.params.tableId), req.body as { steps: unknown[]; keep?: string[]; confirm?: boolean; publish?: boolean }, userIdOf(req), md)); }));
+        owned(deps, async (a, req, res) => { res.json(await m.setModelRecipe(a, String(req.params.tableId), req.body, userIdOf(req), md)); }));
     // A read like the preview: it counts the draft next to the live table.
     app.post('/:id/warehouse/models/:tableId/compare', ...gated('read'), json, validate({ params: ModelParams, body: CompareBody }),
         owned(deps, async (a, req, res) => {

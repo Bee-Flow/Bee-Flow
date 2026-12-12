@@ -2,7 +2,7 @@
 // tables built from loaded raw data by a recipe, refreshed next to the live table and swapped in.
 // Every call is checked: a refused request throws with the server's sentence.
 
-import { apiJson } from './typedRequest';
+import { apiJson, type ApiBody } from './typedRequest';
 import type { DataRun } from './studioWarehouse';
 import type { Grain } from './studioWarehouseSplit';
 
@@ -103,6 +103,7 @@ export function fieldsInUseOf(e: unknown): ImpactItem[] | null {
 }
 
 export interface ModelTablesView {
+    version?: number;
     tables: ModelTableView[];
     rawTables: Array<{ id: string; name: string; fields: Array<{ key: string; name: string; type: string }> }>;
     /** The app roles the owner can give access to. */
@@ -239,9 +240,12 @@ export function goLiveAskOf(e: unknown): GoLiveAsk | null {
  * renaming fields breaks (fieldsInUseOf) and saves anyway; `publish`, the owner saw the summary of
  * `compare` and publishes: the refresh it starts is not held for this change.
  */
-export interface RecipeSaveOptions { keep?: string[]; confirm?: boolean; publish?: boolean }
+export type CheckInput = ApiBody<'POST /api/studio-apps/{id}/warehouse/models/{tableId}/checks'>;
+export type QualityRule = NonNullable<CheckInput['check']>;
+export interface RecipeSaveOptions { expectedVersion?: number; keep?: string[]; confirm?: boolean; publish?: boolean }
 
 export interface ModelTablesApi {
+    check(appId: string, tableId: string, input: CheckInput): Promise<{ saved: boolean; failures?: number }>;
     list(appId: string): Promise<ModelTablesView>;
     create(appId: string, from: string, name?: string): Promise<{ tableId: string; jobId: string }>;
     preview(appId: string, input: { tableId?: string; steps: RecipeStep[]; upTo?: number }): Promise<RecipePreview>;
@@ -271,7 +275,8 @@ export const modelTablesApi: ModelTablesApi = {
     quarantine: (appId, tableId, steps) => apiJson('POST /api/studio-apps/{id}/warehouse/models/{tableId}/quarantine', { params: { id: appId, tableId }, body: steps ? { steps } : {} }),
     columnCheck: (appId, input) => apiJson('POST /api/studio-apps/{id}/warehouse/query/column-check', { params: { id: appId }, body: input }),
     columnSuggest: (appId, input) => apiJson('POST /api/studio-apps/{id}/warehouse/query/column-suggest', { params: { id: appId }, body: input }),
-    setRecipe: (appId, tableId, steps, opts = {}) => apiJson('POST /api/studio-apps/{id}/warehouse/models/{tableId}/recipe', { params: { id: appId, tableId }, body: { steps, ...(opts.keep ? { keep: opts.keep } : {}), ...(opts.confirm ? { confirm: true } : {}), ...(opts.publish ? { publish: true } : {}) } }),
+    check: (appId, tableId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/models/{tableId}/checks', { params: { id: appId, tableId }, body }),
+    setRecipe: (appId, tableId, steps, opts = {}) => apiJson('POST /api/studio-apps/{id}/warehouse/models/{tableId}/recipe', { params: { id: appId, tableId }, body: { steps, expectedVersion: opts.expectedVersion, ...(opts.keep ? { keep: opts.keep } : {}), ...(opts.confirm ? { confirm: true } : {}), ...(opts.publish ? { publish: true } : {}) } }),
     compare: (appId, tableId, steps) => apiJson('POST /api/studio-apps/{id}/warehouse/models/{tableId}/compare', { params: { id: appId, tableId }, body: { steps } }),
     refresh: (appId, tableId) => apiJson('POST /api/studio-apps/{id}/warehouse/models/{tableId}/refresh', { params: { id: appId, tableId }, body: {} }),
     setAccess: (appId, tableId, access) => apiJson('POST /api/studio-apps/{id}/warehouse/models/{tableId}/access', { params: { id: appId, tableId }, body: { ...access, confirmed: true } }),

@@ -6,7 +6,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import type { WarehouseApi } from '@/api/studioWarehouse';
 import type { ColumnCheck, ModelTablesApi, RecipeStep } from '@/api/studioWarehouseModels';
-import { isLive } from '../warehouseQueries';
+import { codeOf, isLive } from '../warehouseQueries';
 
 const FOLLOW_MS = 3_000;
 const keyOf = (appId: string) => ['studio-warehouse-models', appId] as const;
@@ -90,6 +90,9 @@ export function useModelChange<V, R>(appId: string | undefined, fn: (v: V) => Pr
     return useMutation({
         mutationFn: fn,
         onSuccess: async () => { await client.invalidateQueries({ queryKey: keyOf(appId ?? '') }); },
+        onError: async (err) => {
+            if (codeOf(err) === 'conflict') await client.invalidateQueries({ queryKey: keyOf(appId ?? '') });
+        },
     }, client);
 }
 

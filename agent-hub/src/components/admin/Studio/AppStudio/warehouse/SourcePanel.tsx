@@ -24,6 +24,7 @@ import useAskAi from '../inspector/useAskAi';
 import PreviewGrid, { profilesOf } from './query/PreviewGrid';
 import SourceMenu from './SourceMenu';
 import SourceRuns from './SourceRuns';
+import UpdateFile from './UpdateFile';
 import SourceSettingsForm from './SourceSettingsForm';
 import RefusalNote from './RefusalNote';
 import TrialSummary from './TrialSummary';
@@ -87,12 +88,13 @@ export default function SourcePanel({ api, appId, source, tableName, subjectFiel
                 <SourceMenu api={api} appId={appId} source={source} tableName={tableName} subjectNames={subjectFields.map((k) => fields.find((f) => f.key === k)?.name || k)} disabled={disabled} onRemoved={onClose} />
             </span>
         )}>
-            <div className="flex flex-col gap-3 p-4" data-testid="source-panel">
+            <div className="studio-source-panel flex flex-col gap-3 p-4" data-testid="source-panel">
                 <TransformLoaded {...{ source, tableName, disabled, onTransform }} />
                 <Tabs items={items} value={tab} onChange={setTab} label={t('studio_warehouse.panel.tabs', 'Source sections')} idPrefix={PREFIX} className="flex-wrap" />
                 <div id={tabPanelId(PREFIX, tab)} role="tabpanel" aria-labelledby={tabId(PREFIX, tab)} className="flex flex-col gap-3">
                     {tab === 'settings' ? (
                         <>
+                            {source.kind === 'file' ? <UpdateFile api={api} appId={appId} source={source} disabled={disabled} /> : null}
                             <SettingsTab api={api} appId={appId} source={source} tableName={tableName} disabled={disabled} t={t} />
                             <SourceSettingsForm key={source.id} api={api} appId={appId} source={source} fields={fields} subjectFields={subjectFields} personalByName={personalByName} disabled={disabled} />
                         </>

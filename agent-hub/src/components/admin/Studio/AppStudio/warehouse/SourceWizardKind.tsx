@@ -6,7 +6,7 @@
 import useTranslation from '@/hooks/useTranslation';
 import { Checkbox, Select, TextField } from '@/ui/fields';
 import { useId } from 'react';
-import { UploadCloud } from 'lucide-react';
+import FilePicker from './FilePicker';
 import { chooseSource } from './sourceWizardModel';
 import { sourceChoices } from './ConnectionLibrary';
 import { refusalText } from './sourcesModel';
@@ -20,7 +20,7 @@ type T = ReturnType<typeof useTranslation>['t'];
 type Set = (fn: (s: WizardState) => WizardState) => void;
 
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
-const FILE_ACCEPT = '.csv,.xlsx,.xls,.ods,.json';
+
 
 interface KindProps { api: WarehouseApi; appId: string; state: WizardState; set: Set; onFile: (f: File) => Promise<void>; busy: boolean; t: T }
 
@@ -141,17 +141,7 @@ function FileFields({ state: s, set, onFile, busy, t }: { state: WizardState; se
     const spreadsheet = s.file.format === 'xlsx' || s.file.format === 'xls' || s.file.format === 'ods';
     return (
         <>
-            <Labeled label={t('studio_warehouse.wizard.file', 'File (CSV, Excel, OpenDocument or JSON)')}>{(id) => (
-                <div className="studio-wizard-file">
-                    <UploadCloud size={25} aria-hidden />
-                    <strong>{t('studio_workspace.drop_file', 'Drop a file here or choose a file')}</strong>
-                    <input id={id} type="file" accept={FILE_ACCEPT} disabled={busy} onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void onFile(file);
-                        e.target.value = '';
-                    }} />
-                </div>
-            )}</Labeled>
+            <FilePicker busy={busy} onFile={onFile} />
             {s.file.fileName ? <p className={MUTED}>{t('studio_warehouse.wizard.file_stored', 'Uploaded: {name}', { name: s.file.fileName })}</p> : null}
             <Labeled label={t('studio_warehouse.wizard.skip_rows', 'Rows to skip above the table')}>{(id) => (
                 <TextField id={id} value={String(s.file.skipRows)} inputMode="numeric" onChange={(e) => { const n = Number(e.target.value); setFile({ skipRows: Number.isInteger(n) && n >= 0 ? Math.min(n, 1000) : 0 }); }} />

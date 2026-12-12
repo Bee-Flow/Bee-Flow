@@ -3,7 +3,7 @@
 // checked: a refused request throws a RefusedError with the server's sentence.
 
 import { API_BASE, mutate } from './mutate';
-import { apiJson } from './typedRequest';
+import { apiJson, type ApiBody } from './typedRequest';
 
 type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
@@ -243,7 +243,15 @@ export interface TrialResult {
     personalColumns?: PersonalProfile[];
 }
 
+export type FileUpdateInput = ApiBody<'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/file'>;
+export interface FileReview {
+    saved: boolean; version: number; compatible: boolean; read: number; more: boolean;
+    accepted: number; rejected: number; duplicates: number; extra: number; missing: string[];
+    keys: string[]; reconciles: boolean;
+}
+
 export interface WarehouseApi {
+    updateFile(appId: string, sourceId: string, input: FileUpdateInput): Promise<FileReview>;
     overview(appId: string): Promise<WarehouseView>;
     runs(appId: string, sourceId: string | null): Promise<DataRun[]>;
     runNow(appId: string, sourceId: string): Promise<{ jobId: string; existing: boolean }>;
@@ -322,6 +330,7 @@ export const inboxUrl = (path: string): string => new URL(`${API_BASE}${path}`, 
 const sourceParams = (appId: string, sourceId: string) => ({ id: appId, sourceId });
 
 export const warehouseApi: WarehouseApi = {
+    updateFile: (appId, sourceId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/file', { params: sourceParams(appId, sourceId), body }),
     overview: (appId) => apiJson('GET /api/studio-apps/{id}/warehouse', { params: { id: appId } }),
     runs: async (appId, sourceId) => (await apiJson<'GET /api/studio-apps/{id}/warehouse/runs', { runs: DataRun[] }>(
         'GET /api/studio-apps/{id}/warehouse/runs', { params: { id: appId }, query: { sourceId: sourceId ?? undefined, limit: 50 } },
