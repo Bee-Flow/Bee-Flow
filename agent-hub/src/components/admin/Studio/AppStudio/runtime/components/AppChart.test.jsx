@@ -50,6 +50,14 @@ describe('AppChart', () => {
         expect(container.querySelector('svg.recharts-surface')).toBeTruthy();
     });
 
+    it('keeps an empty aggregate empty in a dashboard preview', () => {
+        const source = { kind: 'aggregate', tableId: 'tbl_sale01', aggregates: [{ fn: 'count', as: 'n' }] };
+        const dataState = { [dataCacheKey(source)]: { status: 'success', result: { rows: [] } } };
+        const { getByText, queryByText } = withRuntime(<AppChart node={chartNode({ source })} />, { mode: 'edit', dataState });
+        expect(getByText('No chart data yet.')).toBeTruthy();
+        expect(queryByText('Sample')).toBeNull();
+    });
+
     it('shows an empty state in run mode when unbound', () => {
         const node = chartNode({ source: { kind: 'static', value: [] }, series: [] });
         const { container, getByText } = withRuntime(<AppChart node={node} />, { mode: 'run' });

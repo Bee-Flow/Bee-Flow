@@ -203,11 +203,10 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     const [wrapRef, width, measuredHeight] = useMeasuredBox();
     // One measure without a split resolves to its number: one bar (chartRows.ts).
     const rows = useMemo<ChartRow[]>(() => chartRowsOf(source, xKey, resolved.measureColumns), [source, xKey, resolved.measureColumns]);
-    const onMeasures = !!props.source && typeof props.source === 'object' && (props.source as { kind?: unknown }).kind === 'measures';
-
-    // Edit mode never shows a blank box: fall back to a built-in sample series. Not on measures:
-    // made-up numbers there would read as the measure's own, so its empty state shows instead.
-    const usingPlaceholder = rows.length === 0 && mode === 'edit' && !isLoading && !onMeasures;
+    const kind = props.source && typeof props.source === 'object' ? (props.source as { kind?: unknown }).kind : null;
+    const onMeasures = kind === 'measures';
+    // Sample bars are for unbound components. A real binding can be empty, including in the editor.
+    const usingPlaceholder = rows.length === 0 && mode === 'edit' && !isLoading && (!props.source || kind === 'static');
     const baseData: ChartRow[] = usingPlaceholder ? PLACEHOLDER_DATA : rows;
     const baseXKey = usingPlaceholder ? PLACEHOLDER_XKEY : xKey;
 
