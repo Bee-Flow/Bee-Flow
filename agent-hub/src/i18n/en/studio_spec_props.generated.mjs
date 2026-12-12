@@ -94,6 +94,7 @@ export default {
     "studio_spec_props.folderId": "Folder",
     "studio_spec_props.format": "Format",
     "studio_spec_props.formatOptions": "Format options",
+    "studio_spec_props.framed": "Show in a panel",
     "studio_spec_props.from": "From",
     "studio_spec_props.greeting": "Greeting",
     "studio_spec_props.group": "Group",

@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import AiLookupTables from './AiLookupTables';
 import useTranslation from '@/hooks/useTranslation';
 import { useMemo, useState } from 'react';
 import { INPUT_CLS } from './panels/kit';
@@ -273,6 +274,7 @@ export function AiGenerateEditor({ action, commit, formFields, disabled }: AiGen
             )}
             <ModelTierRow value={action.modelTier} onChange={(tier) => set({ modelTier: tier })} disabled={disabled} />
             <KbMultiSelect value={action.knowledgeBaseIds} onChange={(ids) => set({ knowledgeBaseIds: ids })} disabled={disabled} />
+            <AiLookupTables selected={action.lookupTables} onChange={(lookupTables) => set({ lookupTables })} disabled={disabled} />
             <AiReliabilityFields action={action} set={set} disabled={disabled} />
             <ResultVarField value={action.resultVar} onChange={(v) => set({ resultVar: v })} disabled={disabled} required />
         </>

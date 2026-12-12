@@ -29,6 +29,7 @@ export type NamedField = SchemaField & { name: string };
 export interface AiAction extends AppAction {
     resultVar?: string;
     knowledgeBaseIds?: string[];
+    lookupTables?: string[];
     modelTier?: string | null;
     schema?: SchemaField[];
     source?: SourceBinding | null;

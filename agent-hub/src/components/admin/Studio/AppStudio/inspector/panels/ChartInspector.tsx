@@ -94,6 +94,7 @@ interface ChartInspectorProps {
     xType?: string;
     series?: ChartSeries[];
     stacked?: boolean;
+    framed?: boolean;
     showLegend?: boolean;
     showGrid?: boolean;
     valueFormat?: string;
@@ -187,6 +188,7 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
             {!isPie ? (
                 <Toggle label={t('studio_apps_panels.chart.stacked', 'Stacked')} checked={!!props.stacked} onChange={(v) => patch({ stacked: v })} disabled={disabled} size="sm" />
             ) : null}
+            <Toggle label={t('studio_spec_props.framed', 'Show in a panel')} checked={props.framed === true} onChange={(framed) => patch({ framed })} disabled={disabled} size="sm" />
             <Toggle label={t('studio_apps_panels.chart.show_legend', 'Show legend')} checked={props.showLegend !== false} onChange={(v) => patch({ showLegend: v })} disabled={disabled} size="sm" />
             {!isPie ? (
                 <Toggle label={t('studio_apps_panels.chart.show_grid', 'Show grid')} checked={props.showGrid !== false} onChange={(v) => patch({ showGrid: v })} disabled={disabled} size="sm" />
@@ -273,4 +275,4 @@ function ColourRow({ value, onPick }: { value?: string; onPick: (colour: string 
     );
 }
 
-registerInspector('chart', ChartInspector, { props: ['chartType', 'source', 'title', 'xKey', 'xType', 'series', 'stacked', 'showLegend', 'showGrid', 'valueFormat', 'unitLabel', 'yMin', 'yMax', 'referenceBands', 'referenceLines', 'formatOptions', 'interactions', 'drill', 'drillTarget'], items: { series: ['key', 'label', 'color'], interactions: ['target', 'mode'], drill: ['date', 'level', 'path'], referenceBands: ['from', 'to', 'label', 'color'], referenceLines: ['value', 'label', 'color'] } });
+registerInspector('chart', ChartInspector, { props: ['framed', 'chartType', 'source', 'title', 'xKey', 'xType', 'series', 'stacked', 'showLegend', 'showGrid', 'valueFormat', 'unitLabel', 'yMin', 'yMax', 'referenceBands', 'referenceLines', 'formatOptions', 'interactions', 'drill', 'drillTarget'], items: { series: ['key', 'label', 'color'], interactions: ['target', 'mode'], drill: ['date', 'level', 'path'], referenceBands: ['from', 'to', 'label', 'color'], referenceLines: ['value', 'label', 'color'] } });

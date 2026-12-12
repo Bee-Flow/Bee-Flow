@@ -17,3 +17,10 @@ test('a raw table is listed as raw; a model or app table carries no layer', () =
     assert.equal('layer' in publicTable({ id: 'tbl_orders', key: 'orders', fields }, 'owner'), false);
     assert.equal('layer' in publicTable({ id: 'tbl_sales', key: 'sales', layer: 'model', fields }, 'owner'), false);
 });
+
+test('the editor can offer a readable app table to a lookup without disclosing warehouse membership to viewers', () => {
+    const table = { id: 'tbl_orders', key: 'orders', fields: [] };
+    assert.equal(publicTable(table, 'owner').aiLookupEligible, true);
+    for (const layer of ['model', 'raw']) assert.equal(publicTable({ ...table, layer }, 'owner').aiLookupEligible, undefined);
+    assert.equal(publicTable(table, 'staff').aiLookupEligible, undefined);
+});

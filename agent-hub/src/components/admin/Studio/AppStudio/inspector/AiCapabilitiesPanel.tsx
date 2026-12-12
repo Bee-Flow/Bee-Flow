@@ -105,7 +105,11 @@ function PanelBody({ definition, onWebSearchChange, disabled, caps, state }: Bod
                 <span className="text-xs font-semibold text-[var(--text-secondary)]">{t('studio_ai_caps.can_heading', 'It can use')}</span>
                 <ul className="flex flex-col gap-2" aria-label={t('studio_ai_caps.can_heading', 'It can use')}>
                     <Row label={t('studio_ai_caps.app_data.label', "This app's tables and files")}
-                        detail={t('studio_ai_caps.app_data.detail', 'The records, uploads and documents a step points it at.')} status={always} />
+                        detail={t('studio_ai_caps.app_data.detail', 'The records, uploads and documents a step points it at.')} status={always}>
+                        <p className="text-xs text-[var(--text-muted)]">
+                            {t('studio_workspace.lookup_usage', 'Tables selected for AI lookups · {n}. Each lookup applies the viewer’s row and column permissions.', { n: usage.lookupTables })}
+                        </p>
+                    </Row>
                     <Row label={t('studio_ai_caps.knowledge.label', 'Knowledge bases')}
                         detail={t('studio_ai_caps.knowledge.detail', 'Only the knowledge bases chosen in a step. Chosen now: {count}.', { count: usage.knowledgeBases })} status={perStep} />
                     <Row label={t('studio_ai_caps.web_search.label', 'Web search')}
