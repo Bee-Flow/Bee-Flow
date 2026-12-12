@@ -2,7 +2,7 @@ import {
     Area, AreaChart, Bar, BarChart, Cell, LabelList, Line, LineChart, Pie, PieChart,
     ReferenceArea, ReferenceLine, XAxis, YAxis, type MouseHandlerDataParam,
 } from 'recharts';
-import { CHART_AXIS, resolveSeriesColor } from '../chartPalette';
+import { CHART_AXIS, MAX_BAR_SIZE, resolveSeriesColor } from '../chartPalette';
 import type { JSX, ReactNode } from 'react';
 import type { ChartRow, ReferenceBandSpec, ReferenceLineSpec, SeriesSpec } from './AppChart.types';
 import { moreChartPlot } from './AppChartPlotsMore';
@@ -139,7 +139,7 @@ function linePlot({ width, height, data, series, palette, animate, clickable, ch
                     name={s.label || s.key}
                     stroke={resolveSeriesColor(s.color, i, palette)}
                     strokeWidth={2}
-                    dot={false}
+                    dot={data.length === 1}
                     isAnimationActive={animate}
                 />
             ))}
@@ -165,6 +165,7 @@ function areaPlot({ width, height, data, series, palette, animate, stacked, clic
                         stroke={color}
                         fill={color}
                         fillOpacity={0.2}
+                        dot={data.length === 1}
                         strokeWidth={2}
                         isAnimationActive={animate}
                     />
@@ -234,6 +235,7 @@ function horizontalBarPlot(args: PlotArgs) {
                     stackId={stacked ? 'stack' : undefined}
                     fill={resolveSeriesColor(s.color, i, palette)}
                     radius={[0, 3, 3, 0]}
+                    maxBarSize={MAX_BAR_SIZE}
                     isAnimationActive={animate}
                 >
                     {show ? (
@@ -269,6 +271,7 @@ function barPlot({ width, height, data, series, palette, animate, stacked, click
                     // points produced 200px-wide bars that hung off both
                     // ends of the plot and buried the y-axis labels.
                     barSize={barSize}
+                    maxBarSize={MAX_BAR_SIZE}
                     isAnimationActive={animate}
                 />
             ))}

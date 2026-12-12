@@ -2,7 +2,7 @@ import {
     Area, Bar, Cell, ComposedChart, Funnel, FunnelChart, LabelList, Line, PolarAngleAxis, PolarGrid,
     PolarRadiusAxis, Radar, RadarChart, Scatter, ScatterChart, XAxis, YAxis,
 } from 'recharts';
-import { CHART_AXIS, resolveSeriesColor } from '../chartPalette';
+import { CHART_AXIS, MAX_BAR_SIZE, resolveSeriesColor } from '../chartPalette';
 import type { JSX } from 'react';
 import type { PlotArgs } from './AppChartPlots';
 import type { ChartRow, SeriesSpec } from './AppChart.types';
@@ -29,7 +29,7 @@ function comboSeries(s: SeriesSpec, i: number, palette: string[] | null, stacked
     const common = { key: s.key, dataKey: s.key, name: s.label || s.key, isAnimationActive: false, ...(s.yAxis === SECOND_AXIS ? { yAxisId: SECOND_AXIS } : null) };
     if (s.type === 'line') return <Line {...common} type="monotone" stroke={color} strokeWidth={2} dot={false} />;
     if (s.type === 'area') return <Area {...common} type="monotone" stroke={color} fill={color} fillOpacity={0.2} strokeWidth={2} stackId={stacked ? 'area' : undefined} />;
-    return <Bar {...common} fill={color} radius={[3, 3, 0, 0]} stackId={stacked ? 'bar' : undefined} />;
+    return <Bar {...common} fill={color} maxBarSize={MAX_BAR_SIZE} radius={[3, 3, 0, 0]} stackId={stacked ? 'bar' : undefined} />;
 }
 
 function comboPlot({ width, height, data, series, palette, stacked, clickable, chartClick, fmt, fmtSecond, parts }: PlotArgs) {

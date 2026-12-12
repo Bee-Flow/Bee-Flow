@@ -20,6 +20,13 @@ describe('chartPlot', () => {
         expect(chartPlot(args()).type).toBe(BarChart);
     });
 
+    it('keeps a single point visible and a single bar narrow in a large chart', () => {
+        const series = (o: Partial<PlotArgs>) => chartPlot(args(o)).props.children.flat().find((c: { props?: object }) => c?.props)?.props;
+        expect(series({ chartType: 'line' }).dot).toBe(true);
+        expect(series({ chartType: 'area' }).dot).toBe(true);
+        expect(series({ chartType: 'bar' }).maxBarSize).toBeLessThan(50);
+    });
+
     it('lays a horizontal bar chart down', () => {
         const el = chartPlot(args({ horizontal: true }));
         expect(el.type).toBe(BarChart);
