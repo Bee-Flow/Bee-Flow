@@ -10,7 +10,7 @@ type Field = { key: string; name: string; type: string };
 
 /** "One row per Order no. and Line", or the person's own words for a row; a sentence for a table that does not say. */
 export function grainText(grain: Grain | null | undefined, fields: readonly Field[], t: T): string {
-    if (!grain || !grain.fields.length) return t('studio_split.grain.none', 'This table does not say yet what one row is.');
+    if (!grain || !grain.fields.length) return t('studio_workspace.noGrain', 'No unique row key set.');
     const names = grain.fields.map((k) => fields.find((f) => f.key === k)?.name || k).join(t('studio_split.grain.and', ' and '));
     return grain.label
         ? t('studio_split.grain.label', 'One row is {label}: {names} is unique', { label: grain.label, names })

@@ -47,7 +47,7 @@
 .studio-recipe-conflict ol { list-style: decimal; margin: 8px 0; padding-inline-start: 20px; }
 .studio-recipe-conflict label { display: flex; gap: 6px; align-items: center; }
 .studio-query [data-testid=table-preview] { position: sticky; top: 0; }
-.studio-query [data-testid=table-preview] h3 { margin-bottom: 5px; font-weight: 600; }
+.studio-query [data-testid=table-preview] h3 { margin-bottom: 0; font-weight: 600; }
 .studio-query [data-testid=step-list] ol { gap: 7px; }
 .studio-query [data-testid=step-list] ol > li { padding: 9px; box-shadow: none; }
 .studio-query [data-testid=step-list] ol > li:has([aria-pressed=true]) { border-color: var(--studio-blue); background: var(--studio-tint); }
@@ -123,3 +123,37 @@
 .studio-checks [data-check-kind] { padding-block: 10px; align-items: center; border-bottom: var(--studio-rule); }
 .studio-checks [data-check-kind] > span:first-child { flex: 1 1 180px; }
 .studio-checks [role=alert] { color: var(--ui-danger); }
+
+.studio-model-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.studio-model-heading > div { flex: 1 1 245px; }
+.studio-model-screen [data-testid=table-shape] > div:first-child {
+    background: color-mix(in srgb, var(--ui-text) 3%, var(--studio-surface));
+    border-radius: 9px;
+    padding: 8px 12px;
+}
+.studio-model-screen [data-testid=grain-text] { font-size: 13px; color: var(--ui-text-muted); }
+.studio-model-screen [data-testid=grain-text] + button { margin-inline-end: auto; }
+.studio-model-runs li { padding-block: 10px; }
+.studio-model-runs li > span:last-of-type { line-height: 1.5; }
+.studio-model-runs [data-testid=refresh-mode] { color: var(--ui-text-muted); }
+.studio-preview-held {
+    color: var(--studio-amber);
+    background-color: color-mix(in srgb, var(--studio-amber) 7%, var(--studio-surface));
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 500;
+    font-size: 13px;
+}
+.studio-query [data-testid=table-preview] > section:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+@container studio-query (width >= 1020px) {
+    .studio-query [data-testid=table-preview] > section:first-child {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+    }
+    .studio-query [data-testid=table-preview] :is(.studio-preview-grid, p) { grid-column: 1 / -1; }
+    .studio-query [data-testid=table-preview] .studio-preview-controls { grid-column: 2; grid-row: 1; }
+}

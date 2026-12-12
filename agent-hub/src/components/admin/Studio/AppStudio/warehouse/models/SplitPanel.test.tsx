@@ -35,7 +35,7 @@ const fakeSplit = (preview: SplitPreview): SplitApi & { [k in keyof SplitApi]: R
 
 describe('splitModel', () => {
     it('says what one row is in words, and drafts a split from the selected columns', () => {
-        expect(grainText(null, LINES.fields, t)).toBe('This table does not say yet what one row is.');
+        expect(grainText(null, LINES.fields, t)).toBe('No unique row key set.');
         expect(grainText({ fields: ['order_no', 'amount'], label: null, severity: 'block' }, LINES.fields, t)).toBe('One row per Order no. and Amount');
         expect(grainText({ fields: ['order_no'], label: 'an order line', severity: 'block' }, LINES.fields, t)).toBe('One row is an order line: Order no. is unique');
         expect([nameFromKey('Customer no.'), nameFromKey('product_code'), nameFromKey('region'), nameFromKey('Klantnummer'), nameFromKey('klant_nr'), nameFromKey('Postcode')]).toEqual(['Customer', 'Product', 'Region', 'Klant', 'Klant', 'Postcode']);
@@ -62,7 +62,7 @@ describe('TableShape and SplitPanel', () => {
     it('changes what one row is: the fields unique together and the words for a row', async () => {
         const api = fakeSplit(PREVIEW());
         renderWithClient(<TableShape appId="app-1" table={LINES} api={api} />);
-        expect(screen.getByTestId('grain-text')).toHaveTextContent('This table does not say yet what one row is.');
+        expect(screen.getByTestId('grain-text')).toHaveTextContent('No unique row key set.');
         await userEvent.click(screen.getByRole('button', { name: 'Change' }));
         const form = screen.getByTestId('grain-form');
         await userEvent.click(within(form).getByLabelText('order_no'));

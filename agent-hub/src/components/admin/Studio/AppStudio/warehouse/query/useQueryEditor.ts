@@ -4,7 +4,7 @@
  * each step leaves, the profile of the columns). The steps are a draft kept in the tab (recipeDraft.ts)
  * until the person publishes them; the published table is not touched before that.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ImpactItem, ModelTablesApi, ModelTablesView, ModelTableView, RecipeColumn, RecipeStep } from '@/api/studioWarehouseModels';
 import { stepsOf } from '../models/modelTablesModel';
 import { useModelChange, useQuarantine, useRecipePreview, useStepMeasure, useStepProfile } from '../models/modelTableQueries';
@@ -31,7 +31,7 @@ export function useQueryEditor(api: ModelTablesApi, appId: string, view: ModelTa
     const history = useRecipeHistory(appId, table.id, saved);
     const { steps, selected, commit } = history;
     const [settings, setSettings] = useState<Settings | null>(null);
-    const preview = useRecipePreview(api, appId);
+    const preview = useRecipePreview(api, appId, table.id, steps, selected);
     // Publishing, after the summary: `confirm` when the owner saw what dropping or renaming fields in use breaks
     // (409 model_fields_in_use) and publishes anyway. The refresh it starts is not held for this change.
     const save = useModelChange(appId, ({ s, confirm }: { s: RecipeStep[]; confirm?: boolean }) => api.setRecipe(appId, table.id, s, {
@@ -42,8 +42,6 @@ export function useQueryEditor(api: ModelTablesApi, appId: string, view: ModelTa
     const measure = useStepMeasure(api, appId, table.id, steps);
     const profile = useStepProfile(api, appId, table.id, steps, selected);
     const quarantine = useQuarantine(api, appId, table.id);
-    const { mutate } = preview;
-    useEffect(() => { mutate({ tableId: table.id, steps, upTo: selected }); }, [mutate, table.id, steps, selected]);
     const columns: RecipeColumn[] = preview.data?.columns ?? table.columns;
     const start = (draft: StepDraft, index: number | null = null) => {
         setSettings({ index, draft });

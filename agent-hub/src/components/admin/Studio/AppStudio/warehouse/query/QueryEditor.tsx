@@ -99,15 +99,15 @@ function draftTime(at: number | null, locale: string): string {
     return at === null ? '' : new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at);
 }
 
-interface DraftBarProps { e: Editor; table: ModelTableView; panel: ColumnPanel; heads: ColumnProfile[]; disabled: boolean; locale: string; format: (n: number) => string; onPublish: () => void; t: T }
+interface DraftBarProps { children: ReactNode; e: Editor; table: ModelTableView; panel: ColumnPanel; heads: ColumnProfile[]; disabled: boolean; locale: string; format: (n: number) => string; onPublish: () => void; t: T }
 
 /** The line above the screen: the draft and its two actions, and the one AI button. */
-function DraftBar({ e, table, panel, heads, disabled, locale, format, onPublish, t }: DraftBarProps) {
+function DraftBar({ e, table, panel, heads, disabled, locale, format, onPublish, t, children }: DraftBarProps) {
     const askAi = useAskAi();
     const kind = e.steps[e.selected] ? partsOf(e.steps[e.selected]).kind : '';
     const status = e.changed
         ? t('studio_table.draft.status', 'Draft · {n} changed · kept {time}', { n: format(e.changedSteps), time: draftTime(e.draftAt, locale) })
-        : t('studio_table.draft.published', 'Published');
+        : t('studio_workspace.stepsPublished', 'Steps published');
     return (
         <div className="flex flex-wrap items-center justify-between gap-2" data-testid="draft-bar">
             <span className={`${MUTED} whitespace-nowrap`} data-testid="draft-status">{status}</span>
@@ -118,6 +118,7 @@ function DraftBar({ e, table, panel, heads, disabled, locale, format, onPublish,
                         <Button size="sm" variant="primary" disabled={disabled || !!e.settings || e.save.isPending} onClick={onPublish}>{t('studio_table.draft.publish', 'Publish changes')}</Button>
                     </>
                 ) : null}
+                {children}
                 <AskAiButton disabled={disabled || !!e.settings || e.changed || !kind} onClick={() => askAi(askFor(e, table, panel, heads, t), { kind: 'recipeStep', tableId: table.id, stepIndex: e.selected, stepKind: kind })}>
                     {t('studio_query.edit', 'Edit')}
                 </AskAiButton>
@@ -134,7 +135,8 @@ function RowsSection({ e, table, format, heads, onOpenColumn, t }: RowsProps) {
     const errors = e.preview.data?.errors ?? [];
     return (
         <section aria-label={t('studio_warehouse.models.preview_title', 'Rows of {name}', { name: table.name })} className="flex min-w-0 flex-col gap-1">
-            <h3 className="text-sm font-medium text-[var(--text-primary)]">{t('studio_table.preview.after', 'The table after step {n} of {of}', { n: e.selected + 1, of: e.steps.length })}</h3>
+            <h3 className="text-sm font-medium text-[var(--text-primary)]">{t('studio_workspace.stepPreview', 'Preview · Step {n} of {of}', { n: e.selected + 1, of: e.steps.length })}</h3>
+            {table.held ? <p className="studio-preview-held">{t('studio_workspace.previewHeld', 'This preview uses the latest inputs. The app keeps the previous data until you review the refresh.')}</p> : null}
             {e.preview.isPending ? <p role="status" className={MUTED}>{t('studio_workspace.loading_sample', 'Reading sample rows…')}</p> : null}
             {errors.length ? <p className="text-xs text-[var(--text-secondary)]" role="status">{t('studio_warehouse.models.preview_errors', 'These steps cannot run yet: {errors}', { errors: errors.join(' ') })}</p> : null}
             {e.preview.error ? <p className="text-xs text-[var(--text-secondary)]" role="alert">{refusalText(e.preview.error, t)}</p> : null}
@@ -250,13 +252,9 @@ interface SidebarProps extends SideProps {
     closeColumn: () => void;
 }
 
-function TransformBar({ api, appId, table, e, name, format, disabled, view, publishing, closeColumn, panel }: StepsTabProps & { view: ModelTablesView; publishing: boolean; closeColumn: () => void }) {
-    return (
-        <RecipeToolbar e={e} disabled={disabled || publishing || panel.open} onAdd={(kind) => { closeColumn(); e.add(kind); }}>
-            <QualityControl api={api} table={table} appId={appId} inputs={[...e.inputs, ...(view.referenceTables ?? [])]} name={name} format={format}
-                changed={e.changed} disabled={disabled || !!e.settings || e.save.isPending} version={view.version} />
-        </RecipeToolbar>
-    );
+function EditorChecks({ api, appId, table, e, name, format, disabled, view }: StepsTabProps & { view: ModelTablesView }) {
+    return <QualityControl api={api} table={table} appId={appId} inputs={[...e.inputs, ...(view.referenceTables ?? [])]} name={name} format={format}
+        changed={e.changed} disabled={disabled || !!e.settings || e.save.isPending} version={view.version} />;
 }
 
 function QuerySidebar({ publishing, opened, closePublish, closeColumn, ...props }: SidebarProps) {
@@ -286,9 +284,11 @@ export default function QueryEditor({ api, appId, view, table, disabled = false,
     const props = { api, appId, table, e, disabled, format, name, panel, t, sidePanels, pivotMax: pivotMaxOf(view) };
     return (
         <div className="studio-query flex min-w-0 flex-col gap-3" data-testid="table-screen-body">
-            <DraftBar e={e} table={table} panel={panel} heads={heads} disabled={disabled} locale={resolvedLocale} format={format} onPublish={() => { setColumn(null); setPublishing(true); }} t={t} />
+            <DraftBar e={e} table={table} panel={panel} heads={heads} disabled={disabled} locale={resolvedLocale} format={format} onPublish={() => { setColumn(null); setPublishing(true); }} t={t}>
+                <EditorChecks {...props} view={view} />
+            </DraftBar>
             {e.conflict ? <p role="status" className="studio-recipe-conflict">{t('studio_workspace.published_changed', 'Someone changed the published steps while you were editing. Review your draft before publishing. Discarding it restores the latest version.')}</p> : null}
-            <TransformBar {...props} view={view} publishing={publishing} closeColumn={() => setColumn(null)} />
+            <RecipeToolbar e={e} disabled={disabled || publishing || panel.open} onAdd={(kind) => { setColumn(null); e.add(kind); }} />
             <div className="studio-query-grid">
                 <div className="flex min-w-0 flex-col gap-3" data-testid="table-preview">
                     {panel.open ? (

@@ -6,14 +6,14 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import type { WarehouseApi } from '@/api/studioWarehouse';
 import type { ColumnCheck, ModelTablesApi, RecipeStep } from '@/api/studioWarehouseModels';
-import { codeOf, isLive } from '../warehouseQueries';
+import { codeOf, isLive, useFinishedRuns } from '../warehouseQueries';
 
 const FOLLOW_MS = 3_000;
 const keyOf = (appId: string) => ['studio-warehouse-models', appId] as const;
 
 export function useModelTables(api: ModelTablesApi, appId: string | undefined) {
     const { client, attached } = useOptionalQueryClient();
-    return useQuery({
+    const result = useQuery({
         queryKey: keyOf(appId ?? ''),
         queryFn: () => api.list(appId as string),
         enabled: attached && !!appId,
@@ -21,6 +21,8 @@ export function useModelTables(api: ModelTablesApi, appId: string | undefined) {
         refetchInterval: (q) => (q.state.data?.tables.some((x) => isLive(x.lastRun)) ? FOLLOW_MS : false),
         retry: false,
     }, client);
+    useFinishedRuns(appId, result.data?.tables, 'refresh');
+    return result;
 }
 
 /** The refreshes of one model table, newest first, from the run log. */
@@ -37,9 +39,15 @@ export function useModelRuns(api: WarehouseApi, appId: string | undefined, table
 }
 
 /** The rows of a recipe up to a step: a read that changes nothing, asked again for every step chosen. */
-export function useRecipePreview(api: ModelTablesApi, appId: string | undefined) {
-    const { client } = useOptionalQueryClient();
-    return useMutation({ mutationFn: (input: Parameters<ModelTablesApi['preview']>[1]) => api.preview(appId as string, input) }, client);
+export function useRecipePreview(api: ModelTablesApi, appId: string, tableId: string, steps: RecipeStep[], upTo: number) {
+    const { client, attached } = useOptionalQueryClient();
+    return useQuery({
+        queryKey: [...keyOf(appId), 'preview', tableId, upTo, stepsKey(steps.slice(0, upTo + 1))],
+        queryFn: () => api.preview(appId, { tableId, steps, upTo }),
+        enabled: attached && !!appId && upTo >= 0 && upTo < steps.length,
+        gcTime: 0,
+        retry: false,
+    }, client);
 }
 
 /** The steps as text with the keys of every object in order, so the same steps are the same query. */

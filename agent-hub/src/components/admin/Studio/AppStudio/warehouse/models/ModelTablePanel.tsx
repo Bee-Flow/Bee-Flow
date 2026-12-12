@@ -8,6 +8,7 @@
  * open it, else the form of ModelAccessForm.tsx), its refreshes from the run log, and the extra panels registered in
  * tableSidePanels.ts.
  */
+import { CircleAlert, RefreshCw, Workflow } from 'lucide-react';
 import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
@@ -16,6 +17,7 @@ import type { WarehouseApi } from '@/api/studioWarehouse';
 import type { ModelTablesApi, ModelTablesView, ModelTableView } from '@/api/studioWarehouseModels';
 import HeldRows from '../map/HeldRows';
 import QueryEditor from '../query/QueryEditor';
+import { isLive } from '../warehouseQueries';
 import { durationText, refusalText, runOutcomeText, runPill } from '../sourcesModel';
 import { refreshedText, useNow } from './freshnessWords';
 import ModelAccessForm from './ModelAccessForm';
@@ -47,8 +49,32 @@ export interface ModelTablePanelProps {
     onOpenAccess?: () => void;
 }
 
-export default function ModelTablePanel({ api, runsApi, appId, view, table, disabled = false, onClose, onChangedChange, onOpenActivity, startMaking = false, onOpenAccess }: ModelTablePanelProps) {
+type ModelHeaderProps = Pick<ModelTablePanelProps, 'onClose' | 'table' | 'disabled'> & { busy: boolean; onRefresh: () => void };
+
+function ModelHeader({ table, onClose, disabled, busy, onRefresh }: ModelHeaderProps) {
     const { t, resolvedLocale } = useTranslation();
+    const fresh = refreshedText(table, useNow(), resolvedLocale, t);
+    return (
+        <div className="studio-model-heading">
+            <Button size="sm" variant="ghost" onClick={onClose}>{t('studio_table.screen.back', '‹ Model tables')}</Button>
+            <span className="studio-data-glyph" data-layer="model"><Workflow size={19} aria-hidden /></span>
+            <div className="mr-auto flex min-w-0 flex-col gap-1">
+                <h2 className="wrap-anywhere text-lg font-semibold">{table.name}</h2>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--ui-text-muted)]">
+                    {table.rows !== null ? <span>{t('studio_workspace.servedRows', 'In the app · {n} rows', { n: table.rows.toLocaleString(resolvedLocale) })}</span> : null}
+                    {fresh ? <span data-testid="table-freshness">{fresh}</span> : null}
+                </div>
+            </div>
+            {table.lastRun ? <StatusPill {...modelRunPill(table.lastRun, t, table.held ? 'waiting' : 'turned_down')} /> : null}
+            <Button size="sm" icon={RefreshCw} disabled={disabled || table.held || isLive(table.lastRun)} busy={busy} onClick={onRefresh}>
+                {t('studio_warehouse.models.refresh', 'Refresh')}
+            </Button>
+        </div>
+    );
+}
+
+export default function ModelTablePanel({ api, runsApi, appId, view, table, disabled = false, onClose, onChangedChange, onOpenActivity, startMaking = false, onOpenAccess }: ModelTablePanelProps) {
+    const { t } = useTranslation();
     const refresh = useModelChange(appId, () => api.refresh(appId, table.id));
     const onRefresh = () => refresh.mutate(undefined, {
         onSuccess: (r) => { toast.success(r.existing ? t('studio_warehouse.models.refresh_already', 'This model table is already refreshing, or waiting to.') : t('studio_warehouse.models.refresh_queued', 'The model table is refreshed in a moment.')); },
@@ -59,23 +85,17 @@ export default function ModelTablePanel({ api, runsApi, appId, view, table, disa
         { id: 'runs', label: t('studio_warehouse.mpanel.tab.runs', 'Refreshes'), content: <RunsTab api={runsApi} appId={appId} table={table} disabled={disabled} t={t} /> },
         ...TABLE_SIDE_PANELS.map((p) => ({ id: p.id, label: p.label(t), content: p.render({ api, appId, view, table, disabled }) })),
     ];
-    const now = useNow();
-    const fresh = refreshedText(table, now, resolvedLocale, t);
     return (
-        <section className="flex min-w-0 flex-col gap-3 p-4" data-testid="model-panel" aria-label={table.name}>
-            <div className="flex flex-wrap items-center gap-3">
-                <Button size="sm" variant="ghost" onClick={onClose}>{t('studio_table.screen.back', '‹ Model tables')}</Button>
-                <h2 className="min-w-0 truncate text-base font-semibold text-[var(--text-primary)]">{table.name}</h2>
-                {fresh ? <span className={MUTED} data-testid="table-freshness">{fresh}</span> : null}
-                {table.lastRun ? <StatusPill {...modelRunPill(table.lastRun, t)} /> : null}
-                <span className="ml-auto"><Button size="sm" disabled={disabled} busy={refresh.isPending} onClick={onRefresh}>{t('studio_warehouse.models.refresh', 'Refresh')}</Button></span>
-            </div>
+        <section className="studio-model-screen flex min-w-0 flex-col gap-3 p-4" data-testid="model-panel" aria-label={table.name}>
+            <ModelHeader table={table} onClose={onClose} onRefresh={onRefresh} disabled={disabled} busy={refresh.isPending} />
             {table.held && onOpenActivity ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 border-[var(--border-default)]" role="status" data-testid="held-in-activity">
-                    <span className="text-sm text-[var(--text-primary)]">{t('studio_activity.held.in_activity', 'New rows are waiting for you.')}</span>
+                <div className="studio-preview-held flex flex-wrap items-center gap-2" role="status" data-testid="held-in-activity">
+                    <CircleAlert size={16} aria-hidden />
+                    <span>{t('studio_activity.held.in_activity', 'New rows are waiting for you.')}</span>
                     <Button size="sm" onClick={() => onOpenActivity(table.id)}>{t('studio_activity.held.open_activity', 'Open in Activity')}</Button>
                 </div>
             ) : <HeldRows api={api} appId={appId} table={table} disabled={disabled} />}
+            {table.lastRun?.errorCode === 'check_warned' ? <p className="studio-preview-held" role="status">{t('studio_workspace.usedWarning', 'New data is in use with a quality warning. Open Refreshes to review the last run.')}</p> : null}
             <TableShape appId={appId} table={table} disabled={disabled} startMaking={startMaking} />
             <QueryEditor api={api} appId={appId} view={view} table={table} disabled={disabled} onChangedChange={onChangedChange} sidePanels={sidePanels} />
         </section>
@@ -98,18 +118,20 @@ function RunsTab({ api, appId, table, disabled, t }: { api: WarehouseApi; appId:
     const runs = q.data ?? [];
     // Counts in the reader's language: "105.000 rijen", not "105000 rijen".
     const number = new Intl.NumberFormat(resolvedLocale);
+    if (q.isPending) return <p className={MUTED}>{t('studio_warehouse.models.loading', 'Loading the model tables…')}</p>;
+    if (q.error) return <p className={MUTED} role="alert">{t('studio_workspace.runsUnavailable', 'Load history is unavailable.')}</p>;
     if (!runs.length) return <p className={MUTED}>{t('studio_warehouse.mpanel.runs_none', 'This model table has not been refreshed yet.')}</p>;
     return (
         <>
-        <ul className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
+        <ul className="studio-model-runs flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
             {runs.map((r, i) => (
                 <li key={r.jobId} className="flex flex-wrap items-center gap-2 border-t pt-1 border-[var(--border-default)]" data-run-status={r.status}>
                     <StatusPill {...modelRunPill(r, t, heldFate(runs, i, table.held))} />
-                    <span>{t('studio_warehouse.models.rows', '{n} rows', { n: number.format(r.inserted) })}</span>
+                    {r.status === 'done' ? <span>{t('studio_warehouse.models.rows', '{n} rows', { n: number.format(r.inserted) })}</span> : null}
                     <span>{durationText(r.durationMs)}</span>
                     <span>{r.startedAt ? new Date(r.startedAt).toLocaleString(resolvedLocale) : ''}</span>
                     {r.refreshMode ? <span className="w-full" data-testid="refresh-mode">{refreshModeText(r.refreshMode, t, resolvedLocale)}</span> : null}
-                    {runOutcomeText(r, t) ? <span className="w-full text-[var(--text-primary)]">{runOutcomeText(r, t)}</span> : null}
+                    <RefreshOutcome run={r} waiting={i === 0 && !!table.held} t={t} />
                 </li>
             ))}
         </ul>
@@ -118,7 +140,13 @@ function RunsTab({ api, appId, table, disabled, t }: { api: WarehouseApi; appId:
     );
 }
 
-/** The pill of a refresh: a running one says it refreshes, not that it loads. */
+function RefreshOutcome({ run, waiting, t }: { run: Parameters<typeof runPill>[0]; waiting: boolean; t: T }) {
+    if (run.errorCode === 'check_held' && !waiting) return null;
+    const message = runOutcomeText(run, t);
+    return message ? <span className="w-full text-[var(--text-primary)]">{message}</span> : null;
+}
+
+
 /** What came of a held run: its rows wait now, were let through (a later run of the owner's approval), were turned down, or were simply replaced. */
 export type HeldFate = 'waiting' | 'let_through' | 'turned_down' | 'held';
 
@@ -130,7 +158,7 @@ export function modelRunPill(run: Parameters<typeof runPill>[0], t: T, fate: Hel
         if (fate === 'let_through') return { status: 'done', label: t('studio_warehouse.models.status_let_through', 'Let through') };
         if (fate === 'turned_down') return { status: 'draft', label: t('studio_warehouse.models.status_turned_down', 'Turned down') };
         if (fate === 'held') return { status: 'draft', label: t('studio_warehouse.models.status_held_past', 'Held') };
-        return { status: 'paused', label: t('studio_warehouse.models.status_held', 'Waits for you') };
+        return { status: 'waiting', label: t('studio_warehouse.models.status_held', 'Waits for you') };
     }
     return pill;
 }

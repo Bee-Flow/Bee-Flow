@@ -123,9 +123,9 @@ export default function QualityControl(props: Props) {
     const { t } = useTranslation();
     const [show, setShow] = useState(false);
     return <>
-        <button type="button" disabled={props.disabled} onClick={() => setShow(true)}>
-            <ShieldCheck size={16} aria-hidden />{t('studio_workspace.checks', 'Quality checks')}
-        </button>
+        <Button size="sm" icon={ShieldCheck} disabled={props.disabled} onClick={() => setShow(true)}>
+            {t('studio_workspace.checks', 'Quality checks')}
+        </Button>
         {show ? <QualityDialog {...props} close={() => setShow(false)} /> : null}
     </>;
 }

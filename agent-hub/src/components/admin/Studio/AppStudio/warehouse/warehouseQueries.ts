@@ -1,6 +1,7 @@
 // The Sources tab's reads and changes, through react-query: idle without an app id or a
 // QueryClientProvider, read again after every change. The api object is injectable (tests).
 
+import { useEffect, useRef } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import type { DataRun, WarehouseApi } from '@/api/studioWarehouse';
@@ -15,9 +16,36 @@ const keys = {
     runs: (appId: string, sourceId: string | null) => ['studio-warehouse', appId, 'runs', sourceId ?? ''] as const,
 };
 
+type RunOwner = { id: string; lastRun: Pick<DataRun, 'jobId' | 'status'> | null };
+const records = ['studio-app-tables', 'studio-app-data', 'studio-measure-current'];
+
+/** A queued job is only a promise. Read row counts, previews, measures and the graph again when it ends. */
+export function useFinishedRuns(appId: string | undefined, list: RunOwner[] | undefined, kind: 'load' | 'refresh') {
+    const { client } = useOptionalQueryClient();
+    const previous = useRef<{ appId: string; list: RunOwner[] } | null>(null);
+    useEffect(() => {
+        if (!appId || !list) return;
+        const old = previous.current;
+        previous.current = { appId, list };
+        if (old?.appId !== appId || old.list === list) return;
+        const before = new Map(old.list.map(({ id, lastRun }) => [id, lastRun]));
+        const finished = list.some(({ id, lastRun }) => {
+            const prior = before.get(id);
+            return lastRun && !isLive(lastRun) && (lastRun.jobId !== prior?.jobId || isLive(prior));
+        });
+        if (!finished) return;
+        // A refresh is observed through the model list itself. Invalidate its children only.
+        void client.invalidateQueries({
+            queryKey: ['studio-warehouse-models', appId],
+            predicate: (q) => kind === 'load' || q.queryKey.length > 2,
+        }, { cancelRefetch: false });
+        for (const key of records) void client.invalidateQueries({ queryKey: [key, appId] }, { cancelRefetch: false });
+    }, [appId, client, list, kind]);
+}
+
 export function useWarehouse(api: WarehouseApi, appId: string | undefined) {
     const { client, attached } = useOptionalQueryClient();
-    return useQuery({
+    const result = useQuery({
         queryKey: keys.overview(appId ?? ''),
         queryFn: () => api.overview(appId as string),
         enabled: attached && !!appId,
@@ -27,6 +55,8 @@ export function useWarehouse(api: WarehouseApi, appId: string | undefined) {
         refetchInterval: (q) => (q.state.data?.sources.some((s) => isLive(s.lastRun)) ? FOLLOW_MS : q.state.data?.sources.some((s) => s.kind === 'push' && s.block === null) ? PUSH_FOLLOW_MS : false),
         retry: false,
     }, client);
+    useFinishedRuns(appId, result.data?.sources, 'load');
+    return result;
 }
 
 export function useWarehouseRuns(api: WarehouseApi, appId: string | undefined, sourceId: string | null) {
@@ -94,7 +124,7 @@ export function useWarehouseChange<V, R>(appId: string | undefined, fn: (v: V) =
 /** A new source also creates a raw table in the graph and in the transformation input list. */
 export function useRefreshWarehouse(appId: string | undefined) {
     const { client } = useOptionalQueryClient();
-    return () => Promise.all(['studio-warehouse', 'studio-warehouse-models', 'studio-app-tables'].map(
+    return () => Promise.all(['studio-warehouse', 'studio-warehouse-models', ...records].map(
         (key) => client.invalidateQueries({ queryKey: [key, appId ?? ''] }),
     ));
 }
