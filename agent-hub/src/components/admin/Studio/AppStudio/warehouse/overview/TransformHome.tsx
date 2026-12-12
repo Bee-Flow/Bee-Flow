@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ArrowRight, Cable, Database, Search, Workflow } from 'lucide-react';
+import { ArrowRight, Cable, Database, Workflow } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
 import { Button } from '@/ui/Button';
 import useTranslation from '@/hooks/useTranslation';
 import type { ModelTableView } from '@/api/studioWarehouseModels';
@@ -60,9 +61,7 @@ export default function TransformHome(p: Props) {
                 <Button icon={Cable} onClick={p.onAdd} variant="primary">{t('studio_workspace.manage_sources', 'Manage sources')}</Button>
             </div>
             <div className="studio-command">
-                <label className="studio-search mr-auto"><Search size={16} aria-hidden />
-                    <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label={label} placeholder={label} />
-                </label>
+                <SearchField wrapperClassName="studio-search mr-auto" value={search} onChange={setSearch} label={label} />
                 {actions}
             </div>
             <section>

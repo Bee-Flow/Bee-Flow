@@ -1,7 +1,8 @@
 import type { DashboardSource } from '../../creation/dashboardModel';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Activity, CirclePlus, Database, List, Network, Plus, Search, ShieldCheck, TableProperties, X } from 'lucide-react';
+import { Activity, CirclePlus, Database, List, Network, Plus, ShieldCheck, TableProperties, X } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { useMayDo } from '../../collab/buildRights';
@@ -62,10 +63,7 @@ function ViewControls({ p, search, setSearch }: { p: HomeProps; search: string; 
     const label = t('studio_workspace.search', 'Find a table or field');
     return (
         <div className="studio-view-controls">
-            <label className="studio-search">
-                <Search size={16} aria-hidden />
-                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label={label} placeholder={label} />
-            </label>
+            <SearchField wrapperClassName="studio-search" value={search} onChange={setSearch} label={label} />
             {p.owner ? <Button size="sm" icon={Database} variant="ghost" aria-pressed={p.flow} onClick={p.onToggleFlow}
                 title={t('studio_table.map.flow_hint', 'Press F to show or fold away the sources and the loaded data.')}>
                 {t('studio_table.map.flow', 'Sources and loaded data')} <kbd>F</kbd>

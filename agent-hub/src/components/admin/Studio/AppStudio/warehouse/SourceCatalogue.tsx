@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Cable, Clock3, Database, FileSearch, History, Search, Workflow } from 'lucide-react';
+import { Cable, Clock3, Database, FileSearch, History, Workflow } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
 import type { SourceView, WarehouseApi, WarehouseView } from '@/api/studioWarehouse';
 import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
@@ -55,10 +56,7 @@ function useCatalogue({ view, t, selectedId }: Catalogue) {
     const label = t('studio_workspace.sourceSearch', 'Find a source, file or table');
     const controls = (
         <div className="studio-view-controls" role="group" aria-label={t('studio_workspace.sourceFilters', 'Filter sources')}>
-            <label className="studio-search">
-                <Search size={16} aria-hidden />
-                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={label} placeholder={label} />
-            </label>
+            <SearchField wrapperClassName="studio-search" value={query} onChange={setQuery} label={label} />
             {(Object.keys(groups) as Filter[]).map((id) => (
                 <button type="button" className="studio-source-filter" key={id} onClick={() => setFilter(id)} aria-pressed={id === filter} data-filter={id}>
                     {groups[id].name} <span>{groups[id].rows.length}</span>

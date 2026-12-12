@@ -50,7 +50,7 @@ export default function DataAssistantWelcome({ tab, hasTables, disabled, draft }
             <div>
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('studio_workspace.ask_data', 'Work with your data')}</h2>
                 <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">
-                    {t('studio_workspace.ask_hint', 'Choose a starting point, edit the request below and send it when ready.')}
+                    {t('studio_workspace.ask_data_hint', 'Choose a starting point, edit the request below and send it when ready.')}
                 </p>
             </div>
             <div className="grid gap-2">

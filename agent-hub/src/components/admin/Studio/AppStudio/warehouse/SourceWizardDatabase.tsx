@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import ConnectDatabase from './ConnectDatabase';
 import { Button } from '@/ui/Button';
-import { Checkbox, Select, TextField } from '@/ui/fields';
+import { Checkbox, SearchField, Select } from '@/ui/fields';
 import type { DatabaseRelation, WarehouseApi } from '@/api/studioWarehouse';
 import ManageConnections from './ManageConnections';
 import Labeled from './Labeled';
@@ -81,9 +81,7 @@ function RelationFields({ api, appId, db, setDb, t }: { api: WarehouseApi; appId
         .filter((r) => !match || r.index === at || r.name.toLocaleLowerCase().includes(match));
     return (
         <>
-            {list.length > 10 && <TextField type="search" value={query} onChange={(e) => search(e.target.value)}
-                aria-label={t('studio_workspace.relation_search', 'Find a schema, table or view')}
-                placeholder={t('studio_workspace.relation_search', 'Find a schema, table or view')} />}
+            {list.length > 10 && <SearchField value={query} onChange={search} label={t('studio_workspace.relation_search', 'Find a schema, table or view')} />}
             <Labeled label={t('studio_warehouse.db.relation', 'Table or view')}>{(id) => (
                 <Select id={id} value={at >= 0 ? String(at) : ''} disabled={relations.isPending}
                     onChange={(e) => { const r = e.target.value ? list[Number(e.target.value)] : undefined; setDb({ schema: r?.schema ?? '', relation: r?.name ?? '', columns: [] }); }}>
@@ -137,8 +135,7 @@ function ColumnFields({ api, appId, db, setDb, t }: { api: WarehouseApi; appId: 
         <fieldset className="studio-database-columns">
             <legend className="mb-1 text-xs font-medium text-[var(--text-primary)]">{t('studio_warehouse.db.columns', 'Columns to read')}</legend>
             <div className="studio-database-tools">
-                <TextField type="search" value={query} onChange={(e) => search(e.target.value)}
-                    aria-label={t('studio_workspace.db_column_find', 'Find a column')} placeholder={t('studio_workspace.db_column_find', 'Find a column')} />
+                <SearchField value={query} onChange={search} label={t('studio_workspace.db_column_find', 'Find a column')} />
                 <Button size="sm" variant="ghost" onClick={() => choose(true)} disabled={!visible.length}>
                     {t('studio_workspace.db_keep', 'Select shown')}
                 </Button>

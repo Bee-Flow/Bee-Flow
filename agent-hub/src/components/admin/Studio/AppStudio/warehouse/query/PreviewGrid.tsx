@@ -4,8 +4,7 @@
  * for the source wizard and panel, and reused by the model table and the query editor.
  */
 import { useState } from 'react';
-import { Search } from 'lucide-react';
-import { Checkbox } from '@/ui/fields';
+import { Checkbox, SearchField } from '@/ui/fields';
 import './previewGrid.css';
 import useTranslation from '@/hooks/useTranslation';
 import type { InspectColumn, PersonalProfile, Row } from '@/api/studioWarehouse';
@@ -69,11 +68,7 @@ function ProfileControls({ profiles, toggle, search, setSearch, many }: {
     return (
         <div className="studio-preview-controls">
             {many ? (
-                <label className="studio-search">
-                    <Search size={14} aria-hidden />
-                    <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
-                        aria-label={t('studio_workspace.column_search', 'Find a column')} placeholder={t('studio_workspace.column_search', 'Find a column')} />
-                </label>
+                <SearchField wrapperClassName="studio-search" value={search} onChange={setSearch} label={t('studio_workspace.column_search', 'Find a column')} />
             ) : null}
             <label className="flex items-center gap-2">
                 <Checkbox checked={profiles} onChange={(e) => toggle(e.target.checked)} />

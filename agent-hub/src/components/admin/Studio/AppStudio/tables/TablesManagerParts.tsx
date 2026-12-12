@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Clock, Database, Workflow, Eraser, Search, Link2, Loader2, Plug, Plus, Rows3, Share2, Table2, Trash2, UserRound } from 'lucide-react';
+import { Clock, Database, Workflow, Eraser, Link2, Loader2, Plug, Plus, Rows3, Share2, Table2, Trash2, UserRound } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
 import type { LucideIcon } from 'lucide-react';
 import { isWarehouseTable, tableSourceOf } from './tablesManagerModel';
 import type { ModelTable, TableSource } from './tablesManagerModel';
@@ -196,11 +197,7 @@ export function TableList({ tables, selectedId, savedIds, onSelect, onDelete, on
     const shown = tables.filter((t) => [t.name, t.key].some((v) => v?.toLocaleLowerCase().includes(match)));
     return (
         <div className="studio-table-rail">
-            <label className="studio-search">
-                <Search size={16} aria-hidden />
-                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                    aria-label={t('studio_workspace.table_search', 'Search tables')} placeholder={t('studio_workspace.table_search', 'Search tables')} />
-            </label>
+            <SearchField wrapperClassName="studio-search" value={query} onChange={setQuery} label={t('studio_workspace.table_search', 'Search tables')} />
             <div className="studio-table-choices">
             {tables.length === 0 ? (
                 <p className="px-1 py-2 text-xs text-[var(--text-tertiary)]">

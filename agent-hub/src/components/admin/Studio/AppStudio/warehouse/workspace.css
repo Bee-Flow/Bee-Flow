@@ -41,13 +41,7 @@
 .studio-view-controls { padding: 9px 12px; border-bottom: var(--studio-rule); }
 .studio-view-controls button[aria-pressed=true] { color: var(--studio-blue); background: var(--studio-tint); }
 .studio-view-controls kbd { font: inherit; font-size: 11px; border: var(--studio-rule); background: var(--studio-surface); padding: 0 4px; border-radius: 4px; }
-.studio-search {
-    display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 34px; min-width: 0;
-    border-radius: 7px; color: var(--ui-text-muted); font-size: 13px; border: var(--studio-rule); background: var(--studio-surface);
-}
-.studio-search input { font: inherit; background: transparent; color: var(--ui-text); min-width: 0; width: 100%; }
-.studio-search:focus-within { outline: 2px solid var(--studio-blue); }
-.studio-data .studio-search input:focus-visible { outline: none; }
+.studio-search input { font-size: 13px; height: 34px; }
 .studio-view-controls .studio-search { margin-right: auto; flex: 0 1 260px; }
 .studio-next { background: var(--studio-tint); padding: 8px 12px; border-radius: 8px; }
 .studio-next > span:first-child { font-weight: 600; color: var(--studio-blue); }

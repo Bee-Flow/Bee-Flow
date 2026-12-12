@@ -10,7 +10,8 @@
  * Several measures selected get one switch on for all (BulkVariantBar).
  */
 import { useState } from 'react';
-import { CalendarDays, Plus, Search, Sigma } from 'lucide-react';
+import { CalendarDays, Plus, Sigma } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
 import { measureWriter } from './measureFormat';
 import MeasureReport from './MeasureReport';
 import type { DashboardSource } from '../creation/dashboardModel';
@@ -175,11 +176,7 @@ function MeasureList({ groups, model, definition, selected, values, select, open
     if (!groups.length) return null;
     return (
         <div className="studio-measure-list">
-            <label className="studio-search">
-                <Search size={16} aria-hidden />
-                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                    aria-label={t('studio_workspace.measure_search', 'Find a measure or table')} placeholder={t('studio_workspace.measure_search', 'Find a measure or table')} />
-            </label>
+            <SearchField wrapperClassName="studio-search" value={query} onChange={setQuery} label={t('studio_workspace.measure_search', 'Find a measure or table')} />
             {!shown.length && <p role="status">{t('studio_workspace.no_measures', 'No matching measures.')}</p>}
             {shown.map((group) => (
                 <section key={group.table ?? '__calc'} className="studio-measure-group">

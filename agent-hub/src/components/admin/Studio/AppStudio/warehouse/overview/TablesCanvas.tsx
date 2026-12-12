@@ -55,7 +55,7 @@ function Card({ card, at, active, select, onOpen, onActivity }: CardProps) {
                     <span className="studio-node-fields">
                         {fields.slice(0, 3).map((field) => <FieldLine key={field.key} field={field} />)}
                         {card.kind === 'source' ? <LoadDetails load={card.load} t={t} /> : null}
-                        {fields.length === 0 && card.kind === 'app' ? <span>{t('studio_workspace.no_fields', 'Open the field designer')}</span> : null}
+                        {fields.length === 0 && card.kind === 'app' ? <span>{t('studio_workspace.open_fields', 'Open the field designer')}</span> : null}
                     </span>
                     <span className="studio-node-foot">
                         <span className="min-w-0 truncate" title={summary}>{summary}</span>
