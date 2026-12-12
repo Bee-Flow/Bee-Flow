@@ -60,6 +60,7 @@ export interface TablesTabProps {
     onAreaChange?: (area: TablesArea) => void;
     /** Opens Access and privacy in the Roles area (the owner's): who reads which table is set there. */
     onOpenAccess?: () => void;
+    onEdit?: () => void;
     /** Open on the sources or the list (a link that asked for the former Sources or Map subtab). */
     initial?: { modelId: string } | 'sources' | 'list' | 'transform' | null;
     api?: ModelTablesApi;
@@ -177,7 +178,7 @@ export default function TablesTab(props: TablesTabProps) {
     return (
         <TablesHome read={read} owner={owner} flow={flow} appId={appId} api={api} disabled={disabled}
             onToggleFlow={toggleFlow} onList={showList} onOpen={open} onAddData={addData} onDesigner={onOpenDesigner}
-            onMade={onMade} onActivity={toActivity} onMakeModel={(id) => setScreen({ kind: 'model', id, making: true })} onAccess={accessDoor} />
+            onMade={onMade} onActivity={toActivity} onMakeModel={(id) => setScreen({ kind: 'model', id, making: true })} onAccess={accessDoor} onEdit={props.onEdit} />
     );
 }
 

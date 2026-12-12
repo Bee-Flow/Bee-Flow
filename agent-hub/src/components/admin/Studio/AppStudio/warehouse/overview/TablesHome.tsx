@@ -24,6 +24,7 @@ interface HomeProps extends ModelInputs {
     onActivity?: (tableId: string | null) => void;
     onMakeModel: (id: string) => void;
     onAccess?: () => void;
+    onEdit?: () => void;
 }
 
 function Toolbar({ p, map, onLibrary, children }: { p: HomeProps; map: TablesMap; onLibrary: () => void; children: ReactNode }) {
@@ -126,7 +127,7 @@ export default function TablesHome(p: HomeProps) {
                 <div className="studio-model-frame">
                     <ViewControls p={p} search={search} setSearch={setSearch} />
                     {shown.cards.length ? <TablesCanvas map={shown} search={search} onOpen={p.onOpen} onActivity={p.onActivity}
-                        onDesigner={p.onDesigner} onCreate={model.create} onReset={() => setSearch('')} /> :
+                        onDesigner={p.onDesigner} onCreate={model.create} onEdit={p.disabled ? undefined : p.onEdit} onReset={() => setSearch('')} /> :
                         <p className="p-4 text-sm">{t('studio_table.map.folded', 'So far there are only sources and loaded data. Press F to show them, or make a model table from the loaded data.')}</p>}
                 </div>
             )}

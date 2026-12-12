@@ -151,7 +151,7 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
                 </div>
                 {nav.active !== 'measures' && nav.active !== 'variables' && !q.isLoading ? (
                     <TablesTab key={nav.key} appId={app.id} disabled={disabled} warehouseOn={warehouseOn} initial={nav.initial} runsApi={warehouse}
-                        onAreaChange={nav.show} onOpenDesigner={(tableId, target) => setDesigner({ tableId, target })} onOpenAccess={onOpenAccess} />
+                        onEdit={onLeave} onAreaChange={nav.show} onOpenDesigner={(tableId, target) => setDesigner({ tableId, target })} onOpenAccess={onOpenAccess} />
                 ) : null}
                 {designer ? (
                     <TablesManager open focusTableId={designer.tableId} startAt={designer.target}

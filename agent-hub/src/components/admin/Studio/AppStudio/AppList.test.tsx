@@ -123,6 +123,25 @@ describe('AppList', () => {
         expect(onOpen.mock.calls[0][0]).toMatchObject({ id: 'app-built' });
     });
 
+    it('creates a draft app and hands the chosen design brief to the editor only', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        await user.click(await screen.findByRole('button', { name: 'Build with AI' }));
+        const modal = within(await screen.findByRole('dialog'));
+        const next = modal.getByRole('button', { name: 'Continue to builder' });
+        expect(next).toBeDisabled();
+        await user.type(modal.getByLabelText('Name'), 'Fictional sales');
+        await user.click(modal.getByRole('button', { name: 'Sales' }));
+        await user.click(modal.getByRole('button', { name: 'Dark console' }));
+        expect(studioAppsApi.createApp).not.toHaveBeenCalled();
+        await user.click(next);
+        await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
+        expect(studioAppsApi.createApp).toHaveBeenCalledWith({ name: 'Fictional sales' });
+        expect(onOpen.mock.calls[0][1].prompt).toContain('CRM');
+        expect(onOpen.mock.calls[0][1].prompt).toContain('midnight');
+    });
+
     it('New app modal shows the template gallery and creates from a template', async () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();

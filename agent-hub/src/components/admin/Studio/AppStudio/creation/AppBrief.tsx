@@ -1,0 +1,68 @@
+import { useState } from 'react';
+import { ArrowRight, Check, Sparkles } from 'lucide-react';
+import { Button } from '@/ui/Button';
+import useTranslation from '@/hooks/useTranslation';
+import { APP_DESIGN_PRESETS } from '../runtime/appDesignPresets';
+import { briefText, directions, starterIdeas, type Direction, type ScreenSource } from './designBrief';
+import DesignPreview from './DesignPreview';
+import './appBrief.css';
+
+interface Props {
+    source?: ScreenSource;
+    busy?: boolean;
+    onContinue: (prompt: string) => void;
+}
+
+function DesignChoices({ selected, onSelect, screen }: { selected: Direction; onSelect: (key: Direction) => void; screen: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <fieldset className="studio-brief-styles">
+            <legend>{t('studio_workspace.style', 'Visual direction')}</legend>
+            <div>
+                {directions(t, screen).map(({ id, title }) => (
+                    <button type="button" key={id} onClick={() => onSelect(id)} aria-pressed={selected === id} data-preset={id}>
+                        <DesignPreview preset={APP_DESIGN_PRESETS.find((p) => p.id === id)} />
+                        <span>{title}{selected === id && <Check size={15} aria-hidden />}</span>
+                    </button>
+                ))}
+            </div>
+        </fieldset>
+    );
+}
+
+/** New app and existing table share this step. Continue only prepares an editable composer message. */
+export default function AppBrief({ source, busy = false, onContinue }: Props) {
+    const { t } = useTranslation();
+    const [look, setLook] = useState<Direction>('free');
+    const ideas = starterIdeas(t, source);
+    const [request, setRequest] = useState(source ? ideas[0][1] : '');
+    const isCustom = !!request.trim() && !ideas.some(([, idea]) => request === idea);
+    const example = (text: string) => isCustom ? request.trimEnd() + '\n' + text : text;
+    const prompt = briefText(t, request, look, source);
+    const ready = !!request.trim() && !busy;
+    return (
+        <div className="studio-app-brief">
+            <label>
+                {source ? t('studio_workspace.ask_screen', 'What should people see or do on this screen?') : t('studio_workspace.ask_app', 'Who will use this app and what do they need to do?')}
+                <textarea value={request} onChange={(e) => setRequest(e.target.value)} rows={4} maxLength={4000} disabled={busy}
+                    placeholder={t('studio_workspace.ask_hint', 'Describe the workflow, data and design you have in mind.')} />
+            </label>
+            <div className="studio-brief-ideas">
+                <span>{t('studio_workspace.idea_label', 'Try an example')}</span>
+                {ideas.map(([title, text]) => <button key={title} type="button" aria-pressed={request === text}
+                    disabled={busy || example(text).length > 4000 || (isCustom && request.includes(text))} onClick={() => setRequest(example(text))}>{title}</button>)}
+            </div>
+            <DesignChoices selected={look} onSelect={setLook} screen={!!source} />
+            <div className="studio-brief-footer">
+                <p><Sparkles size={16} aria-hidden />
+                    {source
+                        ? t('studio_workspace.screen_send', 'Review the draft in the assistant. The builder starts when you send it.')
+                        : t('studio_workspace.new_send', 'Creates a draft app. Review the message in the assistant before you send it.')}
+                </p>
+                <Button variant="primary" icon={ArrowRight} disabled={!ready} busy={busy} onClick={() => { if (ready) onContinue(prompt); }}>
+                    {t('studio_workspace.to_builder', 'Continue to builder')}
+                </Button>
+            </div>
+        </div>
+    );
+}

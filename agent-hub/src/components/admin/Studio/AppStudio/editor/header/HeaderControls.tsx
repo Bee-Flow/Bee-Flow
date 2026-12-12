@@ -30,16 +30,16 @@ interface ViewSegmentsProps {
 }
 
 // The Preview adds the device switch to the row, so its labels fold a stage
-// earlier: at the plain @6xl threshold the labelled row plus the switch no
+// earlier: at the editing threshold the labelled row plus the switch no
 // longer fit and the ⋯ button dropped to a row of its own.
 const segmentLabel = (text: string, previewing: boolean) => (
-    <span className={previewing ? '@max-[1360px]/edhead:sr-only' : '@max-6xl/edhead:sr-only'}>{text}</span>
+    <span className={previewing ? '@max-[1360px]/edhead:sr-only' : '@max-[990px]/edhead:sr-only'}>{text}</span>
 );
 
 // A segment that shows only its icon drops the padding and the gap its word needed.
-const ICON_ONLY = { edit: '@max-6xl/edhead:*:px-2! @max-6xl/edhead:*:gap-0.5!', preview: '@max-[1360px]/edhead:*:px-2! @max-[1360px]/edhead:*:gap-0.5!' };
+const ICON_ONLY = { edit: '@max-6xl/edhead:*:px-2! @max-6xl/edhead:*:gap-1!', preview: '@max-[1360px]/edhead:*:px-2! @max-[1360px]/edhead:*:gap-0.5!' };
 
-/** The six segments (five without Advanced mode) — centered. Below @6xl the words go sr-only, so the names survive. */
+/** The six segments (five without Advanced mode) — centered. Below 990px the words go sr-only, so the names survive. */
 export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount, advanced, waitingCount = 0 }: ViewSegmentsProps) {
     const { t } = useTranslation();
     const previewing = view === 'preview';

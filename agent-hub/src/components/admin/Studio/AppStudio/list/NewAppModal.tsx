@@ -1,4 +1,5 @@
-import { Loader2, Plus } from 'lucide-react';
+import AppBrief from '../creation/AppBrief';
+import { Loader2, Plus, Sparkles } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { filePreview, saveJsonFile } from './importExport';
 import ImportPanel from './ImportPanel';
@@ -24,7 +25,7 @@ const MAX_TEMPLATE_ATTEMPTS = 2;
 
 interface NewAppModalProps {
     open: boolean;
-    initialTab: 'blank' | 'import';
+    initialTab: 'blank' | 'import' | 'brief';
     onClose: () => void;
     onCreated: (app: StudioApp, openOptions?: OpenOptions) => void;
 }
@@ -103,7 +104,7 @@ function useTemplateGallery({
 
 function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps) {
     const { t } = useTranslation();
-    const [tab, setTab] = useState<'blank' | 'template' | 'import'>(initialTab);
+    const [tab, setTab] = useState<'blank' | 'template' | 'import' | 'brief'>(initialTab);
     const [name, setName] = useState('');
     const [creating, setCreating] = useState(false);
     const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
@@ -223,7 +224,7 @@ function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps)
             open={open}
             onClose={() => { if (!busy) onClose(); }}
             title={tab === 'import' ? t('studio_app_transfer.import', 'Import app') : t('studio_apps_bi.list.new_app', 'New app')}
-            size="lg"
+            size={tab === 'brief' ? 'xl' : 'lg'}
         >
             <Tabs
                 value={tab}
@@ -233,18 +234,20 @@ function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps)
                 className="mb-4"
                 items={[
                     { id: 'blank', label: t('studio_apps_bi.list.tab_blank', 'Start blank') },
+                    { id: 'brief', label: t('studio_workspace.with_ai', 'Build with AI'), icon: <Sparkles size={15} aria-hidden /> },
                     { id: 'template', label: t('studio_apps_bi.list.tab_template', 'From template') },
                     { id: 'import', label: t('studio_apps_bi.list.tab_import', 'From a file') },
                 ]}
             />
 
             <div className="mb-4">
-                <label className="block text-xs font-medium mb-1 text-[var(--text-secondary)]">
-                    {tab === 'blank' ? t('studio_apps_bi.list.name', 'Name')
+                <label htmlFor="studio-new-app-name" className="block text-xs font-medium mb-1 text-[var(--text-secondary)]">
+                    {tab === 'blank' || tab === 'brief' ? t('studio_apps_bi.list.name', 'Name')
                         : tab === 'import' ? t('studio_app_transfer.import_name', 'Name (optional)')
                             : t('studio_apps_bi.list.name_template', 'Name (optional — templates bring their own)')}
                 </label>
                 <input
+                    id="studio-new-app-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -254,7 +257,10 @@ function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps)
                 />
             </div>
 
-            {tab === 'import' ? (
+            {open && <div hidden={tab !== 'brief'}>
+                <AppBrief busy={busy} onContinue={(prompt) => { if (!busy) void create(name.trim() ? { name: name.trim() } : {}, setCreating, { prompt }); }} />
+            </div>}
+            {tab === 'brief' ? null : tab === 'import' ? (
                 <ImportPanel
                     file={importState.file}
                     preview={filePreview(importState.envelope, t)}

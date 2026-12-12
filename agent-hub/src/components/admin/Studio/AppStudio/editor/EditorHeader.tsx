@@ -83,10 +83,9 @@ const VersionHistoryModal = lazy(() => import('./header/VersionHistoryModal'));
  * pane and inspector leave over — so it responds to its OWN width (a named
  * @container/edhead), not the viewport. The fit stages:
  *   wide      — every control with its text label
- *   <@6xl     — the five segments keep their icons and drop their words
- *               (sr-only, so their names survive) and the padding a word
- *               needed; "View as" keeps only the role name; the publish pill
- *               folds its own words (StatusActionPill, containerName="edhead")
+ *   <1360px   — preview folds the view labels to fit the device switch
+ *   <@6xl     — View as keeps the role name and the publish pill folds its words
+ *   <990px    — editing folds the view labels to accessible icon buttons
  *   <@4xl     — the View-as capsule folds into the ⋯ menu; "n to check" keeps
  *               its icon and number (the sentence is its name and tooltip)
  *   <@3xl     — the save chip keeps its icon (its words become the tooltip)

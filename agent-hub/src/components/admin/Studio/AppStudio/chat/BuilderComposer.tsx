@@ -253,7 +253,7 @@ export default function BuilderComposer({
                         data-app-ai-composer=""
                         placeholder={busy ? t('app_studio.builder.chat.placeholder_busy', 'The AI is building…') : t('app_studio.builder.chat.placeholder', 'Describe a change, or paste a screenshot…')}
                         aria-label={t('app_studio.builder.chat.composer_aria', 'Message the AI builder')}
-                        className="max-h-[180px] w-full resize-none border-none bg-transparent py-1 text-[13.5px] leading-snug outline-none placeholder:text-[var(--text-muted)] disabled:opacity-60 [color:var(--text-primary)]!"
+                        className="min-h-10 max-h-[min(32dvh,260px)] w-full resize-y [field-sizing:content] border-none bg-transparent py-1 text-[13.5px] leading-snug outline-none placeholder:text-[var(--text-muted)] disabled:opacity-60 [color:var(--text-primary)]!"
                     />
                 </div>
 

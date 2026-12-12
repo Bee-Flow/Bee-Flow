@@ -6,6 +6,7 @@ import { Button } from '@/ui/Button';
 import { StatusPill } from '@/ui/StatusPill';
 import type { TableColumn } from '../../inspector/aiFieldMatching';
 import type { DesignerTarget } from '../../tables/TablesManager';
+import ScreenBrief from '../../creation/ScreenBrief';
 import { FieldIcon } from '../../tables/FieldIcon';
 import { fieldTypeWord } from '../../tables/fieldTypeWords';
 import type { CardKind, CardStatus, TableCard, TablesMap } from './tablesMapModel';
@@ -53,6 +54,7 @@ export interface SelectionActions {
     onOpen: (card: TableCard) => void;
     onDesigner: (id: string | null, target?: DesignerTarget) => void;
     onCreate?: (id: string) => void;
+    onEdit?: () => void;
 }
 
 function QuickActions({ card, actions }: { card: TableCard; actions: SelectionActions }) {
@@ -117,6 +119,9 @@ export default function TableDetails({ map, card, actions, select, close }: Deta
                 </div>
                 <button className="studio-plain-icon" type="button" onClick={close} aria-label={t('studio_workspace.close_details', 'Hide details')}><X size={16} aria-hidden /></button>
             </div>
+            {actions.onEdit && !!card.fields?.length && (card.kind === 'app' || card.kind === 'model') && (
+                <ScreenBrief key={card.id} source={{ id: card.id, name: card.name, kind: card.kind, linked: card.linked }} onEdit={actions.onEdit} />
+            )}
             <QuickActions card={card} actions={actions} />
             {card.fields?.length ? <section>
                 <h4>{t('studio_workspace.columns', '{n} columns', { n: card.fields.length })}</h4>

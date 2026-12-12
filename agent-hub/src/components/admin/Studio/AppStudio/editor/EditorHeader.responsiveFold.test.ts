@@ -65,11 +65,11 @@ describe('EditorHeader — the responsive fold stays wired', () => {
         expect(src).toMatch(/@container\/edhead[^"]*flex[^"]*flex-nowrap|flex[^"]*flex-nowrap[^"]*@container\/edhead/);
     });
 
-    it('the segments fold to icons below @6xl without losing their names', async () => {
+    it('the segments fold to icons below 990px without losing their names', async () => {
         const src = await readHeader();
         // sr-only, not hidden: the segment names (four, five in Advanced mode) must survive the fold.
-        expect(src).toMatch(/@max-6xl\/edhead:sr-only/);
-        expect(src).not.toMatch(/segmentLabel[\s\S]{0,120}@max-6xl\/edhead:hidden/);
+        expect(src).toMatch(/@max-\[990px\]\/edhead:sr-only/);
+        expect(src).not.toMatch(/segmentLabel[\s\S]{0,120}@max-\[990px\]\/edhead:hidden/);
     });
 
     it('the View-as capsule folds away below @4xl and the ⋯ menu can still reach it', async () => {

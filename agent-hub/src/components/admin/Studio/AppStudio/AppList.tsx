@@ -4,6 +4,7 @@ import {
     LayoutGrid,
     Loader2,
     Plus,
+    Sparkles,
     Upload,
 } from 'lucide-react';
 import React, { Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
@@ -43,7 +44,7 @@ function NewAppSlot(props: NewAppSlotProps) {
  * Merges listAccessible() + listMine() (deduped by id, owned first). Owner
  * cards open the editor via onOpen(app) and carry actions for that app.
  * Shared cards are plain anchors to the end-user run
- * view at /app/apps/<id>. "New app" opens a three-tab modal: start blank, pick
+ * view at /app/apps/<id>. "New app" opens a dialog: start blank, prepare an AI request, pick
  * from the server template gallery, or bring a template file somebody handed
  * you (server: appStudio/templatePortability.js). A gallery card can be written
  * back out to a file the same way, which is the other half of the same idea:
@@ -70,7 +71,7 @@ export default function AppList({ onOpen }: AppListProps) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const [newAppTab, setNewAppTab] = useState<'blank' | 'import' | null>(null);
+    const [newAppTab, setNewAppTab] = useState<'blank' | 'brief' | 'import' | null>(null);
     const showCreate = () => setNewAppTab('blank');
     const [renameTarget, setRenameTarget] = useState<StudioApp | null>(null);
     const [renameValue, setRenameValue] = useState('');
@@ -168,7 +169,7 @@ export default function AppList({ onOpen }: AppListProps) {
         <div className="flex flex-col h-full [background:var(--bg-primary)]">
             {/* Toolbar */}
             <div
-                className="shrink-0 px-4 py-3 border-b flex items-center gap-3 [border-color:var(--border-subtle)]!"
+                className="shrink-0 px-4 py-3 border-b flex flex-wrap items-center gap-3 [border-color:var(--border-subtle)]!"
             >
                 <div className="flex-1 flex items-center gap-2 min-w-0">
                     <LayoutGrid className="w-5 h-5 shrink-0 text-[var(--accent-primary)]" />
@@ -181,6 +182,11 @@ export default function AppList({ onOpen }: AppListProps) {
                 >
                     <Upload className="w-3.5 h-3.5" />
                     {t('studio_app_transfer.import', 'Import app')}
+                </button>
+                <button type="button" onClick={() => setNewAppTab('brief')}
+                    className="flex items-center gap-1.5 rounded-lg border border-[var(--ui-border)] px-3 py-2 text-sm font-medium hover:bg-[var(--bg-card-hover)]">
+                    <Sparkles size={15} className="text-[var(--type-ai)]" aria-hidden />
+                    {t('studio_workspace.with_ai', 'Build with AI')}
                 </button>
                 <button
                     type="button"

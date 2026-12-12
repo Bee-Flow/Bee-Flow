@@ -136,7 +136,7 @@ export default function AppStudioSection({
     }, [initialAppId, initialAppView, initialAppTab, openById]);
 
     const handleOpenFromList = useCallback((app: { id?: string } | null | undefined, openOptions: { remix?: boolean; prompt?: string } = {}) => {
-        if (app?.id) openById(app.id, { prompt: openOptions?.remix ? openOptions.prompt : '' });
+        if (app?.id) openById(app.id, { prompt: openOptions?.prompt ?? '' });
     }, [openById]);
 
     const handleClose = useCallback(() => {

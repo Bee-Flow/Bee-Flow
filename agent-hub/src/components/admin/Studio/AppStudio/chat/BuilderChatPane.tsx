@@ -76,6 +76,16 @@ function PaneHeader() {
     );
 }
 
+/** A new brief or remix should remain editable even when the previous app had its assistant collapsed. */
+function useOpenDraft(prompt: string, focus?: () => void) {
+    const opened = useRef(false);
+    useEffect(() => {
+        if (!prompt || !focus || opened.current) return;
+        opened.current = true;
+        focus();
+    }, [prompt, focus]);
+}
+
 export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = null, forcedTier = null, onTurnEnd = null, onAppUpdated = null }: BuilderChatPaneProps) {
     const { t } = useTranslation();
     const { definition, screenId, selectedNodeId, selectedNodeIds, streamLock, dispatch } = useAppEditorState();
@@ -143,6 +153,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
     // "Discuss" on the plan card just moves the user to the composer to talk it
     // over before building — the card stays put.
     const composerRef = useRef<HTMLTextAreaElement>(null);
+    useOpenDraft(initialPrompt, chrome?.focusAiChat);
     const focusComposer = useCallback(() => { composerRef.current?.focus?.(); }, []);
 
     // "What changed" click-to-select: jump to a node the turn touched. Resolve

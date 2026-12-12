@@ -34,8 +34,8 @@ export interface StudioTemplate {
 
 /** Passed through onCreated → onOpen so a remix can focus the AI builder. */
 export interface OpenOptions {
-    remix: boolean;
-    templateId: string;
+    remix?: boolean;
+    templateId?: string;
     prompt: string;
 }
 
