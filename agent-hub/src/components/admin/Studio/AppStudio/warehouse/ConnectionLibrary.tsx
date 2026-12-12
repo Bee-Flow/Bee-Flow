@@ -27,7 +27,7 @@ interface OptionProps {
     id: string; title: string; icon: LucideIcon; note: string; run: () => void; disabled?: boolean;
 }
 
-export function ChoiceButton({ id, title, icon: Icon, note, run, disabled }: OptionProps) {
+function ChoiceButton({ id, title, icon: Icon, note, run, disabled }: OptionProps) {
     return (
         <button type="button" className="studio-choice" data-start={id} onClick={run} disabled={disabled}>
             <span className="studio-data-glyph"><Icon size={19} aria-hidden /></span>

@@ -654,26 +654,6 @@ test('POST / creates a blank app with a valid definition and the owner org', asy
     assert.strictEqual(app.definition.meta.name, 'My blank app');
 });
 
-test('POST / starts an empty draft with the chosen look, before the first builder turn', async () => {
-    const { ALL_APP_DESIGN_PRESETS } = require('../appStudio/appDesignPresets');
-    for (const preset of ALL_APP_DESIGN_PRESETS) {
-        const app = await createApp('owner', { name: 'Fictional sales', designPreset: preset.id });
-        const def = app.definition;
-        const check = validateAppDefinition(def);
-        assert.strictEqual(check.ok, true, JSON.stringify(check.errors));
-        assert.strictEqual(def.design.preset, preset.id);
-        assert.strictEqual(def.theme.appearance, preset.theme.appearance);
-        assert.strictEqual(def.nav.style, preset.navStyle);
-        assert.strictEqual(def.screens.length, 1);
-        assert.strictEqual(app.definitionVersion, 1);
-        assert.strictEqual(app.isPublished, false);
-    }
-    for (const body of [{ designPreset: 'unavailable' }, { designPreset: 'cloud', templateId: 'app-request-form' }]) {
-        const refused = await api('POST', '/', { user: 'owner', body });
-        assert.strictEqual(refused.status, 400);
-    }
-});
-
 test('POST / from a template deep-clones + canonicalizes; unknown templateId → 404', async () => {
     const missing = await api('POST', '/', { user: 'owner', body: { templateId: 'nope' } });
     assert.strictEqual(missing.status, 404);

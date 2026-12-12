@@ -56,7 +56,7 @@ export function useDashboardEditor({ appId, definition, disabled, onCreate }: Ed
     return { open: enabled ? show : undefined, modal };
 }
 
-export default function DashboardModal({ appId, definition, table, onClose, onCreate }: Props) {
+function DashboardModal({ appId, definition, table, onClose, onCreate }: Props) {
     const { t } = useTranslation();
     const [page, changePage] = useState<'data' | 'display'>('data');
     const [name, rename] = useState(table.name.slice(0, 60));

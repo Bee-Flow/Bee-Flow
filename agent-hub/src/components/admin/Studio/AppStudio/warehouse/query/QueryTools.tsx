@@ -89,7 +89,7 @@ export function ColumnTools({ e, column, disabled, onStart }: { e: Editor; colum
 }
 
 /** Let the editor see precisely which published steps their local draft would replace. */
-export function ConflictReview({ table, name, onCheck }: { table: ModelTableView; name: (ref: string) => string; onCheck: (confirmed: boolean) => void }) {
+function ConflictReview({ table, name, onCheck }: { table: ModelTableView; name: (ref: string) => string; onCheck: (confirmed: boolean) => void }) {
     const { t } = useTranslation();
     return (
         <div className="studio-recipe-conflict" role="alert">
