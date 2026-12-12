@@ -67,6 +67,9 @@ async function applySeedRecords(draftWrap, args) {
     // THE guard that protects the real table: on a readwrite link these rows
     // would land in Nextcloud; on a read link every row fails with a 403.
     if (isDatatableBacked(table)) return linkedTableRefusal(table, 'seed');
+    // Both insert and matchOn must leave source loads and model refreshes in charge of their rows.
+    const refusal = aiRowGate().layerRowsRefusal(table);
+    if (refusal) return refusal;
     if (!draftWrap.appId) {
         const created = await persistDraft(draftWrap);
         if (created.error) return created;

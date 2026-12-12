@@ -405,13 +405,16 @@ describe('BuilderChatPane', () => {
         await sendMessage('Build a task tracker with data');
         await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
 
-        // One invalidation per family, per data_model event (2 events × 5 families).
+        // One invalidation per family, per data_model event, including the open Data workspace.
         const families = [
             ['studio-app-tables', 'app-1'],
             ['studio-app-datasets', 'app-1'],
             ['studio-app-schema', 'app-1'],
             ['studio-app-members', 'app-1'],
             ['studio-app-data', 'app-1'],
+            ['studio-warehouse', 'app-1'],
+            ['studio-warehouse-models', 'app-1'],
+            ['studio-measure-current', 'app-1'],
         ];
         for (const queryKey of families) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey });

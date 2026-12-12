@@ -77,7 +77,7 @@ import { PROPOSE_BASELINE, PROPOSE_EXPECTATION, isTestProposal } from './heldPro
 export { PROPOSE_BASELINE, PROPOSE_EXPECTATION, holdProposal } from './heldProposal.mts';
 export const PROPOSE_FIELD_CHANGE = 'app_propose_field_change';
 const { WAREHOUSE_CONFIRMABLE, warehouseConfirmPrompt, recipeNeedsConfirm } = nodeRequire('../../../appStudio/warehouse/heldSources.mts') as typeof import('../../../appStudio/warehouse/heldSources.mts');
-export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive', PROPOSE_EXPECTATION, PROPOSE_BASELINE, PROPOSE_FIELD_CHANGE, ...WAREHOUSE_CONFIRMABLE]);
+export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_seed_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive', PROPOSE_EXPECTATION, PROPOSE_BASELINE, PROPOSE_FIELD_CHANGE, ...WAREHOUSE_CONFIRMABLE]);
 
 const quoted = (t: unknown): string => `"${oneLine(t).slice(0, 80)}"`;
 const modelOf = (draft: Draft): Model => (isObj(draft.dataModel) ? draft.dataModel as Model : {});
@@ -193,6 +193,9 @@ export function confirmationPrompt(name: string, args: unknown, draft: Draft): s
     const a = isObj(args) ? args : {};
     switch (name) {
         case 'app_update_records': return updateRecordsPrompt(a, draft);
+        // Seeding by key can overwrite real rows, just like a record update.
+        case 'app_seed_records': return Array.isArray(a.matchOn) && a.matchOn.length
+            ? `Add rows to ${tableName(modelOf(draft), a.tableId)} and update existing rows that match ${quoted(a.matchOn.join(', '))}?` : null;
         case 'app_set_mailbox_hook': return mailboxHookPrompt(a, draft);
         case 'app_upsert_table': return upsertTablePrompt(a, draft);
         case 'app_set_roles': return setRolesPrompt(a, draft);

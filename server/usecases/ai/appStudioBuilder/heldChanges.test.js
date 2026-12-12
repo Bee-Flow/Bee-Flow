@@ -90,6 +90,15 @@ test('live record writes wait; a dry run does not', () => {
     assert.match(out.result.error, /Not applied yet/);
 });
 
+test('adding sample rows by key waits for confirmation before overwriting matches', () => {
+    const args = { tableId: 'tbl_orders', records: [{ title: 'Sample' }] };
+    assert.equal(holdCall('app_seed_records', args, wrap()), null);
+    const upsert = holdCall('app_seed_records', { ...args, matchOn: ['title'] }, wrap());
+    assert.ok(held(upsert));
+    assert.match(upsert.card.prompt, /Orders.*update existing rows.*title/);
+    assert.doesNotMatch(upsert.card.prompt, /Sample/);
+});
+
 test('running the derive rules over the stored rows waits; a dry run, a try-out and a status read do not', () => {
     const w = wrap();
     const out = holdCall('app_run_derive', { tableId: 'tbl_orders', dryRun: false }, w);

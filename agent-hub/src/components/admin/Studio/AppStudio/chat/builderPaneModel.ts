@@ -86,6 +86,9 @@ export const DATA_QUERY_KEY_FAMILIES = (appId: string): Array<[string, string]> 
     ['studio-app-schema', appId],
     ['studio-app-members', appId],
     ['studio-app-data', appId],
+    ['studio-warehouse', appId],
+    ['studio-warehouse-models', appId],
+    ['studio-measure-current', appId],
 ];
 
 /** The app's tests (tests/testsApi.ts), read again when an AI turn ends: it may have written or run them. */
