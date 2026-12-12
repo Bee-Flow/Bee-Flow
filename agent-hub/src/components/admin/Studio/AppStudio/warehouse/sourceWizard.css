@@ -127,3 +127,14 @@
 .studio-database-list label { padding: 7px 8px; border-radius: 6px; cursor: pointer; }
 .studio-database-list label:hover { background: var(--bg-tertiary); }
 .studio-database-list label > span:nth-last-child(2) { color: var(--ui-text); font-size: 13px; }
+
+.studio-table-selection { background: var(--bg-secondary); font-size: 13px; }
+.studio-table-selection summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; color: var(--ui-text); }
+.studio-table-selection summary::after { content: ''; margin-inline: auto 5px; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.studio-table-selection[open] summary::after { transform: rotate(225deg); }
+.studio-table-selection summary span { border-radius: 12px; padding: 1px 8px; background: var(--bg-tertiary); font-variant-numeric: tabular-nums; }
+.studio-table-selection p { margin-block: 8px; font-size: 12px; color: var(--text-secondary); }
+.studio-table-selection .studio-database-list { max-height: 165px; margin-block: 6px 0; }
+.studio-table-selection label:has(input:checked) { background: var(--bg-tertiary); }
+.studio-table-progress { display: flex; gap: 4px 16px; flex-wrap: wrap; align-items: baseline; padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--ui-border); border-radius: 10px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.studio-table-progress strong { font-weight: 600; color: var(--ui-text); font-size: 13px; }

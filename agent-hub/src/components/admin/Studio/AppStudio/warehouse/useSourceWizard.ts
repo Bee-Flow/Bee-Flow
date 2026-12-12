@@ -6,6 +6,7 @@
 
 import { useState } from 'react';
 import type { Inspection, TrialResult, WarehouseApi } from '@/api/studioWarehouse';
+import { advanceDatabase } from './databaseQueue';
 import type { Refusal } from './sourcesModel';
 import { defaultVersionField, fileFormatOf, fileLabel, initialWizard, replaceFile, inspectionOfSample, sampleEvent, sourceArgs, stepProblems, trialProblems, withInspection } from './sourceWizardModel';
 import type { SourceKind, WizardState, WizardStep } from './sourceWizardModel';
@@ -19,6 +20,7 @@ export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sour
     const [state, setState] = useState<WizardState>(start);
     const [step, setStep] = useState<WizardStep>(1);
     const [inspection, setInspection] = useState<WizardInspection | null>(null);
+    const [savedDrafts, setSavedDrafts] = useState({ count: 0, last: '' });
     const [trial, setTrial] = useState<WizardTrial | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<Refusal | null>(null);
@@ -39,6 +41,16 @@ export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sour
     const problems = [...stepProblems(state, step), ...(step === 4 ? trialProblems(trial) : [])];
     // Typed input that closing would lose: anything past the first step, or a first step not left empty.
     const dirty = step > 1 || JSON.stringify(state) !== JSON.stringify(start);
+
+    function savedSource(id: string) {
+        const following = advanceDatabase(state);
+        if (!following) { onSaved(id); return; }
+        setSavedDrafts((value) => ({ last: id, count: value.count + 1 }));
+        setTrial(null);
+        setInspection(null);
+        setState(following);
+        setStep(1);
+    }
 
     async function next(): Promise<void> {
         if (problems.length) return;
@@ -71,7 +83,7 @@ export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sour
             setStep(4);
         } else {
             const saved = await call(() => api.plan(appId, 'save', sourceArgs(state, true)));
-            if (saved) onSaved(saved.source.id);
+            if (saved) savedSource(saved.source.id);
         }
     }
 
@@ -89,5 +101,5 @@ export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sour
     }
 
     const update = (fn: (s: WizardState) => WizardState) => { setError(null); setState(fn); };
-    return { state, setState: update, step, inspection, trial, busy, error, next, back, upload, problems, dirty };
+    return { state, setState: update, step, inspection, trial, busy, error, next, back, upload, problems, dirty, savedDrafts };
 }

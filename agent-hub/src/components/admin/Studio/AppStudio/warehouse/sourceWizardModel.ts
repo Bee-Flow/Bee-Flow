@@ -33,6 +33,8 @@ export interface WizardState {
     file: { attachmentId: string; fileName: string; format: FileFormat; headerRow: 0 | 1; skipRows: number; sheet: string };
     /** A database source: the engine, the owner's saved connection (a PostgreSQL one), and what to read; never a query. */
     database: { engine: DatabaseEngine; connection: string; /** The host the connection points at, kept in the source so a move of the connection stops it. */ server: string; schema: string; relation: string; columns: string[]; timezone: string };
+    /** Local only. Each remaining relation still needs its own mapping, test and explicit save. */
+    pendingTables: Array<{ schema: string; relation: string }>;
     /** A push source: an example of what the other system sends, and the column that says which copy of a row is newer. */
     push: { sample: string; versionField: string };
     tableKey: string;
@@ -76,6 +78,7 @@ export function initialWizard(): WizardState {
         integration: { integrationId: '', tool: '', rowsPath: '' },
         file: { attachmentId: '', fileName: '', format: 'csv', headerRow: 1, skipRows: 0, sheet: '' },
         database: { engine: 'postgres', connection: '', server: '', schema: '', relation: '', columns: [], timezone: '' },
+        pendingTables: [],
         push: { sample: '', versionField: '' },
         tableKey: '', fields: [], skipped: [], key: [], cursor: '', strategy: 'full', reconcile: false, everyMinutes: '', freshnessMinutes: '',
     };
@@ -89,7 +92,7 @@ export function chooseSource(s: WizardState, kind: SourceKind): WizardState {
     const name = s.kind === 'file' && s.name === fileLabel(s.file.fileName) ? '' : s.name;
     return {
         ...s, kind, name: name || (kind === 'file' ? fileLabel(s.file.fileName) : ''),
-        fields, skipped, key, cursor, tableKey, strategy, reconcile, everyMinutes, freshnessMinutes,
+        fields, skipped, key, cursor, tableKey, strategy, reconcile, everyMinutes, freshnessMinutes, pendingTables: [],
     };
 }
 

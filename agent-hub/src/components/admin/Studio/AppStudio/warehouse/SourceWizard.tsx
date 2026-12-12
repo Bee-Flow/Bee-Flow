@@ -22,6 +22,7 @@ import RefusalNote from './RefusalNote';
 import { refusalOf } from './sourcesModel';
 import { MAX_PERSONAL, SCHEDULE_MINUTES } from './sourceWizardModel';
 import type { Problem, SourceKind } from './sourceWizardModel';
+import { TableProgress } from './DatabaseTables';
 import KindStep from './SourceWizardKind';
 import { PreviewStep, ReviewStep, TableStep } from './SourceWizardSteps';
 import { useSourceWizard } from './useSourceWizard';
@@ -81,6 +82,22 @@ function WizardProgress({ step, t }: { step: number; t: T }) {
     );
 }
 
+function WizardButtons({ w, t, close, blocked }: { w: ReturnType<typeof useSourceWizard>; t: T; close: () => void; blocked: boolean }) {
+    const save = w.state.pendingTables.length ? t('studio_workspace.db_continue', 'Save and review next table') : t('studio_warehouse.wizard.save', 'Add source');
+    return (
+        <div className="flex items-center justify-between gap-2">
+            <span className={MUTED}>{t('studio_warehouse.wizard.step_of', 'Step {n} of 4', { n: w.step })}</span>
+            <span className="flex gap-2">
+                <Button size="sm" variant="ghost" disabled={w.busy} onClick={close}>{t('studio_warehouse.panel.cancel', 'Cancel')}</Button>
+                {w.step > 1 ? <Button size="sm" variant="ghost" disabled={w.busy} onClick={w.back}>{t('studio_warehouse.wizard.back', 'Back')}</Button> : null}
+                <Button size="sm" variant="primary" busy={w.busy} disabled={blocked} aria-describedby={blocked ? PROBLEMS_ID : undefined} onClick={() => { void w.next(); }}>
+                    {w.step === 4 ? save : t('studio_warehouse.wizard.next', 'Next')}
+                </Button>
+            </span>
+        </div>
+    );
+}
+
 export default function SourceWizard({ appId, onClose, onSaved, api = warehouseApi, initialKind }: SourceWizardProps) {
     const { t } = useTranslation();
     const w = useSourceWizard(api, appId, onSaved, (e) => refusalOf(e, t), initialKind);
@@ -88,24 +105,14 @@ export default function SourceWizard({ appId, onClose, onSaved, api = warehouseA
     const [title, stepNote] = stepWords(t)[w.step - 1];
     const note = w.state.kind === 'push' ? pushNote(w.step, t, stepNote) : stepNote;
     const blocked = w.problems.length > 0;
-    const close = () => { if (w.busy) return; if (w.dirty) setAsking(true); else onClose(); };
-    const footer = (
-        <div className="flex items-center justify-between gap-2">
-            <span className={MUTED}>{t('studio_warehouse.wizard.step_of', 'Step {n} of 4', { n: w.step })}</span>
-            <span className="flex gap-2">
-                <Button size="sm" variant="ghost" disabled={w.busy} onClick={close}>{t('studio_warehouse.panel.cancel', 'Cancel')}</Button>
-                {w.step > 1 ? <Button size="sm" variant="ghost" disabled={w.busy} onClick={w.back}>{t('studio_warehouse.wizard.back', 'Back')}</Button> : null}
-                <Button size="sm" variant="primary" busy={w.busy} disabled={blocked} aria-describedby={blocked ? PROBLEMS_ID : undefined} onClick={() => { void w.next(); }}>
-                    {w.step === 4 ? t('studio_warehouse.wizard.save', 'Add source') : t('studio_warehouse.wizard.next', 'Next')}
-                </Button>
-            </span>
-        </div>
-    );
+    const exit = () => w.savedDrafts.last ? onSaved(w.savedDrafts.last) : onClose();
+    const close = () => { if (w.busy) return; if (w.dirty) setAsking(true); else exit(); };
     return (
-        <Modal open onClose={close} placement="right" size="xl" className="studio-source-wizard" title={`${t('studio_warehouse.wizard.title', 'Add a source')} · ${title}`} footer={footer}
+        <Modal open onClose={close} placement="right" size="xl" className="studio-source-wizard" title={`${t('studio_warehouse.wizard.title', 'Add a source')} · ${title}`} footer={<WizardButtons w={w} t={t} close={close} blocked={blocked} />}
             headerActions={<IconButton icon={X} disabled={w.busy} size="sm" label={t('studio_warehouse.wizard.close', 'Close')} onClick={close} />}>
             <fieldset disabled={w.busy} aria-busy={w.busy} className="flex min-w-0 flex-col gap-3.5" data-testid="source-wizard">
                 <WizardProgress step={w.step} t={t} />
+                <TableProgress state={w.state} saved={w.savedDrafts.count} />
                 <p className="text-sm text-[var(--text-secondary)]">{note}</p>
                 {w.step === 1 ? <KindStep api={api} appId={appId} state={w.state} set={w.setState} busy={w.busy} t={t}
                     onFile={(f) => w.upload(f, {
@@ -123,9 +130,10 @@ export default function SourceWizard({ appId, onClose, onSaved, api = warehouseA
                 ) : null}
                 {w.error ? <RefusalNote refusal={w.error} /> : null}
             </fieldset>
-            <ConfirmDialog open={asking} destructive onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); onClose(); }}
+            <ConfirmDialog open={asking} destructive onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); exit(); }}
                 title={t('studio_warehouse.wizard.close_title', 'Stop adding this source?')}
-                description={t('studio_warehouse.wizard.close_note', 'What you filled in is lost. Nothing was saved.')}
+                description={w.savedDrafts.last ? t('studio_workspace.db_stop', 'Your saved drafts stay in Sources. The current table and remaining selection will be discarded.')
+                    : t('studio_warehouse.wizard.close_note', 'What you filled in is lost. Nothing was saved.')}
                 confirmLabel={t('studio_warehouse.wizard.close_confirm', 'Stop')} cancelLabel={t('studio_warehouse.wizard.close_keep', 'Keep going')} />
         </Modal>
     );

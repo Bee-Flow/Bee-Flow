@@ -11,7 +11,9 @@ import useTranslation from '@/hooks/useTranslation';
 import ConnectDatabase from './ConnectDatabase';
 import { Button } from '@/ui/Button';
 import { Checkbox, SearchField, Select } from '@/ui/fields';
-import type { DatabaseRelation, WarehouseApi } from '@/api/studioWarehouse';
+import { DatabaseTables, relationText } from './DatabaseTables';
+import { updateDatabase } from './databaseQueue';
+import type { WarehouseApi } from '@/api/studioWarehouse';
 import ManageConnections from './ManageConnections';
 import Labeled from './Labeled';
 import { refusalText } from './sourcesModel';
@@ -25,16 +27,13 @@ interface Props { api: WarehouseApi; appId: string; state: WizardState; set: Set
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
 const NOTE = 'text-xs text-[var(--text-secondary)]';
 
-/** A table or view as one line of a list: its schema, its name, and that it is a view. */
-const relationText = (r: DatabaseRelation, t: T): string => `${r.schema ? `${r.schema}.` : ''}${r.name}${r.view ? t('studio_warehouse.db.view_suffix', ' (view)') : ''}`;
-
 type Db = WizardState['database'];
 
 export function DatabaseFields({ api, appId, state: s, set, t }: Props) {
     const conns = useDatabaseConnections(api, appId, true);
     const mine = (conns.data?.connections ?? []).filter((c) => c.engine === s.database.engine);
     const ready = s.database.engine === 'firebird' ? mine.length > 0 : !!s.database.connection;
-    const setDb = (patch: Partial<Db>) => set((x) => ({ ...x, database: { ...x.database, ...patch } }));
+    const setDb = (patch: Partial<Db>) => set((x) => updateDatabase(x, patch));
     const engines: Array<[DatabaseEngine, string]> = [['postgres', t('studio_warehouse.db.engine.postgres', 'PostgreSQL')], ['firebird', t('studio_warehouse.db.engine.firebird', 'Firebird')]];
     return (
         <>
@@ -58,7 +57,7 @@ export function DatabaseFields({ api, appId, state: s, set, t }: Props) {
             {conns.isError && <p className={NOTE} role="alert">{refusalText(conns.error, t)}</p>}
             {s.database.engine === 'firebird' && conns.isSuccess && !mine.length
                 ? <p className={NOTE} role="status">{t('studio_warehouse.db.firebird_missing', 'Add your Firebird database in Settings → Connections, then come back here.')}</p> : null}
-            {ready ? <RelationFields key={s.database.engine + s.database.connection} api={api} appId={appId} db={s.database} setDb={setDb} t={t} /> : null}
+            {ready ? <RelationFields key={s.database.engine + s.database.connection} api={api} appId={appId} state={s} set={set} setDb={setDb} t={t} /> : null}
             <p className={MUTED}>{t('studio_warehouse.db.read_only_note', 'The source only reads. Bee Flow builds the query itself from the table and columns you choose, and cannot change anything in your database.')}</p>
         </>
     );
@@ -68,7 +67,8 @@ export function DatabaseFields({ api, appId, state: s, set, t }: Props) {
 const browseOf = (db: Db): { engine: DatabaseEngine; connection?: string } => ({ engine: db.engine, ...(db.engine === 'postgres' ? { connection: db.connection } : {}) });
 
 /** The table or view, then its columns. */
-function RelationFields({ api, appId, db, setDb, t }: { api: WarehouseApi; appId: string; db: Db; setDb: (p: Partial<Db>) => void; t: T }) {
+function RelationFields({ api, appId, state, set, setDb, t }: Props & { setDb: (p: Partial<Db>) => void }) {
+    const db = state.database;
     const relations = useDatabaseBrowse(api, appId, browseOf(db));
     const list = relations.data?.relations ?? [];
     const [query, search] = useState('');
@@ -92,6 +92,7 @@ function RelationFields({ api, appId, db, setDb, t }: { api: WarehouseApi; appId
             {!!match && !filtered.length && <span className={NOTE} role="status">{t('studio_workspace.no_relation', 'No matching tables or views.')}</span>}
             {relations.isError ? <p className={NOTE} role="alert">{refusalText(relations.error, t)}</p> : null}
             {relations.isSuccess && !list.length ? <p className={NOTE} role="status">{t('studio_warehouse.db.no_relations', 'This connection shows no tables or views it may read.')}</p> : null}
+            {at >= 0 && list.length > 1 && <DatabaseTables list={list} state={state} set={set} />}
             {at >= 0 ? <ColumnFields key={JSON.stringify([db.engine, db.connection, db.schema, db.relation])} api={api} appId={appId} db={db} setDb={setDb} t={t} /> : null}
         </>
     );
