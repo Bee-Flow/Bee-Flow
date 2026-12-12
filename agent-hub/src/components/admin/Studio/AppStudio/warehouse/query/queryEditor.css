@@ -76,3 +76,31 @@
     .studio-query-grid:has([data-testid=step-settings], [data-testid=column-detail], [data-testid=publish-summary]) .studio-query-panel { order: -1; }
     .studio-recipe-actions button { padding: 6px; font-size: 12px; }
 }
+.studio-join-keys, .studio-join-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+.studio-join-keys > * { min-width: 0; }
+.studio-join-keys :is(p,button) { grid-column: 1 / -1; justify-self: start; font-size: 12px; }
+.studio-join-keys label { overflow-wrap: anywhere; }
+.studio-join-choices { min-width: 0; font-size: 12px; }
+.studio-join-choices legend { margin-bottom: 6px; color: var(--text-secondary); }
+.studio-join-choices p { margin-top: 7px; color: var(--text-secondary); }
+.studio-join-grid label {
+    position: relative;
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    column-gap: 8px;
+    align-items: center;
+    font-weight: 500;
+    padding: 8px;
+    border-radius: 8px;
+    border: var(--studio-rule);
+    color: var(--ui-text-muted);
+    cursor: pointer;
+}
+.studio-join-grid svg { grid-row: 1 / 3; }
+.studio-join-grid strong { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ui-text); }
+.studio-join-grid label:is(:hover, :has(:checked)) { color: var(--studio-blue); border-color: currentColor; background: var(--studio-tint); }
+.studio-join-grid label:has(:focus-visible) { outline: 2px solid var(--studio-blue); outline-offset: 2px; }

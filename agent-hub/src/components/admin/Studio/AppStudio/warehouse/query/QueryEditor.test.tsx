@@ -142,8 +142,9 @@ describe('QueryEditor', () => {
             await user.selectOptions(within(f).getByLabelText('Add columns from'), 'tbl_raw002');
             await user.selectOptions(within(f).getByLabelText('Column here'), 'email');
             await user.selectOptions(within(f).getByLabelText('Matches this column there'), 'email');
-            // Everything the other table has is brought, unless unticked: e-mail is a column here already.
-            await user.click(within(f).getByRole('checkbox', { name: 'email' }));
+            expect(within(f).queryByRole('checkbox', { name: 'email' })).toBeNull();
+            expect(within(f).getByRole('checkbox', { name: 'city' })).toBeChecked();
+            expect(within(f).getByRole('radio', { name: /All left rows/ })).toBeChecked();
         });
         await addStep(user, 'Group the rows and add up', async (f) => {
             await user.type(within(f).getByLabelText('Name of the figure'), 'Total');

@@ -1,5 +1,6 @@
+import userEvent from '@testing-library/user-event';
 import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
 import type { RecipeColumn, RecipeStep } from '@/api/studioWarehouseModels';
 import { LIST, modelApi } from '../models/modelTables.testkit';
@@ -17,18 +18,23 @@ const format = (n: number) => n.toLocaleString('en');
 function render(draft: Parameters<typeof StepEffect>[0]['draft'], effect: Record<string, unknown>) {
     const api = modelApi(LIST());
     api.measure.mockResolvedValue({ cap: 100000, steps: [{ index: 0, rows: 8412, capped: false, problem: null }, { index: 1, rows: 8412, capped: false, problem: null, effect }] });
-    renderWithClient(<StepEffect api={api} appId="app-1" tableId="tbl_mod001" steps={[FROM]} after={0} draft={draft} columns={COLUMNS} format={format} />);
-    return api;
+    const onChange = vi.fn();
+    renderWithClient(<StepEffect onChange={onChange} api={api} appId="app-1" tableId="tbl_mod001" steps={[FROM]} after={0} draft={draft} columns={COLUMNS} format={format} />);
+    return { ...api, onChange };
 }
 
 describe('StepEffect', () => {
     it('shows the rows of each of the four answers of a merge before one is chosen', async () => {
         const api = render({ kind: 'join', table: 'tbl_raw002', on: [['email', 'mail']], cardinality: 'n:1', fields: null },
             { matched: 8214, leftOnly: 198, rightOnly: 26, outcomes: { all: 8412, matched: 8214, unmatched: 198, both: 8438 } });
-        expect(await screen.findByText('All rows here; a row without a match gets empty columns: 8,412 rows')).toBeInTheDocument();
-        expect(screen.getByText('Only the rows here with a match: 8,214 rows')).toBeInTheDocument();
-        expect(screen.getByText('Only the rows here without a match (the list to repair): 198 rows')).toBeInTheDocument();
-        expect(screen.getByText('All rows here and all rows there: 8,438 rows')).toBeInTheDocument();
+        const choices = await screen.findByTestId('join-outcomes');
+        expect(choices).toBeVisible();
+        expect(screen.getByRole('radio', { name: 'All left rows' })).toHaveAccessibleDescription('8,412 rows');
+        expect(screen.getByRole('radio', { name: 'All left rows' })).toBeChecked();
+        expect(screen.getByRole('radio', { name: 'Matches only' })).toHaveAccessibleDescription('8,214 rows');
+        await userEvent.setup().click(screen.getByRole('radio', { name: 'No match', description: '198 rows' }));
+        expect(api.onChange).toHaveBeenCalledWith(expect.objectContaining({ rows: 'unmatched' }));
+        expect(screen.getByRole('radio', { name: 'Both tables' })).toHaveAccessibleDescription('8,438 rows');
         expect(api.measure).toHaveBeenCalledWith('app-1', { tableId: 'tbl_mod001', steps: [FROM, { join: { table: 'tbl_raw002', on: [['email', 'mail']], cardinality: 'n:1' } }] });
     });
 

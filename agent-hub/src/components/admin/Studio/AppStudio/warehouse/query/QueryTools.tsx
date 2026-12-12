@@ -26,6 +26,7 @@ function actionNames(t: TranslateFn) {
         derive: t('studio_workspace.derive', 'Formula'),
         dedupe: t('studio_workspace.dedupe', 'Remove duplicates'),
         drop: t('studio_workspace.drop', 'Remove column'),
+        clean: t('studio_workspace.clean', 'Clean key (trim + uppercase)'),
         trim: t('studio_workspace.trim', 'Trim whitespace'),
         lower: t('studio_workspace.lower', 'Lowercase'),
         upper: t('studio_workspace.upper', 'Uppercase'),

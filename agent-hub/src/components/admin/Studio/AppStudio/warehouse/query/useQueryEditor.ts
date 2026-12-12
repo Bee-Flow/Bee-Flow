@@ -21,8 +21,9 @@ const swap = (steps: RecipeStep[], i: number, by: -1 | 1): RecipeStep[] => {
 };
 
 /** The tables a step may read besides the steps before it: the raw tables and the other model tables of the app. */
-function inputTablesOf(view: ModelTablesView, self: string): RawTableInfo[] {
-    return [...view.rawTables, ...view.tables.filter((m) => m.id !== self).map((m) => ({ id: m.id, name: m.name, fields: m.fields }))];
+function inputTablesOf(view: ModelTablesView, self: ModelTableView): RawTableInfo[] {
+    const choices = [...view.rawTables, ...view.tables.filter((m) => m.id !== self.id)];
+    return choices.sort((a, b) => Number(a.id === self.from?.id) - Number(b.id === self.from?.id));
 }
 
 export function useQueryEditor(api: ModelTablesApi, appId: string, view: ModelTablesView, table: ModelTableView) {
@@ -35,7 +36,7 @@ export function useQueryEditor(api: ModelTablesApi, appId: string, view: ModelTa
     // (409 model_fields_in_use) and publishes anyway. The refresh it starts is not held for this change.
     const save = useModelChange(appId, ({ s, confirm }: { s: RecipeStep[]; confirm?: boolean }) => api.setRecipe(appId, table.id, s, confirm ? { confirm: true, publish: true } : { publish: true }));
     const [inUse, setInUse] = useState<ImpactItem[] | null>(null);
-    const inputs = inputTablesOf(view, table.id);
+    const inputs = inputTablesOf(view, table);
     const measure = useStepMeasure(api, appId, table.id, steps);
     const profile = useStepProfile(api, appId, table.id, steps, selected);
     const quarantine = useQuarantine(api, appId, table.id);

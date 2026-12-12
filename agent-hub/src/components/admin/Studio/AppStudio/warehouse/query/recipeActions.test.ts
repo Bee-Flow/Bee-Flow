@@ -12,6 +12,12 @@ describe('column commands', () => {
         expect(columnAction('drop', 'amount', columns, inputs)).toEqual({ kind: 'keep', columns: ['email'] });
     });
 
+    it('prepares an uppercase and trimmed key, retaining the original column', () => {
+        expect(stepOf(columnAction('clean', 'email', columns, inputs), columns))
+            .toEqual({ derive: { email_clean: 'upper(trim(email))' } });
+        expect(actionsFor('number')).not.toContain('clean');
+    });
+
     it('makes distinct formula names and avoids replacing existing data', () => {
         const list = [...columns, { ...columns[0], key: 'email_part1' }];
         const draft = columnAction('split', 'email', list, inputs);

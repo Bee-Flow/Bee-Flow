@@ -158,7 +158,7 @@ function SettingsBlock({ api, appId, table, e, disabled, format, pivotMax }: Set
     return (
         <StepSettings draft={e.settings.draft} onChange={e.setDraft} columns={e.columns} rawTables={e.inputs} ready={draftReady(e.settings.draft, e.columns)} adding={e.settings.index === null}
             onApply={e.apply} onCancel={e.cancel} disabled={disabled} rows={e.preview.data?.rows ?? []} pivotMax={pivotMax}
-            extra={<><FormulaCheck api={api} appId={appId} tableId={table.id} steps={e.steps} after={after} draft={e.settings.draft} format={format} /><StepEffect api={api} appId={appId} tableId={table.id} steps={e.steps} after={after} draft={e.settings.draft} columns={e.columns} format={format} /></>} />
+            extra={<><FormulaCheck api={api} appId={appId} tableId={table.id} steps={e.steps} after={after} draft={e.settings.draft} format={format} /><StepEffect onChange={e.setDraft} disabled={disabled} api={api} appId={appId} tableId={table.id} steps={e.steps} after={after} draft={e.settings.draft} columns={e.columns} format={format} /></>} />
     );
 }
 
