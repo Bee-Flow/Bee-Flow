@@ -10,6 +10,7 @@ import { APP_COLOR_PRESETS } from '../runtime/themeVars';
 import { updateTheme, updateMeta, updateScreen, updateNav, updateDesign, updateAiBrowsing } from '../state/definitionOps';
 import { updateAiWebSearch } from '../state/aiWebSearchOps';
 import DesignPresetGallery from './DesignPresetGallery';
+import { applyAppPreset } from '../state/appPreset';
 import AutomaticBehaviour from './AutomaticBehaviour';
 import ScreenTriggers from './ScreenTriggers';
 import { useAdvancedMode } from '../editor/advancedMode';
@@ -181,9 +182,7 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
     // One commit for the whole look: theme + design + nav together, so undo is
     // a single step and the app never renders half a preset.
     const applyPreset = (preset: DesignPreset) => {
-        let next = updateTheme(definition, preset.theme);
-        next = updateDesign(next, preset.design);
-        next = updateNav(next, { style: preset.navStyle });
+        const next = applyAppPreset(definition, preset);
         if (next !== definition) onCommit(next);
     };
 

@@ -9,6 +9,7 @@ import AppDataScope from '../runtime/AppDataScope';
 import AppRenderer from '../runtime/AppRenderer';
 import { addDashboard, dashboardLabels, defaultDashboard, type DashboardSource, type DashboardSpec } from './dashboardModel';
 import { DashboardData } from './DashboardData';
+import { useFirstScreenDesign } from './FirstScreenDesign';
 import { DashboardAppearance } from './DashboardAppearance';
 import './dashboard.css';
 
@@ -61,9 +62,10 @@ export default function DashboardModal({ appId, definition, table, onClose, onCr
     const [name, rename] = useState(table.name.slice(0, 60));
     const [spec, setSpec] = useState(() => defaultDashboard(table));
     const choices = { table, spec, patch: (change: Partial<DashboardSpec>) => setSpec((old) => ({ ...old, ...change })) };
-    const result = useMemo(() => addDashboard(definition, table, name, {
+    const { preview, picker } = useFirstScreenDesign(definition);
+    const result = useMemo(() => addDashboard(preview, table, name, {
         ...spec, labels: dashboardLabels(table, spec, t),
-    }), [definition, table, name, spec, t]);
+    }), [preview, table, name, spec, t]);
     return (
         <Modal open onClose={onClose} size="auto" className="max-w-[1320px]"
             title={t('studio_workspace.dashboard_title', 'Dashboard from {table}', { table: table.name })}
@@ -83,7 +85,7 @@ export default function DashboardModal({ appId, definition, table, onClose, onCr
                             { id: 'data', label: t('studio_workspace.dashboard_data', 'Data'), icon: Database },
                             { id: 'display', label: t('studio_workspace.dashboard_style', 'Appearance'), icon: PanelsTopLeft },
                         ]} />
-                    {page === 'display' ? <DashboardAppearance {...choices} /> : <DashboardData {...choices} name={name} rename={rename} />}
+                    {page === 'display' ? <>{picker}<DashboardAppearance {...choices} /></> : <DashboardData {...choices} name={name} rename={rename} />}
                 </div>
                 <section className="studio-report-right">
                     <h3><Eye size={16} aria-hidden />{t('studio_workspace.dashboard_preview', 'Preview with your data')}</h3>
