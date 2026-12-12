@@ -62,7 +62,7 @@ function AppNameField({ app, locked, isManaged, ownerOnly = false, noteRefusal, 
                     }
                 }}
                 aria-label={t('app_studio.header.name_aria', 'App name')}
-                className="w-48 rounded border px-2 py-1 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] [background:var(--bg-secondary)] [border-color:var(--accent-primary)] [color:var(--text-primary)]!"
+                className="min-w-12 w-48 rounded border px-2 py-1 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] [background:var(--bg-secondary)] [border-color:var(--accent-primary)] [color:var(--text-primary)]!"
             />
         );
     }

@@ -84,9 +84,9 @@ const VersionHistoryModal = lazy(() => import('./header/VersionHistoryModal'));
  * @container/edhead), not the viewport. The fit stages:
  *   wide      — every control with its text label
  *   <1160px   — preview folds secondary labels first to fit the device switch
- *   <@6xl     — View as keeps the role name and the publish pill folds its words
+ *   <1370px   — View as keeps the role name and the publish pill folds its words
  *   <830px    — secondary labels fold, then Preview, then Edit and Data below 565px
- *   <@4xl     — the View-as capsule folds into the ⋯ menu; "n to check" keeps
+ *   <@4xl     — View as keeps an eye icon for owners with roles, then folds into ⋯. The notice keeps
  *               its icon and number (the sentence is its name and tooltip)
  *   <@3xl     — the save chip keeps its icon (its words become the tooltip)
  *   <44rem    — the kind tile leaves, the gaps narrow, and a failed save keeps
@@ -211,6 +211,7 @@ export default function EditorHeader({
     focusAiRef.current = chromeHandles?.focusAiChat || focusAiComposer;
 
     const { roles, setPreviewRole, previewRoleName } = useRolePreview({ definition, previewRole, dispatch });
+    const roleOptions = { roles, previewRole, setPreviewRole, builder: app.buildRole === 'builder' };
     // THE NUMBER COMES FROM THE SAME MODULE AS THE TABLE. This used to be
     // `countLogicMarks`, which counts only wired NODE_EVENTS, while the Logic
     // tab adds six action surfaces: a data_grid with all its logic in
@@ -290,7 +291,7 @@ export default function EditorHeader({
 
             <SaveNoticesControl status={saveStatus} error={saveError} errorKind={saveErrorKind} onRetry={onFlush} notices={notices} onShow={showNotice} />
 
-            <ViewAsMenu roles={roles} previewRole={previewRole} previewRoleName={previewRoleName} setPreviewRole={setPreviewRole} previewing={view === 'preview'} builder={app.buildRole === 'builder'} />
+            <ViewAsMenu {...roleOptions} previewRoleName={previewRoleName} previewing={view === 'preview'} />
 
             {mayDo(app, 'code_write') ? <CodeRebuildCue appId={app.id} /> : null}
 
@@ -301,7 +302,7 @@ export default function EditorHeader({
                 : <PublishPill publishState={publishState} pillStatus={pillStatus} isManaged={isManaged} disabled={streamLock || preparingPublish} onPublish={openPublish} />}
 
             {/* The versions and the run log are the owner's (collab/buildRights.ts): a builder's menu leaves them out. */}
-            <MoreMenu streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={mayDo(app, 'versions') ? openVersions : undefined} advanced={advanced} onAdvancedChange={setAdvanced} onOpenRuns={mayDo(app, 'run_log') ? openRuns : undefined} />
+            <MoreMenu roleOptions={roleOptions} streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={mayDo(app, 'versions') ? openVersions : undefined} advanced={advanced} onAdvancedChange={setAdvanced} onOpenRuns={mayDo(app, 'run_log') ? openRuns : undefined} />
 
             {/* ---- Publish modal ---- */}
             {/* Mounted only while open: PublishModal runs react-query

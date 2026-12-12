@@ -251,6 +251,23 @@ describe('EditorHeader — publish, view-as and the ⋯ menu', () => {
         expect(screen.getByRole('menuitemradio', { name: 'Seller' })).toBeInTheDocument();
     });
 
+    it('opens the role picker directly from More and applies the same role as the capsule', async () => {
+        const user = userEvent.setup();
+        const onCommandOpenChange = vi.fn();
+        renderHeader({ onCommandOpenChange });
+        const more = screen.getByRole('button', { name: 'More' });
+        await user.click(more);
+        await user.click(screen.getByRole('menuitem', { name: 'View as role…' }));
+        expect(screen.getByRole('menuitemradio', { name: 'Owner (full view)' })).toHaveAttribute('aria-checked', 'true');
+        await user.click(screen.getByRole('menuitem', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'View as role…' }));
+        await user.keyboard('{End}{Enter}');
+        expect(screen.getByTestId('view-as-capsule')).toHaveTextContent('Seller');
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(more).toHaveFocus();
+        expect(onCommandOpenChange).not.toHaveBeenCalled();
+    });
+
     it('⌘K, version history and view-as-role live in the ⋯ menu', async () => {
         const user = userEvent.setup();
         renderHeader();

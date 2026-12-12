@@ -17,9 +17,9 @@ import { describe, expect, it } from 'vitest';
  * changed shape with it:
  *
  *   wide      every control with its words
- *   <@6xl     "View as" drops its lead-in. Below 830px secondary labels fold first,
+ *   <1370px   "View as" drops its lead-in. Below 830px secondary labels fold first,
  *             followed by the Preview label, then Edit and Data.
- *   <@4xl     the View-as capsule folds away — the ⋯ menu, which is always
+ *   <@4xl     the role label folds away, keeping an eye for role choices. The ⋯ menu, always
  *             mounted, carries "View as role…", ⌘K and version history
  *   Preview   the device switch joins the row, so the secondary labels fold at 1160px
  *             and the View-as capsule at 1040px (a labelled row plus the switch
@@ -31,7 +31,7 @@ import { describe, expect, it } from 'vitest';
  *   - the header is a named @container on one line: it folds and truncates
  *     instead of wrapping the ⋯ button or the publish pill onto a second line
  *   - the segments fold to icons WITHOUT losing their names
- *   - the View-as capsule folds away and the ⋯ menu can still reach it
+ *   - the View-as label folds away and the ⋯ menu can still reach it
  *   - the publish pill delegates its fold to StatusActionPill, whose
  *     FOLD_CLASSES must know the "edhead" container by name
  *   - row 2 wraps too, so the unfolded "All components" ribbon takes its own
@@ -72,11 +72,11 @@ describe('EditorHeader — the responsive fold stays wired', () => {
         expect(src).toContain('className={fold[priority]}');
     });
 
-    it('the View-as capsule folds away below @4xl and the ⋯ menu can still reach it', async () => {
+    it('the role label folds away below @4xl and the ⋯ menu can still reach it', async () => {
         const src = await readHeader();
         expect(src).toMatch(/@max-4xl\/edhead:hidden/);
-        // The lead-in word goes one stage earlier; the role name never does.
-        expect(src).toMatch(/@max-6xl\/edhead:hidden/);
+        // The lead-in goes first. When a role can be chosen the icon stays a little longer.
+        for (const width of [650, 760, 1370]) expect(src).toContain(`@max-[${width}px]/edhead:hidden`);
         // The ⋯ menu is always mounted and carries the same choice.
         expect(src).toMatch(/view_as_menu/);
         expect(src).toMatch(/version_history/);

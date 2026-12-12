@@ -1,10 +1,9 @@
 /**
- * The header's two menus: the "View as ▾" capsule (folds away below @4xl —
- * the ⋯ menu, which is always mounted, carries the same choice) and the ⋯
+ * The header shares a role picker between the View as capsule and the ⋯
  * menu itself (⌘K, version history, "View as role…"). Both are AnchoredMenu
  * — portalled, so the center column's overflow clip can never cut them off.
  */
-import { Check, ChevronDown, Command, Eye, History, ListChecks, MoreHorizontal, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Command, Eye, History, ListChecks, MoreHorizontal, SlidersHorizontal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { DefinitionRole } from './useCommandActions';
@@ -32,7 +31,7 @@ function MoreMenuItem({ icon, label, hint = null, disabled = false, onClick }: M
             className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-[var(--bg-tertiary)] disabled:cursor-not-allowed disabled:opacity-50 text-[var(--text-primary)]"
         >
             <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
-            <span className="flex-1">{label}</span>
+            <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
             {hint ? (
                 <span className="text-[11px] text-[var(--text-tertiary)]">{hint}</span>
             ) : null}
@@ -40,8 +39,8 @@ function MoreMenuItem({ icon, label, hint = null, disabled = false, onClick }: M
     );
 }
 
-/** One role in the View-as menu — a radio-style item, the current one checked. */
-function RoleMenuItem({ label, checked, onClick }: { label: string; checked: boolean; onClick: () => void }) {
+/** One choice in a compact header menu, the current one checked. */
+export function HeaderChoice({ label, checked, onClick }: { label: string; checked: boolean; onClick: () => void }) {
     return (
         <button
             type="button"
@@ -54,20 +53,36 @@ function RoleMenuItem({ label, checked, onClick }: { label: string; checked: boo
                 aria-hidden="true"
                 className={`h-2 w-2 shrink-0 rounded-full ${checked ? '[background:var(--accent-primary)] [box-shadow:none]' : '[background:transparent] [box-shadow:inset_0_0_0_1.5px_var(--text-tertiary)]'}`}
             />
-            <span className="flex-1">{label}</span>
+            <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
         </button>
     );
 }
 
-interface ViewAsMenuProps {
+interface RoleOptions {
     roles: DefinitionRole[];
     previewRole: string | null;
-    previewRoleName: string | null;
     setPreviewRole: (roleKey: string | null) => void;
-    /** The Preview adds the device switch to the row, so the capsule folds away a stage earlier. */
-    previewing?: boolean;
     /** The caller builds the app next to its owner: seeing everything is not "Owner" for them. */
     builder?: boolean;
+}
+
+function RoleItems({ roles, previewRole, setPreviewRole, builder, close }: RoleOptions & { close: () => void }) {
+    const { t } = useTranslation();
+    const label = builder ? t('app_studio.header.view_as_builder', 'Builder') : t('app_studio.header.view_as_owner_full', 'Owner (full view)');
+    const pick = (id: string | null) => { close(); setPreviewRole(id); };
+    return (
+        <>
+            <HeaderChoice label={label} checked={!previewRole} onClick={() => pick(null)} />
+            {roles.map((r) => (
+                <HeaderChoice key={r.id} label={r.name || r.id} checked={previewRole === r.id} onClick={() => pick(r.id)} />
+            ))}
+        </>
+    );
+}
+
+interface ViewAsMenuProps extends RoleOptions {
+    previewRoleName: string | null;
+    previewing?: boolean;
 }
 
 /** View as role — a capsule that opens a menu. */
@@ -75,6 +90,9 @@ export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement>(null);
+    const fold = previewing ? '@max-[1040px]/edhead:hidden' : '@max-4xl/edhead:hidden';
+    const compact = previewing ? '@max-[760px]/edhead:hidden' : '@max-[650px]/edhead:hidden';
+    const visibility = roles.length && !builder ? compact : fold;
     const ownerLabel = builder ? t('app_studio.header.view_as_builder', 'Builder') : t('app_studio.header.view_as_owner', 'Owner');
     return (
         <>
@@ -87,7 +105,7 @@ export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole
                 aria-expanded={open}
                 title={t('app_studio.header.view_as_title', 'Preview which screens and components a role sees')}
                 data-testid="view-as-capsule"
-                className={`inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border px-3 text-xs hover:bg-[var(--bg-tertiary)] ${previewing ? '@max-[1040px]/edhead:hidden' : '@max-4xl/edhead:hidden'}`}
+                className={`inline-flex h-8 min-w-9 shrink items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border px-2.5 text-xs hover:bg-[var(--bg-tertiary)] ${visibility}`}
                 style={{
                     borderColor: previewRole ? 'var(--accent-primary)' : 'var(--border-default)',
                     background: 'var(--bg-card)',
@@ -95,9 +113,9 @@ export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole
                 }}
             >
                 <Eye className={`h-3.5 w-3.5 shrink-0 ${previewRole ? '[color:var(--accent-primary)]' : '[color:var(--text-tertiary)]'}`} aria-hidden="true" />
-                <span className="@max-6xl/edhead:hidden text-[var(--text-secondary)]">{t('app_studio.header.view_as', 'View as')}</span>
-                <span className="font-semibold">{previewRoleName || ownerLabel}</span>
-                <ChevronDown className="h-3 w-3 text-[var(--text-tertiary)]" aria-hidden="true" />
+                <span className="@max-[1370px]/edhead:hidden text-[var(--text-secondary)]">{t('app_studio.header.view_as', 'View as')}</span>
+                <span className={`min-w-0 max-w-36 truncate font-semibold ${fold}`}>{previewRoleName || ownerLabel}</span>
+                <ChevronDown className={`h-3 w-3 shrink-0 text-[var(--text-tertiary)] ${fold}`} aria-hidden="true" />
             </button>
             <AnchoredMenu
                 open={open}
@@ -106,27 +124,16 @@ export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole
                 align="right"
                 role="menu"
                 minWidth={220}
-                className="py-1 [background:var(--bg-secondary)]!"
+                className="max-w-[min(22rem,90vw)] py-1 [background:var(--bg-secondary)]!"
             >
-                <RoleMenuItem
-                    label={t('app_studio.header.view_as_owner_full', 'Owner (full view)')}
-                    checked={!previewRole}
-                    onClick={() => { setOpen(false); setPreviewRole(null); }}
-                />
-                {roles.map((r) => (
-                    <RoleMenuItem
-                        key={r.id}
-                        label={r.name || r.id}
-                        checked={previewRole === r.id}
-                        onClick={() => { setOpen(false); setPreviewRole(r.id); }}
-                    />
-                ))}
+                <RoleItems roles={roles} previewRole={previewRole} setPreviewRole={setPreviewRole} builder={builder} close={() => setOpen(false)} />
             </AnchoredMenu>
         </>
     );
 }
 
 interface MoreMenuProps {
+    roleOptions: RoleOptions;
     streamLock: boolean;
     onOpenCommand: () => void;
     /** Absent for someone who may not see the app's versions (a builder): the item is left out. */
@@ -159,9 +166,11 @@ function AdvancedModeItem({ advanced, onToggle }: { advanced: boolean; onToggle:
 }
 
 /** ⋯ — ⌘K, version history, view-as at narrow widths. */
-export function MoreMenu({ streamLock, onOpenCommand, onOpenVersions, advanced, onAdvancedChange, onOpenRuns }: MoreMenuProps) {
+export function MoreMenu({ streamLock, onOpenCommand, onOpenVersions, advanced, onAdvancedChange, onOpenRuns, roleOptions }: MoreMenuProps) {
     const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
+    const [panel, setPanel] = useState<'more' | 'roles' | null>(null);
+    const open = panel !== null;
+    const close = () => setPanel(null);
     const anchorRef = useRef<HTMLButtonElement>(null);
     const paletteShortcut = isMac() ? `${modKeyLabel()}K` : `${modKeyLabel()}+K`;
     return (
@@ -169,7 +178,7 @@ export function MoreMenu({ streamLock, onOpenCommand, onOpenVersions, advanced, 
             <button
                 type="button"
                 ref={anchorRef}
-                onClick={() => setOpen((o) => !o)}
+                onClick={() => setPanel(open ? null : 'more')}
                 aria-label={t('app_studio.header.more', 'More')}
                 title={t('app_studio.header.more', 'More')}
                 aria-haspopup="menu"
@@ -179,45 +188,44 @@ export function MoreMenu({ streamLock, onOpenCommand, onOpenVersions, advanced, 
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
             </button>
             <AnchoredMenu
+                key={panel}
                 open={open}
-                onClose={() => setOpen(false)}
+                onClose={close}
                 anchorRef={anchorRef}
                 align="right"
                 role="menu"
                 minWidth={230}
-                className="py-1 [background:var(--bg-secondary)]!"
+                className="max-w-[min(22rem,90vw)] py-1 [background:var(--bg-secondary)]!"
             >
-                <MoreMenuItem
-                    icon={Command}
-                    label={t('app_studio.header.command_palette', 'Command palette')}
-                    hint={paletteShortcut}
-                    onClick={() => { setOpen(false); onOpenCommand(); }}
-                />
-                {onOpenVersions ? (
+                {panel === 'roles' ? <>
+                    <MoreMenuItem icon={ArrowLeft} label={t('app_studio.header.more', 'More')} onClick={() => setPanel('more')} />
+                    <RoleItems {...roleOptions} close={close} />
+                </> : <>
                     <MoreMenuItem
-                        icon={History}
-                        label={t('app_studio.header.version_history', 'Version history')}
-                        disabled={streamLock}
-                        onClick={() => { setOpen(false); onOpenVersions(); }}
+                        icon={Command}
+                        label={t('app_studio.header.command_palette', 'Command palette')}
+                        hint={paletteShortcut}
+                        onClick={() => { close(); onOpenCommand(); }}
                     />
-                ) : null}
-                <AdvancedModeItem advanced={advanced} onToggle={() => { setOpen(false); onAdvancedChange(!advanced); }} />
-                {advanced || !onOpenRuns ? null : (
-                    <MoreMenuItem
-                        icon={ListChecks}
-                        label={t('studio_apps_effects.run_history', 'Run history')}
-                        disabled={streamLock}
-                        onClick={() => { setOpen(false); onOpenRuns(); }}
-                    />
-                )}
-                {/* Not an embedded <select>: role="menu" allows only menu items,
-                    and the command palette already lists a "Preview as" action
-                    for the owner view and every role. */}
-                <MoreMenuItem
-                    icon={Eye}
-                    label={t('app_studio.header.view_as_menu', 'View as role…')}
-                    onClick={() => { setOpen(false); onOpenCommand(); }}
-                />
+                    {onOpenVersions ? (
+                        <MoreMenuItem
+                            icon={History}
+                            label={t('app_studio.header.version_history', 'Version history')}
+                            disabled={streamLock}
+                            onClick={() => { close(); onOpenVersions(); }}
+                        />
+                    ) : null}
+                    <AdvancedModeItem advanced={advanced} onToggle={() => { close(); onAdvancedChange(!advanced); }} />
+                    {advanced || !onOpenRuns ? null : (
+                        <MoreMenuItem
+                            icon={ListChecks}
+                            label={t('studio_apps_effects.run_history', 'Run history')}
+                            disabled={streamLock}
+                            onClick={() => { close(); onOpenRuns(); }}
+                        />
+                    )}
+                    <MoreMenuItem icon={Eye} label={t('app_studio.header.view_as_menu', 'View as role…')} onClick={() => setPanel('roles')} />
+                </>}
             </AnchoredMenu>
         </>
     );
