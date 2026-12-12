@@ -1,61 +1,61 @@
-/**
- * The cards of the Tables tab and the lines between them, drawn in one SVG: a card per table (name,
- * kind, a draft of its steps, status, rows in the reader's language, what one row is) and a line per link (∗ at the table that holds it, 1 at the
- * table it points at); with the sources and loaded data shown, an arrow from what fills a table to
- * it. Where the cards sit comes from tablesMapModel.ts placeCards. Clicking a card opens it; clicking its
- * status opens Activity on that table (`onActivity`, the owner's).
- */
-import { useId } from 'react';
+import './modelCanvas.css';
+import { useId, useMemo, useState } from 'react';
+import { Maximize, Minus, PanelRight, Plus } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
-import { StatusPill } from '@/ui/StatusPill';
+import type { TranslateFn as T } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import TableDetails, { CardStatusLabel, FieldLine, KIND_ICON, kindText, type SelectionActions } from './TableDetails';
 import { CARD, edgePoint, placeCards } from './tablesMapModel';
-import type { CardKind, CardLine, CardStatus, Placed, TableCard, TablesMap } from './tablesMapModel';
+import type { CardLine, Placed, TableCard, TablesMap } from './tablesMapModel';
+import { useMapViewport } from './useMapViewport';
 
-type T = ReturnType<typeof useTranslation>['t'];
-const MUTED = 'block truncate text-xs text-[var(--text-tertiary)]';
-
-function kindText(kind: CardKind, t: T): string {
-    if (kind === 'source') return t('studio_table.map.kind.source', 'Source');
-    if (kind === 'raw') return t('studio_table.map.kind.raw', 'Loaded data');
-    if (kind === 'model') return t('studio_table.map.kind.model', 'Model table');
-    return t('studio_table.map.kind.app', 'Table of the app');
+interface CanvasProps extends SelectionActions {
+    map: TablesMap;
+    search: string;
+    onReset: () => void;
+    onActivity?: (tableId: string) => void;
 }
 
-type Pill = Parameters<typeof StatusPill>[0]['status'];
-const PILL: Record<CardStatus, [Pill, string, string]> = {
-    fresh: ['done', 'studio_table.map.status.fresh', 'Fresh'],
-    refreshing: ['running', 'studio_table.map.status.refreshing', 'Refreshing'],
-    waiting: ['waiting', 'studio_table.map.status.waiting', 'Waiting for you'],
-    failed: ['failed', 'studio_table.map.status.failed', 'Failed'],
-    behind: ['paused', 'studio_table.map.status.behind', 'Behind'],
-    empty: ['draft', 'studio_table.map.status.empty', 'Not filled yet'],
-};
-
-/** A card's status: a button to Activity on that table when the screen can open it, else the pill alone. */
-function Status({ card, pill, onActivity, t }: { card: TableCard; pill: [Pill, string, string]; onActivity?: (tableId: string) => void; t: T }) {
-    const shown = <StatusPill status={pill[0]} label={t(pill[1], pill[2])} />;
-    if (!onActivity || card.kind === 'app') return shown;
-    return (
-        <button type="button" data-testid="card-status" onClick={() => onActivity(card.id)} className="rounded hover:underline"
-            aria-label={t('studio_activity.card_link', 'Activity of {name}', { name: card.name })} title={t('studio_activity.card_link', 'Activity of {name}', { name: card.name })}>
-            {shown}
-        </button>
-    );
+interface CardProps {
+    card: TableCard; at: Placed; active: boolean; select: (id: string) => void;
+    onOpen: CanvasProps['onOpen']; onActivity: CanvasProps['onActivity'];
 }
 
-function Card({ card, at, onOpen, onActivity, format, t }: { card: TableCard; at: Placed; onOpen: (card: TableCard) => void; onActivity?: (tableId: string) => void; format: (n: number) => string; t: T }) {
-    const pill = card.status ? PILL[card.status] : null;
-    const rows = card.rows === null ? null : t('studio_warehouse.models.rows', '{n} rows', { n: format(card.rows) });
+function Card({ card, at, active, select, onOpen, onActivity }: CardProps) {
+    const { t, resolvedLocale } = useTranslation();
+    const Icon = KIND_ICON[card.kind];
+    const rows = card.rows === null ? null : t('studio_warehouse.models.rows', '{n} rows', { n: card.rows.toLocaleString(resolvedLocale) });
+    const details = t('studio_workspace.show_details', 'Details for {name}', { name: card.name });
+    const summary = [rows, card.rowPer ? t('studio_table.map.row_per', 'One row per {what}', { what: card.rowPer }) : null].filter(Boolean).join(' · ');
+    const fields = card.fields ?? [];
     return (
-        <foreignObject x={at.x} y={at.y} width={CARD.width} height={CARD.height}>
-            <div data-testid="table-card" data-card-kind={card.kind} data-status={card.status ?? ''} data-draft={card.draft ? 'true' : undefined}
-                className="flex h-full w-full flex-col items-start gap-1 rounded-lg border p-3 transition-colors bg-[var(--bg-primary)] border-[var(--border-default)] hover:border-[var(--accent-primary)] focus-within:border-[var(--accent-primary)]">
-                <button type="button" data-testid="table-card-open" onClick={() => onOpen(card)} className="flex w-full flex-col items-start gap-1 text-left">
-                    <span className="block w-full truncate text-sm font-medium text-[var(--text-primary)]">{card.name}</span>
-                    <span className={MUTED}>{[kindText(card.kind, t), card.draft ? t('studio_table.draft.on_card', 'Draft') : null].filter(Boolean).join(' · ')}</span>
+        <foreignObject x={at.x} y={at.y} width={CARD.width} height={CARD.height} overflow="visible">
+            <div data-testid="table-card" data-card-kind={card.kind} data-layer={card.kind} data-status={card.status ?? ''}
+                data-draft={card.draft ? 'true' : undefined} data-selected={active} className="studio-table-node">
+                <button type="button" className="studio-node-open" data-testid="table-card-open" onClick={() => onOpen(card)}>
+                    <span className="studio-node-title">
+                        <span className="studio-data-glyph"><Icon size={17} aria-hidden /></span>
+                        <span className="min-w-0">
+                            <strong className="block truncate" title={card.name}>{card.name}</strong>
+                            <span className="block truncate text-xs text-[var(--text-secondary)]">
+                                {[kindText(card.kind, t), card.draft ? t('studio_table.draft.on_card', 'Draft') : null].filter(Boolean).join(' · ')}
+                            </span>
+                        </span>
+                    </span>
+                    <span className="studio-node-fields">
+                        {fields.slice(0, 3).map((field) => <FieldLine key={field.key} field={field} />)}
+                        {card.kind === 'source' ? <span>{t('studio_workspace.source_hint', 'Open connection and load history')}</span> : null}
+                        {fields.length === 0 && card.kind === 'app' ? <span>{t('studio_workspace.no_fields', 'Open the field designer')}</span> : null}
+                    </span>
+                    <span className="studio-node-foot">
+                        <span className="min-w-0 truncate" title={summary}>{summary}</span>
+                        {fields.length > 3 && !card.status ? <span>{t('studio_workspace.more', '+{n} more', { n: fields.length - 3 })}</span> : null}
+                    </span>
                 </button>
-                {pill ? <Status card={card} pill={pill} onActivity={onActivity} t={t} /> : null}
-                <span className={`${MUTED} w-full`}>{[rows, card.rowPer ? t('studio_table.map.row_per', 'One row per {what}', { what: card.rowPer }) : null].filter(Boolean).join(' · ')}</span>
+                <button type="button" className="studio-node-details studio-plain-icon" aria-label={details} title={details} aria-pressed={active} onClick={() => select(card.id)}>
+                    <PanelRight size={15} aria-hidden />
+                </button>
+                <CardStatusLabel card={card} onActivity={onActivity} />
             </div>
         </foreignObject>
     );
@@ -68,55 +68,101 @@ function lineTitle(line: CardLine, name: (id: string) => string, t: T): string {
     return t('studio_table.map.line.loads', '{from} loads {to}', v);
 }
 
-/** A point `d` along the line from `a` towards `b`. */
-function along(a: Placed, b: Placed, d: number): Placed {
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return { x: a.x + ((b.x - a.x) / len) * d, y: a.y + ((b.y - a.y) / len) * d };
+function Endpoint({ point, glyph }: { point: Placed; glyph: string }) {
+    return <g transform={`translate(${point.x},${point.y})`} aria-hidden="true">
+        <circle r={9} stroke="currentColor" fill="var(--ui-bg-surface)" />
+        <text y={4} textAnchor="middle" fill="currentColor" fontWeight={600} fontSize={12}>{glyph}</text>
+    </g>;
 }
 
 function Line({ line, at, arrow, name, t }: { line: CardLine; at: Record<string, Placed>; arrow: string; name: (id: string) => string; t: T }) {
     const a = at[line.from];
     const b = at[line.to];
     if (!a || !b) return null;
-    const from = edgePoint(a, b);
-    const to = edgePoint(b, a);
     const link = line.kind === 'links';
-    const many = along(from, to, 12);
-    const one = along(to, from, 12);
+    const { from, to, path, one, many } = linePath(a, b);
     return (
         <g data-line={line.kind} data-from={line.from} data-to={line.to}>
-            <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeWidth={1.5} strokeDasharray={link ? undefined : '4 3'}
-                className="stroke-[var(--text-tertiary)]" markerEnd={link ? undefined : `url(#${arrow})`}>
+            <path d={path} stroke="currentColor" strokeWidth={1.6} fill="none" strokeDasharray={link ? undefined : '5 4'}
+                markerEnd={link ? undefined : `url(#${arrow})`}>
                 <title>{lineTitle(line, name, t)}</title>
-            </line>
-            {link ? (
-                <>
-                    <text x={many.x + 6} y={many.y} className="fill-[var(--text-tertiary)] text-[11px]" aria-hidden="true">∗</text>
-                    <text x={one.x + 6} y={one.y} className="fill-[var(--text-tertiary)] text-[11px]" aria-hidden="true">1</text>
-                </>
-            ) : null}
+            </path>
+            {link ? <><Endpoint point={many} glyph="∗" /><Endpoint point={one} glyph="1" /></> :
+                <circle cx={from.x} cy={from.y} r={3} fill="currentColor" />}
+            <circle cx={to.x} cy={to.y} r={2} fill="currentColor" />
         </g>
     );
 }
 
-export default function TablesCanvas({ map, onOpen, onActivity }: { map: TablesMap; onOpen: (card: TableCard) => void; onActivity?: (tableId: string) => void }) {
-    const { t, resolvedLocale } = useTranslation();
-    const number = new Intl.NumberFormat(resolvedLocale);
-    const format = (n: number) => number.format(n);
+/** Separate sibling ports so the two ends of a one-to-many link are legible at normal zoom. */
+function linePath(a: Placed, b: Placed) {
+    const direction = Math.sign(b.y - a.y);
+    const side = Math.sign(b.x - a.x);
+    const offset = Math.min(68, Math.abs(b.x - a.x) * 0.3) * side;
+    const from = direction ? { x: a.x + CARD.width / 2 + offset, y: a.y + (direction > 0 ? CARD.height : 0) } : edgePoint(a, b);
+    const to = direction ? { x: b.x + CARD.width / 2 - offset, y: b.y + (direction < 0 ? CARD.height : 0) } : edgePoint(b, a);
+    const mid = (from.y + to.y) / 2;
+    const dx = direction ? 0 : side * 15;
+    const dy = direction * 15;
+    const path = `M${from.x} ${from.y} L${from.x + dx} ${from.y + dy} C${from.x} ${mid}, ${to.x} ${mid}, ${to.x - dx} ${to.y - dy} L${to.x} ${to.y}`;
+    return { from, to, path, many: { x: from.x + dx, y: from.y + dy }, one: { x: to.x - dx, y: to.y - dy } };
+}
+
+function searchMap(map: TablesMap, words: string): TablesMap {
+    const q = words.trim().toLocaleLowerCase();
+    if (!q) return map;
+    const has = (s?: string) => s?.toLocaleLowerCase().includes(q);
+    const cards = map.cards.filter((card) => has(card.name) || card.fields?.some((f) => has(f.key) || has(f.name)));
+    const ids = new Set(cards.map((c) => c.id));
+    return { cards, lines: map.lines.filter((l) => ids.has(l.from) && ids.has(l.to)) };
+}
+
+function Viewport({ shown, selected, select, p }: { shown: TablesMap; selected?: string; select: (id: string) => void; p: CanvasProps }) {
+    const { t } = useTranslation();
     const arrow = `tables-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-    const { at, width, height } = placeCards(map);
-    const name = (id: string) => map.cards.find((c) => c.id === id)?.name ?? id;
+    const { at, width, height } = useMemo(() => placeCards(shown), [shown]);
+    const v = useMapViewport(width, height);
+    const name = (id: string) => shown.cards.find((c) => c.id === id)?.name ?? id;
     return (
-        <div className="min-h-0 overflow-auto">
-            <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={t('studio_table.map.aria', 'Tables of this app')} data-testid="tables-map">
-                <defs>
-                    <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                        <path d="M 0 0 L 10 5 L 0 10 z" className="fill-[var(--text-tertiary)]" />
-                    </marker>
-                </defs>
-                {map.lines.map((l) => <Line key={`${l.kind}:${l.from}>${l.to}:${l.field ?? ''}`} line={l} at={at} arrow={arrow} name={name} t={t} />)}
-                {map.cards.map((c) => (at[c.id] ? <Card key={c.id} card={c} at={at[c.id]} onOpen={onOpen} onActivity={onActivity} format={format} t={t} /> : null))}
-            </svg>
+        <div className="studio-plot">
+            <div {...v.events} className="studio-pan">
+                <svg width={width * v.scale} height={height * v.scale} viewBox={`0 0 ${width} ${height}`} role="group"
+                    aria-label={t('studio_table.map.aria', 'Tables of this app')} data-testid="tables-map">
+                    <defs>
+                        <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+                        </marker>
+                    </defs>
+                    {shown.lines.map((l) => <Line key={JSON.stringify(l)} line={l} at={at} arrow={arrow} name={name} t={t} />)}
+                    {shown.cards.map((c) => <Card key={c.id} card={c} at={at[c.id]} active={selected === c.id} select={select} onOpen={p.onOpen} onActivity={p.onActivity} />)}
+                </svg>
+            </div>
+            <div className="studio-zoom">
+                <button type="button" disabled={!v.smaller} onClick={() => v.change(-0.15)} aria-label={t('studio_workspace.zoom_out', 'Zoom out')}><Minus size={15} /></button>
+                <button type="button" onClick={v.reset} title={t('studio_workspace.zoom_reset', 'Reset zoom')}>{Math.round(v.scale * 100)}%</button>
+                <button type="button" disabled={!v.bigger} onClick={() => v.change(0.15)} aria-label={t('studio_workspace.zoom_in', 'Zoom in')}><Plus size={15} /></button>
+                <button type="button" onClick={v.fit} aria-label={t('studio_workspace.fit', 'Fit all tables')}><Maximize size={15} /></button>
+            </div>
+        </div>
+    );
+}
+
+export default function TablesCanvas(p: CanvasProps) {
+    const { t } = useTranslation();
+    const [selected, setSelected] = useState<string | null | undefined>();
+    const shown = useMemo(() => searchMap(p.map, p.search), [p.map, p.search]);
+    const card = selected === null ? undefined : shown.cards.find((c) => c.id === selected) ?? shown.cards[0];
+    if (!shown.cards.length) return (
+        <div className="studio-no-match" role="status">
+            {t('studio_workspace.no_match', 'No matching tables.')}
+            <Button size="sm" onClick={p.onReset}>{t('studio_workspace.clear', 'Clear search')}</Button>
+        </div>
+    );
+    return (
+        <div className="studio-model" data-details={selected === undefined ? 'auto' : card ? 'open' : 'closed'}>
+            <Viewport shown={shown} selected={card?.id} select={setSelected} p={p} />
+            {card ? <TableDetails map={p.map} card={card} actions={p} close={() => setSelected(null)}
+                select={(id) => { if (!shown.cards.some((c) => c.id === id)) p.onReset(); setSelected(id); }} /> : null}
         </div>
     );
 }

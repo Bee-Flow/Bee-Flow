@@ -47,12 +47,13 @@ export interface SourcePanelProps {
     personalByName?: Readonly<Record<string, string>>;
     disabled?: boolean;
     onClose: () => void;
+    onTransform?: (rawId: string) => void;
 }
 
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
 const PREFIX = 'wh-source';
 
-export default function SourcePanel({ api, appId, source, tableName, subjectFields = [], fields = [], personalByName, disabled = false, onClose }: SourcePanelProps) {
+export default function SourcePanel({ api, appId, source, tableName, subjectFields = [], fields = [], personalByName, disabled = false, onClose, onTransform }: SourcePanelProps) {
     const { t } = useTranslation();
     const askAi = useAskAi();
     const [tab, setTab] = useState<PanelTab>('settings');
@@ -85,6 +86,7 @@ export default function SourcePanel({ api, appId, source, tableName, subjectFiel
             </span>
         )}>
             <div className="flex flex-col gap-3 p-4" data-testid="source-panel">
+                <TransformLoaded {...{ source, tableName, disabled, onTransform }} />
                 <Tabs items={items} value={tab} onChange={setTab} label={t('studio_warehouse.panel.tabs', 'Source sections')} idPrefix={PREFIX} className="flex-wrap" />
                 <div id={tabPanelId(PREFIX, tab)} role="tabpanel" aria-labelledby={tabId(PREFIX, tab)} className="flex flex-col gap-3">
                     {tab === 'settings' ? (
@@ -217,4 +219,14 @@ function UsedByTab({ source, t }: { source: SourceView; t: T }) {
     const used = source.usedBy ?? [];
     if (!used.length) return <p className={MUTED}>{t('studio_warehouse.panel.used_none', 'Nothing else in the app uses this table yet.')}</p>;
     return <ul className="flex flex-col gap-0.5 text-xs text-[var(--text-secondary)]">{used.map((u) => <li key={`${u.kind}-${u.table ?? ''}-${u.name}`}>{usedByText(u, t)}</li>)}</ul>;
+}
+
+function TransformLoaded({ source, tableName, disabled, onTransform }: Pick<SourcePanelProps, 'source' | 'tableName' | 'disabled' | 'onTransform'>) {
+    const { t } = useTranslation();
+    return onTransform && source.lastRun?.status === 'done' ? (
+        <div className="studio-next">
+            <span className="flex-1 text-sm">{t('studio_workspace.loaded', 'The load into {name} is complete. Create a model table to transform these rows.', { name: tableName })}</span>
+            <Button size="sm" disabled={disabled} onClick={() => onTransform(source.target)}>{t('studio_workspace.transform', 'Transform')}</Button>
+        </div>
+    ) : null;
 }

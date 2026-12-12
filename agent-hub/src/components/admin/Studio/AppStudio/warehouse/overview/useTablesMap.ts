@@ -19,6 +19,11 @@ export interface TablesMapRead {
     map: TablesMap | null;
     models: ModelTablesView | null;
     error: unknown;
+    modelsError?: unknown;
+}
+
+function wantsFields(owner: boolean, nodes?: { kind: string }[]) {
+    return !owner || nodes?.some((n) => n.kind === 'app');
 }
 
 export function useTablesMap(api: ModelTablesApi, runsApi: WarehouseApi, appId: string | undefined, owner: boolean): TablesMapRead {
@@ -32,13 +37,14 @@ export function useTablesMap(api: ModelTablesApi, runsApi: WarehouseApi, appId: 
     }, client);
     const models = useModelTables(api, owner ? appId : undefined);
     const warehouse = useWarehouse(runsApi, owner ? appId : undefined);
-    const app = useAppTables(attached && !owner ? appId : null, client);
+    // The graph contains links and counts. Use the same viewer-readable field catalogue as the designer.
+    const app = useAppTables(attached && wantsFields(owner, graph.data?.nodes) ? appId : null, client);
     const map = useMemo(() => {
-        if (owner) return graph.data ? mapFromGraph(graph.data, models.data, warehouse.data) : null;
+        if (owner) return graph.data ? mapFromGraph(graph.data, models.data, warehouse.data, app.tables) : null;
         return app.isLoading ? null : mapFromAppTables(app.tables);
     }, [owner, graph.data, models.data, warehouse.data, app.isLoading, app.tables]);
     // A draft is kept in the tab (recipeDraft.ts), not in a query: read at every render, so a draft made on a
     // table's screen shows on its card as soon as the screen closes, and after a reload.
     const shown = map && owner && appId ? withDrafts(map, (id) => hasDraft(appId, id)) : map;
-    return { map: shown, models: models.data ?? null, error: owner ? graph.error : app.error };
+    return { map: shown, models: owner ? models.data ?? null : null, error: owner ? graph.error : app.error, modelsError: models.error };
 }

@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, type RefObject
 import { PANEL_VIEWS, type HeaderView, type PanelView } from './header/headerModel';
 
 /** The Data view's subtabs, as DataView names them. */
-const DATA_TABS = Object.freeze(['tables', 'sources', 'models', 'map', 'variables'] as const);
+const DATA_TABS = Object.freeze(['tables', 'sources', 'transform', 'measures', 'models', 'map', 'variables'] as const);
 const DEFAULT_DATA_TAB = 'tables';
 
 export interface AppPlace { view: HeaderView; tab: string | null }

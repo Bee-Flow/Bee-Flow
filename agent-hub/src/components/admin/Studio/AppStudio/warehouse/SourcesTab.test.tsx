@@ -121,16 +121,16 @@ describe('DataView', () => {
     const dataView = (api: ReturnType<typeof fakeApi>) => <DataView app={{ id: 'app-1', name: 'Orders' } as never} definition={null} screenId={null} onCommit={() => {}} dispatch={() => {}} initialTab="variables" warehouse={api} />;
     const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent?.trim());
 
-    it('has one Tables tab in place of Tables, Sources, Models and Map, beside Measures and Variables', async () => {
+    it('gives the owner direct access to sources and transformations', async () => {
         renderWithClient(dataView(fakeApi(VIEW())));
-        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']));
+        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Sources', 'Transform', 'Measures', 'Variables']));
         expect(screen.getByRole('tab', { name: 'Variables' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('a link that asks for the former Sources subtab opens the sources inside Tables', async () => {
+    it('a link to Sources opens the sources and selects their tab', async () => {
         const api = fakeApi(VIEW());
         renderWithClient(<DataView app={{ id: 'app-1', name: 'Orders' } as never} definition={null} screenId={null} onCommit={() => {}} dispatch={() => {}} initialTab="sources" warehouse={api} />);
-        expect(screen.getByRole('tab', { name: 'Tables' })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByRole('tab', { name: 'Sources' })).toHaveAttribute('aria-selected', 'true');
         expect(await screen.findByTestId('warehouse-sources')).toBeInTheDocument();
     });
 
@@ -143,7 +143,19 @@ describe('DataView', () => {
         expect(reportDataTab).toHaveBeenLastCalledWith('measures');
     });
 
-    it('without a query client the tabs are the same', () => {
+    it('does not advertise owner tools to a builder or when the warehouse is switched off', async () => {
+        const owner = fakeApi(VIEW({ available: { ok: false, code: 'warehouse_off', message: null } }));
+        const page = renderWithClient(dataView(owner));
+        await waitFor(() => expect(owner.overview).toHaveBeenCalled());
+        expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
+        page.unmount();
+        const builder = fakeApi(VIEW());
+        renderWithClient(asBuilder(dataView(builder)));
+        expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
+        expect(builder.overview).not.toHaveBeenCalled();
+    });
+
+    it('without a query client only the offline tabs show', () => {
         render(dataView(fakeApi(VIEW())));
         expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
     });

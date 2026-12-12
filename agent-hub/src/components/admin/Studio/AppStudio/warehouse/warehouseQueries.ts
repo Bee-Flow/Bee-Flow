@@ -83,10 +83,18 @@ export const codeOf = (e: unknown): string | undefined => (e as { body?: { code?
  */
 export function useWarehouseChange<V, R>(appId: string | undefined, fn: (v: V) => Promise<R>) {
     const { client } = useOptionalQueryClient();
-    const readAgain = () => client.invalidateQueries({ queryKey: ['studio-warehouse', appId ?? ''] });
+    const readAgain = useRefreshWarehouse(appId);
     return useMutation({
         mutationFn: fn,
         onSuccess: async () => { await readAgain(); },
         onError: async (e) => { if (codeOf(e) === 'source_not_found') await readAgain(); },
     }, client);
+}
+
+/** A new source also creates a raw table in the graph and in the transformation input list. */
+export function useRefreshWarehouse(appId: string | undefined) {
+    const { client } = useOptionalQueryClient();
+    return () => Promise.all(['studio-warehouse', 'studio-warehouse-models', 'studio-app-tables'].map(
+        (key) => client.invalidateQueries({ queryKey: [key, appId ?? ''] }),
+    ));
 }

@@ -11,7 +11,7 @@ const TABLES = [
 ];
 
 describe('tablesMapModel status', () => {
-    const model = (over: Record<string, unknown>) => ({ id: 'm1', key: 'm', name: 'M', layer: 'model', fields: [], rows: 5, refreshedAt: 'x', ...over });
+    const model = (over: Record<string, unknown>) => ({ id: 'm1', key: 'm', name: 'M', layer: 'model', fields: [], steps: [], rows: 5, refreshedAt: 'x', ...over });
     const card = (table: Record<string, unknown>) => mapFromGraph({ nodes: [{ id: 'm1', key: 'm', name: 'M', kind: 'model' }], edges: [], screens: [] }, { tables: [model(table)] } as never).cards.find((c) => c.id === 'm1');
 
     it('does not count a run a check held as waiting or failed once its rows no longer wait', () => {

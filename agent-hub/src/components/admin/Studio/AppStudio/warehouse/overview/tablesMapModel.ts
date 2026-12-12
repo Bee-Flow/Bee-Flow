@@ -13,6 +13,7 @@
 import type { SourceView, WarehouseView } from '@/api/studioWarehouse';
 import type { DataGraph, ModelTablesView, ModelTableView } from '@/api/studioWarehouseModels';
 import type { AppTable } from '../../bi/useAppTables';
+import type { TableColumn } from '../../inspector/aiFieldMatching';
 import { LAYOUT, layoutTables } from '../../tables/relationOps';
 import type { ModelTable } from '../../tables/tablesManagerModel';
 import { isLive } from '../warehouseQueries';
@@ -34,6 +35,10 @@ export interface TableCard {
     sourceId: string | null;
     /** How many columns a model table has. */
     columns?: number;
+    fields?: TableColumn[];
+    screens?: string[];
+    linked?: boolean;
+    steps?: number;
     /** A model table whose changed steps are kept as a draft, not published yet (query/recipeDraft.ts). */
     draft?: boolean;
 }
@@ -77,7 +82,8 @@ function sourceStatus(source: SourceView): CardStatus {
 function rawCard(base: TableCard, graph: DataGraph, warehouse?: WarehouseView | null): TableCard {
     const sourceId = graph.edges.find((e) => e.kind === 'loads' && e.to === base.id)?.from ?? null;
     const s = sourceId ? warehouse?.sources.find((x) => x.id === sourceId) : undefined;
-    const rows = base.rows ?? warehouse?.tables.find((x) => x.id === base.id)?.rows ?? null;
+    // The warehouse polls during a load. Its count is newer than the graph snapshot.
+    const rows = warehouse?.tables.find((x) => x.id === base.id)?.rows ?? base.rows;
     return { ...base, rows, sourceId, status: s ? sourceStatus(s) : null };
 }
 
@@ -85,17 +91,25 @@ function graphCard(node: DataGraph['nodes'][number], graph: DataGraph, models?: 
     const base: TableCard = { id: node.id, name: node.name, kind: node.kind, status: null, rows: node.rows ?? null, rowPer: null, sourceId: null };
     if (node.kind === 'model') {
         const m = models?.tables.find((x) => x.id === node.id);
-        return m ? { ...base, status: modelStatus(m), rows: m.rows, rowPer: rowPerOf(m), columns: m.fields.length } : base;
+        return m ? { ...base, status: modelStatus(m), rows: m.rows, rowPer: rowPerOf(m), columns: m.fields.length, fields: m.fields, steps: m.steps.length } : base;
     }
     if (node.kind === 'source') {
         const s = warehouse?.sources.find((x) => x.id === node.id);
         return { ...base, status: s ? sourceStatus(s) : null };
     }
-    return node.kind === 'raw' ? rawCard(base, graph, warehouse) : base;
+    if (node.kind !== 'raw') return base;
+    const raw = models?.rawTables?.find((x) => x.id === node.id);
+    return rawCard({ ...base, fields: raw?.fields }, graph, warehouse);
 }
 
-export function mapFromGraph(graph: DataGraph, models?: ModelTablesView | null, warehouse?: WarehouseView | null): TablesMap {
-    const cards = graph.nodes.map((node) => graphCard(node, graph, models, warehouse));
+export function mapFromGraph(graph: DataGraph, models?: ModelTablesView | null, warehouse?: WarehouseView | null, tables: AppTable[] = []): TablesMap {
+    const byId = new Map(tables.map((table) => [table.id, table]));
+    const cards = graph.nodes.map((node) => {
+        const card = graphCard(node, graph, models, warehouse);
+        const app = node.kind === 'app' ? byId.get(node.id) : null;
+        const screens = graph.screens.filter((s) => s.tables.includes(node.id)).map((s) => s.name);
+        return { ...card, screens, ...(app ? { fields: app.fields, linked: !!app.source } : {}) };
+    });
     const lines = graph.edges.map((e): CardLine => ({ from: e.from, to: e.to, kind: e.kind, field: e.field ?? null }));
     return { cards, lines };
 }
@@ -113,6 +127,7 @@ export function mapFromAppTables(tables: AppTable[]): TablesMap {
     const cards = tables.map((t): TableCard => ({
         id: t.id, name: t.name || t.key, kind: t.layer === 'raw' ? 'raw' : 'app', status: null,
         rows: typeof t.rowCount === 'number' ? t.rowCount : null, rowPer: null, sourceId: null,
+        fields: t.fields, linked: !!t.source,
     }));
     const lines: CardLine[] = [];
     const seen = new Set<string>();
@@ -138,10 +153,10 @@ export function visibleMap(map: TablesMap, flow: boolean): TablesMap {
 
 /** At most this many cards side by side; a longer row wraps. */
 const PER_ROW = 4;
-const GAP_X = 60;
-const GAP_Y = 70;
-const PAD = 24;
-export const CARD = { width: LAYOUT.NODE_W, height: 112 };
+const GAP_X = 64;
+const GAP_Y = 80;
+const PAD = 32;
+export const CARD = { width: LAYOUT.NODE_W + 20, height: 172 };
 
 export interface Placed { x: number; y: number }
 
