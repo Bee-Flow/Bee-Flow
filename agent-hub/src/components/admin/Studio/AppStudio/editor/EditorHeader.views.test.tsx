@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeAll, describe, it, expect, vi } from 'vitest';
 
 // The palette (row 2) reads the component catalog; the views mount panels that
 // each run their own fetch. This suite is about the HEADER — its five
@@ -88,6 +88,12 @@ function renderHeader({ app = {}, ...props }: HeaderTestProps = {}) {
 }
 
 afterEach(() => { setAdvancedMode(false); vi.restoreAllMocks(); });
+
+// The views load as their own chunk; import it once up front so a cold runner
+// does not spend the first find's wait on transforming it.
+beforeAll(async () => {
+    await import('./EditorViews');
+}, 60_000);
 
 describe('EditorHeader — the segments are one control', () => {
     it('shows Edit · Preview · Data · Roles without Advanced mode: no Logic segment, no counter', () => {

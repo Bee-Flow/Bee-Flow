@@ -11,9 +11,7 @@
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test routes/ai/appStudioBuilder/dataTurn.stream.test.js
  */
 
-process.env.STUDIO_APP_ENGINE = 'pg';
-process.env.STUDIO_APP_DESIGN_BRIEF = 'off';
-
+const { scriptBuilderModel, eventsOf } = require('../../../testUtils/builderStreamModel');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
@@ -21,36 +19,11 @@ const { useBuilderOrg, OWNER } = require('../../../testUtils/studioAppBuilders')
 
 const org = useBuilderOrg();
 
-/** @type {Array<(onEvent: (type: string, data: unknown) => void) => void>} */
-const script = [];
-const usage = { prompt_tokens: 100, completion_tokens: 20 };
-const call = (id, name, input) => (onEvent) => { onEvent('tool_use', { id, name, input }); onEvent('done', usage); };
-const say = (text) => (onEvent) => { onEvent('text', { text }); onEvent('done', usage); };
-
-/** What each model round was given. */
-const seen = [];
-require('../../../core/providers').getAdapter = () => ({
-    supportsVision: () => false,
-    async stream(_key, _url, _model, messages, options, onEvent) {
-        seen.push({ text: JSON.stringify(messages), tools: (options.tools || []).map((t) => t.function.name) });
-        (script.shift() ?? say('Done.'))(onEvent);
-    },
-});
-require('../../../usecases/ai/appStudioBuilder/modelSelection').resolveBuilderModel = async () => ({
-    resolvedTier: 'thinking', modelId: 'scripted-model', tier: {}, cfg: { providerType: 'mock', url: '', apiKey: 'k' },
-});
+const { script, seen, call, say } = scriptBuilderModel({ usage: { prompt_tokens: 100, completion_tokens: 20 } });
 
 let appId = '';
 /** @type {ReturnType<typeof org.serve>} */
 let builderApi;
-
-function eventsOf(text) {
-    return text.split('\n\n').map((block) => {
-        const ev = /^event: (.+)$/m.exec(block);
-        const data = /^data: (.+)$/m.exec(block);
-        return ev && data ? { event: ev[1], data: JSON.parse(data[1]) } : null;
-    }).filter(Boolean);
-}
 
 const turn = (message, context) => builderApi.call('POST', '/api/studio-apps/builder/stream', { user: OWNER, body: { appId, message, ...(context ? { context } : {}) } });
 

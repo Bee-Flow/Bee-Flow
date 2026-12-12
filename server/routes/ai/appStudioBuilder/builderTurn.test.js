@@ -12,9 +12,7 @@
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test routes/ai/appStudioBuilder/builderTurn.test.js
  */
 
-process.env.STUDIO_APP_ENGINE = 'pg';
-process.env.STUDIO_APP_DESIGN_BRIEF = 'off';
-
+const { scriptBuilderModel, eventsOf } = require('../../../testUtils/builderStreamModel');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
@@ -22,42 +20,17 @@ const { useBuilderOrg, OWNER, BUILDER, OUTSIDER } = require('../../../testUtils/
 
 const org = useBuilderOrg();
 
-/** @type {Array<(onEvent: (type: string, data: unknown) => void) => void>} */
-const script = [];
-const call = (id, name, input) => (onEvent) => { onEvent('tool_use', { id, name, input }); onEvent('done', { prompt_tokens: 10, completion_tokens: 5 }); };
-const say = (text) => (onEvent) => { onEvent('text', { text }); onEvent('done', { prompt_tokens: 10, completion_tokens: 5 }); };
-
-/** What each model round was given: the messages, their roles past the system lines, and the names of the tools on its menu. */
-const seen = [];
 // The model's side only: the scripted adapter, and the model choice that names it.
-require('../../../core/providers').getAdapter = () => ({
-    supportsVision: () => false,
-    async stream(_key, _url, _model, messages, options, onEvent) {
-        seen.push({ text: JSON.stringify(messages), roles: messages.filter((m) => m.role !== 'system').map((m) => m.role), tools: (options.tools || []).map((t) => t.function.name) });
-        (script.shift() ?? say('Done.'))(onEvent);
-    },
-});
+const { script, seen, call, say } = scriptBuilderModel();
 // The owner's automations, as the store answers them per person.
 require('../../../stores/automationStore').getAutomationsForUser = async (userId) => (userId === OWNER.id
     ? [{ id: 'auto_owner', title: 'Owner flow', isActive: true, definition: { trigger: { kind: 'manual' } } }] : []);
-require('../../../usecases/ai/appStudioBuilder/modelSelection').resolveBuilderModel = async () => ({
-    resolvedTier: 'thinking', modelId: 'scripted-model', tier: {}, cfg: { providerType: 'mock', url: '', apiKey: 'k' },
-});
 
 let appId = '';
 /** @type {ReturnType<typeof org.serve>} */
 let api;
 /** @type {ReturnType<typeof org.serve>} */
 let builderApi;
-
-/** The SSE events of one turn. */
-function eventsOf(text) {
-    return text.split('\n\n').map((block) => {
-        const ev = /^event: (.+)$/m.exec(block);
-        const data = /^data: (.+)$/m.exec(block);
-        return ev && data ? { event: ev[1], data: JSON.parse(data[1]) } : null;
-    }).filter(Boolean);
-}
 
 const turn = (user, message) => builderApi.call('POST', '/api/studio-apps/builder/stream', { user, body: { appId, message } });
 
