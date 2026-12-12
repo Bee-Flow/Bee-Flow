@@ -57,7 +57,7 @@ export function SaveStatusChip({ status, version = null }: SaveStatusChipProps) 
             {failed && <AlertTriangle className="h-3 w-3 [color:var(--error)]" aria-hidden="true" />}
             {!saving && !failed && <Check className="h-3 w-3 [color:var(--success)]" aria-hidden="true" />}
             {/* A narrow header keeps the icon; the words stay for screen readers and as the tooltip. */}
-            <span className="@max-3xl/edhead:sr-only">{label}</span>
+            <span className="@max-[955px]/edhead:sr-only">{label}</span>
         </span>
     );
 }

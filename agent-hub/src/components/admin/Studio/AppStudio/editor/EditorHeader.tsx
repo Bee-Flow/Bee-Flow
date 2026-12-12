@@ -88,7 +88,7 @@ const VersionHistoryModal = lazy(() => import('./header/VersionHistoryModal'));
  *   <830px    — secondary labels fold, then Preview, then Edit and Data below 565px
  *   <@4xl     — View as keeps an eye icon for owners with roles, then folds into ⋯. The notice keeps
  *               its icon and number (the sentence is its name and tooltip)
- *   <@3xl     — the save chip keeps its icon (its words become the tooltip)
+ *   <955px    — the save chip keeps its icon (its words become the tooltip)
  *   <44rem    — the kind tile leaves, the gaps narrow, and a failed save keeps
  *               its icon and its action (the sentence is the tooltip)
  *   <36rem    — the save chip shows only while a save is under way
