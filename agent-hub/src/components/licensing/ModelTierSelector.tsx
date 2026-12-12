@@ -161,6 +161,7 @@ const ModelTierSelector = ({ tiers = {}, value = 'fast', onChange, dropDirection
 
                         return (
                             <button
+                                type="button"
                                 key={key}
                                 onClick={() => { onChange?.(key); setOpen(false); }}
                                 data-testid={`model-tier-${key}`}
@@ -239,6 +240,7 @@ function ExtraOption({ option, close }: { option: ExtraTierOption; close: () => 
         <>
             <div role="separator" className="mx-1 my-1.5 border-t border-[var(--border-default)]" />
             <button
+                type="button"
                 onClick={() => { option.onSelect(); close(); }}
                 disabled={option.disabled}
                 data-testid={`model-tier-${option.id}`}
@@ -268,6 +270,7 @@ function ExtraOption({ option, close }: { option: ExtraTierOption; close: () => 
 
 function ModelTierSelectorSection({ setOpen, open, variant, t, currentMeta, value }: { setOpen: React.Dispatch<React.SetStateAction<boolean>>; open: boolean; variant: string; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; currentMeta: TierMeta; value: string; }) {
     return <button
+        type="button"
         onClick={() => setOpen(!open)}
         className="model-tier-trigger"
         data-open={open ? '1' : '0'}

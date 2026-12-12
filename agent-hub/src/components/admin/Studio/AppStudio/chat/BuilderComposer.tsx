@@ -206,7 +206,7 @@ export default function BuilderComposer({
     }, [input, images, busy, onSend, setImages]);
 
     const onKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             handleSend();
         }
@@ -225,7 +225,12 @@ export default function BuilderComposer({
     return (
         <form
             className="shrink-0 p-3"
-            onSubmit={(e) => { e.preventDefault(); handleSend(); }}
+            onSubmit={(e) => {
+                e.preventDefault();
+                // Only the explicit Send control may submit. Picking a model must never spend a turn.
+                const trigger = (e.nativeEvent as SubmitEvent).submitter;
+                if (trigger?.hasAttribute('data-submit-turn')) void handleSend();
+            }}
             onKeyDownCapture={onShortcut}
         >
             <ComposerShell compact label={t('app_studio.builder.chat.composer_form', 'Assistant message box')} testId="app-builder-composer">
@@ -279,6 +284,7 @@ export default function BuilderComposer({
                         ) : (
                             <button
                                 type="submit"
+                                data-submit-turn=""
                                 disabled={nothingToSend}
                                 aria-label={t('app_studio.builder.chat.send', 'Send')}
                                 title={t('app_studio.builder.chat.send_title', 'Send (Enter)')}
