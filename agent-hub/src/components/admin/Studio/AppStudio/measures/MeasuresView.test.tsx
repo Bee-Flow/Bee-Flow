@@ -40,6 +40,18 @@ describe('MeasuresView', () => {
         expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Measures');
     });
 
+    it('searches by underlying field and preserves the selection when a filter clears', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<MeasuresView appId="app1" />);
+        const search = await screen.findByRole('searchbox');
+        await user.type(search, 'salary');
+        expect(screen.getByTestId('measure-row')).toHaveTextContent('Salaries');
+        await user.click(screen.getByRole('checkbox', { name: 'Select Salaries' }));
+        await user.clear(search);
+        expect(screen.getAllByTestId('measure-row')).toHaveLength(3);
+        expect(screen.getByRole('checkbox', { name: 'Select Salaries' })).toBeChecked();
+    });
+
     it('"Edit" drafts a request with the measure as its context; the panel has one AI button', async () => {
         const user = userEvent.setup();
         const askAi = vi.fn();
@@ -68,11 +80,11 @@ describe('MeasuresView', () => {
         renderWithClient(<MeasuresView appId="app1" />);
         const empty = await screen.findByTestId('measures-empty');
         expect(within(empty).getByRole('button', { name: 'Make the first measure' })).toBeTruthy();
-        expect(within(empty).getAllByRole('button', { name: 'Edit' })).toHaveLength(1);
+        expect(within(empty).getAllByRole('button', { name: 'Draft with AI' })).toHaveLength(1);
         const calendar = screen.getByTestId('calendar-row');
         expect(calendar.textContent).toMatch(/No calendar yet/);
         expect(within(calendar).getByRole('button', { name: 'Make the calendar' })).toBeTruthy();
-        expect(within(calendar).getAllByRole('button', { name: 'Edit' })).toHaveLength(1);
+        expect(within(calendar).getAllByRole('button', { name: 'Draft with AI' })).toHaveLength(1);
     });
 
     it('the Calendar group: its zone and fiscal year, a panel on the right with its form, and one AI button', async () => {

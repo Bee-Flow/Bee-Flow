@@ -78,6 +78,30 @@ describe('a measure by hand', () => {
         expect(within(panel).getByTestId('measure-no-fields').textContent).toMatch(/no field this can read/);
     });
 
+    it('starts on a measurable table, previews the chosen currency and saves the display with the aggregation', async () => {
+        const user = userEvent.setup();
+        const raw = { ...ORDERS, id: 'tbl_raw001', key: 'input', layer: 'raw' };
+        const calls = serve({ tables: [raw, ORDERS] }, (c) => c.url.endsWith('/data/batch') ? batchAnswer(c, { months: [{ ordered_on_month: '2026-10', value: 72.514 }], total: [{ value: 72.514 }] }) : null);
+        renderWithClient(<MeasuresView appId="app1" definition={{ format: { language: 'en-US' } }} />);
+        const quick = within(await screen.findByTestId('measure-starter'));
+        const source = quick.getByRole('combobox', { name: 'Source table' });
+        expect(within(source).getAllByRole('option')).toHaveLength(1);
+        expect(source).toHaveValue('orders');
+        await user.click(quick.getByRole('button', { name: 'Sum' }));
+        const drawer = within(await screen.findByTestId('measure-detail'));
+        expect(drawer.getByRole('textbox', { name: 'Name' })).toHaveValue('Total Amount');
+        await user.selectOptions(drawer.getByRole('combobox', { name: 'Show as' }), 'currency');
+        await user.selectOptions(drawer.getByRole('combobox', { name: 'Currency' }), 'USD');
+        await user.selectOptions(drawer.getByRole('combobox', { name: 'Decimal places' }), '2');
+        await waitFor(() => expect(drawer.getByTestId('numbers-preview')).toHaveTextContent('$72.51'));
+        expect(puts(calls)).toHaveLength(0);
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(puts(calls)[0].model.measures).toEqual([{
+            name: 'Total Amount', table: 'orders', agg: { fn: 'sum', field: 'amount' }, dateField: 'ordered_on',
+            format: { style: 'currency', currency: 'USD', decimals: 2 },
+        }]));
+    });
+
     it('makes the first measure: its numbers per month before saving, then the save with the new measure', async () => {
         const user = userEvent.setup();
         const calls = serve({ tables: [ORDERS] }, (call) => (call.url.endsWith('/data/batch')

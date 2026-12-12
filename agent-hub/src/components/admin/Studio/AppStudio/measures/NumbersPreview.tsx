@@ -8,9 +8,13 @@ import useTranslation from '@/hooks/useTranslation';
 import { periodTitle } from '../runtime/components/chartPeriodLabels';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { Preview, PreviewRow } from './measurePreview';
+import { measureWriter } from './measureFormat';
+import type { Measure } from './measuresModel';
 import { summaryByText } from '../warehouse/models/speedWords';
 
 export interface NumbersPreviewProps {
+    format?: Measure['format'];
+    definition?: unknown;
     preview: Preview | undefined;
     loading: boolean;
     error: string | null;
@@ -41,9 +45,9 @@ function PreviewNotes({ preview, t }: { preview: Preview; t: TranslateFn }) {
     );
 }
 
-export default function NumbersPreview({ preview, loading, error, waiting = null }: NumbersPreviewProps) {
+export default function NumbersPreview({ preview, loading, error, waiting = null, format, definition }: NumbersPreviewProps) {
     const { t, locale } = useTranslation();
-    const number = new Intl.NumberFormat(locale, preview?.percent ? { style: 'percent', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 });
+    const number = preview?.percent ? new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format : measureWriter(format, locale, definition);
     let body;
     if (waiting) body = <p className="text-sm text-[var(--ui-text-muted)]">{waiting}</p>;
     else if (error) body = <p className="text-sm text-[var(--ui-danger)]" role="alert">{error}</p>;
@@ -56,7 +60,7 @@ export default function NumbersPreview({ preview, loading, error, waiting = null
                     {preview.rows.map((r, i) => (
                         <tr key={r.period ?? `${r.kind ?? 'line'}-${i}`} className={`border-b border-[var(--border-default)] last:border-b-0${r.kind === 'total' ? ' font-medium' : ''}`}>
                             <td className="py-1 pr-3 text-[var(--text-secondary)]">{lineLabel(r, locale, t)}</td>
-                            <td className="py-1 text-right tabular-nums text-[var(--text-primary)]">{r.value === null ? '–' : number.format(r.value)}</td>
+                            <td className="py-1 text-right tabular-nums text-[var(--text-primary)]">{r.value === null ? '–' : number(r.value)}</td>
                         </tr>
                     ))}
                 </tbody>

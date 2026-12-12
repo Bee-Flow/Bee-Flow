@@ -23,6 +23,7 @@ export type FilterOp = typeof FILTER_OPS[number];
 export interface FilterDraft { field: string; op: FilterOp; value: string }
 
 export interface MeasureDraft {
+    format?: Measure['format'];
     name: string;
     /** The table's key (or id, when the measure named it so). */
     table: string;
@@ -107,6 +108,7 @@ export function draftOf(m: Measure | null, model: MeasureModel | null | undefine
     const where = Array.isArray(m.where) ? m.where : [];
     return {
         name: m.name || '',
+        ...(m.format ? { format: m.format } : {}),
         table: m.table || '',
         fn: m.agg?.fn || 'count',
         field: m.agg?.field || '',
@@ -199,12 +201,13 @@ function aggOf(draft: MeasureDraft, before: Measure | null): NonNullable<Measure
 }
 
 export function measureFromDraft(draft: MeasureDraft, before: Measure | null, model: MeasureModel | null | undefined): Measure {
-    const { agg: _a, where: oldWhere, dateField: _d, name: _n, table: _t, variants: _v, ...rest } = before ?? ({ key: '' } as Measure);
+    const { agg: _a, format: _format, where: oldWhere, dateField: _d, name: _n, table: _t, variants: _v, ...rest } = before ?? ({ key: '' } as Measure);
     const agg = aggOf(draft, before);
     const other = Array.isArray(oldWhere) ? oldWhere.filter((c) => !isFieldClause(c)) : [];
     const where = [...whereOf(draft, model), ...other];
     const out: Measure = {
         ...rest, key: before?.key ?? '', name: draft.name.trim(), table: draft.table, agg, ...(where.length ? { where } : {}), ...(draft.dateField ? { dateField: draft.dateField } : {}),
+        ...(draft.format ? { format: draft.format } : {}),
         ...variantsToSave(draft, before, model), ...(!before && draft.versionOf ? { versionOf: draft.versionOf } : {}),
     };
     if (!before) delete (out as Partial<Measure>).key;
