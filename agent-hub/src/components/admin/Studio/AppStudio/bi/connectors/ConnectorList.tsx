@@ -106,7 +106,7 @@ export default function ConnectorList({ grouped, selectedId, adding, choosing, c
                         className="inline-flex items-center gap-1.5 rounded-md border border-dashed px-2 py-1.5 text-xs border-[var(--border-default)] text-[var(--text-secondary)]"
                     >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        {t('studio_apps_bi.connectors.automation_or_web', 'Automation or web address')}
+                        {t('studio_workspace.addConnector', 'New connector')}
                     </button>
                 </>
             )}

@@ -57,6 +57,8 @@ export { connectorProblem } from './connectors/connectorModel';
  *   <ConnectorsManager connectors={model.connectors} onChange={next => …} />
  */
 export interface ConnectorsManagerProps {
+    /** Entered from Add data or Sources. Show the choices even if an existing source is listed. */
+    startAdding?: boolean;
     connectors: Connector[] | undefined;
     onChange: (connectors: Connector[]) => void;
     disabled?: boolean;
@@ -102,12 +104,12 @@ function PickPrompt({ onPick, disabled }: { onPick: () => void; disabled?: boole
 }
 
 export default function ConnectorsManager({
-    connectors, onChange, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, onSplitColumn = null, saved = true, onSave = null, actions = null, onOpenSources,
+    connectors, onChange, startAdding = false, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, onSplitColumn = null, saved = true, onSave = null, actions = null, onOpenSources,
 }: ConnectorsManagerProps) {
     const { t } = useTranslation();
     const list = useMemo(() => (Array.isArray(connectors) ? connectors : []), [connectors]);
     const [selectedId, setSelectedId] = useState<string | null>(list[0]?.id || null);
-    const [adding, setAdding] = useState(false);
+    const [adding, setAdding] = useState(startAdding);
     const [picking, setPicking] = useState(false);
     const selected = list.find((c) => c.id === selectedId) || null;
     const catalog = useIntegrationCatalog();
@@ -168,7 +170,7 @@ export default function ConnectorsManager({
                     <KindChooser
                         onCreate={createConnector}
                         onCancel={list.length ? () => setAdding(false) : null}
-                        onPickApps={() => { setAdding(false); setPicking(true); }}
+                        onPickApps={() => setPicking(true)}
                         disabled={disabled}
                     />
                 ) : selected ? (

@@ -145,11 +145,22 @@ describe('ConnectorsManager — adding one', () => {
         const { onChange, getByRole, queryByRole } = renderMgr(stub<Parameters<typeof renderMgr>[0]>(base));
         expect(queryByRole('radiogroup')).toBeNull();
 
-        await user.click(getByRole('button', { name: /automation or web address/i }));
+        await user.click(getByRole('button', { name: /new connector/i }));
         expect(getByRole('radiogroup', { name: /where should this get its data/i })).toBeTruthy();
 
         await user.click(getByRole('button', { name: /cancel/i }));
         expect(queryByRole('radiogroup')).toBeNull();
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('opens the connection choices from Add data and preserves existing sources on cancel', async () => {
+        const user = userEvent.setup();
+        const { getByRole, onChange } = renderMgr([{
+            id: 'conn_csv', name: 'Subscriptions', kind: 'file', load: { target: 'tbl_raw', strategy: 'full' },
+        }], { startAdding: true });
+        expect(getByRole('radio', { name: /mailbox/i })).toBeVisible();
+        await user.click(getByRole('button', { name: 'Cancel' }));
+        expect(getByRole('combobox', { name: 'Connector kind' })).toHaveDisplayValue('File');
         expect(onChange).not.toHaveBeenCalled();
     });
 

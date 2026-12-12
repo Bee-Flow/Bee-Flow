@@ -167,6 +167,25 @@ function useSelectedTable({ tables, selectedId }: DataModelState, savedById: Map
     return { selected, selectedSaved, selectedSource, canShowRows };
 }
 
+function designerHeading(tab: ManagerTab, t: TranslateFn) {
+    if (tab === 'connectors') return {
+        title: t('studio_workspace.connectTitle', 'App connectors'),
+        description: t('studio_workspace.connectBody', 'Choose what the app can read or run. Save your changes, then test the connection.'),
+    };
+    if (tab === 'relations') return {
+        title: t('studio_workspace.relTitle', 'Table relationships'),
+        description: t('studio_workspace.relBody', 'Choose two tables or drag between them to create a relationship. Select a line to inspect it.'),
+    };
+    if (tab === 'rows') return {
+        title: t('studio_workspace.rowsTitle', 'Table records'),
+        description: t('studio_workspace.rowsBody', 'Inspect and edit records in the saved table.'),
+    };
+    return {
+        title: t('studio_apps_tables.manager.title', 'Tables'),
+        description: t('studio_apps_tables.manager.description', 'Design the data behind your app, then drop a form or grid onto the current screen.'),
+    };
+}
+
 export default function TablesManager(props: TablesManagerProps) {
     const { open, appId, appName = '', canEmpty = true } = props;
     const { t } = useTranslation();
@@ -233,9 +252,8 @@ export default function TablesManager(props: TablesManagerProps) {
         <Modal
             open={open}
             onClose={exit.close}
-            title={t('studio_apps_tables.manager.title', 'Tables')}
+            {...designerHeading(activeTab, t)}
             headerActions={dirty ? <span className="studio-table-unsaved" role="status">{t('studio_workspace.unsaved', 'Unsaved changes')}</span> : null}
-            description={t('studio_apps_tables.manager.description', 'Design the data behind your app, then drop a form or grid onto the current screen.')}
             size="full"
             // One height, whatever is inside: a centred dialog sized by its content opened small around the
             // loading spinner, then jumped up when the tables arrived and again with every table picked.
@@ -268,6 +286,7 @@ export default function TablesManager(props: TablesManagerProps) {
                     {!dirty && props.onOpenSources ? <SourcesLink onOpen={props.onOpenSources} /> : null}
                     <HeldConnectorsNote connectors={model.connectors} held={held.connectorIds} />
                     <ConnectorsManager
+                        startAdding={props.startAt === 'connectors'}
                         connectors={model.connectors}
                         onChange={data.patchConnectors}
                         disabled={saving}

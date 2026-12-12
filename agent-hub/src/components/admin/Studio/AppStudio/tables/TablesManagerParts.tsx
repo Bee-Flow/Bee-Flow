@@ -50,7 +50,7 @@ export function ManagerTabBar({ activeTab, onTab, selected, selectedSaved, selec
                     {tab.label}
                 </button>
             ))}
-            {managed ? <span className="ml-auto pr-1 text-xs text-[var(--ui-text-muted)]">{layerHint}</span> : selectedSource ? (
+            {activeTab !== 'tables' ? null : managed ? <span className="ml-auto pr-1 text-xs text-[var(--ui-text-muted)]">{layerHint}</span> : selectedSource ? (
                 <span className="ml-auto pr-1 text-xs text-[var(--text-tertiary)]">
                     {t('app_studio.tables.rows_linked_hint', 'Rows come from a Studio table.')}
                 </span>
