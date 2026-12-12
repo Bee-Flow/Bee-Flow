@@ -11,12 +11,12 @@
  */
 import useTranslation from '@/hooks/useTranslation';
 import { makeValueFormatter } from '../chartPalette';
-import type { MeasureColumnInfo } from '../measureBinding';
+import { measureFormatOptions, type MeasureColumnInfo } from '../measureBinding';
 
 type Fmt = (v: unknown) => string;
 
 export interface ChartFormatInput {
-    valueFormat: string;
+    valueFormat?: string;
     appFormat: unknown;
     formatOptions: unknown;
     unit: string | null;
@@ -48,8 +48,21 @@ export function useChartAppFormat(appFormat: unknown, columns: unknown): unknown
     return chartAppFormat(appFormat, columns, useTranslation().locale);
 }
 
+/** Inherit the saved measure's display only for an unformatted single series. */
+function inheritedFormatter(input: ChartFormatInput): Fmt | null {
+    if (input.valueFormat || input.formatOptions || input.unit || input.seriesKeys.length !== 1) return null;
+    const info = input.columns?.[input.seriesKeys[0]];
+    if (!info?.format || info.kind !== 'measure' || info.show) return null;
+    const app = input.appFormat;
+    const options = measureFormatOptions(info.format, isObj(app) && typeof app.currency === 'string' ? app.currency : undefined);
+    const style = info.format.style;
+    return makeValueFormatter(style === 'currency' || style === 'percent' ? style : 'number', { app, options });
+}
+
 /** The chart's formatters; `appFormat` is the one chartAppFormat answered. */
 export function chartFormatters(input: ChartFormatInput): ChartFormatters {
+    const inherited = inheritedFormatter(input);
+    if (inherited) return { axis: inherited, tooltip: (v) => inherited(v) };
     const base = valueFormatters(input);
     const second = new Set(input.secondKeys ?? []);
     // An amount format on a chart whose second axis holds another kind of number (deals beside revenue): that axis is plain numbers.
@@ -60,7 +73,7 @@ export function chartFormatters(input: ChartFormatInput): ChartFormatters {
 
 function valueFormatters(input: ChartFormatInput): ChartFormatters {
     const { appFormat } = input;
-    const base = makeValueFormatter(input.valueFormat, { app: appFormat, options: input.formatOptions });
+    const base = makeValueFormatter(input.valueFormat ?? 'number', { app: appFormat, options: input.formatOptions });
     const valueFmt: Fmt = input.unit ? (v) => `${base(v)} ${input.unit}` : base;
     const percentKeys = new Set(input.seriesKeys.filter((k) => !!input.columns?.[k]?.show));
     if (!percentKeys.size) return { axis: valueFmt, tooltip: (v) => valueFmt(v) };

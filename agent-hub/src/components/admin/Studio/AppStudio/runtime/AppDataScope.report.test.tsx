@@ -51,6 +51,8 @@ describe('the report state of the ui root', () => {
 
     it('a definition with a screen filter bar, a drill or a drill target is read by the ui root, without a formula naming it', () => {
         expect(definitionReadsUi({ a: 1 })).toBe(false);
+        expect(definitionReadsUi({ type: 'chart', props: { source: measures({ by: [{ field: 'region' }] }) } })).toBe(true);
+        expect(definitionReadsUi({ type: 'chart', props: { source: { kind: 'aggregate' } } })).toBe(false);
         expect(definitionReadsUi({ props: { target: 'screen' } })).toBe(true);
         expect(definitionReadsUi({ props: { drill: [{ date: 'x', level: 'year' }] } })).toBe(true);
         expect(definitionReadsUi({ props: { drillTarget: 'scr_x' } })).toBe(true);

@@ -19,6 +19,7 @@ describe('addDashboard', () => {
         const nodes = screen?.sections?.[0].children;
         expect(nodes?.map((node) => node.type)).toEqual(['page_header', 'stat', 'stat', 'stat', 'chart', 'data_grid']);
         expect(nodes?.at(-1)?.props?.source).toMatchObject({ kind: 'measures', measures: spec.measures, by: [{ field: 'status' }] });
+        expect(nodes?.at(-1)?.props?.source).not.toBe(nodes?.at(-2)?.props?.source);
         expect(JSON.stringify(nodes)).not.toContain('records"');
         expect(addDashboard({}, report, 'Unused', { ...spec, measures: [] })).toBeNull();
     });

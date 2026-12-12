@@ -190,7 +190,7 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     const props = node.props || {};
     const {
         chartType = 'bar', title = null, xKey = 'label', series = [],
-        stacked = false, showLegend = true, showGrid = true, valueFormat = 'number',
+        stacked = false, showLegend = true, showGrid = true, valueFormat,
         xType = 'category', yMin = null, yMax = null,
         referenceLines = [], referenceBands = [], unitLabel = null,
     } = props;

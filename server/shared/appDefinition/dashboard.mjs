@@ -272,7 +272,8 @@ function reportParts(table, spec, group) {
     return [...tiles, chart(spec, group, metricLabel(metrics[0]), read), {
         type: 'data_grid', tempId: 'summary', style: { span: spec.layout === 'stacked' ? 12 : 7 },
         props: {
-            columns, source: read.source, look: 'striped', density: 'compact', pageSize: 10,
+            // The runtime identifies a visual by binding identity. Only the chart ignores its own filter.
+            columns, source: { ...read.source }, look: 'striped', density: 'compact', pageSize: 10,
             emptyText: title(spec.labels?.empty, 'No records to show.', 200),
         },
     }];

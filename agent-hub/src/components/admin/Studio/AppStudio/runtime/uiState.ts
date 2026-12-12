@@ -17,7 +17,7 @@ import type { ReportFilter } from './reportClauses';
  * runner reaches a mounted component from outside the React tree.
  *
  * Nothing re-renders for it unless something reads it: the renderer and the
- * data scope subscribe (useUiScope) only when the definition mentions `ui.`
+ * data scope subscribe (useUiScope) only when the definition uses report filters or mentions `ui.`
  * (definitionReadsUi), so an app that never reads it renders exactly as before.
  */
 
@@ -205,7 +205,7 @@ const readsCache = new WeakMap<object, boolean>();
 /**
  * Does anything in the definition read the `ui` root? A text scan of the whole
  * definition, cached per definition object. A false positive only costs a
- * subscription; a definition that never mentions `ui.` never subscribes.
+ * subscription. Report components can also use this state implicitly.
  */
 export function definitionReadsUi(definition: unknown): boolean {
     if (!definition || typeof definition !== 'object') return false;
@@ -214,8 +214,9 @@ export function definitionReadsUi(definition: unknown): boolean {
     let reads = false;
     try {
         const text = JSON.stringify(definition);
-        // A report (a filter bar of the screen, a drilled chart) keeps its state in the `ui` root without any formula naming it.
-        reads = mentionsUiRoot(text) || text.includes('"target":"screen"') || text.includes('"drill":[{') || text.includes('"drillTarget":"') || text.includes('"interactions":[{');
+        // Even a plain measures chart can filter the other visuals when a person clicks a bar.
+        reads = mentionsUiRoot(text) || text.includes('"kind":"measures"') || text.includes('"target":"screen"')
+            || text.includes('"drill":[{') || text.includes('"drillTarget":"') || text.includes('"interactions":[{');
     } catch { reads = false; }
     readsCache.set(definition, reads);
     return reads;
