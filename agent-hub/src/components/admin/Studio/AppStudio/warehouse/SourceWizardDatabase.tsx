@@ -6,16 +6,17 @@
  * builds it, read only. A pushed source: an example of what the other system sends; the columns of
  * the table follow from it.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import toast from '@/components/shared/Toast';
+import ConnectDatabase from './ConnectDatabase';
 import { Button } from '@/ui/Button';
 import { Checkbox, Select, TextField } from '@/ui/fields';
-import type { DatabaseRelation, NewDatabaseConnection, WarehouseApi } from '@/api/studioWarehouse';
+import type { DatabaseRelation, WarehouseApi } from '@/api/studioWarehouse';
+import ManageConnections from './ManageConnections';
 import Labeled from './Labeled';
 import { refusalText } from './sourcesModel';
 import type { DatabaseEngine, WizardState } from './sourceWizardModel';
-import { useDatabaseBrowse, useDatabaseConnections, useWarehouseChange } from './warehouseQueries';
+import { useDatabaseBrowse, useDatabaseConnections } from './warehouseQueries';
 
 type T = ReturnType<typeof useTranslation>['t'];
 type Set = (fn: (s: WizardState) => WizardState) => void;
@@ -53,9 +54,11 @@ export function DatabaseFields({ api, appId, state: s, set, t }: Props) {
                     <ConnectDatabase api={api} appId={appId} t={t} onSaved={(c) => setDb({ connection: c.id, server: c.server ?? '', schema: '', relation: '', columns: [] })} />
                 </>
             ) : null}
+            {s.database.engine === 'firebird' && <ManageConnections query={conns} />}
+            {conns.isError && <p className={NOTE} role="alert">{refusalText(conns.error, t)}</p>}
             {s.database.engine === 'firebird' && conns.isSuccess && !mine.length
                 ? <p className={NOTE} role="status">{t('studio_warehouse.db.firebird_missing', 'Add your Firebird database in Settings → Connections, then come back here.')}</p> : null}
-            {ready ? <RelationFields api={api} appId={appId} db={s.database} setDb={setDb} t={t} /> : null}
+            {ready ? <RelationFields key={s.database.engine + s.database.connection} api={api} appId={appId} db={s.database} setDb={setDb} t={t} /> : null}
             <p className={MUTED}>{t('studio_warehouse.db.read_only_note', 'The source only reads. Bee Flow builds the query itself from the table and columns you choose, and cannot change anything in your database.')}</p>
         </>
     );
@@ -68,19 +71,30 @@ const browseOf = (db: Db): { engine: DatabaseEngine; connection?: string } => ({
 function RelationFields({ api, appId, db, setDb, t }: { api: WarehouseApi; appId: string; db: Db; setDb: (p: Partial<Db>) => void; t: T }) {
     const relations = useDatabaseBrowse(api, appId, browseOf(db));
     const list = relations.data?.relations ?? [];
+    const [query, search] = useState('');
+    const match = list.length > 10 ? query.trim().toLocaleLowerCase() : '';
     const at = list.findIndex((r) => r.name === db.relation && (r.schema ?? '') === db.schema);
+    useEffect(() => {
+        if (relations.isSuccess && db.relation && at < 0) setDb({ relation: '', schema: '', columns: [] });
+    }, [relations.isSuccess, db.relation, at, setDb]);
+    const filtered = list.map((r, index) => ({ index, name: relationText(r, t) }))
+        .filter((r) => !match || r.index === at || r.name.toLocaleLowerCase().includes(match));
     return (
         <>
+            {list.length > 10 && <TextField type="search" value={query} onChange={(e) => search(e.target.value)}
+                aria-label={t('studio_workspace.relation_search', 'Find a schema, table or view')}
+                placeholder={t('studio_workspace.relation_search', 'Find a schema, table or view')} />}
             <Labeled label={t('studio_warehouse.db.relation', 'Table or view')}>{(id) => (
                 <Select id={id} value={at >= 0 ? String(at) : ''} disabled={relations.isPending}
                     onChange={(e) => { const r = e.target.value ? list[Number(e.target.value)] : undefined; setDb({ schema: r?.schema ?? '', relation: r?.name ?? '', columns: [] }); }}>
                     <option value="">{relations.isPending ? t('studio_warehouse.db.reading', 'Reading the list…') : t('studio_warehouse.wizard.choose', 'Choose…')}</option>
-                    {list.map((r, i) => <option key={`${r.schema ?? ''}.${r.name}`} value={String(i)}>{relationText(r, t)}</option>)}
+                    {filtered.map(({ index, name }) => <option key={index} value={String(index)}>{name}</option>)}
                 </Select>
             )}</Labeled>
+            {!!match && !filtered.length && <span className={NOTE} role="status">{t('studio_workspace.no_relation', 'No matching tables or views.')}</span>}
             {relations.isError ? <p className={NOTE} role="alert">{refusalText(relations.error, t)}</p> : null}
             {relations.isSuccess && !list.length ? <p className={NOTE} role="status">{t('studio_warehouse.db.no_relations', 'This connection shows no tables or views it may read.')}</p> : null}
-            {db.relation ? <ColumnFields key={JSON.stringify([db.engine, db.connection, db.schema, db.relation])} api={api} appId={appId} db={db} setDb={setDb} t={t} /> : null}
+            {at >= 0 ? <ColumnFields key={JSON.stringify([db.engine, db.connection, db.schema, db.relation])} api={api} appId={appId} db={db} setDb={setDb} t={t} /> : null}
         </>
     );
 }
@@ -90,68 +104,60 @@ function ColumnFields({ api, appId, db, setDb, t }: { api: WarehouseApi; appId: 
     const columns = useDatabaseBrowse(api, appId, { ...browseOf(db), ...(db.engine === 'postgres' ? { schema: db.schema || 'public' } : {}), relation: db.relation });
     const all = columns.data?.columns ?? [];
     const names = all.map((c) => c.name);
-    const namesKey = names.join('\u0000');
+    const initial = useRef(true);
     useEffect(() => {
-        if (names.length && !db.columns.length) setDb({ columns: names });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [namesKey]);
-    const toggle = (name: string) => setDb({ columns: names.filter((c) => (c === name ? !db.columns.includes(c) : db.columns.includes(c))) });
+        if (!columns.isSuccess) return;
+        const offered = (columns.data?.columns ?? []).map((c) => c.name);
+        // Preselect once per relation. A later refresh may remove missing columns but cannot
+        // opt the owner into reading a newly added column, or undo Deselect shown.
+        if (initial.current && offered.length && !db.columns.length) setDb({ columns: offered });
+        else {
+            const available = new Set(offered);
+            const kept = db.columns.filter((name) => available.has(name));
+            if (kept.length !== db.columns.length) setDb({ columns: kept });
+        }
+        initial.current = false;
+    }, [columns.isSuccess, columns.data, db.columns, setDb]);
+    const [query, search] = useState('');
+    const match = query.trim().toLocaleLowerCase();
+    const visible = all.filter((c) => c.name.toLocaleLowerCase().includes(match));
+    const included = new Set(db.columns);
+    const toggle = (items: string[], checked: boolean) => {
+        const next = new Set(db.columns);
+        for (const name of items) {
+            if (checked) next.add(name);
+            else next.delete(name);
+        }
+        setDb({ columns: names.filter((name) => next.has(name)) });
+    };
+    const choose = (checked: boolean) => toggle(visible.map((c) => c.name), checked);
     if (columns.isError) return <p className={NOTE} role="alert">{refusalText(columns.error, t)}</p>;
     if (!all.length) return null;
     return (
-        <fieldset className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+        <fieldset className="studio-database-columns">
             <legend className="mb-1 text-xs font-medium text-[var(--text-primary)]">{t('studio_warehouse.db.columns', 'Columns to read')}</legend>
-            {all.map((c) => (
-                <label key={c.name} className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                    <Checkbox checked={db.columns.includes(c.name)} onChange={() => toggle(c.name)} />
-                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                    <span className={MUTED}>{c.type}</span>
-                </label>
-            ))}
+            <div className="studio-database-tools">
+                <TextField type="search" value={query} onChange={(e) => search(e.target.value)}
+                    aria-label={t('studio_workspace.db_column_find', 'Find a column')} placeholder={t('studio_workspace.db_column_find', 'Find a column')} />
+                <Button size="sm" variant="ghost" onClick={() => choose(true)} disabled={!visible.length}>
+                    {t('studio_workspace.db_keep', 'Select shown')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => choose(false)} disabled={!visible.length}>
+                    {t('studio_workspace.db_hide', 'Deselect shown')}
+                </Button>
+            </div>
+            <div className="studio-database-list">
+                {visible.map((c) => (
+                    <label key={c.name} className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                        <Checkbox checked={included.has(c.name)} onChange={() => toggle([c.name], !included.has(c.name))} />
+                        <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                        <span className={MUTED}>{c.type}</span>
+                    </label>
+                ))}
+            </div>
+            {!visible.length && <p className={NOTE}>{t('studio_workspace.no_column', 'No matching columns.')}</p>}
+            <p className={NOTE} role="status">{t('studio_workspace.db_column_count', '{n} of {total} columns selected', { n: db.columns.length, total: all.length })}</p>
         </fieldset>
-    );
-}
-
-const EMPTY: NewDatabaseConnection = { label: '', host: '', port: 5432, database: '', user: '', password: '', sslmode: 'require' };
-
-/** "Connect a database": the form that saves a PostgreSQL connection; the password is sealed on the server and not shown again. */
-function ConnectDatabase({ api, appId, t, onSaved }: { api: WarehouseApi; appId: string; t: T; onSaved: (c: { id: string; server: string | null }) => void }) {
-    const [open, setOpen] = useState(false);
-    const [form, setForm] = useState<NewDatabaseConnection>(EMPTY);
-    const [error, setError] = useState<string | null>(null);
-    const save = useWarehouseChange(appId, (c: NewDatabaseConnection) => api.saveDatabaseConnection(appId, c));
-    const patch = (p: Partial<NewDatabaseConnection>) => setForm((f) => ({ ...f, ...p }));
-    const complete = !!(form.host.trim() && form.database.trim() && form.user.trim() && form.password);
-    const onSave = () => {
-        setError(null);
-        save.mutate({ ...form, label: form.label?.trim() || undefined, host: form.host.trim(), database: form.database.trim(), user: form.user.trim() }, {
-            onSuccess: (c) => { setOpen(false); setForm(EMPTY); onSaved(c); toast.success(t('studio_warehouse.db.conn.saved', 'The connection is saved. Its password is stored sealed and is never shown again.')); },
-            onError: (e) => setError(refusalText(e, t)),
-        });
-    };
-    if (!open) return <span><Button size="sm" variant="ghost" onClick={() => setOpen(true)}>{t('studio_warehouse.db.connect', 'Connect a database')}</Button></span>;
-    return (
-        <section className="flex flex-col gap-2 rounded-lg border border-[var(--border-default)] p-3" aria-label={t('studio_warehouse.db.connect', 'Connect a database')}>
-            <Labeled label={t('studio_warehouse.db.conn.label', 'Name')}>{(id) => <TextField id={id} value={form.label ?? ''} onChange={(e) => patch({ label: e.target.value })} />}</Labeled>
-            <Labeled label={t('studio_warehouse.db.conn.host', 'Server')}>{(id) => <TextField id={id} value={form.host} placeholder="db.example.com" autoComplete="off" onChange={(e) => patch({ host: e.target.value })} />}</Labeled>
-            <Labeled label={t('studio_warehouse.db.conn.port', 'Port')}>{(id) => <TextField id={id} value={String(form.port ?? '')} inputMode="numeric" onChange={(e) => patch({ port: Number(e.target.value) || undefined })} />}</Labeled>
-            <Labeled label={t('studio_warehouse.db.conn.database', 'Database')}>{(id) => <TextField id={id} value={form.database} autoComplete="off" onChange={(e) => patch({ database: e.target.value })} />}</Labeled>
-            <Labeled label={t('studio_warehouse.db.conn.user', 'User name')}>{(id) => <TextField id={id} value={form.user} autoComplete="off" onChange={(e) => patch({ user: e.target.value })} />}</Labeled>
-            <Labeled label={t('studio_warehouse.db.conn.password', 'Password')}>{(id) => <TextField id={id} type="password" value={form.password} autoComplete="new-password" onChange={(e) => patch({ password: e.target.value })} />}</Labeled>
-            <Labeled label={t('studio_warehouse.db.conn.sslmode', 'Connection security')}>{(id) => (
-                <Select id={id} value={form.sslmode} onChange={(e) => patch({ sslmode: e.target.value as NewDatabaseConnection['sslmode'] })}>
-                    <option value="require">{t('studio_warehouse.db.conn.ssl.require', 'Encrypted')}</option>
-                    <option value="verify-full">{t('studio_warehouse.db.conn.ssl.verify', 'Encrypted, certificate checked')}</option>
-                    <option value="disable">{t('studio_warehouse.db.conn.ssl.disable', 'Not encrypted')}</option>
-                </Select>
-            )}</Labeled>
-            <p className={MUTED}>{t('studio_warehouse.db.conn.note', 'Use an account that may only read. The password is stored sealed with your other connections and is never shown again.')}</p>
-            {error ? <p className={NOTE} role="alert">{error}</p> : null}
-            <span className="flex gap-2">
-                <Button size="sm" variant="primary" disabled={!complete} busy={save.isPending} onClick={onSave}>{t('studio_warehouse.db.conn.save', 'Save connection')}</Button>
-                <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => { setOpen(false); setError(null); }}>{t('studio_warehouse.panel.cancel', 'Cancel')}</Button>
-            </span>
-        </section>
     );
 }
 

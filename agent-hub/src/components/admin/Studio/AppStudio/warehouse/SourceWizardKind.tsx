@@ -6,6 +6,7 @@
 import useTranslation from '@/hooks/useTranslation';
 import { Checkbox, Select, TextField } from '@/ui/fields';
 import { useId } from 'react';
+import ManageConnections from './ManageConnections';
 import FilePicker from './FilePicker';
 import { chooseSource } from './sourceWizardModel';
 import { sourceChoices } from './ConnectionLibrary';
@@ -61,8 +62,8 @@ function IntegrationFields({ api, appId, state: s, set, t }: { api: WarehouseApi
         const rowsPath = chosen?.tools.find((x) => x.name === tool)?.rowsPath ?? '';
         set((x) => ({ ...x, integration: { ...x.integration, tool, rowsPath } }));
     };
-    if (q.isError) return <p className={MUTED} role="alert">{refusalText(q.error, t)}</p>;
-    if (q.isSuccess && !integrations.length) return <p className={MUTED} role="status">{t('studio_warehouse.wizard.no_integrations', 'You have no integration connected yet. Connect one in Settings → Integrations, then come back here.')}</p>;
+    if (q.isError) return <><ManageConnections query={q} /><p className={MUTED} role="alert">{refusalText(q.error, t)}</p></>;
+    if (q.isSuccess && !integrations.length) return <><ManageConnections query={q} /><p className={MUTED} role="status">{t('studio_warehouse.wizard.no_integrations', 'You have no integration connected yet. Connect one in Settings → Integrations, then come back here.')}</p></>;
     return (
         <>
             <Labeled label={t('studio_warehouse.wizard.integration', 'Integration')}>{(id) => (
@@ -71,6 +72,7 @@ function IntegrationFields({ api, appId, state: s, set, t }: { api: WarehouseApi
                     {integrations.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
                 </Select>
             )}</Labeled>
+            <ManageConnections query={q} />
             {chosen && !chosen.tools.length ? <p className={MUTED} role="status">{t('studio_warehouse.wizard.no_list_tool', '{name} has no action that lists rows, so it cannot be a source.', { name: chosen.label })}</p> : null}
             {chosen?.tools.length ? (
                 <Labeled label={t('studio_warehouse.wizard.tool', 'Action that lists the rows')}>{(id) => (
@@ -98,6 +100,7 @@ function RestFields({ api, appId, state: s, set, t }: { api: WarehouseApi; appId
                     {(conns.data?.connections ?? []).map((c) => <option key={c.provider} value={c.provider}>{c.provider}</option>)}
                 </Select>
             )}</Labeled>
+            <ManageConnections query={conns} named />
             {conns.isError ? <p role="alert" className={MUTED}>{refusalText(conns.error, t)}</p> : null}
             <p className={MUTED}>{t('studio_warehouse.wizard.credentials_note', 'Passwords and keys stay in Settings → Connections; the source only names the connection.')}</p>
             <PagingFields state={s} set={set} t={t} />

@@ -105,3 +105,25 @@
     .studio-wizard-kinds label { flex-direction: row; font-size: 12px; padding: 10px 4px; }
     .studio-import-columns li > span { flex-wrap: wrap; }
 }
+.studio-connection-tools {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 6px 10px 6px 14px; background: var(--bg-tertiary); border-radius: 9px;
+}
+.studio-connection-tools a {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 13px;
+    font-weight: 550; color: var(--accent-primary); text-underline-offset: 3px;
+}
+.studio-connection-tools a:hover { text-decoration: underline; }
+.studio-pg-form {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(104px, .55fr);
+    gap: 12px; margin-bottom: 12px;
+}
+.studio-pg-form > div { grid-column: 1 / -1; min-width: 0; }
+.studio-pg-form > div:is(:nth-child(2), :nth-child(3)) { grid-column: auto; }
+.studio-database-columns { min-width: 0; border: 1px solid var(--ui-border); border-radius: 12px; padding: 12px; }
+.studio-database-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.studio-database-tools input { flex: 1 1 180px; min-width: 130px; }
+.studio-database-list { max-height: 230px; overflow: auto; margin-bottom: 8px; }
+.studio-database-list label { padding: 7px 8px; border-radius: 6px; cursor: pointer; }
+.studio-database-list label:hover { background: var(--bg-tertiary); }
+.studio-database-list label > span:nth-last-child(2) { color: var(--ui-text); font-size: 13px; }

@@ -75,7 +75,13 @@ export function useWarehouseRuns(api: WarehouseApi, appId: string | undefined, s
 /** A read of the app's warehouse under `part` of its key, while `enabled`. */
 function useAppRead<R>(appId: string | undefined, part: string, read: (appId: string) => Promise<R>, enabled: boolean, staleTime: number) {
     const { client, attached } = useOptionalQueryClient();
-    return useQuery({ queryKey: ['studio-warehouse', appId ?? '', part], queryFn: () => read(appId as string), enabled: attached && !!appId && enabled, staleTime, retry: false }, client);
+    const connections = part === 'connections' || part === 'integrations' || part === 'db-connections';
+    return useQuery({
+        queryKey: ['studio-warehouse', appId ?? '', part], queryFn: () => read(appId as string),
+        enabled: attached && !!appId && enabled, staleTime, retry: false,
+        // The account picker opens in another tab. Even a quick sign-in should appear on return.
+        ...(connections && { refetchOnWindowFocus: 'always' as const }),
+    }, client);
 }
 
 /** The owner's saved connections, by name (the wizard's first step). */

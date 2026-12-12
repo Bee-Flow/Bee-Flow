@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DB_CONNECTION } from './warehouse.testkit';
 import { openWizard, planned } from './wizard.testkit';
@@ -10,6 +10,47 @@ import { openWizard, planned } from './wizard.testkit';
  * schedule and no test load; both take a goal for how far behind the table may be.
  */
 describe('SourceWizard: a database and a source that is sent rows', () => {
+    it('preserves the unfiltered relation index and only changes the columns currently shown', async () => {
+        const { user, api, wizard, next } = openWizard((source) => {
+            const relations = Array.from({ length: 16 }, (_, i) => ({ schema: 'sales', name: 'q' + i, view: false }));
+            source.browseDatabase.mockResolvedValueOnce({ relations });
+        });
+        await user.click(wizard.getByRole('radio', { name: 'Database' }));
+        await user.selectOptions(await wizard.findByLabelText('Saved connection'), 'Orders database');
+        await user.type(await wizard.findByLabelText('Find a schema, table or view'), 'q12');
+        expect(wizard.queryByRole('option', { name: 'sales.q0' })).toBeNull();
+        await user.selectOptions(wizard.getByLabelText('Table or view'), 'sales.q12');
+        expect(await wizard.findByText('3 of 3 columns selected')).toBeInTheDocument();
+        const search = wizard.getByLabelText('Find a column');
+        await user.type(search, 'mail');
+        await user.click(wizard.getByRole('button', { name: 'Deselect shown' }));
+        expect(wizard.getByText('2 of 3 columns selected')).toBeInTheDocument();
+        await user.clear(search);
+        expect(wizard.getByRole('checkbox', { name: /Email/ })).not.toBeChecked();
+        await user.click(wizard.getByRole('button', { name: 'Deselect shown' }));
+        expect(next()).toBeDisabled();
+        await user.type(search, 'OrderId');
+        await user.click(wizard.getByRole('button', { name: 'Select shown' }));
+        await user.click(next());
+        await waitFor(() => expect(planned(api)[0]?.[2].connection).toMatchObject({ relation: 'q12', columns: ['OrderId'] }));
+    });
+
+    it('closing the connection editor forgets its fields and leaves the source wizard open', async () => {
+        const { user, api, wizard } = openWizard();
+        await user.click(wizard.getByRole('radio', { name: 'Database' }));
+        const add = await wizard.findByRole('button', { name: 'Connect a database' });
+        await user.click(add);
+        const form = within(await screen.findByRole('dialog', { name: 'Connect to PostgreSQL' }));
+        await user.type(form.getByLabelText('Server'), 'old.example.test');
+        await user.clear(form.getByLabelText('Port'));
+        expect(form.getByRole('alert')).toHaveTextContent('between 1 and 65535');
+        await user.click(form.getByRole('button', { name: 'Cancel' }));
+        expect(api.saveDatabaseConnection).not.toHaveBeenCalled();
+        await user.click(add);
+        expect(await screen.findByLabelText('Server')).toHaveValue('');
+        expect(screen.getByLabelText('Port')).toHaveValue(5432);
+    });
+
     it('clearing a relation clears its columns and cannot silently choose the first table', async () => {
         const { user, wizard, next } = openWizard();
         await user.click(wizard.getByRole('radio', { name: 'Database' }));
@@ -53,13 +94,14 @@ describe('SourceWizard: a database and a source that is sent rows', () => {
         const { user, api, wizard } = openWizard();
         await user.click(wizard.getByRole('radio', { name: 'Database' }));
         await user.click(await wizard.findByRole('button', { name: 'Connect a database' }));
-        const save = wizard.getByRole('button', { name: 'Save connection' });
+        const form = within(await screen.findByRole('dialog', { name: 'Connect to PostgreSQL' }));
+        const save = form.getByRole('button', { name: 'Save connection' });
         expect(save).toBeDisabled();
-        await user.type(wizard.getByLabelText('Server'), 'db.example.com');
-        await user.type(wizard.getByRole('textbox', { name: 'Database' }), 'orders');
-        await user.type(wizard.getByLabelText('User name'), 'reader');
-        await user.type(wizard.getByLabelText('Password'), 'sekret-pw-123');
-        expect(wizard.getByLabelText('Password')).toHaveAttribute('type', 'password');
+        await user.type(form.getByLabelText('Server'), 'db.example.com');
+        await user.type(form.getByRole('textbox', { name: 'Database' }), 'orders');
+        await user.type(form.getByLabelText('User name'), 'reader');
+        await user.type(form.getByLabelText('Password'), 'sekret-pw-123');
+        expect(form.getByLabelText('Password')).toHaveAttribute('type', 'password');
         await user.click(save);
         await waitFor(() => expect(api.saveDatabaseConnection).toHaveBeenCalledWith('app-1', expect.objectContaining({ host: 'db.example.com', database: 'orders', user: 'reader', password: 'sekret-pw-123', sslmode: 'require' })));
         await waitFor(() => expect(wizard.queryByLabelText('Password')).not.toBeInTheDocument());

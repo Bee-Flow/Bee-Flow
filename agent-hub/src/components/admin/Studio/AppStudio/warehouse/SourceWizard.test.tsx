@@ -83,6 +83,22 @@ describe('SourceWizard', () => {
         expect(await wizard.findByText(/You have no integration connected yet/)).toBeInTheDocument();
     });
 
+    it('keeps the source draft open while the person connects an account and refreshes the list', async () => {
+        const { user, api, wizard } = openWizard((source) => {
+            source.integrations.mockResolvedValueOnce({ integrations: [] });
+        });
+        expect(wizard.getByRole('link', { name: /Manage connections/ })).toHaveAttribute('href', '/app/settings/integrations#named-connections');
+        await user.click(wizard.getByRole('radio', { name: 'Integration' }));
+        await user.type(wizard.getByLabelText('Name'), 'Product list');
+        const link = await wizard.findByRole('link', { name: /Manage connections/ });
+        expect(link).toHaveAttribute('href', '/app/settings/integrations');
+        expect(link).toHaveAttribute('target', '_blank');
+        await user.click(wizard.getByRole('button', { name: 'Refresh list' }));
+        expect(await wizard.findByRole('option', { name: 'Contacts' })).toBeInTheDocument();
+        expect(wizard.getByLabelText('Name')).toHaveValue('Product list');
+        expect(api.planSpy).not.toHaveBeenCalled();
+    });
+
     it('a renamed column is said; a column the scan could not check shows its values and can be unmarked', async () => {
         const unchecked = { ...INSPECTION, renamed: [{ from: 'id', to: 'source_id' }], scanUnavailable: { columns: ['order_id'], note: '' },
             columns: INSPECTION.columns.map((c) => (c.key === 'order_id' ? { ...c, personal: 'personal' } : c)) };
