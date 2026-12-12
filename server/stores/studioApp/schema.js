@@ -151,6 +151,7 @@ async function _initDB() {
     await initActionTests();
     await initAppTests();
     await initGoLive();
+    await initTestTwin();
     // Builders, revisions per screen and data model object, changes waiting for the owner.
     await runDdl('studioAppStore', [...require('./platformSchema.mts').PLATFORM_DDL]);
 
@@ -271,6 +272,16 @@ async function initGoLive() {
     await runDdl('studioAppStore', [...GOLIVE_COLUMNS]);
     // The publication that waits for its check, shared by every server process (./waitingPublications.mts).
     await exec(require('./waitingPublicationSchema.mts').WAITING_PUBLICATION_DDL);
+}
+
+/** The test twin of an app (studio_apps.twin_of) and its test data (queries in ./testFixtures.mts). */
+async function initTestTwin() {
+    const fixtures = require('./testFixtures.mts');
+    await runDdl('studioAppStore', [...fixtures.TWIN_COLUMNS]);
+    await exec(fixtures.FIXTURES_DDL);
+    await exec(fixtures.TWIN_UNIQUE_DDL);
+    // The baselines of the screen tests (./testBaselines.mts); they follow the tests table above.
+    await exec(require('./testBaselines.mts').BASELINES_DDL);
 }
 
 module.exports = { initDB, APP_TESTS_DDL, APP_TESTS_COPY };

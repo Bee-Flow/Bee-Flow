@@ -7,7 +7,7 @@ import { NODE_EVENTS } from '../state/definitionOps';
 export type TitleFor = (automationId: string | null | undefined) => string | null;
 
 /** describeAction, as its header describes it: its `= null` default is all TypeScript reads of titleFor. */
-type DescribeActionFn = (id: string, action: AppAction, definition: AppDefinition | null | undefined, titleFor?: TitleFor | null) => string;
+type DescribeActionFn = (id: string, action: AppAction, definition: AppDefinition | null | undefined, titleFor?: TitleFor | null, t?: TranslateFn) => string;
 
 /** The badge to draw for one mark. */
 type LogicMarkKind = 'action' | 'visibility' | 'enablement' | 'validation' | 'computed';
@@ -125,7 +125,7 @@ export default function nodeLogicSummary(node: AppNode | null | undefined, defin
         if (!actionId || typeof actionId !== 'string') continue;
         const action = actions[actionId];
         const what = action
-            ? (describeAction as DescribeActionFn)(actionId, action, definition, titleFor)
+            ? (describeAction as DescribeActionFn)(actionId, action, definition, titleFor, t)
             // A slot pointing at an action that is not there is a real break —
             // validate.js rejects it on the next save — so say so rather than
             // drawing a badge that claims something happens.

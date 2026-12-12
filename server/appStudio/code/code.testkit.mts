@@ -6,6 +6,7 @@
  *   timelineApp({ instances })   a canonical definition with `instances` placements
  *   ORDERS_MODEL                 the data model (orders: name, status, amount)
  *   TIMELINE_FILES               a three-file component that type-checks against the schema
+ *   pgliteCodeStore()            a code store and an organisation library store on one PGlite
  */
 
 import { createRequire } from 'node:module';
@@ -60,6 +61,8 @@ export const TIMELINE_FILES: Readonly<Record<string, string>> = Object.freeze({
  */
 export async function pgliteCodeStore(): Promise<{
     store: import('../../stores/studioAppCode/codeStore.mts').CodeStore;
+    /** The organisation libraries on the same database. */
+    libraries: import('../../stores/studioAppCode/orgLibraries.mts').OrgLibraryStore;
     writeAll: (appId: string, files: Record<string, string>) => Promise<void>;
     query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
     close: () => Promise<void>;
@@ -72,11 +75,14 @@ export async function pgliteCodeStore(): Promise<{
         CREATE TABLE studio_app_versions (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, definition JSONB NOT NULL, lane TEXT NOT NULL DEFAULT 'checkpoint', published_version INT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
         INSERT INTO studio_apps (id, user_id) VALUES ('app_a', 'u_owner'), ('app_b', 'u_owner');`);
     for (const sql of CODE_DDL) await pg.exec(sql);
+    const { LIBRARY_DDL } = nodeRequire('../../stores/ddl/studio-org-libraries-2026-12.js') as { LIBRARY_DDL: readonly string[] };
+    for (const sql of LIBRARY_DDL) await pg.exec(sql);
+    const { makeOrgLibraryStore } = nodeRequire('../../stores/studioAppCode/orgLibraries.mts') as typeof import('../../stores/studioAppCode/orgLibraries.mts');
     const store = makeCodeStore(db);
     const writeAll = async (appId: string, files: Record<string, string>): Promise<void> => {
         for (const [path, text] of Object.entries(files)) await store.writeFile({ orgId: 'org_a', appId, path, text, userId: 'u_owner', origin: 'ai' });
     };
-    return { store, writeAll, query: (sql: string, params?: unknown[]) => db.query(sql, params), close: () => pg.close() };
+    return { store, libraries: makeOrgLibraryStore(db), writeAll, query: (sql: string, params?: unknown[]) => db.query(sql, params), close: () => pg.close() };
 }
 
 export interface Placement { id: string; values?: Obj; events?: Obj; queries?: Obj; enabled?: boolean }

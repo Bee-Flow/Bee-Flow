@@ -4,7 +4,8 @@
         1,
         2,
         3,
-        4
+        4,
+        5
     ],
     "limits": {
         "MAX_SCREENS": 300,
@@ -47,6 +48,8 @@
         "MAX_AI_REPAIR_ROUNDS": 3,
         "MAX_CHART_SERIES": 12,
         "MAX_CHART_REFERENCES": 8,
+        "MAX_CHART_INTERACTIONS": 40,
+        "MAX_CHART_DRILL_LEVELS": 6,
         "MAX_ROLES": 20,
         "MAX_NAVIGATE_PARAMS": 20,
         "MAX_KANBAN_COLUMNS": 12,
@@ -668,9 +671,13 @@
             "type": "enum",
             "values": [
                 null,
-                "dashboard"
+                "dashboard",
+                "code"
             ],
-            "default": null
+            "default": null,
+            "valuesSince": {
+                "code": 5
+            }
         },
         "description": {
             "type": "string",
@@ -825,6 +832,16 @@
             "category": "Data",
             "description": "A row of filter controls (search, select, toggle, date). Each control writes vars.filters.<name>, for use in records-binding filter formulas.",
             "props": {
+                "target": {
+                    "type": "enum",
+                    "values": [
+                        "variables",
+                        "screen"
+                    ],
+                    "default": "variables",
+                    "since": 5,
+                    "description": "What the controls filter: variables (default) or screen. With variables, each control writes vars.filters.<name>, for filter formulas. screen: the controls filter every number, chart and table of this screen that reads measures and can follow them; the measure fields they name by path (path, and measure for a list of values)."
+                },
                 "fields": {
                     "type": "list",
                     "maxItems": 8,
@@ -845,9 +862,30 @@
                                 "search",
                                 "select",
                                 "toggle",
-                                "date"
+                                "date",
+                                "dateRange",
+                                "relativeDate",
+                                "dimension"
                             ],
-                            "default": "search"
+                            "default": "search",
+                            "valuesSince": {
+                                "dateRange": 5,
+                                "relativeDate": 5,
+                                "dimension": 5
+                            },
+                            "description": "dateRange, relativeDate and dimension filter a screen (target: screen): a from and to day, a period such as \"last 30 days\", or one or more values of a field (listed only from rows the viewer may read)."
+                        },
+                        "path": {
+                            "type": "string",
+                            "maxLen": 200,
+                            "since": 5,
+                            "description": "The field the control filters, for target screen. It may be a relation path such as customer.region, read from the table of each measure."
+                        },
+                        "measure": {
+                            "type": "string",
+                            "maxLen": 120,
+                            "since": 5,
+                            "description": "The measure whose table lists the values. For a dimension only: the key of that measure."
                         },
                         "options": {
                             "type": "list",
@@ -1483,6 +1521,13 @@
                     "objectShape": "formatOptions",
                     "since": 3,
                     "description": "How the tile writes its value and its delta when they are numbers. An object { currency?: \"USD\", decimals?: 0..10, pattern?: \"dd-MM-yyyy\", compact?: true, percentScale?: \"whole\"|\"fraction\" }, every key optional, set only what should differ. A numeric value is written as an amount when currency is set (or as a percentage when percentScale is set), as a number otherwise; text values are shown as they are. The delta follows deltaFormat and takes decimals and compact. currency (ISO 4217) and decimals win over the app-level `format`. compact writes 1.2K / 3.4M. percentScale \"fraction\" reads 0.25 as 25% (the default \"whole\" reads 25 as 25%). pattern is a date pattern from yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a, literal letters in single quotes. Absent keeps the default way of writing the value."
+                },
+                "drillTarget": {
+                    "type": "string",
+                    "maxLen": 80,
+                    "default": null,
+                    "since": 5,
+                    "description": "The id of a screen a click on the tile opens. It carries the filters of this screen. A tile over measures only."
                 }
             },
             "styleKnobs": [
@@ -1701,6 +1746,12 @@
                     "type": "boolean",
                     "since": 3,
                     "description": "False hides the View menu. Defaults to true."
+                },
+                "exportable": {
+                    "type": "boolean",
+                    "default": false,
+                    "since": 5,
+                    "description": "Offers a download of what this grid shows over measures. It is CSV or a spreadsheet, for the people who see it, under their own access. Off by default; switched on, it is a line of the check before publication."
                 },
                 "source": {
                     "type": "binding",
@@ -2303,6 +2354,61 @@
                     "objectShape": "formatOptions",
                     "since": 3,
                     "description": "How the value axis and the tooltip write the numbers of this chart. An object { currency?: \"USD\", decimals?: 0..10, pattern?: \"dd-MM-yyyy\", compact?: true, percentScale?: \"whole\"|\"fraction\" }, every key optional, set only what should differ. It refines valueFormat (number, currency or percent): pattern does not apply here, and unitLabel is still written after the number. currency (ISO 4217) and decimals win over the app-level `format`. compact writes 1.2K / 3.4M. percentScale \"fraction\" reads 0.25 as 25% (the default \"whole\" reads 25 as 25%). pattern is a date pattern from yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a, literal letters in single quotes. Absent keeps the default way of writing the value."
+                },
+                "interactions": {
+                    "type": "list",
+                    "maxItems": 40,
+                    "default": [],
+                    "since": 5,
+                    "itemShape": {
+                        "target": {
+                            "type": "string",
+                            "required": true,
+                            "maxLen": 80
+                        },
+                        "mode": {
+                            "type": "enum",
+                            "values": [
+                                "filter",
+                                "none"
+                            ],
+                            "default": "none"
+                        }
+                    },
+                    "description": "What a click on this chart does to the other visuals of the screen. By default it filters every visual that can follow it. An entry { target: <node id>, mode: none } leaves that visual out."
+                },
+                "drill": {
+                    "type": "list",
+                    "maxItems": 6,
+                    "default": [],
+                    "since": 5,
+                    "itemShape": {
+                        "date": {
+                            "type": "string",
+                            "maxLen": 200
+                        },
+                        "level": {
+                            "type": "enum",
+                            "values": [
+                                "year",
+                                "quarter",
+                                "month",
+                                "day"
+                            ]
+                        },
+                        "path": {
+                            "type": "string",
+                            "maxLen": 200
+                        }
+                    },
+                    "description": "The levels a click on a bar drills through, coarse to fine. Each is { date, level } or { path }; the next level opens inside the chart, with a way back. The chart's own split is the first level."
+                },
+                "drillTarget": {
+                    "type": "string",
+                    "maxLen": 80,
+                    "default": null,
+                    "since": 5,
+                    "description": "The id of a screen a click on a bar or point opens. It carries the filters of this screen and the clicked bar."
                 }
             },
             "events": [
@@ -3409,6 +3515,7 @@
             "return",
             "sanctions_screen",
             "scroll_to",
+            "send_view",
             "set_form_field",
             "set_ui",
             "try",
@@ -4948,6 +5055,16 @@
                         "required": true,
                         "maxLen": 20000
                     },
+                    "language": {
+                        "type": "enum",
+                        "values": [
+                            "js",
+                            "ts"
+                        ],
+                        "default": "js",
+                        "since": 5,
+                        "description": "js (the default) or ts: with ts the code is TypeScript, type-checked by the server with the same TypeScript 7 as the app code builds and compiled to JavaScript before it runs in the same sandbox. A type error stops the step with its TS code and line."
+                    },
                     "inputs": {
                         "type": "recordValues"
                     },
@@ -5291,6 +5408,65 @@
                 "since": 3,
                 "retrySafe": true
             },
+            "send_view": {
+                "mutatesData": true,
+                "fields": {
+                    "connectorId": {
+                        "type": "string",
+                        "required": true,
+                        "maxLen": 80,
+                        "description": "The id of a `mailbox` connector of this app: the mailbox of the owner the mail is sent from (app_list_connectors lists them)."
+                    },
+                    "recipients": {
+                        "type": "stringList",
+                        "required": true,
+                        "maxItems": 200,
+                        "itemMaxLen": 254,
+                        "description": "E-mail addresses of members of the app's organisation, written out (no formula): the owner sees exactly who gets the report. Others are refused at send time. The installation caps how many are mailed in one run (STUDIO_REPORT_DELIVERY_MAX_RECIPIENTS)."
+                    },
+                    "screenId": {
+                        "type": "string",
+                        "maxLen": 80,
+                        "description": "The id of the screen whose numbers are mailed (content \"screen\")."
+                    },
+                    "content": {
+                        "type": "enum",
+                        "values": [
+                            "screen",
+                            "threshold"
+                        ],
+                        "default": "screen",
+                        "description": "\"screen\": the totals of the measures the screen shows, per recipient. \"threshold\": only the name and the value of the measure a threshold trigger crossed, for the recipients who may see that measure."
+                    },
+                    "subject": {
+                        "type": "string",
+                        "maxLen": 200,
+                        "description": "The subject. Left out: the name of the screen or of the measure."
+                    },
+                    "message": {
+                        "type": "string",
+                        "maxLen": 1000,
+                        "description": "A sentence or two above the numbers. Plain text."
+                    },
+                    "resultVar": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "description": "The variable that gets { recipients, sent, refused, blocked, reasons }: counts, never addresses."
+                    },
+                    "onError": {
+                        "type": "errorHandler",
+                        "envelope": true
+                    },
+                    "guard": {
+                        "type": "formula",
+                        "since": 5,
+                        "envelope": true,
+                        "description": "Skips the step on the server when this formula is false. The server works it out before it runs the step. When it gives false or nothing, or cannot be worked out, the step is skipped: nothing is written or sent, its result is null and the sequence goes on. Use it for a rule the browser must not be able to switch off, for example currentUser.roleKey == \"manager\" or form.amount <= 500. A condition step decides in the browser, a guard decides on the server. It reads the roots a server step has (form, vars, item, index, value, params, currentUser, now, today), and screen, forms and actions only when the app sets serverScope to \"wide\". Only currentUser comes from the server: every other root is sent by the browser, so decide who may do something with currentUser, never with vars, form or actions. A guard covers its own step only, so each step that needs the rule carries it. Every server step kind takes it, the kinds added later too. A step inside a transaction takes no guard of its own: put it on the transaction."
+                    }
+                },
+                "since": 5,
+                "retrySafe": false
+            },
             "set_form_field": {
                 "mutatesData": false,
                 "fields": {
@@ -5460,7 +5636,8 @@
             "code",
             "generate_document",
             "http_request",
-            "sanctions_screen"
+            "sanctions_screen",
+            "send_view"
         ]
     },
     "bindings": {

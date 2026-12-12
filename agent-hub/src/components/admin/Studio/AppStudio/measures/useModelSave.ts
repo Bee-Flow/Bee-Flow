@@ -11,7 +11,6 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { enginePgRequired } from '../tables/engineGate';
 import type { EnginePgRequired } from '../tables/engineGate';
-import { messageOf } from '@/utils/caughtError';
 import { useEditorChrome } from '../editor/EditorChromeContext';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { saveModelChange } from './measureApi';
@@ -20,9 +19,13 @@ import type { MeasureModel } from './measuresModel';
 
 type Change = (model: MeasureModel) => MeasureModel;
 
-/** The sentence a refused save shows: the first points of the check, else its message. */
-function refusalText(out: { error: string; errors?: string[] }, fallback: string): string {
-    return out.errors?.length ? out.errors.slice(0, 3).join(' ') : out.error || fallback;
+/**
+ * The sentence a refused save shows: one fixed sentence in the person's language. Never the
+ * check's own points, which are English and name keys and paths; the form refuses what it can
+ * before saving (measureEdit.draftProblems).
+ */
+function refusalText(t: TranslateFn): string {
+    return t('studio_measures.save_refused', 'The data model did not accept this change, so nothing was saved. Let the assistant look at it with Edit.');
 }
 
 /**
@@ -44,10 +47,10 @@ export function previewErrorText(err: unknown, t: TranslateFn): string {
     return engine ? engineText(engine, t) : t('studio_measures.preview_failed', 'The numbers could not be counted.');
 }
 
-/** The sentence of a save that threw. */
+/** The sentence of a save that threw: never the error's own text, which is English. */
 function caughtText(err: unknown, t: TranslateFn): string {
     const engine = enginePgRequired(err);
-    return engine ? engineText(engine, t) : messageOf(err, t('studio_measures.save_failed', 'The change could not be saved.'));
+    return engine ? engineText(engine, t) : t('studio_measures.save_failed', 'The change could not be saved.');
 }
 
 export default function useModelSave(appId: string | null) {
@@ -77,7 +80,7 @@ export default function useModelSave(appId: string | null) {
                 return true;
             }
             if ('needsAck' in out) { setAck({ lines: out.needsAck, change }); return false; }
-            setError('engine' in out && out.engine ? engineText(out.engine, t) : refusalText(out, t('studio_measures.save_failed', 'The change could not be saved.')));
+            setError('engine' in out && out.engine ? engineText(out.engine, t) : refusalText(t));
             return false;
         } catch (err) {
             setError(caughtText(err, t));

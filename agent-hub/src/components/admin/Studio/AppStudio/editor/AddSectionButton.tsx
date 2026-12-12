@@ -53,11 +53,14 @@ function NoScreens({ definitionRef, onCommit, disabled }: Omit<AddSectionButtonP
  * addSection op, the same one app_add_section runs) and selects it, so its settings open in the
  * inspector. Outside the renderer's DOM, so the screen itself is laid out as in the running app.
  * A screen without sections says what goes there first; an app without screens offers the first.
+ * A code screen offers none.
  */
 export default function AddSectionButton({ screen, definitionRef, onCommit, disabled }: AddSectionButtonProps) {
     const { t } = useTranslation();
     const { dispatch } = useAppEditor();
     if (!screen) return <NoScreens definitionRef={definitionRef} onCommit={onCommit} disabled={disabled} />;
+    // A code screen is one code component that fills it: a section added there would break it.
+    if (screen.kind === 'code') return null;
     const count = (screen.sections || []).length;
     const full = count >= MAX_SECTIONS_PER_SCREEN;
     const add = () => {

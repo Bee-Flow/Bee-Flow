@@ -17,6 +17,9 @@
  *      STUDIO_APP_CODE_BUILD_MEMORY_MB, the pool of STUDIO_APP_CODE_BUILD_CONCURRENCY).
  *   5. esbuild bundles every component into one module (shared/appCode/build.mjs): imports are
  *      refused unless relative inside the tree or a module of the frame (vendorPackage.mts).
+ * An app may pin releases of its organisation's libraries (`def.code.libraries`, orgLibraries.mts): their
+ * files join the tree under `__lib/<name>/` for both compilers and `@org/<name>` resolves to them. The
+ * build id names the pinned release hashes, and the files are read only from the app's own organisation.
  * The build is green only when both pass. Its bundle and source map are stored as blobs (the
  * artifact), its diagnostics ({ file, line, col, code, source, message }, at most 50) and the
  * import graph of its files with it.
@@ -32,7 +35,8 @@ import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 import { componentDecl, isObject, schemaHash } from './codeComponents.mts';
 import { codeComponentEnvTypes } from './envTypes.mts';
 import { buildMs, DIAGNOSTICS_MAX, toolchainName, typecheckFiles, type TypeDiagnostic } from './typecheck.mts';
-import { frameModules, unavailableVendorSentence, vendorReadRoots, vendorTypes } from './vendorPackage.mts';
+import { frameModules, refreshVendorSettings, unavailableVendorSentence, vendorReadRoots, vendorTypes } from './vendorPackage.mts';
+import { libraryIdPart, libraryPinsOf, LIBRARY_PREFIX, resolveLibraries, type LibraryDiagnostic } from './orgLibraries.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -42,6 +46,8 @@ export const CHECK_FILE = '__check.ts';
 export interface Diagnostic { file: string; line: number; col: number; code: string; source: string; message: string }
 export interface BuildInput {
     appId: string; orgId: string | null; def: unknown; dataModel?: unknown; userId: string | null; store?: CodeStore;
+    /** The organisation libraries (default: the server's). */
+    libraryStore?: import('../../stores/studioAppCode/orgLibraries.mts').OrgLibraryStore;
     /** A stored tree to build (a definition's pinned one) instead of the working tree. */
     tree?: string;
 }
@@ -89,15 +95,17 @@ export function buildToolchain(): string {
 }
 
 /** The build id of a tree, a schema and its types: what an identical build would be called. */
-export function buildIdOf(treeHash: string, schema: string, envTypes: string, toolchain: string): string {
-    return `sha256:${createHash('sha256').update(JSON.stringify([treeHash, schema, envTypes, toolchain])).digest('hex')}`;
+export function buildIdOf(treeHash: string, schema: string, envTypes: string, toolchain: string, libraries: string | null = null): string {
+    // An app without libraries keeps the id it always had.
+    const parts = libraries === null ? [treeHash, schema, envTypes, toolchain] : [treeHash, schema, envTypes, toolchain, libraries];
+    return `sha256:${createHash('sha256').update(JSON.stringify(parts)).digest('hex')}`;
 }
 
 /** The id the current tree pin, schema and data model would build to; the publish gate compares. */
 export function expectedBuildId(def: unknown, dataModel: unknown): string | null {
     if (!isObject(def) || !isObject(def.code) || typeof def.code.tree !== 'string') return null;
     const envTypes = codeComponentEnvTypes({ components: def.codeComponents, dataModel });
-    return buildIdOf(def.code.tree, schemaHash(def.codeComponents), envTypes, buildToolchain());
+    return buildIdOf(def.code.tree, schemaHash(def.codeComponents), envTypes, buildToolchain(), libraryIdPart(libraryPinsOf(def)));
 }
 
 function withDeadline<T>(work: Promise<T>, ms: number, onTimeout: () => T): Promise<T> {
@@ -115,6 +123,15 @@ function vendorSentences(diagnostics: Diagnostic[]): Diagnostic[] {
         return sentence ? { ...d, message: `${sentence} ${d.message}` } : d;
     });
 }
+
+/** A problem in a library file is said by the name apps import it by (`@org/finance/rates.ts`), never by the folder the build keeps it in. */
+function libraryNamed(d: Diagnostic): Diagnostic {
+    const named = (text: string): string => text.split('__lib/').join(LIBRARY_PREFIX);
+    return d.file.startsWith('__lib/') || d.message.includes('__lib/') ? { ...d, file: named(d.file), message: named(d.message) } : d;
+}
+
+/** The codes of a build that failed only because a pinned library release could not be read (orgLibraries.mts resolveLibraries). */
+const LIBRARY_PROBLEM_CODES: readonly string[] = Object.freeze(['BF4001', 'BF4002']);
 
 /** A component's entry file that exports nothing at all (empty, or only comments): BF1101. */
 export const ENTRY_EMPTY_CODE = 'BF1101';
@@ -145,29 +162,39 @@ function onEntryFile(d: Diagnostic, entries: Record<string, string>): Diagnostic
 }
 
 /** TypeScript over the tree with its types and the component check; the diagnostics, nothing stored. */
-async function typecheckTree(texts: Record<string, string>, entries: Record<string, string>, envTypes: string): Promise<{ ok: boolean; diagnostics: Diagnostic[] }> {
+async function typecheckTree(texts: Record<string, string>, entries: Record<string, string>, envTypes: string, libraries: { files: Record<string, string>; names: string[] } = { files: {}, names: [] }): Promise<{ ok: boolean; diagnostics: Diagnostic[] }> {
     // The generated files are written last, so a tree file of the same name (codeTree.mts refuses
     // one; an older tree might hold it) can never stand in for them.
     const sources = Object.keys(texts).filter((p) => (p.endsWith('.ts') || p.endsWith('.tsx')) && p !== ENV_FILE && p !== CHECK_FILE).sort();
     const files: Record<string, string> = {};
     for (const p of sources) files[p] = texts[p];
+    // The files of the pinned library releases are checked with the app's own types, as part of the app.
+    const libSources = Object.keys(libraries.files).sort();
+    for (const p of libSources) files[p] = libraries.files[p];
+    const libPaths: Record<string, string> = {};
+    for (const name of libraries.names) {
+        libPaths[`@org/${name}`] = `./__lib/${name}/index`;
+        libPaths[`@org/${name}/*`] = `./__lib/${name}/*`;
+    }
     files[ENV_FILE] = envTypes;
     files[CHECK_FILE] = checkSource(entries);
-    const typed = await typecheckFiles(files, [...sources, ENV_FILE, CHECK_FILE], { extra: { paths: vendorTypes(), readRoots: vendorReadRoots() }, modules: frameModules() });
+    // The modules the import gate lets through: the frame's and the libraries THIS app pins (nothing else of the form @org/…).
+    const modules = [...frameModules(), ...libraries.names.map((n) => `@org/${n}`)];
+    const typed = await typecheckFiles(files, [...sources, ...libSources, ENV_FILE, CHECK_FILE], { extra: { paths: { ...vendorTypes(), ...libPaths }, readRoots: vendorReadRoots() }, modules });
     const diagnostics: Diagnostic[] = typed.diagnostics.map((d: TypeDiagnostic) => onEntryFile({ ...d }, entries));
     if (!typed.ok && !typed.diagnostics.length && typed.error) diagnostics.push({ file: '', line: 0, col: 0, code: `BF3${typed.errorCode === 'timeout' ? '001' : typed.errorCode === 'memory' ? '002' : '000'}`, source: 'typescript', message: typed.error });
     return { ok: typed.ok, diagnostics };
 }
 
-async function runBuild(texts: Record<string, string>, entries: Record<string, string>, envTypes: string): Promise<{ ok: boolean; diagnostics: Diagnostic[]; code: string; map: string; imports: Record<string, string[]> }> {
-    const typed = await typecheckTree(texts, entries, envTypes);
+async function runBuild(texts: Record<string, string>, entries: Record<string, string>, envTypes: string, libraries: { files: Record<string, string>; names: string[] }): Promise<{ ok: boolean; diagnostics: Diagnostic[]; code: string; map: string; imports: Record<string, string[]> }> {
+    const typed = await typecheckTree(texts, entries, envTypes, libraries);
     const esbuild = nodeRequire('esbuild');
     const bundled = await withDeadline(
-        bundleAppCode(esbuild, { files: texts, components: entries, packages: frameModules() }),
+        bundleAppCode(esbuild, { files: { ...texts, ...libraries.files }, components: entries, packages: frameModules(), libraries: libraries.names }),
         buildMs(),
         () => ({ ok: false, code: '', map: '', imports: {}, diagnostics: [{ file: '', line: 0, col: 0, code: 'BF2003', source: 'bundle' as const, message: `The bundle step was stopped after ${buildMs()} ms (STUDIO_APP_CODE_BUILD_MS).` }] }),
     );
-    const diagnostics = [...typed.diagnostics, ...vendorSentences(bundled.diagnostics)].slice(0, DIAGNOSTICS_MAX);
+    const diagnostics = [...typed.diagnostics, ...vendorSentences(bundled.diagnostics)].slice(0, DIAGNOSTICS_MAX).map(libraryNamed);
     return { ok: typed.ok && bundled.ok, diagnostics, code: bundled.code, map: bundled.map, imports: bundled.imports };
 }
 
@@ -176,31 +203,44 @@ async function runBuild(texts: Record<string, string>, entries: Record<string, s
  * when the model changes the types the pinned build was made with (its build id would differ);
  * stores nothing. `changed: false` means the save leaves the code's types as they are.
  */
-export async function trialTypecheck(input: { appId: string; def: unknown; dataModel: unknown; store?: CodeStore }): Promise<{ changed: boolean; ok: boolean; diagnostics: Diagnostic[] }> {
+export async function trialTypecheck(input: { appId: string; orgId?: string | null; def: unknown; dataModel: unknown; store?: CodeStore }): Promise<{ changed: boolean; ok: boolean; diagnostics: Diagnostic[] }> {
     const def = input.def;
     const expected = expectedBuildId(def, input.dataModel);
     if (!isObject(def) || !isObject(def.code) || typeof def.code.tree !== 'string' || expected === null || expected === def.code.build) return { changed: false, ok: true, diagnostics: [] };
     const store = input.store || defaultStore();
     const texts = (await store.treeTexts(input.appId, def.code.tree)) || {};
     const envTypes = codeComponentEnvTypes({ components: def.codeComponents, dataModel: input.dataModel });
-    const typed = await typecheckTree(texts, components(def), envTypes);
+    const libs = await resolveLibraries({ orgId: input.orgId ?? null, pins: libraryPinsOf(def) });
+    if (libs.problems.length) return { changed: true, ok: false, diagnostics: libs.problems.slice(0, DIAGNOSTICS_MAX) };
+    const typed = await typecheckTree(texts, components(def), envTypes, libs);
     return { changed: true, ok: typed.ok, diagnostics: typed.diagnostics.slice(0, DIAGNOSTICS_MAX) };
 }
 
 /** Build the app's code as it is now. Never throws for code that does not build: that is a red build. */
 export async function buildAppCode(input: BuildInput): Promise<BuildOutcome> {
+    // The administrator's switches of the vendor libraries decide what the frame modules (and with them the build id) are.
+    await refreshVendorSettings();
     const store = input.store || defaultStore();
     const treeHash = input.tree ?? (await store.snapshotTree(input.appId)).treeHash;
     const schema = schemaHash(isObject(input.def) ? input.def.codeComponents : undefined);
     const envTypes = codeComponentEnvTypes({ components: isObject(input.def) ? input.def.codeComponents : undefined, dataModel: input.dataModel });
-    const buildId = buildIdOf(treeHash, schema, envTypes, buildToolchain());
+    const pins = libraryPinsOf(input.def);
+    const buildId = buildIdOf(treeHash, schema, envTypes, buildToolchain(), libraryIdPart(pins));
     const existing = await store.getBuild(input.appId, buildId);
-    if (existing) {
+    // A red build that only says a pinned release could not be read is asked again: the release may be there now.
+    if (existing && !(existing.status === 'failed' && existing.diagnostics.some((d) => LIBRARY_PROBLEM_CODES.includes(String((d as Diagnostic).code))))) {
         return { buildId, treeHash, schema, status: existing.status, diagnostics: existing.diagnostics as Diagnostic[], cached: true, imports: existing.imports, bundle: existing.artifacts.bundle };
     }
 
+    // Library code is read from the app's own organisation on THIS server, here, for this build: a bundle
+    // that came with an import or a template is never run, and a pin that names nothing is a red build.
+    const libs = await resolveLibraries({ orgId: input.orgId, pins, store: input.libraryStore });
+    if (libs.problems.length) {
+        await store.saveBuild(input.appId, { buildId, treeHash, status: 'failed', diagnostics: libs.problems, artifacts: {}, sourcemaps: {}, imports: {}, libraries: pins, toolchain: buildToolchain(), createdBy: input.userId });
+        return { buildId, treeHash, schema, status: 'failed', diagnostics: libs.problems as LibraryDiagnostic[], cached: false };
+    }
     const texts = (await store.treeTexts(input.appId, treeHash)) || {};
-    const out = await runBuild(texts, components(input.def), envTypes);
+    const out = await runBuild(texts, components(input.def), envTypes, libs);
     const artifacts: Record<string, string> = {};
     const sourcemaps: Record<string, string> = {};
     if (out.ok) {
@@ -208,7 +248,7 @@ export async function buildAppCode(input: BuildInput): Promise<BuildOutcome> {
         if (out.map) sourcemaps.bundle = await store.putBlob(input.orgId, input.appId, out.map);
     }
     const status = out.ok ? 'ok' : 'failed';
-    await store.saveBuild(input.appId, { buildId, treeHash, status, diagnostics: out.diagnostics, artifacts, sourcemaps, imports: out.imports, toolchain: buildToolchain(), createdBy: input.userId });
+    await store.saveBuild(input.appId, { buildId, treeHash, status, diagnostics: out.diagnostics, artifacts, sourcemaps, imports: out.imports, libraries: pins, toolchain: buildToolchain(), createdBy: input.userId });
     return { buildId, treeHash, schema, status, diagnostics: out.diagnostics, cached: false, imports: out.imports, bundle: artifacts.bundle };
 }
 

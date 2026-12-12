@@ -40,4 +40,10 @@ const readDescriptorLimiter = perUserRateLimit({
     costFn: (/** @type {import('express').Request} */ req) => (Array.isArray(req.body && req.body.reads) ? req.body.reads.length : 1),
 });
 
-module.exports = { readLimiter, writeLimiter, readDescriptorLimiter, MAX_BATCH_READS };
+// ── Exports of a visual ─────────────────────────────────────────────
+// A file is a heavier read than a screen: its own, lower budget per viewer and app (the file is cut at
+// the row and byte caps of the install, appStudio/reports/).
+const REPORT_EXPORT_RPM = envInt('STUDIO_REPORT_EXPORT_RPM', 10, { min: 1 });
+const exportViewLimiter = perUserRateLimit({ windowMs: 60_000, max: REPORT_EXPORT_RPM, keyFn: dataKey, name: 'studio-report-export' });
+
+module.exports = { readLimiter, writeLimiter, readDescriptorLimiter, exportViewLimiter, MAX_BATCH_READS };

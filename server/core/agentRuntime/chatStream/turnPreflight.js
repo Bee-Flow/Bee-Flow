@@ -40,12 +40,12 @@ const STEP_DEPS = {
 };
 
 /**
- * @param {{ agent: import('./turnState').AgentRow, agentId: string, userId: string, userMessage: string, userAuth: import('./turnState').UserAuth, messageMetadata: import('./turnState').MessageMetadata, modelToUse: string, conversation: import('./turnState').ConversationRow, messages: import('./turnState').ChatMessage[], validProjectId: string | null, validProject: Record<string, any> | null, onEvent: import('./turnState').OnEvent, tools: import('./turnState').ToolDef[] } & Pick<Awaited<ReturnType<typeof import('./turnSetup').setupTurn>>, 'globalConfig' | 'config' | 'isStandardTier'> & Pick<Awaited<ReturnType<typeof import('./turnHistory').assembleTurnHistory>>, 'userSave' | 'promptUserMsg'>} opts
+ * @param {{ agent: import('./turnState').AgentRow, agentId: string, userId: string, userMessage: string, userAuth: import('./turnState').UserAuth, messageMetadata: import('./turnState').MessageMetadata, modelToUse: string, conversation: import('./turnState').ConversationRow, messages: import('./turnState').ChatMessage[], validProjectId: string | null, validProject: Record<string, any> | null, onEvent: import('./turnState').OnEvent, tools: import('./turnState').ToolDef[] } & Pick<Awaited<ReturnType<typeof import('./turnSetup').setupTurn>>, 'globalConfig' | 'config'> & Pick<Awaited<ReturnType<typeof import('./turnHistory').assembleTurnHistory>>, 'userSave' | 'promptUserMsg'>} opts
  */
 async function runTurnPreflight({
     agent, agentId, userId, userMessage, userAuth, messageMetadata, globalConfig,
     config, modelToUse, conversation, messages, tools, validProjectId, validProject,
-    isStandardTier, onEvent, userSave, promptUserMsg,
+    onEvent, userSave, promptUserMsg,
 }) {
     // Despite the name this shield drives more than DLP: raw-payload
     // transparency, the PII confidence threshold and the tool PII policy all
@@ -56,7 +56,7 @@ async function runTurnPreflight({
     const dlpShield = await resolveAndPrewarmShield({ agent, userId, messages, config }, STEP_DEPS);
 
     const { memoryPolicy, memoryUsed, isStrictKnowledge, ...halves } = await buildPromptWithMemory({
-        agent, agentId, userId, userMessage, userAuth, messageMetadata, tools, validProjectId, onEvent, conversation, isStandardTier,
+        agent, agentId, userId, userMessage, userAuth, messageMetadata, tools, validProjectId, onEvent, conversation,
     }, STEP_DEPS);
     let { systemPrompt, volatileSystemPrompt } = halves;
 

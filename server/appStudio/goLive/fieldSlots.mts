@@ -30,6 +30,7 @@ import { BINDING_KINDS, fieldOf, indexTables, isObject, listOf, tableKeyOf, text
 import type { ModelTable, Obj, TableIndex } from './defWalk.mts';
 import { propRefsOf } from './fieldProps.mts';
 import { expandAlias, groupByAlias } from '../../core/dataEngine/outputAliases.mts';
+import { measureEntryKey } from '../../core/dataEngine/measures/measureEntry.mts';
 import type { PropRef } from './fieldProps.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -210,7 +211,7 @@ const firstName = (v: string): string => v.split('.')[0];
 
 /** The tables of the measures a measures binding reads; a name is read on those where its first part is a field. */
 function measureBindingSlots(m: SlotModel, b: Obj, path: string): Slot[] {
-    const tables = [...new Set(listOf(b.measures).map((e) => m.measureTables.get(typeof e === 'string' ? e : (isObject(e) ? textOf(e.measure) : ''))).filter((t): t is ModelTable => !!t))];
+    const tables = [...new Set(listOf(b.measures).map((e) => m.measureTables.get(measureEntryKey(e) ?? '')).filter((t): t is ModelTable => !!t))];
     if (!tables.length) return [];
     const on = (name: string): ModelTable[] => {
         const fit = tables.filter((t) => fieldOf(t, firstName(name)));

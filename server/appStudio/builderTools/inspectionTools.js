@@ -14,7 +14,6 @@ const { pickClosestId } = require('../../utils/closestId.mts');
 const { canonicalComponentType } = require('./componentAliases');
 const { applyFindNodes } = require('./findNodesTool');
 const { INSPECT_CATALOG_MAX_COMPONENTS, INSPECT_CATALOG_MAX_STEPS } = require('./schemas');
-const { bestEffort } = require('../../utils/bestEffort');
 
 /**
  * app_dry_run — pre-flight the app read-only (STATIC + DATA + asRole + ACTION
@@ -67,7 +66,7 @@ async function applyDryRun(draftWrap, args) {
 // that. Eight is four before/after pairs — enough to diagnose one screen and
 // confirm the fix, twice over — and still a hard bound on retry storms, since
 // a FAILED render consumes the budget too.
-const MAX_SCREENSHOTS_PER_TURN = 8;
+const MAX_SCREENSHOTS_PER_TURN = require('../screenRenderer.mts').MAX_RENDERS_PER_TURN; // shared with app_code_render
 
 // Mirrors services/appStudioRender.js VIEWPORTS. Only the named presets are
 // exposed: a free-form {width,height} would let a builder shoot a 1×20000 strip
@@ -99,14 +98,11 @@ async function applyAppScreenshot(draftWrap, args) {
     if (!draftWrap.appId) {
         return { content: 'No screenshot yet: the draft has not been saved. Build something first — after the first mutation the app persists and screenshots work.' };
     }
-    if ((draftWrap._screenshotsThisTurn || 0) >= MAX_SCREENSHOTS_PER_TURN) {
-        return { content: `That is all ${MAX_SCREENSHOTS_PER_TURN} screenshots for this turn — the budget refills on the next one, so nothing is lost. Keep building: make the edits you already know you need, and open the next turn by shooting the screen you changed to confirm it.` };
-    }
+    const door = require('../screenRenderer.mts');
+    if ((draftWrap._screenshotsThisTurn || 0) >= MAX_SCREENSHOTS_PER_TURN) return { content: door.TURN_RENDERS_SPENT };
 
-    let renderAppScreenshot;
-    try {
-        ({ renderAppScreenshot } = require('../../services/appStudioRender'));
-    } catch (err) { bestEffort('appStudio/builderTools/inspectionTools:applyAppScreenshot', err); /* not shipped in this build — guard below */ }
+    // The one door to the render service (screenRenderer.mts); null when it is not in this build.
+    const renderAppScreenshot = door.screenRenderer();
     if (typeof renderAppScreenshot !== 'function') {
         return { content: 'Screenshots are not available in this deployment (no render service) — rely on app_dry_run and continue building.' };
     }
@@ -136,7 +132,7 @@ async function applyAppScreenshot(draftWrap, args) {
     try {
         // With code in apps turned off, the screenshot shows what a viewer gets: no React block drawn.
         const { definitionForViewer } = require('../codePolicy.mts');
-        shot = await renderAppScreenshot({
+        shot = /** @type {import('../../services/appStudioRender.types').ScreenshotResult} */ (await renderAppScreenshot({
             app,
             definition: await definitionForViewer(draftWrap.def, (app && app.organizationId) || draftWrap.orgId || null),
             model: draftWrap.dataModel ?? null,
@@ -145,7 +141,7 @@ async function applyAppScreenshot(draftWrap, args) {
             viewport,
             ...(view ? { view } : {}),
             viewerId: require('./builderTurnRights.mts').readerOf(draftWrap),
-        });
+        }));
     } catch (e) {
         // The service contract is "never throws" — this is belt-and-braces.
         shot = { ok: false, reason: /** @type {Error} */ (e).message };

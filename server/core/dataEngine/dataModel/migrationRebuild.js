@@ -166,6 +166,20 @@ function dropStoredComputed(p) {
 }
 
 /**
+ * A column of a model table that becomes a link, or a link that becomes its plain column again
+ * (warehouse/modelLinks.mts): a change of the model only. The link carries no foreign key and the
+ * column keeps its values, which the table's refresh writes anyway, so nothing is converted.
+ * @param {ModelTable} table
+ * @param {ModelField} of
+ * @param {ModelField} nf
+ */
+function isModelLinkChange(table, of, nf) {
+    if (/** @type {{ layer?: unknown }} */ (table).layer !== 'model') return false;
+    const link = (/** @type {ModelField} */ f) => f.type === 'relation' && !!f.relation && f.relation.fk === false && f.relation.many !== true;
+    return (link(of) && nf.type !== 'relation') || (link(nf) && of.type !== 'relation');
+}
+
+/**
  * 4b-ii. Convert field types in place (opts.convertTypes); an unsafe pair is reported, never executed.
  * @param {RebuildContext} p
  */
@@ -176,7 +190,7 @@ function convertFieldTypes(p) {
         for (const nf of nt.fields) {
             const of = oldById.get(nf.id);
             const conv = of ? fieldConversion(of, nf) : null;
-            if (!of || !conv) continue;
+            if (!of || !conv || isModelLinkChange(nt, of, nf)) continue;
             const ctx = { nt, ot, nf, of };
             const physical = isAlterPhysical(of) && isAlterPhysical(nf) && of.type !== 'relation' && nf.type !== 'relation';
             if (!conv.safe || !physical) {

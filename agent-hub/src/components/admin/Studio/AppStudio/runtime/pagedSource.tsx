@@ -16,6 +16,7 @@ import { dataCacheKey, resolveBinding, resolveBindingFilters } from './resolveBi
 import type { BindingInput, DataBinding, ResolveResult } from './resolveBinding.types';
 import { useRuntime } from './RuntimeContext';
 import { qs, RATE_LIMIT_RETRY, recordLimit } from './useAppDataSource';
+import { rememberScales } from './fieldScales';
 
 /**
  * App Studio runtime — server paging of a record list (see ./pagination.ts).
@@ -93,6 +94,7 @@ async function fetchRecordsPage(
         const body = unwrapReadResult(answer.result, undefined);
         if (body === undefined) return EMPTY_PAGE;
         reportAppVersion(id, answer.appVersion as string | number | null | undefined);
+        rememberScales(binding.tableId, body);
         return pageOf(body);
     }
     const query = qs({ filter: binding.filter, search: binding.search, sort: binding.sort, limit, sample: sample ? 1 : undefined, cursor: cursor ?? undefined, total: 1 });
@@ -102,6 +104,7 @@ async function fetchRecordsPage(
     try { body = await res.json(); } catch { body = null; }
     if (!res.ok) throw dataErrorFromResponse(res, body, 'Could not load records');
     reportAppVersion(id, body?.appVersion);
+    rememberScales(binding.tableId, body);
     return pageOf(body);
 }
 

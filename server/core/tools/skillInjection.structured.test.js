@@ -172,11 +172,6 @@ test('resolveSkillGrants merges the ACTIVE skills only; a dynamic skill grants n
     assert.deepStrictEqual(activated.kbIds.sort(), ['kb1', 'kb9']);
     assert.deepStrictEqual(activated.automationIds.sort(), ['au1', 'au9']);
     assert.strictEqual(activated.dynamicSkillGrants.size, 0);
-
-    // Flow tier demotes everything to dynamic — nothing is granted up front.
-    const forced = await resolveSkillGrants({ ...base, forceDynamicSkills: true });
-    assert.deepStrictEqual(forced.kbIds, []);
-    assert.deepStrictEqual(forced.automationIds, []);
 });
 
 test('resolveSkillGrants fails closed: no org, no skills, a store error → no grants', async () => {
@@ -203,11 +198,10 @@ test('resolveSkillKbAllowlist is the KB-only view, with the not-yet-activated sk
     assert.deepStrictEqual(r.mergedIds, ['sk1', 'sk2']);
 });
 
-test('isDynamicSkill: the flag, an automation-linked skill, or the forced tier', () => {
+test('isDynamicSkill: the flag or an automation-linked skill', () => {
     assert.strictEqual(isDynamicSkill({ dynamicActivation: false, automationId: null }), false);
     assert.strictEqual(isDynamicSkill({ dynamicActivation: true }), true);
     assert.strictEqual(isDynamicSkill({ automationId: 'au1' }), true);
-    assert.strictEqual(isDynamicSkill({ dynamicActivation: false, automationId: null }, true), true);
 });
 
 // ── "Laatste keer" ───────────────────────────────────────────────────

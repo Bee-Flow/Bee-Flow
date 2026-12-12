@@ -168,9 +168,9 @@ describe('EditorHeader — the segments are one control', () => {
         expect(screen.queryByRole('radio', { name: 'Variables' })).not.toBeInTheDocument();
         // The views load as their own chunk (HeaderRows), so they appear a moment after the click.
         expect(await screen.findByRole('tab', { name: /Variables/ })).toBeInTheDocument();
-        // Models is a subtab of Data too: it shows the measures of the data model.
+        // Measures is a subtab of Data too, beside the one Tables tab.
         expect(screen.queryByText('measures-view')).not.toBeInTheDocument();
-        await user.click(screen.getByRole('tab', { name: 'Models' }));
+        await user.click(screen.getByRole('tab', { name: 'Measures' }));
         expect(screen.getByText('measures-view')).toBeInTheDocument();
 
         await user.click(screen.getByRole('radio', { name: 'Roles' }));

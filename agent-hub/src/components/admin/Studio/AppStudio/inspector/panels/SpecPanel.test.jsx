@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import './index'; // side effect: registers every bespoke panel
 import { TranslationContext } from '@/hooks/useTranslation';
 import { dictionaryTranslation } from '@/test/i18n';
-import SpecPanel from './SpecPanel';
+import SpecPanel, { SpecPropRow } from './SpecPanel';
 import { findNode } from '../../state/definitionOps';
 import REGISTRY, { getInspectorForType } from '../registry';
 
@@ -66,6 +66,30 @@ describe('in the person\'s language', () => {
         const wrapper = ({ children }) => <TranslationContext.Provider value={dutch}>{children}</TranslationContext.Provider>;
         const { getByLabelText } = renderSpecPanel(nodeFor('divider'), { wrapper });
         expect(getByLabelText('Richting')).toBeInTheDocument();
+    });
+});
+
+describe('a property\'s description and options in the person\'s language', () => {
+    const stat = () => nodeFor('stat');
+    const row = (propKey, wrapper) => {
+        const node = stat();
+        return render(
+            <SpecPropRow propKey={propKey} fs={COMPONENT_SPECS.stat.props[propKey]} value={node.props[propKey]} patch={vi.fn()} definition={defWith(node)} node={node} disabled={false} describe />,
+            { wrapper },
+        );
+    };
+    const inDutch = (dict) => ({ children }) => <TranslationContext.Provider value={dictionaryTranslation(dict, 'nl')}>{children}</TranslationContext.Provider>;
+
+    it('shows the keyed description, and never the catalog\'s English one to a person reading Dutch', () => {
+        const english = /colored by its tone/;
+        expect(row('captionSegments', inDutch({})).container.textContent).not.toMatch(english);
+        const { container } = row('captionSegments', inDutch({ 'studio_spec_hints.stat.captionSegments': 'Vervangt het onderschrift.' }));
+        expect(container.textContent).toContain('Vervangt het onderschrift.');
+    });
+
+    it('names the options of a choice, not by their code words', () => {
+        const { getByRole } = row('deltaFormat', inDutch({ 'studio_spec_values.deltaFormat.number': 'Getal', 'studio_spec_values.deltaFormat.percent': 'Percentage' }));
+        expect([...getByRole('combobox').options].map((o) => o.textContent)).toEqual(['Getal', 'Percentage']);
     });
 });
 

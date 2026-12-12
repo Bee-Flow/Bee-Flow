@@ -233,6 +233,7 @@ export default function LogicaTab({
                                 onCommit={onCommit}
                                 onPickAutomation={() => setPickerOpen(true)}
                                 disabled={disabled}
+                                app={app}
                             />
                         ) : null}
                         <button

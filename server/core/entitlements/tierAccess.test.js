@@ -51,7 +51,6 @@ const TIERS = {
     thinking: { modelId: 'mid-model' },
     pro: { modelId: 'big-model' },
     deep_thinking: { modelId: 'bigger-model' },
-    standard: { modelId: 'flow-model' },
     swarm: { modelId: 'swarm-model' },
     'custom:legal': { modelId: 'legal-model', custom: true },
     writer: { modelId: '' },
@@ -95,7 +94,17 @@ test('autoChoice() hands auto the person\'s configured tiers — never custom, s
     const access = tierAccessOf(new Set(['auto', 'fast', 'thinking', 'writer', 'standard', 'swarm', 'custom:legal']));
     const { candidates, refused } = access.autoChoice(TIERS);
     assert.strictEqual(refused, false);
-    assert.deepStrictEqual(Object.keys(candidates).sort(), ['fast', 'standard', 'thinking']);
+    assert.deepStrictEqual(Object.keys(candidates).sort(), ['fast', 'thinking']);
+});
+
+// `standard` was the retired Flow tier: a group that still lists it may use
+// thinking, and a request that names it runs on thinking.
+test('the retired `standard` tier is thinking under another name', () => {
+    assert.strictEqual(permissionNameOf('standard'), 'thinking');
+    assert.strictEqual(permissionNameOf('tier:standard'), 'thinking');
+    const thinking = tierAccessOf(new Set(['thinking']));
+    assert.strictEqual(thinking.allows('standard'), true);
+    assert.strictEqual(thinking.choose('standard'), 'thinking', 'runs under the tier it now means');
 });
 
 test('autoChoice() refuses only when the workspace has tiers auto could use and none is theirs', () => {

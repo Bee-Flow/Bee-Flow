@@ -20,7 +20,7 @@ const { draftEvent } = require('./draftEvent.mts');
 const { recordStep } = require('./turnRecord.mts');
 const { saveAfterCall } = require('./saveAfterCall.mts');
 const { builderPhaseSummary } = require('../../../stores/studioApp/versionKinds.mts');
-const { parseToolArgs, renderValidationNote, truncateJson, RECOVERED_CALL_HINT, REPAIRED_CALL_HINT } = require('./turnLoop');
+const { renderValidationNote, truncateJson } = require('./turnLoop');
 const { gateWorkModeCall, askQuestions } = require('./workMode.mts');
 const { heldWait, gateConfirmable, holdProposal, runBuilderCall } = require('./heldChanges.mts');
 const { isBuilderTurn, builderTurnRefusal } = require('../../../appStudio/builderTools/builderTurnRights.mts');
@@ -30,6 +30,8 @@ const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
 const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
 const log = require('../../../telemetry/log');
 const { stopForGoneClient } = require('./clientGone');
+const { readCallArgs, addCallHints } = require('./callArgs.mts');
+const { DATA_RESULT_CHARS } = require('../../../appStudio/dataPack/dataTurnBudget.mts');
 
 /**
  * @typedef {import('./turnClosing').BuilderTurn} BuilderTurn
@@ -112,25 +114,6 @@ function workModeCall(name, args, turn, ctx) {
     // A plan card is out: a question card on top would leave the user two cards to answer.
     if (turn.proposedPlan && name === 'app_ask_questions') return { error: 'You already proposed a plan this turn: wait for the user to approve it.' };
     return name === 'app_ask_questions' ? askQuestionsCall(args, turn, ctx) : null;
-}
-
-/**
- * The hints a recovered (written, not made) or repaired (cut-off) call carries in its result.
- * @param {RoundToolCall} tc
- * @param {CallResult} toolResult
- */
-function addCallHints(tc, toolResult) {
-    if (tc._recovered && toolResult && typeof toolResult === 'object') {
-        // The model never made this call: it wrote it. Say so where it reads:
-        // the result. (An error result keeps its own hint.)
-        toolResult._hints = [...(Array.isArray(toolResult._hints) ? toolResult._hints : []), RECOVERED_CALL_HINT];
-    }
-    if (tc._repaired && toolResult && typeof toolResult === 'object') {
-        // The adapter closed a cut-off argument string after its last complete
-        // entry (base.js). Without this the model reads a clean result and
-        // assumes the tail landed too.
-        toolResult._hints = [...(Array.isArray(toolResult._hints) ? toolResult._hints : []), REPAIRED_CALL_HINT];
-    }
 }
 
 /**
@@ -258,6 +241,21 @@ function screenshotContent(name, toolResult, ctx, ls) {
 }
 
 /**
+ * Run a call no gate refused: the image tools, the plan, or a builder tool (a held live-app save becomes a card).
+ * @param {string} name
+ * @param {import('../../../appStudio/builderTools').ToolArgs} args
+ * @param {BuilderTurn} turn
+ * @param {BuildCtx} ctx
+ * @returns {Promise<CallResult>}
+ */
+async function dispatchCall(name, args, turn, ctx) {
+    if (name === APP_IMAGE_TOOL) return runAppImageTool(args, turn, ctx, ctx.generateAppImage);
+    if (name === APP_CROP_IMAGE) return runAppImageTool(args, turn, ctx, ctx.cropAppImage);
+    if (name === APP_VIEW_IMAGE) return await ctx.viewAppImage?.(args) ?? { error: 'Visual inspection is unavailable with this model.' };
+    return name === 'app_set_plan' ? setPlan(args, ctx) : runBuilderCall(name, args, turn, ctx, ctx.applyCall || applyToolCall);
+}
+
+/**
  * Run one tool call of the round; returns whether the draft mutated.
  * @param {BuilderTurn} turn
  * @param {RoundToolCall} tc
@@ -269,22 +267,20 @@ async function runToolCall(turn, tc, ctx, ls) {
     const { send, draftWrap, messages } = ctx;
     turn.toolCallCount += 1;
     const name = tc.function.name;
-    const { args, truncated } = parseToolArgs(tc.function.arguments, name);
+    const read = readCallArgs(name, tc.function.arguments, draftWrap);
+    const args = /** @type {import('../../../appStudio/builderTools').ToolArgs} */ (read.args);
     /** @type {CallResult} */
     let toolResult;
-    if (truncated) {
-        toolResult = { error: `Your arguments for ${name} were not valid JSON (likely truncated mid-call). Resend just THIS single tool call with complete, valid JSON arguments.` };
-        ls.escalateNextRound = true;
+    if (read.early) {
+        toolResult = /** @type {CallResult} */ (read.early);
+        if (read.truncated) ls.escalateNextRound = true;
     } else {
         // A change held for the user's confirmation ends the turn at its card (./heldChanges.mts).
         // A builder of the app (not its owner) runs only what a builder may change (builderTurnRights.mts).
-        const refusal = heldWait(turn) || workModeCall(name, args, turn, ctx)
+        // A team run answers its own tools and refusals first (team/agentGate.mts); a normal turn has no such gate.
+        const refusal = (ctx.beforeCall ? await ctx.beforeCall(name, args) : null) || heldWait(turn) || workModeCall(name, args, turn, ctx)
             || (isBuilderTurn(draftWrap) ? builderTurnRefusal(name) : null) || gateConfirmable(name, args, turn, ctx);
-        if (refusal) toolResult = refusal;
-        else if (name === APP_IMAGE_TOOL) toolResult = await runAppImageTool(args, turn, ctx, ctx.generateAppImage);
-        else if (name === APP_CROP_IMAGE) toolResult = await runAppImageTool(args, turn, ctx, ctx.cropAppImage);
-        else if (name === APP_VIEW_IMAGE) toolResult = await ctx.viewAppImage?.(args) ?? { error: 'Visual inspection is unavailable with this model.' };
-        else toolResult = name === 'app_set_plan' ? setPlan(args, ctx) : await runBuilderCall(name, args, turn, ctx, applyToolCall); // a held live-app save becomes a card
+        toolResult = refusal || await dispatchCall(name, args, turn, ctx);
         toolResult = holdProposal(name, toolResult, turn, ctx) ?? toolResult; // a checked test change waits for the user, one card per cause
     }
     addCallHints(tc, toolResult);
@@ -306,7 +302,8 @@ async function runToolCall(turn, tc, ctx, ls) {
     let mutated = builderSaveFirst ? await afterSuccessfulCall(turn, name, toolResult, ctx) : false;
     const heldForOwner = markHeldForOwner(draftWrap, toolResult);
     const personError = await require('./turnLine.mts').refusalInPersonLanguage(toolResult, ctx.locale); // a refusal by key reads in the person's language
-    const callEvent = { ...toolCallEvent(name, args, toolResult, ok, draftWrap), ...(personError ? { error: personError } : {}), ...(tc._recovered ? { recovered: tc._recoveredFrom || true } : {}) };
+    // `errorSaid`: the error is that sentence, written for the person; any other refusal's error is the model's English.
+    const callEvent = { ...toolCallEvent(name, args, toolResult, ok, draftWrap), ...(personError ? { error: personError, errorSaid: true } : {}), ...(tc._recovered ? { recovered: tc._recoveredFrom || true } : {}) };
     send('tool_call', callEvent);
     recordStep(turn, callEvent); // the step row survives a reload (./turnRecord.mts)
     // app_finalize is neither a phase marker nor a template: its report follows its own snapshot.
@@ -321,7 +318,8 @@ async function runToolCall(turn, tc, ctx, ls) {
     messages.push({
         role: 'tool',
         tool_call_id: tc.id,
-        content: toolContent ?? frameAppData(name, typeof toolResult === 'string' ? toolResult : truncateJson(toolResult)),
+        // A data turn reads a shorter answer (appStudio/dataPack/dataTurnBudget.mts).
+        content: toolContent ?? frameAppData(name, typeof toolResult === 'string' ? toolResult : truncateJson(toolResult, ctx.dataView ? DATA_RESULT_CHARS : undefined)),
     });
     return mutated;
 }

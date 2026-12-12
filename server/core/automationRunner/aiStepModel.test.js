@@ -145,7 +145,7 @@ test('a configured model replaces the default tiers only', () => {
 
 test('an explicit heavier or custom tier keeps the author\'s choice', () => {
     const configured = 'lfm2-1.2b-extract';
-    for (const tier of ['thinking', 'pro', 'writer', 'standard', 'deep_thinking', 'custom:abc', 'swarm']) {
+    for (const tier of ['thinking', 'pro', 'writer', 'deep_thinking', 'custom:abc', 'swarm']) {
         assert.equal(aiStepOverrideFor({ configured, requestedTier: tier }), null, tier);
     }
 });

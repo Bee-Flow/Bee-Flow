@@ -36,7 +36,15 @@
     "studio_apps_schedule.panel.switch_on": "Weer aanzetten",
     "studio_apps_schedule.panel.title": "Volgens een schema",
     "studio_apps_schedule.panel.tz": "Tijdzone",
-    "studio_apps_schedule.runs.triggers_only": "Alleen runs die een trigger startte"
+    "studio_apps_schedule.runs.triggers_only": "Alleen runs die een trigger startte",
+    "studio_apps_schedule.panel.action_gone": "Een actie die niet meer in de app staat",
+    "studio_apps_schedule.finding.action_empty": "De actie die deze trigger uitvoert heeft nog geen stappen, dus er gebeurt niets. Voeg een stap toe, bijvoorbeeld een die het rapport mailt.",
+    "studio_apps_schedule.finding.step_needs_page": "De actie die deze trigger uitvoert heeft een stap waarvoor iemand op de pagina nodig is. Een trigger draait zonder dat er iemand kijkt: zet die stap in een actie achter een knop.",
+    "studio_apps_schedule.finding.threshold_measure": "Kies de maatstaf die deze waarschuwing bewaakt.",
+    "studio_apps_schedule.finding.threshold_op": "Kies of de waarschuwing gaat over boven of onder de grens komen.",
+    "studio_apps_schedule.finding.threshold_value": "Vul de grens in waarmee de maatstaf wordt vergeleken.",
+    "studio_apps_schedule.finding.threshold_schedule": "Kies hoe vaak de maatstaf wordt gecontroleerd.",
+    "studio_apps_schedule.finding.threshold_measure_gone": "De maatstaf die deze waarschuwing bewaakt staat niet meer in de app. Kies een andere."
   },
   "sameAsEnglish": [
     "studio_apps_schedule.runs.origin_trigger"

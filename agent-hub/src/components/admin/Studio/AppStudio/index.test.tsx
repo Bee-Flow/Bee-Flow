@@ -4,18 +4,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The editor shell is built by a separate module (heavy, own chunk); the
 // section only relies on its { app, onClose, onAppUpdated } contract.
-vi.mock('./editor/AppEditorShell', () => ({
-    default: ({ app, initialView, onClose, onAppUpdated }: { app?: { name?: string }; initialView?: string | null; onClose?: () => void; onAppUpdated: (app: unknown) => void }) => (
+vi.mock('./editor/AppEditorShell', async () => {
+    const { useAppPlace } = await import('./editor/appPlace');
+    const Shell = ({ app, initialView, onClose, onAppUpdated }: { app?: { name?: string }; initialView?: string | null; onClose?: () => void; onAppUpdated: (app: unknown) => void }) => {
+        const place = useAppPlace();
+        return (
         <div data-testid="editor-shell">
             <span>editing:{app?.name}</span>
             <span>view:{initialView || 'canvas'}</span>
+            <span>tab:{place.initialDataTab || 'none'}</span>
+            <button type="button" onClick={() => { place.reportView('data'); place.reportDataTab('models'); }}>go-models</button>
+            <button type="button" onClick={() => place.reportView('edit')}>go-canvas</button>
             <button type="button" onClick={onClose}>close-editor</button>
             <button type="button" onClick={() => onAppUpdated({ ...app, name: 'Updated name' })}>
                 rename-from-editor
             </button>
         </div>
-    ),
-}));
+        );
+    };
+    return { default: Shell };
+});
 
 vi.mock('./studioAppsApi', () => {
     const studioAppsApi = {
@@ -65,6 +73,25 @@ describe('AppStudioSection', () => {
     it('opens a deep-linked app on its data model when the link asks for it (studio/apps/<id>/data)', async () => {
         render(<AppStudioSection initialAppId="app-1" initialAppView="data" />);
         expect(await screen.findByText('view:data')).toBeInTheDocument();
+    });
+
+    it('opens a deep-linked app on the Data subtab and the view the address names, so a reload lands where the person was', async () => {
+        const first = render(<AppStudioSection initialAppId="app-1" initialAppView="data" initialAppTab="models" />);
+        expect(await screen.findByText('view:data')).toBeInTheDocument();
+        expect(screen.getByText('tab:models')).toBeInTheDocument();
+        first.unmount();
+        render(<AppStudioSection initialAppId="app-1" initialAppView="logic" />);
+        expect(await screen.findByText('view:logic')).toBeInTheDocument();
+    });
+
+    it('moving between views and Data subtabs keeps the address up to date, without a history entry per click', async () => {
+        const onNavigate = vi.fn();
+        render(<AppStudioSection initialAppId="app-1" onNavigate={onNavigate} />);
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: 'go-models' }));
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/apps/app-1/data/models', { replace: true });
+        await user.click(screen.getByRole('button', { name: 'go-canvas' }));
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/apps/app-1', { replace: true });
     });
 
     it('opens a deep-linked app on the canvas otherwise', async () => {

@@ -92,6 +92,8 @@ const LIMITS = {
     MAX_CHART_REFERENCES: 8,           // chart referenceLines / referenceBands entries —
                                        // a clinical range is one or two bands; past
                                        // eight the plot is annotation, not data
+    MAX_CHART_INTERACTIONS: 40,        // chart interactions entries (one per other visual of the screen)
+    MAX_CHART_DRILL_LEVELS: 6,         // chart drill levels (year, quarter, month, day and a few more)
     MAX_ROLES: 20,                     // def.roles entries
     MAX_NAVIGATE_PARAMS: 20,           // navigate params map entries
     MAX_KANBAN_COLUMNS: 12,            // kanban columns entries (the LITERAL list;

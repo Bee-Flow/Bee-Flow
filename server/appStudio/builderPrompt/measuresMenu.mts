@@ -54,7 +54,8 @@ export function measureToolMenu<T>(menu: readonly T[], all: readonly T[], toolse
  */
 export const MEASURES_PROMPT_LINE = 'MEASURES, the CALENDAR and VARIANTS are part of this builder. A measure is a total, count or ratio defined once in the data model (app_upsert_measure; app_remove_measure; check its numbers with app_query_measures) that a stat, chart or grid binds with {kind:"measures",measures:["<key>"],by?}. '
     + 'The calendar (app_set_calendar: fiscalYearStartMonth, weekStart, timeZone) is what measures split dates by: fiscal years, every month of a year, ranges such as last year. '
-    + 'Variants are period comparisons and shares of one measure (previous year, previous period, year to date, rolling, share of the total): an entry { measure, variant } or { measure, share } in a measures binding, saved for several screens with app_upsert_measure_dataset. '
+    + 'Variants are period comparisons and shares of one measure (previous year, previous period, year to date, rolling, share of the total). Last year, month to date, year to date, the change against last year and the last 12 months are switches on the measure (app_upsert_measure variants), read as { measure, time }; '
+    + 'other comparisons and shares are an entry { measure, variant } or { measure, share } in a measures binding. '
     + 'When the user asks for any of these, make them with these tools and never say they do not exist. A calendar is NOT the app\'s language or date format: never call app_set_meta for it, and change nothing the user did not ask for. '
     + 'Read app_inspect_catalog {components:["topic:measures"]} before you define or bind one.';
 

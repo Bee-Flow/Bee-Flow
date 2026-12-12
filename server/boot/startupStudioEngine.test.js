@@ -177,7 +177,7 @@ test('while the pass runs the process says so; afterwards it does not', async ()
     assert.equal(state.isStudioEngineMigrating(), false);
 });
 
-/** Six job doubles that record their start. */
+/** The job doubles that record their start. */
 function jobDoubles() {
     /** @type {string[]} */
     const started = [];
@@ -191,6 +191,7 @@ function jobDoubles() {
         dataJobs: { start: (/** @type {{ pass: unknown }} */ o) => { started.push(`dataJobs:${typeof o.pass}`); } },
         // The watch's pass carries the errors of code components (watchSignal.mts), not the bare watchPass.
         goLiveWatch: { start: (/** @type {{ pass: unknown }} */ o) => { started.push(`goLiveWatch:${o.pass === require('../appStudio/code/watchSignal.mts').watchPassWithCodeErrors ? 'with code errors' : typeof o.pass}`); } },
+        speedLearn: { start: () => { started.push('speedLearn'); } },
     };
 }
 
@@ -213,10 +214,10 @@ test('the App Studio jobs start only after the move has ended, each once', async
     finishApp();
     await h.calls.tracked[0].work;
     await startedJobs;
-    assert.deepEqual(jobs.started, ['connectorSync', 'actionRuns', 'runWake:function', 'triggers:function', 'deriveStale:function', 'dataJobs:function', 'goLiveWatch:with code errors']);
+    assert.deepEqual(jobs.started, ['connectorSync', 'actionRuns', 'runWake:function', 'triggers:function', 'deriveStale:function', 'dataJobs:function', 'goLiveWatch:with code errors', 'speedLearn']);
 });
 
-const JOB_COUNT = 7;
+const JOB_COUNT = 8;
 
 test('the jobs also start after a move that left an app behind', async () => {
     const h = harness({ apps: [app('broken')], failing: ['broken'] });

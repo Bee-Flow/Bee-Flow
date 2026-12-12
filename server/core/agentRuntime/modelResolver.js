@@ -5,6 +5,7 @@
 const { resolveModelId } = require('../aiAgent');
 const configStore = require('../../stores/configStore');
 const { getPermittedTierKeys } = require('../entitlements/userTiers');
+const { readRetiredTier, withoutRetiredTiers } = require('../entitlements/retiredTiers.mts');
 const log = require('../../telemetry/log');
 
 /**
@@ -40,8 +41,9 @@ async function resolveAgentModelWithTier(agentModel, userMessage, globalConfig, 
         return resolveAgentModelWithTier('tier:auto', userMessage, globalConfig, userContext);
     }
 
-    const tierName = agentModel.substring(5); // strip 'tier:'
-    let tiers = await configStore.getConfig('chat_model_tiers') || {};
+    // strip 'tier:'; a retired tier (Flow, `standard`) runs on the tier that replaced it
+    const tierName = String(readRetiredTier(agentModel.substring(5)));
+    let tiers = withoutRetiredTiers(await configStore.getConfig('chat_model_tiers') || {});
 
     // EU mode override: check agent's org first, then fall back to user's org
     const orgId = globalConfig?.organizationId || globalConfig?.userOrgId;
@@ -73,7 +75,7 @@ async function resolveAgentModelWithTier(agentModel, userMessage, globalConfig, 
     }
 
     // Auto tier — restrict the classifier to tiers the user is permitted to use,
-    // so it can't pick a premium tier (e.g. Flow/standard) the user lacks access to.
+    // so it can't pick a premium tier the user lacks access to.
     let classifierTiers = tiers;
     if (userContext?.userId) {
         try {

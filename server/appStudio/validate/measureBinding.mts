@@ -13,6 +13,7 @@
 import { createRequire } from 'node:module';
 import { compileMeasureQuery } from '../../core/dataEngine/measures/measureCompiler.mts';
 import { knownMeasuresHint } from '../measureBuilderLines.mts';
+import { measureEntryKey } from '../../core/dataEngine/measures/measureEntry.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { pushDataRef, isObject } = nodeRequire('./shared') as {
@@ -28,7 +29,7 @@ type Ctx = { pushE(rec: Finding): void; dataMeasureModel?: unknown };
 const BINDING_KEYS = new Set(['kind', 'measures', 'by', 'filters', 'params', 'sort', 'limit', 'pick', 'range', 'topN']);
 
 /** An entry of measures: a key, or { measure: <key>, variant?, share?, ignore?, as? } (the compiler checks the words). */
-const isEntry = (m: unknown): boolean => (typeof m === 'string' && !!m) || (isObject(m) && typeof m.measure === 'string' && !!m.measure);
+const isEntry = (m: unknown): boolean => measureEntryKey(m) !== null;
 
 /** `pick` as both runtimes read it (applyPick): { row?: 'first' | 'last', column?: <a column of the answer> }. */
 function pickErrors(pick: unknown): string | null {

@@ -262,6 +262,32 @@ test('a test-change proposal is one card for its cause, before and after; only "
     assert.strictEqual(next.mutatingToolCalls, 0);
 });
 
+test('a proposed baseline is one card: the assistant proposes, only "apply" approves it, and it builds nothing', async () => {
+    const result = { ok: true, baseline: { testId: 'sat_9', test: 'home looks right', revision: 2 }, prompt: 'Approve the new look of the screen in the test "home looks right" as its baseline?' };
+    const sent = [];
+    const send = (type, data) => sent.push({ type, data });
+    const turn = { toolCallCount: 0, mutatingToolCalls: 0, builtThisTurn: false, heldChange: null };
+    assert.strictEqual(holdProposal('app_propose_baseline', { error: 'no' }, turn, { send }), null, 'a refused proposal is read as it is');
+    const held = holdProposal('app_propose_baseline', result, turn, { send });
+    assert.match(held.error, /Not approved yet: a baseline is approved by a person/);
+    assert.strictEqual(turn.heldChange.name, 'app_propose_baseline');
+    assert.deepStrictEqual(turn.heldChange.args, { testId: 'sat_9', test: 'home looks right', revision: 2 });
+    const [card] = sent.find((e) => e.type === 'review_questions').data.questions;
+    assert.deepStrictEqual(card.options, [APPLY, SKIP]);
+    assert.ok(heldWait(turn), 'every later call of the turn waits');
+
+    const approved = [];
+    const applyProposal = async (draftWrap, heldCall) => { approved.push(heldCall); return { ok: true, revision: 3 }; };
+    const answer = (a) => `Q: ${card.prompt}\nA: ${a}`;
+    const next = { toolCallCount: 0, mutatingToolCalls: 0, builtThisTurn: false, heldChange: null };
+    assert.match(await settleHeldChange({ prior: turn.heldChange, message: answer(SKIP), workMode: 'build', draftWrap: wrap(), send, turn: next, applyProposal }), /NOT applied/);
+    assert.strictEqual(approved.length, 0, 'nothing is approved without the person\'s answer');
+    assert.match(await settleHeldChange({ prior: turn.heldChange, message: answer(APPLY), workMode: 'build', draftWrap: wrap(), send, turn: next, applyProposal }), /confirmed/);
+    assert.deepStrictEqual(approved, [{ testId: 'sat_9', test: 'home looks right', revision: 2 }]);
+    assert.strictEqual(next.builtThisTurn, false, 'approving a look is no build');
+    assert.strictEqual(next.mutatingToolCalls, 0);
+});
+
 test('a proposal card carries every change, and a value cut to fit is marked as cut', () => {
     const long = 'x'.repeat(200);
     const changes = Array.from({ length: 20 }, (_, i) => ({
@@ -347,4 +373,30 @@ test('a save of the published app that no card can answer tells the model where 
     const { turn, ctx } = await addNotesTable(wrap());
     assert.strictEqual(turn.heldChange, null);
     assert.match(ctx.messages[0].content, /decides this in the app editor/);
+});
+
+test('a held change\'s card reads in the person\'s language, their "apply" applies it, and its step row is one sentence after a reload', async () => {
+    const { heldCardWords } = require('./heldCard.mts');
+    const { gateConfirmable } = require('./heldChanges.mts');
+    const { refusalInPersonLanguage } = require('./turnLine.mts');
+    const { recordStep } = require('./turnRecord.mts');
+    const nl = require('../../../i18n/defaults/nl/studio_builder_lines.json').translations;
+    const dutch = () => async (_l, k) => nl[k];
+    const w = { ...wrap(), _cardWords: await heldCardWords('nl', dutch) };
+    const sent = [];
+    const turn = { toolCallCount: 0, mutatingToolCalls: 0, builtThisTurn: false, heldChange: null };
+    const result = gateConfirmable('app_set_roles', { roles: [{ key: 'admin' }, { key: 'member' }, { key: 'guest' }] }, turn, { draftWrap: w, send: (type, data) => sent.push({ type, data }) });
+    const [card] = sent.find((e) => e.type === 'review_questions').data.questions;
+    assert.deepStrictEqual(card.options, ['Wijziging toepassen', 'Laat het zoals het is']);
+    assert.strictEqual(card.header, 'Wijziging bevestigen');
+    assert.match(result.error, /^Not applied yet/, 'the model keeps its English');
+    const answer = (a) => `Q: ${card.prompt}\nA: ${a}`;
+    assert.strictEqual(readConfirmation(turn.heldChange, answer('Wijziging toepassen')).confirmed, true);
+    assert.strictEqual(readConfirmation(turn.heldChange, answer('Laat het zoals het is')).confirmed, false);
+    assert.strictEqual(readConfirmation(turn.heldChange, answer(APPLY)).confirmed, true, 'a card shown in English before still applies');
+
+    const said = await refusalInPersonLanguage(result, 'nl', dutch);
+    assert.strictEqual(said, 'Deze wijziging wacht op je bevestiging op de kaart.');
+    recordStep(turn, { name: 'app_set_roles', ok: false, summary: '', error: said, errorSaid: true, arguments: '{"roles":[]}' });
+    assert.deepStrictEqual({ error: turn.steps[0].error, errorSaid: turn.steps[0].errorSaid }, { error: said, errorSaid: true }, 'a reload shows the sentence, not the call');
 });

@@ -109,6 +109,28 @@ export function calendarProblems(d: CalendarDraft): Array<'zone' | 'year' | 'ord
     return out;
 }
 
+const FALLBACK_ZONES = [
+    'UTC', 'Europe/Amsterdam', 'Europe/Brussels', 'Europe/Berlin', 'Europe/Paris', 'Europe/London', 'Europe/Madrid', 'Europe/Rome',
+    'Europe/Lisbon', 'Europe/Dublin', 'Europe/Zurich', 'Europe/Stockholm', 'Europe/Warsaw', 'Europe/Athens', 'Europe/Helsinki', 'Europe/Istanbul',
+    'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Toronto', 'America/Sao_Paulo',
+    'Africa/Johannesburg', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney', 'Pacific/Auckland',
+];
+
+/** The IANA zones to choose from (the browser's list, else a short one), with `current` kept even when it is not among them. */
+export function timeZoneChoices(current: string): string[] {
+    const zones = browserZones() ?? FALLBACK_ZONES;
+    const kept = current.trim();
+    return kept && !zones.includes(kept) ? [kept, ...zones] : zones;
+}
+
+/** The browser's own list of zones, or null where it has none. */
+function browserZones(): string[] | null {
+    if (typeof Intl.supportedValuesOf !== 'function') return null;
+    const listed = Intl.supportedValuesOf('timeZone');
+    if (!listed.length) return null;
+    return listed.includes('UTC') ? listed : ['UTC', ...listed];
+}
+
 /** The calendar the form saves as: only what is set, the server fills in the rest. */
 export function calendarFromDraft(d: CalendarDraft): Record<string, unknown> {
     const first = yearOf(d.firstYear);

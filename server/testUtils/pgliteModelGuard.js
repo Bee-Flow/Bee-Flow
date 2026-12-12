@@ -40,7 +40,7 @@ function pgliteModelGuard(over = {}) {
         engineFlag._setForTests('pg');
         await pg.exec(`
             CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'pg', name TEXT,
-                organization_id TEXT, project_id TEXT, data_model_version INTEGER DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT NOW());
+                organization_id TEXT, project_id TEXT, data_model_version INTEGER DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT NOW(), twin_of TEXT);
             CREATE TABLE studio_app_data_meta (app_id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL, model JSONB NOT NULL,
                 model_version INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT NOW());
             CREATE TABLE studio_app_connector_sync (app_id TEXT, connector_id TEXT, table_key TEXT, status TEXT, started_at TIMESTAMPTZ);

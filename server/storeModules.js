@@ -191,6 +191,9 @@ const STORE_MODULES = [
     // Cached answers of App Studio measure queries (studio_app_measure_cache); its initDB awaits
     // the data store's schema first (the rows refer to studio_apps).
     { name: 'studioAppMeasureCacheStore', file: './stores/studioAppData/measureCache.mts' },
+    // The question log and the speed decisions of App Studio apps (studio_app_question_shapes,
+    // studio_app_speed_decisions); its initDB awaits the data store's schema first.
+    { name: 'studioAppQuestionLogStore', file: './stores/studioAppData/questionLog.mts' },
     // Studio Playbooks — phased AI builds (table → automation → fill → app → approvals).
     { name: 'playbookStore', file: './stores/playbookStore' },
     // App Studio LARGE DATASET manifests (multi-GB genome files) — multipart

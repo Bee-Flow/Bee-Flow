@@ -7,14 +7,16 @@
 import { useState } from 'react';
 import type { Inspection, TrialResult, WarehouseApi } from '@/api/studioWarehouse';
 import type { Refusal } from './sourcesModel';
-import { fileFormatOf, initialWizard, sourceArgs, stepProblems, trialProblems, withInspection } from './sourceWizardModel';
-import type { WizardState, WizardStep } from './sourceWizardModel';
+import { defaultVersionField, fileFormatOf, initialWizard, inspectionOfSample, sampleEvent, sourceArgs, stepProblems, trialProblems, withInspection } from './sourceWizardModel';
+import type { SourceKind, WizardState, WizardStep } from './sourceWizardModel';
 
 export type WizardInspection = Omit<Inspection, 'sourceId'>;
 export type WizardTrial = Omit<TrialResult, 'sourceId'>;
 
-export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sourceId: string) => void, describe: (e: unknown) => Refusal) {
-    const [state, setState] = useState<WizardState>(initialWizard);
+export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sourceId: string) => void, describe: (e: unknown) => Refusal, kind?: SourceKind) {
+    // A start that already named the kind ("Upload a file") opens on it; that choice is not typed input.
+    const [start] = useState<WizardState>(() => ({ ...initialWizard(), ...(kind ? { kind } : {}) }));
+    const [state, setState] = useState<WizardState>(start);
     const [step, setStep] = useState<WizardStep>(1);
     const [inspection, setInspection] = useState<WizardInspection | null>(null);
     const [trial, setTrial] = useState<WizardTrial | null>(null);
@@ -36,11 +38,21 @@ export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sour
 
     const problems = [...stepProblems(state, step), ...(step === 4 ? trialProblems(trial) : [])];
     // Typed input that closing would lose: anything past the first step, or a first step not left empty.
-    const dirty = step > 1 || JSON.stringify(state) !== JSON.stringify(initialWizard());
+    const dirty = step > 1 || JSON.stringify(state) !== JSON.stringify(start);
 
     async function next(): Promise<void> {
         if (problems.length) return;
-        if (step === 1) {
+        if (step === 1 && state.kind === 'push') {
+            // A pushed source has nothing to read yet: its columns follow from the example the owner pasted.
+            const sample = inspectionOfSample(state.push.sample);
+            const insp: WizardInspection = { read: 1, more: false, columns: sample.columns, keyCandidates: sample.keyCandidates, cursorCandidates: [], classification: [], rows: [sampleEvent(state.push.sample) ?? {}] };
+            setInspection(insp);
+            setState((s) => {
+                const filled = withInspection({ ...s, strategy: 'push' }, insp.columns, insp.keyCandidates);
+                return { ...filled, push: { ...filled.push, versionField: defaultVersionField(filled.fields, filled.key) } };
+            });
+            setStep(2);
+        } else if (step === 1) {
             const insp = await call(() => api.plan(appId, 'inspect', sourceArgs(state, false)));
             if (!insp) return;
             setInspection(insp);
@@ -48,6 +60,10 @@ export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sour
             setStep(2);
         } else if (step === 2) {
             setStep(3);
+        } else if (step === 3 && state.kind === 'push') {
+            // Nothing to try: the rows come when the other system sends them.
+            setTrial(null);
+            setStep(4);
         } else if (step === 3) {
             const tr = await call(() => api.plan(appId, 'trial', sourceArgs(state, true)));
             if (!tr) return;

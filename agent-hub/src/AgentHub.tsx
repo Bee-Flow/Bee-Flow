@@ -50,6 +50,7 @@ import { useHubPageTitle } from './authedApp/pageTitle';
 import { useSearchPlaces } from './components/shell/useSearchPlaces';
 import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
 import { useRestoredQuestion } from './AgentHub/useRestoredQuestion';
+import { readRetiredTier } from './utils/retiredTiers';
 
 declare global {
     interface Window {
@@ -382,16 +383,13 @@ const AgentHub = ({
         showChat: () => closeAllOverlays(),
     });
 
-    // Non-admins without the skills-beta feature get a filtered modelTiers
-    // response (the server omits 'standard'). If our persisted/restored
-    // selectedTier is one the server no longer returns, fall back to 'auto'
-    // so downstream reads like modelTiers[selectedTier] don't see undefined.
+    // A restored selectedTier the server does not return (a beta revoked, a retired tier) falls back so reads like
+    // modelTiers[selectedTier] never see undefined: to the tier that replaced it (utils/retiredTiers), else 'auto'.
     useEffect(() => {
         const keys = Object.keys(modelTiers || {});
-        if (keys.length === 0) return;
-        if (!keys.includes(selectedTier)) {
-            setSelectedTier(keys.includes('auto') ? 'auto' : keys[0]);
-        }
+        if (keys.length === 0 || keys.includes(selectedTier)) return;
+        const replacement = readRetiredTier(selectedTier);
+        setSelectedTier(keys.includes(replacement) ? replacement : keys.includes('auto') ? 'auto' : keys[0]);
     }, [modelTiers, selectedTier]);
 
     // Populate a read-only diagnostics bag on window so ErrorBoundary can

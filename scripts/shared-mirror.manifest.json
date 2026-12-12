@@ -387,6 +387,12 @@
             "why": "Which events a component type may carry (a mirror of each type's `events` in the server's COMPONENT_SPECS): the inspector and the phone read one list; core/logic/events.ts re-exports it, and catalogLockstep.test.js still pins it against the server spec."
         },
         {
+            "source": "agent-hub/src/components/admin/Studio/AppStudio/runtime/reportClauses.ts",
+            "target": "mobile/src/features/app-studio/mirror/reportClauses.ts",
+            "transform": "none",
+            "why": "A screen as a report: the filters of a screen as plain data, what a visual makes of them, and the filter bar's controls as filters. Pure, no imports: the phone's resolveBinding adds the screen's filters to a measures binding exactly as the web does, and resolveBinding.lockstep.test.ts holds the two together."
+        },
+        {
             "source": "agent-hub/src/components/admin/subscriptions/access/countries.ts",
             "target": "mobile/src/features/org/mirror/countries.ts",
             "transform": "none",

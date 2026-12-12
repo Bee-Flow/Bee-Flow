@@ -31,11 +31,11 @@ const { designerRead, modelFor } = require('./appDataBuildRole');
  * @typedef {import('../../appStudio/builderTools/dataTools').DataTable} DataTable
  * @typedef {import('../../appStudio/builderTools/dataTools').DataModel} DataModel
  * @typedef {NonNullable<Awaited<ReturnType<typeof studioAppStore.getStudioApp>>>} StudioApp
- * @typedef {{ app: StudioApp, ownerScope: string, viewerId: string, model: DataModel, role: Awaited<ReturnType<typeof rlsGateway.resolveViewerRole>>, viewer: ReturnType<typeof buildViewer>, table?: DataTable }} DataContext
+ * @typedef {{ app: StudioApp, ownerScope: string, viewerId: string, model: DataModel, role: Awaited<ReturnType<typeof rlsGateway.resolveViewerRole>>, viewer: ReturnType<typeof buildViewer>, table?: DataTable, layerRole?: Awaited<ReturnType<typeof rlsGateway.resolveViewerRole>> }} DataContext
  */
 
 // The rate limits and the batch budget: ./appDataLimits.js.
-const { readLimiter, writeLimiter, readDescriptorLimiter, MAX_BATCH_READS } = require('./appDataLimits');
+const { readLimiter, writeLimiter, readDescriptorLimiter, exportViewLimiter, MAX_BATCH_READS } = require('./appDataLimits');
 
 // ── Body budget ─────────────────────────────────────────────────────
 const MAX_BODY_BYTES = 64 * 1024;
@@ -187,9 +187,9 @@ function handleErr(res, err, _where) {
 /**
  * @param {import('express').Request<{ id: string }, any, any, any>} req
  * @param {import('express').Response} res
- * @param {{ tableId?: string }} [opts]
+ * @param {{ tableId?: string, asApp?: boolean }} [opts]  asApp: read as a person of the app even where a builder reads as the owner (the reads of a report screen)
  */
-async function resolveDataContext(req, res, { tableId } = {}) {
+async function resolveDataContext(req, res, { tableId, asApp = false } = {}) {
     const app = await loadVisibleApp(req, res);
     if (!app) return null;
     const viewerId = sessionUser(req).id;
@@ -205,12 +205,16 @@ async function resolveDataContext(req, res, { tableId } = {}) {
     const { userGroups } = await audienceFor(req);
     // A builder reads the rows in the designer as the owner does; everything else (writing a row in
     // the preview) they do as a person of the app, by their own app role and its row rules.
-    const role = designerRead(req, res) ? 'owner' : await rlsGateway.resolveViewerRole(app, viewerId, model, { userGroups });
+    // Read as the app's own people when asked to (`asApp`), else as the designer where the caller is one.
+    const designer = !asApp && designerRead(req, res);
+    const ownRole = await rlsGateway.resolveViewerRole(app, viewerId, model, { userGroups });
+    const role = designer ? 'owner' : ownRole;
     // email / groups / orgId, from the user's own row, and only for a model whose row rules read them.
     const viewer = await withViewerAttributes(buildViewer(sessionUser(req), role), model);
 
+    // A builder never reads a warehouse layer as the owner: `layerRole` is their own (appStudio/layerReadRole.mts).
     /** @type {DataContext} */
-    const ctx = { app, ownerScope: app.userId, viewerId, model, role, viewer };
+    const ctx = { app, ownerScope: app.userId, viewerId, model, role, viewer, ...(designer ? { layerRole: ownRole } : {}) };
     if (tableId) {
         const table = model.tables.find((t) => t && (t.id === tableId || t.key === tableId));
         if (!table) { res.status(404).json({ error: 'Table not found' }); return null; }
@@ -384,4 +388,4 @@ async function readOne(ctx, recordId) {
     const [row] = await fillLinkedRecords(model, plan.tableMeta, plan, [rows[0]], plan.query);
     return row;
 }
-module.exports = { readLimiter, writeLimiter, readDescriptorLimiter, MAX_BATCH_READS, jsonBody, requireJson, bodySizeGuard, audienceFor, loadVisibleApp, loadOwnedApp, handleErr, resolveDataContext, buildViewer, publicTable, parseListQuery, optionalListQuery, kickStaleSync, LINK_REFUSED, linkedTableFlags, readOne };
+module.exports = { readLimiter, writeLimiter, readDescriptorLimiter, exportViewLimiter, MAX_BATCH_READS, jsonBody, requireJson, bodySizeGuard, audienceFor, loadVisibleApp, loadOwnedApp, handleErr, resolveDataContext, buildViewer, publicTable, parseListQuery, optionalListQuery, kickStaleSync, LINK_REFUSED, linkedTableFlags, readOne };

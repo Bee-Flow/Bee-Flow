@@ -175,6 +175,9 @@ function query(sql, params = []) {
     // The start's one-time version stamp of old publications joins two tables: schema bookkeeping
     // this stand-in does not model (stores/studioApp/republish.pg.test.js runs it on PGlite).
     if (/^UPDATE studio_app_versions v SET published_version = a\.published_version\b/i.test(s)) return { rows: [], rowCount: 0 };
+    // The start's one-time clean-up of duplicate test twins before their unique index
+    // (stores/studioApp/testFixtures.mts TWIN_UNIQUE_DDL): this stand-in models no twins.
+    if (/^DELETE FROM studio_apps d\s+WHERE d\.twin_of IS NOT NULL\b/i.test(s)) return { rows: [], rowCount: 0 };
     if (/^INSERT\b/i.test(s)) return doInsert(s, params);
     if (/^UPDATE\b/i.test(s)) return doUpdate(s, params);
     if (/^DELETE\b/i.test(s)) return doDelete(s, params);

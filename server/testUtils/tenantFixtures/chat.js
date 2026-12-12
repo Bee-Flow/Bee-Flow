@@ -28,7 +28,7 @@ const FIXTURES = [
         routes: [
             'GET /ai/direct/conversations/:id', 'GET /ai/direct/conversations/:id/session-skills',
             'GET /ai/direct/conversations/:id/workspace', 'PATCH /ai/direct/conversations/:id',
-            'PUT /ai/direct/conversations/:id/workspace', 'POST /ai/direct/conversations/:id/session-skills/regenerate',
+            'PUT /ai/direct/conversations/:id/workspace',
             'POST /ai/direct/conversations/:id/session-skills/:skillId/import',
             'DELETE /ai/direct/conversations/:id/session-skills/:skillId', 'DELETE /ai/direct/conversations/:id',
         ],

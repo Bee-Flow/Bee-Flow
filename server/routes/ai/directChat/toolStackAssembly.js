@@ -69,7 +69,6 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
                 activatedSkillIds: activatedLibrarySkillIds,
                 orgId: userOrgForTiers,
                 userId,
-                forceDynamicSkills: false, // matches the buildSkillInjection call below
             });
         } catch (skillErr) {
             log.warn('[DirectChat] Skill app allowlist resolution failed:', /** @type {Error} */ (skillErr).message);

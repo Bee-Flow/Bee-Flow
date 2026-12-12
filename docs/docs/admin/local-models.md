@@ -117,7 +117,7 @@ A reasonable starting point on a single 24 GB GPU:
 | Tier | Model | Why |
 |---|---|---|
 | Fast | `qwen3:4b` | Chat titles, classification, quick answers |
-| Flow (Direct) | `qwen3:8b` | Everyday chat with tools |
+| Writer | `qwen3:8b` | Long texts such as reports and letters |
 | Thinking | `qwen3:30b-a3b` | Mixture-of-experts: 30B quality at ~3B speed |
 | Deep Thinking | `gpt-oss:20b` or `deepseek-r1:32b` | Long chain-of-thought work |
 

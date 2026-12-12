@@ -3,7 +3,10 @@
     "app_studio.header.view_as_builder": "Bouwer",
     "app_studio.inspector.kind_call_action": "Een andere actie uitvoeren",
     "app_studio.builder.act.set_format": "Weergave van getallen en datums gewijzigd",
-    "app_studio.builder.act.set_details": "Beschrijving of pictogram van de app gewijzigd"
+    "app_studio.builder.act.set_details": "Beschrijving of pictogram van de app gewijzigd",
+    "app_studio.publish.toast_failing": "De app is gepubliceerd, ook al faalt {count} test.",
+    "app_studio.publish.toast_failing_plural": "De app is gepubliceerd, ook al falen {count} tests.",
+    "app_studio.publish.toast_failing_any": "De app is gepubliceerd, ook al falen er tests."
   },
   "sameAsEnglish": []
 }

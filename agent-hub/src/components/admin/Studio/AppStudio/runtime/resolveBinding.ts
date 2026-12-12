@@ -51,7 +51,8 @@ import { CLIENT_PLAN, planFilters, planParams, planShape } from '@shared/appDefi
 import type { BindingPlan } from '@shared/appDefinition/bindingPlan.mjs';
 import type { Binding, BindingInput, DataBinding, DataMap, ResolveResult, Scope } from './resolveBinding.types';
 import { isRelativePath, stableStringify, normalizeBag, fromDataEntry, applyPick } from './resolveBinding.helpers';
-import { measureAsOf, measureCacheKey, measureColumnInfo, measureFormat, measureValue } from './measureBinding';
+import { measureAsOf, measureCacheKey, measureColumnInfo, measureContextSkipped, measuredDatasetEntry, measureFormat, measureValue } from './measureBinding';
+import { filteredByNotes, reportBinding } from './reportOwners';
 
 /**
  * Safe path walk with the ONE path grammar the automation runtime and the
@@ -262,7 +263,8 @@ export function resolveBinding(binding: BindingInput, arg?: unknown): ResolveRes
             // entry nobody ever fetched.
             const key = dataCacheKey(resolveBindingParams(resolveBindingFilters(resolveBindingShape(binding, scope), scope), scope));
             if (!key) return { value: undefined, isLoading: false, error: null, errorCode: null };
-            const entry = fromDataEntry((dataState || {})[key]);
+            // A saved view that reads measures is written like a measures binding (measureBinding.ts).
+            const entry = measuredDatasetEntry(fromDataEntry((dataState || {})[key]), binding);
             if (binding.pick) return { ...entry, value: applyPick(entry.value, binding.pick) };
             // A `record` binding may name a `path` into the row it resolved.
             // The documented shape (server/appStudio/componentSpecs.js) has
@@ -301,11 +303,25 @@ export function resolveBinding(binding: BindingInput, arg?: unknown): ResolveRes
  * them, then the stored answer gives the value and the moment its numbers were computed.
  */
 function resolveMeasures(binding: DataBinding, scope: Scope, dataState: DataMap | null | undefined): ResolveResult {
-    const key = dataCacheKey(resolveBindingParams(resolveBindingFilters(binding, scope), scope));
+    const key = dataCacheKey(effectiveMeasures(binding, scope));
     if (!key) return { value: undefined, isLoading: false, error: null, errorCode: null };
     const entry = fromDataEntry((dataState || {})[key]);
-    const format = measureFormat(entry.value, binding);
+    const read = reportBinding(binding, scope);
+    const format = measureFormat(entry.value, read);
     const columns = measureColumnInfo(entry.value);
-    return { ...entry, value: measureValue(entry.value, binding), asOf: measureAsOf(entry.value), ...(format ? { measureFormat: format } : {}), ...(columns ? { measureColumns: columns } : {}) };
+    const skipped = measureContextSkipped(entry.value);
+    const notes = filteredByNotes(binding, scope);
+    return {
+        ...entry, value: measureValue(entry.value, read), asOf: measureAsOf(entry.value),
+        ...(format ? { measureFormat: format } : {}), ...(columns ? { measureColumns: columns } : {}), ...(skipped.length ? { contextSkipped: skipped } : {}), ...(notes.length ? { filteredBy: notes } : {}),
+    };
+}
+
+/**
+ * The measures binding as the fetch layer sends it: the screen's filters and the drill level added,
+ * then its formulas resolved. The fetcher and the component both call this, so they share one key.
+ */
+export function effectiveMeasures(binding: DataBinding, scope: Scope): Binding | null | undefined {
+    return resolveBindingParams(resolveBindingFilters(reportBinding(binding, scope), scope), scope);
 }
 

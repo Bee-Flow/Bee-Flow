@@ -64,6 +64,8 @@ export interface AppScreen {
     showInNav?: boolean;
     /** Role keys that may open this screen (absent or empty: everyone); its nav chip follows it. */
     visibleToRoles?: string[] | null;
+    /** 'dashboard' is a layout hint; 'code' (definition version 5) a whole screen written as code, web only. */
+    kind?: string | null;
     sections?: AppSection[];
 }
 

@@ -149,4 +149,5 @@ module.exports = {
     "studio_apps_effects.phrase_wait_one_second": "waits 1 second",
     "studio_apps_effects.phrase_wait_until": "waits until a set moment",
     "studio_apps_effects.phrase_while": "repeats steps while a condition holds",
+    'studio_apps_effects.phrase_send_view': 'mails a report to named people',
 };

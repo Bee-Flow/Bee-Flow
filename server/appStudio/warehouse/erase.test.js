@@ -75,3 +75,46 @@ test('a warehouse at its byte cap stops with a sentence that names the env value
         }
     }
 });
+
+test('erasing a person by value: the keyed subject hash takes their rejects and keeps them out, and every registered copy erases them by key and by the value', async (t) => {
+    const before = process.env.MASTER_ENCRYPTION_KEY;
+    process.env.MASTER_ENCRYPTION_KEY = before || 'erase-test-master-key-0123456789abcdef0123456789';
+    const { pg, db } = require('../../testUtils/pgliteDb').pgliteDb();
+    t.after(async () => { await pg.close(); if (before === undefined) delete process.env.MASTER_ENCRYPTION_KEY; });
+    const { eraseSubjectIn } = require('./erase.mts');
+    const { ensureHiddenTables } = require('./hiddenTables.mts');
+    const { subjectSuppressHash } = require('./rawRows.mts');
+    // The app's statement runner: "?" placeholders, a list or an object as JSON.
+    const run = async (sql, params = []) => {
+        let n = 0;
+        const r = await db.query(sql.replace(/\?/g, () => `$${++n}`), params.map((v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v)));
+        return { rows: r.rows, changes: r.rowCount };
+    };
+    await ensureHiddenTables(run);
+    await pg.exec(`CREATE TABLE "orders_raw" ("_bf_key" TEXT PRIMARY KEY, email TEXT, amount INT);
+        INSERT INTO "orders_raw" VALUES ('src_1', 'Anna@Example.test', 1), ('src_2', 'bram@example.test', 2);`);
+    const hash = subjectSuppressHash('tbl_raw001', 'anna@example.test');
+    // Two rejects of the person's row: one on another field (found by the keyed hash only), one on the subject field itself.
+    await pg.query(`INSERT INTO "_bf_rejects" (run, table_id, row_key, field, cell_text, reason, subject_hashes) VALUES
+        (1, 'tbl_raw001', 'src_9', 'amount', 'abc', 'not a number', $1::jsonb), (1, 'tbl_raw001', 'src_8', 'email', ' ANNA@example.test ', 'too long', NULL),
+        (1, 'tbl_raw001', 'src_7', 'amount', 'xyz', 'not a number', NULL)`, [JSON.stringify([hash])]);
+    // A copy that keeps rows without the source key, as the test data and the kept reports of an app's tests do.
+    const seen = { keys: [], subjects: [] };
+    registerCopy({
+        name: 'probe_kept_values', owner: 'erase.test.js', where: 'app_schema', matches: () => false, personal: true, retention: { reason: 'test' },
+        eraseKeys: async (_run, ctx) => { seen.keys.push([...ctx.keys]); return 0; },
+        eraseSubject: async (_run, ctx) => { seen.subjects.push({ value: ctx.value, fields: [...ctx.fields] }); return 3; },
+    });
+
+    const table = { id: 'tbl_raw001', key: 'orders_raw', subjectFields: ['email'] };
+    const out = await eraseSubjectIn(run, table, 'Anna@Example.test', [], { value: 'Anna@Example.test', fields: ['email'] });
+
+    assert.deepEqual(out, { keys: 1, rows: 1, rejects: 2, other: 3 });
+    assert.deepEqual((await pg.query('SELECT "_bf_key" FROM "orders_raw" ORDER BY 1')).rows.map((r) => r._bf_key), ['src_2'], 'the person\'s raw row goes');
+    assert.deepEqual((await pg.query('SELECT row_key FROM "_bf_rejects" ORDER BY 1')).rows.map((r) => r.row_key), ['src_7'], 'both rejects of the person go, by the keyed hash and by the cell; another row\'s stays');
+    const kept = (await pg.query('SELECT key_hash FROM "_bf_suppressed" WHERE table_id = $1', ['tbl_raw001'])).rows.map((r) => r.key_hash);
+    assert.ok(kept.includes(hash), 'the keyed hash keeps the person out of later loads');
+    assert.ok(!JSON.stringify(kept).toLowerCase().includes('anna'), 'the value itself is never kept');
+    assert.deepEqual(seen.keys, [['src_1']], 'a registered copy erases the keys of the person\'s rows');
+    assert.deepEqual(seen.subjects, [{ value: 'Anna@Example.test', fields: ['email'] }], 'and the person by their value');
+});

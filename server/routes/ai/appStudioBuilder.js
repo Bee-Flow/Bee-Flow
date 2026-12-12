@@ -5,6 +5,7 @@
  *
  *   POST /stream           mounted at /api/studio-apps/builder in
  *   GET  /session/:appId   server/index.js, behind requireCapability('app_studio')
+ *   POST /team/stream      one build by several agents under a coordinator (./appStudioBuilder/teamStream.mts)
  *
  * Body: { message, appId?, builderSessionId?, modelTier='auto', timezone?,
  *         images?: string[] }
@@ -46,6 +47,9 @@ router.use(require('./appStudioBuilder/sessionSnapshot'));
 
 // ─── Conversational build loop (SSE) ─────────────────────────────
 router.use(require('./appStudioBuilder/chatStream'));
+
+// ─── A build by several agents under a coordinator (SSE; off unless switched on) ───
+router.use(require('./appStudioBuilder/teamStream.mts').makeTeamRouter());
 
 /**
  * @typedef {import('express').Router & { _test: Record<string, unknown> }} RouterExports

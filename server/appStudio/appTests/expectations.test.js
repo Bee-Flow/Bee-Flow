@@ -111,6 +111,17 @@ test('evaluateTest: a run that stopped on an error fails implicitly, unless an e
     assert.equal(explicit.results.length, 2);
 });
 
+test('evaluateTest: a failed check on ok says why the run stopped, and a write without a required value names the field', () => {
+    const stopped = view({ ok: false, stopped: 'steps[0] failed', failed: { path: 'steps[0]', kind: 'create_record', error: '"date" is required', code: 'required_value', field: 'Date' } });
+    const { pass, results } = evaluateTest(stopped, [{ path: 'ok', op: 'is', value: true }]);
+    assert.equal(pass, false);
+    assert.equal(results.length, 1, 'the check on ok carries the reason; no second line');
+    assert.equal(results[0].reason, 'the run stopped: steps[0] failed: "date" is required');
+    assert.deepEqual(results[0].reasonMsg, { key: 'studio_tests.reason_required_step', values: { n: 1, field: 'Date' } });
+    const nested = evaluateTest(view({ ok: false, stopped: 'x', failed: { path: 'steps[0].then[0]', kind: 'create_record', error: 'x', code: 'required_value', field: 'Date' } }), []);
+    assert.deepEqual(nested.results[0].reasonMsg, { key: 'studio_tests.reason_required', values: { field: 'Date' } });
+});
+
 test('evaluateTest: the trim function shapes actual', () => {
     const { results } = evaluateTest(view(), [{ path: 'vars.list', op: 'is', value: [] }], () => '[trimmed]');
     assert.equal(results[0].actual, '[trimmed]');

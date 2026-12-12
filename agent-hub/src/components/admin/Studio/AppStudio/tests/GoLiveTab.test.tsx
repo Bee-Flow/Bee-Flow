@@ -49,6 +49,15 @@ it('shows the sentence, asks per line, lists the tests with revision, and what c
     expect(await screen.findByTestId('golive-changes')).toHaveTextContent('Screen Admin removed');
 });
 
+it('the box of failing tests says what ticking it does, with how many fail', async () => {
+    const onAck = vi.fn();
+    const red = view({ lines: [{ key: 'tests_red', code: 'tests_red', need: 'ack', text: 'Tests that fail (1): Approve. Open Tests to see why.', msg: { key: 'studio_golive.tests_failed_named', values: { names: ['Approve'], count: 1 } } }], missingAcks: ['tests_red'], missingReasons: [] });
+    render(<GoLiveTab appId="a1" acks={new Set()} reasons={{}} onAck={onAck} onReason={vi.fn()} api={api(red)} />, { wrapper: queryWrapper() });
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Publish anyway, although 1 test fails' }));
+    expect(onAck).toHaveBeenCalledWith('tests_red', true);
+    expect(screen.queryByRole('checkbox', { name: 'Acknowledge' })).toBeNull();
+});
+
 it('before any round it says that publishing runs the tests, and never that they are still running', async () => {
     const pending = view({
         outcome: 'wait', sentence: 'x', sentenceMsg: { key: 'studio_golive.sentence_wait_start' },
@@ -119,11 +128,11 @@ it('says every line from its key with values, groups the lines per kind, and one
         } },
     });
     const v = view({
-        sentence: 'English', sentenceMsg: { key: 'studio_golive.sentence_needs_ack_publish', values: { count: 2 } },
+        sentence: 'English', sentenceMsg: { key: 'studio_golive.sentence_needs_ack_publish_many', values: { count: 2 } },
         lines: [wider('Orders'), wider('Customers')], missingAcks: [], missingReasons: [],
     });
     render(<GoLiveTab appId="a1" acks={new Set()} reasons={{}} onAck={onAck} onReason={vi.fn()} api={api(v)} />, { wrapper: queryWrapper() });
-    expect(await screen.findByTestId('golive-sentence')).toHaveTextContent('Changes that need your acknowledgement before publishing: 2.');
+    expect(await screen.findByTestId('golive-sentence')).toHaveTextContent('2 changes need your acknowledgement before publishing.');
     expect(screen.getAllByTestId('golive-group')).toHaveLength(1);
     expect(screen.getByText('Wider access: everyone who can open the app may read every row of the table “Orders” (was their own rows).')).toBeInTheDocument();
     expect(screen.queryByText(/table_wider|app:/)).toBeNull();

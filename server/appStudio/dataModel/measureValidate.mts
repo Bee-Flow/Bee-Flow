@@ -20,6 +20,7 @@ import {
 } from '../../core/dataEngine/measures/measurePaths.mts';
 import { measureLimit, limitWords, rangeWords } from '../../core/dataEngine/measures/measureLimits.mts';
 import { calendarErrors } from './calendarValidate.mts';
+import { measureVariantErrors } from './measureVariantValidate.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { AGG_FNS, DATE_BUCKETS, KEY_RE, DATA_LIMITS } = nodeRequire('../../core/dataEngine/dataModel/vocabulary') as {
@@ -29,7 +30,7 @@ const { AGG_FNS, DATE_BUCKETS, KEY_RE, DATA_LIMITS } = nodeRequire('../../core/d
 /** The filter operators of a measure's `where` and of a measure query's `filters`. */
 export const MEASURE_FILTER_OPS: readonly string[] = Object.freeze(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull', 'isNotNull']);
 export const MEASURE_ID_RE = /^msr_[a-z0-9]{4,}$/;
-const MEASURE_KEYS = new Set(['id', 'key', 'name', 'description', 'table', 'agg', 'where', 'dateField', 'grain', 'format', 'calc', 'params']);
+const MEASURE_KEYS = new Set(['id', 'key', 'name', 'description', 'table', 'agg', 'where', 'dateField', 'grain', 'format', 'calc', 'params', 'asOf', 'variants', 'versionOf']);
 const AGG_KEYS = new Set(['fn', 'field', 'expr', 'orderBy', 'per']);
 const FORMAT_STYLES: readonly string[] = Object.freeze(['number', 'currency', 'percent']);
 const DATE_TYPES = new Set(['date', 'datetime']);
@@ -142,6 +143,14 @@ function baseErrors(model: Model, m: Measure, where: string, maxHops: number): s
         if (!Array.isArray(m.where) || m.where.length > measureLimit('whereClauses')) out.push(`${where}.where is a list of ${limitWords('whereClauses')} clauses`);
         else m.where.forEach((c, i) => out.push(...clauseErrors(model, table, c, `${where}.where[${i}]`, maxHops)));
     }
+    out.push(...dateErrors(model, table, m, where));
+    if (m.params !== undefined) out.push(`${where}.params belong to a calculation`);
+    return out;
+}
+
+/** The date of a base measure: its field, its grain, and reading a changing value as it was on it. */
+function dateErrors(model: Model, table: NonNullable<ReturnType<typeof findTable>>, m: Measure, where: string): string[] {
+    const out: string[] = [];
     if (m.dateField !== undefined) {
         const walked = walkPath(model, table, m.dateField, 0);
         if ('error' in walked) out.push(`${where}.dateField: ${walked.error}`);
@@ -151,13 +160,14 @@ function baseErrors(model: Model, m: Measure, where: string, maxHops: number): s
         if (!DATE_BUCKETS.includes(m.grain as string)) out.push(`${where}.grain is one of ${DATE_BUCKETS.join(', ')}`);
         if (m.dateField === undefined) out.push(`${where}.grain needs a dateField`);
     }
-    if (m.params !== undefined) out.push(`${where}.params belong to a calculation`);
+    // "then": a changing value of a linked table of things is read as it was on the date (measures/measureTime.mts).
+    if (m.asOf !== undefined && (m.asOf !== 'then' || m.dateField === undefined)) out.push(`${where}.asOf is "then", with a dateField: the date a changing value is read on`);
     return out;
 }
 
 function calcErrors(m: Measure, where: string, measureKeys: ReadonlySet<string>): string[] {
     const out: string[] = [];
-    for (const k of ['table', 'agg', 'where', 'dateField', 'grain']) if (m[k as keyof Measure] !== undefined) out.push(`${where}.${k} does not belong to a calculation`);
+    for (const k of ['table', 'agg', 'where', 'dateField', 'grain', 'asOf']) if (m[k as keyof Measure] !== undefined) out.push(`${where}.${k} does not belong to a calculation`);
     const params = m.params === undefined ? [] : m.params;
     if (!Array.isArray(params) || params.length > measureLimit('params')) out.push(`${where}.params is a list of ${limitWords('params')} parameters`);
     else params.forEach((p, i) => {
@@ -231,7 +241,7 @@ function measureListErrors(model: unknown, env: Record<string, string | undefine
         if (isCalc(m)) out.push(...calcErrors(m, where, keys), ...calcBaseErrors(model as Model, m, where, all));
         else if (m.calc !== undefined) out.push(`${where}.calc is a text`);
         else out.push(...baseErrors(model as Model, m, where, maxHops));
-        out.push(...formatErrors(m.format, where));
+        out.push(...formatErrors(m.format, where), ...measureVariantErrors(model as Model, m, all, where));
     });
     const { levels, circular } = calcLevels(all);
     if (circular.length) out.push(`calculations go round in a circle: ${circular.sort().map((k) => `"${k}"`).join(', ')}`);

@@ -209,6 +209,26 @@ async function queryData(req, res) {
 //     the one failure mode this endpoint could otherwise introduce.
 //   • Access control is not re-implemented here. Every read goes through
 //     dataReadRunner, which is the same code path the single-read endpoints use.
+const REPORT_KINDS = new Set(['measureValues', 'measureRows', 'measureMatrix']);
+
+/**
+ * The reads of a report screen (the values of a filter, the rows behind a number) are a person's
+ * view of the data: a builder in the designer gets them by their own app role and its row rules,
+ * never as the owner. Those reads are run again under that role and take the place of the first answers.
+ * @param {import('express').Request<{ id: string }, any, any, any>} req
+ * @param {import('express').Response} res
+ * @param {import('../../appStudio/dataReadRunner').ReadCtx} ctx
+ * @param {Array<{ kind?: unknown }>} reads
+ * @param {Array<unknown>} results
+ */
+async function reportReadsAsApp(req, res, ctx, reads, results) {
+    if (res.locals?.buildRole !== 'builder' || !reads.some((r) => REPORT_KINDS.has(String(r?.kind)))) return;
+    const own = await resolveDataContext(req, res, { asApp: true });
+    if (!own) return;
+    const idx = reads.map((r, i) => (REPORT_KINDS.has(String(r?.kind)) ? i : -1)).filter((i) => i >= 0);
+    const again = await dataReadRunner.runBatch(own, idx.map((i) => reads[i]));
+    idx.forEach((i, n) => { results[i] = again[n]; });
+}
 /**
  * @param {import('express').Request<{ id: string }>} req
  * @param {import('express').Response} res
@@ -235,6 +255,7 @@ async function batchRead(req, res) {
                 if (!touched.has(t.id)) touched.set(t.id, t);
             },
         });
+        await reportReadsAsApp(req, res, ctx, reads, results);
 
         res.json({ results, appVersion: ctx.app.publishedVersion ?? null });
         for (const table of touched.values()) kickStaleSync({ ...ctx, table });

@@ -9,6 +9,7 @@ import { apiUrl } from '@/api/typedRequest';
 import { studioAppFetch } from '@/api/queries/studioApps';
 import type { ConnectorBinding, DataBinding } from './resolveBinding.types';
 import { measureQuery } from './measureBinding';
+import { rememberScales } from './fieldScales';
 
 /** The bindings this hook fetches: a data read, or a connector run. */
 type FetchBinding = DataBinding | ConnectorBinding;
@@ -147,6 +148,12 @@ function batchDescriptor(id: string, binding: FetchBinding, limit: unknown) {
     };
 }
 
+/** A dataset answer that is a measure answer: rows with the columns (splits and measures) and the moment they were computed. */
+function isMeasureAnswerBody(body: unknown): boolean {
+    const b = body as { rows?: unknown; columns?: unknown; asOf?: unknown } | null;
+    return !!b && Array.isArray(b.rows) && typeof b.asOf === 'string' && Array.isArray(b.columns) && b.columns.some((c) => !!c && typeof c === 'object' && ((c as { kind?: unknown }).kind === 'measure' || (c as { kind?: unknown }).kind === 'by'));
+}
+
 /**
  * Try to serve a binding from a coalesced batch.
  *
@@ -178,10 +185,13 @@ async function fetchBatched(appId: string | null, binding: FetchBinding, key: st
     if (binding.kind === 'measures') return body ?? null;
     if (binding.kind === 'dataset') {
         if (body === undefined) return null;
+        // A saved view that reads measures answers like a measure query: the whole answer (rows, columns, asOf) is kept.
+        if (isMeasureAnswerBody(body)) return body;
         return (body as ReadBody).result !== undefined ? (body as ReadBody).result : body;
     }
     if (body === undefined) return binding.kind === 'record' ? null : [];
     reportAppVersion(encodeURIComponent(String(appId)), answer.appVersion as string | number | null | undefined);
+    rememberScales('tableId' in binding ? binding.tableId : null, body);
     const rows = Array.isArray((body as ReadBody).records) ? (body as ReadBody).records as NonNullable<ReadBody['records']> : [];
     return binding.kind === 'record' ? (rows[0] ?? null) : rows;
 }
@@ -282,6 +292,7 @@ export async function fetchBinding(appId: string | null, binding: FetchBinding, 
     // the run page listens for it and offers a reload when it moves past the
     // version this session loaded. See appVersionSignal.
     reportAppVersion(id, body?.appVersion);
+    rememberScales(binding.tableId, body);
     const rows = Array.isArray(body?.records) ? body.records : Array.isArray(body) ? body : [];
     return binding.kind === 'record' ? (rows[0] ?? null) : rows;
 }

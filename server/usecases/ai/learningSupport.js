@@ -71,8 +71,9 @@ const TrainingRulesBody = bodyOf({
 }, 'The training rules');
 
 // 'thinking' is deliberately excluded: a 600-token rubric grade never needs an
-// expensive reasoning model (the client only ever sends 'fast' today).
-const ALLOWED_TIERS = new Set(['fast', 'standard', 'auto']);
+// expensive reasoning model (the client only ever sends 'fast' today). Any
+// other name, the retired `standard` included, grades on 'fast'.
+const ALLOWED_TIERS = new Set(['fast', 'auto']);
 
 // Identical resubmissions (double-click, impatient retry) return the cached
 // verdict without a second LLM call. Small in-memory LRU, same in-process style

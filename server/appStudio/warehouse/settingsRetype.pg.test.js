@@ -18,7 +18,7 @@ process.env.NODE_ENV = 'test';
 
 const { pgliteModelGuard } = require('../../testUtils/pgliteModelGuard');
 const { wizardSettings } = require('./wizard.mts');
-const { toolWorld, pglitePersist } = require('./warehouseTools.testkit.js');
+const { settingsWorld } = require('./warehouseTools.testkit.js');
 
 const OWNER = 'owner-rt';
 const app = { id: 'rt1', userId: OWNER, organizationId: null };
@@ -29,14 +29,7 @@ const TABLE = {
 const SOURCE = { id: 'conn_rt001', name: 'Payments', kind: 'rest', url: 'https://api.example.test/payments', load: { target: TABLE.id, strategy: 'full', key: ['ext_id'] } };
 
 const kit = pgliteModelGuard();
-const world = toolWorld();
-world.deps.persist = pglitePersist(kit, app.id, OWNER);
-
-async function saved() {
-    const { rows } = await kit.query('SELECT model, model_version FROM studio_app_data_meta WHERE app_id = $1', [app.id]);
-    return { model: rows[0].model, version: rows[0].model_version };
-}
-const deps = { tools: world.deps, getSaved: saved, aiValues: { optedInIds: async () => new Set(), setOptIn: async () => {} }, live: async () => ({ published: false, model: null }) };
+const { wizardDeps: deps } = settingsWorld(kit, app.id, OWNER);
 const columnType = async () => (await kit.query(`SELECT data_type FROM information_schema.columns WHERE table_schema = 'app_${app.id}' AND table_name = 'payments_raw' AND column_name = 'amount'`)).rows[0].data_type;
 const amounts = async () => (await kit.inSchema(app.id, 'SELECT ext_id, amount FROM payments_raw ORDER BY ext_id')).map((r) => [r.ext_id, r.amount === null ? null : String(r.amount)]);
 

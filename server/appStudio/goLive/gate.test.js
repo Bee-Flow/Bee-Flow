@@ -10,7 +10,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { goLiveGate, previewGoLive, setAppPolicy, requestFullRound, askForSecondPerson } = require('./gate.mts');
+const { goLiveGate, previewGoLive, setAppPolicy, requestFullRound, askForSecondPerson, gather, roundRequest } = require('./gate.mts');
 const { rollbackAccessGate } = require('./rollbackGate.mts');
 const { runAsRound } = require('./runAsRound.mts');
 const { buildStateOf } = require('./gateReaders.mts');
@@ -195,6 +195,29 @@ test('a run of another version of the draft, or of other tests than the app has,
     assert.equal(w.reports.length, 0);
     await runAsRound({ app, def: v.def, actorId: 'owner' }, async () => ({ ...report('passed', tests), definitionVersion: 7 }), w.deps);
     assert.equal(w.reports.length, 1);
+});
+
+test('the test copy\'s job and the round\'s own version both guard the report: either one stale keeps none and ends the waiting publication', async () => {
+    const tests = [testRow('t_a', 'approve', 'act_approve')];
+    const v = variant((d) => { d.meta.name = 'Orders 2h'; });
+    const app = { id: 'app_1', userId: 'owner', organizationId: 'org_1', publishedDefinition: null, definitionVersion: 7 };
+    /** One round's end as the go-live job hands it over: `current` is what its `stillCurrent` reads, `change` what moved meanwhile. */
+    async function endRound({ current, version = 7, change = () => {} }) {
+        const w = gateWorld({ tests });
+        const c = await gather({ app: { ...app, publishedDefinition: w.published }, def: v.def, actorId: 'owner' }, w.deps);
+        w.waiting.set('app_1', async () => ({ ok: true }));
+        change(w);
+        const req = roundRequest(c, 'owner', w.deps, { stillCurrent: async () => current });
+        await req.onResult({ ...report('passed', tests), definitionVersion: version });
+        return { kept: w.reports.filter((r) => r.tier === 'full').length, settled: w.settled.map((e) => e.state) };
+    }
+    // The app was read again and is no longer what was checked (the job's own guard).
+    assert.deepEqual(await endRound({ current: false }), { kept: 0, settled: ['refused'] });
+    // The app reads the same, but the run itself read another version, other tests or another data model (./roundVersion.mts).
+    assert.deepEqual(await endRound({ current: true, version: 8 }), { kept: 0, settled: ['refused'] });
+    assert.deepEqual(await endRound({ current: true, change: (w) => { w.model = variant((_d, m) => { m.tables[0].name = 'Moved'; }).model; } }), { kept: 0, settled: ['refused'] });
+    // Both agree: the report is kept under the fingerprint, and the waiting publication goes on.
+    assert.deepEqual(await endRound({ current: true }), { kept: 1, settled: ['published'] });
 });
 
 test('a red round names the tests that failed', async () => {
@@ -547,4 +570,38 @@ test('the check\'s own round keeps its report only for the version it ran on', a
     await publishThrough(goLiveGate, same, v.def);
     await Promise.all(same.rounds);
     assert.equal(same.reports.filter((r) => r.tier === 'full').length, 1);
+});
+
+test('approving a screen baseline changes the fingerprint, so the next check is a new round; no baselines keep the old fingerprint', async () => {
+    const tests = [testRow('t_a', 'approve', 'act_approve')];
+    const w = gateWorld({ tests, state: { policy: 'warn' }, roundResult: report('failed', tests) });
+    let approved = null;
+    w.deps.baselinesHash = async () => approved;
+    const v = variant((d) => { d.meta.name = 'Orders 9'; });
+    await publishThrough(goLiveGate, w, v.def);
+    await Promise.all(w.rounds);
+    assert.equal(w.roundRuns, 1);
+    const app = { id: 'app_1', userId: 'owner', organizationId: 'org_1', publishedDefinition: w.published };
+    const before = await gather({ app, def: v.def, actorId: 'owner' }, w.deps);
+    const { baselinesHash: _drop, ...without } = w.deps;
+    assert.equal((await gather({ app, def: v.def, actorId: 'owner' }, without)).fingerprint, before.fingerprint, 'no baselines: the fingerprint an app had');
+    assert.equal((await previewGoLive({ app, def: v.def, actorId: 'owner' }, w.deps)).round.verdict, 'failed');
+    approved = 'hash-of-the-approved-look';
+    const after = await gather({ app, def: v.def, actorId: 'owner' }, w.deps);
+    assert.notEqual(after.fingerprint, before.fingerprint);
+    assert.equal(after.parts.baselines, approved);
+    w.roundResult = report('passed', tests);
+    await publishThrough(goLiveGate, w, v.def);
+    assert.equal(w.roundRuns, 2, 'the approval starts a new round instead of reusing the red report');
+});
+
+test('a public screen that lists a table visitors may not read asks for its own acknowledgement', async () => {
+    const w = gateWorld();
+    const v = variant((d) => {
+        d.screens.find((s) => s.id === 'scr_intake').sections[0].children.push({ id: 'lst_orders', type: 'list', props: { source: { kind: 'records', tableId: 'tbl_orders' } } });
+    });
+    const answer = await publishThrough(goLiveGate, w, v.def);
+    assert.equal(answer.body.code, 'golive.needs_ack');
+    assert.deepEqual(keysOf(answer), ['public_unreadable:scr_intake:orders']);
+    assert.equal((await publishThrough(goLiveGate, w, v.def, { acks: keysOf(answer) })).ok, true);
 });

@@ -32,3 +32,20 @@ describe('a chart on measures', () => {
         expect(chartAppFormat({ language: 'en' }, undefined, 'nl')).toEqual({ language: 'en' });
     });
 });
+
+describe('a combo chart with a count on its second axis', () => {
+    it('the amounts keep the currency, the count beside them reads as a plain number on its axis and in its tooltip', () => {
+        const appFormat = chartAppFormat(EUROS, COLUMNS, 'nl');
+        const f = chartFormatters({ valueFormat: 'currency', appFormat, formatOptions: undefined, unit: null, columns: undefined, seriesKeys: ['revenue', 'deals'], secondKeys: ['deals'] });
+        expect(f.axis(120000)).toMatch(/€\s?120\.000/);
+        expect(f.second?.(12000)).toBe('12.000');
+        expect(f.tooltip(7, 'Deals', { dataKey: 'deals' })).toBe('7');
+        expect(f.tooltip(120000, 'Revenue', { dataKey: 'revenue' })).toMatch(/€\s?120\.000/);
+    });
+
+    it('a chart without a second axis, or not in currency, has no second format', () => {
+        const appFormat = chartAppFormat(EUROS, COLUMNS, 'nl');
+        expect(chartFormatters({ valueFormat: 'currency', appFormat, formatOptions: undefined, unit: null, columns: undefined, seriesKeys: ['a'], secondKeys: [] }).second).toBeUndefined();
+        expect(chartFormatters({ valueFormat: 'number', appFormat, formatOptions: undefined, unit: null, columns: undefined, seriesKeys: ['a', 'b'], secondKeys: ['b'] }).second).toBeUndefined();
+    });
+});

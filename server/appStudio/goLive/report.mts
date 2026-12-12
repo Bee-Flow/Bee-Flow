@@ -6,11 +6,14 @@
  * A baseline report also holds the access contract and the names of the app, so the next
  * publication compares against them.
  *
- * The full round runs EVERY test of the app (app_run_tests {tier: 'full'}), in this process, within
- * STUDIO_APP_GOLIVE_BUDGET_MS. A row in studio_app_table_jobs (kind `golive`, table `_app`) is its
- * progress and its lock: a second check of the same app does not start next to the first. A round
- * whose verdict is `infra` runs once more, labelled as the retry. When the verdict is green the
- * caller's continuation publishes (a publication waits for its check, it never passes without it).
+ * The full round runs EVERY test of the app (app_run_tests {tier: 'full'}), in the app's test twin,
+ * within STUDIO_APP_GOLIVE_BUDGET_MS. It is a job of the data job queue in its own `golive` lane
+ * (kind `golive`, table `_app`; ./goLiveJob.mts runs it on the worker, STUDIO_APP_GOLIVE_WORKERS per
+ * process, outside the warehouse's caps and switch): the queued or running row is its progress and
+ * its lock, so a second check of the same app does not start next to the first. A process without
+ * the queue (a test that hands in its own job port) runs the round in place, with the same row. A
+ * round whose verdict is `infra` runs once more, labelled as the retry. When the verdict is green
+ * the continuation publishes (a publication waits for its check, it never passes without it).
  */
 
 import { createRequire } from 'node:module';
@@ -24,7 +27,8 @@ const nodeRequire = createRequire(import.meta.url);
 export const ROUND_TABLE = '_app';
 export const ROUND_KIND = 'golive';
 
-export type ReportTest = { id: string; name: string; kind: string; revision: number; status: string; part: 'changed' | 'unchanged' };
+/** `code`: only `no_renderer`, a test that cannot run on this server at all (a code, never free text). */
+export type ReportTest = { id: string; name: string; kind: string; revision: number; status: string; part: 'changed' | 'unchanged'; code?: 'no_renderer' };
 /** `definitionVersion`: the version of the draft the tests ran on, when the run says it. */
 export type RoundResult = { verdict: 'passed' | 'failed' | 'error' | 'infra' | 'not_run'; tests: ReportTest[]; retried: boolean; definitionVersion?: number };
 
@@ -38,6 +42,7 @@ export function reportTests(tests: Obj[], revisions: Map<string, number>, affect
             id, name: String(t.name ?? ''), kind: String(t.kind ?? 'action'),
             revision: Number(t.revision ?? revisions.get(id) ?? 1), status: String(t.status ?? 'not_run'),
             part: affected.has(id) ? 'changed' : 'unchanged',
+            ...(t.status === 'infra' && t.code === 'no_renderer' ? { code: 'no_renderer' as const } : {}),
         };
     });
 }
@@ -83,8 +88,15 @@ export type JobsPort = {
     latest(appId: string, tableId: string, kind: string): Promise<{ status: string; jobId: string; rows?: number; done?: number; startedAt?: string | null } | null>;
 };
 
+/** The data job queue's side of a round: queue it in the go-live lane (dataJobQueue.mts enqueue). */
+export type QueuePort = {
+    enqueue(input: { appId: string; orgId: string | null; tableId: string; kind: string; lane: 'golive'; trigger?: string; payload?: Obj | null }): Promise<{ jobId: string; existing: boolean }>;
+};
+
 export type RoundDeps = {
     jobs: () => JobsPort;
+    /** The queue: a round is queued in the go-live lane and the worker runs it (./goLiveJob.mts). Absent: in place. */
+    queue?: () => QueuePort;
     /** `onProgress` is told after each test, so the job row says how far the round is. */
     runTests: (args: Obj, userId: string, onProgress?: (done: number, total: number) => void) => Promise<Obj>;
     log: { warn(msg: string): void };
@@ -94,6 +106,8 @@ export type RoundDeps = {
 
 export type RoundRequest = {
     appId: string; ownerId: string; fingerprint: string; testCount: number;
+    /** Who asked for the round, and the app's organisation: what the queued job carries to rebuild it. */
+    actorId?: string; orgId?: string | null;
     revisions: Map<string, number>; affected: Set<string>;
     /** Saves the report; answers what the continuation needs. */
     onResult: (round: RoundResult) => Promise<void>;
@@ -155,7 +169,7 @@ async function lost(req: RoundRequest, deps: RoundDeps): Promise<void> {
  * whose job was taken from it (interrupted as silent) stops: no verdict, no continuation, and the
  * request hears it ended (`onLost`), as it does when the round or its handler throws.
  */
-async function runRound(jobId: string, req: RoundRequest, deps: RoundDeps): Promise<void> {
+async function runRound(jobId: string, req: RoundRequest, deps: Pick<RoundDeps, 'jobs' | 'runTests' | 'log' | 'heartbeatMs'>): Promise<void> {
     const jobs = deps.jobs();
     const progress = progressOf(jobs, jobId);
     const alive = keepAlive(jobs, jobId, deps.heartbeatMs ?? 20_000, progress);
@@ -185,16 +199,24 @@ async function runRound(jobId: string, req: RoundRequest, deps: RoundDeps): Prom
  * in the background (`done` resolves when it is over, for a caller or a test that waits).
  */
 export async function startFullRound(req: RoundRequest, deps: RoundDeps = defaultRoundDeps()): Promise<{ started: boolean; jobId: string | null; done: Promise<void> }> {
+    if (deps.queue) {
+        const payload = { actorId: req.actorId ?? req.ownerId, fingerprint: req.fingerprint, testCount: req.testCount };
+        const queued = await deps.queue().enqueue({ appId: req.appId, orgId: req.orgId ?? null, tableId: ROUND_TABLE, kind: ROUND_KIND, lane: 'golive', trigger: 'check', payload });
+        return { started: !queued.existing, jobId: queued.jobId, done: Promise.resolve() };
+    }
     const jobId = await deps.jobs().start(req.appId, ROUND_TABLE, ROUND_KIND, req.testCount, req.fingerprint);
     if (!jobId) return { started: false, jobId: null, done: Promise.resolve() };
     const done = runRound(jobId, req, deps);
     return { started: true, jobId, done };
 }
 
-/** Whether a check of the app is running now, and its job. */
-export async function runningRound(appId: string, deps: RoundDeps = defaultRoundDeps()): Promise<{ running: boolean; jobId: string | null }> {
+/** A round that waits in the queue is on its way: it counts as running. */
+const inProgress = (status: string | undefined): boolean => status === 'running' || status === 'queued';
+
+/** Whether a check of the app is running (or queued) now, and its job. */
+export async function runningRound(appId: string, deps: Pick<RoundDeps, 'jobs'> = defaultRoundDeps()): Promise<{ running: boolean; jobId: string | null }> {
     const job = await deps.jobs().latest(appId, ROUND_TABLE, ROUND_KIND);
-    return { running: job?.status === 'running', jobId: job?.status === 'running' ? job.jobId : null };
+    return { running: inProgress(job?.status), jobId: inProgress(job?.status) ? job?.jobId ?? null : null };
 }
 
 export type RoundProgress = { running: boolean; done: number; total: number; startedAt: string | null };
@@ -203,13 +225,42 @@ export type RoundProgress = { running: boolean; done: number; total: number; sta
 export async function roundProgress(appId: string, deps: Pick<RoundDeps, 'jobs'> = defaultRoundDeps()): Promise<RoundProgress | null> {
     const job = await deps.jobs().latest(appId, ROUND_TABLE, ROUND_KIND);
     if (!job) return null;
-    return { running: job.status === 'running', done: job.done ?? 0, total: job.rows ?? 0, startedAt: job.startedAt ?? null };
+    return { running: inProgress(job.status), done: job.done ?? 0, total: job.rows ?? 0, startedAt: job.startedAt ?? null };
+}
+
+/** What the worker hands a claimed round: its beat (false once the claim is lost) and where its progress goes. */
+export type ClaimedRoundPort = {
+    beat: (counts: { rowsIn: number; rejected: number }) => Promise<boolean>;
+    progress: (done: number, total: number) => Promise<boolean>;
+};
+/** How a round the worker ran ended, as the worker's answer (warehouse/jobKinds.mts JobAnswer). */
+export type ClaimedRoundEnd = { status: 'done' | 'failed'; rowsIn: number; rejected: number; error: string | null } | { lost: true };
+
+/**
+ * Runs a round the worker claimed (./goLiveJob.mts): the same round, retry and continuation as in
+ * place, its progress and its end written through the claim instead of a job row of its own.
+ */
+export async function runClaimedRound(jobId: string, req: RoundRequest, port: ClaimedRoundPort, deps: Pick<RoundDeps, 'runTests' | 'log' | 'heartbeatMs'> = defaultRoundDeps()): Promise<ClaimedRoundEnd> {
+    let end: ClaimedRoundEnd = { lost: true };
+    const jobs: JobsPort = {
+        start: async () => jobId,
+        latest: async () => null,
+        beat: async (_id, p) => {
+            const alive = await port.beat({ rowsIn: p.done, rejected: p.errors });
+            if (alive) await port.progress(p.done, req.testCount);
+            return alive;
+        },
+        finish: async (_id, status, p, error) => { end = { status, rowsIn: p.done, rejected: p.errors, error: error ?? null }; },
+    };
+    await runRound(jobId, req, { ...deps, jobs: () => jobs });
+    return end;
 }
 
 export function defaultRoundDeps(): RoundDeps {
     const tableJobs = nodeRequire('../../stores/studioAppData/tableJobs.mts') as typeof import('../../stores/studioAppData/tableJobs.mts');
     return {
         jobs: () => tableJobs.tableJobStore(),
+        queue: () => (nodeRequire('../../stores/studioAppData/dataJobQueue.mts') as typeof import('../../stores/studioAppData/dataJobQueue.mts')).dataJobQueue(),
         runTests: (args, userId, onProgress) => {
             const tests = nodeRequire('../appTests/runTests.mts') as typeof import('../appTests/runTests.mts');
             return tests.runTests(args, userId, { ...tests.defaultTestDeps(), ...(onProgress ? { onProgress } : {}) });

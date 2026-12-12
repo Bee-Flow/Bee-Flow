@@ -50,7 +50,8 @@ export function baseColumns(m: Measure, joins: PathJoins, partitionSql: string[]
         value,
         where,
         rank: {
-            sql: `ROW_NUMBER() OVER (${partition.length ? `PARTITION BY ${partition.join(', ')} ` : ''}ORDER BY ${inWhere}${order} ${dir} NULLS LAST)`,
+            // The last period of a picture in time (measureTime.mts): every row of it counts, so the rank ties.
+            sql: `${agg.lastPeriod === true ? 'RANK()' : 'ROW_NUMBER()'} OVER (${partition.length ? `PARTITION BY ${partition.join(', ')} ` : ''}ORDER BY ${inWhere}${order} ${dir} NULLS LAST)`,
             params: where ? [...where.params] : [],
         },
     };

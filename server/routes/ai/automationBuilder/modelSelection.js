@@ -35,7 +35,7 @@ async function resolveTurnModel(turn) {
     // exactly what this user's dropdown offers (plus 'auto'), never
     // 'swarm' (chat-only). applyAddAi/applyUpdateStep validate against
     // this set so the model can't pick a tier the user doesn't have.
-    draftWrap._allowedModelTiers = new Set(['auto', ...Object.keys(permittedTiers).filter(k => k !== 'swarm' && k !== 'standard')]);
+    draftWrap._allowedModelTiers = new Set(['auto', ...Object.keys(permittedTiers).filter(k => k !== 'swarm')]);
 
     let resolvedTier = requestedTier;
     if (resolvedTier === 'auto') {

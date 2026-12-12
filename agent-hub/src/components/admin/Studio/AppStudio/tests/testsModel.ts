@@ -7,6 +7,8 @@ import type { Coverage, TestOutcome, TestStatus, TestSummary } from './testsApi'
 import { isUnary, shownValue } from './specForm';
 import { opWord, pathLabel } from './specWords';
 import { sayMsg } from './sayMsg';
+import { nOf } from '@/utils/plural';
+import type { GoLiveLine } from './goLiveApi';
 
 /** The StatusPill status of a test status: a failure and an error are both red, a round cut short waits. */
 export type PillStatus = 'done' | 'failed' | 'waiting' | 'draft';
@@ -114,6 +116,8 @@ export function shownStatus(test: Pick<TestSummary, 'id' | 'status'>, outcomes: 
  */
 function failureLine(f: TestOutcome['failures'][number], t: TranslateFn): string {
     const what = pathLabel(t, f.path);
+    // A line that already says what it is about (the buttons, a step of a journey, the look) is shown as it is.
+    if (f.reason && /^(reach\.|journey\[|snapshot$)/.test(f.path)) return sayMsg(t, f.reasonMsg, f.reason);
     if (f.reason) return t('studio_tests.failure_reason', '{what}: {reason}', { what, reason: sayMsg(t, f.reasonMsg, f.reason) });
     const op = f.op ?? 'is';
     const actual = f.actual === undefined ? t('studio_tests.failure_nothing', 'nothing') : shownValue(f.actual);
@@ -122,10 +126,16 @@ function failureLine(f: TestOutcome['failures'][number], t: TranslateFn): string
         : t('studio_tests.failure_line', '{what} is {actual}; the test expects: {op} {expected}.', { what, actual, op: opWord(t, op), expected: shownValue(f.expected) });
 }
 
+/** The run drew a screen whose look nobody approved yet: it waits for a person, it is no error of the app. */
+export function lookWaits(outcome: Pick<TestOutcome, 'status' | 'code'> | null | undefined): boolean {
+    return !!outcome && outcome.status === 'error' && outcome.code === 'no_baseline';
+}
+
 /** The lines a run gave about one test: the hint first, then each failed expectation in words. */
 export function outcomeLines(outcome: TestOutcome | null | undefined, t: TranslateFn): string[] {
     if (!outcome || outcome.status === 'passed') return [];
     const lines: string[] = [];
+    if (lookWaits(outcome)) return [t('studio_tests.look_waits', 'No look of this screen is approved yet. The look this run drew waits below: approve it, and the test compares with it from then on.')];
     if (outcome.error) lines.push(outcome.error);
     if (outcome._fixHint) lines.push(outcome._fixHint);
     for (const f of outcome.failures ?? []) lines.push(failureLine(f, t));
@@ -135,4 +145,16 @@ export function outcomeLines(outcome: TestOutcome | null | undefined, t: Transla
 /** Why a builder has no Run (collab/buildRights.ts `tests_run`): the owner runs the tests. */
 export function runOwnerOnly(t: TranslateFn): string {
     return t('studio_tests.run_owner_only', 'The owner of the app runs the tests: a run uses their connections.');
+}
+
+/**
+ * What ticking a line's box does, in words: for failing tests that the app goes live all the same,
+ * with how many fail; for any other line that the person saw it.
+ */
+export function ackLabel(line: GoLiveLine, t: TranslateFn): string {
+    if (line.code !== 'tests_red') return t('studio_tests.golive_ack', 'Acknowledge');
+    const count = line.msg?.values?.count;
+    return typeof count === 'number' && count > 0
+        ? nOf(t, 'studio_tests.golive_ack_tests_red', count, 'Publish anyway, although {count} test fails', 'Publish anyway, although {count} tests fail')
+        : t('studio_tests.golive_ack_tests_red_any', 'Publish anyway, although tests fail');
 }

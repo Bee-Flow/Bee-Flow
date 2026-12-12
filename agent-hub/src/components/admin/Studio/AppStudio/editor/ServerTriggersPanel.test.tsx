@@ -5,6 +5,7 @@ import ServerTriggersPanel from './ServerTriggersPanel';
 import type { TriggerState, TriggerView, TriggersApi } from './serverTriggersApi';
 import { definitionTriggers, setTriggers, withEnabled } from '../state/serverTriggerOps';
 import type { AppDefinition } from '../inspector/appDefinition';
+import type { Measure } from '../measures/measuresModel';
 import { renderWithClient } from '@/test/render';
 
 const DEF = (triggers?: unknown[]): AppDefinition => ({
@@ -19,9 +20,10 @@ const VIEW = (over: Partial<TriggerView> = {}): TriggerView => ({
 
 let api: { list: ReturnType<typeof vi.fn>; setEnabled: ReturnType<typeof vi.fn> };
 const state = (s: TriggerState) => api.list.mockResolvedValue(s);
-function mount(definition: AppDefinition) {
+const MEASURES: Measure[] = [{ key: 'revenue', name: 'Revenue', table: 'orders' }, { key: 'orders', table: 'orders' }];
+function mount(definition: AppDefinition, { reportDelivery = true, measures = MEASURES }: { reportDelivery?: boolean; measures?: Measure[] } = {}) {
     const onCommit = vi.fn();
-    renderWithClient(<ServerTriggersPanel appId="app1" definition={definition} onCommit={onCommit} api={api as unknown as TriggersApi} />);
+    renderWithClient(<ServerTriggersPanel appId="app1" definition={definition} onCommit={onCommit} api={api as unknown as TriggersApi} measures={measures} reportDelivery={reportDelivery} />);
     return onCommit;
 }
 
@@ -37,6 +39,14 @@ describe('<ServerTriggersPanel>', () => {
         expect(screen.getByTestId('triggers-runs-as').textContent).toContain('runs as the owner of this app');
         expect(screen.getByTestId('logic-server-triggers').textContent).toContain('only runs once the app is published');
         expect(api.list).not.toHaveBeenCalled();
+    });
+
+    it('a trigger that starts when a source has loaded new data is said in words, with no schedule fields and no table id', () => {
+        mount(DEF([{ id: 'trigger1', kind: 'dataReady', actionId: 'act_job1', tableId: 'tbl_a1b2c3' }]));
+        const row = document.querySelector('[data-app-trigger="trigger1"]') as HTMLElement;
+        expect(within(row).getByText('When a source has loaded new data into a table')).toBeInTheDocument();
+        expect(row.textContent).not.toContain('tbl_a1b2c3');
+        expect(within(row).queryByLabelText(/minutes|Every/i)).not.toBeInTheDocument();
     });
 
     it('adds a schedule to the draft: every hour, on the first action', async () => {
@@ -56,6 +66,55 @@ describe('<ServerTriggersPanel>', () => {
         expect(definitionTriggers(onCommit.mock.calls[2][0])[0].enabled).toBe(false);
         await user.click(screen.getByRole('button', { name: 'Remove this trigger' }));
         expect('triggers' in onCommit.mock.calls[3][0]).toBe(false);
+    });
+
+    it('a threshold is offered only while report delivery is on and the app has a measure', () => {
+        mount(DEF(), { reportDelivery: false });
+        expect(screen.queryByLabelText('Add a threshold on a measure')).not.toBeInTheDocument();
+        cleanup();
+        mount(DEF(), { measures: [] });
+        expect(screen.queryByLabelText('Add a threshold on a measure')).not.toBeInTheDocument();
+        cleanup();
+        mount(DEF());
+        expect(screen.getByLabelText('Add a threshold on a measure')).toBeInTheDocument();
+    });
+
+    it('a threshold starts as a draft with labelled fields; nothing is committed before the limit is written', async () => {
+        const user = userEvent.setup();
+        const onCommit = mount(DEF());
+        await user.selectOptions(screen.getByLabelText('Add a threshold on a measure'), 'revenue');
+        const draft = screen.getByTestId('threshold-draft');
+        expect(onCommit).not.toHaveBeenCalled();
+        expect((within(draft).getByLabelText('Measure to watch') as HTMLSelectElement).value).toBe('revenue');
+        expect((within(draft).getByLabelText('The limit') as HTMLInputElement).value).toBe('');
+        await user.selectOptions(within(draft).getByLabelText('Then'), 'act_job1');
+        const add = within(draft).getByRole('button', { name: 'Add the warning' });
+        expect(add).toBeDisabled();
+        await user.type(within(draft).getByLabelText('The limit'), '20000');
+        await user.click(add);
+        expect(definitionTriggers(onCommit.mock.calls[0][0])).toEqual([
+            { id: 'trigger1', kind: 'measureThreshold', actionId: 'act_job1', measure: 'revenue', op: 'lt', value: 20000, schedule: { everyMinutes: 60 } },
+        ]);
+    });
+
+    it('a threshold can be set up in an app without any action yet: the draft makes the mail', () => {
+        const empty = { schemaVersion: 2, screens: [], actions: {} } as unknown as AppDefinition;
+        mount(empty);
+        expect(screen.getByLabelText('Add a threshold on a measure')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Add a schedule' })).not.toBeInTheDocument();
+    });
+
+    it('a saved threshold is listed next to a schedule, in a sentence and with labelled fields', async () => {
+        const user = userEvent.setup();
+        const onCommit = mount(DEF([HOURLY, { id: 'trigger2', kind: 'measureThreshold', actionId: 'act_job1', measure: 'gone_one', op: 'gt', value: 100, schedule: { everyMinutes: 60 } }]));
+        const row = document.querySelector('[data-app-trigger="trigger2"]') as HTMLElement;
+        expect(document.querySelector('[data-app-trigger="trigger1"]')).toBeInTheDocument();
+        expect(within(row).getByText('When gone_one (no longer in the app) rises above 100')).toBeInTheDocument();
+        expect(within(row).getByText('The limit')).toBeInTheDocument();
+        const pick = within(row).getByLabelText('Measure to watch') as HTMLSelectElement;
+        expect([...pick.options].map((o) => o.textContent)).toEqual(['gone_one (no longer in the app)', 'Revenue', 'orders']);
+        await user.selectOptions(pick, 'orders');
+        expect(definitionTriggers(onCommit.mock.calls[0][0])[1].measure).toBe('orders');
     });
 
     it('a draft shows the trigger as not armed', async () => {

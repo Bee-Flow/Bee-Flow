@@ -31,7 +31,7 @@ type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const connectorsOf = (model: unknown): Obj[] => (isObject(model) && Array.isArray(model.connectors) ? model.connectors.filter(isObject) : []);
 const tablesOf = (model: unknown): Obj[] => (isObject(model) && Array.isArray(model.tables) ? model.tables.filter(isObject) : []);
-const SOURCE_KINDS = ['rest', 'integration_tool', 'file'];
+const SOURCE_KINDS = ['rest', 'integration_tool', 'file', 'database'];
 
 export async function listSavedConnections(draft: Draft, _args: unknown, deps: ToolDeps = toolDeps): Promise<Obj> {
     const refused = await gateOf(draft, deps);

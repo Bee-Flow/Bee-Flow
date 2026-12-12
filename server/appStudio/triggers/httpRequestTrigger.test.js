@@ -40,7 +40,7 @@ test('a schedule trigger may start an action that calls a web service: no trigge
 });
 
 test('a trigger kind that refuses http_request still refuses it, and the schedule kind next to it does not', async () => {
-    const record = { kind: 'record', since: 3, fields: ['tableId'], canon: (raw) => ({ tableId: String(raw.tableId) }), validate() {}, config: (t) => ({ tableId: t.tableId }), refusedKinds: ['http_request'], shape: '{…}', description: 'On a changed record.' };
+    const record = { kind: 'record', since: 3, fields: ['tableId'], canon: (raw) => ({ tableId: String(raw.tableId) }), validate() {}, config: (t) => ({ tableId: t.tableId }), refusedKinds: ['http_request'], test: 'capture', shape: '{…}', description: 'On a changed record.' };
     await _withTriggerKinds([schedule, record], () => {
         assert.equal(runsUnattended('http_request', record.refusedKinds), false);
         const def = withCall([

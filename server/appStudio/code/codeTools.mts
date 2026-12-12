@@ -1,7 +1,8 @@
 /**
  * The AI builder tools for an app's code components (builderTools/tools/app_code_*.js): list, read,
  * write, edit and delete the files of the code tree, declare a component's schema, build, show the
- * types a component is checked against, and turn a react_block into a code component.
+ * types a component is checked against, turn a react_block into a code component, make a code
+ * screen (./codeScreen.mts) and draw one component on its own (./codeRender.mts).
  *
  * Every tool refuses with a sentence while code components are off (codePolicy.mts) and while the
  * app is not saved yet (the code is stored next to the app, by its id). Each change to a file or a
@@ -12,12 +13,18 @@
 import { applySourceEdits, SourceEditFailure, sourceEditsProblem, type SourceEdit } from '../../utils/sourceEdits.mts';
 import { codeComponentsRefusal, draftOrgId } from '../codePolicy.mts';
 import { adoptCanonical, ops } from '../builderTools/blockToolShared.mts';
-import { buildAndPin, codeFileProblem, defaultCodeStore, writeCodeFile, type CodeCtx } from './codeTree.mts';
-import { canonCodeComponents, COMPONENTS_DIR, isComponentName, isMemberName, isObject } from './codeComponents.mts';
+import { buildAndPin, captureCodePart, codeFileProblem, defaultCodeStore, writeCodeFile, type CodeCtx } from './codeTree.mts';
+import { packTree, unpackTree } from './treeArchive.mts';
+import { replaceTree } from './treeReplace.mts';
+import { canonCodeComponents, componentDecl, COMPONENTS_DIR, isComponentName, isMemberName, isObject } from './codeComponents.mts';
 import { renameCodeProp } from '../../shared/appDefinition/codeOps.mjs';
 import { codeComponentEnvTypes } from './envTypes.mts';
 import { frameModules } from './vendorPackage.mts';
 import { buildRefusal } from './buildBudget.mts';
+import { upsertCodeScreen } from './codeScreen.mts';
+import { renderCodeComponent } from './codeRender.mts';
+import { takeTurnRender } from '../screenRenderer.mts';
+import { mockProblems, valueProblems } from './componentValues.mts';
 
 type Obj = Record<string, unknown>;
 export type CodeToolWrap = { def: Obj; appId?: string | null; orgId?: string | null; userId?: string; dataModel?: unknown };
@@ -42,9 +49,9 @@ function ctxOf(wrap: CodeToolWrap): CodeCtx {
 }
 
 /** Build, pin in the draft, and answer with the build. */
-async function rebuilt(wrap: CodeToolWrap, extra: Obj = {}): Promise<Obj> {
+async function rebuilt(wrap: CodeToolWrap, extra: Obj = {}, budgetTaken = false): Promise<Obj> {
     const next = structuredClone(wrap.def);
-    const over = await buildRefusal(wrap.userId);
+    const over = budgetTaken ? null : await buildRefusal(wrap.userId);
     if (over) {
         const kept = adoptCanonical(wrap, next, { ...extra, build: null });
         kept._fixHint = over;
@@ -217,4 +224,67 @@ export const promoteBlock = guarded(async (wrap, a) => {
     wrap.def = next;
     const notes = typeof block.css === 'string' && block.css ? ['The block\'s stylesheet was not carried over: style the component inside its code.'] : [];
     return rebuilt(wrap, { component: name, nodeId, entry: decl.entry, notes });
+});
+
+// ── app_code_screen ────────────────────────────────────────────────────────────────────────
+
+/** Make a code screen (a whole screen written as one code component) or change one: ./codeScreen.mts. */
+export const codeScreen = guarded(async (wrap, a) => {
+    const made = upsertCodeScreen(wrap.def, a);
+    if ('error' in made) return made;
+    return adoptCanonical(wrap, made.def, { screenId: made.screenId, nodeId: made.nodeId, created: made.created });
+});
+
+// ── app_code_render ────────────────────────────────────────────────────────────────────────
+
+const VIEWPORTS = new Set(['desktop', 'tablet', 'mobile']);
+
+/** One component drawn on its own with values and mocks (./codeRender.mts), as an image with what it showed and called. */
+export const renderComponent = guarded(async (wrap, a) => {
+    const name = str(a.component);
+    const decl = componentDecl(wrap.def, name);
+    if (!decl) return fail(`No code component ${JSON.stringify(name)} is declared.`, 'app_code_list shows the components.');
+    const values = isObject(a.values) ? a.values : {};
+    const wrong = [...valueProblems(decl, values, wrap.dataModel), ...mockProblems(decl, a.mocks)].map((p) => p.message);
+    if (wrong.length) return fail(wrong.join(' '), 'Give each prop a value of its declared type (a binding prop a list of rows); mocks is { queries, events, vars } by declared name.');
+    // The same headless browser as app_screenshot, and the same renders per turn (screenRenderer.mts).
+    const spent = takeTurnRender(wrap as CodeToolWrap & { _screenshotsThisTurn?: number });
+    if (spent) return { content: spent };
+    const app = { id: wrap.appId as string, userId: String(wrap.userId ?? ''), organizationId: wrap.orgId ?? null };
+    const shot = await renderCodeComponent({ app, def: wrap.def, component: name, values, mocks: isObject(a.mocks) ? a.mocks : {}, viewport: VIEWPORTS.has(str(a.viewport)) ? str(a.viewport) : 'desktop' });
+    if (!shot.ok) return { content: `Not drawn: ${shot.reason}` };
+    const calls = shot.calls.map((c) => `${c.op}:${c.name}`);
+    const parts = [
+        `${name} drawn on its own (${shot.width}x${shot.height}), with the given values and the fake broker; nothing was read or sent.`,
+        `Calls it made: ${calls.length ? calls.slice(0, 20).join(', ') : 'none'}.`,
+        shot.errors.length ? `Errors while drawing (${shot.errors.length}):\n- ${shot.errors.slice(0, 10).join('\n- ')}` : 'No errors while drawing.',
+    ];
+    return { content: parts.join('\n\n'), text: shot.text.slice(0, 1000), calls, _screenshotDataUrl: shot.dataUrl, _screenshotCaption: `Code component · ${name}` };
+});
+
+// ── app_code_export / app_code_import ────────────────────────────────────────────────────────
+
+/** The code tree the draft pins (else the working tree) as a .tar.gz, base64 (./treeArchive.mts). */
+export const exportCode = guarded(async (wrap) => {
+    const files = await captureCodePart(wrap.appId as string, defaultCodeStore(), wrap.def);
+    if (!files.length) return fail('This app has no code files yet.');
+    const archive = packTree(files);
+    return { format: 'tar+gzip', encoding: 'base64', files: files.length, bytes: archive.length, archive: archive.toString('base64') };
+});
+
+/**
+ * An archive becomes the working tree, whole or not at all (./treeArchive.mts checks every file
+ * first): a build that may not start now refuses it before anything is written; a write that fails
+ * puts the working tree back as it was. Then the code is built again and pinned.
+ */
+export const importCode = guarded(async (wrap, a) => {
+    const encoded = str(a.archive);
+    if (!encoded) return fail('archive is the .tar.gz of the code, base64.', 'app_code_export gives one.');
+    const unpacked = unpackTree(Buffer.from(encoded, 'base64'));
+    if ('error' in unpacked) return fail(unpacked.error);
+    const over = await buildRefusal(wrap.userId);
+    if (over) return fail(`Nothing was imported. ${over}`);
+    const written = await replaceTree(ctxOf(wrap), unpacked.files);
+    if (written) return fail(`Nothing was imported: ${written}`, 'Fix the archive and import it again.');
+    return rebuilt(wrap, { imported: unpacked.files.length, ...(unpacked.warnings.length ? { warnings: unpacked.warnings } : {}) }, true);
 });

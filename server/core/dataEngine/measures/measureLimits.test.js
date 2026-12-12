@@ -30,10 +30,10 @@ const refusal = (query) => { try { compileMeasureQuery(measureModel(), query, OW
 
 test('the defaults are the numbers that were constants', () => {
     const defaults = Object.fromEntries(Object.entries(MEASURE_LIMITS).map(([name, l]) => [name, l.fallback]));
-    assert.deepEqual({ ...defaults, cacheBytesPerApp: undefined }, {
+    assert.deepEqual({ ...defaults, cacheBytesPerApp: undefined, exportBytes: undefined }, {
         perApp: 1000, perQuery: 16, pathHops: 4, calcDepth: 10, cacheSeconds: 300, cacheBytesPerApp: undefined, calendarYears: 200,
         whereClauses: 10, perFields: 4, params: 16, inValues: 200, byEntries: 8, filters: 20, sortColumns: 3,
-        rollingPeriods: 1000, topN: 1000, ignorePaths: 20, builderListed: 40, builderHinted: 20, builderReadChars: 200, exprLength: 2000, exprDepth: 32, exprNodes: 400,
+        rollingPeriods: 1000, topN: 1000, ignorePaths: 20, builderListed: 40, builderHinted: 20, builderReadChars: 200, contextEntries: 40, filterValues: 1000, drillRows: 1000, matrixCells: 20000, exportRows: 100000, exportBytes: undefined, deliveryRecipients: 50, deliveryMinIntervalMinutes: 60, exprLength: 2000, exprDepth: 32, exprNodes: 400,
     });
 });
 

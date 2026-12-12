@@ -29,6 +29,7 @@ import { codeComponentsSwitch, draftOrgId, type BuilderDraftLike } from '../code
 export const CODE_TOOL_NAMES: readonly string[] = Object.freeze([
     'app_code_list', 'app_code_read', 'app_code_write', 'app_code_edit', 'app_code_delete',
     'app_code_component', 'app_code_build', 'app_code_types', 'app_code_promote_block',
+    'app_code_screen', 'app_code_render', 'app_code_export', 'app_code_import',
 ]);
 
 /** The code tools a small model gets while code components are on: declare, check, write, fix, build. */
@@ -82,6 +83,8 @@ const ON_NOTE = [
     'A code component is a part of a screen written in React (TSX): declared once with its settings, then placed like any other component, as often as needed.',
     'Write one when the user asks for a code component or for custom code, and when no catalogue component fits what they ask (a planner, a timeline, a custom chart, an interactive card grid). Forms, sortable tables, filter lists and per-field rules stay on catalogue components.',
     'The order: app_code_component { name, props, events } (the schema) -> app_code_types { component } -> app_code_write components/<Name>/index.tsx -> fix what the build reports with app_code_edit until build.status is "ok" -> app_add_components { type: "code_component", props: { component: "<Name>" } }.',
+    'For every new code component, keep a component test: check it drawn on its own with app_code_render, then save what it must show with app_upsert_test { kind: "component", target: { component }, spec: { values, expect } }.',
+    'A whole page the catalogue cannot build (a planner, a board of its own) is a code screen: app_code_screen { name, component }. It is never on a public page.',
     'Before the first one, read app_inspect_catalog {components:["topic:code_components"]}.',
     'Talk to the user in the language they write in, in everyday words: no tool names, file paths or TypeScript in your reply.',
 ].join(' ');

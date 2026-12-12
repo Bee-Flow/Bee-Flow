@@ -9,6 +9,12 @@
  *   sent, effects,         what a saved test recorded instead of doing it: { count, items[] }
  *   wouldWrite             (mails; automations, approvals and other effects; record and file
  *                          writes), e.g. sent.count, wouldWrite.items[0].values.status
+ *   rows.<table>           a test in the app's test twin: the table's rows after the run,
+ *                          { count, items[], <$key>: row }, e.g. rows.orders.o1.status, rows.orders.count
+ *   fired                  a test in the twin: the record triggers of the draft the run's writes
+ *                          would start, { count, items[{ triggerId, tableId, event, rowId }] }; in a
+ *                          trigger test, how often its own trigger would start (a number), and
+ *   firedAll               there, every trigger's { count, items }
  *   <step path>[.<field>]  one step's outcome, the longest known walker path first:
  *                          .status (ok | error | skipped | refused | not_run), .result…, .error,
  *                          .code, .prompt (an ai_generate step's filled-in prompt), .count
@@ -39,7 +45,7 @@ export type ExpectationResult = { path: string; op: string; expected?: unknown; 
 
 /** The outcome fields a step path may read after the step itself. */
 export const OUTCOME_FIELDS: readonly string[] = Object.freeze(['status', 'result', 'error', 'code', 'prompt', 'count', 'mocked', 'ms', 'note', 'attempts', 'handled']);
-const RUN_ROOTS: readonly string[] = Object.freeze(['ok', 'stopped', 'vars', 'result', 'sent', 'effects', 'wouldWrite']);
+const RUN_ROOTS: readonly string[] = Object.freeze(['ok', 'stopped', 'vars', 'result', 'sent', 'effects', 'wouldWrite', 'rows', 'fired', 'firedAll']);
 /** What a saved test recorded instead of doing it: { count, items[] } each (mcpRunHost.mts Capture). */
 const CAPTURE_ROOTS: readonly string[] = Object.freeze(['sent', 'effects', 'wouldWrite']);
 const EMPTY_CAPTURE = Object.freeze({ count: 0, items: Object.freeze([]) });
@@ -82,7 +88,7 @@ export function pathProblem(path: unknown, known: Iterable<string>): string | nu
         return OUTCOME_FIELDS.includes(field) ? null : `"${p.slice(0, 80)}": after a step path read one of ${OUTCOME_FIELDS.join(', ')}`;
     }
     if (runRootOf(p)) return null;
-    return `"${p.slice(0, 80)}" starts with neither ok, stopped, vars, result, sent, effects, wouldWrite nor a step path of this action`;
+    return `"${p.slice(0, 80)}" starts with neither ok, stopped, vars, result, sent, effects, wouldWrite, rows, fired, firedAll nor a step path of this action`;
 }
 
 function rest(path: string, root: string): string {
@@ -92,6 +98,17 @@ function rest(path: string, root: string): string {
 function outcomeObject(o: Outcome): Obj {
     const { path: _p, kind: _k, ordinal: _o, ...fields } = o;
     return { ...fields, mocked: o.mocked === true, attempts: o.attempts ?? (o.count ? 1 : 0), handled: o.handled === true };
+}
+
+/** The tables an expectation reads back from the twin (`rows.<table>...`). */
+export function rowTablesOf(expect: Expectation[]): string[] {
+    const out = new Set<string>();
+    for (const e of expect) {
+        const tokens = typeof e.path === 'string' ? paths().parsePath(e.path.trim()) : null;
+        const [root, table] = Array.isArray(tokens) ? tokens as Array<{ key?: unknown }> : [];
+        if (root?.key === 'rows' && typeof table?.key === 'string') out.add(table.key);
+    }
+    return [...out];
 }
 
 /** The value `path` names in the run, undefined when absent. */
@@ -108,6 +125,9 @@ export function readPath(view: OutcomeView, path: string): unknown {
     if (root === 'stopped') return view.stopped;
     if (root === 'vars') return get(view.vars, rest(p, 'vars'));
     if (root === 'result') return get(view.result, rest(p, 'result'));
+    if (root === 'rows') return get(view.rows ?? {}, rest(p, 'rows'));
+    if (root === 'fired') return get(view.fired ?? EMPTY_CAPTURE, rest(p, 'fired'));
+    if (root === 'firedAll') return get(view.firedAll ?? EMPTY_CAPTURE, rest(p, 'firedAll'));
     if (root && CAPTURE_ROOTS.includes(root)) {
         const list = view.captured ? view.captured[root as 'sent' | 'effects' | 'wouldWrite'] : EMPTY_CAPTURE;
         return get(list, rest(p, root));
@@ -115,15 +135,43 @@ export function readPath(view: OutcomeView, path: string): unknown {
     return undefined;
 }
 
+type ReasonMsg = NonNullable<ExpectationResult['reasonMsg']>;
+
+/**
+ * Why the run stopped, as a key with values: a step at the top of the action by its number, a
+ * nested one by its error alone; a write that left a required field empty names that field.
+ */
+function stopMsg(view: OutcomeView): ReasonMsg {
+    const failed = view.failed;
+    const top = failed ? /^steps\[(\d+)\]$/.exec(failed.path) : null;
+    if (failed && failed.code === 'required_value' && failed.field) {
+        return top
+            ? { key: 'studio_tests.reason_required_step', values: { n: Number(top[1]) + 1, field: failed.field } }
+            : { key: 'studio_tests.reason_required', values: { field: failed.field } };
+    }
+    return top
+        ? { key: 'studio_tests.reason_stopped_step', values: { n: Number(top[1]) + 1, error: String(failed?.error ?? '') } }
+        : { key: 'studio_tests.reason_stopped', values: { why: failed ? String(failed.error ?? '') : String(view.stopped ?? '') } };
+}
+
 function implicitStop(view: OutcomeView): ExpectationResult | null {
     if (view.ok) return null;
     const why = view.failed ? `${view.failed.path} failed: ${view.failed.error}` : (view.stopped ?? 'an error');
-    // A step at the top of the action is named by its number; a nested one by its error alone.
-    const top = view.failed ? /^steps\[(\d+)\]$/.exec(view.failed.path) : null;
-    const reasonMsg: NonNullable<ExpectationResult['reasonMsg']> = top
-        ? { key: 'studio_tests.reason_stopped_step', values: { n: Number(top[1]) + 1, error: String(view.failed?.error ?? '') } }
-        : { key: 'studio_tests.reason_stopped', values: { why: view.failed ? String(view.failed.error ?? '') : String(view.stopped ?? '') } };
-    return { path: 'ok', op: 'is', expected: true, actual: false, pass: false, reason: `the run stopped: ${why}`, reasonMsg };
+    return { path: 'ok', op: 'is', expected: true, actual: false, pass: false, reason: `the run stopped: ${why}`, reasonMsg: stopMsg(view) };
+}
+
+/** One expectation against a value already read: the op's verdict, with why when it cannot say. */
+export function judgeValue(actual: unknown, e: Expectation, trim: (v: unknown) => unknown = (v) => v): ExpectationResult {
+    const { TEST_OF_OP, elementPasses } = rules();
+    let pass = false;
+    let reason: string | undefined;
+    try {
+        pass = Object.hasOwn(TEST_OF_OP, e.op) ? elementPasses(actual ?? null, TEST_OF_OP[e.op], e.value) : false;
+        if (!Object.hasOwn(TEST_OF_OP, e.op)) reason = `unknown op "${e.op}"`;
+    } catch {
+        reason = `op "${e.op}" could not compare these values`;
+    }
+    return { path: e.path, op: e.op, ...(isUnaryOp(e.op) ? {} : { expected: e.value }), actual: trim(actual ?? null), pass, ...(reason ? { reason } : {}) };
 }
 
 /**
@@ -131,22 +179,11 @@ function implicitStop(view: OutcomeView): ExpectationResult | null {
  * when no expectation reads ok or stopped. `trim` shapes `actual` for the report.
  */
 export function evaluateTest(view: OutcomeView, expect: Expectation[], trim: (v: unknown) => unknown = (v) => v): { pass: boolean; results: ExpectationResult[] } {
-    const { TEST_OF_OP, elementPasses } = rules();
-    const results: ExpectationResult[] = expect.map((e) => {
-        const actual = readPath(view, e.path);
-        const unary = isUnaryOp(e.op);
-        let pass = false;
-        let reason: string | undefined;
-        try {
-            pass = Object.hasOwn(TEST_OF_OP, e.op) ? elementPasses(actual ?? null, TEST_OF_OP[e.op], e.value) : false;
-            if (!Object.hasOwn(TEST_OF_OP, e.op)) reason = `unknown op "${e.op}"`;
-        } catch {
-            reason = `op "${e.op}" could not compare these values`;
-        }
-        return { path: e.path, op: e.op, ...(unary ? {} : { expected: e.value }), actual: trim(actual ?? null), pass, ...(reason ? { reason } : {}) };
-    });
-    const readsStop = expect.some((e) => runRootOf(e.path.trim()) === 'ok' || runRootOf(e.path.trim()) === 'stopped');
-    const stop = readsStop ? null : implicitStop(view);
-    if (stop) results.push(stop);
+    const results: ExpectationResult[] = expect.map((e) => judgeValue(readPath(view, e.path), e, trim));
+    const readsStop = (path: string) => runRootOf(path.trim()) === 'ok' || runRootOf(path.trim()) === 'stopped';
+    const stop = implicitStop(view);
+    if (stop && !expect.some((e) => readsStop(e.path))) results.push(stop);
+    // A failed check on ok or stopped says why the run stopped, so it never reads as a bare "false".
+    else if (stop) for (const r of results) if (!r.pass && !r.reason && readsStop(r.path)) Object.assign(r, { reason: stop.reason, reasonMsg: stop.reasonMsg });
     return { pass: results.every((r) => r.pass), results };
 }

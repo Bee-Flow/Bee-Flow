@@ -124,7 +124,7 @@ router.post('/layer-agent', requireAuth, layerAgentRateLimit, validate({ body: L
         // broader of them on the branch that locks in more expensive models in every following run.
         try {
             const tierMap = await getUserTierMap({ userOrgId: userOrgForTiers, userId });
-            draftWrap._allowedModelTiers = new Set(['auto', ...Object.keys(tierMap).filter(k => k !== 'swarm' && k !== 'standard')]);
+            draftWrap._allowedModelTiers = new Set(['auto', ...Object.keys(tierMap).filter(k => k !== 'swarm')]);
         } catch (e) {
             log.error('[layerAgent] tier map unreadable:', e.message);
             send('error', { error: 'Could not check which models this workspace may use. Try again.' });

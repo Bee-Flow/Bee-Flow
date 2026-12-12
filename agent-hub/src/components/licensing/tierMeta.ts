@@ -1,7 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
-import { Sparkles, Zap, Brain, Workflow, Users, PenLine, Lightbulb, Shuffle } from 'lucide-react';
+import { Sparkles, Zap, Brain, Users, PenLine, Lightbulb, Shuffle } from 'lucide-react';
 import beeFlowIcon from '../../assets/BeeFlow-logo-Icon-2026.svg';
 import type { ModelTierConfig } from '../../api/queries/modelTiers';
+import { readRetiredTier } from '../../utils/retiredTiers';
 
 export interface TierMeta {
     Icon: LucideIcon;
@@ -20,7 +21,7 @@ export interface TierMeta {
 // Fields:
 //   Icon     lucide component, used for the in-app monochrome icon
 //   emoji    string fallback for any place that still expects a single char
-//   iconSrc  optional image url override (Bee Flow logo for Flow/Swarm)
+//   iconSrc  optional image url override (Bee Flow logo for Investigate)
 //   label    human-readable tier name
 //   desc     short subtitle shown in the dropdown
 //   color    accent var — kept so consumers that draw a tinted dot/ring follow
@@ -31,7 +32,6 @@ export interface TierMeta {
 export const TIER_META: Record<string, TierMeta> = {
     auto:          { Icon: Shuffle,   emoji: '🔀',    label: 'Auto',          desc: 'Optimal choice',                       color: 'var(--accent-primary)' },
     fast:          { Icon: Zap,       emoji: '⚡',    label: 'Fast',          desc: 'Quick answers',                        color: 'var(--accent-primary)' },
-    standard:      { Icon: Workflow,  emoji: '🐝',   iconSrc: beeFlowIcon, label: 'Flow',  desc: 'Works through a hard question in several steps',  color: 'var(--accent-primary)', beta: true },
     swarm:         { Icon: Users,     emoji: '🐝🐝', iconSrc: beeFlowIcon, label: 'Investigate', desc: 'Looks things up in several places and writes an answer with sources',color: 'var(--accent-primary)', beta: true },
     thinking:      { Icon: Brain,     emoji: '🧠',    label: 'Think',         desc: 'Complex problems',                     color: 'var(--accent-primary)' },
     writer:        { Icon: PenLine,   emoji: '✍️',   label: 'Write',         desc: 'Long texts such as reports, letters and articles',color: 'var(--accent-primary)' },
@@ -42,14 +42,15 @@ export const TIER_META: Record<string, TierMeta> = {
 // Map a tier key to its icon-catalog id. Shared by both tier pickers
 // (ModelTierSelector dropdown, TierSlider composer control) so a renamed
 // catalog entry can't leave one of them rendering a fallback emoji.
-export function tierCatalogId(key: string | null | undefined) {
+export function tierCatalogId(raw: string | null | undefined) {
+    const key = readRetiredTier(raw);
     if (!key) return 'tier.fast';
     if (key.startsWith('custom:')) return 'tier.custom';
     return key === 'pro' ? 'tier.deep' : `tier.${key}`;
 }
 
 // The tiers that sit on a single "how hard should it think" axis, shallowest
-// first. Everything else — Flow, Swarm, Write, custom tiers — is a KIND of
+// first. Everything else — Investigate, Write, custom tiers — is a KIND of
 // work, not a depth: putting Write between Think and Deep Thinking on a slider
 // would assert a ranking that doesn't exist. The composer slider uses this
 // list; the dropdown keeps showing everything.
@@ -70,10 +71,10 @@ export function customTierMeta(key: string, cfg?: ModelTierConfig) {
     };
 }
 
-// Canonical ordering of the built-in tiers. Flow=standard, Swarm, Writer, Pro
-// etc. only appear when the server includes them (beta gates) AND they're
-// configured with a modelId.
-const STANDARD_TIER_ORDER = ['auto', 'fast', 'standard', 'swarm', 'thinking', 'writer', 'pro'];
+// Canonical ordering of the built-in tiers. Swarm, Writer, Pro etc. only
+// appear when the server includes them (beta gates) AND they're configured
+// with a modelId.
+const STANDARD_TIER_ORDER = ['auto', 'fast', 'swarm', 'thinking', 'writer', 'pro'];
 
 /**
  * The tier keys that should actually be shown to a user, given the server's
@@ -97,13 +98,15 @@ export function configuredTierKeys(tiers: Record<string, unknown> = {}) {
 // deep_thinking (same icon, same label), so it SHARES that key: a second key
 // with the same text would let a translator move the two apart and the one
 // tier would answer in two different words.
-export function tierI18nKey(tierKey: string) {
+export function tierI18nKey(raw: string) {
+    const tierKey = readRetiredTier(raw);
     return tierKey === 'pro' ? 'tier.deep_thinking' : `tier.${tierKey}`;
 }
 
 // Resolve a tier key to its display label. Falls back to a Capitalised raw key
 // if the tier isn't in TIER_META and isn't a custom tier.
-export function tierLabel(tierKey: string | null | undefined, tiers: Record<string, ModelTierConfig> = {}) {
+export function tierLabel(raw: string | null | undefined, tiers: Record<string, ModelTierConfig> = {}) {
+    const tierKey = readRetiredTier(raw);
     if (!tierKey) return '';
     if (TIER_META[tierKey]) return TIER_META[tierKey].label;
     if (tierKey.startsWith('custom:')) return customTierMeta(tierKey, tiers[tierKey]).label;
@@ -113,15 +116,17 @@ export function tierLabel(tierKey: string | null | undefined, tiers: Record<stri
 /** A tier's name in the language on screen: a built-in depth through its i18n key, a custom tier by its own name. */
 export function tierDisplayName(
     t: (key: string, fallback: string) => string,
-    tierKey: string | null | undefined,
+    raw: string | null | undefined,
     tiers: Record<string, ModelTierConfig> = {},
 ) {
+    const tierKey = readRetiredTier(raw);
     if (!tierKey) return '';
     return TIER_META[tierKey] ? t(tierI18nKey(tierKey), tierLabel(tierKey)) : tierLabel(tierKey, tiers);
 }
 
 // The translation key for a built-in tier's one-line description.
-export function tierDescKey(tierKey: string) {
+export function tierDescKey(raw: string) {
+    const tierKey = readRetiredTier(raw);
     return `chat_state.tier_desc_${tierKey === 'pro' ? 'deep_thinking' : tierKey}`;
 }
 

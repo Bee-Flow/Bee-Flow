@@ -266,7 +266,20 @@
     "studio_spec_props.yAxis": "Verticale as",
     "studio_spec_props.yMax": "Maximum van de verticale as",
     "studio_spec_props.yMin": "Minimum van de verticale as",
-    "studio_spec_props.zebra": "Gestreepte rijen"
+    "studio_spec_props.zebra": "Gestreepte rijen",
+    "studio_spec_props.exportable": "Een download aanbieden",
+    "studio_spec_props.matrixMeasures": "Maatstaven van de matrix",
+    "studio_spec_props.matrixRows": "Velden aan de zijkant",
+    "studio_spec_props.matrixColumns": "Velden bovenaan",
+    "studio_spec_props.subtotals": "Subtotalen",
+    "studio_spec_props.drillTarget": "Scherm dat een klik opent",
+    "studio_spec_props.interactions": "Wat een klik met andere onderdelen doet",
+    "studio_spec_props.target": "Geldt voor",
+    "studio_spec_props.drill": "Niveaus om in te zoomen",
+    "studio_spec_props.date": "Datumveld",
+    "studio_spec_props.path": "Veld",
+    "studio_spec_props.measure": "Maatstaf",
+    "studio_spec_props.followFilters": "De filters van het scherm volgen"
   },
   "sameAsEnglish": [
     "studio_spec_props.filter",

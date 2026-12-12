@@ -83,6 +83,8 @@ export interface TablesManagerProps {
     dispatch?: Dispatch<AppEditorAction>;
     /** Opens the Sources subtab of the Data view: the Connectors tab links there. */
     onOpenSources?: () => void;
+    /** The table selected when the designer opens (a card on the Tables tab was clicked). */
+    focusTableId?: string | null;
 }
 
 interface GenerateInputs extends TablesManagerProps {
@@ -131,6 +133,11 @@ function emptiedMessage(t: TranslateFn, r: EmptyTablesResult): string {
     return t('studio_apps_tables.empty.done', 'Tables emptied: {rows} rows and {files} files deleted, {connectors} connectors reset.', { rows, files: r.files, connectors: r.connectorsReset });
 }
 
+/** Opened from a card of the Tables tab: that table is selected first, and the model's load keeps a selection it finds. */
+function useFocusTable(open: boolean, tableId: string | null | undefined, select: (id: string) => void) {
+    useEffect(() => { if (open && tableId) select(tableId); }, [open, tableId, select]);
+}
+
 export default function TablesManager(props: TablesManagerProps) {
     const { open, onClose, appId, appName = '', canEmpty = true } = props;
     const { t } = useTranslation();
@@ -141,13 +148,13 @@ export default function TablesManager(props: TablesManagerProps) {
     const { savedTables, refetchSaved, held, afterSave } = useSavedTables(appId);
     // Inside the editor, a model save first saves the definition and adopts one the server rewrote.
     const data = useDataModel(appId, open, t, afterSave, useEditorChrome());
-    const { model, tables, loading, saving, dirty, selectedId, setSelectedId, activeTab, setActiveTab } = data;
+    const { model, tables, loading, saving, dirty, selectedId, setSelectedId, activeTab, setActiveTab, engineMove } = data;
+    useFocusTable(open, props.focusTableId, setSelectedId);
     // Derived fields: the split wizard, and the save that notes which tables' rules changed.
     const derive = useDeriveWiring(data, appId);
     const { save } = derive;
     // The safe change of a field the live version reads, and the app's go-live policy it depends on.
     const change = useFieldChangeWiring(appId, data, refetchSaved, props.isPublished);
-    const { engineMove } = data;
     // An app whose data is not on the new database yet moves when its data model is saved, changed or not.
     const canSave = dirty || engineMove.state.moveOnSave;
 

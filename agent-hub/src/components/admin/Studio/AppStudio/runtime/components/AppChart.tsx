@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CartesianGrid, Legend, Tooltip, XAxis, YAxis, type MouseHandlerDataParam } from 'recharts';
+import { CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts';
 import {
     CHART_AXIS, CHART_GRID_STROKE, CHART_TOOLTIP_STYLE,
     PLACEHOLDER_DATA, PLACEHOLDER_SERIES_KEY, PLACEHOLDER_XKEY,
@@ -8,6 +8,7 @@ import { chartFormatters, useChartAppFormat } from './measureChartFormat';
 import useMeasuredBox from '@/components/shared/charts/useMeasuredBox';
 import { brandPalette } from '../appDesign';
 import { localeDateArgs } from '../appFormat';
+import { chartFormatWithScale } from '../fieldScales';
 import { resolveBinding } from '../resolveBinding';
 import { useRuntime } from '../RuntimeContext';
 import { isFill } from '../styleResolver.helpers';
@@ -15,16 +16,19 @@ import { EmptyText, ErrorText, SkeletonLines, useStickyBinding } from '../uiBits
 import { chartPlot, chartReferences, type ValueDomain } from './AppChartPlots';
 import type { NodeProps } from './appNode.types';
 import MeasureAsOf from './MeasureAsOf';
+import useChartReport from './useChartReport';
+import { chartHit } from './chartClick';
+import { usableReferenceBands, usableReferenceLines } from './chartReferenceLists';
 import { periodAxis } from './chartPeriodLabels';
 import useCategoryLabels from './useCategoryLabels';
-import type { ChartRow, SeriesSpec, ReferenceLineSpec, ReferenceBandSpec, ChartProps } from './AppChart.types';
-export type { ReferenceLineSpec, ReferenceBandSpec } from './AppChart.types';
+import { chartRowsOf, measureSeriesLabel } from './chartRows';
+import useTranslation from '@/hooks/useTranslation';
+import type { ChartRow, SeriesSpec, ChartProps } from './AppChart.types';
+;
 
 /** App Studio runtime — 'chart'. Spec: server/appStudio/componentSpecs.js. */
 
 const MAX_SERIES = 12;
-// Mirrors LIMITS.MAX_CHART_REFERENCES in server/appStudio/componentSpecs.js.
-const MAX_REFERENCES = 8;
 const MAX_SCAN_ROWS = 200; // enough to type a column without walking a full page
 // Mirrors styleResolver.HEIGHT_PX — a height the inspector can pick must
 // resolve here too, or the canvas silently falls back to md inside a cell the
@@ -137,32 +141,7 @@ export function timeBarSize(plotWidth: number, pointCount: number, seriesCount: 
     return Math.max(2, Math.min(48, Math.floor(slot / lanes)));
 }
 
-// ── reference lines and bands ────────────────────────────────────────
-
-/** Keep only entries the chart can actually draw. Exported for tests. */
-export function usableReferenceLines(list: (ReferenceLineSpec | null)[]) {
-    return (Array.isArray(list) ? list : [])
-        .filter((r): r is ReferenceLineSpec => !!r && Number.isFinite(Number(r.value)))
-        .slice(0, MAX_REFERENCES);
-}
-
-/**
- * Bands need two finite bounds and a non-zero height. `from` and `to` are
- * normalised so an author who typed the healthy range backwards ("120 to 90")
- * still gets the band they meant rather than nothing. Exported for tests.
- */
-export function usableReferenceBands(list: (ReferenceBandSpec | null)[]) {
-    const out: ReferenceBandSpec[] = [];
-    for (const b of Array.isArray(list) ? list : []) {
-        if (!b) continue;
-        const from = Number(b.from);
-        const to = Number(b.to);
-        if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) continue;
-        out.push({ ...b, from: Math.min(from, to), to: Math.max(from, to) });
-        if (out.length >= MAX_REFERENCES) break;
-    }
-    return out;
-}
+export { usableReferenceBands, usableReferenceLines } from './chartReferenceLists';
 
 /*
  * A height preset sizes the grid CELL, and the chart has to fit INSIDE it —
@@ -207,6 +186,7 @@ function isNumericColumn(rows: ChartRow[], key: string) {
 
 export default function AppChart({ node }: NodeProps<ChartProps>) {
     const { mode, runAction, actionState, dataState, scope, appDesign, appFormat } = useRuntime();
+    const { t } = useTranslation();
     const props = node.props || {};
     const {
         chartType = 'bar', title = null, xKey = 'label', series = [],
@@ -221,13 +201,13 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     const resolved = resolveBinding(props.source, { actionState, dataState, scope });
     const { value: source, isLoading, error, errorCode } = useStickyBinding(resolved);
     const [wrapRef, width, measuredHeight] = useMeasuredBox();
-    const rows = useMemo<ChartRow[]>(
-        () => (Array.isArray(source) ? source : []).filter((r) => r && typeof r === 'object'),
-        [source],
-    );
+    // One measure without a split resolves to its number: one bar (chartRows.ts).
+    const rows = useMemo<ChartRow[]>(() => chartRowsOf(source, xKey, resolved.measureColumns), [source, xKey, resolved.measureColumns]);
+    const onMeasures = !!props.source && typeof props.source === 'object' && (props.source as { kind?: unknown }).kind === 'measures';
 
-    // Edit mode never shows a blank box: fall back to a built-in sample series.
-    const usingPlaceholder = rows.length === 0 && mode === 'edit' && !isLoading;
+    // Edit mode never shows a blank box: fall back to a built-in sample series. Not on measures:
+    // made-up numbers there would read as the measure's own, so its empty state shows instead.
+    const usingPlaceholder = rows.length === 0 && mode === 'edit' && !isLoading && !onMeasures;
     const baseData: ChartRow[] = usingPlaceholder ? PLACEHOLDER_DATA : rows;
     const baseXKey = usingPlaceholder ? PLACEHOLDER_XKEY : xKey;
 
@@ -246,6 +226,8 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     // categories ("2026-10", "2026-Q4") read in it on every plot (useCategoryLabels.ts).
     const chartFormat = useChartAppFormat(appFormat, resolved.measureColumns);
     const categories = useCategoryLabels(data.map((row) => row[effectiveXKey]), chartFormat);
+    // A chart of a report: the menu of a clicked bar, the drill path, the rows behind a number (useChartReport.tsx).
+    const report = useChartReport({ node, source: props.source, label: categories.title, columns: resolved.measureColumns });
     const activeSeries = useMemo<SeriesSpec[]>(() => {
         if (usingPlaceholder) return [{ key: PLACEHOLDER_SERIES_KEY, label: 'Sample' }];
         const configured = (Array.isArray(series) ? series : []).filter((s) => s && s.key);
@@ -254,8 +236,8 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
         // holds epoch numbers (Withings' `modified` does) it types as numeric
         // and would be auto-plotted as a series — a 1.7-billion-tall bar next
         // to an 81 kg one. Exclude it explicitly.
-        return deriveSeries(data, effectiveXKey, isTime ? [baseXKey] : []);
-    }, [usingPlaceholder, series, data, effectiveXKey, isTime, baseXKey]);
+        return deriveSeries(data, effectiveXKey, isTime ? [baseXKey] : []).map((one) => ({ ...one, label: measureSeriesLabel(one.key, one.label, resolved.measureColumns) }));
+    }, [usingPlaceholder, series, data, effectiveXKey, isTime, baseXKey, resolved.measureColumns]);
 
     // Brand palette (design.chartPalette:'brand') derives from the app's
     // primary colour; anything else keeps the classic categorical set.
@@ -275,7 +257,9 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     if (error) return <ErrorText error={error} errorCode={errorCode} />;
     if (isLoading) return <SkeletonLines lines={4} />;
     if (rows.length === 0 && !usingPlaceholder) {
-        return <EmptyText text="No chart data yet." />;
+        return <EmptyText text={onMeasures
+            ? t('studio_measures.chart_empty', 'This measure has no numbers to show yet.')
+            : t('studio_apps_runtime.chart.empty', 'No chart data yet.')} />;
     }
 
     // recharts is driven by explicit pixels here (not ResponsiveContainer), so
@@ -284,7 +268,7 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     const { fitted, height } = chartFitOf(fill, node.style?.height ?? '', title, measuredHeight);
     // The unit rides on tick and tooltip alike (72 what?); a change in % reads as a percentage (measureChartFormat.ts).
     const unit = typeof unitLabel === 'string' && unitLabel.trim() ? unitLabel.trim() : null;
-    const formats = chartFormatters({ valueFormat, appFormat: chartFormat, formatOptions: props.formatOptions, unit, columns: resolved.measureColumns, seriesKeys: activeSeries.map((one) => one.key) });
+    const formats = chartFormatters({ valueFormat, appFormat: chartFormat, formatOptions: chartFormatWithScale(props.formatOptions, props.source, activeSeries.map((s) => String(s.key))), unit, columns: resolved.measureColumns, seriesKeys: activeSeries.map((one) => one.key), secondKeys: chartType === 'combo' ? activeSeries.filter((one) => one.yAxis === 'right').map((one) => one.key) : [] });
     const fmt = formats.axis;
     const isPie = chartType === 'pie' || chartType === 'donut';
 
@@ -349,16 +333,17 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     );
     const legend = showLegend ? <Legend wrapperStyle={{ fontSize: 11 }} /> : null;
 
-    // Clicking a point runs the wired action with that row. The synthetic time
-    // column is stripped: the payload is the author's row, not our plumbing.
-    const clickable = mode === 'run' && !!node.onRowClick && !usingPlaceholder;
-    const emitRow = (row: unknown) => {
-        if (!clickable || !node.onRowClick || !row || typeof row !== 'object') return;
+    // Clicking a point runs the wired action with that row; a chart that reads measures opens the menu of the bar instead.
+    const menu = report.active && !node.onRowClick;
+    const clickable = mode === 'run' && !usingPlaceholder && (!!node.onRowClick || menu);
+    const emitRow = (row: unknown, at?: { x?: number; y?: number; series?: string | null }) => {
+        if (!clickable || !row || typeof row !== 'object') return;
         const { [TIME_KEY]: _t, ...clean } = row as ChartRow;
-        runAction(node.onRowClick, { formValues: clean, item: clean });
+        if (menu) report.onPoint(clean, at?.series ?? null, at?.x, at?.y);
+        else if (node.onRowClick) runAction(node.onRowClick, { formValues: clean, item: clean });
     };
     const chartClick = clickable
-        ? (state: MouseHandlerDataParam & { activePayload?: { payload?: unknown }[] }) => emitRow(state?.activePayload?.[0]?.payload)
+        ? (state: Parameters<typeof chartHit>[0]) => { const hit = chartHit(state); emitRow(hit.payload ?? (Number.isInteger(hit.index) ? { ...data[hit.index] } : undefined), hit); }
         : undefined;
 
     // Bar width on a time axis (see the Bar in barPlot). Undefined on a category
@@ -367,18 +352,19 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
 
     const chart = chartPlot({
         chartType, horizontal, width, height, data, xKey: effectiveXKey, series: activeSeries, palette, animate, stacked,
-        clickable, chartClick, emitRow, fmt, valueDomain, barSize, catLabel: categories.label,
+        clickable, chartClick, emitRow, fmt, fmtSecond: formats.second, valueDomain, barSize, catLabel: categories.label,
         parts: { xAxis, yAxis, grid, references, tooltip, legend },
     });
 
     return (
         <div
-            className={`w-full min-w-0${fitted ? ' flex flex-col h-full min-h-0' : ''}${fill ? ' app-fill' : ''} bfa-chart__root`}
+            className={`w-full min-w-0${report.active ? ' relative' : ''}${fitted ? ' flex flex-col h-full min-h-0' : ''}${fill ? ' app-fill' : ''} bfa-chart__root`}
             data-app-chart={chartType}
             data-app-chart-orientation={horizontal ? 'horizontal' : undefined}
             data-app-chart-fitted={fitted || undefined}
             data-app-chart-xtype={isTime ? 'time' : 'category'}
         >
+            {report.header}
             {title ? (
                 <div className={`text-sm font-semibold mb-2${fitted ? ' shrink-0' : ''} text-[var(--text-primary)] bfa-chart__title`}>{title}</div>
             ) : null}
@@ -394,7 +380,8 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
             >
                 {chart}
             </div>
-            <MeasureAsOf asOf={resolved.asOf} />
+            <MeasureAsOf asOf={usingPlaceholder ? null : resolved.asOf} skipped={resolved.contextSkipped} filteredBy={resolved.filteredBy} />
+            {report.overlay}
         </div>
     );
 }

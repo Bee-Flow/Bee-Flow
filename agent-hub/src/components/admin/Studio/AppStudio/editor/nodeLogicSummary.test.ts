@@ -45,6 +45,15 @@ describe('nodeLogicSummary — what happens when someone uses it', () => {
             .toEqual(['When clicked: A flow of 2 steps']);
     });
 
+    it('names the flow through the translate function it is given, not only in English', () => {
+        const t = (key: string | undefined, en: string, params?: TranslateParams) => {
+            const dutch: Record<string, string> = { 'studio_apps_insp.labels.flow_steps': 'Een flow van {count} stappen', 'app_studio.canvas.mark_event': '{event}: {what}' };
+            return (dutch[key ?? ''] ?? en).replace(/\{(\w+)\}/g, (m, name) => String(params?.[name] ?? m));
+        };
+        const marks = nodeLogicSummary(stub<Parameters<typeof nodeLogicSummary>[0]>({ id: 'b', type: 'button', onClick: 'act_flow' }), DEFINITION, null, t);
+        expect(marks.map((m) => m.text)).toEqual(['When clicked: Een flow van 2 stappen']);
+    });
+
     it('covers every event slot, not just onClick', () => {
         expect(texts({ id: 'g', type: 'data_grid', onRowClick: 'act_go' }))
             .toEqual(['When a row is clicked: Go to Detail']);

@@ -41,6 +41,7 @@ const { canonicalizeAppDefinition } = require('../../../appStudio/canonicalize')
 const { schemaNewerError } = require('../../../appStudio/schemaSince.mts');
 const { emptyDefinition } = require('../../../appStudio/componentSpecs');
 const { briefForNaming } = require('../../../appStudio/builderTools/appNaming');
+const { startFromCard } = require('../../../appStudio/builderTools/cardMeta.mts');
 const { describeLinkedTables, overlayLinkedRowCounts } = require('../../../appStudio/linkedTables');
 const { normalizePlanTodos } = require('../../../core/llm/planChecklist');
 const { deriveScreenConstraints } = require('../../../core/llm/screenConstraints');
@@ -185,13 +186,15 @@ async function loadDraftWrap(req, { userId, requestedAppId, clientSession }) {
         // The owner continues the app's conversation; a builder their own (one per app and builder).
         priorSnapshot = await (role === 'owner' ? studioAppStore.getBuilderSession(app.id, userId) : studioAppStore.getBuilderSessionOf(app.id, userId))
             .catch((e) => fallback('routes/ai/appStudioBuilder/turnSetup:loadDraftWrap', e, null));
+        // The owner's turn starts from the name and description on the app's card (a rename writes only
+        // the card), and remembers them: the card is written again only when this turn changes them.
         draftWrap = {
             userId: app.userId,
             orgId: app.organizationId || req.session?.user?.organizationId || null,
             appId: app.id,
             version: app.definitionVersion,
             builderSessionId: clientSession || priorSnapshot?.sessionId || `as_${Date.now().toString(36)}`,
-            def,
+            ...startFromCard(def, role === 'owner' ? app : null),
         };
         if (role === 'builder') {
             const { builderPartSaves } = require('../../../usecases/ai/appStudioBuilder/builderSaves.mts');
@@ -252,9 +255,10 @@ async function loadTurnDataModel(draftWrap, userId) {
 /**
  * The state that survives between turns, re-attached to the draftWrap.
  * @param {import('../../../appStudio/builderTools').BuilderDraft & { _todos?: ReturnType<typeof normalizePlanTodos>, _screenConstraint?: ReturnType<typeof deriveScreenConstraints> }} draftWrap
- * @param {{ priorSnapshot?: { todos?: unknown, messages?: Array<{ role?: string, content?: unknown }>, brief?: string }|null, message?: string|null }} opts
+ * @param {{ priorSnapshot?: { todos?: unknown, messages?: Array<{ role?: string, content?: unknown }>, brief?: string }|null, message?: string|null, planApproved?: boolean }} opts
+ *   `planApproved`: a plan the person approved is in force this turn (approved now, or earlier and still building).
  */
-function attachCrossTurnState(draftWrap, { priorSnapshot, message }) {
+function attachCrossTurnState(draftWrap, { priorSnapshot, message, planApproved = false }) {
 // The agent's own checklist (app_set_plan) survives across turns on the
 // snapshot, so a follow-up turn — or a refresh — shows the same list the
 // model is ticking, and the progress inference has something to tick.
@@ -265,7 +269,18 @@ draftWrap._turnMessage = briefForNaming(priorSnapshot?.messages, message, priorS
 // page" on a later turn lifts the rule — else the brief's. The add-screen
 // guard in definitionTools reads it; a rule in the prompt alone lost to
 // the model's habit of adding a detail screen (playbooks, 2026-09-18).
-draftWrap._screenConstraint = deriveScreenConstraints(message) || deriveScreenConstraints(draftWrap._turnMessage) || null;
+// A plan the person approved already answers the brief: its screens are
+// what they agreed to, so only this turn's own words still bind.
+draftWrap._screenConstraint = deriveScreenConstraints(message) || (planApproved ? null : deriveScreenConstraints(draftWrap._turnMessage)) || null;
+// The person's own words this turn: app_set_meta reads whether they ask for a new name (builderTools/cardMeta.mts).
+draftWrap._personMessage = typeof message === 'string' ? message : null;
 }
 
-module.exports = { readTurnRequest, loadDraftWrap, loadTurnDataModel, attachCrossTurnState };
+/**
+ * Is a plan approved for this turn: approved now, or earlier and kept with the conversation?
+ * @param {boolean} isApproval
+ * @param {{ approvedPlan?: unknown }|null|undefined} priorSnapshot
+ */
+const planIsApproved = (isApproval, priorSnapshot) => isApproval || !!priorSnapshot?.approvedPlan;
+
+module.exports = { readTurnRequest, loadDraftWrap, loadTurnDataModel, attachCrossTurnState, planIsApproved };

@@ -104,7 +104,7 @@ function loadAnalyser() {
 
 /**
  * The model a turn runs on, or a refusal. `fast` unless the person asked for
- * a tier they may use; `standard` is read as `fast`.
+ * a tier they may use; a retired tier is read as its replacement (tierAccess).
  */
 async function resolveAssistModel({ userId, session, modelTier }) {
     const { tierAccessFor, tierRefusal } = require('../../../core/entitlements/tierAccess');
@@ -112,8 +112,7 @@ async function resolveAssistModel({ userId, session, modelTier }) {
     const { getAIConfig, getProviderForModel } = require('../../../core/aiAgent');
     const { getAdapter } = require('../../../core/providers');
 
-    let asked = typeof modelTier === 'string' && modelTier.trim() ? modelTier.trim() : null;
-    if (asked === 'standard') asked = 'fast';
+    const asked = typeof modelTier === 'string' && modelTier.trim() ? modelTier.trim() : null;
     const access = await tierAccessFor({ userId, session, taskType: 'automation' });
     const tierName = access.choose(asked);
     if (!tierName) {

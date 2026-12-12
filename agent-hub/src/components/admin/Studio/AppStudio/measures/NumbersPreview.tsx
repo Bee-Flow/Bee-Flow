@@ -2,12 +2,13 @@
  * The numbers of a measure or a variant before it is saved: per month (the month in the reader's
  * language), the months before those and the rows without a date on lines of their own, and the
  * total of every row the measure counts (measurePreview.ts). Shown in the panel that changes it, so a person sees what the change
- * counts before it lands on a screen.
+ * counts before it lands on a screen. When a summary table answered, it says which one.
  */
 import useTranslation from '@/hooks/useTranslation';
 import { periodTitle } from '../runtime/components/chartPeriodLabels';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { Preview, PreviewRow } from './measurePreview';
+import { summaryByText } from '../warehouse/models/speedWords';
 
 export interface NumbersPreviewProps {
     preview: Preview | undefined;
@@ -23,6 +24,21 @@ function lineLabel(r: PreviewRow, locale: string, t: TranslateFn): string {
     if (r.kind === 'earlier') return t('studio_measures.preview_earlier', 'Earlier');
     if (r.kind === 'undated') return t('studio_measures.preview_undated', 'Without a date');
     return t('studio_measures.preview_total', 'Total');
+}
+
+/** What the numbers leave out, and the summary table that answered them in place of the measure's table. */
+function PreviewNotes({ preview, t }: { preview: Preview; t: TranslateFn }) {
+    const from = preview.answeredFrom;
+    return (
+        <>
+            {from ? (
+                <p className="text-xs text-[var(--ui-text-muted)]" data-testid="answered-from">{t('studio_measures.answered_from', 'Answered from {what} ({name}): the same numbers, read faster.', { what: summaryByText(from.level, from.by, t), name: from.name })}</p>
+            ) : null}
+            {preview.leavesOut ? (
+                <p className="text-xs text-[var(--ui-text-muted)]">{t('studio_measures.preview_leaves_out', 'These numbers leave out the rule the AI builder wrote; once you save, the measure counts with it again.')}</p>
+            ) : null}
+        </>
+    );
 }
 
 export default function NumbersPreview({ preview, loading, error, waiting = null }: NumbersPreviewProps) {
@@ -51,9 +67,7 @@ export default function NumbersPreview({ preview, loading, error, waiting = null
         <section className="flex flex-col gap-1" data-testid="numbers-preview" aria-live="polite">
             <h3 className="text-xs font-medium text-[var(--ui-text-muted)]">{t('studio_measures.preview', 'The numbers before you save')}</h3>
             {body}
-            {preview?.leavesOut && !waiting && !error ? (
-                <p className="text-xs text-[var(--ui-text-muted)]">{t('studio_measures.preview_leaves_out', 'These numbers leave out the rule the AI builder wrote; once you save, the measure counts with it again.')}</p>
-            ) : null}
+            {preview && !waiting && !error ? <PreviewNotes preview={preview} t={t} /> : null}
         </section>
     );
 }

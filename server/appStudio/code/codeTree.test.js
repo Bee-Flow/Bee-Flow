@@ -266,3 +266,28 @@ test('a refused code file names the rule it broke, so the screen can say which',
     assert.deepEqual(['../x.ts', 'notes.txt', 'Mijn Component.tsx', 'components/__check.ts', 'components/A/index.tsx'].map((p) => codeFileRefusal(p, '')?.reason ?? null),
         ['path', 'extension', 'spaces', 'reserved', null]);
 });
+
+test('library pins that arrive with an import name this organisation\'s own releases only: a missing one is said and nothing is built', async () => {
+    const hash = `sha256:${'7'.repeat(64)}`;
+    await kit.libraries.create({ orgId: 'org_other', name: 'finance', title: '', userId: 'u' });
+    const lib = await kit.libraries.getByName('org_other', 'finance');
+    await kit.libraries.saveFiles({ orgId: 'org_other', id: lib.id, files: { 'index.ts': 'export const a = 1;\n' }, userId: 'u' });
+    const foreign = (await kit.libraries.publish({ orgId: 'org_other', id: lib.id, note: '', userId: 'u' })).release.releaseHash;
+    const files = Object.entries(TIMELINE_FILES).map(([path, text]) => ({ path, text }));
+    for (const pin of [hash, foreign]) {
+        const def = timelineApp();
+        def.code = { libraries: { finance: pin } };
+        let saved = 0;
+        const apps = { getStudioApp: async () => ({ id: 'app_b', userId: 'u_owner', organizationId: 'org_a', definitionVersion: 1, definition: def }), saveDefinition: async () => { saved += 1; return { ok: true }; } };
+        const builds = kit.store.getBuild;
+        let looked = 0;
+        kit.store.getBuild = async (...a) => { looked += 1; return builds.apply(kit.store, a); };
+        try {
+            const out = await installCodePart('app_b', files, 'u_owner', { store: kit.store, libraryStore: kit.libraries, apps, data: { getDataModel: async () => ({ model: ORDERS_MODEL }) }, gate: async () => null });
+            assert.equal(out.added, files.length);
+            assert.match(out.warnings[0], /not built: it uses the libraries finance, and this organisation has no such release/);
+        } finally { kit.store.getBuild = builds; }
+        assert.equal(looked, 0, 'no build was made, and no library of another organisation was read for one');
+        assert.equal(saved, 0);
+    }
+});

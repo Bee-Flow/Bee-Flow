@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2175 operations. */
+/** 2239 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -568,10 +568,7 @@ export interface ApiOperations {
             [key: string]: unknown;
         } | null;
         smart?: unknown;
-        standard?: {
-            modelId?: string;
-            [key: string]: unknown;
-        } | null;
+        standard?: unknown;
         swarm?: {
             modelId?: string;
             [key: string]: unknown;
@@ -596,10 +593,7 @@ export interface ApiOperations {
             [key: string]: unknown;
         } | null;
         smart?: unknown;
-        standard?: {
-            modelId?: string;
-            [key: string]: unknown;
-        } | null;
+        standard?: unknown;
         swarm?: {
             modelId?: string;
             [key: string]: unknown;
@@ -698,10 +692,6 @@ export interface ApiOperations {
     }>;
     'DELETE /ai/direct/conversations/{id}': Op<{ id: string | number }>;
     'GET /ai/direct/conversations/{id}/session-skills': Op<{ id: string | number }>;
-    'POST /ai/direct/conversations/{id}/session-skills/regenerate': Op<{ id: string | number }, UndeclaredQuery, {
-        message?: string;
-        timezone?: string;
-    }>;
     'DELETE /ai/direct/conversations/{id}/session-skills/{skillId}': Op<{ id: string | number; skillId: string | number }>;
     'POST /ai/direct/conversations/{id}/session-skills/{skillId}/import': Op<{ id: string | number; skillId: string | number }, UndeclaredQuery, {
         dynamicActivation?: boolean;
@@ -3793,6 +3783,9 @@ export interface ApiOperations {
     }>;
     'GET /api/languages/public/locales': Op;
     'GET /api/languages/public/strings/{locale}': Op<{ locale: string | number }>;
+    'PUT /api/languages/user/locale': Op<NoParams, UndeclaredQuery, {
+        locale: string;
+    }>;
     'GET /api/languages/user/locales': Op;
     'GET /api/languages/user/strings/{locale}': Op<{ locale: string | number }>;
     'DELETE /api/languages/{code}': Op<{ code: string | number }>;
@@ -5509,8 +5502,38 @@ export interface ApiOperations {
     }>;
     'GET /api/studio-apps/builder/session/{appId}': Op<{ appId: string | number }>;
     'POST /api/studio-apps/builder/stream': Op;
+    'POST /api/studio-apps/builder/team/stream': Op<NoParams, UndeclaredQuery, {
+        appId: string;
+        builderSessionId?: string | null;
+        message?: string;
+        modelTier?: string;
+        start?: {
+            planId: string;
+        };
+        timezone?: string;
+        workMode?: 'describe' | 'plan' | 'build';
+    }>;
     'GET /api/studio-apps/catalog': Op;
     'POST /api/studio-apps/import': Op;
+    'GET /api/studio-apps/libraries': Op;
+    'POST /api/studio-apps/libraries': Op<NoParams, UndeclaredQuery, {
+        name: string;
+        title?: string;
+    }>;
+    'GET /api/studio-apps/libraries/{libraryId}': Op<{ libraryId: string | number }>;
+    'PUT /api/studio-apps/libraries/{libraryId}': Op<{ libraryId: string | number }, UndeclaredQuery, {
+        files: Array<{
+            path: string;
+            text: string;
+        }>;
+        title?: string;
+    }>;
+    'DELETE /api/studio-apps/libraries/{libraryId}': Op<{ libraryId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/studio-apps/libraries/{libraryId}/releases': Op<{ libraryId: string | number }>;
+    'POST /api/studio-apps/libraries/{libraryId}/releases': Op<{ libraryId: string | number }, UndeclaredQuery, {
+        note?: string;
+    }>;
+    'GET /api/studio-apps/libraries/{libraryId}/releases/{releaseHash}': Op<{ libraryId: string | number; releaseHash: string | number }>;
     'GET /api/studio-apps/mine': Op;
     'GET /api/studio-apps/templates': Op;
     'POST /api/studio-apps/templates/import': Op;
@@ -5645,9 +5668,15 @@ export interface ApiOperations {
         build?: string;
     }>;
     'GET /api/studio-apps/{id}/code/artifacts/{digest}': Op<{ id: string | number; digest: string | number }>;
-    'POST /api/studio-apps/{id}/code/build': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/code/build': Op<{ id: string | number }, UndeclaredQuery, {
+        libraries?: Record<string, string>;
+    }>;
     'POST /api/studio-apps/{id}/code/check-model': Op<{ id: string | number }, UndeclaredQuery, {
         model: Record<string, unknown>;
+    }>;
+    'POST /api/studio-apps/{id}/code/check-step': Op<{ id: string | number }, UndeclaredQuery, {
+        code: string;
+        language?: 'ts' | 'js';
     }>;
     'POST /api/studio-apps/{id}/code/errors': Op<{ id: string | number }, UndeclaredQuery, {
         errors: Array<{
@@ -5744,6 +5773,14 @@ export interface ApiOperations {
         tableIds?: Array<string>;
     }>;
     'GET /api/studio-apps/{id}/data/export': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/data/export-view': Op<{ id: string | number }, UndeclaredQuery, {
+        format?: 'csv' | 'xlsx';
+        labels?: Record<string, unknown>;
+        locale?: string;
+        name?: string;
+        nodeId: string;
+        read: Record<string, unknown>;
+    }>;
     'GET /api/studio-apps/{id}/data/field-changes': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/data/field-changes/{changeId}/cancel': Op<{ id: string | number; changeId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/data/field-changes/{changeId}/finish': Op<{ id: string | number; changeId: string | number }, UndeclaredQuery, {
@@ -5752,6 +5789,10 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/data/field-changes/{changeId}/switch': Op<{ id: string | number; changeId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/data/query': Op<{ id: string | number }, {
         refresh?: '0' | '1' | 'true' | 'false';
+    }>;
+    'GET /api/studio-apps/{id}/data/report-delivery/me': Op<{ id: string | number }>;
+    'PUT /api/studio-apps/{id}/data/report-delivery/me': Op<{ id: string | number }, UndeclaredQuery, {
+        deliver: boolean;
     }>;
     'GET /api/studio-apps/{id}/data/restore-points': Op<{ id: string | number }, {
         tableId?: string;
@@ -6018,18 +6059,36 @@ export interface ApiOperations {
     }>;
     'POST /api/studio-apps/{id}/template-upgrade': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/studio-apps/{id}/tests': Op<{ id: string | number }, {
-        kind?: 'action';
+        kind?: 'action' | 'trigger' | 'public' | 'access' | 'screen' | 'component' | 'load' | 'recipe' | 'measure';
         status?: 'passed' | 'failed' | 'error' | 'infra' | 'not_run';
     }>;
     'POST /api/studio-apps/{id}/tests': Op<{ id: string | number }, UndeclaredQuery, {
         confirm?: boolean;
         intent?: string | null;
-        kind: 'action';
+        kind: 'action' | 'trigger' | 'public' | 'access' | 'screen' | 'component' | 'load' | 'recipe' | 'measure';
         name: string;
         spec: Record<string, unknown>;
         target: {
-            actionId: string;
+            actionId?: string;
+            component?: string;
+            measure?: string;
+            screenId?: string;
+            source?: string;
+            table?: string;
+            triggerId?: string;
         };
+    }>;
+    'GET /api/studio-apps/{id}/tests/data': Op<{ id: string | number }, {
+        set?: string;
+    }>;
+    'PUT /api/studio-apps/{id}/tests/data': Op<{ id: string | number }, UndeclaredQuery, {
+        personas?: Array<Record<string, unknown>>;
+        set?: string;
+        tables?: Record<string, Array<Record<string, unknown>>>;
+    }>;
+    'POST /api/studio-apps/{id}/tests/data/propose': Op<{ id: string | number }, UndeclaredQuery, {
+        rows?: number;
+        tables?: Array<string>;
     }>;
     'POST /api/studio-apps/{id}/tests/run': Op<{ id: string | number }, UndeclaredQuery, {
         only?: Array<string>;
@@ -6041,6 +6100,11 @@ export interface ApiOperations {
         spec: Record<string, unknown>;
     }>;
     'DELETE /api/studio-apps/{id}/tests/{testId}': Op<{ id: string | number; testId: string | number }>;
+    'GET /api/studio-apps/{id}/tests/{testId}/baseline': Op<{ id: string | number; testId: string | number }>;
+    'POST /api/studio-apps/{id}/tests/{testId}/baseline/approve': Op<{ id: string | number; testId: string | number }, UndeclaredQuery, {
+        revision?: number;
+    }>;
+    'DELETE /api/studio-apps/{id}/tests/{testId}/baseline/proposal': Op<{ id: string | number; testId: string | number }>;
     'POST /api/studio-apps/{id}/tests/{testId}/confirm': Op<{ id: string | number; testId: string | number }, UndeclaredQuery, {
         intent: string;
     }>;
@@ -6057,13 +6121,232 @@ export interface ApiOperations {
     }>;
     'POST /api/studio-apps/{id}/versions/{versionId}/restore': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/studio-apps/{id}/warehouse': Op<{ id: string | number }>;
+    'GET /api/studio-apps/{id}/warehouse/activity': Op<{ id: string | number }, {
+        before?: string;
+        kind?: 'load' | 'refresh' | 'held';
+        limit?: number;
+        problems?: boolean;
+        tableId?: string;
+    }>;
     'GET /api/studio-apps/{id}/warehouse/ai-values': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/warehouse/ai-values': Op<{ id: string | number }, UndeclaredQuery, {
         enabled: boolean;
         objectId: string;
     }>;
     'GET /api/studio-apps/{id}/warehouse/connections': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/warehouse/databases/browse': Op<{ id: string | number }, UndeclaredQuery, {
+        connection?: string;
+        engine: 'postgres' | 'firebird';
+        relation?: string;
+        schema?: string;
+    }>;
+    'GET /api/studio-apps/{id}/warehouse/databases/connections': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/warehouse/databases/connections': Op<{ id: string | number }, UndeclaredQuery, {
+        database: string;
+        host: string;
+        label?: string;
+        password: string;
+        port?: number;
+        sslmode?: 'disable' | 'require' | 'verify-full';
+        user: string;
+    }>;
+    'GET /api/studio-apps/{id}/warehouse/graph': Op<{ id: string | number }>;
     'GET /api/studio-apps/{id}/warehouse/integrations': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/warehouse/key-map': Op<{ id: string | number }, UndeclaredQuery, {
+        columns: Array<string>;
+        match: 'same' | 'clean';
+        name: string;
+        sources: Array<{
+            columns?: Record<string, string>;
+            key: string;
+            label: string;
+            map?: {
+                from: string;
+                table: string;
+                to: string;
+            };
+            table: string;
+        }>;
+        unknown?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/key-map/preview': Op<{ id: string | number }, UndeclaredQuery, {
+        columns: Array<string>;
+        match: 'same' | 'clean';
+        name?: string;
+        sources: Array<{
+            columns?: Record<string, string>;
+            key: string;
+            label: string;
+            map?: {
+                from: string;
+                table: string;
+                to: string;
+            };
+            table: string;
+        }>;
+        unknown?: string;
+    }>;
+    'GET /api/studio-apps/{id}/warehouse/models': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/warehouse/models': Op<{ id: string | number }, UndeclaredQuery, {
+        from: string;
+        name?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/impact': Op<{ id: string | number }, UndeclaredQuery, {
+        field?: string;
+        tableId: string;
+        to?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/preview': Op<{ id: string | number }, UndeclaredQuery, {
+        steps: Array<Record<string, unknown>>;
+        tableId?: string;
+        upTo?: number;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/access': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        confirmed: true;
+        fieldRead?: Record<string, Array<string> | null>;
+        goLiveAcks?: Array<string>;
+        roles: Array<string>;
+        rowFilters?: Record<string, string>;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/bridge': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        bridge: boolean;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/compare': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        steps: Array<Record<string, unknown>>;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/grain': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        fields: Array<string>;
+        label?: string | null;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/held': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        decision: 'approve' | 'reject';
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/history': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        changedOn?: string | null;
+        columns: Array<string>;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/link': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        field: string;
+        remove?: boolean;
+        toField?: string;
+        toTable?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/link-check': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        field: string;
+        toField: string;
+        toTable: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/make-model': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        confirm?: boolean;
+        grain?: Array<string>;
+        grainLabel?: string | null;
+        things: Array<{
+            columns: Array<string>;
+            key: string;
+            name: string;
+            order?: string;
+            rule: 'newest' | 'first' | 'common';
+            unknown?: string;
+        }>;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/picture': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        every: 'day' | 'week' | 'month';
+        name?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/quarantine': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        steps?: Array<Record<string, unknown>>;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/rebuild': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        field: string;
+        from: string;
+        to: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/rebuild-preview': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        field: string;
+        from: string;
+        to: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/recipe': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        confirm?: boolean;
+        keep?: Array<string>;
+        publish?: boolean;
+        steps: Array<Record<string, unknown>>;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/refresh': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/shape': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/studio-apps/{id}/warehouse/models/{tableId}/speed': Op<{ id: string | number; tableId: string | number }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/speed': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        action: 'pin' | 'remove' | 'dismiss';
+        index?: string;
+        shape?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/split': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        columns: Array<string>;
+        confirm?: boolean;
+        dropColumns?: boolean;
+        key: Array<string>;
+        name: string;
+        order?: string;
+        rule: 'newest' | 'first' | 'common';
+        unknown?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/split/preview': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        columns: Array<string>;
+        key: Array<string>;
+        order?: string;
+        rule: 'newest' | 'first' | 'common';
+        unknown?: string;
+    }>;
+    'GET /api/studio-apps/{id}/warehouse/privacy': Op<{ id: string | number }>;
+    'POST /api/studio-apps/{id}/warehouse/privacy/erasure': Op<{ id: string | number }, UndeclaredQuery, {
+        confirmed: true;
+        subject: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/privacy/erasure/preview': Op<{ id: string | number }, UndeclaredQuery, {
+        subject: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/privacy/marks': Op<{ id: string | number }, UndeclaredQuery, {
+        column: string;
+        decision: 'personal' | 'not_personal';
+        tableId: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/privacy/scan': Op<{ id: string | number }, UndeclaredQuery, {
+        tableId: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/privacy/view-as': Op<{ id: string | number }, UndeclaredQuery, {
+        role?: string;
+        userId?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/query/column-check': Op<{ id: string | number }, UndeclaredQuery, {
+        examples?: Array<{
+            output: string;
+            values: Record<string, string | number | boolean | null>;
+        }>;
+        expr: string;
+        name: string;
+        steps: Array<Record<string, unknown>>;
+        tableId?: string;
+        upTo?: number;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/query/column-suggest': Op<{ id: string | number }, UndeclaredQuery, {
+        examples: Array<{
+            output: string;
+            values: Record<string, string | number | boolean | null>;
+        }>;
+        name?: string;
+        steps: Array<Record<string, unknown>>;
+        tableId?: string;
+        upTo?: number;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/query/measure': Op<{ id: string | number }, UndeclaredQuery, {
+        steps: Array<Record<string, unknown>>;
+        tableId?: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/query/profile': Op<{ id: string | number }, UndeclaredQuery, {
+        steps: Array<Record<string, unknown>>;
+        tableId?: string;
+        upTo?: number;
+    }>;
     'GET /api/studio-apps/{id}/warehouse/runs': Op<{ id: string | number }, {
         limit?: number;
         sourceId?: string;
@@ -6075,6 +6358,7 @@ export interface ApiOperations {
         source: Record<string, unknown>;
         step: 'inspect' | 'trial' | 'save';
     }>;
+    'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/inbox': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/inspect': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/pause': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, {
         paused: boolean;
@@ -6093,13 +6377,20 @@ export interface ApiOperations {
             date?: 'dmy' | 'mdy' | 'ymd';
             decimal?: ',' | '.';
         }>;
+        freshnessMinutes?: number | null;
         name?: string;
+        notPersonal?: Array<string>;
         subjectFields?: Array<string>;
     }>;
     'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/trial': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/warehouse/tables/{tableId}/erase': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         keys?: Array<string>;
         subject?: string;
+    }>;
+    'GET /api/studio-code-admin/vendors': Op;
+    'PUT /api/studio-code-admin/vendors': Op<NoParams, UndeclaredQuery, {
+        name: string;
+        off: boolean;
     }>;
     'GET /api/studio-documents': Op<NoParams, {
         archived?: '0' | '1';
@@ -6332,6 +6623,7 @@ export interface ApiOperations {
         expectedVersion?: string;
         expectedVersionId?: string;
     }>;
+    'POST /api/studio-warehouse/inbox/{inboxId}': Op<{ inboxId: string | number }>;
     'GET /api/studio-warehouse/orgs/{orgId}/declaration': Op<{ orgId: string | number }>;
     'POST /api/studio-warehouse/orgs/{orgId}/declaration': Op<{ orgId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio/ai/route': Op<NoParams, UndeclaredQuery, {

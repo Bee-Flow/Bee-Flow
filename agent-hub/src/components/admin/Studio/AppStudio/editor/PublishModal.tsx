@@ -19,6 +19,8 @@ import { useGoLiveAnswers } from './useGoLiveAnswers';
 import { notSaved, publishOnce } from './publishOnce';
 import type { PublishOutcome } from './publishOnce';
 import { goLiveApi, goLivePreviewKey, useGoLivePreview } from '../tests/goLiveApi';
+import type { GoLiveView } from '../tests/goLiveApi';
+import { nOf } from '@/utils/plural';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import ModelChangesByWhom from '../collab/ModelChangesByWhom';
 import CodePublishRefusal from '../code/CodePublishRefusal';
@@ -110,8 +112,21 @@ async function settledNcMenu({ appId, current, wanted, publishing }: { appId: st
     }
 }
 
-/** The toast after a successful publication. */
-function publishedToast(t: TranslateFn, isPublished: boolean, audience: string) {
+/** How many tests fail that the person said to publish anyway (the check's tests_red line they ticked), or null. */
+function overriddenFailures(view: GoLiveView | null | undefined, acks: readonly string[] | undefined): number | null {
+    const line = view?.lines.find((l) => l.code === 'tests_red');
+    if (!line || !acks?.includes(line.key)) return null;
+    const count = line.msg?.values?.count;
+    return typeof count === 'number' && count > 0 ? count : 0;
+}
+
+/** The toast after a successful publication; one that went live over failing tests says so. */
+function publishedToast(t: TranslateFn, isPublished: boolean, audience: string, failing: number | null = null) {
+    if (isPublished && failing !== null) {
+        return failing > 0
+            ? nOf(t, 'app_studio.publish.toast_failing', failing, 'The app is published, although {count} test fails.', 'The app is published, although {count} tests fail.')
+            : t('app_studio.publish.toast_failing_any', 'The app is published, although tests fail.');
+    }
     return isPublished
         ? (audience === GROUPS
             ? t('app_studio.publish.toast_groups', 'App shared with the selected groups.')
@@ -274,7 +289,7 @@ export default function PublishModal({ open, onClose, app, onPublished, definiti
         else {
             const nextNcMenu = await applyNcMenu(payload.isPublished);
             onPublished?.(publishedApp(app, { nextPublished: out.res?.isPublished ?? payload.isPublished, nextGroups: out.res?.sharedGroups ?? payload.sharedGroups ?? [], nextNcMenu, publishedVersion: out.res?.publishedVersion }));
-            toast.success(publishedToast(t, payload.isPublished, d.audience));
+            toast.success(publishedToast(t, payload.isPublished, d.audience, overriddenFailures(view, goLive.answers().goLiveAcks)));
             // A publication went through: an earlier waiting one's end no longer describes the app.
             if (!pending?.following) onPendingSeen?.();
             onClose?.();

@@ -34,6 +34,7 @@ const {
 } = require('../../../usecases/ai/appStudioBuilder/buildTools');
 const { appendImageReviews } = require('../../../core/media/imageReview.mts');
 const { sendTurnLine, repeatedStopLine } = require('../../../usecases/ai/appStudioBuilder/turnLine.mts');
+const { overDataBudget } = require('../../../appStudio/dataPack/dataTurnBudget.mts');
 const log = require('../../../telemetry/log');
 
 /**
@@ -70,6 +71,29 @@ function freshLoopState(profile, tier) {
         // content must stay a string for OpenAI/Mistral (webpageChat.js's pattern).
         pendingVisionImages: [],
     };
+}
+
+/** What a data turn's model is told once its budget is spent (never saved: the turn's own messages are not kept). */
+const DATA_BUDGET_NOTE = '[DATA BUDGET — machine-generated] This turn has used its budget: call no more tools. Answer now, in two or three sentences, with what you found and what waits for the user.';
+
+/**
+ * A turn in the Data area stops at its budget (appStudio/dataPack/dataTurnBudget.mts): the first
+ * time, the model is told to answer with what it has; when it calls tools again, the turn ends with
+ * a line in the person's language. True: end the turn now.
+ * @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn
+ * @param {number} iter
+ * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx} ctx
+ * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').LoopState} ls
+ */
+async function stopAtDataBudget(turn, iter, ctx, ls) {
+    if (!ctx.dataView || !overDataBudget({ iter, messages: ctx.messages, tools: ctx.tools, toolCalls: turn.toolCallCount })) return false;
+    if (ls.dataBudgetSaid) {
+        await sendTurnLine(ctx.send, ctx.proseParts, ctx.locale, { key: 'studio_builder_lines.data_budget' });
+        return true;
+    }
+    ctx.messages.push({ role: 'user', content: DATA_BUDGET_NOTE });
+    ls.dataBudgetSaid = true;
+    return false;
 }
 
 /**
@@ -132,6 +156,7 @@ async function runBuildLoop(turn, ctx) {
             log.info('[appStudioBuilder/stream] client disconnected — aborting build loop');
             break;
         }
+        if (await stopAtDataBudget(turn, iter, ctx, ls)) break;
         if (await runRound(turn, iter, ctx, ls) === 'end') break;
     }
 }

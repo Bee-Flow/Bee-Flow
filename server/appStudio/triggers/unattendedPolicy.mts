@@ -48,7 +48,8 @@ const { LIMITS } = nodeRequire('../componentSpecs/limits.js') as { LIMITS: { MAX
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-export type UnattendedProblem = { code: string; path: string; kind: string; message: string; hint: string };
+/** `msg`: the sentence a person reads, as a key of the dictionary (the editor says it in their language, without ids). */
+export type UnattendedProblem = { code: string; path: string; kind: string; message: string; hint: string; msg?: { key: string } };
 export type UnattendedOptions = {
     /** The action a call_action names (own property), or null. */
     resolveCalled?: (actionId: string) => Obj | null;
@@ -93,6 +94,7 @@ export function unattendedActionProblems(action: unknown, id: string, opts: Unat
                     code: 'triggers.step_not_unattended', path, kind,
                     message: `Action "${id}" is started by a trigger, but ${path} is a ${kind} step, which cannot run without a person at the page.`,
                     hint: UNATTENDED_HINT,
+                    msg: { key: 'studio_apps_schedule.finding.step_needs_page' },
                 });
             }
             if (kind === 'call_action' && typeof step.actionId === 'string' && callDepth < LIMITS.MAX_CALL_DEPTH && !seen.has(step.actionId)) {
@@ -107,7 +109,7 @@ export function unattendedActionProblems(action: unknown, id: string, opts: Unat
     };
     const steps = topSteps(action);
     if (!steps.length) {
-        return [{ code: 'triggers.action_empty', path: 'steps', kind: '', message: `Action "${id}" has no steps, so a trigger has nothing to run.`, hint: 'Add the steps the trigger should run.' }];
+        return [{ code: 'triggers.action_empty', path: 'steps', kind: '', message: `Action "${id}" has no steps, so a trigger has nothing to run.`, hint: 'Add the steps the trigger should run.', msg: { key: 'studio_apps_schedule.finding.action_empty' } }];
     }
     visit(steps, 'steps', 1, 0);
     return out;

@@ -61,10 +61,6 @@ const MOCKS = {
         requireAuth: (req, res, next) => (req.session?.user?.id ? next() : res.status(401).json({ error: 'Not authenticated' })),
     },
     './shared': { encryptionOpts: () => ({}) },
-    '../../../stores/configStore': { getConfig: async () => ({ standard: { modelId: 'm1' } }) },
-    '../../../core/aiAgent': { getProviderForModel: async () => ({ providerType: 'claude', url: '' }) },
-    '../../../core/providers': { getAdapter: () => ({}) },
-    '../../../core/tools/sessionSkillRuntime': { bootstrapSessionSkills: async () => [] },
     '../../../integrations/workspaceTools': {
         notebookLinkRefusal: async (id, userId) => {
             touched.push({ what: 'notebookLinkRefusal', args: [id, userId] });
@@ -227,15 +223,8 @@ test('the import defaults live in the schema: private, dynamically activated', a
 
 // ═══ Regenerating session skills ════════════════════════════════════
 
-test('a regenerate body with a key nobody reads is refused', async () => {
-    await refuses({ method: 'POST', url: '/direct/conversations/c1/session-skills/regenerate', body: { tz: 'Europe/Amsterdam' } }, 'body');
-});
-
-test('a blank timezone means UTC, not a refusal — no zone was claimed', async () => {
-    const res = await dispatch({
-        method: 'POST', url: '/direct/conversations/c1/session-skills/regenerate', body: { timezone: '' },
-    });
-    assert.strictEqual(res.statusCode, 200);
+test('the stages of the retired Flow tier are no longer regenerated: no route answers', async () => {
+    await assert.rejects(dispatch({ method: 'POST', url: '/direct/conversations/c1/session-skills/regenerate', body: {} }), /fell through/);
 });
 
 // ═══ GET /direct/conversations/:id ══════════════════════════════════

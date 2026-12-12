@@ -14,6 +14,8 @@ export interface PreviewGridProps {
     /** At most this many rows are drawn. */
     maxRows?: number;
     caption?: string;
+    /** A click on a column's name opens its panel. */
+    onOpenColumn?: (key: string) => void;
 }
 
 const CELL = 'max-w-[14rem] truncate px-2 py-1 text-left align-top';
@@ -49,7 +51,7 @@ function cellText(v: unknown): string {
     return String(v);
 }
 
-export default function PreviewGrid({ columns, rows, maxRows = 50, caption }: PreviewGridProps) {
+export default function PreviewGrid({ columns, rows, maxRows = 50, caption, onOpenColumn }: PreviewGridProps) {
     const { t } = useTranslation();
     if (!columns.length) return <p className="text-xs text-[var(--text-tertiary)]">{t('studio_warehouse.grid.empty', 'No columns were read.')}</p>;
     const hidden = t('studio_warehouse.grid.hidden', 'hidden');
@@ -59,7 +61,7 @@ export default function PreviewGrid({ columns, rows, maxRows = 50, caption }: Pr
                 {caption ? <caption className="px-2 py-1 text-left text-[var(--text-tertiary)]">{caption}</caption> : null}
                 <thead>
                     <tr className="border-b border-[var(--border-default)]">
-                        {columns.map((c) => <th key={c.key} scope="col" className="px-2 py-1.5 align-bottom"><ProfileHeader profile={c} /></th>)}
+                        {columns.map((c) => <th key={c.key} scope="col" className="px-2 py-1.5 align-bottom"><ProfileHeader profile={c} onOpen={onOpenColumn ? () => onOpenColumn(c.key) : undefined} /></th>)}
                     </tr>
                 </thead>
                 <tbody>

@@ -1,7 +1,9 @@
 import { AlertCircle, AlertTriangle, Info } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { attentionSourceNames, runAttentionChecks, summarizeAttention, type AttentionItem, type AttentionRun } from './attentionChecks';
+import AttentionAppCard from './AttentionAppCard';
 import { attentionPath } from './attentionLink';
+import { groupAttention } from './attentionGroups';
 import { useTranslation, type TranslateParams } from '@/hooks/useTranslation';
 import FindingRow from '@/components/shared/FindingRow';
 import { kindColorVar, kindIcon } from '@/components/shared/kindColors';
@@ -212,6 +214,7 @@ export default function AttentionList({ user = null, hasFeature = null, onNaviga
     }, [userId]);
 
     const view = useMemo(() => (state ? summarizeAttention(state) : null), [state]);
+    const entries = useMemo(() => groupAttention(view?.items ?? []), [view]);
 
     // Nothing is claimed before the first answer lands. A count or a
     // reassurance drawn over an unfinished fetch is a claim this screen cannot
@@ -242,19 +245,30 @@ export default function AttentionList({ user = null, hasFeature = null, onNaviga
 
             {items.length > 0 && (
                 <div className="mt-2 space-y-1.5 text-xs max-h-[40vh] overflow-y-auto custom-scrollbar">
-                    {items.map((item) => {
+                    {entries.map((entry) => {
+                        if (entry.type === 'app') {
+                            return (
+                                <AttentionAppCard
+                                    key={entry.key}
+                                    group={entry}
+                                    t={t}
+                                    onOpen={entry.path && onNavigate ? () => onNavigate(entry.path as string) : null}
+                                />
+                            );
+                        }
+                        const { item } = entry;
                         const path = attentionPath(item);
                         const KindIcon = kindIcon(item.kind);
+                        // The source's own translated line, with the object's name in front when the
+                        // row has one. The producer's English sentence and its hint stay off the
+                        // screen: this is a Dutch and an English product.
+                        const what = t(item.labelKey as string, item.labelFallback as string);
+                        const name = item.finding.targetTitle;
                         return (
                             <FindingRow
                                 key={item.key}
-                                code={item.finding.code}
                                 severity={item.severity}
-                                // The producer's own sentence, which already
-                                // names the object; this client's line for the
-                                // source only when the row carried none.
-                                message={item.message || t(item.labelKey as string, item.labelFallback as string)}
-                                hint={item.remediation}
+                                message={name ? t('studio_attention.row_named', '{name}: {what}', { name, what }) : what}
                                 icon={KindIcon
                                     ? <KindIcon className="w-3.5 h-3.5 flex-shrink-0 mt-px" style={{ color: kindColorVar(item.kind) }} strokeWidth={1.75} aria-hidden="true" />
                                     : null}

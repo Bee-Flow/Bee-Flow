@@ -170,6 +170,13 @@ describe('"Scherm wordt geopend" — beschrijvend, afgeleid uit de bindingen', (
         expect(seen).not.toContain('app_studio.logic.screen_loads_plural');
     });
 
+    it('names what an action does through the translate function it is given', () => {
+        const t = (key, en, params) => String(key === 'studio_apps_insp.labels.flow_steps' ? 'Een flow van {count} stappen' : en).replace(/\{(\w+)\}/g, (m, n) => String(params?.[n] ?? m));
+        const def = defOf([{ id: 'nd_b', type: 'button', props: { text: 'Go' }, onClick: 'act_flow' }]);
+        def.actions = { act_flow: { kind: 'sequence', steps: [{ kind: 'toast', message: 'a' }, { kind: 'toast', message: 'b' }] } };
+        expect(logicRows(def, { t }).find((r) => r.actionId === 'act_flow').what).toBe('Een flow van 2 stappen');
+    });
+
     it('laat de regel weg als er niets te laden valt', () => {
         const rows = logicRows(defOf([{ id: 'nd_h', type: 'heading', props: { text: 'Hallo' } }]));
         expect(rows.filter((r) => r.kind === 'screen_open')).toHaveLength(0);

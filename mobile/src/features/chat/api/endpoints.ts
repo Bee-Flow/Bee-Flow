@@ -115,16 +115,6 @@ export async function getSessionSkills(
     );
 }
 
-export async function regenerateSessionSkills(id: string): Promise<void> {
-    await api.post(
-        `/ai/direct/conversations/${encodeURIComponent(id)}/session-skills/regenerate`,
-        { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-        // Regeneration runs a model call; the default 30s deadline is not
-        // enough and a retry would run it twice.
-        { timeoutMs: 90_000, retry: false },
-    );
-}
-
 export async function removeSessionSkill(id: string, skillId: string): Promise<void> {
     await api.delete(
         `/ai/direct/conversations/${encodeURIComponent(id)}/session-skills/${encodeURIComponent(skillId)}`,

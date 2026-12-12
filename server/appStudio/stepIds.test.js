@@ -18,6 +18,7 @@ const { applyPartEdits } = require('./definitionParts.mts');
 const { normaliseTestSpec } = require('./appTests/testSpec.mts');
 const { isNewerSchemaVersion } = require('../shared/appDefinition/schemaEnvelope.mjs');
 const { schemaNewerError } = require('./schemaSince.mts');
+const { SCHEMA_VERSION_CURRENT } = require('./componentSpecs');
 
 const toast = (message) => ({ kind: 'toast', message });
 const ACTION = () => ({ kind: 'sequence', steps: [toast('one'), toast('two'), { kind: 'condition', expr: 'true', then: [toast('three')] }, toast('four')] });
@@ -63,10 +64,10 @@ test('an older install refuses an app with sids: 422 schema_newer', () => {
     assert.equal(isNewerSchemaVersion(def, 3), true);
     assert.equal(isNewerSchemaVersion(def, STEP_ID_SINCE), false);
     // ...and answers a save, publish or import of it with the 422 this install gives a newer one.
-    const err = schemaNewerError({ ...def, schemaVersion: STEP_ID_SINCE + 1 });
+    const err = schemaNewerError({ ...def, schemaVersion: SCHEMA_VERSION_CURRENT + 1 });
     assert.equal(err.status, 422);
     assert.equal(err.code, 'schema_newer');
-    assert.equal(canonicalizeAppDefinition({ ...def, schemaVersion: STEP_ID_SINCE + 1 }).refused, 'schema_newer');
+    assert.equal(canonicalizeAppDefinition({ ...def, schemaVersion: SCHEMA_VERSION_CURRENT + 1 }).refused, 'schema_newer');
 });
 
 test('the step diff names steps by sid, also after a step was inserted before them', () => {

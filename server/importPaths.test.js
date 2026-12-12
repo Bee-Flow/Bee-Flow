@@ -89,6 +89,16 @@ const ALLOWED_PER_FILE = new Map([
         // proving each loads the shared engine instead of carrying a copy.
         ['./bfBridgeNotices', 'source needle into services/*: the bridges share one engine'],
     ])],
+    ['appStudio/code/orgLibraries.test.js', new Map([
+        // Source text of app code fed to the build (a library's files and the app's), never loaded as modules.
+        ['./rates', 'app code fixture: a library file importing its sibling'],
+        ['./money', 'app code fixture: an app file importing its sibling'],
+        ['../__lib/finance/rates', 'app code fixture: a path into the folder of a library, which the build refuses'],
+        ['../../lib/sum', 'app code fixture: a library climbing out to the app, which the build refuses'],
+    ])],
+    ['routes/studioApps/orgLibraries.test.js', new Map([
+        ['./rates', 'library file fixture: text stored and released, never loaded as a module'],
+    ])],
     ['routes/studioAppUsage.test.js', new Map([
         // Needles searched in the source of index.js — where './routes/…' is
         // the correct path — to pin the mount order and gates of the two routers.

@@ -132,6 +132,22 @@ describe('resolveBinding agrees with the web', () => {
         }
     });
 
+    it('a report: the filters of the screen join a measures binding the same way, and the answer says what it could not follow', () => {
+        const filters = {
+            'bar:region': { key: 'bar:region', name: 'Region', source: 'bar', value: ['North'], context: [{ name: 'Region', path: 'customer.region', op: 'eq', value: 'North' }] },
+            'xf:chart': { key: 'xf:chart', name: 'Year', source: 'chart', value: '2026', context: [{ name: 'Year', date: 'ordered_on', level: 'year', value: '2026' }] },
+        };
+        const reportScope = { ...scope, screen: { id: 's1' }, ui: { tabs: {}, modals: {}, selection: {}, drill: {}, filters: { s1: filters } } };
+        const answer = { rows: [{ revenue: 30 }], asOf: '2026-12-10T09:30:00.000Z', columns: [{ key: 'revenue', kind: 'measure', format: { style: 'currency', currency: 'EUR' } }], contextSkipped: ['Region'] };
+        for (const binding of [{ kind: 'measures', measures: ['revenue'] }, { kind: 'measures', measures: ['revenue'], by: [{ path: 'customer.region' }] }, { kind: 'records', tableId: 't1' }]) {
+            const key = port.dataCacheKey(both('effectiveMeasures', binding, reportScope) as never);
+            expect(key === port.dataCacheKey(binding)).toBe(binding.kind !== 'measures');
+            const dataState = { [key as string]: { status: 'success', result: answer } };
+            both('resolveBinding', binding, { dataState, scope: reportScope });
+            both('resolveBinding', binding, { dataState, scope });
+        }
+    });
+
     it('walks paths the same way', () => {
         const value = { rows: [{ title: 'T', 'a-b': 1 }], stats: { open: 3 }, n: null };
         const paths = ['', null, undefined, 3, 'rows.0.title', 'rows[0].title', 'rows[0]["a-b"]', "rows[0]['a-b']", 'rows[', 'rows[0', 'stats.open', 'n.x', 'rows[].title', 'rows..0', 'toString'];

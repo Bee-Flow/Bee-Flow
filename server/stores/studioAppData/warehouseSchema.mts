@@ -14,6 +14,11 @@
  *                           the warehouse is readable by the server): who accepted, when, and the
  *                           version of the declaration. A zero-knowledge organisation has the
  *                           warehouse off until a row is here.
+ *   studio_app_wh_inbox     the address and secret of the inbox of a push source (appStudio/warehouse/
+ *                           inbox.mts): a public id and the sha-256 of the secret, never the secret.
+ *                           The events themselves wait in the app's own schema (`_bf_inbox`).
+ *                           Columns `fresh_*` of studio_app_wh_sources: the state of the table's
+ *                           freshness goal (appStudio/warehouse/freshness.mts).
  *   studio_app_wh_ai_values the sources and tables whose person columns the owner lets reach the
  *                           AI model as values (otherwise a profile only). No personal data.
  */
@@ -31,6 +36,22 @@ export const WAREHOUSE_CORE_DDL: readonly string[] = Object.freeze([
         PRIMARY KEY (app_id, source_id)
     )`,
     'ALTER TABLE studio_app_wh_sources ADD COLUMN IF NOT EXISTS schedule_minutes INTEGER',
+    // The freshness goal's state ('fresh' | 'late') and when it last changed; one notice per change.
+    "ALTER TABLE studio_app_wh_sources ADD COLUMN IF NOT EXISTS fresh_state TEXT",
+    'ALTER TABLE studio_app_wh_sources ADD COLUMN IF NOT EXISTS fresh_changed_at TIMESTAMPTZ',
+    // The goal of the source's table (load.freshness.targetMinutes), copied from the data model like the schedule.
+    'ALTER TABLE studio_app_wh_sources ADD COLUMN IF NOT EXISTS fresh_target_minutes INTEGER',
+    // The host a database source's connection pointed at when its owner confirmed it; a load stops when the connection moved.
+    'ALTER TABLE studio_app_wh_sources ADD COLUMN IF NOT EXISTS confirmed_host TEXT',
+    `CREATE TABLE IF NOT EXISTS studio_app_wh_inbox (
+        inbox_id TEXT PRIMARY KEY,
+        app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+        source_id TEXT NOT NULL,
+        secret_hash TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        rotated_at TIMESTAMPTZ,
+        UNIQUE (app_id, source_id)
+    )`,
     // The warehouse bytes of each app as last measured (appStudio/warehouse/quota.mts), summed per
     // organisation for STUDIO_WH_MAX_DB_BYTES_PER_ORG.
     `CREATE TABLE IF NOT EXISTS studio_app_wh_usage (

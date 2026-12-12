@@ -11,7 +11,7 @@ const { pickClosestId } = require('../../utils/closestId.mts');
 /** @param {unknown} v */
 function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
-/** @typedef {{ code: string; severity: string; path: string; message: string; hint: string; }} DataRefRecord */
+/** @typedef {{ code: string; severity: string; path: string; message: string; hint: string; msg?: { key: string; values?: Record<string, string> }; }} DataRefRecord */
 
 // Data-reference finding — an error normally (publish), demoted to a warning
 // when the caller opted in via opts.dataRefsAsWarnings (human draft saves).

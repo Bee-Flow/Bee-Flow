@@ -19,6 +19,7 @@ import { isWorkModeShortcut, nextWorkMode } from '@/components/automation/Builde
 import { ComposerShell } from '@/components/shared/ComposerBox';
 import toast from '@/components/shared/Toast';
 import { APP_MODE_KEY_PREFIX, APP_WORK_MODES } from './appWorkModes';
+import type { ExtraTierOption } from '@/components/licensing/ModelTierSelector';
 import useComposerDraft from './useComposerDraft';
 import type { ComposerDraft } from './useComposerDraft';
 
@@ -45,6 +46,8 @@ interface BuilderComposerProps {
     onAlwaysPlanLargeChange: (value: boolean) => void;
     /** A request "Change with AI" drafted for the box (never sent by itself). */
     draft?: ComposerDraft | null;
+    /** "Team" in the picker of the depths, where a team can build this app (./useTeamBuild.ts); null where it cannot. */
+    teamOption?: ExtraTierOption | null;
 }
 
 /** Screenshots staged until send, and the three ways they arrive. */
@@ -124,12 +127,13 @@ function AttachButton({ full, onPickFiles }: { full: boolean; onPickFiles: (e: C
     );
 }
 
-type ModeAndTierProps = Pick<BuilderComposerProps, 'busy' | 'modelTiers' | 'tier' | 'onTierChange' | 'forcedTier' | 'workMode' | 'onWorkModeChange' | 'alwaysPlanLarge' | 'onAlwaysPlanLargeChange'>;
+type ModeAndTierProps = Pick<BuilderComposerProps, 'busy' | 'modelTiers' | 'tier' | 'onTierChange' | 'forcedTier' | 'workMode' | 'onWorkModeChange' | 'alwaysPlanLarge' | 'onAlwaysPlanLargeChange' | 'teamOption'>;
 
 /** The toolbar's left half: the work mode (absent on a pinned-tier mount) and the model tier. */
-function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange }: ModeAndTierProps) {
+function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, teamOption = null }: ModeAndTierProps) {
     const { t } = useTranslation();
-    const hasTiers = Object.keys(modelTiers || {}).length > 0;
+    // The picker of the depths also holds Team: it shows where either is on offer.
+    const hasTiers = Object.keys(modelTiers || {}).length > 0 || !!teamOption;
     // Wraps, so a narrow pane puts the tier on a line of its own: side by side, the fixed-width tier pill squeezed the
     // work mode's name to "Change it right…" ("Meteen aanp…" in Dutch).
     return (
@@ -158,6 +162,7 @@ function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMod
                         onChange={forcedTier ? () => {} : onTierChange}
                         variant="input"
                         portal
+                        extraOption={forcedTier ? null : teamOption}
                     />
                 </span>
             )}
@@ -176,7 +181,7 @@ function useRefocusAfterTurn(busy: boolean, composerRef: RefObject<HTMLTextAreaE
 
 export default function BuilderComposer({
     initialPrompt, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
-    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null,
+    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null, teamOption = null,
 }: BuilderComposerProps) {
     const { t } = useTranslation();
     // initialPrompt (e.g. a "Remix with AI" prefill) seeds the composer once so
@@ -252,7 +257,7 @@ export default function BuilderComposer({
                     <ModeAndTier
                         busy={busy} modelTiers={modelTiers} tier={tier} onTierChange={onTierChange} forcedTier={forcedTier}
                         workMode={workMode} onWorkModeChange={onWorkModeChange}
-                        alwaysPlanLarge={alwaysPlanLarge} onAlwaysPlanLargeChange={onAlwaysPlanLargeChange}
+                        alwaysPlanLarge={alwaysPlanLarge} onAlwaysPlanLargeChange={onAlwaysPlanLargeChange} teamOption={teamOption}
                     />
                     <div className="flex shrink-0 items-center gap-1">
                         {/* Attach: the discoverable twin of Ctrl+V. Hidden while a

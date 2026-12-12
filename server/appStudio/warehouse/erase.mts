@@ -24,6 +24,9 @@ import { createRequire } from 'node:module';
 import { isRawTable } from '../../core/dataEngine/dataModel/warehouseWords.mts';
 import { subjectSuppressHash, suppressHash } from './rawRows.mts';
 import { eraseRestoreKeys, isRestoreTable, restoreSubjectKeys } from '../goLive/restorePointRows.mts';
+import { eraseHistoryKeys, eraseHistorySubject, isHistoryTableName, isOwnedHistoryTable } from './modelHistory.mts';
+import { eraseFromModels, eraseFromNext, eraseFromParts, eraseSubjectFromModels, isNextTableName, isPartsTableName, modelTableKeys } from './modelCopies.mts';
+import { isLivePartName, isWorkPartName } from './monthParts.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { envInt } = nodeRequire('../../utils/envNumber.mts') as { envInt: (name: string, dflt: number, o?: { min?: number }) => number };
@@ -47,7 +50,14 @@ export type CopyEntry = {
      * How a key is erased from it (a personal copy must have one). A copy in the core database is
      * given the app's id (`appId`, when the caller names it) and erases what it keeps of that app.
      */
-    eraseKeys?: (run: TxRun, ctx: { tableId: string; tableKey: string; keys: readonly string[]; appId?: string }) => Promise<number>;
+    eraseKeys?: (run: TxRun, ctx: { tableId: string; tableKey: string; keys: readonly string[]; appId?: string; model?: unknown }) => Promise<number>;
+    /**
+     * How a person is erased from it by their value, for a copy that keeps rows without the source
+     * key (the test data an app's tests start from, the values a test run kept): the value and the
+     * subject fields of the raw table it is erased from. Called besides `eraseKeys`, when a person
+     * is erased by value.
+     */
+    eraseSubject?: (run: TxRun, ctx: { tableId: string; tableKey: string; appId?: string; value: string; fields: readonly string[]; model?: unknown }) => Promise<number>;
     /** How long it is kept: the env value and its default (days), or the reason it is not timed. */
     retention: { env: string; defaultDays: number } | { reason: string };
 };
@@ -123,6 +133,22 @@ registerCopy({
     matches: (name) => name === '_bf_suppressed',
     retention: { reason: 'Hashes of erased keys, and hashes of erased persons\' values keyed with the server\'s key, never a key or a value: kept so an erased person does not come back with a load.' },
 });
+/**
+ * The erase marks: one counter per raw table that every erase of it raises, first thing in the
+ * erase's transaction (markErase). A refresh reads them before it fills and again at its swap
+ * (refreshRun.mts): an erase in between, which a fill in flight could not see, sends the refresh
+ * round again instead of swapping in rows of the erased person.
+ */
+export const ERASE_MARKS_DDL = `CREATE TABLE IF NOT EXISTS "_bf_erase_marks" (
+        table_id TEXT PRIMARY KEY,
+        n BIGINT NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+registerCopy({
+    name: 'erase_marks', owner: 'warehouse erase', where: 'app_schema', personal: false,
+    matches: (name) => name === '_bf_erase_marks',
+    retention: { reason: 'One counter per raw table that every erase raises, never a key or a value: a refresh that filled while an erase ran fills again.' },
+});
 registerCopy({
     name: 'seen_keys', owner: 'warehouse reconcile', where: 'app_schema', personal: true,
     matches: (name) => /^_bf_seen_\d+$/.test(name),
@@ -161,30 +187,104 @@ registerCopy({
     retention: { env: 'STUDIO_APP_RESTORE_POINT_DAYS', defaultDays: 30 },
 });
 
+// The copies a model table makes (modelCopies.mts): the table itself, and the one its refresh fills.
+// A table stored per month (monthParts.mts) is erased through itself: a DELETE on it reaches every
+// part, so its parts belong to its copy (the next table's and a rebuild's to `model_next`).
+registerCopy({
+    name: 'model', owner: 'warehouse model tables', where: 'app_schema', personal: true,
+    matches: (name, model) => modelTableKeys(model).has(name) || isLivePartName(name),
+    eraseKeys: (run, ctx) => eraseFromModels(run, ctx),
+    eraseSubject: (run, ctx) => eraseSubjectFromModels(run, ctx, subjectMatch, 'live'),
+    retention: { reason: 'Rebuilt from its raw tables by every refresh. An erase removes the rows of the erased keys at once, and the rows whose columns carry the person\'s value (by the lineage of the subject fields); a model table whose rows are no rows of one raw table (a group, a union, a window) is emptied, and the erase queues the refresh that fills it again without the person. A picture in time of rows of one raw table loses only the person\'s rows of every period; any other picture is emptied and its past periods are lost.' },
+});
+registerCopy({
+    name: 'model_next', owner: 'warehouse model tables', where: 'app_schema', personal: true,
+    matches: (name) => isNextTableName(name) || isWorkPartName(name),
+    eraseKeys: (run, ctx) => eraseFromNext(run, ctx),
+    eraseSubject: (run, ctx) => eraseSubjectFromModels(run, ctx, subjectMatch, 'next'),
+    retention: { reason: 'Lives while a refresh fills it, and becomes the model table at the swap (or is dropped when the refresh fails). Erased like the model table: by key, by the person\'s value, and emptied when its rows are no rows of one raw table.' },
+});
+registerCopy({
+    name: 'model_parts', owner: 'warehouse model tables (refreshParts.mts)', where: 'app_schema', personal: true,
+    matches: (name) => isPartsTableName(name),
+    eraseKeys: (run, ctx) => eraseFromParts(run, ctx),
+    retention: { reason: 'One row per source row of a model table refreshed in parts: its id and the keyed digest of the key it belongs to, never a value. Rebuilt by every whole refresh; an erase takes the erased keys\' rows out at once.' },
+});
+registerCopy({
+    name: 'model_history', owner: 'warehouse model tables (modelHistory.mts)', where: 'app_schema', personal: true,
+    // Only a history table of a model table of the app: one the model no longer owns has no erase path, and fails the phase gate.
+    matches: (name, model) => isHistoryTableName(name) && (model == null || isOwnedHistoryTable(name, model)),
+    eraseKeys: (run, ctx) => eraseHistoryKeys(run, ctx),
+    eraseSubject: (run, ctx) => eraseHistorySubject(run, ctx, subjectMatch),
+    retention: { reason: 'The past values of a table of things with history, one row per thing per period: kept while the model table keeps history, removed when history is switched off or the model table goes. An erase by key empties the history of every model table that reads the raw table (its rows carry no source key), an erase by value removes the rows that carry the value, whatever the history setting says now.' },
+});
+registerCopy({
+    name: 'refresh_state', owner: 'warehouse model tables (refreshParts.mts)', where: 'app_schema', personal: false,
+    matches: (name) => name === '_bf_refresh_state',
+    retention: { reason: 'One row per model table: how far its last refresh read each raw table (a run number), a digest of its steps and its row count, never a key or a value.' },
+});
+
 /** Rejects are kept this many days (0: until erased). */
 export function rejectDays(): number {
     return envInt('STUDIO_WH_REJECT_DAYS', 14, { min: 0 });
 }
 
 /**
- * Erase keys of one raw table from every registered copy in the app's schema, and suppress them
- * so no later load brings them back. `run` is a statement runner inside one app transaction.
+ * Raise the erase mark of raw table `tableId`. First in an erase's transaction, before any copy is
+ * touched: the swap of a refresh takes the marks before the model table too, so neither waits for a
+ * table the other holds.
  */
-export async function eraseKeysIn(run: TxRun, table: { id: string; key: string; appId?: string }, keys: readonly string[]): Promise<{ rows: number; rejects: number; other: number }> {
+async function markErase(run: TxRun, tableId: string): Promise<void> {
+    await run(ERASE_MARKS_DDL);
+    await run('INSERT INTO "_bf_erase_marks" (table_id, n) VALUES (?, 1) ON CONFLICT (table_id) DO UPDATE SET n = "_bf_erase_marks".n + 1, updated_at = NOW()', [tableId]);
+}
+
+/**
+ * The sum of the erase marks of `tableIds`. With `lock` (the swap of a refresh) it first waits for
+ * every erase in flight to commit, and keeps a new one waiting until the caller's transaction ends.
+ */
+export async function eraseMarksOf(run: TxRun, tableIds: readonly string[], o: { lock?: boolean } = {}): Promise<number> {
+    await run(ERASE_MARKS_DDL);
+    if (o.lock) await run('LOCK TABLE "_bf_erase_marks" IN SHARE MODE');
+    const { rows } = await run(`SELECT COALESCE(SUM(n), 0) AS n FROM "_bf_erase_marks" WHERE table_id IN ${TEXT_LIST}`, [tableIds]);
+    return Number(rows[0]?.n ?? 0);
+}
+
+/**
+ * Erase keys of one raw table from every registered copy in the app's schema, and suppress them
+ * so no later load brings them back. `run` is a statement runner inside one app transaction; the
+ * table's erase mark goes up first.
+ */
+export async function eraseKeysIn(run: TxRun, table: { id: string; key: string; appId?: string; model?: unknown }, keys: readonly string[], subject?: { value: string; fields: readonly string[] }): Promise<{ rows: number; rejects: number; other: number }> {
     const unique = [...new Set(keys.filter((k) => typeof k === 'string' && k))];
-    if (!unique.length) return { rows: 0, rejects: 0, other: 0 };
-    let rows = 0; let rejects = 0; let other = 0;
-    for (const copy of register.values()) {
-        // A copy in the core database erases per app: only when the caller names the app.
-        if (!copy.eraseKeys || (copy.where !== 'app_schema' && !table.appId)) continue;
-        const n = await copy.eraseKeys(run, { tableId: table.id, tableKey: table.key, keys: unique, ...(table.appId ? { appId: table.appId } : {}) });
-        if (copy.name === 'raw') rows += n; else if (copy.name === 'rejects') rejects += n; else other += n;
+    const value = subject && typeof subject.value === 'string' && subject.value.trim() ? subject : null;
+    if (!unique.length && !value) return { rows: 0, rejects: 0, other: 0 };
+    await markErase(run, table.id);
+    const counts = { rows: 0, rejects: 0, other: 0 };
+    const where = { tableId: table.id, tableKey: table.key, ...(table.appId ? { appId: table.appId } : {}), ...(table.model !== undefined ? { model: table.model } : {}) };
+    // A copy in the core database erases per app: only when the caller names the app.
+    for (const copy of [...register.values()].filter((c) => c.where === 'app_schema' || table.appId)) {
+        await eraseFromCopy(run, copy, { ...where, keys: unique }, value, counts);
     }
+    const { rows, rejects, other } = counts;
+    if (!unique.length) return { rows, rejects, other };
     await run(
         'INSERT INTO "_bf_suppressed" (table_id, key_hash) SELECT ?, h FROM jsonb_array_elements_text(?::jsonb) AS h ON CONFLICT DO NOTHING',
         [table.id, unique.map((k) => suppressHash(table.id, k))],
     );
     return { rows, rejects, other };
+}
+
+/** One copy: its keys, and (a copy without the source key) the person by their value. */
+async function eraseFromCopy(run: TxRun, copy: CopyEntry, ctx: { tableId: string; tableKey: string; appId?: string; keys: readonly string[]; model?: unknown }, value: { value: string; fields: readonly string[] } | null, counts: { rows: number; rejects: number; other: number }): Promise<void> {
+    if (copy.eraseKeys && ctx.keys.length) {
+        const n = await copy.eraseKeys(run, ctx);
+        if (copy.name === 'raw') counts.rows += n; else if (copy.name === 'rejects') counts.rejects += n; else counts.other += n;
+    }
+    if (copy.eraseSubject && value) {
+        const { keys: _keys, ...where } = ctx;
+        counts.other += await copy.eraseSubject(run, { ...where, value: value.value, fields: value.fields });
+    }
 }
 
 /**
@@ -214,22 +314,33 @@ export async function subjectKeysIn(run: TxRun, table: { key: string; subjectFie
 export type SubjectPoint = { pointId: string; fieldIds: readonly string[] };
 
 /**
+ * The keys of every row of a raw table an erase of the person `value` reaches: its live rows by
+ * their subject fields, and the kept rows of a removed or retyped subject column in `points`. What
+ * `eraseSubjectIn` erases, and what an erasure request previews.
+ */
+export async function subjectKeysOf(run: TxRun, table: { id: string; key: string; subjectFields?: unknown }, value: string, points: readonly SubjectPoint[] = []): Promise<string[]> {
+    return [...new Set([
+        ...await subjectKeysIn(run, table, value),
+        ...await restoreSubjectKeys(run, table.id, points, value, (column) => subjectMatch(column, value)),
+    ])];
+}
+
+/**
  * Erase a person from a raw table: every copy of the rows whose subject fields hold `value` (live
  * rows, the kept values of a removed or retyped subject column in `points`, and every reject whose
  * subject field holds it), and suppress both their keys and the value itself, so a later row about
  * the person under another key is not loaded either (bulkWriteGuard.mts). Answers the counts.
  */
 export async function eraseSubjectIn(
-    run: TxRun, table: { id: string; key: string; subjectFields?: unknown; appId?: string }, value: string, points: readonly SubjectPoint[] = [],
+    run: TxRun, table: { id: string; key: string; subjectFields?: unknown; appId?: string; model?: unknown }, value: string, points: readonly SubjectPoint[] = [],
+    subject?: { value: string; fields: readonly string[] },
 ): Promise<{ keys: number; rows: number; rejects: number; other: number }> {
     const fields = Array.isArray(table.subjectFields) ? table.subjectFields.filter((f): f is string => typeof f === 'string') : [];
     // A table whose subject column was removed still erases through its restore points' marked fields.
     if ((!fields.length && !points.some((p) => p.fieldIds.length)) || !value) return { keys: 0, rows: 0, rejects: 0, other: 0 };
-    const keys = [...new Set([
-        ...await subjectKeysIn(run, table, value),
-        ...await restoreSubjectKeys(run, table.id, points, value, (column) => subjectMatch(column, value)),
-    ])];
-    const erased = await eraseKeysIn(run, table, keys);
+    const keys = await subjectKeysOf(run, table, value, points);
+    // `subject`: the registered copies without the source key (test data, kept reports) erase the person by value.
+    const erased = await eraseKeysIn(run, table, keys, subject);
     const hash = subjectSuppressHash(table.id, value);
     // A reject of the person's row on any field (found by the keyed hash of the row's subject values),
     // and one whose own subject cell holds the value.

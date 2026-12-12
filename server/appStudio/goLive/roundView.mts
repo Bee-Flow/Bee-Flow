@@ -5,12 +5,17 @@
  */
 import type { RoundVerdict } from './judge.mts';
 
-type RoundTest = { name?: unknown; status?: unknown };
+type RoundTest = { name?: unknown; status?: unknown; code?: unknown };
 const testsOf = (tests: unknown): RoundTest[] => (Array.isArray(tests) ? tests as RoundTest[] : []);
 
 /** The names of the tests that did not pass in a round's report: the red line names them. */
 export function failingNames(tests: unknown): string[] {
     return testsOf(tests).filter((t) => t.status === 'failed' || t.status === 'error').map((t) => String(t.name ?? '')).filter(Boolean);
+}
+
+/** True when a test of the round could not run because this server has no renderer for it (report.mts `no_renderer`). */
+export function lacksRenderer(tests: unknown): boolean {
+    return testsOf(tests).some((t) => t.status === 'infra' && t.code === 'no_renderer');
 }
 
 export type RoundViewInput = { verdict: RoundVerdict; reportId: string | null; jobId: string | null; tests: unknown; at: string | Date | null };

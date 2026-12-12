@@ -151,7 +151,7 @@ async function timeoutOf(kind) {
 test('a read, a measure and a preview each get the time-out of their kind', async () => {
     assert.strictEqual(await timeoutOf(undefined), '30s', 'a plain read is a read');
     assert.strictEqual(await timeoutOf('read'), '30s');
-    assert.strictEqual(await timeoutOf('measure'), '20s');
+    assert.strictEqual(await timeoutOf('measure'), '15s');
     assert.strictEqual(await timeoutOf('preview'), '5s');
     assert.strictEqual(await timeoutOf('load'), '2min');
 });

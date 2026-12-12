@@ -29,12 +29,16 @@ import { randomUUID } from 'node:crypto';
 
 import type { ClaimedJob, DataJobQueue, Lane } from '../../stores/studioAppData/dataJobQueue.mts';
 import { STALE_SECONDS } from '../../stores/studioAppData/tableJobs.mts';
+import { minPollSeconds } from './freshness.mts';
 import { jobKind, type JobAnswer, type JobKind } from './jobKinds.mts';
 import { sourceBlock, type SourceStates } from './sourceState.mts';
 import { warehouseAvailability, type Availability } from './warehouseSwitch.mts';
 import './loadRun.mts';
+import './refreshRun.mts';
 // The kinds registered outside the warehouse load with the worker's pass, not with their first use.
 import '../measureCalendar.mts';
+// The comparison of a changed recipe with the live table, before the swap (goLive/recipeReconcile.mts).
+import '../goLive/recipeReconcile.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { envInt } = nodeRequire('../../utils/envNumber.mts') as { envInt: (name: string, dflt: number, o?: { min?: number }) => number };
@@ -68,6 +72,8 @@ export interface PassDeps {
     getModel: (app: AppRow) => Promise<Obj | null>;
     kind: (kind: string) => JobKind | null;
     staleSeconds: number;
+    /** The freshness goals of the tables, asked every sweep and run at most once a minute (freshnessPass.mts). */
+    freshness?: () => Promise<unknown>;
 }
 
 export function realPassDeps(): PassDeps {
@@ -90,6 +96,7 @@ export function realPassDeps(): PassDeps {
         getModel: async (app) => (await (nodeRequire('../../stores/studioAppDataStore') as { getDataModel: (a: string, o: string) => Promise<{ model?: Obj } | null> }).getDataModel(app.id, app.userId))?.model ?? null,
         kind: jobKind,
         staleSeconds: STALE_SECONDS,
+        freshness: () => (nodeRequire('./freshnessPass.mts') as typeof import('./freshnessPass.mts')).maybeFreshnessPass(),
     };
 }
 
@@ -144,7 +151,8 @@ function scheduleDue(c: Obj | undefined, lastQueuedAt: string | null | undefined
     const every = c && isObject(c.load) && isObject((c.load as Obj).schedule) ? Number(((c.load as Obj).schedule as Obj).everyMinutes) : 0;
     if (!c || !(every > 0)) return false;
     const last = lastQueuedAt ? Date.parse(lastQueuedAt) : 0;
-    return Date.now() - last >= every * 60_000;
+    // The operator's floor (STUDIO_WH_MIN_POLL_SECONDS) holds however short a source asks.
+    return Date.now() - last >= Math.max(every * 60, minPollSeconds()) * 1000;
 }
 
 /**
@@ -237,6 +245,8 @@ export function makeDataJobsPass(deps: PassDeps = realPassDeps()) {
         const failed = await deps.queue.failOverdue(limits.maxRunMs, limits.maxAttempts);
         const scheduled = await queueScheduled(deps);
         const pruned = await deps.queue.prune(limits.retentionDays);
+        // The freshness goals of the tables (at most once a minute): a change of state is one notice.
+        await deps.freshness?.();
         return { takenOver, failed, scheduled, pruned };
     }
 

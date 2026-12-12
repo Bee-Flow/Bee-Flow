@@ -100,7 +100,7 @@ describe('ui state lifted from the components', () => {
 
     it('edit mode publishes nothing', () => {
         render(<AppRenderer definition={defWith([tabs, modal])} screenId="scr_t" mode="edit" />);
-        expect(getUiSnapshot()).toEqual({ tabs: {}, modals: {}, selection: {} });
+        expect(getUiSnapshot()).toEqual({ tabs: {}, modals: {}, selection: {}, filters: {}, drill: {} });
     });
 });
 

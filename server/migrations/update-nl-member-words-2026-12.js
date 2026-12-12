@@ -8,7 +8,7 @@
  *   - Office files by their program (Word, Excel, PowerPoint) in the + menu, as in Documenten;
  *   - "notitieboek", not "notitieblok" or "notebook";
  *   - one edit verb: "Namen wijzigen", "Wachtwoord wijzigen";
- *   - the answer line says "Automatisch → Snel", the picker says in a sentence what Flow, Swarm and Schrijven do;
+ *   - the answer line says "Automatisch → Snel", the picker says in a sentence what Swarm and Schrijven do;
  *   - relative times and the agent empty states read as Dutch, once.
  *
  * NL_REWORDED: replaced only while a workspace still has the OLD shipped Dutch (`was`), or has no Dutch for
@@ -126,10 +126,6 @@ const NL_REWORDED = Object.freeze({
     "mfa.turn_off": {
         was: [],
         now: "Tweestapsverificatie uitschakelen",
-    },
-    "chat_state.tier_desc_standard": {
-        was: ["Orkestratie in meerdere stappen"],
-        now: "Werkt een lastige vraag in meerdere stappen uit",
     },
     "chat_state.tier_desc_swarm": {
         was: ["Parallelle agents, samengevat antwoord"],

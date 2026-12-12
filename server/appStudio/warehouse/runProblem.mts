@@ -28,7 +28,10 @@ export const PROBLEM_REASONS = [
     'source_settings', 'connection', 'key_missing', 'source_gone', 'quota', 'delete_guard', 'file_missing', 'header_missing',
     'sheet_missing', 'file_unreadable', 'too_many_attempts', 'too_long', 'load_failed', 'warehouse_off', 'consent', 'app_gone',
     'owner_inactive', 'capability_off', 'engine', 'unconfirmed', 'paused', 'source_in_use', 'settings_invalid', 'cancelled',
-    'reason_required', 'remove_refused', 'save_refused', 'source_removed', 'unknown',
+    'reason_required', 'remove_refused', 'save_refused', 'source_removed',
+    'keys_not_unique', 'swap_held', 'swap_busy', 'model_changed', 'refresh_timeout', 'refresh_failed', 'recipe_invalid', 'model_gone', 'model_access_confirm',
+    'check_held', 'check_warned', 'join_not_unique', 'held_gone', 'role_not_proven', 'model_fields_in_use', 'refresh_busy',
+    'erased_meanwhile', 'recipe_shifted', 'recipe_rows_shifted', 'period_held', 'period_invalid', 'model_not_filled', 'unknown',
 ] as const;
 export type ProblemReason = typeof PROBLEM_REASONS[number];
 
@@ -82,7 +85,61 @@ const BY_CODE: Readonly<Record<string, ProblemReason>> = Object.freeze({
     save_refused: 'save_refused',
     // A request on a source another tab removed meanwhile.
     source_not_found: 'source_removed',
+    // A database source (databaseSource.mts, integrations/postgresSourceClient.mts): the sentences of ours.
+    connection_unavailable: 'connection',
+    connection_moved: 'connection',
+    login_failed: 'access_denied',
+    connect_failed: 'unreachable',
+    host_unresolved: 'unreachable',
+    host_refused: 'source_settings',
+    host_private: 'source_settings',
+    database_not_found: 'source_settings',
+    database_incomplete: 'source_settings',
+    database_columns_missing: 'source_settings',
+    relation_unreadable: 'source_settings',
+    statement_timeout: 'timeout',
+    read_too_large: 'too_large',
+    read_failed: 'source_failed',
+    // The refresh of a model table (refreshRun.mts) and its access (modelAccess.mts).
+    keys_not_unique: 'keys_not_unique',
+    swap_held: 'swap_held',
+    swap_busy: 'swap_busy',
+    model_changed: 'model_changed',
+    refresh_timeout: 'refresh_timeout',
+    refresh_failed: 'refresh_failed',
+    recipe_invalid: 'recipe_invalid',
+    model_gone: 'model_gone',
+    model_access_confirm: 'model_access_confirm',
+    check_held: 'check_held',
+    check_warned: 'check_warned',
+    join_not_unique: 'join_not_unique',
+    held_gone: 'held_gone',
+    role_not_proven: 'role_not_proven',
+    model_fields_in_use: 'model_fields_in_use',
+    refresh_busy: 'refresh_busy',
+    erased_meanwhile: 'erased_meanwhile',
+    // A period rebuilt (refreshRun.mts refreshPeriod, periodRebuild.mts).
+    check_held_period: 'period_held',
+    period_invalid: 'period_invalid',
+    table_not_filled: 'model_not_filled',
 });
+
+/**
+ * The start of the sentence of counts that the comparison of a changed recipe holds rows with
+ * (goLive/recipeReconcile.mts reconcileText): our own words, so the counts are read back from it.
+ */
+export const RECIPE_SHIFT_LEAD = 'The changed recipe gives ';
+
+/** Rows a changed recipe held (`check_held` with the sentence of counts): its class and counts, else null. */
+function recipeShiftOf(code: string, message: string): { reason: ProblemReason; values: Record<string, number> } | null {
+    if (code !== 'check_held' || !message.startsWith(RECIPE_SHIFT_LEAD)) return null;
+    const counts = message.slice(RECIPE_SHIFT_LEAD.length).split('.')[0].split(' ')
+        .map((w) => (w.endsWith(',') ? w.slice(0, -1) : w))
+        .filter((w) => w !== '' && Number.isInteger(Number(w)))
+        .map(Number);
+    if (counts.length >= 4) return { reason: 'recipe_shifted', values: { rowsNext: counts[0], rowsLive: counts[1], shifted: counts[2], groups: counts[3] } };
+    return counts.length >= 2 ? { reason: 'recipe_rows_shifted', values: { rowsNext: counts[0], rowsLive: counts[1] } } : null;
+}
 
 /** The codes of a read that failed upstream: what the source answered is in the text. */
 const READ_FAILED = new Set(['connector_failed', 'source_read_failed']);
@@ -153,6 +210,8 @@ export function runProblem(code: string | null | undefined, message: string | nu
     const c = typeof code === 'string' ? code : '';
     const m = typeof message === 'string' ? message : '';
     if (!c && !m) return null;
+    const shift = recipeShiftOf(c, m);
+    if (shift) return problemOf(shift.reason, shift.values);
     const found = reasonOf(c, m);
     let reason = found.reason;
     if (ctx.status === 'queued') reason = RETRIES[reason] ?? reason;

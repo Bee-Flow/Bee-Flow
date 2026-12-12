@@ -21,7 +21,7 @@ import type { WarehouseApi } from '@/api/studioWarehouse';
 import RefusalNote from './RefusalNote';
 import { refusalOf } from './sourcesModel';
 import { MAX_PERSONAL, SCHEDULE_MINUTES } from './sourceWizardModel';
-import type { Problem } from './sourceWizardModel';
+import type { Problem, SourceKind } from './sourceWizardModel';
 import KindStep from './SourceWizardKind';
 import { PreviewStep, ReviewStep, TableStep } from './SourceWizardSteps';
 import { useSourceWizard } from './useSourceWizard';
@@ -33,6 +33,8 @@ export interface SourceWizardProps {
     onClose: () => void;
     onSaved: (sourceId: string) => void;
     api?: WarehouseApi;
+    /** The kind the wizard opens on (a start that named it); else a web address. */
+    initialKind?: SourceKind;
 }
 
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
@@ -48,11 +50,19 @@ function stepWords(t: T): Array<[string, string]> {
     ];
 }
 
-export default function SourceWizard({ appId, onClose, onSaved, api = warehouseApi }: SourceWizardProps) {
+/** A source that is sent rows has no first page and no test load: what steps 2 to 4 say instead. */
+function pushNote(step: number, t: T, otherwise: string): string {
+    if (step === 2) return t('studio_warehouse.push.step2_note', 'This is your example row. Tick the columns that identify a row, and choose the column that says which copy of a row is newer.');
+    if (step === 3) return t('studio_warehouse.push.step3_note', 'Choose which columns to keep and how far behind the table may be. Nothing is saved yet.');
+    return step === 4 ? t('studio_warehouse.push.step4_note', 'Add source saves it as a draft; it loads only after you confirm it.') : otherwise;
+}
+
+export default function SourceWizard({ appId, onClose, onSaved, api = warehouseApi, initialKind }: SourceWizardProps) {
     const { t } = useTranslation();
-    const w = useSourceWizard(api, appId, onSaved, (e) => refusalOf(e, t));
+    const w = useSourceWizard(api, appId, onSaved, (e) => refusalOf(e, t), initialKind);
     const [asking, setAsking] = useState(false);
-    const [title, note] = stepWords(t)[w.step - 1];
+    const [title, stepNote] = stepWords(t)[w.step - 1];
+    const note = w.state.kind === 'push' ? pushNote(w.step, t, stepNote) : stepNote;
     const blocked = w.problems.length > 0;
     const close = () => { if (w.dirty) setAsking(true); else onClose(); };
     const footer = (
@@ -80,7 +90,7 @@ export default function SourceWizard({ appId, onClose, onSaved, api = warehouseA
                         (e) => t('studio_warehouse.wizard.upload_failed', 'The file could not be uploaded: {message}', { message: (e as { message?: string } | null)?.message || '' }))} /> : null}
                 {w.step === 2 && w.inspection ? <PreviewStep inspection={w.inspection} state={w.state} set={w.setState} t={t} /> : null}
                 {w.step === 3 ? <TableStep state={w.state} set={w.setState} t={t} /> : null}
-                {w.step === 4 && w.trial ? <ReviewStep trial={w.trial} t={t} /> : null}
+                {w.step === 4 && (w.trial || w.state.kind === 'push') ? <ReviewStep trial={w.trial} t={t} /> : null}
                 {blocked ? (
                     <div id={PROBLEMS_ID} className="flex flex-col gap-1" role="status">
                         {w.problems.map((p) => <p key={p} className={MUTED}>{problemText(p, t)}</p>)}
@@ -101,6 +111,10 @@ function problemText(p: Problem, t: T): string {
         url: t('studio_warehouse.wizard.need_url', 'Give the address of the rows, starting with https://.'),
         integration: t('studio_warehouse.wizard.need_integration_choice', 'Choose the integration and the action that lists the rows.'),
         file: t('studio_warehouse.wizard.need_file', 'Upload the file first.'),
+        database: t('studio_warehouse.wizard.need_database', 'Choose the database, the table or view, and at least one column to read.'),
+        push_sample: t('studio_warehouse.wizard.need_push_sample', 'Paste one example row as JSON: an object with the columns the other system sends.'),
+        version: t('studio_warehouse.wizard.need_version', 'Choose the column that says which copy of a row is newer, and keep it.'),
+        freshness: t('studio_warehouse.wizard.need_freshness', 'The goal is a whole number of minutes, or empty for no goal.'),
         table_key: t('studio_warehouse.wizard.need_table_key', 'The technical name uses lower case letters, digits and underscores, and starts with a letter.'),
         fields: t('studio_warehouse.wizard.need_fields', 'Keep at least one column.'),
         key: t('studio_warehouse.wizard.need_key', 'Tick the column or columns that identify a row.'),

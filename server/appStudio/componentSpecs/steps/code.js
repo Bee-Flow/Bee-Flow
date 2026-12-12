@@ -24,6 +24,7 @@ module.exports = {
     side: 'server',
     fields: {
         code: { type: 'code', required: true, maxLen: LIMITS.MAX_CODE_STEP_CHARS },
+        language: { type: 'enum', values: ['js', 'ts'], default: 'js', since: 5, description: 'js (the default) or ts: with ts the code is TypeScript, type-checked by the server with the same TypeScript 7 as the app code builds and compiled to JavaScript before it runs in the same sandbox. A type error stops the step with its TS code and line.' },
         inputs: { type: 'recordValues' },
         resultVar: { type: 'string', maxLen: 60 },
         timeoutMs: { type: 'int', min: TIMEOUT_MIN_MS, max: TIMEOUT_MAX_MS },
@@ -43,8 +44,9 @@ module.exports = {
         hint: 'Pass the whole list as one input and loop inside the code instead: one run, and no per-minute limit reached halfway.',
     },
     summary: (/** @type {Record<string, unknown>} */ step) => `code→${typeof step.resultVar === 'string' && step.resultVar ? step.resultVar : '?'}`,
-    description: 'Runs a small JavaScript function on the server over named inputs. '
-        + 'Write `function main(inputs, ctx) { ... }` and return a JSON value: it lands in vars.<resultVar> for the steps after it. '
+    description: 'Runs a small JavaScript or TypeScript function over named inputs. '
+        + 'It runs on the server in a sandbox. Write `function main(inputs, ctx) { ... }` and return a JSON value: it lands in vars.<resultVar> for the steps after it. '
+        + 'With language "ts" the code is TypeScript: the server type-checks it first and a type error stops the step with its TS code and line (write `function main(inputs: any, ctx: StepContext)`; ctx has only log). '
         + '`inputs` maps a name to a binding ({ "lines": { "kind": "records", "tableId": "tbl_lines", "filter": [...] }, "rate": { "kind": "static", "value": 21 } }); '
         + 'every binding is resolved before the code starts, under the row access of the person running the action, and the code sees plain values (inputs.lines is an array of rows). '
         + 'ctx.log(...) writes a line the run report shows. There is no network, no database, no integrations and no secrets: ctx.http, ctx.integrations and ctx.db are refused, so a write is an ordinary step after it (create_record or update_record with a formula on vars.<resultVar>). '

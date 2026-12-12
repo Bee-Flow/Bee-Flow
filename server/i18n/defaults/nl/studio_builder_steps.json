@@ -1,0 +1,22 @@
+{
+  "translations": {
+    "studio_builder_steps.actions": "{n} acties",
+    "studio_builder_steps.actions_one": "1 actie",
+    "studio_builder_steps.components": "{n} componenten",
+    "studio_builder_steps.links": "{n} bedieningselementen",
+    "studio_builder_steps.links_one": "1 bedieningselement",
+    "studio_builder_steps.looked": "App bekeken",
+    "studio_builder_steps.no_problems": "Geen problemen gevonden",
+    "studio_builder_steps.planned": "Plan gemaakt",
+    "studio_builder_steps.problems": "{n} problemen op te lossen",
+    "studio_builder_steps.problems_one": "1 probleem op te lossen",
+    "studio_builder_steps.refused": "Deze stap is niet uitgevoerd. De assistent gaat verder zonder.",
+    "studio_builder_steps.rows": "{n} rijen",
+    "studio_builder_steps.rows_one": "1 rij",
+    "studio_builder_steps.steps": "{n} stappen",
+    "studio_builder_steps.steps_one": "1 stap"
+  },
+  "sameAsEnglish": [
+    "studio_builder_steps.components_one"
+  ]
+}

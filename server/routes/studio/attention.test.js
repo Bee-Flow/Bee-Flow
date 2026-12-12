@@ -187,6 +187,7 @@ test('each row carries the producer\'s own code, severity, target and deep link'
     assert.strictEqual(byCode['screens.missing'].severity, 'error');
     assert.strictEqual(byCode['screens.missing'].kind, 'app');
     assert.strictEqual(byCode['screens.missing'].targetId, 'app1');
+    assert.strictEqual(typeof byCode['screens.missing'].targetTitle, 'string', 'the object\'s own name travels, so the screen can say which app');
     assert.strictEqual(byCode['screens.missing'].deepLink, '/app/studio/apps/app1');
     // And every row can be opened — on the BUILDER's screen for its own kind,
     // which is the segment studioApps.jsx uses. A row whose link 403'd or

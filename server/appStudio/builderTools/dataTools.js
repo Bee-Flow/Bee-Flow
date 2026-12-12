@@ -321,6 +321,8 @@ async function applyQueryData(draftWrap, args) {
             viewer: { id: readerOf(draftWrap), role: 'owner' },
             model: readModelOf(draftWrap),
         };
+        // A builder reads a model table under their own app role (appStudio/layerReadRole.mts; a raw table was refused above).
+        if (draftWrap.buildRole === 'builder' && layer) ctx.layerRole = await require('../rlsGateway').resolveViewerRole(app, readerOf(draftWrap), model, {});
         const read = cap > 0 && (!limit || limit > cap) ? cap : limit;
         const out = await dataReadRunner.runRecordList(ctx, table, { filters: filter, sort, orderBy, match, search, cursor, limit: read, ...(total ? { total: true } : {}), ...(expand ? { expand } : {}), ...(fields ? { fields } : {}) });
         const expanded = (expand || []).map((e) => expandAlias(/** @type {Record<string, unknown>} */ (e && typeof e === 'object' ? e : {}))).filter(Boolean);

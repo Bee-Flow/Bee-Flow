@@ -131,9 +131,9 @@ async function record(fr: Frame, ev: StepEvent, end: Ended, startedAt: number): 
     await fr.host.onStepEnd?.({ ...ev, ...rest, ms });
 }
 
-async function fail(fr: Frame, ev: StepEvent, res: { error?: string; code?: string }, startedAt: number, extra: Partial<Ended> = {}, cause?: string): Promise<void> {
+async function fail(fr: Frame, ev: StepEvent, res: { error?: string; code?: string; field?: string }, startedAt: number, extra: Partial<Ended> = {}, cause?: string): Promise<void> {
     const error = String(res.error || 'The step failed without a reason');
-    fr.w.failed = { path: ev.path, kind: ev.kind, ordinal: ev.ordinal, error, ...(res.code ? { code: res.code } : {}), ...(cause && cause !== ev.kind ? { step: cause } : {}) };
+    fr.w.failed = { path: ev.path, kind: ev.kind, ordinal: ev.ordinal, error, ...(res.code ? { code: res.code } : {}), ...(res.field ? { field: res.field } : {}), ...(cause && cause !== ev.kind ? { step: cause } : {}) };
     fr.w.stopped = `${ev.path} failed`;
     await record(fr, ev, { ...extra, status: 'error', error, ...(res.code ? { code: res.code } : {}) }, startedAt);
 }

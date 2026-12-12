@@ -24,6 +24,14 @@
  *   STUDIO_MEASURE_BUILDER_MAX_LISTED         40   measures the AI builder's data block names (the rest are counted)
  *   STUDIO_MEASURE_BUILDER_MAX_HINTED         20   measure keys a refused key's hint names
  *   STUDIO_MEASURE_BUILDER_READ_MAX_CHARS    200   characters of the line that says what a saved measure dataset reads
+ *   STUDIO_REPORT_MAX_CONTEXT                 40   filters of a screen's report context one query follows
+ *   STUDIO_REPORT_MAX_FILTER_VALUES         1000   values a dimension filter lists
+ *   STUDIO_REPORT_DRILL_MAX_ROWS            1000   rows "Rows behind this number" lists
+ *   STUDIO_REPORT_MATRIX_MAX_CELLS         20000   cells (rows x columns) of one matrix
+ *   STUDIO_REPORT_EXPORT_MAX_ROWS         100000   rows of one export
+ *   STUDIO_REPORT_EXPORT_MAX_BYTES      52428800   bytes of one export file (50 MiB)
+ *   STUDIO_REPORT_DELIVERY_MAX_RECIPIENTS     50   recipients of one delivery
+ *   STUDIO_REPORT_DELIVERY_MIN_INTERVAL_MINUTES 60 the shortest time between two deliveries of the same report to the same people
  *
  * The bounds of the expression parser (core/dataEngine/exprTree.mts: a measure's row expression
  * and its calculation) protect against a runaway parse, not only against size: 0 there means "up
@@ -62,6 +70,14 @@ export const MEASURE_LIMITS = Object.freeze({
     builderListed: Object.freeze({ env: 'STUDIO_MEASURE_BUILDER_MAX_LISTED', fallback: 40 }),
     builderHinted: Object.freeze({ env: 'STUDIO_MEASURE_BUILDER_MAX_HINTED', fallback: 20 }),
     builderReadChars: Object.freeze({ env: 'STUDIO_MEASURE_BUILDER_READ_MAX_CHARS', fallback: 200 }),
+    contextEntries: Object.freeze({ env: 'STUDIO_REPORT_MAX_CONTEXT', fallback: 40 }),
+    filterValues: Object.freeze({ env: 'STUDIO_REPORT_MAX_FILTER_VALUES', fallback: 1000 }),
+    drillRows: Object.freeze({ env: 'STUDIO_REPORT_DRILL_MAX_ROWS', fallback: 1000 }),
+    matrixCells: Object.freeze({ env: 'STUDIO_REPORT_MATRIX_MAX_CELLS', fallback: 20_000 }),
+    exportRows: Object.freeze({ env: 'STUDIO_REPORT_EXPORT_MAX_ROWS', fallback: 100_000 }),
+    exportBytes: Object.freeze({ env: 'STUDIO_REPORT_EXPORT_MAX_BYTES', fallback: 50 * 1024 * 1024 }),
+    deliveryRecipients: Object.freeze({ env: 'STUDIO_REPORT_DELIVERY_MAX_RECIPIENTS', fallback: 50 }),
+    deliveryMinIntervalMinutes: Object.freeze({ env: 'STUDIO_REPORT_DELIVERY_MIN_INTERVAL_MINUTES', fallback: 60 }),
     exprLength: Object.freeze({ env: 'STUDIO_MEASURE_EXPR_MAX_LENGTH', fallback: 2000, ceiling: 100_000 }),
     exprDepth: Object.freeze({ env: 'STUDIO_MEASURE_EXPR_MAX_DEPTH', fallback: 32, ceiling: 256 }),
     exprNodes: Object.freeze({ env: 'STUDIO_MEASURE_EXPR_MAX_NODES', fallback: 400, ceiling: 20_000 }),

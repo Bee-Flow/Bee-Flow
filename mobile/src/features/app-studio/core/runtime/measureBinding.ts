@@ -14,6 +14,7 @@ interface MeasureAnswer {
     rows: Record<string, unknown>[];
     columns?: unknown[];
     asOf?: unknown;
+    contextSkipped?: unknown;
 }
 
 /** The cache key of a measures binding, after its formulas are resolved. A range or a top N is part of it only when set. */
@@ -22,12 +23,14 @@ export function measureCacheKey(b: Binding): string {
         measures: b.measures ?? null, by: b.by ?? null, filters: b.filters ?? null,
         params: b.params ?? null, sort: b.sort ?? null, limit: b.limit ?? null,
         ...(b.range !== undefined && b.range !== null ? { range: b.range } : {}), ...(b.topN !== undefined && b.topN !== null ? { topN: b.topN } : {}),
+        // The filters of the screen this visual follows (mirror/reportClauses.ts); part of the key only when there are some.
+        ...(b.context !== undefined && b.context !== null ? { context: b.context } : {}),
     })}`;
 }
 
 /** The batch read of a measures binding: the same parts the web sends. */
 export function measureRead(id: string, b: Binding) {
-    return { id, kind: 'measures' as const, measures: b.measures, by: b.by, filters: b.filters, params: b.params, sort: b.sort, limit: b.limit, range: b.range, topN: b.topN };
+    return { id, kind: 'measures' as const, measures: b.measures, by: b.by, filters: b.filters, params: b.params, sort: b.sort, limit: b.limit, range: b.range, topN: b.topN, context: b.context };
 }
 
 function isMeasureAnswer(v: unknown): v is MeasureAnswer {
@@ -146,4 +149,9 @@ export function measureFormat(answer: unknown, b: Binding): Obj | undefined {
 /** When the answer's numbers were computed, or null. */
 export function measureAsOf(answer: unknown): string | null {
     return isMeasureAnswer(answer) && typeof answer.asOf === 'string' && answer.asOf ? answer.asOf : null;
+}
+
+/** The names of the screen's filters this answer is not narrowed by (the visual says it is not filtered by them). */
+export function measureContextSkipped(answer: unknown): string[] {
+    return isMeasureAnswer(answer) && Array.isArray(answer.contextSkipped) ? answer.contextSkipped.filter((n): n is string => typeof n === 'string' && n !== '') : [];
 }

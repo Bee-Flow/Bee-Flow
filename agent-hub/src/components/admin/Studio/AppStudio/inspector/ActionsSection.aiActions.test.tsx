@@ -47,7 +47,7 @@ beforeEach(() => {
     asMock(authFetch).mockImplementation((url: string) => {
         const u = String(url);
         if (u.includes('/api/kb')) return json([{ id: 'kb1', name: 'Handbook' }]);
-        if (u.includes('tiers-for-user')) return json({ auto: {}, fast: { modelId: 'm-fast' }, standard: { modelId: 'm-std' } });
+        if (u.includes('tiers-for-user')) return json({ auto: {}, fast: { modelId: 'm-fast' }, thinking: { modelId: 'm-std' } });
         if (u.includes('/data/tables')) return json({ tables });
         return json({});
     });

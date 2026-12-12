@@ -136,6 +136,7 @@ module.exports = [
         // run inside the headless browser, where window and document exist.
         files: [
             'services/appStudioRender.js',
+            'services/appStudioProbe.mts',
             'services/browserAgentDriver.js',
             'services/webpageRender.js',
             'routes/notebookExport.js',

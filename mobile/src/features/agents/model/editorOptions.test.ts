@@ -4,11 +4,11 @@ const t = (_key: string, fallback: string) => fallback;
 
 describe('editor options', () => {
     it('offers the org default, then the tiers in the web words, never auto', () => {
-        const options = modelOptions(t, { auto: {}, fast: {}, standard: {}, 'custom:legal': { label: 'Legal' } }, '');
+        const options = modelOptions(t, { auto: {}, fast: {}, thinking: {}, 'custom:legal': { label: 'Legal' } }, '');
         expect(options.map((o) => [o.value, o.label])).toEqual([
             ['', 'Your organisation’s default'],
             ['tier:fast', 'Fast'],
-            ['tier:standard', 'Flow'],
+            ['tier:thinking', 'Think'],
             ['tier:custom:legal', 'Legal'],
         ]);
     });

@@ -79,7 +79,7 @@ describe('sourceWizardModel', () => {
         expect(sourceArgs(s, true).load).toEqual({ strategy: 'full', key: ['order_id'], paging: { kind: 'page', param: 'page', pageSize: 100 }, deletes: 'reconcile', schedule: { everyMinutes: 60 } });
         expect(sourceArgs({ ...s, strategy: 'append' }, true).load?.deletes).toBeUndefined();
         expect(stepProblems({ ...s, paging: { ...s.paging, param: '' } }, 1)).toEqual(['paging']);
-        expect(stepProblems({ ...s, everyMinutes: '2' }, 3)).toEqual(['schedule']);
+        expect(stepProblems({ ...s, everyMinutes: '0' }, 3)).toEqual(['schedule']);
     });
 
     it('a Dutch file: dates day first and amounts with a decimal comma go into the load; an ambiguous date waits for the owner', () => {

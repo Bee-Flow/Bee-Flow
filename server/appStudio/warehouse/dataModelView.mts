@@ -126,12 +126,30 @@ function overview(draft: Draft): Obj {
     };
 }
 
+/**
+ * The recipe of a model table as the builder reads it: the number and kind of each step and how the
+ * table refreshes. Never a step's own settings (a filter's value, a formula over a personal column):
+ * the recipe tools read the saved steps themselves from the tableId.
+ */
+function recipeLine(table: Obj): Obj | null {
+    const recipe = isObject(table.recipe) ? table.recipe : null;
+    if (!recipe || !Array.isArray(recipe.steps)) return null;
+    const id = String(table.id);
+    return {
+        steps: recipe.steps.map((s, i) => ({ step: i + 1, kind: isObject(s) ? Object.keys(s)[0] ?? '' : '' })),
+        ...(typeof recipe.refresh === 'string' ? { refresh: recipe.refresh } : {}),
+        note: `The recipe tools read these saved steps themselves; never rebuild them. Rows after a step: app_preview_recipe { tableId: "${id}", upTo: <step - 1> }. `
+            + `A new column after a step: app_propose_column { tableId: "${id}", upTo: <step - 1>, name, expr }; the person adds it from its card in the query editor.`,
+    };
+}
+
 function oneObject(draft: Draft, ref: unknown): Obj {
     const model = isObject(draft.dataModel) ? draft.dataModel : {};
     if (typeof ref !== 'string' || !ref) return { error: 'object is the id or key of a table, source or measure.', _fixHint: 'app_get_data_model { view: "overview" } lists them.' };
     const matches = (o: Obj) => o.id === ref || o.key === ref;
     const table = arr(model.tables).find(matches);
     if (table) {
+        const recipe = isRawTable(table) ? null : recipeLine(table);
         return {
             view: 'object', type: isRawTable(table) ? 'raw table' : 'table', rows: rowsOf(draft, table.id),
             table: {
@@ -141,6 +159,7 @@ function oneObject(draft: Draft, ref: unknown): Obj {
                 ...(table.access ? { access: table.access } : {}),
             },
             loadedBy: loadSources(model).filter((s) => isObject(s.load) && s.load.target === table.id).map((s) => s.id),
+            ...(recipe ? { recipe } : {}),
         };
     }
     const source = loadSources(model).find((s) => s.id === ref);

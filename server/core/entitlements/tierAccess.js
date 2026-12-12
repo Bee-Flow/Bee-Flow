@@ -31,17 +31,21 @@
  * The refusal is the same everywhere: 403 `tier_not_permitted`, naming the tier.
  */
 
+const { RETIRED_TIERS, readRetiredTier } = require('./retiredTiers.mts');
+
 const AUTO = 'auto';
 const TIER_NOT_PERMITTED = 'tier_not_permitted';
 
-// Names the permitted set does not use, mapped to the one it does.
+// Names the permitted set does not use, mapped to the one it does. A retired
+// tier (`standard`, the Flow tier) is the tier that replaced it
+// (llm/modelResolver RETIRED_TIERS).
 /** @type {Readonly<Record<string, string>>} */
-const PERMISSION_NAME = Object.freeze({ deep_thinking: 'pro', smart: 'thinking' });
+const PERMISSION_NAME = Object.freeze({ deep_thinking: 'pro', smart: 'thinking', ...RETIRED_TIERS });
 
 // Where `auto` lands when its own policy found nothing this person may use:
 // the cheapest first, and `fast` first of all, because it is this product's
 // default tier. Keys not listed follow alphabetically.
-const CHEAPEST_FIRST = Object.freeze(['fast', 'thinking', 'writer', 'standard', 'pro', 'deep_thinking', 'smart']);
+const CHEAPEST_FIRST = Object.freeze(['fast', 'thinking', 'writer', 'pro', 'deep_thinking', 'smart']);
 
 /**
  * The name a tier goes by in the permitted set, or null for no name at all.
@@ -56,12 +60,13 @@ function permissionNameOf(tier) {
 }
 
 /**
- * A tier `auto` may land on: never itself, never swarm, never a custom tier.
+ * A tier `auto` may land on: never itself, never swarm, never a custom tier,
+ * never the retired Flow tier.
  * @param {unknown} key
  * @returns {key is string}
  */
 function autoMayPick(key) {
-    return typeof key === 'string' && key !== AUTO && key !== 'swarm' && !key.startsWith('custom:');
+    return typeof key === 'string' && key !== AUTO && key !== 'swarm' && !Object.prototype.hasOwnProperty.call(RETIRED_TIERS, key) && !key.startsWith('custom:');
 }
 
 /** @param {{ modelId?: unknown } | null | undefined} entry */
@@ -129,14 +134,15 @@ function tierAccessOf(permitted) {
         /**
          * The tier a request runs on, for a caller that has no tier map (the
          * playbook routes): an explicit tier when it is this person's, under
-         * the name it was given; `auto` and no tier at all the cheapest tier
-         * they may use, `fast` when it is theirs. A custom tier is never
-         * chosen FOR somebody. Null means refuse.
+         * the name it was given (a retired tier under the name of the one that
+         * replaced it); `auto` and no tier at all the cheapest tier they may
+         * use, `fast` when it is theirs. A custom tier is never chosen FOR
+         * somebody. Null means refuse.
          * @param {string|null|undefined} tier
          */
         choose(tier) {
             if (tier === undefined || tier === null || tier === AUTO) return cheapestTier(autoPool);
-            return allowsNamed(tier) ? tier : null;
+            return allowsNamed(tier) ? String(readRetiredTier(tier)) : null;
         },
     };
 }
@@ -155,9 +161,8 @@ async function tierAccessFor({ userId, session = null, taskType = 'direct_chat' 
 /**
  * The administrator's group narrowing alone (`allowedTiers`), without the
  * beta features or the task type, for the chat surfaces that resolve a tier
- * themselves (core/llm/resolveTurnModel). Those surfaces already apply their
- * own beta and alias rules (Flow without its betas runs as `fast`, the
- * notebook reads `standard` as `fast`), so measuring them against the full
+ * themselves (core/llm/resolveTurnModel). Those surfaces apply their own
+ * beta rules (Investigate needs its beta), so measuring them against the full
  * permitted set would refuse what they deliberately downgrade. A tier is
  * measured under the name the group editor stores (permissionNameOf); a
  * missing name, or no person, is never allowed.

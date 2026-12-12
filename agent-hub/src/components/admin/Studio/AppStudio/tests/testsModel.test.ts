@@ -90,3 +90,32 @@ describe('testsModel', () => {
         expect(runBody(['t1'])).toEqual({ tier: 'full', only: ['t1'] });
     });
 });
+
+describe('the lines of a red component test', () => {
+    it('name the prop and what it shows in words, never a path (the reason comes from its key in the session language)', () => {
+        const t = tParams as unknown as TranslateFn;
+        const outcome = {
+            id: 't', name: 'x', status: 'failed', failures: [
+                { path: 'values.titel', op: 'fits', pass: false, actual: null, reason: 'The component has no prop "titel" (any more).', reasonMsg: { key: 'studio_tests.component_prop_gone', values: { prop: 'titel', declared: 'kop' } } },
+                { path: 'text', op: 'contains', pass: false, actual: '', expected: 'Week 12' },
+            ],
+        } as unknown as TestOutcome;
+        expect(outcomeLines(outcome, t)).toEqual([
+            'The value of titel: The component has no prop "titel" (any more).',
+            'The text it shows is ; the test expects: contains Week 12.',
+        ]);
+    });
+});
+
+describe('the lines of a screen test failure', () => {
+    it('say what is wrong in a sentence, never the path of the check', () => {
+        const out = { id: 't', name: 'n', status: 'failed', failures: [
+            { path: 'reach.cmp_x1.act_y2', op: 'eq', reason: 'The role may run it.', reasonMsg: { key: 'studio_tests.reach_button_lost', values: { role: 'clerk', button: 'Approve', action: 'Approve' } } },
+            { path: 'dom.text', op: 'contains', expected: 'Hi', actual: 'Bye' },
+        ] } as unknown as TestOutcome;
+        const lines = outcomeLines(out, t);
+        expect(lines[0]).not.toContain('cmp_x1');
+        expect(lines[0]).not.toContain('reach.');
+        expect(lines[1]).toContain('The text of the page');
+    });
+});

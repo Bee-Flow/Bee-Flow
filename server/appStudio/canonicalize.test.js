@@ -521,7 +521,7 @@ test('AI actions keep their binding and int fields across a save', () => {
                 source: { kind: 'formula', expr: 'form.file' },
                 schema: [{ name: 'vendor', type: 'string', description: 'who sent it', required: true }],
                 writeTo: { tableId: 'tbl_inv001', mapping: { vendor: 'vendor' } },
-                modelTier: 'standard',
+                modelTier: 'thinking',
                 knowledgeBaseIds: ['kb1'],
             },
             act_gen001: {

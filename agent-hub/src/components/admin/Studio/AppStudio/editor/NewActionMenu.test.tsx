@@ -56,3 +56,23 @@ describe('Logic tab: add an action of any kind', () => {
         expect(onCommit).not.toHaveBeenCalled();
     });
 });
+
+describe('Logic tab: mail a report', () => {
+    it('offers "Mail a report" while report delivery is on, and makes a flow of one send_view step on the home screen', async () => {
+        const user = userEvent.setup();
+        const onCommit = vi.fn();
+        const { getByRole, getAllByRole } = render(<NewActionMenu definition={DEF} onCommit={onCommit} onPickAutomation={vi.fn()} reportDelivery />);
+        await user.click(getByRole('button', { name: /Add an action/ }));
+        expect(getAllByRole('menuitem')).toHaveLength(KIND_OPTIONS.length + 1);
+        await user.click(getByRole('menuitem', { name: 'Mail a report' }));
+        const next = onCommit.mock.calls[0][0] as AppDefinition;
+        expect(Object.values(next.actions || {})).toEqual([{ kind: 'sequence', steps: [{ kind: 'send_view', connectorId: '', screenId: 'scr_t', recipients: [], resultVar: 'delivery' }] }]);
+    });
+
+    it('leaves it out while report delivery is off', async () => {
+        const user = userEvent.setup();
+        const { getByRole, queryByRole } = render(<NewActionMenu definition={DEF} onCommit={vi.fn()} onPickAutomation={vi.fn()} reportDelivery={false} />);
+        await user.click(getByRole('button', { name: /Add an action/ }));
+        expect(queryByRole('menuitem', { name: 'Mail a report' })).toBeNull();
+    });
+});

@@ -43,6 +43,11 @@ test('the mapping rows, in order', () => {
     assert.equal(logged.length, 0, 'known failures are not logged as internal');
 });
 
+test('an engine refusal that names its column carries it as the field, so a screen names it', () => {
+    assert.deepEqual(d(err('"date" is required — every row needs a value for it', { status: 422, code: 'required_value', column: 'date' })),
+        { ok: false, error: '"date" is required — every row needs a value for it', code: 'required_value', retryable: false, field: 'date' });
+});
+
 test('provider and network failures: fixed sentences, AI wording for AI kinds', () => {
     assert.deepEqual(d(err('Rate limit: you sent "secret prompt"', { status: 429 }), 'ai_generate'),
         { ok: false, error: 'The AI provider is receiving too many requests. Try again in a moment.', code: 'provider_rate_limit', retryable: true });

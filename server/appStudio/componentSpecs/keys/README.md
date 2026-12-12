@@ -12,6 +12,7 @@ keys/node/<key>.js           a key of a component node beside id, type, props, s
 keys/nav/<key>.js            a key of definition.nav
 keys/navGroup/<key>.js       a key of one entry of definition.nav.groups
 keys/variable/<key>.js       a key of one entry of definition.variables
+keys/codePin/<key>.js        a key of definition.code, the pin on the app's code
 keys/binding/<key>.js        a key a record, records, aggregate or dataset binding newly takes
 keys/queryShape/<key>.<name>.js  a form the value under a key of a data read newly takes
 ```

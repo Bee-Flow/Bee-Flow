@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { PANEL_VIEWS } from './headerModel';
 import type { HeaderView, PanelView } from './headerModel';
 import type { AppEditorAction, EditorMode } from '../../state/appEditorState';
+import { useAppPlace } from '../appPlace';
 
 export interface ViewOpts {
     /** The Data view's subtab to open (⌘K "Open Variables" lands on Variables); for Logic, 'runs' opens the run log alone. */
@@ -48,12 +49,14 @@ export function useHeaderView(
     const view: HeaderView = panelView ?? mode;
     // Data view remembers which subtab to open (⌘K "Open Variables" lands on
     // the Variables subtab); `n` re-keys the view so a repeat request applies.
-    const [dataOpen, setDataOpen] = useState({ tab: 'tables', n: 0 });
+    // A reload on studio/apps/<id>/data/<subtab> opens that subtab, and the address follows the view (appPlace).
+    const { initialDataTab, reportView } = useAppPlace();
+    const [dataOpen, setDataOpen] = useState({ tab: (initialView === 'data' && initialDataTab) || 'tables', n: 0 });
     // A view someone tried to switch to while Roles held unsaved drafts —
     // the ConfirmDialog in the header decides.
     const [pendingView, setPendingView] = useState<{ next: HeaderView; opts: ViewOpts } | null>(null);
 
-    useEffect(() => { onViewChange?.(view); }, [view, onViewChange]);
+    useEffect(() => { onViewChange?.(view); reportView(view); }, [view, onViewChange, reportView]);
 
     // A mode change from OUTSIDE the segments (⌘K, a hotkey, an AI turn) means
     // "show me the canvas" — an open view would otherwise hide what the

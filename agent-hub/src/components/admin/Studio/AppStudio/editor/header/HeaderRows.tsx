@@ -95,13 +95,15 @@ export interface HeaderViewRowsProps {
     onUndo?: () => void;
     onRedo?: () => void;
     onLeaveData: () => void;
+    /** Opens Access and privacy in the Roles area (the Tables toolbar's door). */
+    onOpenAccess?: () => void;
     onRolesDirtyChange: (key: keyof RolesDirty, dirty: boolean) => void;
 }
 
 /** Row 2 in EDIT view, or the view that replaces the canvas. */
 export function HeaderViewRows({
     view, app, definition, screenId, streamLock, dispatch, dataOpen, renderLogic,
-    onCommit, canUndo, canRedo, onUndo, onRedo, onLeaveData, onRolesDirtyChange,
+    onCommit, canUndo, canRedo, onUndo, onRedo, onLeaveData, onOpenAccess, onRolesDirtyChange,
 }: HeaderViewRowsProps) {
     // A failed prefetch is not an error yet: the lazy view retries (and reloads after a redeploy) when it is opened.
     useEffect(() => { loadViews().catch((err: unknown) => logger.debug('[HeaderRows] views prefetch failed', err)); }, []);
@@ -121,6 +123,7 @@ export function HeaderViewRows({
                     disabled={streamLock}
                     initialTab={dataOpen.tab}
                     onLeave={onLeaveData}
+                    onOpenAccess={onOpenAccess}
                 />
             </Suspense>
         );

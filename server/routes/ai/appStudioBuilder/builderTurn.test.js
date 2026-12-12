@@ -41,7 +41,7 @@ require('../../../core/providers').getAdapter = () => ({
 require('../../../stores/automationStore').getAutomationsForUser = async (userId) => (userId === OWNER.id
     ? [{ id: 'auto_owner', title: 'Owner flow', isActive: true, definition: { trigger: { kind: 'manual' } } }] : []);
 require('../../../usecases/ai/appStudioBuilder/modelSelection').resolveBuilderModel = async () => ({
-    resolvedTier: 'standard', modelId: 'scripted-model', tier: {}, cfg: { providerType: 'mock', url: '', apiKey: 'k' },
+    resolvedTier: 'thinking', modelId: 'scripted-model', tier: {}, cfg: { providerType: 'mock', url: '', apiKey: 'k' },
 });
 
 let appId = '';
@@ -140,6 +140,30 @@ test('a builder\'s turn checks an action against the owner\'s automations, offer
     assert.match(seen[0].text, /the owner of the app does that part, so the person asks the owner/);
     assert.match(seen[0].text, /Answer in the language the person writes in/);
     assert.doesNotMatch(seen[0].text, /Owner flow/, 'the owner\'s list is not shown to a builder');
+});
+
+test('a builder\'s turn draws no code component, writes no test data or test and runs no test: each is the owner\'s, and none is offered', async () => {
+    seen.length = 0;
+    const OWNERS = {
+        app_code_render: { component: 'Card', values: {} },
+        app_propose_test_data: {},
+        app_upsert_test_data: { rows: { tbl_deals: [{ title: 'Seed' }] } },
+        app_upsert_test: { kind: 'component', target: { component: 'Card' }, name: 'shows', spec: { values: {}, expect: [{ path: 'text', op: 'contains', value: 'x' }] } },
+        app_run_tests: {},
+        app_propose_baseline: { testId: 'sat_none' },
+    };
+    script.push(...Object.entries(OWNERS).map(([name, input], i) => call(`o${i}`, name, input)), say('Left to the owner.'));
+    const res = await turn(BUILDER, 'Draw the card, write test data and run the tests');
+    assert.equal(res.status, 200, res.text);
+    const steps = Object.fromEntries(eventsOf(res.text).filter((e) => e.event === 'tool_call').map((e) => [e.data.name, e.data]));
+    for (const name of Object.keys(OWNERS)) {
+        assert.equal(steps[name]?.ok, false, name);
+        assert.deepEqual(JSON.parse(steps[name].result).msg, { key: 'studio_builders.owner_only' }, name);
+        assert.ok(!seen[0].tools.includes(name), `${name} is not on a builder's menu`);
+    }
+    assert.deepEqual(await require('../../../appStudio/goLive/twinDeps.mts').fixtureStore().listFixtures(appId), [], 'nothing reached the test data');
+    const tests = await api.call('GET', `/api/studio-apps/${appId}/tests`, { user: OWNER });
+    assert.deepEqual([tests.status, tests.body.tests], [200, []], 'no test was written');
 });
 
 test('a builder\'s type change that empties values the type cannot hold waits for the owner with that reason', async () => {

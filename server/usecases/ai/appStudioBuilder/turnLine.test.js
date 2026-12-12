@@ -34,6 +34,20 @@ test('a refusal that carries its key reads in the person\'s language on the step
     assert.equal(await refusalInPersonLanguage({ ok: true }, 'nl'), null);
 });
 
+test('a screen the person\'s screen count refused reads as one sentence in their language on the step row', async () => {
+    const { refusalInPersonLanguage } = require('./turnLine.mts');
+    const { applyAddScreen } = require('../../../appStudio/builderTools/definitionTools/screens');
+    const { emptyDefinition } = require('../../../appStudio/componentSpecs');
+    const { deriveScreenConstraints } = require('../../../core/llm/screenConstraints');
+    const def = emptyDefinition('Uren');
+    def.screens[0].name = 'Uren';
+    const refused = applyAddScreen({ def, _screenConstraint: deriveScreenConstraints('Alles op één scherm.') }, { name: 'Overzicht' });
+    assert.ok(refused.error, 'the second screen is refused');
+    const said = await refusalInPersonLanguage(refused, 'nl', () => async (_l, k, vars) => nl.translations[k].replace('{n}', String(vars.n)));
+    assert.equal(said, 'Geen scherm toegevoegd: je vroeg om één scherm, dus de inhoud komt op dat scherm.');
+    assert.equal(await refusalInPersonLanguage(refused, 'en'), 'No screen added: you asked for one screen, so its content goes on that screen.');
+});
+
 test('a line is sent to the chat and kept in the saved reply, as its own paragraph', async () => {
     const sent = [];
     const proseParts = ['Done: the form saves the order.'];

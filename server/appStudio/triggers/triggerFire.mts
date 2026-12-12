@@ -129,6 +129,26 @@ async function limitRefusal(row: TriggerRow, deps: FireDeps): Promise<string | n
 
 export type FireOutcome = 'fired' | 'skipped' | 'disarmed' | 'lost';
 
+/** Who and what the fire runs as (unattendedIdentity.mts), or null when the app could not be read. */
+async function readContext(row: TriggerRow, deps: FireDeps, refusedKinds: readonly string[]): Promise<UnattendedContext | null> {
+    try {
+        return await deps.context({ appId: row.appId, triggerId: row.triggerId, ownerUserId: row.ownerUserId, fingerprint: row.fingerprint, ...(refusedKinds.length ? { refusedKinds } : {}) });
+    } catch (e) {
+        deps.log.warn(`[StudioTriggers] app=${row.appId} trigger=${row.triggerId} could not be checked (${(e as Error)?.name || 'error'}); this fire is skipped`);
+        return null;
+    }
+}
+
+/** What a kind's gate says (kinds without one always start a run): what to record when it says no, or what the run is handed and who learns whether it started. */
+async function consultGate(kind: ReturnType<typeof triggerKind>, row: TriggerRow, input: StartInput): Promise<{ skip: { status: string; note: string } } | { scope: Record<string, unknown>; settle?: (started: boolean) => Promise<void> }> {
+    if (!kind?.gate) return { scope: {} };
+    const answer = await kind.gate(
+        { appId: row.appId, triggerId: row.triggerId, config: row.config },
+        { app: input.app as unknown as Record<string, unknown>, def: input.def, model: input.model, viewer: input.viewer as unknown as Record<string, unknown> },
+    );
+    return answer.fire ? { scope: answer.scope, ...(answer.settle ? { settle: answer.settle } : {}) } : { skip: { status: answer.status, note: answer.note } };
+}
+
 /**
  * Fire one armed row: the claim, the fresh identity, the limits, the start. `lost`: another
  * instance took the fire (or the row is no longer armed). `scope` is what a kind hands its
@@ -143,11 +163,8 @@ export async function fireTrigger(row: TriggerRow, deps: FireDeps, scope: StartI
     const next = kind?.nextFireAt ? withMinInterval(kind.nextFireAt(row.config, now), now, deps.limits()) : null;
     const claimed = await store.claimFire(row, { firedAt: now, nextFireAt: next });
     if (!claimed) return 'lost';
-    let ctx: UnattendedContext;
-    try {
-        ctx = await deps.context({ appId: row.appId, triggerId: row.triggerId, ownerUserId: row.ownerUserId, fingerprint: row.fingerprint, ...(refusedKinds.length ? { refusedKinds } : {}) });
-    } catch (e) {
-        deps.log.warn(`[StudioTriggers] app=${row.appId} trigger=${row.triggerId} could not be checked (${(e as Error)?.name || 'error'}); this fire is skipped`);
+    const ctx = await readContext(row, deps, refusedKinds);
+    if (!ctx) {
         await store.recordSkip(claimed, 'skipped', 'Skipped: the app could not be read.');
         return 'skipped';
     }
@@ -165,7 +182,16 @@ export async function fireTrigger(row: TriggerRow, deps: FireDeps, scope: StartI
         await store.recordSkip(claimed, 'skipped', held);
         return 'skipped';
     }
-    const started = await deps.start({ ...ctx.input, scope }, row.triggerId);
+    // A kind that looks at something (a measure beside a limit) decides here whether a run starts at all.
+    const gated = await consultGate(kind, row, ctx.input);
+    if ('skip' in gated) {
+        await store.recordSkip(claimed, gated.skip.status, gated.skip.note);
+        return 'skipped';
+    }
+    const handed = { ...scope, ...gated.scope };
+    const learn = gated.settle;
+    const started = await deps.start({ ...ctx.input, scope: handed }, row.triggerId);
+    if (learn) await learn(started.ok);
     if (!started.ok) {
         await store.recordSkip(claimed, 'skipped', `Skipped: ${started.error}`);
         return 'skipped';

@@ -26,11 +26,11 @@ const Module = require('module');
 
 // ── Fixtures ────────────────────────────────────────────────────────
 const writes = [];       // every configStore.setConfig call
-const fx = { knownModels: ['m-known'] };
+const fx = { knownModels: ['m-known'], stored: {}, tierMap: {}, groups: [] };
 
 const MOCKS = {
     '../../../stores/configStore': {
-        getConfig: async () => null,
+        getConfig: async (key) => fx.stored[key] ?? null,
         setConfig: async (key, value) => { writes.push([key, value]); },
     },
     './shared': { isAdminUser: async () => true },
@@ -44,6 +44,12 @@ const MOCKS = {
         },
     },
     '../../../core/llm/promptClassifier': { clearClassifierCache: () => {} },
+    // The tier map as modelResolver hands it; `fx.tierMap` lets a test put a row in it.
+    '../../../core/llm/modelResolver': {
+        getEUAwareTiers: async () => fx.tierMap,
+        isEUModeActive: async () => ({ isEU: false }),
+    },
+    '../../../core/entitlements/betaFeatures': { userHasBetaFeature: async () => true },
 };
 
 const MOCK_IDS = {};
@@ -64,11 +70,19 @@ Module._resolveFilename = function (request, parent, ...rest) {
 const router = require('./modelTiers');
 test.after(() => { Module._resolveFilename = originalResolve; });
 
+// The person's groups, read by the real rule (core/entitlements/userTiers).
+const userStore = require('../../../stores/userStore');
+const { makeSwaps } = require('../../../testUtils/swaps');
+const groupSwaps = makeSwaps();
+groupSwaps.swap(userStore, 'getUser', async (id) => ({ id, groups: fx.groups.map((g) => g.id) }));
+groupSwaps.swap(userStore, 'getAllGroups', async () => fx.groups);
+test.after(groupSwaps.restore);
+
 // A schema refusal travels as an error to the terminal handler, so the harness
 // has to be an app with one.
-function dispatch({ method, url, body = {}, session = { user: { id: 'alice' } } }) {
+function dispatch({ method, url, body = {}, query = {}, session = { user: { id: 'alice' } } }) {
     return new Promise((resolve, reject) => {
-        const req = { method, url, body, headers: {}, session, query: {}, get() { return undefined; } };
+        const req = { method, url, body, headers: {}, session, query, get() { return undefined; } };
         const res = {
             statusCode: 200,
             status(c) { this.statusCode = c; return this; },
@@ -85,7 +99,7 @@ function dispatch({ method, url, body = {}, session = { user: { id: 'alice' } } 
     });
 }
 
-test.beforeEach(() => { writes.length = 0; });
+test.beforeEach(() => { writes.length = 0; fx.stored = {}; fx.tierMap = {}; fx.groups = []; });
 
 const SINGLE_MODEL_ROUTES = [
     ['/config/auto-classifier', 'auto_classifier_model'],
@@ -193,6 +207,32 @@ for (const url of ['/config/chat-models', '/config/chat-models-eu']) {
         assert.deepStrictEqual(writes[0][1].fast, { modelId: 'm-known', label: 'Fast', maxTokens: 800 });
         assert.ok(!('smart' in writes[0][1]));
     });
+
+    // `standard` was the Flow tier. Its stored row stays in the config but is
+    // not offered on the screen; a save that still names it is accepted.
+    const key = url.endsWith('-eu') ? 'chat_model_tiers_eu' : 'chat_model_tiers';
+
+    test(`${url}: the retired standard tier is not offered, though its row is stored`, async () => {
+        fx.stored[key] = { fast: { modelId: 'm-known', label: 'Fast' }, standard: { modelId: 'm-flow', label: 'Flow (Direct)' } };
+        const res = await dispatch({ method: 'GET', url });
+        assert.strictEqual(res.statusCode, 200);
+        assert.ok(!('standard' in res.body), JSON.stringify(Object.keys(res.body)));
+        assert.deepStrictEqual(res.body.fast, { modelId: 'm-known', label: 'Fast' });
+        const empty = await (fx.stored = {}, dispatch({ method: 'GET', url }));
+        assert.ok(!('standard' in empty.body), 'nor on a fresh install');
+    });
+
+    test(`${url}: a save naming the retired standard tier is accepted and does not overwrite or drop its stored row`, async () => {
+        fx.stored[key] = { standard: { modelId: 'm-flow', label: 'Flow (Direct)' } };
+        let res = await dispatch({ method: 'POST', url, body: { fast: { modelId: 'm-known' }, standard: { modelId: 'm-other' } } });
+        assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
+        assert.deepStrictEqual(writes[0][1].standard, { modelId: 'm-flow', label: 'Flow (Direct)' }, 'the stored row is kept as it was');
+        fx.stored = {};
+        writes.length = 0;
+        res = await dispatch({ method: 'POST', url, body: { fast: { modelId: 'm-known' }, standard: { modelId: 'm-other' } } });
+        assert.strictEqual(res.statusCode, 200);
+        assert.ok(!('standard' in writes[0][1]), 'a new standard row is never saved');
+    });
 }
 
 test('custom tiers: a list is required, and an unknown key is refused by name', async () => {
@@ -224,4 +264,20 @@ test('org custom tiers: an unknown key is refused before the organisation is res
     assert.strictEqual(res.statusCode, 400);
     assert.match(res.body.error, /does not take "org"/);
     assert.deepStrictEqual(writes, []);
+});
+
+// ═══ The tiers a person is offered ══════════════════════════════════
+
+test('tiers-for-user: the retired standard tier is never offered, even with every beta', async () => {
+    fx.tierMap = { fast: { modelId: 'm-fast' }, thinking: { modelId: 'm-thinking' }, standard: { modelId: 'm-flow' } };
+    const res = await dispatch({ method: 'GET', url: '/config/tiers-for-user', query: { taskType: 'direct_chat' } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(Object.keys(res.body).sort(), ['auto', 'fast', 'thinking']);
+});
+
+test('tiers-for-user: a group that still lists standard is offered thinking', async () => {
+    fx.tierMap = { fast: { modelId: 'm-fast' }, thinking: { modelId: 'm-thinking' }, pro: { modelId: 'm-pro' } };
+    fx.groups = [{ id: 'g1', allowedTiers: ['fast', 'standard'] }];
+    const res = await dispatch({ method: 'GET', url: '/config/tiers-for-user' });
+    assert.deepStrictEqual(Object.keys(res.body).sort(), ['fast', 'thinking']);
 });

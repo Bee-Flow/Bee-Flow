@@ -47,7 +47,7 @@ describe('newestOfFamily', () => {
 describe('recommendedModelId / applicableRecommendations', () => {
     it('resolves each tier to its family on this server, and only those it can serve', () => {
         const applicable = applicableRecommendations([{ id: 'claude-sonnet-4-6' }, { id: 'gpt-5.6' }]);
-        expect(Object.keys(applicable).sort()).toEqual(['standard', 'swarm', 'thinking', 'writer']);
+        expect(Object.keys(applicable).sort()).toEqual(['swarm', 'thinking', 'writer']);
         expect(applicable.thinking).toBe('claude-sonnet-4-6');
         expect(applicableRecommendations([{ id: 'mistral-large-latest' }])).toEqual({});
     });

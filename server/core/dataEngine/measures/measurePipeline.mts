@@ -31,9 +31,11 @@ import { MeasureQueryError, fail, guarded, allOf, clauseSql } from './measureFil
 import { measureLimit, limitWords } from './measureLimits.mts';
 import { baseColumns, foldOver, calcSql, isAdditive, qi, isObject } from './measureParts.mts';
 import { windowBounds, type Entry, type Window } from './measureVariants.mts';
+import { pictureMeasure } from './measureTime.mts';
 import { calendarOf, isDay, CALENDAR_LEVELS, FISCAL_LEVELS, levelKeyColumn, CALENDAR_TABLE, type Calendar, type DayRange } from './calendarTable.mts';
 import { factsOf, isMultiFact, type Fact } from './multiFact.mts';
 import { parseTopN, inTopSql, OTHERS_COLUMN } from './topN.mts';
+import { measureEntryKey } from './measureEntry.mts';
 import {
     readEntries, checkEntries, checkGrain, mapPaths, factClauses, shareKeep, slotKey, buildSlots, planOf,
     type By, type Plan, type Slot,
@@ -80,7 +82,7 @@ export function needsPipeline(model: unknown, query: MeasureQuery): boolean {
     if (by.some((b) => isObject(b) && b.date !== undefined && calendarLevel(b.level))) return true;
     const all = measuresOf(model);
     const known = new Set(all.map((m) => m.key));
-    const keys = list.map((e) => (typeof e === 'string' ? e : isObject(e) ? e.measure : null)).filter((k): k is string => typeof k === 'string' && known.has(k));
+    const keys = list.map(measureEntryKey).filter((k): k is string => k !== null && known.has(k));
     const bases = closureOf(keys, all).map((k) => all.find((m) => m.key === k) as Measure).filter((m) => !isCalc(m));
     return isMultiFact(model as Model, bases);
 }
@@ -105,7 +107,7 @@ function keyNames(plan: Plan, bucket: boolean): string[] {
 }
 
 function bySql(plan: Plan, joins: PathJoins, fact: Fact, b: By): string {
-    if (b.path) return guarded(() => joins.columnSql(plan.paths.get(b.path as string)?.get(fact.id) ?? (b.path as string)));
+    if (b.path) return guarded(() => joins.groupSql(plan.paths.get(b.path as string)?.get(fact.id) ?? (b.path as string)));
     const col = guarded(() => joins.columnSql(plan.dateFields.get(fact.id) as string));
     return dateBucketSql(col, b.level, 'pg') as string;
 }
@@ -159,6 +161,9 @@ function scanCte(plan: Plan, px: string, i: number, bucket: boolean): Part {
     const flags = plan.flags ? clauses.map((c, k) => cat('COALESCE((', clauseSql(c, joins), `), FALSE) AS ${qi(`__x${k}`)}`)) : [];
     const where = plan.flags ? null : allOf(clauses, joins, 'filters', 'filters');
     const join = joins.joinSql();
+    // Variants and shares add up rows: across a table in between, or with a changing value as it was then, they are not asked here.
+    if (joins.crossesBridge) fail('a split or filter across a table in between is answered without variants, ranges or shares');
+    if (fact.bases.some((m) => m.asOf === 'then')) fail('a measure that reads a changing value as it was then is answered without variants, ranges or shares');
     for (const t of joins.tablesRead) if (!plan.tablesRead.includes(t)) plan.tablesRead.push(t);
     return cat(
         `${qi(`${px}f${i}`)} AS (SELECT `, list([...keys.cols, ...dated.cols, ...measures, ...flags]), ` FROM ${qi(String(fact.table.key))}`,
@@ -298,6 +303,7 @@ function columnsOf(plan: Plan): MeasureColumn[] {
             ...(keepsFormat && m.format !== undefined ? { format: m.format } : {}),
             ...(!keepsFormat ? { show: e.share ? 'share' : 'changePct' } : {}),
             ...(plan.dates.has(e.key) && !e.share && !e.compareWith ? { type: 'date' as const } : {}),
+            ...(e.time ? { time: e.time } : {}),
         };
     });
     return [...bys, ...entries, ...(plan.topN?.others ? [{ key: OTHERS_COLUMN, kind: 'by' as const }] : [])];
@@ -348,7 +354,7 @@ function emptyAnswer(omitted: string[]): CompiledMeasureQuery {
  * day in the app's zone; it defaults to now in the calendar's zone.
  */
 export function compileMeasurePipeline(model: unknown, query: MeasureQuery, who: Who, opts: { today?: string } = {}): CompiledMeasureQuery {
-    const all = measuresOf(model);
+    const all = measuresOf(model).map((m) => pictureMeasure(model as Model, m));
     const byKey = new Map(all.filter((m) => typeof m.key === 'string').map((m) => [m.key as string, m]));
     const hidden = hiddenMeasureKeys(model, who.role);
     const { shown, omitted } = readEntries(query, byKey, hidden);

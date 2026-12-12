@@ -29,7 +29,7 @@ const AGENT = {
     name: 'Support',
     description: null,
     avatar: '🐝',
-    model: 'tier:standard',
+    model: 'tier:thinking',
     owner_id: 'u1',
     is_published: true,
     starter_prompts: '["Hi"]',

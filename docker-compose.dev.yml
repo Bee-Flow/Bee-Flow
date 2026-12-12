@@ -120,9 +120,13 @@ services:
       # docs/docs/self-hosting/env.md, STUDIO_APP_DATABASE_URL.
       - STUDIO_APP_DATABASE_URL=${STUDIO_APP_DATABASE_URL:-}
       # App Studio parts that are off until switched on (docs/docs/self-hosting/env.md):
-      # loading data at scale, and code components.
+      # loading data at scale, code components, building with several agents, report
+      # delivery, and the assistant in the query editor.
       - STUDIO_WH_ENABLED=${STUDIO_WH_ENABLED:-}
       - STUDIO_APP_CODE_COMPONENTS_ENABLED=${STUDIO_APP_CODE_COMPONENTS_ENABLED:-}
+      - STUDIO_APP_TEAM_BUILD_ENABLED=${STUDIO_APP_TEAM_BUILD_ENABLED:-}
+      - STUDIO_REPORT_DELIVERY_ENABLED=${STUDIO_REPORT_DELIVERY_ENABLED:-}
+      - STUDIO_QUERY_AI_ENABLED=${STUDIO_QUERY_AI_ENABLED:-}
       - CORE_DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:-beeflow}@postgres:5432/${DB_NAME:-beeflow_core}
       - DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:-beeflow}@postgres:5432/beeflow_tasks
       - MONITORING_DATABASE_URL=postgresql://${DB_USER:-beeflow}:${DB_PASSWORD:-beeflow}@postgres:5432/monitoring_db

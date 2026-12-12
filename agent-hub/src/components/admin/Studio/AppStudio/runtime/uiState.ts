@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { ReportFilter } from './reportClauses';
 
 /**
  * App Studio runtime — the readable component state behind the formula root `ui`
@@ -7,6 +8,8 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
  *   ui.tabs.<tabsId>.active   the id of the tab a tabs group shows
  *   ui.modals.<modalId>.open  whether a modal is open
  *   ui.selection.<gridId>     the rows selected in a data_grid (always a list)
+ *   ui.filters.<screenId>     the filters of a screen that works as a report, by key (reportClauses.ts)
+ *   ui.drill.<chartId>        the values a drilled chart passed, coarse to fine
  *
  * The components keep their own React state exactly as before; in run mode they
  * also PUBLISH it here and register a SETTER, which the set_ui step calls. A
@@ -24,14 +27,17 @@ export interface UiScope {
     tabs: Readonly<Record<string, { active: unknown }>>;
     modals: Readonly<Record<string, { open: boolean }>>;
     selection: Readonly<Record<string, readonly unknown[]>>;
+    filters: Readonly<Record<string, Readonly<Record<string, ReportFilter>>>>;
+    drill: Readonly<Record<string, readonly unknown[]>>;
 }
 
-type Branch = keyof UiScope;
+/** The branches a component publishes its own state to (the others are the report's: setReportFilter, setDrill). */
+type Branch = 'tabs' | 'modals' | 'selection';
 type Setter = (value: unknown) => void;
 
 const BRANCH: Readonly<Record<UiStateName, Branch>> = Object.freeze({ activeTab: 'tabs', open: 'modals', selection: 'selection' });
 
-const EMPTY_SCOPE: UiScope = Object.freeze({ tabs: Object.freeze({}), modals: Object.freeze({}), selection: Object.freeze({}) });
+const EMPTY_SCOPE: UiScope = Object.freeze({ tabs: Object.freeze({}), modals: Object.freeze({}), selection: Object.freeze({}), filters: Object.freeze({}), drill: Object.freeze({}) });
 
 let snapshot: UiScope = EMPTY_SCOPE;
 const listeners = new Set<() => void>();
@@ -74,6 +80,43 @@ export function publishUiState(state: UiStateName, nodeId: string, value: unknow
     const current = snapshot[branch] as Record<string, unknown>;
     if (Object.hasOwn(current, nodeId) && sameEntry(state, current[nodeId], next)) return;
     snapshot = { ...snapshot, [branch]: { ...current, [nodeId]: next } };
+    notify();
+}
+
+/** The filter of a screen set under its own name (a filter bar control, a chart's clicked bar): the same filter again changes nothing. */
+export function setReportFilter(screenId: string, filter: ReportFilter): void {
+    const name = filter['key'];
+    if (!screenId || !name) return;
+    const screen = snapshot.filters[screenId] ?? {};
+    const was = screen[name];
+    if (was && JSON.stringify(was) === JSON.stringify(filter)) return;
+    snapshot = { ...snapshot, filters: { ...snapshot.filters, [screenId]: { ...screen, [name]: filter } } };
+    notify();
+}
+
+/** Remove the filter of a screen set under `name`. */
+export function clearReportFilter(screenId: string, name: string): void {
+    const screen = snapshot.filters[screenId];
+    if (!screen || !Object.hasOwn(screen, name)) return;
+    const { [name]: _gone, ...rest } = screen;
+    snapshot = { ...snapshot, filters: { ...snapshot.filters, [screenId]: rest } };
+    notify();
+}
+
+/** Replace all the filters of a screen (a drill-through hands the context to the screen it opens). */
+export function replaceReportFilters(screenId: string, filters: Readonly<Record<string, ReportFilter>>): void {
+    if (!screenId) return;
+    snapshot = { ...snapshot, filters: { ...snapshot.filters, [screenId]: filters } };
+    notify();
+}
+
+/** Set the values a chart passed in its drill (an empty list is the top level). */
+export function setDrill(nodeId: string, steps: readonly unknown[]): void {
+    if (!nodeId) return;
+    const was = snapshot.drill[nodeId] ?? [];
+    if (was.length === steps.length && was.every((v, i) => v === steps[i])) return;
+    const { [nodeId]: _gone, ...rest } = snapshot.drill;
+    snapshot = { ...snapshot, drill: steps.length ? { ...rest, [nodeId]: [...steps] } : rest };
     notify();
 }
 
@@ -169,7 +212,11 @@ export function definitionReadsUi(definition: unknown): boolean {
     const cached = readsCache.get(definition);
     if (cached !== undefined) return cached;
     let reads = false;
-    try { reads = mentionsUiRoot(JSON.stringify(definition)); } catch { reads = false; }
+    try {
+        const text = JSON.stringify(definition);
+        // A report (a filter bar of the screen, a drilled chart) keeps its state in the `ui` root without any formula naming it.
+        reads = mentionsUiRoot(text) || text.includes('"target":"screen"') || text.includes('"drill":[{') || text.includes('"drillTarget":"') || text.includes('"interactions":[{');
+    } catch { reads = false; }
     readsCache.set(definition, reads);
     return reads;
 }

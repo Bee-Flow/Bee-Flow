@@ -15,7 +15,8 @@
  *
  * The rates need STUDIO_APP_WATCH_MIN_RUNS (20, 0 = no minimum) runs on both sides; a new error code
  * needs none. More signals join through `signals` (WatchSignal): boot adds the errors per code
- * component (code/watchSignal.mts); the freshness per table joins there once it exists.
+ * component (code/watchSignal.mts); the freshness per table (warehouse/freshnessSignal.mts) is one: a table
+ * behind the goal its owner set is a finding that names the table.
  *
  * A finding gives ONE notice in the app and ONE mail to the owner, which name only the app, the
  * actions and the code components (by their label); the watch then closes as alerted. A watch whose window ends without a finding closes
@@ -33,7 +34,7 @@ export type FindingCode = 'error_rate' | 'slower' | 'trigger_runs' | 'new_error_
 /** One thing that got worse: codes, ids and counts, never a row value or an error text. */
 export type WatchFinding = {
     code: FindingCode | string;
-    actionId?: string; origin?: string; triggerId?: string; component?: string;
+    actionId?: string; origin?: string; triggerId?: string; component?: string; table?: string;
     now?: number; before?: number; codes?: string[];
 };
 
@@ -120,7 +121,7 @@ export function watchLimits(): Required<WatchLimits> {
 
 // ── The pass ────────────────────────────────────────────────────────────────
 
-export type Notice = { appId: string; appName: string; ownerId: string; version: number | null; actions: string[]; components?: string[] };
+export type Notice = { appId: string; appName: string; ownerId: string; version: number | null; actions: string[]; components?: string[]; tables?: string[] };
 
 export type WatchDeps = {
     store: () => Pick<GoLiveWatchStore, 'openWatches' | 'closeWatch' | 'actionStats' | 'errorCodes' | 'triggerRuns' | 'startWatch' | 'latestWatch'>;
@@ -187,6 +188,11 @@ export function componentsOfFindings(findings: WatchFinding[], def: Record<strin
     return [...out];
 }
 
+/** The names of the tables a notice names: those behind their goal (warehouse/freshnessSignal.mts). */
+export function tablesOfFindings(findings: WatchFinding[]): string[] {
+    return [...new Set(findings.flatMap((f) => (f.code === 'table_late' && f.table ? [f.table] : [])))];
+}
+
 async function watchOne(w: OpenWatch, deps: WatchDeps): Promise<'green' | 'alerted' | 'superseded' | 'watching'> {
     const store = deps.store();
     if (!w.isPublished || w.liveVersion !== w.version || w.version === null || w.previousVersion === null) {
@@ -199,7 +205,7 @@ async function watchOne(w: OpenWatch, deps: WatchDeps): Promise<'green' | 'alert
         if (await store.closeWatch(w.id, 'alerted', findings)) {
             await deps.notify({
                 appId: w.appId, appName: w.appName, ownerId: w.ownerId, version: w.version,
-                actions: actionsOfFindings(findings, w.publishedDefinition), components: componentsOfFindings(findings, w.publishedDefinition),
+                actions: actionsOfFindings(findings, w.publishedDefinition), components: componentsOfFindings(findings, w.publishedDefinition), tables: tablesOfFindings(findings),
             });
         }
         return 'alerted';
@@ -254,8 +260,8 @@ export function defaultWatchDeps(): WatchDeps {
         store: () => (nodeRequire('../../stores/studioApp/goLiveWatch.mts') as typeof import('../../stores/studioApp/goLiveWatch.mts')).goLiveWatchStore(),
         limits: watchLimits,
         // The pass boot hands to the job adds the errors per code component (code/watchSignal.mts
-        // watchPassWithCodeErrors). The freshness per table joins once it exists.
-        signals: [],
+        // watchPassWithCodeErrors); the freshness per table is a signal of its own.
+        signals: [(nodeRequire('../warehouse/freshnessSignal.mts') as typeof import('../warehouse/freshnessSignal.mts')).freshnessSignal()],
         notify: (notice) => (nodeRequire('./watchNotice.mts') as typeof import('./watchNotice.mts')).sendWatchNotice(notice),
         now: () => Date.now(),
         log: nodeRequire('../../telemetry/log') as { warn(m: string): void },

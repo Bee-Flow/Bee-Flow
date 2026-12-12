@@ -5,6 +5,7 @@ import { screenTabDroppableId } from './dnd';
 import NavGroupsDialog from './NavGroupsDialog';
 import MenuItem from './ScreenMenuItem';
 import ScreenOrderMenuItems from './ScreenOrderMenuItems';
+import { ScreenReportHost, ScreenReportItem } from './ScreenReport';
 import { useScreenDrag, type ScreenDropHint } from './screenOrder';
 import AppIcon from '@/components/icons/AppIcon';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
@@ -227,6 +228,7 @@ export default function ScreenTabs({ onCommit, inline = false }: ScreenTabsProps
                             disabled={definition?.homeScreenId === menuScreen.id}
                             onClick={() => handleSetHome(menuScreen.id)}
                         />
+                        <ScreenReportItem screen={menuScreen} closeMenu={() => setMenuFor(null)} />
                         <MenuItem
                             icon={PanelsTopLeft}
                             label={t('app_studio.screens.manage_nav', 'Manage navigation…')}
@@ -249,6 +251,8 @@ export default function ScreenTabs({ onCommit, inline = false }: ScreenTabsProps
                     </>
                 ) : null}
             </AnchoredMenu>
+
+            <ScreenReportHost onCommit={onCommit} />
 
             <NavGroupsDialog
                 open={managingNav}

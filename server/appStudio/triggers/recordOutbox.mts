@@ -24,6 +24,11 @@
  *
  * A failure to record never fails the write that already happened: it is logged (ids and codes
  * only) and the event is lost.
+ *
+ * IN A TEST. A write in an app's test twin (goLive/twin.mts) while its test runs is answered from
+ * the draft's record triggers (./wouldFire.mts), and what they would fire on is kept in the run
+ * as `wouldFire`: never in the outbox, never a skip note on a trigger. Any other write while a
+ * test world is current records nothing at all (utils/testWorld.mts).
  */
 
 import { createRequire } from 'node:module';
@@ -32,6 +37,8 @@ import { recordLimitLabel, recordTriggerLimits } from './recordTriggerLimits.mts
 import type { RecordTriggerLimits } from './recordTriggerLimits.mts';
 import { deliveryRefusal, readWriteSource, writerKeyOf, writerKindOf } from './recordTriggerRule.mts';
 import type { RecordEvent, WriteSource } from './recordTriggerRule.mts';
+import { noteWouldFire, twinRunOf } from './wouldFire.mts';
+import { inTestWorld } from '../../utils/testWorld.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -127,12 +134,21 @@ export function invalidateArmed(): void {
 
 /** The armed record triggers on `table` of `app` (by the table's id or its storage name). */
 export async function hooksFor(appId: string, table: Table, d: OutboxDeps): Promise<ArmedHook[]> {
+    // A test: the twin's writes meet the draft's triggers; nothing else in a test meets any.
+    const twin = twinRunOf(appId);
+    if (twin) return hooksOfTable(twin.hooks, table);
+    if (inTestWorld()) return [];
     if (armed === null || d.now() - loadedAt >= d.limits().armedRefreshMs) {
         loading = loading ?? refresh(d).finally(() => { loading = null; });
         await loading;
     }
     const tables = armed?.get(appId);
     if (!tables) return [];
+    return hooksOfTable(tables, table);
+}
+
+/** The hooks of `table` in a map by table id (or storage name). */
+function hooksOfTable(tables: Map<string, ArmedHook[]>, table: Table): ArmedHook[] {
     const byId = typeof table.id === 'string' ? tables.get(table.id) ?? [] : [];
     const byKey = table.key !== table.id ? tables.get(table.key) ?? [] : [];
     return byKey.length ? [...byId, ...byKey] : byId;
@@ -161,6 +177,7 @@ export type WriteThrough = {
 
 /** Write the deliveries of `changes` (rows of `table`, in the order given) for `hooks`. Never throws. */
 export async function recordChanges(app: App, table: Table, hooks: ArmedHook[], changes: Change[], source: WriteSource, viewer: unknown, d: OutboxDeps): Promise<void> {
+    if (inTestWorld() || twinRunOf(app.id)) { keepWouldFire({ app, table, hooks, changes, source, viewer }, d); return; }
     try {
         const limits = d.limits();
         const store = d.store();
@@ -193,8 +210,29 @@ export async function recordChanges(app: App, table: Table, hooks: ArmedHook[], 
     }
 }
 
-/** Say on each of `hooks` why a write started none of them. Never throws. */
+/**
+ * A test: the changes the hooks would fire on, kept in the twin's run (never the outbox). The same
+ * rules as a real write decide which hook fires (the event, the loop guard, the public-table rule).
+ */
+function keepWouldFire(w: { app: App; table: Table; hooks: ArmedHook[]; changes: Change[]; source: WriteSource; viewer: unknown }, d: OutboxDeps): void {
+    const { app, table, hooks, changes, source, viewer } = w;
+    const twin = twinRunOf(app.id);
+    if (!twin) return;
+    const writerKind = writerKindOf(source, viewer, app.userId);
+    const depth = source.kind === 'trigger' ? source.depth : 0;
+    const causeTriggerId = source.kind === 'trigger' ? source.triggerId : null;
+    const tableId = typeof table.id === 'string' && table.id ? table.id : table.key;
+    for (const change of changes) {
+        for (const hook of hooks) {
+            if (deliveryRefusal({ event: change.event, writerKind, depth, causeTriggerId }, hook, table, d.limits().maxDepth)) continue;
+            noteWouldFire(twin, { triggerId: hook.triggerId, tableId, event: change.event, rowId: change.rowId });
+        }
+    }
+}
+
+/** Say on each of `hooks` why a write started none of them. Never throws; nothing in a test. */
 export async function noteHooks(app: App, hooks: ArmedHook[], reason: string, d: OutboxDeps): Promise<void> {
+    if (inTestWorld() || twinRunOf(app.id)) return;
     try {
         const store = d.store();
         for (const triggerId of new Set(hooks.map((h) => h.triggerId))) await store.noteSkip(app.id, triggerId, 'skipped', reason);

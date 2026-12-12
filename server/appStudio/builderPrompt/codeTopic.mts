@@ -18,7 +18,7 @@ function importsLine(): string {
     return `Imports: react, @beeflow/app, @beeflow/ui, ${libraries.length ? `${libraries.join(', ')}, ` : ''}relative files; anything else fails the build.`;
 }
 
-export const renderCodeTopic = (): string => `CODE COMPONENTS (app_code_list, app_code_read, app_code_write, app_code_edit, app_code_delete, app_code_component, app_code_build, app_code_types, app_code_promote_block).
+export const renderCodeTopic = (): string => `CODE COMPONENTS (app_code_list, app_code_read, app_code_write, app_code_edit, app_code_delete, app_code_component, app_code_build, app_code_types, app_code_promote_block, app_code_screen, app_code_render, app_code_export, app_code_import).
 WHEN WHICH TOOL:
 - a form, a sortable table, a list with filters, per-field rules: the catalogue, never code;
 - the user asks for a code component or for custom code, or a bespoke surface or a widget the catalogue would make generic (a timeline, a planner, a custom chart, an interactive card grid): a code component;
@@ -30,5 +30,8 @@ THE ORDER:
 3. app_code_write components/<Name>/index.tsx: export default function <Name>(props: <Name>Props). Split helpers into files next to it and import them relatively (./Row, ../../lib/format). ${importsLine()} No fetch, storage or navigation: data comes in through props, every write leaves through emit to a wired action.
 4. Every write builds: read build.status and the diagnostics (file:line, TypeScript code) and fix them with app_code_edit (read the file first, pass its version) until the status is "ok". A red build draws nothing and blocks publishing.
 5. Place it: app_add_components { type: "code_component", props: { component: "<Name>", values: { <prop>: <value or binding> }, events: { <event>: "<action id>" } } }. The same component can be placed many times, each with its own values and wiring.
+6. Test it: app_code_render { component, values, mocks } draws it on its own as an image, with the values you give and a fake broker (mocks { queries, events, vars } answer its calls); nothing is read or sent. Then keep that check as a component test: app_upsert_test { kind: "component", target: { component }, spec: { values, mocks?, expect: [{ path: "text", op: "contains", value }] } }. Every new code component gets one; app_run_tests runs it when the component or a file it imports changed.
+A WHOLE SCREEN IN CODE: when a page as a whole is bespoke (a planner, a board of its own), declare and build the component as above and make it a screen with app_code_screen { name, component, values?, events?, visibleToRoles? }. It sits in the app's navigation and roles; it is never on a public page, and a phone shows "Open on the web" there.
+MOVING THE CODE: app_code_export gives the code as one archive (.tar.gz, base64); app_code_import puts an archive back, builds it again and pins it.
 LONG LISTS: VirtualTable from @beeflow/ui draws thousands of rows; never map ten thousand rows into the page yourself.
 TELLING THE USER: write every sentence in the user's language, in plain words (no tool names, file paths, TypeScript codes or build ids). Each message you write between tool calls is a whole sentence that ends with a full stop and starts on a new line, so two messages never run together. A red build you fix yourself on the way is not news: never mention it. Say what the user gets once the build is green and the component is placed, or, when you cannot get it green, the one problem that is left and what you need from the user.`;

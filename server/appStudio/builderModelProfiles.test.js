@@ -72,7 +72,7 @@ test('every core tool name still exists in the real schemas (drift guard)', () =
 test('auto picks the most capable configured model — Claude 5 over 4.x over Haiku', () => {
     const pick = selectAutoBuilderTier({
         fast: { modelId: 'claude-haiku-4-5' },
-        standard: { modelId: 'claude-sonnet-4-6' },
+        writer: { modelId: 'claude-sonnet-4-6' },
         thinking: { modelId: 'claude-opus-4-8' },
         smart: { modelId: 'claude-sonnet-5' },
     });
@@ -81,7 +81,7 @@ test('auto picks the most capable configured model — Claude 5 over 4.x over Ha
 
 test('within the Claude 5 generation, Opus outranks Sonnet', () => {
     const pick = selectAutoBuilderTier({
-        standard: { modelId: 'claude-sonnet-5' },
+        thinking: { modelId: 'claude-sonnet-5' },
         deep_thinking: { modelId: 'claude-opus-5' },
     });
     assert.deepStrictEqual(pick, { tier: 'deep_thinking', modelId: 'claude-opus-5' });
@@ -90,9 +90,9 @@ test('within the Claude 5 generation, Opus outranks Sonnet', () => {
 test('a configured Claude frontier model outranks a non-Claude frontier model', () => {
     const pick = selectAutoBuilderTier({
         pro: { modelId: 'gpt-5-pro' },
-        standard: { modelId: 'claude-sonnet-5' },
+        thinking: { modelId: 'claude-sonnet-5' },
     });
-    assert.deepStrictEqual(pick, { tier: 'standard', modelId: 'claude-sonnet-5' });
+    assert.deepStrictEqual(pick, { tier: 'thinking', modelId: 'claude-sonnet-5' });
 });
 
 test('never invents a model: a small-only org keeps its small model (floor handles the rest)', () => {
@@ -117,10 +117,12 @@ test('skips custom:/swarm tiers and entries without a modelId; empty config → 
 test('identical scores tie-break deterministically by tier preference', () => {
     const tiers = {
         fast: { modelId: 'test-model-large' },
-        standard: { modelId: 'test-model-large' },
+        thinking: { modelId: 'test-model-large' },
     };
     const a = selectAutoBuilderTier(tiers);
     const b = selectAutoBuilderTier(tiers);
-    assert.deepStrictEqual(a, { tier: 'standard', modelId: 'test-model-large' }, 'standard preferred over fast on a tie');
+    assert.deepStrictEqual(a, { tier: 'thinking', modelId: 'test-model-large' }, 'thinking preferred over fast on a tie');
     assert.deepStrictEqual(a, b, 'stable across calls');
+    // App Studio has no "standard" tier: a row left under that name has no preference, so it sorts after the known tiers.
+    assert.deepStrictEqual(selectAutoBuilderTier({ standard: { modelId: 'test-model-large' }, fast: { modelId: 'test-model-large' } }), { tier: 'fast', modelId: 'test-model-large' });
 });

@@ -23,6 +23,8 @@ export interface ChartFormatInput {
     /** What a measure answer says about its columns; undefined for any other source. */
     columns: Readonly<Record<string, MeasureColumnInfo>> | undefined;
     seriesKeys: string[];
+    /** The series of a combo chart drawn on the second (right) axis. */
+    secondKeys?: string[];
 }
 
 export interface ChartFormatters {
@@ -30,6 +32,8 @@ export interface ChartFormatters {
     axis: Fmt;
     /** The tooltip: per series, as recharts hands it the series' data key. */
     tooltip: (value: unknown, name: unknown, item: { dataKey?: unknown } | undefined) => string;
+    /** The second (right) axis of a combo chart: a count beside amounts reads as a plain number, never as euros. */
+    second?: Fmt;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -46,6 +50,15 @@ export function useChartAppFormat(appFormat: unknown, columns: unknown): unknown
 
 /** The chart's formatters; `appFormat` is the one chartAppFormat answered. */
 export function chartFormatters(input: ChartFormatInput): ChartFormatters {
+    const base = valueFormatters(input);
+    const second = new Set(input.secondKeys ?? []);
+    // An amount format on a chart whose second axis holds another kind of number (deals beside revenue): that axis is plain numbers.
+    if (!second.size || input.valueFormat !== 'currency') return base;
+    const plain = makeValueFormatter('number', { app: input.appFormat, options: input.formatOptions });
+    return { ...base, second: plain, tooltip: (v, name, item) => (second.has(String(item?.dataKey ?? '')) ? plain(v) : base.tooltip(v, name, item)) };
+}
+
+function valueFormatters(input: ChartFormatInput): ChartFormatters {
     const { appFormat } = input;
     const base = makeValueFormatter(input.valueFormat, { app: appFormat, options: input.formatOptions });
     const valueFmt: Fmt = input.unit ? (v) => `${base(v)} ${input.unit}` : base;

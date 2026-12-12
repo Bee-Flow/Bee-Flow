@@ -7,6 +7,8 @@
  *             `table.indexes` entry on that one field). The field needs a
  *             stored column: not a lookup, rollup, many relation or read-time
  *             computed field. A stored computed field can have one.
+ *   indexReason  why a save marked it (measureCanonical.mts): "measure_date" or
+ *             "link"; absent when a person marked it. Means nothing without `indexed`.
  *   fulltext  true: word search on the field through an index
  *             (core/dataEngine/dataModel/fulltext.mts). A text or richtext field.
  *
@@ -20,6 +22,9 @@ import type { DepField } from '../../core/dataEngine/dataModel/computedDeps.mts'
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isSwitch = (v: unknown): boolean => v === undefined || v === null || typeof v === 'boolean';
 
+/** Why a save marked a field as indexed (measureCanonical.mts). */
+export const INDEX_REASONS: readonly string[] = Object.freeze(['measure_date', 'link']);
+
 /** The types a word-search index can read. */
 export const FULLTEXT_FIELD_TYPES: readonly string[] = Object.freeze(['text', 'richtext']);
 
@@ -27,6 +32,9 @@ function fieldErrors(field: Record<string, unknown>, ownStorage: boolean, fw: st
     const errors: string[] = [];
     if (!isSwitch(field.indexed)) errors.push(`${fw}.indexed must be true or null`);
     if (!isSwitch(field.fulltext)) errors.push(`${fw}.fulltext must be true or null`);
+    if (field.indexReason !== undefined && field.indexReason !== null && !INDEX_REASONS.includes(String(field.indexReason))) {
+        errors.push(`${fw}.indexReason must be one of ${INDEX_REASONS.join(', ')}`);
+    }
     if (field.indexed === true) {
         if (!ownStorage) errors.push(`${fw}.indexed: only a table with its own rows takes indexes`);
         else if (!hasOwnColumn(field as unknown as DepField)) {

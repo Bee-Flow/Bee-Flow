@@ -16,7 +16,7 @@ test('the design phase reads its spec in the playbook\'s own locale', async () =
         playbookStore: { savePhases: async () => ({ ok: true, version: 2, playbook: pb }) },
         runDesignPhase: async (args) => { goal = args.goal; return { ok: false, code: 'x', error: 'stop here' }; },
     };
-    const flow = { resolveRecipe: () => recipe, load: async () => pb, withBrief: () => pb.phases, savePhaseOutcome: async () => ({ ok: true }), phaseTier: async () => 'standard' };
+    const flow = { resolveRecipe: () => recipe, load: async () => pb, withBrief: () => pb.phases, savePhaseOutcome: async () => ({ ok: true }), phaseTier: async () => 'thinking' };
     let handler = null;
     const router = { post: (path, ...fns) => { if (path === '/:id/phases/:key/run') handler = fns[fns.length - 1]; }, get() {}, patch() {}, put() {}, delete() {} };
     register(router, { d, flow, requireManageApps: () => {}, runLimiter: () => {} });

@@ -26,6 +26,19 @@ export interface Preview {
     percent: boolean;
     /** The rule the AI builder wrote could not be sent with these numbers: they leave it out. */
     leavesOut?: boolean;
+    /** A summary table answered in place of the measure's table (server measureRead.mts): its period and splits. */
+    answeredFrom?: AnsweredFrom;
+}
+
+/** The summary table that answered a measure read: its name, period and splits by name. */
+export interface AnsweredFrom { tableId: string; name: string; level: string | null; by: string[] }
+
+/** The summary that answered one read of the data batch, or null when its own table answered. */
+export function answeredFromOf(data: unknown): AnsweredFrom | null {
+    const a = isObject(data) && isObject(data.answeredFrom) ? data.answeredFrom : null;
+    if (!a || typeof a.tableId !== 'string') return null;
+    const by = Array.isArray(a.by) ? a.by.filter(isObject).map((b) => String(b.name ?? b.key ?? '')).filter(Boolean) : [];
+    return { tableId: a.tableId, name: String(a.name ?? ''), level: typeof a.level === 'string' ? a.level : null, by };
 }
 
 /** The reads of a preview and how their answers become its lines. */
@@ -45,8 +58,9 @@ const ADDITIVE = new Set(['sum', 'count']);
 /** Whether the draft still says what the saved measure says (its name aside). */
 function sameRule(draft: MeasureDraft, measure: Measure | null, model: MeasureModel | null | undefined): boolean {
     if (!measure?.key) return false;
-    const { name: _a, ...now } = draft;
-    const { name: _b, ...saved } = draftOf(measure, model);
+    // The switches and the parent change no number of the measure itself.
+    const { name: _a, variants: _v, versionOf: _p, ...now } = draft;
+    const { name: _b, variants: _w, versionOf: _q, ...saved } = draftOf(measure, model);
     return JSON.stringify(now) === JSON.stringify(saved);
 }
 

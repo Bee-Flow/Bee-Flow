@@ -6,8 +6,9 @@ import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import type { DataRun, WarehouseApi } from '@/api/studioWarehouse';
 
 /** A run that still waits or loads: the screens that show it read again every few seconds. */
-const isLive = (r: Pick<DataRun, 'status'> | null | undefined): boolean => !!r && (r.status === 'queued' || r.status === 'running');
+export const isLive = (r: Pick<DataRun, 'status'> | null | undefined): boolean => !!r && (r.status === 'queued' || r.status === 'running');
 const FOLLOW_MS = 5_000;
+const PUSH_FOLLOW_MS = 10_000;
 
 const keys = {
     overview: (appId: string) => ['studio-warehouse', appId] as const,
@@ -22,7 +23,8 @@ export function useWarehouse(api: WarehouseApi, appId: string | undefined) {
         enabled: attached && !!appId,
         staleTime: 5_000,
         // A run that waits or runs is followed: the list is read again every few seconds.
-        refetchInterval: (q) => (q.state.data?.sources.some((s) => isLive(s.lastRun)) ? FOLLOW_MS : false),
+        // A source that is sent rows loads when another system sends them, so its tab looks again now and then.
+        refetchInterval: (q) => (q.state.data?.sources.some((s) => isLive(s.lastRun)) ? FOLLOW_MS : q.state.data?.sources.some((s) => s.kind === 'push' && s.block === null) ? PUSH_FOLLOW_MS : false),
         retry: false,
     }, client);
 }
@@ -54,6 +56,17 @@ export function useWarehouseConnections(api: WarehouseApi, appId: string | undef
 /** The integrations the person has connected and their actions that list rows (the wizard's first step). */
 export function useWarehouseIntegrations(api: WarehouseApi, appId: string | undefined, enabled: boolean) {
     return useAppRead(appId, 'integrations', (id) => api.integrations(id), enabled, 30_000);
+}
+
+/** The owner's saved database connections: id, name, engine, never a secret (the database source's first step). */
+export function useDatabaseConnections(api: WarehouseApi, appId: string | undefined, enabled: boolean) {
+    return useAppRead(appId, 'db-connections', (id) => api.databaseConnections(id), enabled, 10_000);
+}
+
+/** What a database offers a source: its tables and views, or (with a relation) the columns of one. `null`: not yet asked. */
+export type Browse = { engine: 'postgres' | 'firebird'; connection?: string; schema?: string; relation?: string };
+export function useDatabaseBrowse(api: WarehouseApi, appId: string | undefined, browse: Browse | null) {
+    return useAppRead(appId, `db-browse:${JSON.stringify(browse)}`, (id) => api.browseDatabase(id, browse as Browse), browse !== null, 60_000);
 }
 
 /** Which sources and raw tables let their person values through to the AI. */

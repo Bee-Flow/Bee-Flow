@@ -15,6 +15,38 @@
  *   studio_wh_source_removed       a source and its raw table were removed (app_remove_source)
  *   studio_wh_ai_values            the owner let the person values of a source or table reach the
  *                                  AI model, or stopped it (aiValues.mts)
+ *   studio_wh_source_saved         a source was added or changed (the mapping, not its rows); a change
+ *                                  of where it reads takes the owner's confirmation away
+ *   studio_wh_connection_saved     the owner saved a database connection for sources (its id and engine
+ *                                  only; never the address or an account)
+ *   studio_wh_inbox_secret         the owner made the inbox of a push source, or a new secret for it
+ *   studio_wh_model_created        the owner made a model table from a raw table (modelTables.mts)
+ *   studio_wh_model_recipe         the owner changed the steps of a model table's recipe
+ *   studio_wh_model_access         the owner gave roles access to a model table, after a confirmation
+ *                                  (modelAccess.mts): the roles, how many row rules, the hidden fields
+ *   studio_wh_refresh_queued       a refresh of a model table was asked for by hand
+ *   studio_wh_model_held           the owner let rows a check held back through, or turned them down
+ *   studio_wh_model_link           the owner linked a field of a model table to another table, or removed
+ *                                  the link (modelLinks.mts): the field and the table, never a value
+ *   studio_wh_model_speed          the owner pinned, removed or dismissed an index of a model table in the
+ *                                  Speed panel (speedChange.mts): the index name and the action
+ *   studio_wh_model_time           the owner switched history of columns on or off, made a picture in time of a
+ *                                  model table, or marked a table as a table in between (modelTime.mts): the
+ *                                  table, the kind, the column names or the period, never a value
+ *   studio_wh_model_installed      model tables arrived with an app (an import, a template, a Solution):
+ *                                  empty, and the new owner's alone
+ *   studio_wh_query_ai_rows        rows of a recipe went to the AI model provider through the assistant's tools
+ *                                  (which tool, the table, how many rows and how many columns were left out as
+ *                                  personal), never a value
+ *   studio_wh_view_as              the owner looked at what a role or a named member of the app would
+ *                                  see (privacy/accessView.mts): the role, whether a person was named, how
+ *                                  many tables; never who, and never a row
+ *   studio_wh_personal_mark        the owner marked a column of loaded data as personal or as not personal
+ *                                  (privacy/personalRegister.mts): the table, the column key, the decision
+ *   studio_wh_erasure_preview      the owner looked for a person to erase (privacy/erasureRequest.mts):
+ *                                  how many tables and rows were found, never the value looked for
+ *   studio_wh_erasure_request      the owner erased a person from every table of loaded data: the receipt's
+ *                                  id and the counts (each table's own studio_wh_erase is written as well)
  *
  * Only events something writes are listed: a later part adds its event here together with the
  * code that writes it (a saved connection used by a source, a full reload asked for).
@@ -36,6 +68,24 @@ export const WAREHOUSE_AUDIT_EVENTS: Readonly<Record<string, DetailKeys>> = Obje
     studio_wh_access_refused: ['tableId'],
     studio_wh_source_removed: ['sourceId', 'tableId'],
     studio_wh_ai_values: ['objectId', 'enabled'],
+    studio_wh_source_saved: ['sourceId', 'tableId', 'created'],
+    studio_wh_connection_saved: ['connectionId', 'engine'],
+    studio_wh_inbox_secret: ['sourceId', 'rotated'],
+    studio_wh_model_created: ['tableId', 'from'],
+    studio_wh_model_recipe: ['tableId', 'steps'],
+    studio_wh_model_access: ['tableId', 'roles', 'rowRules', 'fields'],
+    studio_wh_refresh_queued: ['tableId', 'jobId', 'trigger'],
+    studio_wh_model_held: ['tableId', 'decision', 'jobId'],
+    studio_wh_model_link: ['tableId', 'field', 'toTable', 'removed'],
+    studio_wh_model_speed: ['tableId', 'action', 'index'],
+    studio_wh_period_rebuild: ['tableId', 'jobId', 'field', 'from', 'to'],
+    studio_wh_model_time: ['tableId', 'kind', 'columns', 'every', 'on'],
+    studio_wh_model_installed: ['tableIds'],
+    studio_wh_query_ai_rows: ['tool', 'tableId', 'rows', 'withheld'],
+    studio_wh_view_as: ['role', 'member', 'tables'],
+    studio_wh_personal_mark: ['tableId', 'column', 'decision'],
+    studio_wh_erasure_preview: ['tables', 'rows'],
+    studio_wh_erasure_request: ['receiptId', 'tables', 'rows', 'rejects', 'models'],
 });
 
 export type WarehouseAuditEvent = keyof typeof WAREHOUSE_AUDIT_EVENTS;

@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import React, { useMemo, useRef } from 'react';
+import React, { lazy, Suspense, useMemo, useRef } from 'react';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { makeValueFormatter } from '../chartPalette';
 import { resolveBinding } from '../resolveBinding';
@@ -42,7 +42,16 @@ interface PivotProps {
     values?: PivotValueDef[];
     showTotals?: boolean;
     emptyText?: string;
+    /** A matrix on measures (read by the server): the measure keys, the fields down the side and across the top. */
+    matrixMeasures?: string[];
+    matrixRows?: Array<Record<string, unknown>>;
+    matrixColumns?: Array<Record<string, unknown>>;
+    subtotals?: boolean;
+    exportable?: boolean;
 }
+
+// The matrix and its export are loaded when a screen holds one: most pivots read rows of a table.
+const AppMatrix = lazy(() => import('./AppMatrix'));
 
 const disp = (v: unknown) => (v == null || v === '' ? EM_DASH : String(v));
 
@@ -105,7 +114,16 @@ export function buildPivotModel(source: unknown, rowDims: PivotDim[], colDims: P
     return { rowGroups, colGroups: colGroups.slice(0, MAX_COL_GROUPS), allRows: src, allByCol, hiddenCols };
 }
 
-export default function AppPivot({ node }: NodeProps<PivotProps>) {
+/** A pivot over rows (the client lays it out), or, with `matrixMeasures`, a matrix the server lays out from measures. */
+export default function AppPivot(props: NodeProps<PivotProps>) {
+    const measures = props.node.props?.matrixMeasures;
+    if (Array.isArray(measures) && measures.length > 0) {
+        return <Suspense fallback={<SkeletonLines lines={5} />}><AppMatrix {...props} /></Suspense>;
+    }
+    return <RowsPivot {...props} />;
+}
+
+function RowsPivot({ node }: NodeProps<PivotProps>) {
     const { t } = useTranslation();
     const { actionState, dataState, scope } = useRuntime();
     const props = node.props || {};

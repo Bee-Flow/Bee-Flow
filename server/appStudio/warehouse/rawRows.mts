@@ -80,20 +80,42 @@ export function subjectNormal(value: string): string {
     return text.includes('@') ? text.toLowerCase() : text;
 }
 
-let subjectKey: Buffer | null = null;
+const purposeKeys = new Map<string, Buffer>();
 
 /**
- * The key of the subject hashes: derived from the server's MASTER_ENCRYPTION_KEY for this purpose
- * alone (HKDF, as core/privacy/customData/mask.js derives its key), so a guessed e-mail address or
+ * A key derived from the server's MASTER_ENCRYPTION_KEY for one purpose alone (HKDF with the purpose
+ * as its info, as core/privacy/customData/mask.js derives its key); `need` says what is refused without it.
+ */
+function purposeKey(info: string, need: string): Buffer {
+    const known = purposeKeys.get(info);
+    if (known) return known;
+    const master = process.env.MASTER_ENCRYPTION_KEY;
+    if (!master) throw new Error(`MASTER_ENCRYPTION_KEY is required ${need}.`);
+    const key = Buffer.from(hkdfSync('sha256', master, '', info, 32));
+    purposeKeys.set(info, key);
+    return key;
+}
+
+/**
+ * The key of the subject hashes: derived for this purpose alone, so a guessed e-mail address or
  * phone number cannot be tested against `_bf_suppressed` or `_bf_rejects` without the server's key.
  */
 function subjectHashKey(): Buffer {
-    if (subjectKey) return subjectKey;
-    const master = process.env.MASTER_ENCRYPTION_KEY;
-    if (!master) throw new Error('MASTER_ENCRYPTION_KEY is required to keep an erased person out of later loads.');
-    subjectKey = Buffer.from(hkdfSync('sha256', master, '', 'warehouse:subject-suppression:v1', 32));
-    return subjectKey;
+    return purposeKey('warehouse:subject-suppression:v1', 'to keep an erased person out of later loads');
 }
+
+/**
+ * The secret of the row ids of a grouped model table (recipeSteps/group.mts), as hex: an HMAC with a
+ * key derived for this purpose alone, the table id as its context. So the id of a group is the same
+ * at every refresh of the table, differs between tables, and cannot be tested against a guessed
+ * value of the group (a person's e-mail address) without the server's key.
+ */
+export function groupRowIdKey(tableId: string): string {
+    return createHmac('sha256', purposeKey('warehouse:group-row-id:v1', 'to give the rows of a grouped model table their ids')).update(`group-row-id\u0000${tableId}`).digest('hex');
+}
+
+/** The rowIdKey of compileRecipe for a model table (or a preview of one): its own secret, made only when a group needs it. */
+export const rowIdKeyOf = (table: unknown): (() => string) => () => groupRowIdKey(String((table as { id?: unknown } | null)?.id ?? ''));
 
 /** What `_bf_suppressed` (and a reject) keeps of a person's value: a hash keyed with the server's key, never the value. */
 export function subjectSuppressHash(tableId: string, value: string): string {

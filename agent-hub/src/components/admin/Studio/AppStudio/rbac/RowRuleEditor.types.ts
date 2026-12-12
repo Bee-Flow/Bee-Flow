@@ -17,6 +17,8 @@ export interface RuleDraft {
 export interface RowRuleEditorProps {
     appId: string;
     onDirtyChange?: ((dirty: boolean) => void) | null;
+    /** Open on this table and role (a cell of the access grid); a new `n` asks again. */
+    focus?: { tableId: string; roleKey: string; n: number } | null;
 }
 
 /**

@@ -53,31 +53,62 @@ const ClaudeSettingsBody = z.object({
 
 // ─── Model Tier Config ───────────────────────────────────────────
 
-router.get('/config/chat-models', requireAuth, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
-    const tiers = await configStore.getConfig('chat_model_tiers') || {
+/**
+ * The tier table as the admin screen edits it: the stored rows (every empty
+ * row when nothing is stored yet), with an empty row for each of `fill` that
+ * is missing, and none for a retired tier (`standard`, the Flow tier), whose
+ * stored row is not offered (core/entitlements/retiredTiers.mts).
+ * @param {Record<string, unknown> | null} stored
+ * @param {string[]} fill
+ */
+function tierTableForScreen(stored, fill) {
+    const { withoutRetiredTiers } = require('../../../core/entitlements/retiredTiers.mts');
+    if (!stored) return emptyTierRows();
+    /** @type {Record<string, unknown>} */
+    const tiers = { ...withoutRetiredTiers(stored) };
+    const empty = /** @type {Record<string, unknown>} */ (emptyTierRows());
+    for (const key of fill) {
+        if (!tiers[key]) tiers[key] = empty[key];
+    }
+    return tiers;
+}
+
+/** The empty row of every tier the admin screen shows. */
+function emptyTierRows() {
+    return {
         fast: { modelId: '', label: 'Fast' },
-        standard: { modelId: '', label: 'Flow (Direct)' },
         swarm: { modelId: '', label: 'Swarm (Direct)' },
         thinking: { modelId: '', label: 'Thinking' },
         writer: { modelId: '', label: 'Writer' },
-        pro: { modelId: '', label: 'Pro' }
+        pro: { modelId: '', label: 'Pro' },
     };
-    if (!tiers.writer) tiers.writer = { modelId: '', label: 'Writer' };
-    if (!tiers.standard) tiers.standard = { modelId: '', label: 'Flow (Direct)' };
-    if (!tiers.swarm) tiers.swarm = { modelId: '', label: 'Swarm (Direct)' };
-    res.json(tiers);
+}
+
+/**
+ * The table to store from a save: the tiers the screen sends, each sent one or
+ * its empty row. A retired tier in the body (an older screen sends the stored
+ * set back whole) is accepted and not saved over: the row already stored
+ * under that key stays as it is, never deleted.
+ * @param {Record<string, unknown>} body
+ * @param {Record<string, unknown> | null} stored
+ */
+function tierTableToStore(body, stored) {
+    const { RETIRED_TIERS } = require('../../../core/entitlements/retiredTiers.mts');
+    /** @type {Record<string, unknown>} */
+    const tiers = {};
+    for (const [key, row] of Object.entries(emptyTierRows())) tiers[key] = body[key] || row;
+    for (const key of Object.keys(RETIRED_TIERS)) {
+        if (stored && stored[key]) tiers[key] = stored[key];
+    }
+    return tiers;
+}
+
+router.get('/config/chat-models', requireAuth, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
+    res.json(tierTableForScreen(await configStore.getConfig('chat_model_tiers'), ['writer', 'swarm']));
 });
 
 router.post('/config/chat-models', requireAuth, requireAdmin, validate({ body: tierSetBody('Saving the model tiers') }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
-    const { fast, standard, swarm, thinking, writer, pro } = req.body;
-    const tiers = {
-        fast: fast || { modelId: '', label: 'Fast' },
-        standard: standard || { modelId: '', label: 'Flow (Direct)' },
-        swarm: swarm || { modelId: '', label: 'Swarm (Direct)' },
-        thinking: thinking || { modelId: '', label: 'Thinking' },
-        writer: writer || { modelId: '', label: 'Writer' },
-        pro: pro || { modelId: '', label: 'Pro' }
-    };
+    const tiers = tierTableToStore(req.body, await configStore.getConfig('chat_model_tiers'));
     await configStore.setConfig('chat_model_tiers', tiers);
     clearClassifierCache();
     res.json({ success: true });
@@ -203,7 +234,7 @@ router.post('/config/claude-settings', requireAuth, validate({ body: ClaudeSetti
 });
 
 // ─── Hidden Models (global blocklist) ────────────────────────────
-// Admins can hide specific model IDs from every tier picker (Fast, Flow,
+// Admins can hide specific model IDs from every tier picker (Fast,
 // Thinking, etc.). Stored as a flat array of model IDs under
 // `hidden_model_ids`. The list is purely cosmetic — it does NOT remove the
 // model from the provider catalog, just from the picker UI.
@@ -223,29 +254,11 @@ router.post('/config/hidden-models', requireAuth, validate({ body: HiddenModelsB
 // ─── EU Model Tier Config ────────────────────────────────────────
 
 router.get('/config/chat-models-eu', requireAuth, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
-    const tiers = await configStore.getConfig('chat_model_tiers_eu') || {
-        fast: { modelId: '', label: 'Fast' },
-        standard: { modelId: '', label: 'Flow (Direct)' },
-        swarm: { modelId: '', label: 'Swarm (Direct)' },
-        thinking: { modelId: '', label: 'Thinking' },
-        writer: { modelId: '', label: 'Writer' },
-        pro: { modelId: '', label: 'Pro' }
-    };
-    if (!tiers.standard) tiers.standard = { modelId: '', label: 'Flow (Direct)' };
-    if (!tiers.swarm) tiers.swarm = { modelId: '', label: 'Swarm (Direct)' };
-    res.json(tiers);
+    res.json(tierTableForScreen(await configStore.getConfig('chat_model_tiers_eu'), ['swarm']));
 });
 
 router.post('/config/chat-models-eu', requireAuth, requireAdmin, validate({ body: tierSetBody('Saving the EU model tiers') }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
-    const { fast, standard, swarm, thinking, writer, pro } = req.body;
-    const tiers = {
-        fast: fast || { modelId: '', label: 'Fast' },
-        standard: standard || { modelId: '', label: 'Flow (Direct)' },
-        swarm: swarm || { modelId: '', label: 'Swarm (Direct)' },
-        thinking: thinking || { modelId: '', label: 'Thinking' },
-        writer: writer || { modelId: '', label: 'Writer' },
-        pro: pro || { modelId: '', label: 'Pro' }
-    };
+    const tiers = tierTableToStore(req.body, await configStore.getConfig('chat_model_tiers_eu'));
 
     // Validate that specified model IDs exist in configured providers
     /** @type {string[]} */
@@ -254,7 +267,11 @@ router.post('/config/chat-models-eu', requireAuth, requireAdmin, validate({ body
     const notInEu = [];
     const { getProviderForModel } = require('../../../core/aiAgent');
     const { isEuResidencyUrl } = require('../../../core/providers/openaiModels');
-    for (const [tierName, tierConfig] of Object.entries(tiers)) {
+    const { RETIRED_TIERS } = require('../../../core/entitlements/retiredTiers.mts');
+    for (const [tierName, row] of Object.entries(tiers)) {
+        // A retired tier's kept row is never routed to: nothing to check.
+        if (Object.prototype.hasOwnProperty.call(RETIRED_TIERS, tierName)) continue;
+        const tierConfig = /** @type {{ modelId?: string }} */ (row);
         if (!tierConfig.modelId) continue;
         let cfg = null;
         try {
@@ -293,7 +310,7 @@ router.post('/config/chat-models-eu', requireAuth, requireAdmin, validate({ body
 // ─── Custom Chat Model Tiers ─────────────────────────────────────
 
 const VALID_TASK_TYPES = ['direct_chat', 'agent_chat'];
-const STANDARD_TIER_KEYS = ['fast', 'standard', 'swarm', 'thinking', 'writer', 'pro'];
+const STANDARD_TIER_KEYS = ['fast', 'swarm', 'thinking', 'writer', 'pro'];
 
 // ── Custom tier helpers ──────────────────────────────────────────
 /**
@@ -481,7 +498,6 @@ router.get('/config/tiers-for-user', requireAuth, async (/** @type {import('expr
     const userId = req.session.user?.id;
     const userOrgId = req.session.user?.organizationId;
 
-    const userStore = require('../../../stores/userStore');
     const { getEUAwareTiers } = require('../../../core/llm/modelResolver');
 
     // Standard tiers (already EU-aware) — always included, unrestricted by the plan's permission model
@@ -498,43 +514,18 @@ router.get('/config/tiers-for-user', requireAuth, async (/** @type {import('expr
         }
     }
 
-    // Resolve user's group ids
-    const user = userId ? await userStore.getUser(userId) : null;
-    const userGroupIds = Array.isArray(user?.groups) ? user.groups : [];
-    const allGroups = await userStore.getAllGroups();
-    const userGroups = allGroups.filter(g => userGroupIds.includes(g.id));
+    // A tier is permitted if ANY of the user's groups has no allowedTiers or
+    // lists the tier; a person in no group is unrestricted. A group that still
+    // lists the retired `standard` tier allows thinking. The same rule the
+    // server-side validators use (core/entitlements/userTiers).
+    const { tierPermittedByGroups } = await require('../../../core/entitlements/userTiers').loadGroupTierRule(userId || '');
 
-    // A tier is permitted if ANY of the user's groups:
-    //   (a) has allowedTiers empty/unset (no restriction), OR
-    //   (b) lists the tier id in allowedTiers.
-    // If the user has NO groups, treat as unrestricted (matches getUser default behaviour).
-    /**
-     * @param {string} tierId
-     */
-    function tierPermittedByGroups(tierId) {
-        if (userGroups.length === 0) return true;
-        return userGroups.some(g => {
-            const list = Array.isArray(g.allowedTiers) ? g.allowedTiers : [];
-            return list.length === 0 || list.includes(tierId);
-        });
-    }
-
-    // The Flow tier (key 'standard') requires BOTH the `flow` beta (the
-    // tier opt-in) and the `skills` beta (its runtime dependency: Flow
-    // bootstraps chat-local session skills). The Swarm tier depends on
-    // the `swarm` beta. Hide either tier when the caller's org/user
-    // doesn't have the required feature(s).
+    // The Swarm tier depends on the `swarm` beta: hidden when the caller's
+    // org/user doesn't have it.
     const { userHasBetaFeature } = require('../../../core/entitlements/betaFeatures');
-    const hasSkillsFeature = userId
-        ? await userHasBetaFeature(userId, 'skills', req.session).catch(() => false)
-        : false;
-    const hasFlowFeature = userId
-        ? await userHasBetaFeature(userId, 'flow', req.session).catch(() => false)
-        : false;
     const hasSwarmFeature = userId
         ? await userHasBetaFeature(userId, 'swarm', req.session).catch(() => false)
         : false;
-    const hasFlowTier = hasFlowFeature && hasSkillsFeature;
 
     /** @type {Record<string, Record<string, unknown>>} */
     const result = {};
@@ -546,11 +537,8 @@ router.get('/config/tiers-for-user', requireAuth, async (/** @type {import('expr
     }
     // Standard
     for (const key of STANDARD_TIER_KEYS) {
-        // Direct-chat-only tiers: never expose for non-direct tasks.
-        if ((key === 'standard' || key === 'swarm') && taskType !== 'direct_chat') continue;
-        // Beta gates: Flow uses `skills`, Swarm uses `swarm`.
-        if (key === 'standard' && !hasFlowTier) continue;
-        if (key === 'swarm' && !hasSwarmFeature) continue;
+        // Swarm is direct-chat-only and behind its beta.
+        if (key === 'swarm' && (taskType !== 'direct_chat' || !hasSwarmFeature)) continue;
         if (!tierPermittedByGroups(key)) continue;
         if (standardTiers && standardTiers[key]) result[key] = standardTiers[key];
     }

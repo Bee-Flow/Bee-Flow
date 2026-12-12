@@ -1,10 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import { renderWithClient } from '@/test/render';
-import type { SourceArgs } from '@/api/studioWarehouse';
-import SourceWizard from './SourceWizard';
-import { fakeApi, INSPECTION, TRIAL, VIEW } from './warehouse.testkit';
+import { describe, expect, it } from 'vitest';
+import { openWizard, planned } from './wizard.testkit';
+import { INSPECTION, TRIAL } from './warehouse.testkit';
 
 /**
  * "Add a source" on its own: closing asks before typed input is lost; an integration is picked from
@@ -12,19 +9,6 @@ import { fakeApi, INSPECTION, TRIAL, VIEW } from './warehouse.testkit';
  * column the scan could not check shows its values to the owner and can be unmarked; "Add source"
  * stays off while no row of the test load would load, with one sentence, not an empty grid.
  */
-function openWizard(tune: (api: ReturnType<typeof fakeApi>) => void = () => {}) {
-    const user = userEvent.setup();
-    const api = fakeApi(VIEW());
-    tune(api);
-    const onClose = vi.fn();
-    renderWithClient(<SourceWizard appId="app-1" api={api} onClose={onClose} onSaved={vi.fn()} />);
-    const wizard = within(screen.getByTestId('source-wizard'));
-    const next = () => screen.getByRole('button', { name: 'Next' });
-    return { user, api, onClose, wizard, next };
-}
-
-const planned = (api: ReturnType<typeof fakeApi>): Array<[string, string, SourceArgs]> => api.planSpy.mock.calls as Array<[string, string, SourceArgs]>;
-
 describe('SourceWizard', () => {
     it('closes at once while nothing was typed', async () => {
         const first = openWizard();

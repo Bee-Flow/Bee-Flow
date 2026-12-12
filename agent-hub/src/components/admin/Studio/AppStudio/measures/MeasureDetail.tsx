@@ -4,13 +4,15 @@
  * count (MeasureForm), with its numbers before saving (NumbersPreview). Saved through the data
  * model save (useModelSave); a removal names the screens and calculations that read it first.
  * A calculation is shown as it is and changes through the builder. Below: its format, the roles
- * that cannot see it (the server's answer) and its saved variants (VariantsSection).
+ * that cannot see it (the server's answer), its time switches (TimeVariantSwitches) with the three
+ * latest months of every switched-on figure (VariantTestTable), whose numbers open the rows behind
+ * them (MeasureRowsPanel), and the variants earlier versions saved as views (VariantsSection).
  *
  * The drawer's head holds the ONE AI button, "Edit" ("Bewerken"), which drafts a request about
  * this measure in the builder chat with the measure as its context.
  */
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -22,6 +24,12 @@ import useAskAi from '../inspector/useAskAi';
 import type { Measure, MeasureModel } from './measuresModel';
 import { askAiText, formatText, hiddenFromRoles } from './measuresModel';
 import { draftOf, draftProblems, formCanExpress, keptClauses, measureFromDraft, withMeasure } from './measureEdit';
+import TimeVariantSwitches from './TimeVariantSwitches';
+import VariantTestTable from './VariantTestTable';
+import MeasureRowsPanel from './MeasureRowsPanel';
+import type { Drill } from './MeasureRowsPanel';
+import { calendarView } from './calendarModel';
+import { switchesOf, withCalendarReady } from './timeVariantModel';
 import type { MeasureDraft } from './measureEdit';
 import { previewNumbers } from './measureApi';
 import { previewPlan } from './measurePreview';
@@ -44,6 +52,12 @@ export interface MeasureDetailProps {
     definition?: unknown;
     disabled?: boolean;
     onClose: () => void;
+    /** The form a new measure starts from (a version of a measure: measureEdit.versionDraftOf). */
+    template?: MeasureDraft | null;
+    /** The rows to show when the panel opens (the list's current value). */
+    initialDrill?: Drill | null;
+    /** Start a new version of this measure (the list opens it in a new panel). */
+    onAddVersion?: (parent: Measure) => void;
 }
 
 type Problem = ReturnType<typeof draftProblems>[number];
@@ -106,7 +120,9 @@ function KeptRule({ measure, model }: { measure: Measure | null; model: MeasureM
 function problemText(p: Problem, t: TranslateFn): string {
     if (p === 'name') return t('studio_measures.needs_name', 'Give the measure a name.');
     if (p === 'table') return t('studio_measures.needs_table', 'Pick the table it counts.');
+    if (p === 'table_kind') return t('studio_measures.needs_model_table', 'A measure counts a model table or a table of this app, not loaded data as it came in. Pick another table.');
     if (p === 'field') return t('studio_measures.needs_field', 'Pick the field it reads.');
+    if (p === 'date') return t('studio_measures.needs_date', 'Pick the date the time variants count over.');
     return t('studio_measures.needs_filter', 'Finish or remove the empty condition.');
 }
 
@@ -142,10 +158,10 @@ function KindLine({ measure }: { measure: Measure }) {
     );
 }
 
-interface EditBodyProps { appId: string | null; measure: Measure | null; model: MeasureModel | null | undefined; draft: MeasureDraft; editable: boolean; onDraft: (d: MeasureDraft) => void }
+interface EditBodyProps { appId: string | null; measure: Measure | null; model: MeasureModel | null | undefined; definition: unknown; draft: MeasureDraft; editable: boolean; onDraft: (d: MeasureDraft) => void }
 
-/** The form of a base measure with its numbers before saving. */
-function EditBody({ appId, measure, model, draft, editable, onDraft }: EditBodyProps) {
+/** The form of a base measure with its numbers before saving, and its time switches. */
+function EditBody({ appId, measure, model, definition, draft, editable, onDraft }: EditBodyProps) {
     const { t } = useTranslation();
     const problems = draftProblems(draft, model);
     const blocking = problems.find((p) => p !== 'name');
@@ -155,6 +171,22 @@ function EditBody({ appId, measure, model, draft, editable, onDraft }: EditBodyP
             <KeptRule measure={measure} model={model} />
             {problems.includes('name') && !blocking ? <p className="text-xs text-[var(--ui-text-muted)]">{problemText('name', t)}</p> : null}
             <DraftNumbers appId={appId} measure={measure} model={model} draft={draft} waiting={blocking ? problemText(blocking, t) : null} />
+            <TimeVariantSwitches measure={measure} model={model} draft={draft} definition={definition} disabled={!editable} onDraft={onDraft} />
+        </>
+    );
+}
+
+/**
+ * The three latest months with every switched-on figure (the draft's switches while the form
+ * changes them, a version's parent's), and the rows behind a number of it.
+ */
+function FiguresAndRows({ appId, measure, model, draft, byForm, drill, onDrill }: { appId: string | null; measure: Measure; model: MeasureModel | null | undefined; draft: MeasureDraft; byForm: boolean; drill: Drill | null; onDrill: (d: Drill | null) => void }) {
+    if (!appId) return null;
+    const variants = measure.versionOf || !byForm ? switchesOf(measure, model) : draft.variants;
+    return (
+        <>
+            {measure.calc ? null : <VariantTestTable appId={appId} measure={measure} model={model} variants={variants} onDrill={onDrill} />}
+            {drill ? <MeasureRowsPanel key={JSON.stringify(drill.read)} appId={appId} drill={drill} onClose={() => onDrill(null)} /> : null}
         </>
     );
 }
@@ -201,11 +233,15 @@ function Footer({ saving, canSave, canRemove, onSave, onRemove }: FooterProps) {
 }
 
 /** A saved measure: its kind and key above the form (or the calculation), its facts and variants below. */
-function SavedParts({ appId, measure, model, definition, disabled, children }: { appId: string | null; measure: Measure; model: MeasureModel | null | undefined; definition: unknown; disabled: boolean; children: ReactNode }) {
+function SavedParts({ appId, measure, model, definition, disabled, onAddVersion, children }: { appId: string | null; measure: Measure; model: MeasureModel | null | undefined; definition: unknown; disabled: boolean; onAddVersion?: (parent: Measure) => void; children: ReactNode }) {
+    const { t } = useTranslation();
     return (
         <>
             <KindLine measure={measure} />
             {formCanExpress(measure, model) ? children : <ReadOnlyBody appId={appId} measure={measure} model={model} />}
+            {onAddVersion && !measure.versionOf && !measure.calc && formCanExpress(measure, model) ? (
+                <div><Button size="sm" variant="secondary" disabled={disabled} onClick={() => onAddVersion(measure)}>{t('studio_measures.add_version', 'Add a version of this measure')}</Button></div>
+            ) : null}
             <MeasureFacts measure={measure} model={model} />
             {measure.id && !measure.calc && appId ? <VariantsSection appId={appId} measure={measure} model={model} definition={definition} disabled={disabled} /> : null}
         </>
@@ -224,7 +260,9 @@ function useMeasureActions(appId: string | null, measure: Measure | null, model:
     };
     const save = async (draft: MeasureDraft) => {
         const next = measureFromDraft(draft, measure, model);
-        if (await saver.save((m) => withMeasure(m, next))) onClose();
+        // A switch on an app without a calendar sets the calendar up in the same save.
+        const calendar = draft.variants.length > 0 && !calendarView(model);
+        if (await saver.save((m) => (calendar ? withCalendarReady(withMeasure(m, next), definition) : withMeasure(m, next)))) onClose();
     };
     const removal = useMeasureRemoval(appId, measure, model, definition, saver.save);
     const remove = async () => { if (await removal.remove()) onClose(); };
@@ -244,9 +282,27 @@ function ErrorLine({ text }: { text: string | null }) {
     return text ? <p className="text-sm text-[var(--ui-danger)]" role="alert">{text}</p> : null;
 }
 
-export default function MeasureDetail({ appId = null, measure, creating = false, model, definition, disabled = false, onClose }: MeasureDetailProps) {
+/** The draft the drawer opens with: a new version starts from its template, anything else from the measure. */
+function startDraft(measure: MeasureDetailProps['measure'], model: MeasureDetailProps['model'], template: MeasureDraft | null | undefined): MeasureDraft {
+    return !measure && template ? template : draftOf(measure, model);
+}
+
+/** A saved measure's parts around its form, then its figures and the rows behind them. */
+function SavedBody({ children, draft, byForm, drill, onDrill, onAddVersion, guardRun, ...parts }: Omit<ComponentProps<typeof SavedParts>, 'children'> & {
+    children: ReactNode; draft: MeasureDraft; byForm: boolean; drill: Drill | null; onDrill: (d: Drill | null) => void; guardRun: (go: () => void) => void;
+}) {
+    return (
+        <>
+            <SavedParts {...parts} onAddVersion={onAddVersion ? (p) => guardRun(() => onAddVersion(p)) : undefined}>{children}</SavedParts>
+            <FiguresAndRows appId={parts.appId} measure={parts.measure} model={parts.model} draft={draft} byForm={byForm} drill={drill} onDrill={onDrill} />
+        </>
+    );
+}
+
+export default function MeasureDetail({ appId = null, measure, creating = false, model, definition, disabled = false, onClose, template, initialDrill, onAddVersion }: MeasureDetailProps) {
     const { t } = useTranslation();
-    const [start] = useState<MeasureDraft>(() => draftOf(measure, model));
+    const [start] = useState<MeasureDraft>(() => startDraft(measure, model, template));
+    const [drill, setDrill] = useState<Drill | null>(() => initialDrill ?? null);
     const [draft, setDraft] = useState<MeasureDraft>(start);
     const [confirmRemove, setConfirmRemove] = useState(false);
     const { saver, draftInChat, save, remove, readers, ownerVariants, removeError, confirmAck } = useMeasureActions(appId, measure, model, definition, onClose);
@@ -259,11 +315,14 @@ export default function MeasureDetail({ appId = null, measure, creating = false,
     const footer = editable
         ? <Footer saving={saver.saving} {...footerState(byForm, draft, model, measure, { readers, ownerVariants })} onSave={() => { void save(draft); }} onRemove={() => setConfirmRemove(true)} />
         : undefined;
-    const form = <EditBody appId={appId} measure={measure} model={model} draft={draft} editable={editable && byForm} onDraft={(d) => { setDraft(d); saver.clearError(); }} />;
+    const form = <EditBody appId={appId} measure={measure} model={model} definition={definition} draft={draft} editable={editable && byForm} onDraft={(d) => { setDraft(d); saver.clearError(); }} />;
     return (
         <Drawer open size="wide" onClose={() => guard.run(onClose)} title={title} headerActions={<AskAiButton onClick={() => guard.run(draftInChat)} disabled={disabled}>{t('studio_measures.edit', 'Edit')}</AskAiButton>} footer={footer}>
             <div className="flex flex-col gap-4" data-testid="measure-detail">
-                {measure ? <SavedParts appId={appId} measure={measure} model={model} definition={definition} disabled={disabled}>{form}</SavedParts> : form}
+                {measure ? (
+                    <SavedBody appId={appId} measure={measure} model={model} definition={definition} disabled={!editable} draft={draft} byForm={byForm} drill={drill} onDrill={setDrill}
+                        onAddVersion={onAddVersion} guardRun={guard.run}>{form}</SavedBody>
+                ) : form}
                 {editable ? <BlockedRemoval readers={readers} ownerVariants={ownerVariants} /> : null}
                 <ErrorLine text={saver.error || removeError} />
             </div>

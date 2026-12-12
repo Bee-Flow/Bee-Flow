@@ -4,6 +4,7 @@ import { useAdvancedMode } from '../editor/advancedMode';
 import type { ActionsSectionProps } from './ActionsSection.types';
 import type { AppDefinition, AppNode } from './appDefinition';
 import BehaviourSummary from './BehaviourSummary';
+import ReportClickFields from './ReportClickFields';
 import useEffectLookups from './useEffectLookups';
 
 // Advanced mode only: loaded when that mode shows the editors.
@@ -27,6 +28,7 @@ export default function BehaviourTab({ node, definition, onCommit, onTestActionR
     const lookups = useEffectLookups(definition, appId);
     return (
         <>
+            <ReportClickFields node={node} definition={definition} onCommit={onCommit} disabled={disabled} />
             <BehaviourSummary node={node} definition={definition} lookups={lookups} standalone={!advanced} disabled={disabled} />
             {advanced ? (
                 <Suspense fallback={null}>

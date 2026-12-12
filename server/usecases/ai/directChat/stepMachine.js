@@ -1,6 +1,9 @@
 // @typecheck strict
 /**
- * Direct Chat — the session-skill step machine that walks a Flow pipeline.
+ * Direct Chat — the session-skill step machine that walks a chat-local step
+ * pipeline. The retired Flow tier was the one that started such a pipeline;
+ * a turn does not load one (routes/ai/directChat/turnState.js), so every
+ * guard here answers 'auto'.
  *
  * Completion is explicit: the LLM calls `complete_session_skill` to advance,
  * and until the terminal steps are done its text deltas are muted so it
@@ -48,7 +51,7 @@ function specificToolChoice(turn, toolName) {
  */
 function computeStepMachineGuard(turn) {
     const { sessionSkills, activatedSessionSkillIds, completedSessionSkillIds, roundsInCurrentStep } = turn;
-    if (!turn.isStandardTier) return { toolChoice: 'auto', systemAppend: null, mode: 'auto', mute: false };
+    if (!Array.isArray(sessionSkills) || sessionSkills.length === 0) return { toolChoice: 'auto', systemAppend: null, mode: 'auto', mute: false };
     const state = describeStepMachineState(sessionSkills, activatedSessionSkillIds, completedSessionSkillIds);
     if (!state.hasPipeline || state.allTerminalsCompleted) {
         return { toolChoice: 'auto', systemAppend: null, mode: 'final', mute: false };
@@ -98,7 +101,6 @@ function computeStepMachineGuard(turn) {
 /** @param {Turn} turn */
 function pipelineNeedsWrapUp(turn) {
     const { sessionSkills, activatedSessionSkillIds, completedSessionSkillIds } = turn;
-    if (!turn.isStandardTier) return false;
     if (!Array.isArray(sessionSkills) || sessionSkills.length === 0) return false;
     const state = describeStepMachineState(sessionSkills, activatedSessionSkillIds, completedSessionSkillIds);
     return state.hasPipeline && !state.allTerminalsCompleted;

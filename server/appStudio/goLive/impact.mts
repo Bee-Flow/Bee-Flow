@@ -21,6 +21,8 @@
  * from the database with its keys in another order, which is no change.
  */
 
+import { changedDataTargets, dataCoverageRows } from './scanWarning.mts';
+import type { DataCoverageRow } from './scanWarning.mts';
 import { createRequire } from 'node:module';
 import { actionsOf, fieldsOf, indexTables, isObject, listOf, tableKeyOf, textOf, walkNodes } from './defWalk.mts';
 import type { ModelTable, Obj } from './defWalk.mts';
@@ -47,6 +49,8 @@ export type Impact = {
     sections: Record<string, Change[]>;
     typeChanges: TypeChange[];
     affected: { actions: string[]; screens: string[]; tests: Array<{ id: string; name: string; reason: string }> };
+    /** Per recipe and measure: changed by this publication, and whether a test is about it. */
+    dataCoverage: DataCoverageRow[];
 };
 
 export type ImpactInput = {
@@ -271,15 +275,35 @@ function tableIdsOf(model: unknown, keys: Set<string>): Set<string> {
     return out;
 }
 
-function affectedTests(tests: ImpactTest[], actions: Set<string>, tables: Set<string>): Impact['affected']['tests'] {
+function affectedTests(tests: ImpactTest[], actions: Set<string>, tables: Set<string>, screens: Set<string>): Impact['affected']['tests'] {
     const out: Impact['affected']['tests'] = [];
     for (const t of tests) {
         const actionId = textOf(t.target.actionId);
+        const screenId = textOf(t.target.screenId);
         const writes = isObject(t.touch) ? listOf(t.touch.writes).map(String) : [];
+        // A screen test also depends on the actions its clicks ran on its last green run.
+        const clicked = isObject(t.touch) ? listOf(t.touch.actions).map(String) : [];
         if (actionId && actions.has(actionId)) out.push({ id: t.id, name: t.name, reason: `its action "${actionId}" is touched` });
+        else if (screenId && screens.has(screenId)) out.push({ id: t.id, name: t.name, reason: `its screen "${screenId}" is touched` });
+        else if (clicked.some((a) => actions.has(a))) out.push({ id: t.id, name: t.name, reason: 'it ran an action that is touched' });
         else if (writes.some((w) => tables.has(w))) out.push({ id: t.id, name: t.name, reason: 'it wrote a table that changed' });
     }
     return out;
+}
+
+/** The tests of a recipe, a measure or a source this publication changes: they run in the fast round. */
+function affectedDataTests(tests: ImpactTest[], input: ImpactInput): Impact['affected']['tests'] {
+    const changed = changedDataTargets(input.publishedModel, input.model);
+    return tests.filter((t) => t.kind === 'recipe' || t.kind === 'measure' || t.kind === 'load').flatMap((t) => {
+        const key = t.kind === 'load' ? textOf(t.target.source) : textOf(t.target[t.kind === 'recipe' ? 'table' : 'measure']);
+        return changed[t.kind as 'recipe' | 'measure' | 'load'].has(key) ? [{ id: t.id, name: t.name, reason: `the ${t.kind === 'load' ? 'source' : t.kind} ${key} changes` }] : [];
+    });
+}
+
+/** Each test once, with the first reason found (a recipe or load test can also have written a changed table). */
+function onceEach(list: Impact['affected']['tests']): Impact['affected']['tests'] {
+    const seen = new Set<string>();
+    return list.filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)));
 }
 
 /** "What changes" and who it touches. */
@@ -307,8 +331,10 @@ export function computeImpact(input: ImpactInput): Impact {
         ...screensOfRefs(input.def, fieldRefs),
     ]);
     const changedTables = tableIdsOf(input.publishedModel, new Set(changes.filter((c) => c.area === 'table' || c.area === 'field').map((c) => c.id.split('.')[0])));
+    const tests = input.tests ?? [];
     return {
         changes, sections, typeChanges: typeChangesOf(changes, refs, input.def, book),
-        affected: { actions: [...actions].sort(), screens: [...screens].sort(), tests: affectedTests(input.tests ?? [], actions, changedTables) },
+        affected: { actions: [...actions].sort(), screens: [...screens].sort(), tests: onceEach([...affectedTests(tests, actions, changedTables, screens), ...affectedDataTests(tests, input)]) },
+        dataCoverage: dataCoverageRows(input.publishedModel, input.model, tests),
     };
 }

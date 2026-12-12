@@ -383,13 +383,13 @@ describe('BuilderChatPane', () => {
     it('data_model events invalidate every data cache family so the canvas reflects AI tables live', async () => {
         authFetch.mockResolvedValue(sseResponse([
             sse('builder_session', { sessionId: 'bs-dm', appId: 'app-1' }),
-            sse('tool_call', { name: 'app_upsert_table', ok: true, summary: 'Table "tasks" (tbl_abc123)' }),
+            sse('tool_call', { name: 'app_upsert_table', ok: true, summary: 'Table "tasks" (tbl_abc123)', arguments: '{"name":"Tasks"}' }),
             sse('data_model', {
                 modelVersion: 1,
                 tables: [{ id: 'tbl_abc123', key: 'tasks', name: 'Tasks', fieldCount: 2, rowCount: 0 }],
                 datasets: [],
             }),
-            sse('tool_call', { name: 'app_seed_records', ok: true, summary: 'Inserted 3 row(s)' }),
+            sse('tool_call', { name: 'app_seed_records', ok: true, summary: 'Inserted 3 row(s)', result: '{"inserted":3,"tableId":"tbl_abc123"}' }),
             sse('data_model', {
                 modelVersion: 1,
                 tables: [{ id: 'tbl_abc123', key: 'tasks', name: 'Tasks', fieldCount: 2, rowCount: 3 }],
@@ -420,10 +420,13 @@ describe('BuilderChatPane', () => {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ['studio-app-tests', 'app-1'] });
         expect(invalidate).toHaveBeenCalledTimes(families.length * 2 + 1);
 
-        // Data tool rows render in product language, with the server's line as detail.
+        // Data tool rows render in product language, with what they did in words as detail: the
+        // server's English line with the table id is for the model, never shown.
         expect(screen.getByText('Created a table')).toBeInTheDocument();
         expect(screen.getByText('Added sample rows')).toBeInTheDocument();
-        expect(screen.getByText('Table "tasks" (tbl_abc123)')).toBeInTheDocument();
+        expect(screen.getByText('Tasks')).toBeInTheDocument();
+        expect(screen.getByText('3 rows')).toBeInTheDocument();
+        expect(screen.queryByText('Table "tasks" (tbl_abc123)')).toBeNull();
     });
 
     it('the silence before the first token shows the waiting card, with the milestones the stream proved; it drops on the first output; the plan goes to the cue, not the thread', async () => {

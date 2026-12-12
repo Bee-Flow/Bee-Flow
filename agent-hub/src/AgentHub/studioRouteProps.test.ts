@@ -19,6 +19,7 @@ const reference = (r: StudioRoute) => ({
     initialDocumentId: r.section === 'documents' ? documentRef(r) : null,
     initialStudioAppId: r.section === 'apps' ? r.id : null,
     initialStudioAppView: r.section === 'apps' ? (r.sub || null) : null,
+    initialStudioAppTab: r.section === 'apps' ? (r.subId || null) : null,
     initialMeetingId: r.section === 'meetingNotes' ? r.id : null,
     initialApprovalId: r.section === 'approvals' ? r.id : null,
     initialSolutionId: r.section === 'solutions' ? r.id : null,

@@ -45,7 +45,23 @@ export function newWebhookTrigger(taken: ServerTrigger[], actionId: string): Ser
     return { id: freeTriggerId(taken), kind: 'webhook', actionId, auth: 'hmac' };
 }
 
+/**
+ * A new threshold trigger for `actionId` on the measure, the comparison and the limit the author gave,
+ * checked every hour unless a schedule is given. Only made once all three are known: the server drops a
+ * threshold trigger without them (server/appStudio/triggers/kinds/measureThreshold.mts), so there is no
+ * made-up limit to fall back on.
+ */
+export function newThresholdTrigger(taken: ServerTrigger[], actionId: string, threshold: { measure: string; op: string; value: number; schedule?: TriggerSchedule }): ServerTrigger {
+    const { measure, op, value, schedule = { everyMinutes: 60 } } = threshold;
+    return { id: freeTriggerId(taken), kind: 'measureThreshold', actionId, measure, op, value, schedule };
+}
+
+export const isThresholdTrigger = (t: ServerTrigger): boolean => t.kind === 'measureThreshold';
+
 export const isWebhookTrigger = (t: ServerTrigger): boolean => t.kind === 'webhook';
+
+/** A trigger that starts when a source has loaded new data into a table (made by the builder or by hand in the definition; it has no fields to edit here). */
+export const isDataReadyTrigger = (t: ServerTrigger): boolean => t.kind === 'dataReady';
 
 /** `enabled` is only stored as false. */
 export function withEnabled(trigger: ServerTrigger, enabled: boolean): ServerTrigger {

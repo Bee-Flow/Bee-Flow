@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import scopedStorage from '@/utils/scopedStorage';
 import type { DraftContext, EditorChrome } from '../../chat/builderPaneModel';
 import type { BuildCueValue } from '../BuildCueContext';
@@ -55,10 +55,15 @@ export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adopt
         focusAiChat();
     }, [focusAiChat]);
 
+    // The open tab of the Data area: a ref, so switching tabs re-renders nothing; a turn reads it when it starts.
+    const dataAreaRef = useRef<string | null>(null);
+    const reportDataArea = useCallback((tab: string | null) => { dataAreaRef.current = tab; }, []);
+    const dataArea = useCallback(() => dataAreaRef.current, []);
+
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
     const chrome = useMemo(
-        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue }),
-        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft],
+        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea }),
+        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea],
     );
     return { chrome, buildCue };
 }

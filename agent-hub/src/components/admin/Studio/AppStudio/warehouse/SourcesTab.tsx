@@ -19,7 +19,8 @@ import type { SourceView, WarehouseApi, WarehouseView } from '@/api/studioWareho
 import SourcePanel from './SourcePanel';
 import SourceRuns from './SourceRuns';
 import { takeSourceFocus } from './sourceFocus';
-import { refusalText, runPill, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
+import type { SourceKind } from './sourceWizardModel';
+import { freshnessText, refusalText, runPill, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
 import { useWarehouse, useWarehouseChange } from './warehouseQueries';
 import { useMayDo } from '../collab/buildRights';
 import OwnerPart from '../collab/OwnerPart';
@@ -33,11 +34,13 @@ export interface SourcesTabProps {
     /** While the AI builder streams: nothing is changed or run. */
     disabled?: boolean;
     api?: WarehouseApi;
+    /** Open with the wizard for a new source, on this kind (a start on the Tables tab named it). */
+    startAdding?: SourceKind | null;
 }
 
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
 
-export default function SourcesTab({ appId, disabled = false, api = warehouseApi }: SourcesTabProps) {
+export default function SourcesTab({ appId, disabled = false, api = warehouseApi, startAdding = null }: SourcesTabProps) {
     const { t } = useTranslation();
     // Taken when the tab opens, so a request is never left behind for a later visit, even when the tab cannot load.
     const [focus] = useState(takeSourceFocus);
@@ -55,18 +58,18 @@ export default function SourcesTab({ appId, disabled = false, api = warehouseApi
     if (q.isPending && q.fetchStatus !== 'idle') return <p className={MUTED}>{t('studio_warehouse.loading', 'Loading the sources…')}</p>;
     if (q.error) return <p className="text-xs text-[var(--text-secondary)]" role="alert">{t('studio_warehouse.load_failed', 'The sources could not be shown: {message}', { message: errorMessage(q.error) || '' })}</p>;
     if (!q.data) return null;
-    return <Sources view={q.data} api={api} appId={appId} disabled={disabled} focus={focus} refetch={() => { void q.refetch(); }} t={t} />;
+    return <Sources view={q.data} api={api} appId={appId} disabled={disabled} focus={focus} startAdding={startAdding} refetch={() => { void q.refetch(); }} t={t} />;
 }
 
-interface SourcesProps { view: WarehouseView; api: WarehouseApi; appId: string | undefined; disabled: boolean; focus: string | null; refetch: () => void; t: T }
+interface SourcesProps { view: WarehouseView; api: WarehouseApi; appId: string | undefined; disabled: boolean; focus: string | null; startAdding: SourceKind | null; refetch: () => void; t: T }
 
-function Sources({ view, api, appId, disabled, focus, refetch, t }: SourcesProps) {
+function Sources({ view, api, appId, disabled, focus, startAdding, refetch, t }: SourcesProps) {
     // A link that asked for one source (a connector that loads) opens with it selected and its panel open.
     const [selected, setSelected] = useState<string | null>(focus);
     const [panel, setPanel] = useState<string | null>(focus);
-    const [adding, setAdding] = useState(false);
+    const [adding, setAdding] = useState(startAdding !== null && view.available.ok);
     const current = view.sources.find((s) => s.id === selected) || view.sources[0] || null;
-    const overlays = { view, api, appId, disabled, panel, adding, setPanel, setAdding, onSaved: (id: string) => { setAdding(false); setSelected(id); setPanel(id); refetch(); } };
+    const overlays = { view, api, appId, disabled, panel, adding, kind: startAdding, setPanel, setAdding, onSaved: (id: string) => { setAdding(false); setSelected(id); setPanel(id); refetch(); } };
     return (
         <div className="flex flex-col gap-4" data-testid="warehouse-sources">
             <div className="flex items-start justify-between gap-3">
@@ -83,12 +86,12 @@ function Sources({ view, api, appId, disabled, focus, refetch, t }: SourcesProps
 }
 
 interface OverlayProps {
-    view: WarehouseView; api: WarehouseApi; appId: string | undefined; disabled: boolean; panel: string | null; adding: boolean;
+    view: WarehouseView; api: WarehouseApi; appId: string | undefined; disabled: boolean; panel: string | null; adding: boolean; kind: SourceKind | null;
     setPanel: (id: string | null) => void; setAdding: (on: boolean) => void; onSaved: (id: string) => void;
 }
 
 /** The source panel and the wizard, on the right. */
-function Overlays({ view, api, appId, disabled, panel, adding, setPanel, setAdding, onSaved }: OverlayProps) {
+function Overlays({ view, api, appId, disabled, panel, adding, kind, setPanel, setAdding, onSaved }: OverlayProps) {
     if (!appId) return null;
     const open = view.sources.find((s) => s.id === panel) || null;
     const table = open ? view.tables.find((x) => x.id === open.target) : undefined;
@@ -97,7 +100,7 @@ function Overlays({ view, api, appId, disabled, panel, adding, setPanel, setAddi
             {open ? <SourcePanel api={api} appId={appId} source={open} tableName={table?.name || open.target} subjectFields={table?.subjectFields ?? []} fields={table?.fields ?? []} personalByName={table?.personalByName} disabled={disabled} onClose={() => setPanel(null)} /> : null}
             {adding ? (
                 <Suspense fallback={null}>
-                    <SourceWizard api={api} appId={appId} onClose={() => setAdding(false)} onSaved={onSaved} />
+                    <SourceWizard api={api} appId={appId} initialKind={kind ?? undefined} onClose={() => setAdding(false)} onSaved={onSaved} />
                 </Suspense>
             ) : null}
         </>
@@ -179,7 +182,7 @@ function SourceRow({ source: s, table, selected, busy, t, onSelect, onConfirm, o
         <li className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 border-[var(--border-default)] ${selected ? 'ring-1 ring-[var(--accent-primary)]' : ''}`}>
             <button type="button" className="min-w-0 flex-1 text-left" onClick={onSelect} aria-pressed={selected}>
                 <span className="block truncate text-sm font-medium text-[var(--text-primary)]">{s.name}</span>
-                <span className={MUTED}>{[table, strategyText(s.strategy, t), scheduleText(s, t), sourceStateText(s, t)].join(' · ')}</span>
+                <span className={MUTED}>{[table, strategyText(s.strategy, t), scheduleText(s, t), freshnessText(s.freshness, t), sourceStateText(s, t)].filter(Boolean).join(' · ')}</span>
             </button>
             {can.resume ? <StatusPill status="paused" /> : s.lastRun ? <StatusPill {...runPill(s.lastRun, t)} /> : null}
             {can.confirm ? <Button size="sm" variant="primary" disabled={busy} onClick={onConfirm}>{t('studio_warehouse.action.confirm', 'Confirm')}</Button> : null}

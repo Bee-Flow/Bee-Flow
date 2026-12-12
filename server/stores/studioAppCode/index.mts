@@ -5,6 +5,7 @@
 
 import { createRequire } from 'node:module';
 import { makeCodeStore, type CodeStore, type Queryable } from './codeStore.mts';
+import { makeOrgLibraryStore, type OrgLibraryStore } from './orgLibraries.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -18,6 +19,8 @@ export const initDB: () => Promise<void> = (nodeRequire('../lib/storeInit.js') a
     const { CODE_DDL } = nodeRequire('../ddl/studio-app-code-2026-12.js') as { CODE_DDL: readonly string[] };
     const db = realDb();
     for (const sql of CODE_DDL) await db.exec(sql);
+    const { LIBRARY_DDL } = nodeRequire('../ddl/studio-org-libraries-2026-12.js') as { LIBRARY_DDL: readonly string[] };
+    for (const sql of LIBRARY_DDL) await db.exec(sql);
 });
 
 let defaultStore: CodeStore | null = null;
@@ -26,6 +29,19 @@ let defaultStore: CodeStore | null = null;
 export function codeStore(): CodeStore {
     if (!defaultStore) defaultStore = makeCodeStore({ query: (sql, params) => realDb().pool.query(sql, params) }, { ready: initDB });
     return defaultStore;
+}
+
+let defaultLibraryStore: OrgLibraryStore | null = null;
+
+/** The organisation libraries on the server's pool. */
+export function orgLibraryStore(): OrgLibraryStore {
+    if (!defaultLibraryStore) defaultLibraryStore = makeOrgLibraryStore({ query: (sql, params) => realDb().pool.query(sql, params) }, { ready: initDB });
+    return defaultLibraryStore;
+}
+
+/** For tests: use another library store (null restores the default). */
+export function _setOrgLibraryStore(store: OrgLibraryStore | null): void {
+    defaultLibraryStore = store;
 }
 
 /** For tests: use another store (null restores the default). */

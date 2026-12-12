@@ -35,7 +35,13 @@ const CONNECTION_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
     rest: ['url', 'method', 'rowsPath', 'nextPagePath', 'params', 'credentialProvider', 'authHeader'],
     integration_tool: ['integrationId', 'tool', 'fixedArgs', 'rowsPath'],
     file: ['attachmentId', 'fileName', 'format', 'sheet', 'headerRow', 'skipRows'],
+    // A database names its engine, its saved connection by id, and what to read: never a credential or a query.
+    database: ['engine', 'connection', 'server', 'schema', 'relation', 'columns'],
+    push: [],
 });
+
+/** The connection keys that go into a block of their own (auth, file, database), not onto the connector. */
+const BLOCK_KEYS: readonly string[] = ['credentialProvider', 'authHeader', 'attachmentId', 'fileName', 'format', 'sheet', 'headerRow', 'skipRows', ...CONNECTION_KEYS.database];
 
 export type Refusal = { error: string; _fixHint?: string; code?: string; readers?: string[] };
 
@@ -49,11 +55,25 @@ function connectorFields(kind: string, connection: Obj, before: Obj | null): Obj
     const extra = Object.keys(connection).filter((k) => !allowed.includes(k));
     if (extra.length) return { error: `connection has keys a ${kind} source does not take: ${extra.join(', ')}.`, _fixHint: `A ${kind} source takes ${allowed.join(', ')}. Credentials are never part of a source: name a saved connection (app_list_saved_connections).` };
     const out: Obj = {};
-    for (const k of allowed) if (connection[k] !== undefined && !['credentialProvider', 'authHeader', 'attachmentId', 'fileName', 'format', 'sheet', 'headerRow', 'skipRows'].includes(k)) out[k] = connection[k];
-    if (kind === 'rest' && typeof connection.credentialProvider === 'string') {
-        out.auth = { type: typeof connection.authHeader === 'string' ? 'header' : 'bearer', ...(typeof connection.authHeader === 'string' ? { header: connection.authHeader } : {}), credentialProvider: connection.credentialProvider };
-    }
+    for (const k of allowed) if (connection[k] !== undefined && !BLOCK_KEYS.includes(k)) out[k] = connection[k];
+    if (kind === 'rest' && typeof connection.credentialProvider === 'string') out.auth = authBlock(connection.credentialProvider, connection.authHeader);
     if (kind === 'file' && (!before || Object.keys(connection).length)) out.file = fileBlock(connection, before);
+    if (kind === 'database' && (!before || Object.keys(connection).length)) out.database = databaseBlock(connection, before);
+    return out;
+}
+
+/** A REST source's `auth`: it only names the saved connection (and the header it goes in), never a credential. */
+function authBlock(credentialProvider: string, authHeader: unknown): Obj {
+    return typeof authHeader === 'string' ? { type: 'header', header: authHeader, credentialProvider } : { type: 'bearer', credentialProvider };
+}
+
+/** A database source's `database` block: what was given, over what the source had. */
+function databaseBlock(connection: Obj, before: Obj | null): Obj {
+    // The host is never taken from a call: the save writes it from the saved connection (databasePin.mts).
+    const given = Object.fromEntries(CONNECTION_KEYS.database.filter((k) => k !== 'server' && connection[k] !== undefined).map((k) => [k, connection[k]]));
+    const out = { ...(isObject(before?.database) ? before.database : {}), ...given };
+    // Another saved connection: the host of the old one no longer says where this one points.
+    if (given.connection !== undefined) delete out.server;
     return out;
 }
 
@@ -94,8 +114,20 @@ function rawTableOf(proposal: Obj, before: Obj | null): Obj | Refusal {
         id: before?.id ?? ids.newTableId(), key, name: textOr(proposal.name, before?.name ?? key),
         layer: 'raw', fields,
         ...(Array.isArray(proposal.subjectFields) ? { subjectFields: proposal.subjectFields } : {}),
+        ...notPersonalOf(proposal, before),
         access: { default: 'owner', roles: {}, rowFilters: {} },
     };
+}
+
+/**
+ * The columns decided not personal after a save: the proposal's list, else the table's own; a column
+ * the save marks personal leaves it (a person's newer answer wins).
+ */
+function notPersonalOf(proposal: Obj, before: Obj | null): Obj {
+    const list = Array.isArray(proposal.notPersonal) ? proposal.notPersonal : Array.isArray(before?.notPersonal) ? before.notPersonal : null;
+    if (!list) return {};
+    const subjects = new Set(Array.isArray(proposal.subjectFields) ? proposal.subjectFields : Array.isArray(before?.subjectFields) ? before.subjectFields : []);
+    return { notPersonal: list.filter((k) => !subjects.has(k)) };
 }
 
 type Plan = { model: Obj; source: Obj; table: Obj; created: boolean };
@@ -157,10 +189,20 @@ export async function connectionRefusal(draft: Draft, source: Obj, deps: ToolDep
         }
         return null;
     }
+    if (source.kind === 'database') return databaseConnectionRefusal(draft, source, deps);
     if (!provider) return null;
     const saved = await deps.connections(draft.userId);
     if (saved.some((c) => c.provider === provider && c.status !== 'revoked')) return null;
     return { error: `A connection is needed: the owner has no saved connection "${provider}".`, code: 'connection_required', _fixHint: 'Tell the user to connect it in Settings → Connections, then call this again. You never handle credentials.' };
+}
+
+/** A database source needs the owner's own saved connection: a PostgreSQL one by id, or the Firebird one of the settings. */
+async function databaseConnectionRefusal(draft: Draft, source: Obj, deps: ToolDeps): Promise<Refusal | null> {
+    const db = isObject(source.database) ? source.database : {};
+    const mine = await deps.databaseConnections(draft.userId);
+    const found = db.engine === 'firebird' ? mine.some((c) => c.engine === 'firebird') : mine.some((c) => c.engine === 'postgres' && c.id === db.connection);
+    if (found) return null;
+    return { error: 'A connection is needed: the owner has no saved database connection for this source.', code: 'connection_required', _fixHint: 'Tell the user to connect the database in the source wizard (a Firebird database in Settings → Connections), then call this again. You never handle credentials.' };
 }
 
 const describe = (p: Plan): Obj => ({
@@ -200,6 +242,8 @@ export async function upsertSourceTool(draft: Draft, args: unknown, deps: ToolDe
     if (persisted.error) return persisted;
     if (persisted.invalid || persisted.ok !== true) return { error: 'The data model was not saved.', ...persisted };
     const retyped = retypedOf(persisted, plan.table.id);
+    const app = appOf(draft);
+    await deps.audit('studio_wh_source_saved', { type: 'studio_app', id: app.id, orgId: app.organizationId ?? null }, draft.userId, { sourceId, tableId: String(plan.table.id), created: plan.created }).catch(() => {});
     return {
         saved: true, created: plan.created, ...describe(plan), ...(retyped.length ? { retyped } : {}),
         note: 'Saved as a draft: it loads nothing until the owner confirms it in the Sources tab. Try it first with app_run_data_job { sourceId, mode: "trial" }.',

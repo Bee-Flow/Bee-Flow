@@ -55,6 +55,8 @@ const CODE_DDL = Object.freeze([
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (app_id, build_id)
         )`,
+    // The releases of the organisation's libraries the build was made with ({ name: release hash }): what its id names.
+    "ALTER TABLE studio_app_code_builds ADD COLUMN IF NOT EXISTS libraries JSONB NOT NULL DEFAULT '{}'::jsonb",
 ]);
 
 module.exports = { CODE_DDL };

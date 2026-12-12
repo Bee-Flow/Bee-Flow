@@ -230,7 +230,7 @@ describe('getSessionSkills', () => {
         get.mockResolvedValueOnce({
             skills: [{ id: 'sk1', name: 'Plan', description: 'd' }, { id: 'sk2' }],
             activatedSkillIds: ['sk1', 4],
-            modelTier: 'standard',
+            modelTier: 'thinking',
         });
         expect(await getSessionSkills('c1')).toEqual({
             skills: [
@@ -238,7 +238,7 @@ describe('getSessionSkills', () => {
                 { id: 'sk2', name: 'Skill', description: undefined, instructions: undefined, workflow: undefined },
             ],
             activatedSkillIds: ['sk1'],
-            modelTier: 'standard',
+            modelTier: 'thinking',
         });
     });
 });

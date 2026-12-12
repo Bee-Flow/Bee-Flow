@@ -5,7 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { codeWidening } from '../../../appStudio/codeReachPolicy.mts';
-import { APPLY, MAX_HELD_ARGS_CHARS, SKIP, isObj, oneLine } from './heldCard.mts';
+import { APPLY, MAX_HELD_ARGS_CHARS, SKIP, WAITS_MSG, appliedAs, isObj, localCard, oneLine } from './heldCard.mts';
 import type { ConfirmCard, Send, TurnLike } from './heldCard.mts';
 
 type Obj = Record<string, unknown>;
@@ -24,9 +24,10 @@ export function holdCodeWidening({ name, args, before, result }: { name: string;
     if (JSON.stringify(a).length > MAX_HELD_ARGS_CHARS) return { error: `${name} lets app code reach more and needs the user's confirmation, but this call is too large to hold for it. Split it into smaller calls.` };
     const prompt = `This change lets app code reach more: ${widened.slice(0, 6).map(oneLine).join(' ')}${widened.length > 6 ? ' …' : ''} Apply it?`;
     const card: ConfirmCard = { id: `confirm_${randomUUID()}`, header: 'Confirm change to app code', prompt: prompt.slice(0, 1000), options: [APPLY, SKIP] };
-    turn.heldChange = { name, args: a, prompt: card.prompt, widens: widened.map((w) => oneLine(w).slice(0, 300)) };
-    ctx.send('review_questions', { questions: [card] });
+    turn.heldChange = { name, args: a, prompt: card.prompt, widens: widened.map((w) => oneLine(w).slice(0, 300)), ...appliedAs(ctx.draftWrap) };
+    ctx.send('review_questions', { questions: [localCard(card, ctx.draftWrap)] });
     return {
         error: `Not applied yet: after ${name} app code would reach more (made public, or sending data out of Bee Flow), so it waits for the user's confirmation (the chat shows them a card). End your turn now with one short sentence on what waits. Do not call it again: when they confirm, it is applied for you.`,
+        msg: WAITS_MSG,
     };
 }

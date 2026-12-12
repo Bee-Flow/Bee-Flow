@@ -37,6 +37,7 @@ import { useAppEditorState } from '../state/appEditorState';
 import { listDefinitionRoles } from '../state/definitionOps';
 import TestsStatusDot from '../tests/TestsStatusDot';
 import { studioAppsApi } from '../studioAppsApi';
+import { askForAccess } from '../rbac/privacy/accessAsk';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 
 export { PANEL_VIEWS };
@@ -363,6 +364,7 @@ export default function EditorHeader({
             )}
             onCommit={onCommit} canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo}
             onLeaveData={() => applyView('edit')}
+            onOpenAccess={() => { askForAccess(app.id); selectView('roles'); }}
             onRolesDirtyChange={(key, d) => setRolesDirty((prev) => (prev[key] === d ? prev : { ...prev, [key]: d }))}
         />
         </>

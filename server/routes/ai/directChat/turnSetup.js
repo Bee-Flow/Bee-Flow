@@ -48,6 +48,7 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
     const { resolveUserOrgIds: resolveOrgIdsForTiers } = require('../../../auth');
     require('../../../stores/userStore');
     const { getUserTierMap, resolveEffectiveOrgId } = require('../../../core/llm/modelResolver');
+    const { readRetiredTier } = require('../../../core/entitlements/retiredTiers.mts');
     // Raw membership set stays uncached — it's the KB-visibility authz input below.
     const orgIdsForTiers = await resolveOrgIdsForTiers(req);
     // Tier-org: reuse the set when present; else resolve + cache (super-admin /
@@ -78,34 +79,16 @@ async function resolveTurnSetup({ req, res, userId, message, modelTier, conversa
             }
         }
     }
-    let resolvedTier = modelTier || 'fast';
-
-    // Defensive gate: the Flow tier (key 'standard') requires BOTH:
-    //   - `flow`   — the tier opt-in beta feature
-    //   - `skills` — the runtime dependency (Flow bootstraps chat-local
-    //                session skills; see the session-skill setup in
-    //                toolStackAssembly.js)
-    // The frontend already hides the option when either is ungranted — this
-    // just stops a hand-crafted request.
-    if (resolvedTier === 'standard') {
-        const { userHasBetaFeature } = require('../../../core/entitlements/betaFeatures');
-        const [hasFlow, hasSkills] = await Promise.all([
-            userHasBetaFeature(userId, 'flow', req.session).catch(() => false),
-            userHasBetaFeature(userId, 'skills', req.session).catch(() => false),
-        ]);
-        if (!hasFlow || !hasSkills) {
-            log.warn(`[DirectChat] User ${userId} requested Flow tier without required betas (flow=${hasFlow}, skills=${hasSkills}) — falling back to fast`);
-            resolvedTier = 'fast';
-        }
-    }
+    // A retired tier (`standard`, the Flow tier) from an older client or a
+    // stored choice runs on the tier that replaced it.
+    let resolvedTier = String(readRetiredTier(modelTier || 'fast'));
 
     // Which tier: core/llm/resolveTurnModel — `auto` is classified, a tier the
     // person's groups do not allow is refused (403, as the builders do).
     // Custom tiers are stripped from the auto pool — they require explicit
     // user choice and must never win automatic selection. Swarm is also
     // excluded (auto must never spend the cost of a multi-agent swarm without
-    // the user asking). Flow (standard) IS eligible for auto, but the
-    // classifier is instructed to reserve it for clear multi-stage tasks.
+    // the user asking).
     const refusal = await turnTierRefusal({ tier: resolvedTier, userId });
     if (refusal) {
         log.info(`[DirectChat] Tier "${String(resolvedTier).slice(0, 60)}" is not allowed for this user's groups — refused`);

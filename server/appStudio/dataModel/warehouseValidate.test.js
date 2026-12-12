@@ -48,11 +48,11 @@ test('a raw table is the owner\'s alone, whatever access it was given', () => {
 });
 
 test('the validator refuses a load block it does not know, and a version below what the words need', () => {
-    assert.deepEqual(errorsOf(withLoad({ target: RAW.id, strategy: 'sometimes', key: [], extra: 1, schedule: { everyMinutes: 1 } })), [
+    assert.deepEqual(errorsOf(withLoad({ target: RAW.id, strategy: 'sometimes', key: [], extra: 1, schedule: { everyMinutes: 0 } })), [
         'connectors[0].load has unknown keys: extra',
-        'connectors[0].load.strategy must be one of full, incremental, append',
+        'connectors[0].load.strategy must be one of full, incremental, append, push',
         'connectors[0].load.key must list 1 to 8 fields of the target table that identify a row',
-        'connectors[0].load.schedule must be { everyMinutes } with a whole number from 5 to 10080',
+        'connectors[0].load.schedule must be { everyMinutes } with a whole number from 1 to 10080',
     ]);
     assert.ok(errorsOf(withLoad({ ...SOURCE.load, target: 'tbl_nothere' })).some((e) => /target "tbl_nothere" is not a raw table in this model\. The source "Contacts" loads into it, and a source's raw table goes with its source: remove the source in Data → Sources/.test(e)),
         'a raw table removed on its own is said plainly');
@@ -76,7 +76,7 @@ test('a word no load run acts on is refused, not silently ignored; a file\'s set
     assert.deepEqual(errorsOf(withLoad({ ...SOURCE.load, deletes: 'tombstoneField', tombstone: { field: 'gone' } })), []);
     const model = canonical({ tables: [RAW], connectors: [SOURCE] });
     assert.ok(errorsOf({ ...model, connectors: [{ ...model.connectors[0], kind: 'file' }] }).some((e) => /\(file\) needs file:/.test(e)));
-    assert.ok(errorsOf({ ...model, connectors: [{ ...model.connectors[0], kind: 'automation' }] }).some((e) => /only for a source of kind rest, integration_tool, file$/.test(e)));
+    assert.ok(errorsOf({ ...model, connectors: [{ ...model.connectors[0], kind: 'automation' }] }).some((e) => /only for a source of kind rest, integration_tool, file, database, push$/.test(e)));
 });
 
 test('a reconcile needs a full read, and a paging block names the placeholder that takes the page', () => {
@@ -112,4 +112,15 @@ test('a template seed never carries a row of a raw table', () => {
     const out = normalizeSeed(model, { [RAW.id]: [{ ext_id: 'k1', email: 'p@example.test' }], tbl_cust01: [{ name: 'Ann' }] }, 50);
     assert.ok(!JSON.stringify(out.seed).includes('p@example.test'));
     assert.deepEqual(out.dropped.tables, [RAW.id]);
+});
+
+test('notPersonal: a column a person declared not personal is a field of the table, once, and never a subject field too', () => {
+    const withNp = (np) => canonical({ tables: [{ ...RAW, notPersonal: np }], connectors: [SOURCE] });
+    assert.deepEqual(errorsOf(withNp(['updated'])), []);
+    assert.equal(withNp(['updated']).modelVersion, 2);
+    const errs = errorsOf(withNp(['updated', 'updated', 'nothere', 'email']));
+    assert.ok(errs.some((e) => /notPersonal names "nothere", not a field/.test(e)), errs.join('\n'));
+    assert.ok(errs.some((e) => /notPersonal names a field twice/.test(e)));
+    assert.ok(errs.some((e) => /notPersonal names "email", which subjectFields marks as personal/.test(e)));
+    assert.ok(errorsOf(withNp('updated')).some((e) => /notPersonal must be a list/.test(e)));
 });

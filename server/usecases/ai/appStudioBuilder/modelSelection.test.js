@@ -64,13 +64,13 @@ mock('core/entitlements/userTiers', {
 
 const { resolveBuilderModel } = require('./modelSelection');
 
-// Newest generation ranks first (appStudio/builderModelProfiles): the Flow
+// Newest generation ranks first (appStudio/builderModelProfiles): the writer
 // tier's model is the strongest here, then pro, then thinking; fast is small.
 const CONFIGURED = {
     fast: { modelId: 'claude-haiku-4-5' },
     thinking: { modelId: 'claude-sonnet-4-6' },
     pro: { modelId: 'claude-opus-4-8' },
-    standard: { modelId: 'claude-sonnet-5' },
+    writer: { modelId: 'claude-sonnet-5' },
 };
 const SESSION = { user: { id: 'me', organizationId: 'orgA' } };
 const pick = (over = {}) => resolveBuilderModel({ userOrgForTiers: 'orgA', userId: 'me', session: SESSION, ...over });
@@ -100,7 +100,7 @@ test('an explicit tier they may use is honoured, deep_thinking measured as pro',
 
 test('auto ranks only the person\'s own tiers', async () => {
     const out = await pick({ modelTier: 'auto' });
-    assert.strictEqual(out.resolvedTier, 'thinking', 'not standard (sonnet-5) or pro (opus), which are configured but not theirs');
+    assert.strictEqual(out.resolvedTier, 'thinking', 'not writer (sonnet-5) or pro (opus), which are configured but not theirs');
     assert.strictEqual(out.modelId, 'claude-sonnet-4-6');
     assert.strictEqual((await pick({})).resolvedTier, 'thinking', 'no modelTier is auto');
 });
@@ -108,12 +108,12 @@ test('auto ranks only the person\'s own tiers', async () => {
 test('the capability floor bumps a small auto pick only within the person\'s tiers', async () => {
     permitted = new Set(['fast']);
     const out = await pick({ modelTier: 'auto' });
-    assert.strictEqual(out.resolvedTier, 'fast', 'thinking and standard are not theirs to be floored onto');
+    assert.strictEqual(out.resolvedTier, 'fast', 'thinking and writer are not theirs to be floored onto');
     assert.strictEqual(out.modelId, 'claude-haiku-4-5');
 });
 
 test('auto with none of the configured tiers theirs is the same 403', async () => {
-    permitted = new Set(['writer']);
+    permitted = new Set(['deep_thinking']);
     const out = await pick({ modelTier: 'auto' });
     assert.deepStrictEqual(out, { error: 'Tier "auto" is not available on your account.', code: 'tier_not_permitted', status: 403 });
     assert.deepStrictEqual(providersResolved, []);

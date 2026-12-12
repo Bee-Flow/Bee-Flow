@@ -58,7 +58,7 @@ CREATE TABLE automations (
 CREATE TABLE studio_apps (
     id TEXT PRIMARY KEY, name TEXT, user_id TEXT,
     definition JSONB NOT NULL DEFAULT '{}'::jsonb, published_definition JSONB,
-    updated_at TIMESTAMPTZ DEFAULT now());
+    updated_at TIMESTAMPTZ DEFAULT now(), twin_of TEXT);
 CREATE TABLE webpages (
     id TEXT PRIMARY KEY, name TEXT, user_id TEXT,
     knowledge_base_ids JSONB DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ DEFAULT now());

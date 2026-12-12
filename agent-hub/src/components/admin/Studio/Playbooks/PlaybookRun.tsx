@@ -23,6 +23,7 @@ import { formatElapsed } from '@/components/shared/builder/formatElapsed';
 import useConfirm from '@/components/shared/useConfirm';
 import type { PlaybookOptions, StageProps, PlaybookRunProps } from './PlaybookRun.types';
 import { logger } from '@/utils/logger';
+import { readRetiredTier } from '@/utils/retiredTiers';
 
 /**
  * One open playbook — the film. Left, the PhaseRail; right, the stage of
@@ -36,9 +37,9 @@ import { logger } from '@/utils/logger';
  * one CAS write; the server decides.
  */
 // What a playbook may pin a phase to — the depth axis of licensing/tierMeta
-// (`pro` and `deep_thinking` are the same tier) plus `standard`. Mirrors the
-// server's own list in routes/playbooks.js.
-const PINNABLE_TIERS = new Set<string | undefined>(['fast', 'auto', 'standard', 'thinking', 'pro', 'deep_thinking']);
+// (`pro` and `deep_thinking` are the same tier). Mirrors the server's own
+// list in usecases/playbooks/tiers.js.
+const PINNABLE_TIERS = new Set<string | undefined>(['fast', 'auto', 'thinking', 'pro', 'deep_thinking']);
 // Phases autopilot never continues on its own: what landed IS the thing to
 // read, and `done` is a one-way door (lifecycle.js — nothing leaves `done`).
 const AUTOPILOT_NEVER = new Set<string | null>(['access', 'compliance']);
@@ -129,7 +130,9 @@ export default function PlaybookRun({ playbookId, user = null, onBack, onNavigat
     // The tier the playbook was started on rides every phase. It used to
     // collapse to `fast` unless it was `auto`, so picking Think or Deep
     // Thinking in the dialog changed nothing about what actually built.
-    const forcedTier = PINNABLE_TIERS.has((playbook?.options as PlaybookOptions | undefined)?.tier) ? (playbook?.options as PlaybookOptions | undefined)?.tier : 'fast';
+    // A playbook stored on the retired Flow tier (`standard`) runs on the tier that replaced it, as the server reads it.
+    const pinnedTier = readRetiredTier((playbook?.options as PlaybookOptions | undefined)?.tier) ?? undefined;
+    const forcedTier = PINNABLE_TIERS.has(pinnedTier) ? pinnedTier : 'fast';
 
     // The bar's clock: ticks while a phase runs.
     const [now, setNow] = useState(() => Date.now());

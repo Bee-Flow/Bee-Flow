@@ -39,8 +39,9 @@ const MIN_RATIO = 2;
  *
  * Tuned with scripts/eval-auto-tier.mjs against its corpus (cut-offs chosen
  * on half, checked on the other half; 2026-10-02): the service decides 45 of
- * 60 prompts with 2 wrong and never picks Flow wrongly, where one long label
- * per tier decided 18. The service scores all labels in one pass (joint
+ * 60 prompts with 2 wrong, where one long label per tier decided 18. The two
+ * labels for work in several phases served a tier of their own then; they
+ * now count for deep_thinking. The service scores all labels in one pass (joint
  * mode), so their ORDER changes the scores: they are sent sorted, and any
  * tuning must sort them too. Change them with the script, not by feel. The
  * service takes at most 16 labels in all.
@@ -50,8 +51,8 @@ const TIER_LABELS = {
     fast: ['greeting', 'thanks', 'trivia question', 'translation'],
     thinking: ['code', 'technical explanation', 'pros and cons'],
     writer: ['essay or article', 'letter or email', 'story, poem or speech', 'marketing or social media post'],
-    standard: ['multi-step plan', 'research and then a report'],
-    deep_thinking: ['mathematical proof', 'deep analysis'],
+    // Work in several phases runs on the heaviest reasoning tier.
+    deep_thinking: ['mathematical proof', 'deep analysis', 'multi-step plan', 'research and then a report'],
 };
 
 /** Canonical tier → configured keys that can serve it, preferred first. */
@@ -59,7 +60,6 @@ const TIER_KEYS = {
     fast: ['fast'],
     thinking: ['thinking', 'smart'],
     writer: ['writer'],
-    standard: ['standard'],
     deep_thinking: ['deep_thinking', 'pro'],
 };
 

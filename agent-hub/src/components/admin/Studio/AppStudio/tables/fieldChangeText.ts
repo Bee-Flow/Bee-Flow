@@ -46,7 +46,7 @@ export function refusalText(t: TranslateFn, err: unknown, fallback: string): str
 }
 
 /** A moment as the person reads it: the time alone today, else the day and the time. */
-function momentText(iso: string, locale: string, now = new Date()): string {
+export function momentText(iso: string, locale: string, now = new Date()): string {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     if (d.toDateString() !== now.toDateString()) return listDate(d, locale, { now });

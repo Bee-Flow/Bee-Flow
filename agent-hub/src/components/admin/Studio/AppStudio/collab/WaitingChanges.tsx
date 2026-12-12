@@ -14,6 +14,8 @@ import type { ModelSaveAnswers, PendingChange } from './collabApi';
 import { announceDraftChanged } from './draftEvents';
 import { partText, reasonTexts } from './partText';
 import { changeLines } from './changeLines';
+import { appPartTitle, changeSentence } from './changeWords';
+import type { WordsContext } from './changeWords';
 import type { NamedObjects } from './partText';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { GoLiveSaveDialog } from '../tables/MigrationPreviewDialog';
@@ -122,7 +124,8 @@ export default function WaitingChanges({ appId, isOwner, nameOf, definition, tab
             ) : (
                 <ul className="flex flex-col gap-2" aria-label={t('studio_builders.waiting_list', 'Changes that wait for the owner')}>
                     {changes.map((c) => (
-                        <ChangeCard key={c.id} change={c} label={partText(c.part, definition, tables, t)} by={nameOf(c.createdBy)} isOwner={isOwner} busy={busy} asked={asked[c.id]} t={t}
+                        <ChangeCard key={c.id} change={c} label={cardTitle(c, { t, definition, objects: tables })} by={nameOf(c.createdBy)} isOwner={isOwner} busy={busy} asked={asked[c.id]} t={t}
+                            words={{ t, definition, objects: tables }}
                             onReject={() => setRejecting(c)} onConfirm={(answers) => confirmWith(c, answers)} />
                     ))}
                 </ul>
@@ -144,6 +147,13 @@ export default function WaitingChanges({ appId, isOwner, nameOf, definition, tab
                 onCancel={() => setRejecting(null)} onReject={(reason) => { if (rejecting) reject.mutate({ change: rejecting, reason }); }} />
         </>
     );
+}
+
+/** A card's title: the part by its name; a change of the app's settings by the kind of setting it changes. */
+function cardTitle(c: PendingChange, ctx: WordsContext): string {
+    const general = partText(c.part, ctx.definition, ctx.objects, ctx.t);
+    if (c.part !== 'app' || c.current === undefined || c.content === null || c.content === undefined) return general;
+    return appPartTitle(changeLines(c.current, c.content), ctx.t) ?? general;
 }
 
 /** The heading of the list; for the owner, how many changes wait for them. */
@@ -169,12 +179,13 @@ interface ChangeCardProps {
     busy: boolean;
     asked: Asked | undefined;
     t: TranslateFn;
+    words: WordsContext;
     onReject: () => void;
     onConfirm: (answers: ModelSaveAnswers) => void;
 }
 
 /** One change that waits: what, by whom, why, what a refused confirm asks, and the owner's choice. */
-function ChangeCard({ change: c, label, by, isOwner, busy, asked, t, onReject, onConfirm }: ChangeCardProps) {
+function ChangeCard({ change: c, label, by, isOwner, busy, asked, t, words, onReject, onConfirm }: ChangeCardProps) {
     return (
         <li className="flex flex-col gap-1.5 rounded-lg border border-[var(--border-default)] px-3 py-2" data-testid="held-change">
             <div className="text-sm font-medium text-[var(--text-primary)]">{label}</div>
@@ -186,7 +197,7 @@ function ChangeCard({ change: c, label, by, isOwner, busy, asked, t, onReject, o
             <ul className="list-disc pl-4 text-xs text-[var(--text-secondary)]">
                 {reasonTexts(t, c.reasons, c.reasonMsgs).map((r) => <li key={r}>{r}</li>)}
             </ul>
-            {isOwner ? <WhatChanges change={c} t={t} /> : null}
+            {isOwner ? <WhatChanges change={c} words={words} /> : null}
             <CardAsked asked={asked} busy={busy} t={t} onClear={() => onConfirm({ onUnconvertible: 'clear' })} />
             {isOwner ? (
                 <div className="flex justify-end gap-2">
@@ -206,8 +217,9 @@ function ChangeCard({ change: c, label, by, isOwner, busy, asked, t, onReject, o
 
 const MAX_LINES = 12;
 
-/** What the change does to the part as it is stored: the values before and after, as plain text in quotes. */
-function WhatChanges({ change, t }: { change: PendingChange; t: TranslateFn }) {
+/** What the change does to the part as it is stored: a sentence per change, the builder's values as plain text in quotes. */
+function WhatChanges({ change, words }: { change: PendingChange; words: WordsContext }) {
+    const { t } = words;
     if (change.current === undefined) return null;
     if (change.content === null || change.content === undefined) {
         return <p className="text-xs text-[var(--text-primary)]" data-testid="change-lines">{t('studio_builders.change_part_removed', 'The whole part is removed.')}</p>;
@@ -219,11 +231,7 @@ function WhatChanges({ change, t }: { change: PendingChange; t: TranslateFn }) {
             {change.current === null ? <span className="text-[var(--text-tertiary)]">{t('studio_builders.change_part_new', 'New: nothing of this part is stored yet.')}</span> : null}
             <ul className="flex flex-col gap-0.5 pl-1 text-[var(--text-primary)]">
                 {lines.slice(0, MAX_LINES).map((l) => (
-                    <li key={`${l.kind}:${l.path}`} className="break-words">
-                        {l.kind === 'added' ? t('studio_builders.change_line_added', '{path}: {after}', { path: l.path, after: l.after ?? '' })
-                            : l.kind === 'removed' ? t('studio_builders.change_line_removed', '{path}: {before} goes', { path: l.path, before: l.before ?? '' })
-                                : t('studio_builders.change_line_changed', '{path}: {before} becomes {after}', { path: l.path, before: l.before ?? '', after: l.after ?? '' })}
-                    </li>
+                    <li key={`${l.kind}:${l.path}`} className="break-words">{changeSentence(l, words)}</li>
                 ))}
             </ul>
             {lines.length > MAX_LINES ? <span className="text-[var(--text-tertiary)]">{t('studio_builders.change_lines_more', 'And {count} more changes.', { count: lines.length - MAX_LINES })}</span> : null}

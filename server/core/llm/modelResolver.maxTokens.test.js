@@ -4,7 +4,7 @@
  *     longer 4096) and never exceed 64000;
  *   - 0 stored on a tier means "the model's maximum", resolved per model;
  *   - a stored value above the model's ceiling is clamped to it (a provider
- *     400 otherwise), for standard and custom tiers alike.
+ *     400 otherwise), for built-in and custom tiers alike.
  *
  * Run: cd server && node --test core/llm/modelResolver.maxTokens.test.js
  */
@@ -23,7 +23,6 @@ function stubConfig(t, cache) {
 
 test('the built-in defaults give every tier room for a structured answer', () => {
     assert.ok(TIER_DEFAULTS.fast.maxTokens >= 16384, 'fast');
-    assert.ok(TIER_DEFAULTS.standard.maxTokens >= 32768, 'standard');
     assert.ok(TIER_DEFAULTS.thinking.maxTokens >= 64000, 'thinking');
     assert.ok(TIER_DEFAULTS.writer.maxTokens >= 64000, 'writer');
     for (const [name, d] of Object.entries(TIER_DEFAULTS)) assert.ok(d.maxTokens <= 64000, `${name} stays within what unknown models were already sent`);

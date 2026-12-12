@@ -21,6 +21,8 @@ interface MeasureAnswer {
     cached?: boolean;
     /** When the numbers were computed (ISO time): the moment of the cache entry, or now. */
     asOf?: string | null;
+    /** The filters of the screen this query could not follow, by name. */
+    contextSkipped?: string[];
 }
 
 /** The query a measures binding sends, the same on the batch road and in the key. */
@@ -34,6 +36,8 @@ export function measureQuery(b: DataBinding) {
         limit: b.limit ?? undefined,
         range: b.range ?? undefined,
         topN: b.topN ?? undefined,
+        // The filters of the screen this visual follows (reportClauses.ts); the server keeps the ones it can follow.
+        context: b.context ?? undefined,
     };
 }
 
@@ -44,6 +48,7 @@ export function measureCacheKey(b: DataBinding): string {
         measures: q.measures ?? null, by: q.by ?? null, filters: q.filters ?? null,
         params: q.params ?? null, sort: q.sort ?? null, limit: q.limit ?? null,
         ...(q.range !== undefined ? { range: q.range } : {}), ...(q.topN !== undefined ? { topN: q.topN } : {}),
+        ...(q.context !== undefined ? { context: q.context } : {}),
     })}`;
 }
 
@@ -148,6 +153,25 @@ export function measureColumnInfo(answer: unknown): Readonly<Record<string, Meas
     const info = entries.length ? Object.freeze(Object.fromEntries(entries)) : undefined;
     columnInfos.set(answer, info);
     return info;
+}
+
+/** The names of the screen's filters this answer is not narrowed by (empty when it follows them all). */
+export function measureContextSkipped(answer: unknown): string[] {
+    return isMeasureAnswer(answer) && Array.isArray(answer.contextSkipped) ? answer.contextSkipped.filter((n) => typeof n === 'string' && n !== '') : [];
+}
+
+/**
+ * The entry of a saved view that reads measures: such a view answers as a measure query does ({ rows,
+ * columns, asOf }). Its rows are the value, and its columns, formats and moment come with them, so a
+ * chart on it writes its numbers in the person's language and a share or a change as a percentage,
+ * like a chart on a measures binding. Any other answer comes back as it was.
+ */
+export function measuredDatasetEntry<E extends { value: unknown }>(entry: E, b: DataBinding): E & { asOf?: string | null; measureFormat?: Obj; measureColumns?: Readonly<Record<string, MeasureColumnInfo>> } {
+    const answer = entry.value;
+    if (b.kind !== 'dataset' || !isMeasureAnswer(answer) || !(answer.columns || []).some((c) => isObj(c) && (c.kind === 'measure' || c.kind === 'by'))) return entry;
+    const format = measureFormat(answer, b);
+    const columns = measureColumnInfo(answer);
+    return { ...entry, value: orderedRowsOf(answer), asOf: measureAsOf(answer), ...(format ? { measureFormat: format } : {}), ...(columns ? { measureColumns: columns } : {}) };
 }
 
 /** The moment the answer's numbers were computed, or null. */

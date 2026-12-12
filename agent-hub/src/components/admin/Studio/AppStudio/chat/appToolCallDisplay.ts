@@ -44,6 +44,8 @@ export interface AppToolCall {
     ok?: boolean;
     added?: AddedItem[];
     error?: string;
+    /** True when `error` is a sentence written for the person, in their language; any other error is the model's. */
+    errorSaid?: boolean;
     hint?: string;
     summary?: string;
     arguments?: unknown;
@@ -113,6 +115,8 @@ export const VERBS: VerbTable = {
     app_apply_template: { key: 'app_studio.builder.act.apply_template', en: 'Applied a template' },
     app_save_as_template: { key: 'app_studio.builder.act.save_as_template', en: 'Saved as a template' },
     app_finalize: { key: 'app_studio.builder.act.finalize', en: 'Checked and saved the app' },
+    // The coordinator of a team run (several agents on one app): its plan call.
+    app_plan_team: { key: 'studio_team.act_plan', en: 'Split the work over the team' },
     app_set_mailbox_hook: { key: 'studio_apps_tools.act_set_mailbox_hook', en: 'Linked a mailbox' },
     app_list_documents: { key: 'studio_apps_tools.act_list_documents', en: 'Listed the documents' },
     app_get_node: { key: 'studio_apps_tools.act_get_node', en: 'Read components' },
@@ -163,6 +167,59 @@ function setMetaRow(args: unknown, t: TranslateFn | null): { title: string; deta
     return { title: tr(t, SET_DETAILS), detail: str(a.description) };
 }
 const REFUSED = { key: 'app_studio.builder.act.refused', en: 'Not applied' };
+const REFUSED_SENTENCE = { key: 'studio_builder_steps.refused', en: 'This step was not carried out. The assistant continues without it.' };
+
+/**
+ * What the person reads about a refused step: the server's own sentence when it wrote one for them
+ * (`errorSaid`), else one plain sentence. The model's English error, its hint and the call's JSON
+ * are for the model, never shown.
+ */
+function refusalSentence(tc: AppToolCall | null | undefined, t: TranslateFn | null): string {
+    return tc && tc.errorSaid && str(tc.error) ? String(tc.error) : tr(t, REFUSED_SENTENCE);
+}
+
+/** A count line in the person's language: "1 row" / "{n} rows". */
+function countLine(t: TranslateFn | null, n: unknown, one: Verb, many: Verb): string | null {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return null;
+    return n === 1 ? tr(t, one) : tr(t, many, { n });
+}
+
+const ROWS = [{ key: 'studio_builder_steps.rows_one', en: '1 row' }, { key: 'studio_builder_steps.rows', en: '{n} rows' }] as const;
+const COMPONENTS = [{ key: 'studio_builder_steps.components_one', en: '1 component' }, { key: 'studio_builder_steps.components', en: '{n} components' }] as const;
+const ACTIONS = [{ key: 'studio_builder_steps.actions_one', en: '1 action' }, { key: 'studio_builder_steps.actions', en: '{n} actions' }] as const;
+const LINKS = [{ key: 'studio_builder_steps.links_one', en: '1 control' }, { key: 'studio_builder_steps.links', en: '{n} controls' }] as const;
+const PROBLEMS = [{ key: 'studio_builder_steps.problems_one', en: '1 problem to fix' }, { key: 'studio_builder_steps.problems', en: '{n} problems to fix' }] as const;
+const NO_PROBLEMS = { key: 'studio_builder_steps.no_problems', en: 'No problems found' };
+
+/**
+ * The detail line of a step that went through, in the person's language and without ids, read off
+ * the call's own arguments and result. Null when the title says it all. The server's `summary` is
+ * an English line for the model's log and is never shown.
+ */
+type Obj = Record<string, unknown>;
+type DetailOf = (args: Obj, result: Obj, t: TranslateFn | null) => string | null;
+const batchOf = (pair: readonly [Verb, Verb]): DetailOf => (_a, result, t) => (result.batch ? countLine(t, result.applied, pair[0], pair[1]) : null);
+const dryRunDetail: DetailOf = (_a, result, t) => {
+    if (result.ok === true) return tr(t, NO_PROBLEMS);
+    const errors = objectOf(result.static)?.errors;
+    return Array.isArray(errors) ? countLine(t, errors.length, PROBLEMS[0], PROBLEMS[1]) : null;
+};
+const OK_DETAILS: Record<string, DetailOf> = {
+    app_seed_records: (_a, result, t) => countLine(t, result.inserted, ROWS[0], ROWS[1]),
+    app_query_data: (_a, result, t) => countLine(t, result.rowCount, ROWS[0], ROWS[1]),
+    app_update_component: batchOf(COMPONENTS),
+    app_set_action: batchOf(ACTIONS),
+    app_bind_action: batchOf(LINKS),
+    app_dry_run: dryRunDetail,
+    app_mark_phase: (_a, result) => str(result.label),
+    app_upsert_table: (args) => str(args.name),
+    app_set_meta: (args, result) => str(objectOf(result.meta)?.name) || str(args.name),
+};
+
+function okDetail(name: string, tc: AppToolCall | null | undefined, t: TranslateFn | null): string | null {
+    const detail = Object.hasOwn(OK_DETAILS, name) ? OK_DETAILS[name] : null;
+    return detail ? detail(objectOf(tc && tc.arguments) || {}, objectOf(tc && tc.result) || {}, t) : null;
+}
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 const tr = (t: TranslateFn | null, { key, en }: Verb, params?: Record<string, unknown>): string => (t ? t(key, en, params) : (params ? en.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? String(params[k]) : `{${k}}`)) : en));
@@ -199,13 +256,13 @@ export function describeAppToolCall(tc: AppToolCall | null | undefined, t: Trans
     } else {
         title = verb ? tr(t, verb) : (name.replace(/^app_/, '').replace(/_/g, ' ') || tr(t, { key: 'app_studio.builder.act.tool', en: 'Tool call' }));
     }
-    // The detail line: what landed, by name; a refusal's error; else the
-    // server's one-line summary (the legacy field).
+    // The detail line: what landed, by name; a refusal in one plain sentence;
+    // else what the call did, read off its arguments and result.
     let detail: string | null = null;
-    if (failed) detail = str(tc.error) || str(tc.summary);
+    if (failed) detail = refusalSentence(tc, t);
     else if (added.length === 1 && name !== 'app_add_components') detail = added[0].title;
     else if (added.length > 1) detail = added.map((a) => a.title).filter(Boolean).join(' · ');
-    else detail = str(tc && tc.summary);
+    else detail = okDetail(name, tc, t);
     const meta = !failed && name === 'app_set_meta' ? setMetaRow(tc && tc.arguments, t) : null;
     if (meta) {
         title = meta.title;
@@ -216,10 +273,30 @@ export function describeAppToolCall(tc: AppToolCall | null | undefined, t: Trans
         title,
         detail,
         added,
-        error: failed ? (str(tc.error) || null) : null,
-        hint: failed ? (str(tc.hint) || null) : null,
+        error: failed ? detail : null,
+        hint: null,
         verbLabel: meta ? meta.title : (verb ? tr(t, verb, { n: added.length }) : null),
     };
+}
+
+// Calls that only plan (a plan card, the checklist, questions) and calls that only read the app.
+const PLAN_TOOLS = new Set(['app_propose_plan', 'app_set_plan', 'app_ask_questions', 'app_plan_team']);
+const READ_TOOLS = new Set([
+    'app_get_draft', 'app_get_node', 'app_get_action', 'app_find_nodes', 'app_get_data_model', 'app_query_data', 'app_inspect_catalog',
+    'app_inspect_automation', 'app_list_automations', 'app_list_connectors', 'app_list_templates', 'app_list_documents', 'app_list_assets',
+    'app_read_document', 'app_search_documents', 'app_screenshot', 'app_dry_run', 'app_view_image',
+]);
+
+/**
+ * What the finished turn did, for the header: a turn that only planned says so, one that only
+ * read the app says that, everything else built.
+ */
+export function turnLabel(calls: AppToolCall[]): { key: string; en: string } {
+    const names = calls.map((c) => (c && typeof c.name === 'string' ? c.name : ''));
+    const changed = names.filter((n) => !PLAN_TOOLS.has(n) && !READ_TOOLS.has(n));
+    if (!changed.length && names.some((n) => PLAN_TOOLS.has(n))) return { key: 'studio_builder_steps.planned', en: 'Planned' };
+    if (!changed.length) return { key: 'studio_builder_steps.looked', en: 'Looked at the app' };
+    return { key: 'app_studio.builder.act.built', en: 'Built' };
 }
 
 /** The payload behind "details": the call's own arguments and result, already bounded by the server. */

@@ -173,6 +173,7 @@ function CanvasPreview({
                     currentUser={previewUser}
                     vars={vars}
                     setVar={setVar}
+                    navigate={onNavigate}
                     forms={forms}
                     screenParams={screenParams}
                     registerFormValue={registerFormValue}
@@ -280,14 +281,14 @@ export function CanvasBody({
     // the placeholder is sitting in.
     const addStarter = useCallback((sectionId: string, type: string) => {
         if (streamLock) return;
-        const node = buildNode(type);
+        const node = buildNode(type, undefined, t);
         if (!node) return;
         const { def, nodeId } = insertNode(definitionRef.current, { parentId: sectionId, node });
         if (!nodeId) return;
         onCommit?.(def);
         dispatch({ type: 'select_node', nodeId });
         dispatch({ type: 'set_recent_ids', ids: [nodeId] });
-    }, [streamLock, onCommit, dispatch]);
+    }, [streamLock, onCommit, dispatch, t]);
 
     return (
         // While the app's own stylesheet is applied (AppCustomCss marks its root), the canvas is the box it is cut off at, as the app shell is in the run view.

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
 import toast from '@/components/shared/Toast';
 import { DataView } from '../editor/EditorViews';
+import { AppPlaceContext } from '../editor/appPlace';
 import SourcesTab from './SourcesTab';
 import { asBuilder } from '../collab/buildRights.testkit';
 import { durationText } from './sourcesModel';
@@ -14,7 +15,7 @@ import { fakeApi, RUN, SOURCE, VIEW } from './warehouse.testkit';
  * Pause, Resume), every load of the selected source (a failed one too) with status, rows, duration
  * and what happened as a sentence (the code only under Details), the raw data,
  * the reason loading is off, and the declaration of a zero-knowledge organisation. The Data view
- * has the subtabs Tables, Sources, Models and Variables. The api is handed in.
+ * has the subtabs Tables, Sources, Models, Map and Variables. The api is handed in.
  */
 
 describe('SourcesTab', () => {
@@ -117,10 +118,34 @@ describe('SourcesTab', () => {
 });
 
 describe('DataView', () => {
-    it('has the subtabs Tables, Sources, Models and Variables', () => {
-        render(<DataView app={{ id: 'app-1', name: 'Orders' } as never} definition={null} screenId={null} onCommit={() => {}} dispatch={() => {}} initialTab="sources" />);
-        expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual(['Tables', 'Sources', 'Models', 'Variables']);
-        expect(screen.getByRole('tab', { name: 'Sources' })).toHaveAttribute('aria-selected', 'true');
+    const dataView = (api: ReturnType<typeof fakeApi>) => <DataView app={{ id: 'app-1', name: 'Orders' } as never} definition={null} screenId={null} onCommit={() => {}} dispatch={() => {}} initialTab="variables" warehouse={api} />;
+    const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent?.trim());
+
+    it('has one Tables tab in place of Tables, Sources, Models and Map, beside Measures and Variables', async () => {
+        renderWithClient(dataView(fakeApi(VIEW())));
+        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']));
+        expect(screen.getByRole('tab', { name: 'Variables' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('a link that asks for the former Sources subtab opens the sources inside Tables', async () => {
+        const api = fakeApi(VIEW());
+        renderWithClient(<DataView app={{ id: 'app-1', name: 'Orders' } as never} definition={null} screenId={null} onCommit={() => {}} dispatch={() => {}} initialTab="sources" warehouse={api} />);
+        expect(screen.getByRole('tab', { name: 'Tables' })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByTestId('warehouse-sources')).toBeInTheDocument();
+    });
+
+    it('tells the open app which subtab is shown, so the address keeps it across a reload', async () => {
+        const user = userEvent.setup();
+        const reportDataTab = vi.fn();
+        renderWithClient(<AppPlaceContext.Provider value={{ initialDataTab: null, reportView: () => {}, reportDataTab }}>{dataView(fakeApi(VIEW()))}</AppPlaceContext.Provider>);
+        expect(reportDataTab).toHaveBeenLastCalledWith('variables');
+        await user.click(screen.getByRole('tab', { name: 'Measures' }));
+        expect(reportDataTab).toHaveBeenLastCalledWith('measures');
+    });
+
+    it('without a query client the tabs are the same', () => {
+        render(dataView(fakeApi(VIEW())));
+        expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
     });
 });
 

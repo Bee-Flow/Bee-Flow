@@ -50,7 +50,6 @@ interface SessionSkillsTimelineProps {
 const TIER_ICON: Record<string, string> = {
     auto:     '🔀',
     fast:     '⚡',
-    standard: '🐝',
     thinking: '🧠',
     writer:   '✍️',
     pro:      '✨',

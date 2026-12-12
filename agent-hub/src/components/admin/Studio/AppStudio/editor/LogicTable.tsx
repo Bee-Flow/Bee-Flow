@@ -3,6 +3,8 @@ import { kindColorVar } from '@/components/shared/kindColors';
 import { automationHref } from '../inspector/AutomationTile';
 import { getComponentEntry } from '../runtime/componentRegistry';
 import { componentTypeLabel } from './componentTypeText';
+import { sayMsg } from '../tests/sayMsg';
+import type { TranslateFn } from '@/hooks/useTranslation';
 import type { TFn, LogicTableRow, RevealFn, LogicRowProps, StatusCellProps, GroupHeadingProps, LogicTableProps } from './LogicaTab.types';
 
 /** De kleur van een rij: een automatisering draagt de automation-familie, de rest die van de app. */
@@ -51,7 +53,7 @@ function LogicRow({ row, status, notices, onReveal, t }: LogicRowProps) {
                         data-logic-notice={n.kind}
                         style={{ color: n.kind === 'error' ? 'var(--error)' : 'var(--text-secondary)' }}
                     >
-                        {n.message}
+                        {sayMsg(t as TranslateFn, n.msg ?? null, n.message)}
                     </span>
                 ))}
             </td>

@@ -119,7 +119,7 @@ function toMcpTool(fn) {
         || fn.name === 'studio_create_app'
         // Not a definition edit, but with dryRun false it writes records and makes files.
         // A saved test is a row of its own; a test run spends AI budget and writes its status.
-        || ['app_run_action', 'app_save_test', 'app_upsert_test', 'app_run_tests', 'app_propose_expectation'].includes(fn.name);
+        || ['app_run_action', 'app_save_test', 'app_upsert_test', 'app_run_tests', 'app_propose_expectation', 'app_propose_baseline'].includes(fn.name);
 
     // Spread the source schema so sibling JSON Schema keys survive, then set
     // the two we own. `required` is deleted rather than left when empty: a
@@ -198,15 +198,15 @@ async function loadDraft(appId, userId) {
     );
     if (refused) return { error: require('./schemaSince.mts').schemaNewerMessage(app.definition) };
 
+    const fromCard = require('./builderTools/cardMeta.mts').startFromCard(def, app); // the card's name is the person's (cardMeta.mts)
     const draftWrap = {
         userId,
         orgId: app.organizationId || null,
         appId: app.id,
         version: app.definitionVersion,
-        // Distinct prefix so a build driven from an editor is identifiable in
-        // logs next to the in-product `as_…` sessions.
+        // Distinct prefix so a build driven from an editor is identifiable in logs next to the in-product `as_…` sessions.
         builderSessionId: `mcp_${app.id}`,
-        def,
+        def: fromCard.def, _syncedMetaKey: fromCard._syncedMetaKey,
         // app_screenshot words its result differently for a blind model. The
         // caller here is a coding agent that is shown the image content block,
         // so it is told to actually look at it.
@@ -333,7 +333,7 @@ async function callTool(name, rawArgs, { userId }) {
         return { result: { error: `${name} needs an appId. Call studio_list_apps to find one, or studio_create_app to make one.` } };
     }
 
-    if (name === 'app_screenshot' && !takeScreenshotBudget(userId)) {
+    if ((name === 'app_screenshot' || name === 'app_code_render') && !takeScreenshotBudget(userId)) { // one headless browser, one budget
         return {
             result: {
                 content: `Screenshot budget spent (${SHOT_MAX_PER_WINDOW} per ${SHOT_WINDOW_MS / 60000} minutes). Each render is a headless browser page. Keep building from app_dry_run's findings; the budget refills.`,
@@ -407,7 +407,7 @@ async function callTool(name, rawArgs, { userId }) {
     // real MCP image block and strip the private fields from the report.
     let image = null;
     let payload = result;
-    if (name === 'app_screenshot' && result && typeof result === 'object' && result._screenshotDataUrl) {
+    if ((name === 'app_screenshot' || name === 'app_code_render') && result && typeof result === 'object' && result._screenshotDataUrl) {
         const m = /^data:([^;]+);base64,(.+)$/s.exec(result._screenshotDataUrl);
         if (m) image = { mimeType: m[1], data: m[2], caption: result._screenshotCaption || 'Screenshot' };
         const { _screenshotDataUrl, _screenshotCaption, ...rest } = result;

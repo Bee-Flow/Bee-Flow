@@ -126,10 +126,10 @@ const reconcileDataModel = makeReconcile((appId, ownerId) => getDataModel(appId,
  * @param {string} appId
  * @param {string} ownerId
  * @param {DataModel} model
- * @param {{ expectedVersion?: number|null, managedWrite?: unknown, additiveOnly?: boolean, convertTypes?: boolean, onUnconvertible?: string, goLive?: unknown, history?: unknown, restore?: Array<{ pointId: string, tableId: string, fieldId?: string }>|null }} [opts]
+ * @param {{ expectedVersion?: number|null, managedWrite?: unknown, additiveOnly?: boolean, convertTypes?: boolean, onUnconvertible?: string, goLive?: unknown, history?: unknown, restore?: Array<{ pointId: string, tableId: string, fieldId?: string }>|null, modelAccess?: string|null }} [opts]
  * @returns {Promise<SaveDataModelResult>}
  */
-async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = null, managedWrite = null, additiveOnly = false, convertTypes = false, onUnconvertible = 'refuse', goLive, history = null, restore } = {}) {
+async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = null, managedWrite = null, additiveOnly = false, convertTypes = false, onUnconvertible = 'refuse', goLive, history = null, restore, modelAccess } = {}) {
     await io.ready();
     // A model a newer installation wrote is refused before anything is read or written, whichever
     // path it came in by (save, import, template, Solution): core/dataEngine/dataModel/modelVersion.mts.
@@ -146,7 +146,7 @@ async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = nu
         // App data in a database of its own: the migration runs in a transaction there that commits just ahead
         // of this one (appDataDb.mts withAppDataTransaction), which lifts the idle limit of both clients.
         saved = await runTransaction(await io.getClient(), (client) => io.withAppData((appClient) => saveDataModelTx(client, {
-            io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient,
+            io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient, modelAccess,
         }), client));
     } catch (e) {
         const refusal = /** @type {{ saveResult?: import('./migrationPreview.mts').SaveRefusal }} */ (e).saveResult;
@@ -158,11 +158,21 @@ async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = nu
 }
 
 /**
+ * The parts of a saved model only the server writes: a new model table starts with the owner,
+ * whatever access it came with (warehouse/modelAccess.mts), and each database source names the
+ * host its saved connection points at, never one a client sent (warehouse/databasePin.mts).
+ */
+async function warehouseOwnParts(ownerId, currentModel, model) {
+    const locked = deps.dataModel.warehouseLockNew?.(currentModel, model) ?? model;
+    return (await deps.dataModel.warehousePinHosts?.(ownerId, locked)) ?? locked;
+}
+
+/**
  * saveDataModelIn's transaction on `client`: a refusal that wrote nothing is
  * answered through `rollback(...)`, a refusal after the migration ran is
  * thrown (with `saveResult`), and a save answers what the post-commit steps need.
  */
-async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient = null }) {
+async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient = null, modelAccess }) {
     const cur = await client.query(
         `SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE`,
         [appId]
@@ -200,6 +210,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         return rollback({ ok: false, conflict: true, currentVersion, model: currentModel });
     }
 
+    model = await warehouseOwnParts(ownerId, currentModel, model);
     // A stage's model never loses a table or a column, whoever asks.
     const stage = additiveOnly || (lock.managed && lock.via === 'capability');
     if (stage) {
@@ -239,7 +250,8 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
     const busy = await busyTables(client, appId, currentModel, restructuredTables(planned.statements, currentModel));
     if (busy.length) throw storeError(409, 'table_busy', tableBusyMessage(busy), { tables: busy });
     // New warehouse words need the warehouse and Postgres; no table changes its layer (warehouse/saveGate.mts).
-    const warehouse = await deps.dataModel.warehouseSaveRefusal?.({ appId, previous: currentModel, next: model, client });
+    // `modelAccess`: the one model table whose access the owner confirmed in its panel (warehouse/modelAccess.mts).
+    const warehouse = await deps.dataModel.warehouseSaveRefusal?.({ appId, previous: currentModel, next: model, client, modelAccess });
     if (warehouse) throw storeError(warehouse.status, warehouse.code, warehouse.message, warehouse.details);
     // Row counts and restore points around the plan, in the transaction that runs it (migrationGuard.mts);
     // the points' records go into the core database on `client`.
@@ -249,7 +261,7 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         client: migrator, core: client, appId, ownerId, currentModel, model, statements: planned.statements, nextVersion, isPg: io.isPg(), restore,
         clears: !stage && convertTypes && onUnconvertible === 'clear',
     }, io.guardMigration);
-    const applied = await applyPlanned(io, { ownerId, appId, client: migrator, planned, nextVersion, refuseUnsupported: convertTypes && !stage, current: currentModel });
+    const applied = await applyPlanned(io, { ownerId, appId, client: migrator, planned, nextVersion, refuseUnsupported: convertTypes && !stage, current: currentModel, next: model });
     // A refusal is thrown so the transaction rolls back what the migration already ran.
     if ('result' in applied) throw Object.assign(new Error('data model change refused'), { saveResult: applied.result });
     const guarded = guard ? await guard.after() : null;

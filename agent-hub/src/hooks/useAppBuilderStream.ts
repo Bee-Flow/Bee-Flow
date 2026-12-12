@@ -42,7 +42,7 @@ const MAX_CONTINUATIONS = 3;
  *                       onPlan, onPhase, onCheckpoint })
  *   → { messages, thinkingParts, running, send, stop, sessionId, lastValidation,
  *       lastDataModel, pendingPlan, phases, checkpoints, continuation,
- *       turn, engine, toolDraft, todos }
+ *       turn, engine, toolDraft, todos, teamEnabled }
  *
  *   turn      the live turn record the waiting card reads (see openTurn): when
  *             the request was sent, when the session opened, the heartbeats,
@@ -56,6 +56,11 @@ const MAX_CONTINUATIONS = 3;
  *             chars, iter, at }); cleared when the call lands.
  *   todos     the model's own checklist (app_set_plan + the route's progress
  *             inference), [{ text, done }].
+ *   teamEnabled  the server offers a build by several agents under a coordinator
+ *             here (send with `team: true`, in any work mode but 'discuss'; the
+ *             run rides on the reply as `teamRun`, see ./appBuilderStream/team.ts).
+ *   waitingTeamPlan  the id of the team plan that waits for the person's start
+ *             (send({ team: true, teamStart: { planId } }) starts it), or null.
  *
  *   onDraft(definition, version, appId, { lastCall })
  *                                        — each server-persisted draft; `lastCall`
@@ -135,6 +140,10 @@ export default function useAppBuilderStream({
     const [engine, setEngine] = useState<BuilderEngine | null>(null);
     const [toolDraft, setToolDraft] = useState<BuilderToolDraft | null>(null);
     const [todos, setTodos] = useState<BuilderTodo[]>([]);
+    // Whether several agents may build this app under a coordinator: the saved session says so where it is on.
+    const [teamEnabled, setTeamEnabled] = useState(false);
+    // The team plan that waits for the person's start (its id), from the stream's `done` and the saved session.
+    const [waitingTeamPlan, setWaitingTeamPlan] = useState<string | null>(null);
 
     const abortRef = useRef<AbortController | null>(null);
     const sessionIdRef = useRef<string | null>(null);
@@ -174,11 +183,12 @@ export default function useAppBuilderStream({
         (async () => {
             try {
                 const res = await studioAppsApi.getBuilderSession(appId);
+                if (alive && res?.team?.enabled === true) setTeamEnabled(true);
                 const snap = res?.snapshot;
                 if (!alive || !snap) return;
                 applyBuilderSnapshot(snap, {
                     sessionIdRef, setMessages, setSessionId, setLastValidation,
-                    setPendingPlan, setReviewQuestions, setCheckpoints, setTodos,
+                    setPendingPlan, setReviewQuestions, setCheckpoints, setTodos, setWaitingTeamPlan,
                 });
             } catch (err) { logger.debug('404 = no session yet; anything else degrades to a fresh chat.', err); }
         })();
@@ -218,7 +228,7 @@ export default function useAppBuilderStream({
                 onCheckpoint: onCheckpointRef,
             },
             setMessages, setSessionId, setLastValidation, setLastDataModel, setPendingPlan, setReviewQuestions,
-            setPhases, setCheckpoints, setEngine, setToolDraft, setTodos,
+            setPhases, setCheckpoints, setEngine, setToolDraft, setTodos, setWaitingTeamPlan,
             patchAssistant, patchTurn, markFirstEvent,
         };
         return runBuilderTurn(deps, params);
@@ -237,7 +247,8 @@ export default function useAppBuilderStream({
         const { options, message, isApproval, images } = parsed;
         // A turn needs SOMETHING to act on: user text, an attached picture
         // ("make it look like this" is a complete ask), or a plan approval.
-        if (!message && !isApproval && !images.length) return;
+        // (The start of a team plan that waits is such an approval too: it names the plan, with no text.)
+        if (!message && !isApproval && !images.length && !options.teamStart) return;
 
         let sawError = false;
         const failTurn = (msg: string, code?: string) => {
@@ -317,7 +328,7 @@ export default function useAppBuilderStream({
     return {
         messages, thinkingParts, running, send, stop, sessionId, lastValidation, lastDataModel,
         pendingPlan, reviewQuestions, phases, checkpoints, continuation,
-        turn, engine, toolDraft, todos,
+        turn, engine, toolDraft, todos, teamEnabled, waitingTeamPlan,
     };
 }
 

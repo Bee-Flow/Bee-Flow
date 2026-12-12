@@ -350,6 +350,7 @@ export default function AppRenderer({
     screenParams,
     initialUi = null,
 }: AppRendererProps) {
+    const { t } = useTranslation();
     const screen = useMemo(() => {
         const screens = definition?.screens || [];
         return screens.find((s) => s.id === screenId)
@@ -495,9 +496,7 @@ export default function AppRenderer({
                                 from their role), and to them nothing is being
                                 "previewed" — say what it means for them instead. */}
                             <span>
-                                {mode === 'edit'
-                                    ? 'This screen isn’t visible to the previewed role.'
-                                    : 'You don’t have access to this page. Ask whoever shared this app if you need it.'}
+                                {mode === 'edit' ? t('studio_apps_runtime.screen_hidden_preview', 'This screen isn’t visible to the previewed role.') : t('studio_apps_runtime.screen_hidden_live', 'You don’t have access to this page. Ask whoever shared this app if you need it.')}
                             </span>
                         </div>
                     ) : null}

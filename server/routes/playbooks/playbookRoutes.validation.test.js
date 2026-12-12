@@ -111,6 +111,16 @@ test('a tier they may use is stored as asked, and deep_thinking is measured as p
     assert.deepStrictEqual(storedTiers(), ['thinking', 'deep_thinking']);
 });
 
+// `standard` was the Flow tier; an older client may still send it.
+test('the retired standard tier is accepted and stored as thinking', async () => {
+    permitted = new Set(['fast', 'thinking']);
+    const res = await create({ tier: 'standard' });
+    assert.strictEqual(res.statusCode, 201, JSON.stringify(res.body));
+    assert.deepStrictEqual(storedTiers(), ['thinking']);
+    permitted = new Set(['fast']);
+    assert.strictEqual((await create({ tier: 'standard' })).statusCode, 403, 'measured as thinking');
+});
+
 test('auto is stored while the person has a tier it could land on, and refused when they have none', async () => {
     permitted = new Set(['thinking']);
     assert.strictEqual((await create({ tier: 'auto' })).statusCode, 201, 'the builders choose within thinking');

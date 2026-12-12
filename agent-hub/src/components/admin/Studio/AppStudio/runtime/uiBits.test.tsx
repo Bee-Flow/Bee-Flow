@@ -109,4 +109,14 @@ describe('ErrorText', () => {
         getByRole('button', { name: 'Try again' }).click();
         expect(retried).toBe(1);
     });
+
+    it('says a read this viewer may not make in one plain sentence, without the server word for it', async () => {
+        const { ErrorText } = await import('./uiBits');
+        const { makeDataError } = await import('@/api/dataErrors');
+        const err = makeDataError({ status: 403, message: 'Forbidden' });
+        const { getByRole, queryByText } = render(<ErrorText error={err} errorCode={err.code} />);
+        expect(getByRole('alert').textContent).toContain('You may not see what belongs here.');
+        expect(queryByText(/Forbidden/)).toBeNull();
+        expect(queryByText('This could not be loaded.')).toBeNull();
+    });
 });

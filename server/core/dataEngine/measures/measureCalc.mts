@@ -22,8 +22,10 @@ export type MeasureParam = { name?: unknown; type?: unknown; default?: unknown }
 export type Measure = {
     id?: unknown; key?: unknown; name?: unknown; description?: unknown;
     table?: unknown;
-    agg?: { fn?: unknown; field?: unknown; expr?: unknown; orderBy?: unknown; per?: unknown } | null;
+    agg?: { fn?: unknown; field?: unknown; expr?: unknown; orderBy?: unknown; per?: unknown; lastPeriod?: unknown } | null;
     where?: unknown; dateField?: unknown; grain?: unknown; format?: unknown;
+    /** "then": a changing value of a table of things is read as it was on `dateField` (measureTime.mts). */
+    asOf?: unknown;
     calc?: unknown; params?: unknown;
 };
 

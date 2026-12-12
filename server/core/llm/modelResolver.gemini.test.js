@@ -38,10 +38,10 @@ test("the fast tier asks for 'minimal' where the model has it, else 'low'", asyn
 test('Gemini 3+ does not get the tier-default temperature; an admin-set one stays', async () => {
     config.rows['chat_model_tiers'] = {
         fast: { modelId: 'gemini-3-flash-preview' },
-        standard: { modelId: 'gemini-4-carbon', temperature: 0.3 },
+        writer: { modelId: 'gemini-4-carbon', temperature: 0.3 },
         thinking: { modelId: 'gemini-2.5-pro' },
     };
     assert.strictEqual((await getTierConfig('fast')).temperature, undefined);
-    assert.strictEqual((await getTierConfig('standard')).temperature, 0.3);
+    assert.strictEqual((await getTierConfig('writer')).temperature, 0.3);
     assert.strictEqual(typeof (await getTierConfig('thinking')).temperature, 'number', '2.5 keeps the tier default');
 });

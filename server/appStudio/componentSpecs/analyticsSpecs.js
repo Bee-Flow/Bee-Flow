@@ -20,6 +20,7 @@ const ANALYTICS_SPECS = {
         events: ['onRowClick', 'onRowSelect'],
         props: {
             showViewOptions: { type: 'boolean', since: 3, description: 'False hides the View menu. Defaults to true.' },
+            exportable: { type: 'boolean', default: false, since: 5, description: 'Offers a download of what this grid shows over measures. It is CSV or a spreadsheet, for the people who see it, under their own access. Off by default; switched on, it is a line of the check before publication.' },
             source: { type: 'binding', default: { kind: 'static', value: [] } },
             columns: {
                 type: 'list', maxItems: LIMITS.MAX_DATA_GRID_COLUMNS, default: [],
@@ -282,6 +283,28 @@ const ANALYTICS_SPECS = {
                 'How the value axis and the tooltip write the numbers of this chart.',
                 'It refines valueFormat (number, currency or percent): pattern does not apply here, and unitLabel is still written after the number.',
             ),
+            // Schema 5: a chart over measures is part of a report (a screen with filters).
+            interactions: {
+                type: 'list', maxItems: LIMITS.MAX_CHART_INTERACTIONS, default: [], since: 5,
+                itemShape: {
+                    target: { type: 'string', required: true, maxLen: 80 },
+                    mode: { type: 'enum', values: ['filter', 'none'], default: 'none' },
+                },
+                description: 'What a click on this chart does to the other visuals of the screen. By default it filters every visual that can follow it. An entry { target: <node id>, mode: none } leaves that visual out.',
+            },
+            drill: {
+                type: 'list', maxItems: LIMITS.MAX_CHART_DRILL_LEVELS, default: [], since: 5,
+                itemShape: {
+                    date: { type: 'string', maxLen: 200 },
+                    level: { type: 'enum', values: ['year', 'quarter', 'month', 'day'] },
+                    path: { type: 'string', maxLen: 200 },
+                },
+                description: 'The levels a click on a bar drills through, coarse to fine. Each is { date, level } or { path }; the next level opens inside the chart, with a way back. The chart\'s own split is the first level.',
+            },
+            drillTarget: {
+                type: 'string', maxLen: 80, default: null, since: 5,
+                description: 'The id of a screen a click on a bar or point opens. It carries the filters of this screen and the clicked bar.',
+            },
         },
         events: ['onRowClick'],
         styleKnobs: ['span', 'height'],
@@ -312,6 +335,30 @@ const ANALYTICS_SPECS = {
             },
             showTotals: { type: 'boolean', default: true },
             emptyText: { type: 'string', maxLen: 200, default: 'Nothing to show yet.' },
+            matrixMeasures: {
+                type: 'stringList', maxItems: 16, itemMaxLen: 80, default: [], since: 5,
+                description: 'Makes this pivot a matrix on measures. These are the keys of the measures it shows. The server reads them (every number under the viewer\'s own access), with `matrixRows` down the side and `matrixColumns` across the top, and `source`, `rows`, `columns` and `values` are not used.',
+            },
+            matrixRows: {
+                type: 'list', maxItems: 4, default: [], since: 5,
+                itemShape: {
+                    date: { type: 'string', maxLen: 200 },
+                    level: { type: 'enum', values: ['year', 'quarter', 'month', 'day'] },
+                    path: { type: 'string', maxLen: 200 },
+                },
+                description: 'The fields down the side of a matrix, each { path } or { date, level }.',
+            },
+            matrixColumns: {
+                type: 'list', maxItems: 2, default: [], since: 5,
+                itemShape: {
+                    date: { type: 'string', maxLen: 200 },
+                    level: { type: 'enum', values: ['year', 'quarter', 'month', 'day'] },
+                    path: { type: 'string', maxLen: 200 },
+                },
+                description: 'The fields across the top of a matrix, each { path } or { date, level }.',
+            },
+            subtotals: { type: 'boolean', default: false, since: 5, description: 'Shows a subtotal after each group of the first field down the side. It applies to a matrix with more than one field down the side.' },
+            exportable: { type: 'boolean', default: false, since: 5, description: 'Offers a download of what this part shows. It is CSV or a spreadsheet, for the people who see it, under their own access. Off by default; switched on, it is a line of the check before publication.' },
         },
         styleKnobs: ['span', 'size'],
         defaultStyle: { span: 12 },

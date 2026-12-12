@@ -15,6 +15,14 @@
         "key": "studio_code.act_edit",
         "en": "Changed a code file"
     },
+    "app_code_export": {
+        "key": "studio_code.act_export",
+        "en": "Exported the code"
+    },
+    "app_code_import": {
+        "key": "studio_code.act_import",
+        "en": "Imported the code"
+    },
     "app_code_list": {
         "key": "studio_code.act_list",
         "en": "Listed the code files"
@@ -26,6 +34,14 @@
     "app_code_read": {
         "key": "studio_code.act_read",
         "en": "Read a code file"
+    },
+    "app_code_render": {
+        "key": "studio_code.act_render",
+        "en": "Drew a code component"
+    },
+    "app_code_screen": {
+        "key": "studio_code.act_screen",
+        "en": "Made a code screen"
     },
     "app_code_types": {
         "key": "studio_code.act_types",
@@ -75,6 +91,10 @@
         "key": "studio_apps_schedule.act_list_triggers",
         "en": "Read triggers"
     },
+    "app_model_shape": {
+        "key": "studio_model.act_shape",
+        "en": "Looked at what the table is made of"
+    },
     "app_move_section": {
         "key": "studio_apps_tab.act_move_section",
         "en": "Moved a section"
@@ -83,6 +103,18 @@
         "key": "studio_mail_import.act_preview_mailbox_import",
         "en": "Previewed a mail file import"
     },
+    "app_preview_recipe": {
+        "key": "studio_query.act_preview_recipe",
+        "en": "Looked at the steps of a table"
+    },
+    "app_propose_baseline": {
+        "key": "studio_tests.act_propose_baseline",
+        "en": "Proposed a screen baseline"
+    },
+    "app_propose_column": {
+        "key": "studio_query.act_propose_column",
+        "en": "Proposed a new column"
+    },
     "app_propose_expectation": {
         "key": "studio_tests.act_propose_expectation",
         "en": "Proposed a test change"
@@ -90,6 +122,18 @@
     "app_propose_field_change": {
         "key": "studio_tests.act_propose_field_change",
         "en": "Proposed a field change"
+    },
+    "app_propose_model": {
+        "key": "studio_model.act_propose",
+        "en": "Proposed a model"
+    },
+    "app_propose_speed": {
+        "key": "studio_speed.act_propose",
+        "en": "Proposed an index"
+    },
+    "app_propose_test_data": {
+        "key": "studio_tests.act_propose_test_data",
+        "en": "Proposed test data"
     },
     "app_query_measures": {
         "key": "studio_measures.act_query_measures",
@@ -147,6 +191,10 @@
         "key": "studio_mail_import.act_set_mailbox_import",
         "en": "Set up a mail file import"
     },
+    "app_set_recipe": {
+        "key": "studio_query.act_set_recipe",
+        "en": "Saved the steps of a table"
+    },
     "app_set_record_trigger": {
         "key": "studio_apps_h4.act_set_record_trigger",
         "en": "Set a record trigger"
@@ -158,6 +206,10 @@
     "app_set_trigger": {
         "key": "studio_apps_schedule.act_set_trigger",
         "en": "Set a trigger"
+    },
+    "app_table_speed": {
+        "key": "studio_speed.act_read",
+        "en": "Looked at the speed of a table"
     },
     "app_unwrap_node": {
         "key": "studio_apps_tab.act_unwrap_node",
@@ -182,6 +234,10 @@
     "app_upsert_test": {
         "key": "studio_tests.act_upsert_test",
         "en": "Wrote a test"
+    },
+    "app_upsert_test_data": {
+        "key": "studio_tests.act_upsert_test_data",
+        "en": "Wrote test data"
     },
     "app_wrap_nodes": {
         "key": "studio_apps_tab.act_wrap_nodes",

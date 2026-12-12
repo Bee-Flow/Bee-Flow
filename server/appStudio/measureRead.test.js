@@ -7,8 +7,7 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { openMeasureWorld, MANAGER, MEMBER } = require('../testUtils/measureWorld.testkit');
-const { makeMeasureCacheStore, MEASURE_CACHE_DDL } = require('../stores/studioAppData/measureCache.mts');
+const { openCachedMeasureWorld, MANAGER, MEMBER } = require('../testUtils/measureWorld.testkit');
 const { runMeasureRead } = require('./measureRead.mts');
 const { usePglitePool } = require('../testUtils/pglitePool');
 
@@ -21,12 +20,7 @@ let cache;
 const versions = { orders: 1, staff: 1, customers: 1, countries: 1 };
 const statements = [];
 
-before(async () => {
-    world = await openMeasureWorld();
-    await cachePg.pg.exec("CREATE TABLE studio_apps (id TEXT PRIMARY KEY); INSERT INTO studio_apps (id) VALUES ('app-1')");
-    for (const sql of MEASURE_CACHE_DDL) await cachePg.pg.exec(sql);
-    cache = makeMeasureCacheStore({ query: (sql, params) => cachePg.pg.query(sql, params) });
-});
+before(async () => { ({ world, cache } = await openCachedMeasureWorld(cachePg.pg)); });
 after(async () => { await world.close(); await cachePg.close(); });
 
 const deps = (over = {}) => ({
@@ -183,4 +177,23 @@ test('a calendar table built from other settings: the read queues a build and an
         assert.deepEqual((await readAs(changed)).rows, [{ fy: 'FY2025', revenue: 380 }]);
         assert.equal((await readAs(changed)).cached, true);
     } finally { await world.engine.exec('DROP TABLE IF EXISTS "_bf_calendar"'); }
+});
+
+test('every read of a model table goes in the question log by its shape, with its time; a cached answer is counted apart', async () => {
+    const logged = [];
+    const asModel = (table) => (table.key === 'orders' ? { ...table, layer: 'model' } : table);
+    const model = { ...world.model, tables: world.model.tables.map(asModel) };
+    const ctx = { ...ctxFor(MANAGER), model, orgId: 'o1' };
+    const q = { kind: 'measures', measures: ['order_count'], by: [{ field: 'status' }], filters: [{ field: 'status', op: 'eq', value: 'paid' }] };
+    const d = deps({ logQuestion: (rec) => logged.push(rec) });
+    await runMeasureRead(ctx, q, { deps: d });
+    await runMeasureRead(ctx, q, { deps: d });
+    assert.equal(logged.length, 2);
+    assert.deepEqual(logged.map((r) => r.cached), [false, true]);
+    assert.ok(logged[0].ms >= 0 && logged[1].ms === 0);
+    assert.deepEqual([logged[0].appId, logged[0].orgId], ['app-1', 'o1']);
+    assert.equal(logged[0].shape.kind, 'measure');
+    assert.deepEqual(logged[0].shape.filters, [{ col: 'status', op: 'eq' }]);
+    assert.deepEqual(logged[0].shape.group, ['status']);
+    assert.equal(JSON.stringify(logged).includes('paid'), false, 'no value of a condition is kept');
 });

@@ -15,7 +15,7 @@
  *   - Images in the history and the earlier tier is the picture tier: hold it,
  *     unless the classifier's pick can also see images.
  *   - A move UP (fast < thinking < deep_thinking), or to or from a tier with no
- *     rank (writer, standard, vision, ...), happens on a confident verdict only.
+ *     rank (writer, vision, ...), happens on a confident verdict only.
  *     Every verdict counts as confident except a classify-service score under
  *     AUTO_TIER_ESCALATE_MIN.
  *   - A move DOWN happens only when the cache has nothing to lose: the earlier

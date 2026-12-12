@@ -27,18 +27,27 @@ interface TabsProps<T extends string> {
     label: string;
     idPrefix: string;
     className?: string;
+    /**
+     * Wrap onto a second line when the tabs do not fit, instead of scrolling sideways: for a narrow
+     * panel with many tabs, where a scrolled row hides tabs without a hint that they are there.
+     */
+    wrap?: boolean;
 }
 
 export const tabId = (prefix: string, id: string) => `${prefix}-tab-${id}`;
 export const tabPanelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
 
-export function Tabs<T extends string>({ items, value, onChange, label, idPrefix, className }: TabsProps<T>) {
+export function Tabs<T extends string>({ items, value, onChange, label, idPrefix, className, wrap = false }: TabsProps<T>) {
     const ids = items.map((item) => item.id);
     return (
         <div
             role="tablist"
             aria-label={label}
-            className={cx('flex min-w-0 gap-1 overflow-x-auto overflow-y-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}
+            className={cx(
+                'flex min-w-0 gap-1 py-1',
+                wrap ? 'flex-wrap' : 'overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+                className,
+            )}
         >
             {items.map((item) => {
                 const selected = item.id === value;

@@ -63,25 +63,25 @@ test('isGemini3Model — stateless across calls (no /g lastIndex leakage)', () =
 // ── applyBuilderTierFloor ───────────────────────────────────────────
 
 test('applyBuilderTierFloor — small model floored to first non-small tier in order', () => {
-    const tiers = { fast: { modelId: 'ministral-8b' }, standard: { modelId: 'claude-sonnet-4-6' }, thinking: { modelId: 'claude-opus-4-8' } };
+    const tiers = { fast: { modelId: 'ministral-8b' }, thinking: { modelId: 'claude-sonnet-4-6' }, deep_thinking: { modelId: 'claude-opus-4-8' } };
     const r = applyBuilderTierFloor('fast', 'ministral-8b', tiers);
-    assert.deepStrictEqual(r, { tier: 'standard', modelId: 'claude-sonnet-4-6' });
+    assert.deepStrictEqual(r, { tier: 'thinking', modelId: 'claude-sonnet-4-6' });
 });
 
 test('applyBuilderTierFloor — floor order skips tiers whose model is also small', () => {
-    const tiers = { fast: { modelId: 'ministral-8b' }, standard: { modelId: 'gpt-5-mini' }, thinking: { modelId: 'claude-opus-4-8' } };
+    const tiers = { fast: { modelId: 'ministral-8b' }, thinking: { modelId: 'gpt-5-mini' }, deep_thinking: { modelId: 'claude-opus-4-8' } };
     const r = applyBuilderTierFloor('fast', 'ministral-8b', tiers);
-    assert.deepStrictEqual(r, { tier: 'thinking', modelId: 'claude-opus-4-8' }, 'small standard tier skipped');
+    assert.deepStrictEqual(r, { tier: 'deep_thinking', modelId: 'claude-opus-4-8' }, 'small thinking tier skipped');
 });
 
 test('applyBuilderTierFloor — non-small model unchanged', () => {
-    const tiers = { fast: { modelId: 'ministral-8b' }, standard: { modelId: 'claude-sonnet-4-6' } };
-    const r = applyBuilderTierFloor('standard', 'claude-sonnet-4-6', tiers);
-    assert.deepStrictEqual(r, { tier: 'standard', modelId: 'claude-sonnet-4-6' });
+    const tiers = { fast: { modelId: 'ministral-8b' }, thinking: { modelId: 'claude-sonnet-4-6' } };
+    const r = applyBuilderTierFloor('thinking', 'claude-sonnet-4-6', tiers);
+    assert.deepStrictEqual(r, { tier: 'thinking', modelId: 'claude-sonnet-4-6' });
 });
 
 test('applyBuilderTierFloor — small-only org keeps the small model', () => {
-    const tiers = { fast: { modelId: 'ministral-8b' }, standard: { modelId: 'gpt-5-mini' } };
+    const tiers = { fast: { modelId: 'ministral-8b' }, thinking: { modelId: 'gpt-5-mini' } };
     const r = applyBuilderTierFloor('fast', 'ministral-8b', tiers);
     assert.deepStrictEqual(r, { tier: 'fast', modelId: 'ministral-8b' });
 });

@@ -4441,9 +4441,9 @@
   "newerSchema": {
     "ok": false,
     "errors": [
-      "This app was made with a newer version of Bee Flow (definition version 999; this installation reads up to 4). Update Bee Flow to change it."
+      "This app was made with a newer version of Bee Flow (definition version 999; this installation reads up to 5). Update Bee Flow to change it."
     ],
-    "sha": "7e1ddb8fe46b4868c19b01266a3cb91b5065971d2f2dc5bd7656be4a4f67aeaf"
+    "sha": "1a22271760642e2d2fd08abb8eedca4f817226837343c2cf28879d7a0069d332"
   },
   "validationErrors": {
     "ok": false,

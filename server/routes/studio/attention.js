@@ -186,13 +186,13 @@ const requireSession = (req, res, next) => (req.session?.isAuthenticated && user
  * @param {Finding} finding
  */
 function toRow(source, finding) {
-    /** @type {{ source: string, code: string, severity: string, kind: string, targetId: string | null, message: string, deepLink: string | null, remediation?: string }} */
+    /** @type {{ source: string, code: string, severity: string, kind: string, targetId: string | null, targetTitle: string | null, message: string, deepLink: string | null, remediation?: string }} */
     const row = {
         source: source.key,
         code: finding.code,
         severity: finding.severity,
         kind: finding.kind,
-        targetId: finding.targetRef?.id ?? null,
+        targetId: finding.targetRef?.id ?? null, targetTitle: finding.targetRef?.title ?? null,
         message: finding.message,
         // completeness.js's helper, unless the source can prove a link its
         // general map is not allowed to build (see solutionDeepLink).

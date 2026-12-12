@@ -45,7 +45,7 @@ export interface AppBuilderDoneInfo {
 
 export interface UseAppBuilderStreamOptions {
     appId?: string | null;
-    onDraft?: (definition: unknown, version: unknown, appId: unknown, meta: { lastCall: unknown }) => void;
+    onDraft?: (definition: unknown, version: unknown, appId: unknown, meta: { lastCall: unknown; landed?: string }) => void;
     onDone?: (info: AppBuilderDoneInfo) => void;
     onError?: (message: string, code?: string) => void;
     onDataModel?: (model: unknown) => void;
@@ -68,6 +68,10 @@ export interface AppBuilderSendOptions {
     workMode?: string;
     /** 'auto' | 'always' | 'never' — force/suppress the plan-first flow. */
     planMode?: string;
+    /** A team builds (several agents led by a coordinator): the turn goes to the team's route, in the chosen work mode. */
+    team?: boolean;
+    /** Start the team plan that waits for the person, by its id (with `team`; no text). */
+    teamStart?: { planId: string };
     [key: string]: unknown;
 }
 
@@ -108,6 +112,8 @@ export interface AppBuilderStreamDeps {
     setEngine: Dispatch<SetStateAction<BuilderEngine | null>>;
     setToolDraft: Dispatch<SetStateAction<BuilderToolDraft | null>>;
     setTodos: Dispatch<SetStateAction<BuilderTodo[]>>;
+    /** The id of the team plan that waits for the person's start, as the server says at the end of a turn. */
+    setWaitingTeamPlan: Dispatch<SetStateAction<string | null>>;
     patchAssistant: (fn: (m: BuilderMessage) => BuilderMessage) => void;
     patchTurn: (fn: (t: BuilderTurn) => Partial<BuilderTurn>) => void;
     markFirstEvent: () => void;

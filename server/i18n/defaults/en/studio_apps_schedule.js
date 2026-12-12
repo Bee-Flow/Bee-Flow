@@ -43,4 +43,12 @@ module.exports = {
     "studio_apps_schedule.panel.tz": "Time zone",
     "studio_apps_schedule.runs.origin_trigger": "Trigger",
     "studio_apps_schedule.runs.triggers_only": "Only runs a trigger started",
+    "studio_apps_schedule.panel.action_gone": "An action that is no longer in the app",
+    "studio_apps_schedule.finding.action_empty": "The action this trigger runs has no steps yet, so it has nothing to do. Add a step, for example one that mails the report.",
+    "studio_apps_schedule.finding.step_needs_page": "The action this trigger runs has a step that needs someone at the page. A trigger runs with nobody there: put that step in an action behind a button.",
+    "studio_apps_schedule.finding.threshold_measure": "Choose the measure this warning watches.",
+    "studio_apps_schedule.finding.threshold_op": "Choose whether the warning is about rising above or falling below the limit.",
+    "studio_apps_schedule.finding.threshold_value": "Fill in the limit the measure is compared with.",
+    "studio_apps_schedule.finding.threshold_schedule": "Choose how often the measure is checked.",
+    "studio_apps_schedule.finding.threshold_measure_gone": "The measure this warning watches is no longer in the app. Choose another one.",
 };

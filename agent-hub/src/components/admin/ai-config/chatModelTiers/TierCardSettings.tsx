@@ -1,14 +1,12 @@
-// The expanded settings of one standard tier: token limit, temperature,
-// reasoning controls and (Flow) the bootstrap model. Same state and handlers
-// as before; only the markup is a grid of compact fields.
+// The expanded settings of one standard tier: token limit, temperature and
+// reasoning controls. Same state and handlers as before; only the markup is a
+// grid of compact fields.
 import { CLAUDE_RECOMMENDED, type TierDef, type TierDefaults } from './constants';
 import { clampToEfforts, defaultTierEffort, getModelMeta, isClaudeAdaptiveOnly, isClaudeModel, isClaudeReasoning, isGpt5, isGpt5Pro, isGpt56Plus, openAIEffortOptions, stampedEffortOptions } from './modelMeta';
 import { recommendedModelId } from './claudeRecommendations';
 import TierThinkingFields from './TierThinkingFields';
 import MaxTokensField, { modelMaxOutput } from './MaxTokensField';
 import type { TierSettings, CatalogModel } from './tierTypes';
-import { getModelDisplayName } from '@/api/modelMeta';
-import SearchableModelSelect from '../../shared/SearchableModelSelect';
 import { FieldGrid, Field, InlineHint } from '@/components/shared/SettingsList';
 import { Button } from '@/ui/Button';
 import { Select, Switch, TextField } from '@/ui/fields';
@@ -138,28 +136,6 @@ function ReasoningFields({ tier, tierConfig, updateFn, defaults, stampedEfforts,
     );
 }
 
-/** Flow only: a cheap model for the per-conversation skill bootstrap pass, whatever the main model is. */
-function BootstrapField({ tierConfig, updateFn, chatModels, byProvider, hiddenModelIds, toggleHiddenModel }: Pick<TierCardSettingsProps, 'tierConfig' | 'updateFn' | 'chatModels' | 'byProvider' | 'hiddenModelIds' | 'toggleHiddenModel'>) {
-    const { t } = useTranslation();
-    const model = chatModels.find(m => m.id === tierConfig.bootstrapModelId);
-    const display = model ? getModelDisplayName(model) : null;
-    const label = model ? (display !== model.id ? display : model.id) : t('admin_ai_config.tier_same_as_main', 'Same as main model');
-    return (
-        <Field
-            label={t('admin_ai_config.tier_bootstrap', 'Bootstrap model (cheap & fast)')}
-            hint={t('admin_ai_config.tier_bootstrap_hint', 'Used once per direct chat to plan the conversation\'s Flow stages. Pick a small, fast model to cut planning cost. Leave empty to reuse the main model.')}
-        >
-            <SearchableModelSelect
-                value={tierConfig.bootstrapModelId || ''}
-                label={label}
-                groups={byProvider}
-                onChange={({ modelId }) => updateFn('standard', 'bootstrapModelId', modelId || '')}
-                hiddenIds={hiddenModelIds}
-                onToggleHidden={toggleHiddenModel} />
-        </Field>
-    );
-}
-
 /** The fields every tier with defaults has: limits, reasoning, Claude's thinking mode. */
 function DefaultsFields(props: TierCardSettingsProps & { defaults: TierDefaults }) {
     const { t } = useTranslation();
@@ -225,7 +201,6 @@ export default function TierCardSettings(props: TierCardSettingsProps) {
             )}
             <FieldGrid>
                 {defaults && <DefaultsFields {...props} defaults={defaults} />}
-                {tier.key === 'standard' && <BootstrapField {...props} />}
             </FieldGrid>
             {defaults && adaptiveOnly && (
                 <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>

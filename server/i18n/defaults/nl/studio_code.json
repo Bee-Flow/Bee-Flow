@@ -104,7 +104,13 @@
     "studio_code.wire_none_screen": "Geen scherm",
     "studio_code.wire_none_var": "Geen variabele",
     "studio_code.wire_targets": "Schermen die het opent",
-    "studio_code.wire_vars": "Variabelen die het gebruikt"
+    "studio_code.wire_vars": "Variabelen die het gebruikt",
+    "studio_code.act_screen": "Een codescherm gemaakt",
+    "studio_code.act_render": "Een codecomponent getekend",
+    "studio_code.act_export": "De code geëxporteerd",
+    "studio_code.act_import": "De code geïmporteerd",
+    "studio_code.screen_kind_code": "Codescherm",
+    "studio_code.screen_kind_code_hint": "Dit hele scherm is één codecomponent. Wijzig het met de assistent of in het codepaneel."
   },
   "sameAsEnglish": [
     "studio_code.build",

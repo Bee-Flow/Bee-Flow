@@ -6,12 +6,6 @@
         "Claude-instellingen"
       ]
     },
-    "admin_ai_config.tier_bootstrap_hint": {
-      "nl": "Eén keer per direct chat gebruikt om de Flow-fasen van het gesprek te plannen. Kies een klein, snel model om de planningskosten te verlagen. Laat leeg om het hoofdmodel te hergebruiken.",
-      "was": [
-        "Eén keer per direct chat gebruikt om de Flow-fasen van het gesprek te plannen. Kies een klein/snel model (bijv. Haiku) om de planningskosten te verlagen. Laat leeg om het hoofdmodel te hergebruiken."
-      ]
-    },
     "admin_ai_config.tier_verb_hint": {
       "nl": "Lengte en detailniveau van de uitvoer.",
       "was": [

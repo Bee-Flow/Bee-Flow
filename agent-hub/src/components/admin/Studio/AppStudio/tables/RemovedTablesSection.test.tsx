@@ -66,9 +66,9 @@ describe('RemovedTablesSection', () => {
     it('a table of a live app asks the acknowledgements a save asks, and comes back with them', async () => {
         vi.spyOn(fieldChangeApi, 'restorePoints').mockResolvedValue({ restorePoints: [REMOVED_TABLE] });
         const line = { key: 'table_wider:member:people_raw.read', code: 'table_wider', need: 'ack' as const, text: 'Wider access: Member may read all rows of the table “Imported people” (was no rows).', msg: { key: 'studio_golive.table_wider', values: { role: 'Member', verb: 'read', rows: 'all rows', table: 'Imported people', was: 'no rows' } } };
-        const refused = new RefusedError('Changes that need your acknowledgement before this data model change is saved: 1.', {
+        const refused = new RefusedError('1 change needs your acknowledgement before this data model change is saved.', {
             status: 409,
-            body: { code: 'golive.needs_ack', error: 'Changes that need your acknowledgement before this data model change is saved: 1.', goLive: { lines: [line], missingAcks: [line.key], sentenceMsg: { key: 'studio_golive.sentence_needs_ack_save', values: { n: 1 } } } },
+            body: { code: 'golive.needs_ack', error: '1 change needs your acknowledgement before this data model change is saved.', goLive: { lines: [line], missingAcks: [line.key], sentenceMsg: { key: 'studio_golive.sentence_needs_ack_save_one', values: { count: 1 } } } },
         });
         const restore = vi.spyOn(fieldChangeApi, 'restoreTable').mockRejectedValueOnce(refused).mockResolvedValueOnce({ success: true, version: 6, restored: 40 });
         const onModelChanged = vi.fn();

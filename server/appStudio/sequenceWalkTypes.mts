@@ -25,7 +25,7 @@ export type PauseRequest = {
     waitingFor?: Obj | null;
 };
 
-export type StepResult = { ok: boolean; result?: unknown; error?: string; code?: string; retryable?: boolean; notes?: string[]; pause?: PauseRequest };
+export type StepResult = { ok: boolean; result?: unknown; error?: string; code?: string; field?: string; retryable?: boolean; notes?: string[]; pause?: PauseRequest };
 
 /** Where a walk paused: the step, what it asked for, and the walk state as JSON (sequenceWalkPause.mts). */
 export type PausedWalk = { path: string; kind: string; ordinal: number | null; ownerActionId: string; request: PauseRequest; state: Obj };
@@ -73,7 +73,7 @@ export type WalkState = {
     /** The stop came from a budget (shouldStop), not from a failing step. */
     truncated: boolean;
     /** `step`: the kind that really failed when it is not `kind` (a step inside a called action), for error.step. */
-    failed: { path: string; kind: string; ordinal: number | null; error: string; code?: string; step?: string } | null;
+    failed: { path: string; kind: string; ordinal: number | null; error: string; code?: string; field?: string; step?: string } | null;
     /** Leaving early (sequenceWalkFlow.mts): a return on its way to the action boundary, a break or continue on its way to its loop. */
     signal?: 'return' | 'break' | 'continue' | null;
     callChain: string[];
@@ -126,4 +126,9 @@ export type OutcomeView = {
     vars: Obj; result: unknown; steps: Map<string, Outcome>;
     /** A saved test: what it recorded instead of doing it (mcpRunHost.mts Capture), read by `sent`, `effects`, `wouldWrite`. */
     captured?: Record<'sent' | 'effects' | 'wouldWrite', { count: number; items: Obj[] }>;
+    /** A saved test in the app's test twin: its tables after the run (`rows.<table>`) and what the draft's triggers would fire on (`fired`). */
+    rows?: Obj;
+    fired?: { count: number; items: Obj[] };
+    /** A trigger test: every trigger the write would start (`fired` is then its own trigger's count). */
+    firedAll?: { count: number; items: Obj[] };
 };

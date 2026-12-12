@@ -129,3 +129,16 @@ test('a reason names the values a builder adds, each in quotes as plain text', (
     const screen = (roles) => ({ id: 'scr_one', name: 'One', sections: [{ id: 'sec_1', children: [{ id: 'cmp_1', type: 'text', visibleToRoles: roles }] }] });
     assert.ok(definitionPartReasons('screen:scr_one', screen(['admin']), screen(['admin', 'sales'])).includes('On screen "One", these roles see more than before: “sales”.'));
 });
+
+test('a part switched to offer a download waits for the owner; switching it off is the builder\'s', () => {
+    const screen = (exportable) => ({ id: 'scr_one', name: 'One', sections: [{ id: 'sec_1', children: [{ id: 'cmp_1', type: 'data_grid', props: { exportable } }] }] });
+    assert.deepEqual(definitionPartReasons('screen:scr_one', screen(false), screen(true)), ['On screen "One", a part now offers what it shows as a file to download.']);
+    assert.equal(definitionPartReasons('screen:scr_one', null, screen(true)).length, 1, 'a new screen with such a part');
+    assert.deepEqual(definitionPartReasons('screen:scr_one', screen(true), screen(false)), []);
+    assert.deepEqual(definitionPartReasons('screen:scr_one', screen(true), screen(true)), []);
+});
+
+test('a delivery that mails another screen waits for the owner and names the screen', () => {
+    const seq = (screenId) => ({ kind: 'sequence', name: 'Weekly', steps: [{ id: 's1', kind: 'send_view', connectorId: 'con_1', screenId, recipients: ['a@x.example'] }] });
+    assert.deepEqual(definitionPartReasons('action:act_a', seq('scr_sales'), seq('scr_salaries')), ['The action "Weekly" mails a screen it did not mail before: “scr_salaries”.']);
+});

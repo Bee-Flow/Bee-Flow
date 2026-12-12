@@ -39,7 +39,7 @@ export interface RuntimeProvider {
     url?: string;
 }
 
-/** The tier a starter model is suggested for. */
+/** The size class a starter model is suggested as (`standard`: the mid-size, between fast and thinking). */
 export type StarterTier = 'fast' | 'standard' | 'thinking' | 'deep_thinking';
 
 /** One entry of GET /ai/local-runtimes/models. */

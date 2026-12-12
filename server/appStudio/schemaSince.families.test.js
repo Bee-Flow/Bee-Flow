@@ -194,3 +194,19 @@ test('the index lists only what is marked: an unmarked catalogue has an empty on
     assert.equal(shared.requiredSchemaVersion(def, index), SCHEMA_VERSION_BASE);
     assert.equal(shared.requiredSchemaVersion(def, index, since.buildShapeTests({ queryShapeMarks: { 'filter.nested': { since: 3, uses: () => true } } })), 3);
 });
+
+test('a trigger needs the version of its kind: an installation that reads up to 4 refuses a definition with a dataReady or a measureThreshold trigger', () => {
+    const { isNewerSchemaVersion } = require('../shared/appDefinition/schemaEnvelope.mjs');
+    const { triggerKind } = require('./triggers/triggerKinds.mts');
+    const action = { act_a: { kind: 'sequence', steps: [] } };
+    const triggers = {
+        dataReady: { id: 'trg_d', kind: 'dataReady', actionId: 'act_a', tableId: 'tbl_orders' },
+        measureThreshold: { id: 'trg_m', kind: 'measureThreshold', actionId: 'act_a', measure: 'revenue', op: 'gt', value: 1, schedule: { everyMinutes: 60 } },
+    };
+    for (const [kind, trigger] of Object.entries(triggers)) {
+        const required = since.requiredSchemaVersion({ actions: action, triggers: [trigger] });
+        assert.equal(required, triggerKind(kind).since, kind);
+        assert.equal(isNewerSchemaVersion({ schemaVersion: required }, 4), true, `${kind}: refused by an installation that reads up to 4`);
+    }
+    assert.equal(since.requiredSchemaVersion({ actions: action, triggers: [{ id: 'trg_s', kind: 'schedule', actionId: 'act_a', schedule: { everyMinutes: 5 } }] }), 3, 'a kind of the base of triggers keeps 3');
+});

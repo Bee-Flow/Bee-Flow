@@ -233,6 +233,7 @@ async function orgAppBreakdown(orgId) {
            LEFT JOIN studio_app_data_meta m
              ON m.app_id = s.id AND m.owner_user_id = s.user_id
           WHERE s.organization_id = $1
+            AND s.twin_of IS NULL
           ORDER BY s.db_size DESC NULLS LAST, s.updated_at DESC`,
         [orgId],
     );

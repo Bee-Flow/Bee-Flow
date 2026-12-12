@@ -104,6 +104,7 @@ interface DataGridInspectorProps {
     look?: string;
     pageSize?: number;
     searchable?: boolean;
+    exportable?: boolean;
     rowActions?: RowAction[];
     emptyText?: string | null;
 }
@@ -233,6 +234,7 @@ export default function DataGridInspector({ node, definition, onCommit, disabled
                 disabled={disabled}
             />
             <Toggle label={t('studio_apps_panels.data_grid.searchable', 'Searchable')} checked={!!props.searchable} onChange={(v) => patch({ searchable: v })} disabled={disabled} size="sm" />
+            <Toggle label={t('studio_reports.inspector.exportable', 'Offer a download (CSV or spreadsheet)')} checked={!!props.exportable} onChange={(v) => patch({ exportable: v })} disabled={disabled} size="sm" />
             <fieldset disabled={disabled} className="min-w-0">
                 <RepeatableList
                     label={t('studio_apps_panels.data_grid.row_actions', 'Row actions')}
@@ -258,7 +260,7 @@ export default function DataGridInspector({ node, definition, onCommit, disabled
     );
 }
 
-registerInspector('data_grid', DataGridInspector, { props: ['source', 'columns', 'selectable', 'density', 'look', 'pageSize', 'searchable', 'rowActions', 'toolbarActions', 'bulkActions', 'addRowLabel', 'addRowActionId', 'emptyText'], items: {
+registerInspector('data_grid', DataGridInspector, { props: ['source', 'columns', 'selectable', 'density', 'look', 'pageSize', 'searchable', 'exportable', 'rowActions', 'toolbarActions', 'bulkActions', 'addRowLabel', 'addRowActionId', 'emptyText'], items: {
         columns: ['key', 'label', 'format', 'formatOptions', 'align', 'width', 'toneFrom', 'sortable', 'filterable', 'editable'],
         rowActions: ['label', 'actionId'],
         toolbarActions: ['label', 'actionId', 'tone'],

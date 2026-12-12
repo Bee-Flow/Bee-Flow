@@ -4,9 +4,9 @@
  * that nobody registered stays queued: a later release that registers the kind runs it.
  *
  *   load      write lane   warehouse load runs (loadRun.mts)
+ *   refresh   write lane   warehouse model tables (refreshRun.mts)
  *
- * The kinds that come later register themselves here, beside their owner: the refresh of model
- * tables, quality checks and erase jobs (write lane), previews (preview lane), the calendar
+ * The kinds that come later register themselves here, beside their owner: quality checks and erase jobs (write lane), previews (preview lane), the calendar
  * table, period recalculation, row steps (write lane), and the go-live checks (golive lane).
  * `derive` jobs are started in process by the derive rules (appStudio/derive/deriveBackfill.mts)
  * and are not queued.

@@ -4,14 +4,15 @@
 // validators (e.g. the agent PUT endpoint) can reject tiers the user can't use.
 //
 // `taskType` defaults to 'direct_chat' which is the only context where the
-// direct-chat-only tiers (`standard`/Flow and `swarm`) are valid.
+// direct-chat-only tier (`swarm`, Investigate) is valid.
 
 const userStore = require('../../stores/userStore');
 const configStore = require('../../stores/configStore');
 const { userHasBetaFeature } = require('./betaFeatures');
 const { fallback } = require('../../utils/bestEffort');
+const { readRetiredTier } = require('./retiredTiers.mts');
 
-const STANDARD_TIER_KEYS = ['fast', 'standard', 'swarm', 'thinking', 'writer', 'pro'];
+const STANDARD_TIER_KEYS = ['fast', 'swarm', 'thinking', 'writer', 'pro'];
 
 // Load global + org custom tiers (org wins on id collision). Mirrors
 // loadMergedCustomTiers in routes/ai/config.js — kept here so the validator
@@ -50,7 +51,8 @@ async function loadGroupTierRule(userId) {
     const tierPermittedByGroups = (tierId) => {
         if (userGroups.length === 0) return true;
         return userGroups.some(g => {
-            const list = Array.isArray(g.allowedTiers) ? g.allowedTiers : [];
+            // A stored retired tier (`standard`) allows the tier that replaced it.
+            const list = Array.isArray(g.allowedTiers) ? g.allowedTiers.map(readRetiredTier) : [];
             return list.length === 0 || list.includes(tierId);
         });
     };
@@ -69,18 +71,12 @@ async function getPermittedTierKeys({ userId, session, taskType = 'direct_chat' 
     const { user, tierPermittedByGroups } = await loadGroupTierRule(userId);
     const userOrgId = user?.organizationId || session?.user?.organizationId || null;
 
-    const hasSkillsFeature = await userHasBetaFeature(userId, 'skills', session).catch(() => false);
-    const hasFlowFeature = await userHasBetaFeature(userId, 'flow', session).catch(() => false);
     const hasSwarmFeature = await userHasBetaFeature(userId, 'swarm', session).catch(() => false);
-    // Flow requires BOTH `flow` (opt-in) and `skills` (runtime dependency).
-    const hasFlowTier = hasFlowFeature && hasSkillsFeature;
 
     const allowed = new Set();
     if (tierPermittedByGroups('auto')) allowed.add('auto');
     for (const key of STANDARD_TIER_KEYS) {
-        if ((key === 'standard' || key === 'swarm') && taskType !== 'direct_chat') continue;
-        if (key === 'standard' && !hasFlowTier) continue;
-        if (key === 'swarm' && !hasSwarmFeature) continue;
+        if (key === 'swarm' && (taskType !== 'direct_chat' || !hasSwarmFeature)) continue;
         if (!tierPermittedByGroups(key)) continue;
         allowed.add(key);
     }

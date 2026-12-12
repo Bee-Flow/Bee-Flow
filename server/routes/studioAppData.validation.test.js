@@ -46,6 +46,17 @@ test('datasets, members, the schema and the cache switch are closed', async () =
     assert.deepStrictEqual(storeQueries(db), []);
 });
 
+test('an export of a visual and a person\'s own report switch are closed', async () => {
+    const call = (method, path, body) => api.call(method, `/api/studio-apps/app1${path}`, { body });
+    const read = { kind: 'measures', measures: ['revenue'] };
+    h.assertRefused(assert, await call('POST', '/data/export-view', { nodeId: 'n1' }), 'body.read', /read is the read the visual makes/);
+    h.assertRefused(assert, await call('POST', '/data/export-view', { read, nodeId: 'n1', format: 'pdf' }), 'body.format', /csv or xlsx/);
+    h.assertRefused(assert, await call('POST', '/data/export-view', { read, nodeId: 'n1', as: 'owner' }), 'body', /"as"/);
+    h.assertRefused(assert, await call('PUT', '/data/report-delivery/me', { deliver: 'no' }), 'body.deliver', /true or false/);
+    h.assertRefused(assert, await call('PUT', '/data/report-delivery/me', { deliver: false, userId: 'u9' }), 'body', /"userId"/);
+    assert.deepStrictEqual(storeQueries(db), []);
+});
+
 test('the session is checked before the query', async () => {
     const res = await records('?filter=nope', null);
     assert.strictEqual(res.status, 401);

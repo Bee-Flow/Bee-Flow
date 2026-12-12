@@ -69,7 +69,8 @@ export const TABLE_JOBS_DDL: readonly string[] = Object.freeze([
  *                it stopped before the end of the source (a cap)
  *   error_code   a fixed code next to `error` (the sentence); never a value of a row
  *   lag_seconds  how far the table was behind its source when the run ended
- *   payload      the job's own settings (a preview's limit); never a value of a row
+ *   payload      the job's own settings (a preview's limit, a period to rebuild); never a value of a row
+ *   refresh_mode a refresh: whole, in parts or a period, and why (codes, counts, a sentence)
  *
  * A golive job of the go-live checks that was written before this lane existed (kind 'golive',
  * table_id '_app') is moved onto it here. The unique index of ONE running job per table now
@@ -96,6 +97,8 @@ function queueDdl(): string[] {
         add('error_code TEXT'),
         add('lag_seconds INTEGER'),
         add('payload JSONB'),
+        // A refresh: which way it ran (whole, in parts, a period) and why, as codes and counts.
+        add('refresh_mode JSONB'),
         `UPDATE studio_app_table_jobs SET lane = 'golive' WHERE kind = 'golive' AND lane <> 'golive'`,
         `CREATE UNIQUE INDEX IF NOT EXISTS idx_studio_app_table_jobs_running_write
             ON studio_app_table_jobs(app_id, table_id) WHERE status = 'running' AND lane = 'write'`,

@@ -9,7 +9,8 @@
 'use strict';
 
 const { HttpError } = require('../../core/http/errors');
-const { isLayerTable } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
+// Which tables a builder does not read at all: the one rule, appStudio/layerReadRole.mts.
+const { ownerOnlyTable } = require('../../appStudio/layerReadRole.mts');
 
 /**
  * A builder's read of the rows in the designer: the right `rows` of the decision table on this route.
@@ -24,9 +25,10 @@ function designerRead(req, res) {
 }
 
 /**
- * The data model a request works on. The rows a source loads (a warehouse layer table) are read by
- * the app's owner alone: a builder works on the model without them, so no records, query or batch
- * read of theirs can name one, and a route on one by id answers that it is the owner's.
+ * The data model a request works on. The rows a source loads (a raw table) are read by the app's
+ * owner alone: a builder works on the model without them, so no records, query or batch read of
+ * theirs can name one, and a route on one by id answers that it is the owner's. A model table stays:
+ * a builder reads it under their own app role (appStudio/layerReadRole.mts roleFor).
  * @param {import('express').Response} res
  * @param {DataModel} model  a model whose `tables` is a list (the caller checked)
  * @param {string | undefined} tableId
@@ -35,7 +37,7 @@ function designerRead(req, res) {
 function modelFor(res, model, tableId) {
     const tables = /** @type {DataTable[]} */ (model.tables || []);
     if (res.locals?.buildRole !== 'builder') return /** @type {DataModel & { tables: DataTable[] }} */ (model);
-    const isLoaded = (/** @type {DataTable} */ t) => !!t && isLayerTable(t);
+    const isLoaded = (/** @type {DataTable} */ t) => !!t && ownerOnlyTable(t);
     if (tableId && tables.some((t) => isLoaded(t) && (t.id === tableId || t.key === tableId))) {
         throw new HttpError(403, 'owner_only', 'Only the owner of the app reads the rows a source loaded.');
     }

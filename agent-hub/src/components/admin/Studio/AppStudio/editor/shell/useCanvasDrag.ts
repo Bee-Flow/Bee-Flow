@@ -51,6 +51,13 @@ interface CanvasDragInputs {
     setDropHint: Dispatch<SetStateAction<DropHint | null>>;
 }
 
+interface PointerDelta { x: number; y: number }
+
+/** The pointer stands where the last preview was applied: a target change now came from that preview's reflow. */
+function pointerUnmoved(last: PointerDelta | null, delta: PointerDelta | undefined): boolean {
+    return !!last && !!delta && last.x === delta.x && last.y === delta.y;
+}
+
 type DragData = { type?: string; componentType?: string; node?: { type?: string } };
 const dragData = (event: { active?: { data?: { current?: unknown } } | null }): DragData => (event.active?.data?.current || {}) as DragData;
 
@@ -65,10 +72,27 @@ export function useCanvasDrag({ t, dispatch, definitionRef, screenIdRef, commitD
     // The transient preview's last resolved target, so an unchanged target does
     // not re-dispatch a fresh definition on every one of dragOver's many events.
     const previewTargetRef = useRef<string | null>(null);
+    // The pointer offset at which the last preview was applied. A preview moves
+    // the node, the canvas reflows, and the droppable under a pointer that has
+    // not moved can change from that reflow alone (a field slides away and the
+    // form's own padding is under it, then the field slides back). Following
+    // such a change moves the node back, which reflows again: an endless
+    // update loop. Only a target reached by moving the pointer changes the
+    // preview; the drop itself always resolves against the snapshot.
+    const previewDeltaRef = useRef<PointerDelta | null>(null);
+    // Shows the preview for `target` (null: the pre-drag snapshot) unless it is already the one shown.
+    const showPreview = useCallback((target: string | null, build: () => AppDefinition, delta: PointerDelta | undefined) => {
+        if (previewTargetRef.current === target) return;
+        previewTargetRef.current = target;
+        previewDeltaRef.current = delta ? { x: delta.x, y: delta.y } : null;
+        const next = build();
+        if (next !== definitionRef.current) dispatch({ type: 'set_definition', definition: next });
+    }, [dispatch, definitionRef]);
 
     const handleDragStart = useCallback((event: DragStartEvent) => {
         dragSnapshotRef.current = definitionRef.current;
         previewTargetRef.current = null;
+        previewDeltaRef.current = null;
         const data = dragData(event);
         const type = data.type === 'palette' ? data.componentType : data.node?.type;
         const entry = (APP_COMPONENT_TYPES as Record<string, { label?: string; icon?: ActiveDrag['Icon'] } | undefined>)[type as string];
@@ -107,6 +131,7 @@ export function useCanvasDrag({ t, dispatch, definitionRef, screenIdRef, commitD
         if (!res || res.op !== 'move') return;
         const found = findNode(base, res.nodeId);
         if (!found) return;
+        if (pointerUnmoved(previewDeltaRef.current, event.delta)) return;
         if (found.parent.id === res.toParentId) {
             // Back over the node's OWN parent. Same-parent reorders are
             // deliberately not previewed — applying them live makes the items
@@ -114,21 +139,15 @@ export function useCanvasDrag({ t, dispatch, definitionRef, screenIdRef, commitD
             // earlier cross-parent preview applied, so the node sat in the
             // section the pointer had passed through while the indicator
             // pointed at the one it was over. Revert to the snapshot instead.
-            if (previewTargetRef.current !== null) {
-                previewTargetRef.current = null;
-                if (definitionRef.current !== base) dispatch({ type: 'set_definition', definition: base });
-            }
+            showPreview(null, () => base, event.delta);
             return;
         }
         // dragOver fires continuously; re-deriving the same move would hand the
         // reducer a fresh definition object per event. Only an actually
         // different target is worth a render.
         const target = `${res.toParentId}#${res.index ?? 'end'}`;
-        if (previewTargetRef.current === target) return;
-        previewTargetRef.current = target;
-        const next = moveNode(base, res.nodeId, { toParentId: res.toParentId, index: res.index ?? undefined });
-        if (next !== definitionRef.current) dispatch({ type: 'set_definition', definition: next });
-    }, [dispatch, definitionRef, screenIdRef, setDropHint]);
+        showPreview(target, () => moveNode(base, res.nodeId, { toParentId: res.toParentId, index: res.index ?? undefined }), event.delta);
+    }, [screenIdRef, setDropHint, showPreview]);
 
     const finishDrag = useCallback((event: DragEndEvent, cancelled: boolean) => {
         const snapshot = dragSnapshotRef.current;
@@ -146,7 +165,7 @@ export function useCanvasDrag({ t, dispatch, definitionRef, screenIdRef, commitD
         // real result computed against the SNAPSHOT — one history entry.
         dispatch({ type: 'set_definition', definition: snapshot });
         if (cancelled || !event.over) return;
-        const resolved = resolveDrop({ snapshot, liveDefinition, active: event.active, over: event.over, screenId: screenIdRef.current });
+        const resolved = resolveDrop({ snapshot, liveDefinition, active: event.active, over: event.over, screenId: screenIdRef.current, t });
         if (!resolved) return;
         // A drop on a screen tab moves the node onto another screen — follow it
         // there so the user sees where it landed.
@@ -157,7 +176,7 @@ export function useCanvasDrag({ t, dispatch, definitionRef, screenIdRef, commitD
             pulse: resolved.op === 'insert' ? resolved.nodeId : null,
             screen: toScreen || undefined,
         };
-    }, [dispatch, definitionRef, screenIdRef, setActiveDrag, setDropHint]);
+    }, [t, dispatch, definitionRef, screenIdRef, setActiveDrag, setDropHint]);
 
     useEffect(() => {
         const pending = pendingCommitRef.current;

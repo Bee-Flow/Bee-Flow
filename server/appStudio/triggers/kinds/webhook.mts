@@ -46,6 +46,8 @@ function validate(trigger: Obj, at: string, ctx: KindValidateCtx): void {
 const webhook: TriggerKind = {
     kind: 'webhook',
     since: 3,
+    // In a test (the app's test twin) a trigger of this kind is counted as fired, never delivered.
+    test: 'capture',
     fields: ['auth'],
     canon,
     validate,

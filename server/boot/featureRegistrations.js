@@ -16,6 +16,8 @@
  *                                  (all five -> core/automationRunner/featurePorts.js)
  *   integrations/integrationClients.js  the provider clients meeting notes and datatable
  *                                  sources use -> core/integrations/integrationClients.js
+ *   integrations/firebirdSourcePort.mts  the owner's Firebird connection and its read-only client for database
+ *                                  sources -> core/sourceDatabases/firebirdPort.mts
  *   jobs/datatableChangePorts.js   the live-datatable listeners -> stores/datatableStore/liveChanges.js
  *   projects/erasurePorts.js       account erasure's notebooks + projects -> stores/user/erasurePorts.js
  *   boot/lateBoundPorts.js         lazy callbacks for setters a lower module exposes (load-order safe)
@@ -35,6 +37,7 @@ require('../services/runnerPorts');
 require('../core/meetingNotes/runnerPorts');
 require('../core/cowork/runnerPorts');
 require('../integrations/integrationClients');
+require('../integrations/firebirdSourcePort.mts');
 require('../jobs/datatableChangePorts');
 require('../projects/erasurePorts');
 require('./lateBoundPorts');

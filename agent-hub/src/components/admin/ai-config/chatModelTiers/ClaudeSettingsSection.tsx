@@ -26,7 +26,6 @@ function recNote(t: TranslateFn, tierKey: string): string {
     const fallback = CLAUDE_RECOMMENDED[tierKey]?.note || '';
     switch (tierKey) {
         case 'fast': return t('ai_model_setup.claude_rec_note_fast', fallback);
-        case 'standard': return t('ai_model_setup.claude_rec_note_standard', fallback);
         case 'swarm': return t('ai_model_setup.claude_rec_note_swarm', fallback);
         case 'thinking': return t('ai_model_setup.claude_rec_note_thinking', fallback);
         case 'writer': return t('ai_model_setup.claude_rec_note_writer', fallback);

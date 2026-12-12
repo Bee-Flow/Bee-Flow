@@ -88,6 +88,8 @@ export interface PlotArgs {
     chartClick: ChartClickHandler | undefined;
     emitRow: (row: unknown) => void;
     fmt: (v: unknown) => string;
+    /** The tick format of the second axis of a combo chart (plain numbers beside amounts); the chart's own when absent. */
+    fmtSecond?: (v: unknown) => string;
     valueDomain: ValueDomain;
     barSize: number | undefined;
     /** The label of a category (useCategoryLabels.ts): a period key in the reader's language. */

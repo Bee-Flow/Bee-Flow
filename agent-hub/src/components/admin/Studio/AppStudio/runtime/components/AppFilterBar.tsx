@@ -2,8 +2,11 @@ import { Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { useRuntime } from '../RuntimeContext';
+import { barKey, contextFor, filterFromField, type ReportFilter } from '../reportClauses';
+import { clearReportFilter, getUiSnapshot, setReportFilter } from '../uiState';
 import { EmptyText, INPUT_CLASS, inputStyle } from '../uiBits';
 import type { NodeProps } from './appNode.types';
+import { REPORT_CONTROL_TYPES, ReportControl } from './ReportFilterControls';
 
 /**
  * App Studio runtime — 'filter_bar'. Spec: server/appStudio/componentSpecs.js.
@@ -21,6 +24,11 @@ import type { NodeProps } from './appNode.types';
  * component's data cache key, so publishing per keystroke means one server
  * query per character. Discrete controls (select/toggle/date) can't storm and
  * publish at once — which also flushes any text still waiting.
+ *
+ * With `target: 'screen'` the bar is also the filter of a report: each control that names a `path`
+ * becomes a filter of the whole screen (`ui.filters.<screen>`, reportClauses.ts), which every number,
+ * chart and table of the screen that reads measures follows when it can. `vars.filters` is written
+ * either way, so a formula that reads it keeps working.
  */
 
 const noop = () => {};
@@ -31,11 +39,25 @@ interface FilterField {
     label?: string | null;
     type?: string;
     options?: { value?: string; label?: string; }[];
+    path?: string | null;
+    measure?: string | null;
 }
 
-type FilterValues = Record<string, string | boolean>;
+type FilterValue = string | boolean | unknown[] | { from?: string; to?: string };
+type FilterValues = Record<string, FilterValue>;
 
-export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[]; }>) {
+/** What the bar held when it mounted: the filters of the screen its controls set earlier (a screen keeps them while another is open, and a drill-through hands them over). */
+function heldValues(screenId: string | null, names: readonly string[]): FilterValues {
+    const held = screenId ? getUiSnapshot().filters[screenId] : undefined;
+    const out: FilterValues = {};
+    for (const name of names) {
+        const f = held?.[barKey(name)];
+        if (f) out[name] = f.value as FilterValue;
+    }
+    return out;
+}
+
+export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[]; target?: string; }>) {
     const { t } = useTranslation();
     const runtime = useRuntime();
     const setVar = typeof runtime.setVar === 'function' ? runtime.setVar : noop;
@@ -43,7 +65,9 @@ export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[
     const fields = (Array.isArray(node.props?.fields) ? node.props.fields : [])
         .filter((f: FilterField) => f && typeof f.name === 'string' && f.name);
 
-    const [values, setValues] = useState<FilterValues>({});
+    const forScreen = node.props?.target === 'screen' && runtime.mode !== 'edit';
+    const screenId = typeof runtime.scope?.screen?.id === 'string' ? runtime.scope.screen.id : null;
+    const [values, setValues] = useState<FilterValues>(() => (forScreen ? heldValues(screenId, fields.map((f: FilterField) => f.name)) : {}));
     const timerRef = useRef<NodeJS.Timeout>(null);
     const pendingRef = useRef<FilterValues>(null);
     // Read at fire time: setVar's identity changes with the runtime value.
@@ -63,12 +87,31 @@ export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[
         }, PUBLISH_DEBOUNCE_MS);
     };
 
-    const commit = (name: string, value: string | boolean, immediate: boolean = false) => {
+    const commit = (name: string, value: FilterValue, immediate: boolean = false) => {
         const next = { ...values };
-        if (value === '' || value === null || value === undefined) delete next[name];
+        const empty = value === '' || value === null || value === undefined || (Array.isArray(value) && value.length === 0);
+        if (empty) delete next[name];
         else next[name] = value;
         setValues(next);
         publish(next, immediate);
+        const field = fields.find((f: FilterField) => f.name === name);
+        if (forScreen && screenId && field) {
+            const filter = filterFromField(field, empty ? null : value, node.id);
+            if (filter) setReportFilter(screenId, filter);
+            else clearReportFilter(screenId, barKey(name));
+        }
+    };
+    // The other filters of the screen, for a list of values that narrows as they do.
+    const othersOf = (name: string) => {
+        const held = screenId ? getUiSnapshot().filters[screenId] : undefined;
+        const rest: Record<string, ReportFilter> = {};
+        for (const [k, f] of Object.entries(held ?? {})) if (k !== barKey(name)) rest[k] = f;
+        return contextFor(rest, null);
+    };
+    const clearAll = () => {
+        for (const f of fields) clearReportFilter(screenId ?? '', barKey(f.name));
+        setValues({});
+        publish({}, true);
     };
 
     const size = node.style?.size || 'md';
@@ -80,7 +123,9 @@ export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[
                 const { name, label = null, type = 'search', options = [] } = field;
                 const value = values[name] as string;
                 const id = `${node.id}-flt-${name}`;
-                const control = (() => {
+                const control = REPORT_CONTROL_TYPES.includes(type) ? (
+                    <ReportControl type={type} field={field} id={id} size={size} disabled={disabled} value={values[name]} others={othersOf(name)} onChange={(v) => commit(name, v as FilterValue, true)} />
+                ) : (() => {
                     switch (type) {
                         case 'select':
                             return (
@@ -161,6 +206,11 @@ export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[
                     </div>
                 );
             })}
+            {forScreen && Object.keys(values).length ? (
+                <button type="button" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1.5 py-1.5 self-end bfa-filter_bar__clear" onClick={clearAll}>
+                    {t('studio_reports.filter.clear_all', 'Clear filters')}
+                </button>
+            ) : null}
         </div>
     );
 }

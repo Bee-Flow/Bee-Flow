@@ -53,7 +53,8 @@ function readTree(rel: string): string {
             if (entry.isDirectory()) {
                 if (entry.name === 'node_modules') continue;
                 walk(full);
-            } else if (entry.name.endsWith('.js') && !entry.name.includes('.test.')) {
+            } else if (entry.name.endsWith('.js') && !entry.name.includes('.test.') && !entry.name.includes('.testkit.')) {
+                // A test kit (a scripted model, a fake client) is no part of what the server sends.
                 chunks.push(fs.readFileSync(full, 'utf8'));
             }
         }
@@ -1374,7 +1375,8 @@ describe('App Studio (server/routes/studioApps*.js, studioAppData.js, the builde
 
     it('still persists the builder snapshot keys the session reader reads', () => {
         // { snapshot } with null for a builder who has no session yet; readBuilderSession reads both.
-        expect(read('routes/ai/appStudioBuilder/sessionSnapshot.js')).toContain('res.json({ snapshot: snapshot ?? null })');
+        // The snapshot, and beside it whether a team may build (the phone reads only the snapshot).
+        expect(read('routes/ai/appStudioBuilder/sessionSnapshot.js')).toContain('res.json({ snapshot: snapshot ?? null,');
         const persist = functionSlice(read('usecases/ai/appStudioBuilder/turnClosing.js'), 'persistTurnSnapshot');
         expect(missingFrom(persist, ['sessionId', 'appId', 'messages', 'lastValidation', 'summary', 'updatedAt', 'lastTier', 'todos', 'brief'])).toEqual([]);
         expect(absentTokens(persist, ['approvedPlan', 'pendingPlan', 'continueToken'])).toEqual([]);

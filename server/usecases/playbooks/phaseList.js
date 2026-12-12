@@ -10,7 +10,7 @@
 
 'use strict';
 
-const { TIERS } = require('./tiers');
+const { playbookTier } = require('./tiers');
 
 /** The interface language a playbook was started in — the demo speaks it. */
 function localeOf(playbook) {
@@ -29,8 +29,7 @@ function localeOf(playbook) {
  * asking.
  */
 function tierOf(pb) {
-    const t = pb && pb.options && pb.options.tier;
-    return TIERS.has(t) ? t : null;
+    return playbookTier(pb && pb.options && pb.options.tier);
 }
 
 /** A phase's kind — the run page stages by it; older rows carry the key only. */

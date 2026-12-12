@@ -12,7 +12,7 @@ import { SegmentedControl } from '@/ui/SegmentedControl';
 import Labeled from './Labeled';
 import PreviewGrid, { profilesOf } from './query/PreviewGrid';
 import { dateOrderText, decimalText, personalKindText, strategyNoteText, strategyText, typeText } from './sourcesModel';
-import { WIZARD_FIELD_TYPES, needsFormat, setField, toggleField, toggleKey, togglePersonal } from './sourceWizardModel';
+import { WIZARD_FIELD_TYPES, needsFormat, polls, setField, toggleField, toggleKey, togglePersonal } from './sourceWizardModel';
 import type { Strategy, WizardField, WizardState } from './sourceWizardModel';
 import TrialSummary from './TrialSummary';
 import type { WizardInspection, WizardTrial } from './useSourceWizard';
@@ -41,8 +41,17 @@ export function PreviewStep({ inspection: insp, state: s, set, t }: { inspection
                     </label>
                 ))}
             </fieldset>
-            <SegmentedControl options={strategies} value={s.strategy} label={t('studio_warehouse.wizard.strategy', 'What each load does')} onChange={(strategy: Strategy) => set((x) => ({ ...x, strategy }))} />
-            <p className={MUTED}>{strategyNoteText(s.strategy, t)}</p>
+            {s.kind === 'push' ? <VersionChoice state={s} set={set} t={t} /> : (
+                <>
+                    <SegmentedControl options={strategies} value={s.strategy} label={t('studio_warehouse.wizard.strategy', 'What each load does')} onChange={(strategy: Strategy) => set((x) => ({ ...x, strategy }))} />
+                    <p className={MUTED}>{strategyNoteText(s.strategy, t)}</p>
+                </>
+            )}
+            {s.kind === 'database' && s.strategy === 'incremental' ? (
+                <Labeled label={t('studio_warehouse.db.timezone', 'Time zone of the source, for its change column (empty: UTC)')}>{(id) => (
+                    <TextField id={id} value={s.database.timezone} placeholder="Europe/Amsterdam" onChange={(e) => { const timezone = e.target.value; set((x) => ({ ...x, database: { ...x.database, timezone } })); }} />
+                )}</Labeled>
+            ) : null}
             {s.strategy === 'incremental' ? (
                 <Labeled label={t('studio_warehouse.wizard.cursor', 'Change column: a column whose value goes up with every change (for example "changed on")')}>{(id) => (
                     <Select id={id} value={s.cursor} onChange={(e) => { const cursor = e.target.value; set((x) => ({ ...x, cursor })); }}>
@@ -51,6 +60,21 @@ export function PreviewStep({ inspection: insp, state: s, set, t }: { inspection
                     </Select>
                 )}</Labeled>
             ) : null}
+        </>
+    );
+}
+
+/** A push source: the column that says which copy of a row is newer. */
+function VersionChoice({ state: s, set, t }: { state: WizardState; set: Set; t: T }) {
+    return (
+        <>
+            <Labeled label={t('studio_warehouse.push.version', 'Which column says which copy of a row is newer?')}>{(id) => (
+                <Select id={id} value={s.push.versionField} onChange={(e) => { const versionField = e.target.value; set((x) => ({ ...x, push: { ...x.push, versionField } })); }}>
+                    <option value="">{t('studio_warehouse.wizard.choose', 'Choose…')}</option>
+                    {s.fields.filter((f) => !s.key.includes(f.key)).map((f) => <option key={f.key} value={f.key}>{f.key}</option>)}
+                </Select>
+            )}</Labeled>
+            <p className={MUTED}>{t('studio_warehouse.push.version_note', 'Rows can arrive in any order. A copy of a row only replaces the one in the table when its version is higher, so the newest copy always wins.')}</p>
         </>
     );
 }
@@ -68,9 +92,11 @@ export function TableStep({ state: s, set, t }: { state: WizardState; set: Set; 
                     {t('studio_warehouse.wizard.reconcile', 'Mark rows the source no longer has as deleted')}
                 </label>
             ) : null}
-            {s.kind === 'file'
-                ? <p className={MUTED}>{t('studio_warehouse.wizard.file_no_schedule', 'An uploaded file does not change, so it loads only when you choose. To load new rows, add the new file as a source.')}</p>
-                : <Labeled label={t('studio_warehouse.wizard.schedule', 'Load every … minutes (empty: only when you choose)')}>{(id) => <TextField id={id} value={s.everyMinutes} inputMode="numeric" onChange={(e) => { const everyMinutes = e.target.value.trim(); set((x) => ({ ...x, everyMinutes })); }} />}</Labeled>}
+            {s.kind === 'file' ? <p className={MUTED}>{t('studio_warehouse.wizard.file_no_schedule', 'An uploaded file does not change, so it loads only when you choose. To load new rows, add the new file as a source.')}</p> : null}
+            {s.kind === 'push' ? <p className={MUTED}>{t('studio_warehouse.push.no_schedule', 'A source that is sent rows loads them within seconds of their arrival; it has no schedule.')}</p> : null}
+            {polls(s) ? <Labeled label={t('studio_warehouse.wizard.schedule', 'Load every … minutes (empty: only when you choose)')}>{(id) => <TextField id={id} value={s.everyMinutes} inputMode="numeric" onChange={(e) => { const everyMinutes = e.target.value.trim(); set((x) => ({ ...x, everyMinutes })); }} />}</Labeled> : null}
+            <Labeled label={t('studio_warehouse.wizard.freshness', 'How far behind may the table be? Minutes (empty: no goal)')}>{(id) => <TextField id={id} value={s.freshnessMinutes} inputMode="numeric" onChange={(e) => { const freshnessMinutes = e.target.value.trim(); set((x) => ({ ...x, freshnessMinutes })); }} />}</Labeled>
+            <p className={MUTED}>{t('studio_warehouse.wizard.freshness_note', 'You get one message when the table falls behind this goal, and one when it is up to date again.')}</p>
         </>
     );
 }
@@ -119,10 +145,10 @@ function PersonalMark({ field: f, set, t }: { field: WizardField; set: Set; t: T
     );
 }
 
-export function ReviewStep({ trial, t }: { trial: WizardTrial; t: T }) {
+export function ReviewStep({ trial, t }: { trial: WizardTrial | null; t: T }) {
     return (
         <>
-            <TrialSummary trial={trial} where="wizard" />
+            {trial ? <TrialSummary trial={trial} where="wizard" /> : <p className={NOTE}>{t('studio_warehouse.push.no_trial', 'A source that is sent rows has no test load. After you add and confirm it, make its address and secret in its settings; the other system sends its rows there.')}</p>}
             <p className={MUTED}>{t('studio_warehouse.wizard.draft_note', 'The source is added as a draft. It loads nothing until you confirm it on the Sources tab.')}</p>
         </>
     );

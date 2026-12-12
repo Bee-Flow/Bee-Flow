@@ -16,6 +16,7 @@ import { buildReactBlocks } from './reactBlockBuild.mts';
 import { expectedBuildId } from './buildWorker.mts';
 import { isObject } from './codeComponents.mts';
 import { buildAndPin, defaultCodeStore } from './codeTree.mts';
+import { refreshVendorSettings } from './vendorPackage.mts';
 import { usesCode } from './publishGate.mts';
 import { buildRefusal } from './buildBudget.mts';
 
@@ -47,6 +48,7 @@ async function pinIsCurrent(def: Record<string, unknown>, ctx: DefinitionBuildCt
 export async function buildDefinitionCode(def: Record<string, unknown>, ctx: DefinitionBuildCtx): Promise<void> {
     await buildReactBlocks(def);
     if (!usesCode(def)) return;
+    await refreshVendorSettings();
     try {
         const orgId = await draftOrgId({ userId: ctx.userId });
         if (await codeComponentsRefusal(orgId)) return;

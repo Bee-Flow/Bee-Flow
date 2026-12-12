@@ -30,7 +30,7 @@ const DATA_DIR = path.join(__dirname, 'data', 'admin-dashboard-2026-11');
  * the data files, so pinning their hash here makes every manifest change a change
  * to this file; the test fails until it is updated.
  */
-const DATA_SHA256 = '4dc085bbf235eb2df8636cf6f07c82caca51a191184fd4050bc1623fbc7d9130';
+const DATA_SHA256 = 'c86a53f02274350267b97c7f6c5eda2cde2b0ef9e6d400444d69eaae20f9bce6';
 
 /** @returns {string[]} the manifest file names, sorted */
 function manifestFiles() {

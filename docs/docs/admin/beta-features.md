@@ -18,7 +18,6 @@ Beta features are capabilities that ship behind their own switch: some are still
 | `advanced_analytics` | Advanced Analytics | Extended analytics dashboards and reporting | ga |
 | `custom_themes` | Custom Themes | Organisation-level custom branding and themes | beta |
 | `skills` | Skills | Reusable instruction packs for consistent AI task execution | ga |
-| `flow` | Flow Model Tier | The multi-stage "Flow" chat tier; needs Skills | beta |
 | `voice_chat` | Voice Chat (Beta) | Realtime voice conversation (Mistral Voxtral); needs a Mistral API key | beta |
 | `swarm` | Investigate (chat tier) | Plans an investigation, looks things up in several places at once and writes an answer with sources | beta |
 | `webpages` | Webpages | AI-built web apps with live preview and publishing | ga |

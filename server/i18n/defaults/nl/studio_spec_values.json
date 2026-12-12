@@ -1,0 +1,20 @@
+{
+  "translations": {
+    "studio_spec_values.deltaFormat.number": "Getal",
+    "studio_spec_values.look.gradient": "Kleurverloop",
+    "studio_spec_values.look.plain": "Eenvoudig",
+    "studio_spec_values.look.tile": "Tegel",
+    "studio_spec_values.look.tinted": "Getint",
+    "studio_spec_values.tone.danger": "Gevaar",
+    "studio_spec_values.tone.muted": "Gedempt",
+    "studio_spec_values.tone.neutral": "Neutraal",
+    "studio_spec_values.tone.primary": "Hoofdkleur",
+    "studio_spec_values.tone.success": "Gelukt",
+    "studio_spec_values.tone.warning": "Waarschuwing"
+  },
+  "sameAsEnglish": [
+    "studio_spec_values.deltaFormat.percent",
+    "studio_spec_values.look.accent",
+    "studio_spec_values.tone.info"
+  ]
+}

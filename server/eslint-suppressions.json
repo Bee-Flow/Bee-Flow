@@ -5401,7 +5401,7 @@
   },
   "core/tools/skillInjection.js": {
     "complexity": {
-      "count": 4
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 1
@@ -6881,7 +6881,7 @@
   },
   "routes/ai/config/modelTiers.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "routes/ai/config/regexGenerator.js": {
@@ -6901,11 +6901,6 @@
     }
   },
   "routes/ai/directChat/attachmentFormats.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "routes/ai/directChat/conversationRoutes.js": {
     "complexity": {
       "count": 1
     }
@@ -6931,9 +6926,6 @@
     },
     "max-depth": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "routes/ai/directChat/shared.js": {

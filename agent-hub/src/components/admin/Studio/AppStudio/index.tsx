@@ -4,7 +4,8 @@ import AppList from './AppList';
 import BuilderChatPane from './chat/BuilderChatPane';
 import type { AppMetaUpdate } from './chat/useBuilderTurn';
 import AppEditorShell from './editor/AppEditorShell';
-import type { HeaderApp } from './editor/header/headerModel';
+import type { HeaderApp, PanelView } from './editor/header/headerModel';
+import { AppPlaceContext, placeFromRoute, useAppAddress } from './editor/appPlace';
 import { studioAppsApi } from './studioAppsApi';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -58,9 +59,11 @@ async function openingOf(id: string, t: TranslateFn): Promise<{ edit: HeaderApp 
 
 export interface AppStudioSectionProps {
     initialAppId?: string | null;
-    /** The view the deep-linked app opens on: 'data' its data model (studio/apps/<id>/data), 'builders' its builders. */
+    /** The view the deep-linked app opens on: 'data' its data model (studio/apps/<id>/data), 'logic', 'roles', 'tests', 'builders' its builders. */
     initialAppView?: string | null;
-    onNavigate?: (path: string) => void;
+    /** The Data subtab it opens on (studio/apps/<id>/data/<subtab>). */
+    initialAppTab?: string | null;
+    onNavigate?: (path: string, options?: { replace?: boolean }) => void;
     onEditingChange?: (editing: boolean) => void;
 }
 
@@ -79,16 +82,15 @@ export interface AppStudioSectionProps {
  */
 export default function AppStudioSection({
     initialAppId = null,
-    initialAppView = null,
+    initialAppView = null, initialAppTab = null,
     onNavigate = () => {},
     onEditingChange = () => {},
 }: AppStudioSectionProps) {
     const { t } = useTranslation();
     const [openApp, setOpenApp] = useState<HeaderApp | null>(null);
     const [opening, setOpening] = useState(false);
-    // What the editor opens with: the prompt of a "Remix with AI" open for the builder composer, and the
-    // view (the data model for a deep link that asks for it, else the canvas).
-    const [openWith, setOpenWith] = useState<{ prompt: string; view: 'data' | 'roles' | null }>({ prompt: '', view: null });
+    // What the editor opens with: a "Remix with AI" prompt, and the view and Data subtab a link or a reload names.
+    const [openWith, setOpenWith] = useState<{ prompt: string; view: PanelView | null; tab: string | null }>({ prompt: '', view: null, tab: null });
     const didAutoOpen = useRef(false);
 
     // Refs for the callbacks so an unstable identity from the parent never
@@ -107,20 +109,21 @@ export default function AppStudioSection({
         return () => { if (editing) onEditingChangeRef.current?.(false); };
     }, [editing]);
 
-    const openById = useCallback(async (id: string, { prompt = '', view = null }: { prompt?: string; view?: 'data' | 'roles' | null } = {}) => {
+    const { value: placeValue, begin, forget } = useAppAddress(onNavigateRef, openWith.tab); // where in the open app the person is: the address follows it
+    const openById = useCallback(async (id: string, { prompt = '', view = null, tab = null }: { prompt?: string; view?: PanelView | null; tab?: string | null } = {}) => {
         setOpening(true);
         try {
             const out = await openingOf(id, t);
             if (out && 'goTo' in out) onNavigateRef.current?.(out.goTo);
             else if (out) {
-                setOpenWith({ prompt: prompt || '', view });
+                setOpenWith({ prompt: prompt || '', view, tab });
                 setOpenApp(out.edit);
-                onNavigateRef.current?.(`studio/apps/${out.edit.id}`);
+                onNavigateRef.current?.(begin(out.edit.id, { view: view ?? 'edit', tab }));
             }
         } finally {
             setOpening(false);
         }
-    }, [t]);
+    }, [t, begin]);
 
     // Deep link: auto-open the app in the URL exactly once (mirrors the
     // didAutoSelect pattern in WebpagesPage).
@@ -129,17 +132,18 @@ export default function AppStudioSection({
         didAutoOpen.current = true;
         // studio/apps/<id>/builders (a notice that changes wait): the Roles view on its Builders tab.
         if (initialAppView === 'builders') askForBuilders(initialAppId);
-        openById(initialAppId, { view: initialAppView === 'data' ? 'data' : initialAppView === 'builders' ? 'roles' : null });
-    }, [initialAppId, initialAppView, openById]);
+        openById(initialAppId, placeFromRoute(initialAppView, initialAppTab));
+    }, [initialAppId, initialAppView, initialAppTab, openById]);
 
     const handleOpenFromList = useCallback((app: { id?: string } | null | undefined, openOptions: { remix?: boolean; prompt?: string } = {}) => {
         if (app?.id) openById(app.id, { prompt: openOptions?.remix ? openOptions.prompt : '' });
     }, [openById]);
 
     const handleClose = useCallback(() => {
+        forget();
         setOpenApp(null);
         onNavigateRef.current?.('studio/apps');
-    }, []);
+    }, [forget]);
 
     // The editor reports metadata/publish changes (rename, publish state…);
     // keep the open row in sync so the shell chrome stays fresh.
@@ -150,14 +154,14 @@ export default function AppStudioSection({
 
     if (openApp) {
         return (
-            <AppEditorShell
+            <AppPlaceContext.Provider value={placeValue}><AppEditorShell
                 app={openApp}
                 initialView={openWith.view}
                 onClose={handleClose} onAppUpdated={handleAppUpdated}
-                onOpenAsViewer={() => { const id = openApp.id; setOpenApp(null); onNavigateRef.current?.(`apps/${id}`); }}
+                onOpenAsViewer={() => { const id = openApp.id; forget(); setOpenApp(null); onNavigateRef.current?.(`apps/${id}`); }}
                 // The AI builder is the owner's (server: appStudio/buildRights.mts ai_builder): a builder gets no pane.
                 chatSlot={mayDo(openApp, 'ai_builder') ? <BuilderChatPane appId={openApp.id} initialPrompt={openWith.prompt} onAppUpdated={handleAppUpdated} /> : undefined}
-            />
+            /></AppPlaceContext.Provider>
         );
     }
 

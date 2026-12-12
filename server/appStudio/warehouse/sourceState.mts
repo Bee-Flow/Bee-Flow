@@ -20,13 +20,17 @@
 import { createRequire } from 'node:module';
 
 import { loadSources } from '../../core/dataEngine/dataModel/warehouseWords.mts';
+import { freshnessTargetOf, minPollSeconds } from './freshness.mts';
 
 const nodeRequire = createRequire(import.meta.url);
+const { stableStringify } = nodeRequire('../../utils/stableJson') as { stableStringify: (v: unknown, o?: { undefined?: 'drop' | 'null' }) => string | undefined };
 
 type Run = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 
 export type SourceState = {
     sourceId: string; confirmedOwner: string | null; confirmedAt: string | null;
+    /** For a database source: the host its saved connection pointed at when the owner confirmed it. */
+    confirmedHost: string | null;
     paused: boolean; pausedReason: string | null; lastQueuedAt: string | null;
 };
 
@@ -37,7 +41,7 @@ const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() 
 function stateOf(r: Record<string, unknown>): SourceState {
     return {
         sourceId: String(r.source_id), confirmedOwner: typeof r.confirmed_owner === 'string' ? r.confirmed_owner : null,
-        confirmedAt: iso(r.confirmed_at), paused: r.paused === true,
+        confirmedAt: iso(r.confirmed_at), confirmedHost: typeof r.confirmed_host === 'string' && r.confirmed_host ? r.confirmed_host : null, paused: r.paused === true,
         pausedReason: typeof r.paused_reason === 'string' ? r.paused_reason : null, lastQueuedAt: iso(r.last_queued_at),
     };
 }
@@ -56,9 +60,10 @@ export function scheduleMinutesOf(source: unknown): number | null {
  * model save so the row and the model commit together.
  */
 export async function syncSchedulesIn(run: Run, appId: string, model: unknown): Promise<void> {
-    const list = loadSources(model).map((c) => ({ id: String(c.id), m: scheduleMinutesOf(c) }));
+    const list = loadSources(model).map((c) => ({ id: String(c.id), m: scheduleMinutesOf(c), f: freshnessTargetOf(c) }));
     await run(
-        `UPDATE studio_app_wh_sources s SET schedule_minutes = (SELECT (e->>'m')::int FROM jsonb_array_elements($2::jsonb) e WHERE e->>'id' = s.source_id)
+        `UPDATE studio_app_wh_sources s SET schedule_minutes = (SELECT (e->>'m')::int FROM jsonb_array_elements($2::jsonb) e WHERE e->>'id' = s.source_id),
+                fresh_target_minutes = (SELECT (e->>'f')::int FROM jsonb_array_elements($2::jsonb) e WHERE e->>'id' = s.source_id)
           WHERE s.app_id = $1`,
         [appId, JSON.stringify(list)],
     );
@@ -75,7 +80,8 @@ const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !
 export function connectionOf(source: unknown): string {
     const s = isObj(source) ? source : {};
     const file = isObj(s.file) ? s.file : {};
-    return JSON.stringify([s.kind, s.url, s.method, s.params, s.auth, s.integrationId, s.tool, s.fixedArgs, file.attachmentId]);
+    // Key order does not count: a model read back from JSONB has its keys in another order than a client sends.
+    return String(stableStringify([s.kind, s.url, s.method, s.params, s.auth, s.integrationId, s.tool, s.fixedArgs, file.attachmentId, s.database]));
 }
 
 /** The sources of `next` that read somewhere else, or with something else, than in `previous`. */
@@ -88,7 +94,7 @@ export function changedConnections(previous: unknown, next: unknown): string[] {
 export async function resetConfirmationsIn(run: Run, appId: string, sourceIds: readonly string[]): Promise<void> {
     if (!sourceIds.length) return;
     await run(
-        'UPDATE studio_app_wh_sources SET confirmed_owner = NULL, confirmed_at = NULL WHERE app_id = $1 AND source_id = ANY($2::text[])',
+        'UPDATE studio_app_wh_sources SET confirmed_owner = NULL, confirmed_at = NULL, confirmed_host = NULL WHERE app_id = $1 AND source_id = ANY($2::text[])',
         [appId, [...sourceIds]],
     );
 }
@@ -107,15 +113,20 @@ export function makeSourceStates(run: Run, ready: () => Promise<unknown> = async
         return new Map(rows.map((r) => [String(r.source_id), stateOf(r)]));
     }
 
-    /** The owner confirms the sources: they may load, and run as `ownerId`. A confirmation resumes a paused source. */
-    async function confirm(appId: string, ownerId: string, sourceIds: readonly string[]): Promise<void> {
+    /**
+     * The owner confirms the sources: they may load, and run as `ownerId`. A confirmation resumes a
+     * paused source, and keeps for each database source the host it was confirmed with (`hosts`, by
+     * source id: the host the model names, databasePin.mts).
+     */
+    async function confirm(appId: string, ownerId: string, sourceIds: readonly string[], hosts: Readonly<Record<string, string | null>> = {}): Promise<void> {
         await ready();
         if (!sourceIds.length) return;
+        const list = sourceIds.map((id) => ({ id, host: Object.hasOwn(hosts, id) ? hosts[id] : null }));
         await run(
-            `INSERT INTO studio_app_wh_sources (app_id, source_id, confirmed_owner, confirmed_at, paused, paused_reason)
-             SELECT $1, s, $2, NOW(), FALSE, NULL FROM unnest($3::text[]) AS s
-             ON CONFLICT (app_id, source_id) DO UPDATE SET confirmed_owner = EXCLUDED.confirmed_owner, confirmed_at = NOW(), paused = FALSE, paused_reason = NULL`,
-            [appId, ownerId, [...sourceIds]],
+            `INSERT INTO studio_app_wh_sources (app_id, source_id, confirmed_owner, confirmed_at, confirmed_host, paused, paused_reason)
+             SELECT $1, e->>'id', $2, NOW(), e->>'host', FALSE, NULL FROM jsonb_array_elements($3::jsonb) AS e
+             ON CONFLICT (app_id, source_id) DO UPDATE SET confirmed_owner = EXCLUDED.confirmed_owner, confirmed_at = NOW(), confirmed_host = EXCLUDED.confirmed_host, paused = FALSE, paused_reason = NULL`,
+            [appId, ownerId, JSON.stringify(list)],
         );
     }
 
@@ -147,10 +158,10 @@ export function makeSourceStates(run: Run, ready: () => Promise<unknown> = async
         const { rows } = await run(
             `SELECT s.*, a.user_id AS owner_id, a.organization_id AS org_id FROM studio_app_wh_sources s
                JOIN studio_apps a ON a.id = s.app_id
-              WHERE s.confirmed_owner = a.user_id AND NOT s.paused AND s.schedule_minutes > 0
-                AND (s.last_queued_at IS NULL OR s.last_queued_at <= NOW() - s.schedule_minutes * INTERVAL '1 minute')
+              WHERE s.confirmed_owner = a.user_id AND NOT s.paused AND s.schedule_minutes > 0 AND a.twin_of IS NULL
+                AND (s.last_queued_at IS NULL OR s.last_queued_at <= NOW() - GREATEST(s.schedule_minutes * 60, $1::int) * INTERVAL '1 second')
               ORDER BY s.last_queued_at NULLS FIRST LIMIT 500`,
-            [],
+            [minPollSeconds()],
         );
         return rows.map((r) => ({ appId: String(r.app_id), ownerId: String(r.owner_id), orgId: typeof r.org_id === 'string' ? r.org_id : null, state: stateOf(r) }));
     }

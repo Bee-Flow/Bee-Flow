@@ -61,7 +61,7 @@ describe('TierCard: a stamped effort vocabulary', () => {
     });
 
     it('shows a stored Low as None, and an unset fast tier as None', () => {
-        expect(renderCard('standard', { modelId: mistralSmall.id, reasoningEffort: 'low' }).select.value).toBe('none');
+        expect(renderCard('writer', { modelId: mistralSmall.id, reasoningEffort: 'low' }).select.value).toBe('none');
         cleanup();
         expect(renderCard('fast', { modelId: mistralSmall.id }).select.value).toBe('none');
     });

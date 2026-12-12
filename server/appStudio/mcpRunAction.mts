@@ -85,6 +85,7 @@ export async function runOnce(target: RunTarget, opts: RunOnceOptions, given: Ru
     };
     if (w.stopped) report.stopped = w.stopped;
     if (truncated) report.truncated = true;
+    if (run.wroteRows) report.wroteRows = true;
     return { report, view, executed: w.executed };
 }
 

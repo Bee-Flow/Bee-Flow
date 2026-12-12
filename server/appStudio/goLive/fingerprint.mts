@@ -1,7 +1,8 @@
 /**
  * The fingerprint of what goes live: one sha256 over the definition (hashDefinition), the data
  * model (the same key-sorted hash), the build of the app's code (once code components exist),
- * every test with its revision, the test data and the baselines (once those exist). A green
+ * every test with its revision, the test data and the approved screen baselines (each null without
+ * any, so an app without them keeps its fingerprint). A green
  * report for the same fingerprint is reused instead of running the round again.
  *
  * The version of Bee Flow itself is NOT in it: a new release does not make a report stale. The

@@ -8,6 +8,9 @@
  *   app_list_tests, app_upsert_test (and its older name app_save_test), app_run_tests
  *                                   the app's tests (list and write: editors, run: owner)
  *   app_propose_expectation         always refused: a person confirms it in the editor
+ *   app_propose_baseline            runs the screen test once and leaves its drawing as a proposal; a person approves it
+ *   app_propose_test_data, app_upsert_test_data
+ *                                   the app's test data (appTests/testData.mts; the app's editors)
  */
 
 import { createRequire } from 'node:module';
@@ -27,6 +30,9 @@ const DRAFTLESS: Readonly<Record<string, readonly [string, string]>> = Object.fr
     app_upsert_test: ['./appTests/runTests.mts', 'upsertTest'],
     app_run_tests: ['./appTests/runTests.mts', 'runTests'],
     app_propose_expectation: ['./appTests/proposals.mts', 'proposeOverMcp'],
+    app_propose_baseline: ['./appTests/baselineApproval.mts', 'proposeBaselineTool'],
+    app_propose_test_data: ['./appTests/testData.mts', 'proposeTestDataTool'],
+    app_upsert_test_data: ['./appTests/testData.mts', 'upsertTestDataTool'],
 });
 
 export function isDraftlessTool(name: string): boolean {

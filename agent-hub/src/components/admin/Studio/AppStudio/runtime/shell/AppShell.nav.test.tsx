@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import AppShell from '../AppShell';
 import type { ComponentProps } from 'react';
@@ -36,10 +37,13 @@ const SIDEBAR_DEF = {
 const VIEWER = { id: 'u1', name: 'Vera Viewer', email: 'vera@example.test', isOwner: false, roleKey: 'member' };
 
 function renderShell(props?: Partial<ComponentProps<typeof AppShell>>) {
+    // The person's menu asks whether the app mails reports to them (shell/ReportMailToggle.tsx).
     return render(
-        <AppShell definition={DEF} screenId="scr_home01" onNavigate={() => {}} {...props}>
-            <div>content</div>
-        </AppShell>,
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <AppShell definition={DEF} screenId="scr_home01" onNavigate={() => {}} {...props}>
+                <div>content</div>
+            </AppShell>
+        </QueryClientProvider>,
     );
 }
 

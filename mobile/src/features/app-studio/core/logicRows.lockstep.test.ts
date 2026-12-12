@@ -26,14 +26,13 @@ describe.each(Object.entries(fixtures))('logic rows on %s', (_name, def) => {
         for (const opts of [undefined, { titleFor }]) {
             expect(port.logicRows(def, opts as never)).toEqual(web.default?.(def, opts));
         }
-        // With a translator the web still names actions in English (its
-        // describeAction takes no t); the port translates them too, under
-        // mobile.app_studio.action.*. Everything else is the same text.
-        const translated = JSON.stringify(port.logicRows(def, { titleFor, t: shout })).replace(
-            /\[mobile\.app_studio\.action\.[a-z_]+\] /g,
-            '',
-        );
-        expect(JSON.parse(translated)).toEqual(web.default?.(def, { titleFor, t: shout }));
+        // With a translator both name actions in the reader's language, each under
+        // its own keys (the web studio_apps_insp.labels.*, the port
+        // mobile.app_studio.action.*): compared without those marks, the
+        // English text is the same, and so is everything else.
+        const unmarked = (rows: unknown, keys: RegExp) => JSON.parse(JSON.stringify(rows).replace(keys, ''));
+        expect(unmarked(port.logicRows(def, { titleFor, t: shout }), /\[mobile\.app_studio\.action\.[a-z_]+\] /g))
+            .toEqual(unmarked(web.default?.(def, { titleFor, t: shout }), /\[studio_apps_insp\.labels\.[a-z_]+\] /g));
         expect(port.countWiredLogic(def)).toBe(web.countWiredLogic?.(def));
         const rows = port.logicRows(def);
         const notices = [

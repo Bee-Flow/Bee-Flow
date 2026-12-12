@@ -127,6 +127,16 @@ test('a raw table\'s person columns: subject fields and the columns whose name s
     assert.deepEqual(personalColumnsOf({ ...raw, layer: undefined }), { owner_ref: 'subject' }, 'an app table: only its subject fields');
 });
 
+test('a database or push source\'s raw table masks its person columns like any raw table, and the rows waiting in an inbox are in no table the AI reads', () => {
+    const { personalFieldsOf } = require('./personalKeys.mts');
+    const raw = { id: 'tbl_p', key: 'p_raw', layer: 'raw', subjectFields: ['owner_ref'], fields: [{ key: 'email', type: 'text' }, { key: 'amount', type: 'number' }, { key: 'owner_ref', type: 'text' }] };
+    for (const kind of ['database', 'push']) {
+        const model = { modelVersion: 2, tables: [raw], connectors: [{ id: 'c', kind, name: 'S', load: { target: 'tbl_p', strategy: kind === 'push' ? 'push' : 'incremental', key: ['owner_ref'] } }] };
+        assert.deepEqual(personalFieldsOf(model, raw), { email: 'email', owner_ref: 'subject' }, kind);
+        assert.equal(model.tables.some((tbl) => tbl['key'] === '_bf_inbox'), false, 'the inbox is no table of the model: no tool names it');
+    }
+});
+
 test('the measure query: a group column on a subject field is masked, the measures stay', async () => {
     const draft = {
         appId: 'app1', userId: 'owner', dataModel: {

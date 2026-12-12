@@ -38,6 +38,8 @@ import { MeasureQueryError, fail, guarded, allOf } from './measureFilters.mts';
 import { measureLimit, limitWords } from './measureLimits.mts';
 import { baseColumns, foldOver, calcSql, isObject } from './measureParts.mts';
 import { needsPipeline, compileMeasurePipeline } from './measurePipeline.mts';
+import { measureEntryKey } from './measureEntry.mts';
+import { asOfField, pictureMeasure } from './measureTime.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const core = nodeRequire('../queryCompilerCore') as {
@@ -73,6 +75,8 @@ export type Who = { role: unknown; viewer: unknown };
 export type MeasureColumn = {
     key: string; kind: 'by' | 'measure'; name?: string; format?: unknown; level?: string; type?: 'date';
     measure?: string; show?: 'share' | 'changePct';
+    /** The switch of a figure ({ measure, time }: timeVariants.mts). */
+    time?: string;
 };
 
 export type CompiledMeasureQuery = {
@@ -103,7 +107,7 @@ function requestedKeys(query: MeasureQuery): string[] {
     if ((list as unknown[]).length > max) fail(`a query reads ${limitWords('perQuery')} measures`);
     const out: string[] = [];
     for (const entry of list as unknown[]) {
-        const key = typeof entry === 'string' ? entry : isObject(entry) && typeof entry.measure === 'string' ? entry.measure : null;
+        const key = measureEntryKey(entry);
         if (!key) fail('each entry of measures is a measure key or { measure: <key> }');
         if (isObject(entry) && Object.keys(entry).some((k) => k !== 'measure')) fail(`"${key}": only { measure } is read here`);
         if (!out.includes(key as string)) out.push(key as string);
@@ -130,7 +134,7 @@ function byColumn(entry: unknown, joins: PathJoins, measures: Measure[]): { alia
     }
     const path = e.path ?? e.field;
     if (typeof path !== 'string' || !path) return fail('each entry of by is { path } or { date, level }');
-    const sql = guarded(() => joins.columnSql(path));
+    const sql = guarded(() => joins.groupSql(path));
     return { alias: typeof e.as === 'string' ? e.as : path.split('.').join('_'), sql };
 }
 
@@ -190,11 +194,30 @@ function byColumns(entries: unknown[], joins: PathJoins, bases: Measure[], byKey
  * query it refuses; `unknown_measure` for a measure that does not exist or that the viewer may
  * not see where the query orders by it.
  */
+/** A changing value read as it was on the fact row's date (measureTime.mts), when the measures ask so. */
+function readAsOf(joins: PathJoins, bases: readonly Measure[]): void {
+    const asOf = asOfField(bases);
+    if (asOf) joins.useHistory(guarded(() => joins.fieldSql(asOf)));
+}
+
+/**
+ * Across a table in between a fact row comes back once per pair: it counts once per group
+ * (measurePaths.mts). The scan marks the first copy of each fact row per group; the fold reads those.
+ */
+function acrossPairs(joins: PathJoins, factKey: string, bySql: string[], ranked: boolean): { part: SqlPart | null; from: string } {
+    if (!joins.crossesBridge) return { part: null, from: qi('__f') };
+    if (ranked) fail('a last or first value is not split across a table in between');
+    return {
+        part: { sql: `ROW_NUMBER() OVER (PARTITION BY ${[`${qi(factKey)}.${qi('id')}`, ...bySql].join(', ')}) AS ${qi('__dup')}`, params: [] },
+        from: `(SELECT * FROM ${qi('__f')} WHERE ${qi('__dup')} = 1) AS ${qi('__f')}`,
+    };
+}
+
 export function compileMeasureQuery(model: unknown, query: MeasureQuery, who: Who, opts: { today?: string } = {}): CompiledMeasureQuery {
     checkQueryShape(query);
     // Variants, a range, a top N, several facts or a calendar date split: measurePipeline.mts.
     if (needsPipeline(model, query)) return compileMeasurePipeline(model, query, who, opts);
-    const all = measuresOf(model);
+    const all = measuresOf(model).map((m) => pictureMeasure(model as Model, m));
     const byKey = new Map(all.filter((m) => typeof m.key === 'string').map((m) => [m.key as string, m]));
     const requested = requestedKeys(query);
     for (const key of requested) if (!byKey.has(key)) throw new MeasureQueryError(`unknown measure: ${key}`, 'unknown_measure');
@@ -212,6 +235,7 @@ export function compileMeasureQuery(model: unknown, query: MeasureQuery, who: Wh
     const factFilter = access.compileAccessFilter(fact, who.role, who.viewer, 'read', { dialect: 'pg' });
     const joins = guarded(() => new PathJoins(model as Model, fact, factFilter, who, measureLimit('pathHops')));
     const factTable = fact;
+    readAsOf(joins, bases);
 
     const by = byColumns(byEntries, joins, bases, byKey);
     const aliases = by.map((b) => b.alias);
@@ -229,6 +253,8 @@ export function compileMeasureQuery(model: unknown, query: MeasureQuery, who: Wh
             ...(c.rank ? [{ sql: `${c.rank.sql} AS ${qi(`__r${i}`)}`, params: c.rank.params }] : []),
         ]),
     ];
+    const pairs = acrossPairs(joins, String(factTable.key), by.map((b) => b.sql), cols.some((c) => c.rank));
+    if (pairs.part) scanParts.push(pairs.part);
     const join = joins.joinSql();
     const where = `WHERE (${factFilter.where})${filters ? ` AND (${filters.sql})` : ''}`;
     const scan = `SELECT ${scanParts.map((p) => p.sql).join(', ')} FROM ${qi(String(factTable.key))}${join.sql ? ` ${join.sql}` : ''} ${where}`;
@@ -237,7 +263,7 @@ export function compileMeasureQuery(model: unknown, query: MeasureQuery, who: Wh
     const groupCols = by.map((_, i) => qi(`__b${i}`));
     const dates = new Set(bases.filter((m) => answersDate(model as Model, m)).map((m) => String(m.key)));
     const folds = bases.map((m, i) => `${foldOver(m, qi(`__v${i}`), qi(`__w${i}`), qi(`__r${i}`), dates.has(String(m.key)))} AS ${qi(`__m${i}`)}`);
-    const grouped = `SELECT ${[...groupCols, ...folds].join(', ')} FROM ${qi('__f')}${groupCols.length ? ` GROUP BY ${groupCols.join(', ')}` : ''}`;
+    const grouped = `SELECT ${[...groupCols, ...folds].join(', ')} FROM ${pairs.from}${groupCols.length ? ` GROUP BY ${groupCols.join(', ')}` : ''}`;
 
     const outParts: SqlPart[] = [
         ...by.map((b, i) => ({ sql: `${qi('__q')}.${qi(`__b${i}`)} AS ${qi(b.alias)}`, params: [] })),

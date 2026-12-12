@@ -172,6 +172,12 @@ const ERASURE_COVERAGE = Object.freeze({
     studio_app_datasets: { mode: 'deleted', column: 'owner_user_id' },
     studio_app_dataset_files: { mode: 'deleted', column: 'owner_id' },
 
+    // The config table: the records that name a person are erased by named steps (usersDeleteSteps.js
+    // eraseConfigKeys and eraseSessionsAndTokens): per-user settings, the Learning Center, MCP
+    // credentials, CMS upload tickets, and the person's id in the opt-out records of the reports
+    // App Studio apps mail (`studio_report_delivery_optout:<appId>`, stores/studioReportState.mts).
+    config: { mode: 'step', step: 'config keys' },
+
     // ── Through the store that also owns the bytes outside Postgres ──────
     transcriptions: { mode: 'step', step: 'transcriptions' },
     webpages: { mode: 'step', step: 'webpages' },
@@ -226,6 +232,12 @@ const ERASURE_COVERAGE = Object.freeze({
     studio_app_tests: { mode: 'detached', column: 'created_by,updated_by,confirmed_by' },
     // One row per save of a test: the app keeps its history without naming who saved it.
     studio_app_test_revisions: { mode: 'detached', column: 'created_by' },
+    // The test data of an app names who wrote it last; the app keeps its test data.
+    studio_app_test_fixtures: { mode: 'detached', column: 'created_by' },
+    // The baseline of a screen test names who approved or proposed it; the app keeps the baseline. It also goes with its test.
+    studio_app_test_baselines: { mode: 'detached', column: 'approved_by,proposed_by' },
+    // The state of an app's test twin names nobody; it goes with the app (and with the twin).
+    studio_app_twins: { mode: 'cascade', parent: 'studio_apps' },
     // A check before publication names who ran it; the app keeps its reports.
     studio_app_golive_reports: { mode: 'detached', column: 'created_by' },
     // The reason a name was dropped at a publication names who gave it; the app keeps the reason.
@@ -242,6 +254,10 @@ const ERASURE_COVERAGE = Object.freeze({
     // Bytes and tree snapshots name nobody; they go with their app.
     studio_app_code_blobs: { mode: 'cascade', parent: 'studio_apps' },
     studio_app_code_trees: { mode: 'cascade', parent: 'studio_apps' },
+    // The code libraries of an organisation: who made and who last changed one, and who published a release;
+    // the organisation keeps the library and its releases.
+    studio_org_libraries: { mode: 'detached', column: 'created_by,updated_by' },
+    studio_org_library_releases: { mode: 'detached', column: 'created_by' },
     // The app-builder role: the person's place on someone else's app goes with the account; who added a builder is
     // cleared, the builder stays.
     studio_app_builders: { mode: 'deleted', column: 'user_id', detach: 'added_by' },

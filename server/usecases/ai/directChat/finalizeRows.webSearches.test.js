@@ -14,7 +14,7 @@ const { buildAssistantRow } = require('./finalizeRows');
 /** @param {Record<string, unknown>} t */
 function assistantRow(t) {
     return buildAssistantRow(/** @type {any} */ ({
-        fullContent: 'Antwoord.', modelId: 'm', resolvedTier: 'standard', modelTier: 'standard',
+        fullContent: 'Antwoord.', modelId: 'm', resolvedTier: 'thinking', modelTier: 'thinking',
         tokenisationInfo: null, memoryUsed: [], thinkingParts: [], thinkingContent: '', convId: null,
         generatedImages: [], generatedAudio: [], generatedFiles: [], collectedEmailDrafts: [], collectedCalendarDrafts: [],
         collectedMapEmbeds: [], collectedToolHistory: [], sessionSkills: [], kbSources: [], chatSources: [], persistedAttachments: [],

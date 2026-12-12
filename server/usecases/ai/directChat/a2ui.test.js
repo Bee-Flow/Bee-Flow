@@ -39,14 +39,14 @@ test('a show_ui result goes to the client and into the turn, in order, and the t
 
 test('the stored answer keeps every message shown, and the user row keeps the action a button sent', () => {
     const row = buildAssistantRow(/** @type {any} */ ({
-        fullContent: 'Here you go.', modelId: 'm', resolvedTier: 'standard', modelTier: 'standard', tokenisationInfo: null,
+        fullContent: 'Here you go.', modelId: 'm', resolvedTier: 'thinking', modelTier: 'thinking', tokenisationInfo: null,
         memoryUsed: [], thinkingParts: [], thinkingContent: '', convId: null, generatedImages: [], generatedAudio: [],
         generatedFiles: [], collectedEmailDrafts: [], collectedCalendarDrafts: [], collectedMapEmbeds: [],
         collectedToolHistory: [], sessionSkills: [], kbSources: [], a2uiShown: messages,
     }));
     assert.deepStrictEqual(row.a2ui, messages);
     const plain = buildAssistantRow(/** @type {any} */ ({
-        fullContent: 'x', modelId: 'm', resolvedTier: 'standard', modelTier: 'standard', tokenisationInfo: null,
+        fullContent: 'x', modelId: 'm', resolvedTier: 'thinking', modelTier: 'thinking', tokenisationInfo: null,
         memoryUsed: [], thinkingParts: [], thinkingContent: '', convId: null, generatedImages: [], generatedAudio: [],
         generatedFiles: [], collectedEmailDrafts: [], collectedCalendarDrafts: [], collectedMapEmbeds: [],
         collectedToolHistory: [], sessionSkills: [], kbSources: [], a2uiShown: [],

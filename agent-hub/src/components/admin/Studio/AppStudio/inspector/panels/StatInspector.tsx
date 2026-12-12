@@ -3,6 +3,7 @@ import { registerInspector } from '../registry';
 import BindingField from './BindingField';
 import { TextField, IconField, SelectField, usePatch } from './kit';
 import FormatOptionsFields from './FormatOptionsFields';
+import { TileInteractionFields } from './InteractionFields';
 import type { PanelProps } from '../appDefinition';
 
 interface StatProps {
@@ -12,6 +13,7 @@ interface StatProps {
     icon?: string | null;
     look?: string;
     formatOptions?: Record<string, unknown>;
+    drillTarget?: string | null;
 }
 
 // Mirror of the stat `look` enum (componentSpecs.js, authoritative — first
@@ -58,8 +60,9 @@ export default function StatInspector({ node, definition, onCommit, disabled = f
                 disabled={disabled}
             />
             <FormatOptionsFields kind="stat" value={props.formatOptions} onChange={(next) => patch({ formatOptions: next })} disabled={disabled} />
+            {(props.value as { kind?: string } | undefined)?.kind === 'measures' ? <TileInteractionFields node={node} definition={definition} patch={patch} disabled={disabled} /> : null}
         </div>
     );
 }
 
-registerInspector('stat', StatInspector, { props: ['label', 'value', 'caption', 'icon', 'look', 'formatOptions'] });
+registerInspector('stat', StatInspector, { props: ['label', 'value', 'caption', 'icon', 'look', 'formatOptions', 'drillTarget'] });

@@ -2,6 +2,7 @@
 // appStudio/goLive/gate.mts): the verdict of the draft, the full round, the app's policy and a
 // request for a second person. The api object is injectable (tests).
 
+import type { TableCheck } from './testsApi';
 import { useQuery } from '@tanstack/react-query';
 import { apiJson } from '@/api/typedRequest';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
@@ -49,6 +50,8 @@ export interface GoLiveView {
     /** `at`: when the round's report was made; `passed` of `total` tests passed in it. */
     round: { verdict: string; reportId: string | null; jobId: string | null; tests: GoLiveTest[]; at?: string | null; passed?: number; total?: number } | null;
     tests: GoLiveTest[];
+    /** How the last refresh of each model table with checks ended: its own line, never part of the outcome. */
+    checks?: TableCheck[];
 }
 
 /** What the owner sends with a publication or a data model save. */

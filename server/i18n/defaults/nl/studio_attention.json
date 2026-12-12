@@ -1,0 +1,19 @@
+{
+  "translations": {
+    "studio_attention.app_count": "{count} ding om na te kijken",
+    "studio_attention.app_count_plural": "{count} dingen om na te kijken",
+    "studio_attention.open": "Openen",
+    "studio_attention.open_app": "{name} openen",
+    "studio_attention.reason_action": "Een knop of automatische stap is onvolledig of verkeerd ingesteld.",
+    "studio_attention.reason_binding": "Een koppeling wijst naar een tabel of bron die ontbreekt of verkeerd is ingesteld.",
+    "studio_attention.reason_data_not_moved": "De gegevens van deze app zijn nog niet naar de nieuwe database verplaatst.",
+    "studio_attention.reason_formula": "Een formule bevat een fout.",
+    "studio_attention.reason_look": "Een scherm, onderdeel of stijlinstelling verdient een nadere blik.",
+    "studio_attention.reason_other": "Er is iets in deze app dat een nadere blik verdient.",
+    "studio_attention.reason_variable": "Een variabele is verkeerd ingesteld of wordt niet gebruikt.",
+    "studio_attention.unnamed_app": "Een app zonder naam"
+  },
+  "sameAsEnglish": [
+    "studio_attention.row_named"
+  ]
+}

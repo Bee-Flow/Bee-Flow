@@ -15,7 +15,6 @@ import {
     deleteConversation,
     deleteLabel,
     detachFromProject,
-    regenerateSessionSkills,
     removeSessionSkill,
     updateConversation,
     updateLabel,
@@ -156,19 +155,6 @@ export function useDeleteLabel(conversationId: string) {
             void queryClient.invalidateQueries({ queryKey: chatKeys.labels });
             invalidateConversation(queryClient, conversationId);
             toast(t('mobile.chat.details.label_deleted', 'Label deleted'), 'success');
-        },
-    });
-}
-
-export function useRegenerateSessionSkills(conversationId: string) {
-    const t = useTranslation();
-    const queryClient = useQueryClient();
-    const { toast } = useToast();
-    return useMutation({
-        mutationFn: () => regenerateSessionSkills(conversationId),
-        onSuccess: () => {
-            toast(t('mobile.chat.details.skills_regenerated', 'Skills regenerated'), 'success');
-            void queryClient.invalidateQueries({ queryKey: chatKeys.sessionSkills(conversationId) });
         },
     });
 }

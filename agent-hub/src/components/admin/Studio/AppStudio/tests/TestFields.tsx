@@ -5,13 +5,13 @@
  */
 import { Check } from 'lucide-react';
 import { useId } from 'react';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { StatusPill } from '@/ui/StatusPill';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import { Select, TextField } from '@/ui/fields';
 import type { TestOutcome, TestSummary } from './testsApi';
-import { outcomeLines, pillOf, statusWord } from './testsModel';
+import { lookWaits, outcomeLines, pillOf, statusWord } from './testsModel';
 
 const LABEL = 'text-xs font-medium text-[var(--ui-text-muted)]';
 const HELP = 'text-xs text-[var(--ui-text-subtle)]';
@@ -111,17 +111,29 @@ export function FormError({ message }: { message: string | null }) {
     return <p role="alert" className="text-xs text-[var(--ui-danger)]">{message}</p>;
 }
 
+/** What the last run says: a look that waits for approval (a waiting state), else what went wrong. */
+function lastRunLines(test: TestSummary, outcome: TestOutcome | null, status: string, lookWaiting: boolean, t: TranslateFn): { waits: boolean; lines: string[] } {
+    const waits = lookWaits(outcome) || (status === 'error' && lookWaiting && !outcome);
+    return { waits, lines: outcomeLines(waits ? { id: test.id, name: test.name, status: 'error', code: 'no_baseline', failures: [] } : outcome, t) };
+}
+
 /** The last run of a saved test: its status, when, the way to its steps, and what went wrong. */
-export function LastRun({ test, outcome, onOpenRun }: { test: TestSummary; outcome: TestOutcome | null; onOpenRun?: (runId: string) => void }) {
+export function LastRun({ test, outcome, onOpenRun, lookWaiting = false }: {
+    test: TestSummary; outcome: TestOutcome | null; onOpenRun?: (runId: string) => void;
+    /** A screen test whose drawn look waits for a person's approval (read from its baseline): a waiting state, no error. */
+    lookWaiting?: boolean;
+}) {
     const { t, locale } = useTranslation();
     const status = outcome?.status ?? test.status;
     const runId = outcome?.runId ?? test.lastRunId;
-    const lines = outcomeLines(outcome, t);
+    const { waits, lines } = lastRunLines(test, outcome, status, lookWaiting, t);
     return (
         <section className="flex flex-col gap-1" data-testid="test-last-run">
             <h3 className={LABEL}>{t('studio_tests.last_run', 'Last run')}</h3>
             <div className="flex flex-wrap items-center gap-2">
-                <StatusPill status={pillOf(status)} label={statusWord(status, t)} />
+                {waits
+                    ? <StatusPill status="waiting" label={t('studio_tests.status_look_waits', 'Waits for your approval')} />
+                    : <StatusPill status={pillOf(status)} label={statusWord(status, t)} />}
                 <span className="text-xs text-[var(--ui-text-muted)]">
                     {test.lastRunAt ? new Date(test.lastRunAt).toLocaleString(locale) : t('studio_tests.never_run', 'Not run yet')}
                 </span>
@@ -130,7 +142,7 @@ export function LastRun({ test, outcome, onOpenRun }: { test: TestSummary; outco
                 ) : null}
             </div>
             {lines.length ? (
-                <ul className="flex flex-col gap-1 text-xs text-[var(--ui-danger)]" data-testid="test-outcome-lines">
+                <ul className={`flex flex-col gap-1 text-xs ${waits ? 'text-[var(--ui-text-muted)]' : 'text-[var(--ui-danger)]'}`} data-testid="test-outcome-lines">
                     {lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}
                 </ul>
             ) : null}

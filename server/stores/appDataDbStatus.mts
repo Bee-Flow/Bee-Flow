@@ -70,7 +70,7 @@ async function appCounts(run: Run): Promise<AppDataStatus['apps']> {
     const { rows } = await run(
         `SELECT COUNT(*) FILTER (WHERE data_database = 'core')::int AS core, COUNT(*) FILTER (WHERE data_database = 'app')::int AS app,
                 COUNT(*) FILTER (WHERE data_database = 'core' AND data_move_error IS NOT NULL)::int AS failed
-           FROM studio_apps WHERE engine = 'pg'`);
+           FROM studio_apps WHERE engine = 'pg' AND twin_of IS NULL`);
     const r = rows[0] || {};
     return { core: Number(r.core) || 0, app: Number(r.app) || 0, failed: Number(r.failed) || 0 };
 }

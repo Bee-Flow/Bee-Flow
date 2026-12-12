@@ -19,6 +19,7 @@
  */
 
 import { referencedKeys } from '../../core/dataEngine/dataModel/computedDeps.mts';
+import { measureEntryKeys } from '../../core/dataEngine/measures/measureEntry.mts';
 import { ANY_HOPS, walkPath, type Model as MeasureModel, type Table as MeasureTable } from '../../core/dataEngine/measures/measurePaths.mts';
 import { optInIdsOf, realPayloadDeps, type PayloadDeps } from './aiDataPayload.mts';
 import { COUNTS, personalFieldsOf, queryOf, relationTarget, tableOf, type PersonalKinds } from './personalKeys.mts';
@@ -107,13 +108,15 @@ function pathMasked(model: unknown, fact: Obj, path: unknown): boolean {
 
 const measuresOf = (model: unknown): Obj[] => (isObject(model) ? listOf(model.measures) : []);
 
-/** A measure query (app_query_measures, a measure dataset): a filter or a `by` group on a masked column, or null. */
+/** A measure query (app_query_measures, a measure dataset): a filter (or a screen filter) or a `by` group on a masked column, or null. */
 export function measureQueryRefusal(model: unknown, args: unknown): MaskedRefusal | null {
     const q = queryOf(args);
-    const keys = new Set<unknown>((Array.isArray(q.measures) ? q.measures : []).map((m) => (isObject(m) ? m.measure : m)).filter((m) => typeof m === 'string'));
+    const keys = new Set<unknown>(measureEntryKeys(q.measures));
     const facts = measuresOf(model).filter((m) => keys.has(m.key) || keys.has(m.id)).map((m) => tableOf(model, m.table)).filter((t): t is Obj => t !== null);
     const paths = [
         ...listOf(q.filters).map((f) => f.path ?? f.field),
+        // The filters of a report screen (`context`) tell a value as surely as a filter does.
+        ...listOf(q.context).map((f) => f.path ?? f.date),
         ...listOf(q.by).map((e) => e.date ?? e.path ?? e.field),
     ].filter((p): p is string => typeof p === 'string');
     return refusalOf(paths.filter((p) => facts.some((fact) => pathMasked(model, fact, p))));

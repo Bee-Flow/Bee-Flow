@@ -62,7 +62,7 @@ function sqliteType(field) {
  * Map a field to its Postgres column type (the 'pg' dialect analog of
  * sqliteType — same field vocabulary, real PG types):
  *   text/richtext/select/relation → TEXT
- *   number                        → NUMERIC (subtype 'integer' → BIGINT)
+ *   number                        → NUMERIC (subtype 'integer' → BIGINT; number.scale → NUMERIC(38, s))
  *   date                          → DATE
  *   datetime                      → TIMESTAMPTZ
  *   bool                          → BOOLEAN
@@ -77,7 +77,7 @@ function sqliteType(field) {
 function pgType(field) {
     switch (field.type) {
         case 'number':
-            return field.subtype === 'integer' ? 'BIGINT' : 'NUMERIC';
+            return field.subtype === 'integer' ? 'BIGINT' : Number.isInteger(field.number?.scale) ? `NUMERIC(38, ${Number(field.number.scale)})` : 'NUMERIC';
         case 'autonumber':
             return 'BIGINT';
         case 'bool':

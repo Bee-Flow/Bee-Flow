@@ -64,7 +64,7 @@ No request schema.
 | `style` | string |  | max length 500 |
 | `model` | string or null |  |  |
 | `overwrite` | boolean |  | default `false` |
-| `only` | array of string |  | min items 1; max items 92 |
+| `only` | array of string |  | min items 1; max items 91 |
 
 ### `GET /api/icons/:id/export`
 

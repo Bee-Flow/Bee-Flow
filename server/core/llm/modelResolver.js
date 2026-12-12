@@ -22,7 +22,6 @@ const { fallback: fallbackSwallowed } = require('../../utils/bestEffort');
 //
 // Rationale:
 //   - fast:          Short, snappy answers. Low token ceiling = faster completion.
-//   - standard:      Direct-chat baseline with session-skill bootstrap.
 //   - thinking:      Analysis / reasoning. Medium budget + medium reasoning effort.
 //   - writer:        Long-form content (reports, articles). High token ceiling.
 //   - deep_thinking: Complex multi-step tasks. Maximum quality.
@@ -41,13 +40,6 @@ const TIER_DEFAULTS = {
         reasoningEffort: undefined, // resolved per-model (GPT-5 → 'minimal'), see applyReasoningDefaults
         reasoningSummary: false,
         verbosity: 'low',
-    },
-    standard: {
-        maxTokens: 32768,
-        temperature: 0.5,
-        reasoningEffort: 'low',
-        reasoningSummary: false,
-        verbosity: 'medium',
     },
     swarm: {
         // Investigate tier: planner, researchers, gap check and writer use this model
@@ -205,11 +197,12 @@ async function getCustomTierById(id, { userOrgId = null, userId = null } = {}) {
  */
 async function resolveModelForTier(rawModel, { userOrgId = null, userId = null, fallbackTier = 'fast' } = {}) {
     let tiers = await configStore.getConfig('chat_model_tiers') || {};
-    tiers = await applyEUOverrides(tiers, { userOrgId, userId });
+    tiers = withoutRetiredTiers(await applyEUOverrides(tiers, { userOrgId, userId }));
+    fallbackTier = String(readRetiredTier(fallbackTier));
 
     // Case 1: Explicit tier reference (e.g. 'tier:fast' or 'tier:custom:slug')
     if (rawModel && rawModel.startsWith('tier:')) {
-        const tierName = rawModel.substring(5);
+        const tierName = String(readRetiredTier(rawModel.substring(5)));
         if (tierName.startsWith('custom:')) {
             const custom = await getCustomTierById(tierName, { userOrgId, userId });
             return custom?.modelId || tiers[fallbackTier]?.modelId || null;
@@ -246,6 +239,10 @@ async function resolveModelWithGlobalFallback(rawModel, opts = {}) {
     return globalConfig?.model || null;
 }
 
+// Retired tiers (`standard`, the Flow tier), not offered any more, each read as
+// the tier that took its place: see retiredTiers.mts.
+const { RETIRED_TIERS, readRetiredTier, withoutRetiredTiers } = require('../entitlements/retiredTiers.mts');
+
 // Legacy `tier:<alias>` values that must be rewritten to a canonical, selectable
 // tier before they hit the permission gate or get persisted. `smart` resolves
 // fine at runtime (it's a TIER_DEFAULTS alias for `thinking`) but is NOT in the
@@ -254,7 +251,7 @@ async function resolveModelWithGlobalFallback(rawModel, opts = {}) {
 // `pro` is deliberately NOT normalized here — it is a first-class key across the
 // allow-list and the UI, so rewriting it would change existing agents' display.
 /** @type {Record<string, string>} */
-const LEGACY_TIER_ALIASES = { smart: 'thinking' };
+const LEGACY_TIER_ALIASES = { smart: 'thinking', ...RETIRED_TIERS };
 
 /**
  * Normalize a stored/incoming model string, rewriting legacy `tier:<alias>`
@@ -272,7 +269,8 @@ function normalizeTierModel(model) {
 
 /**
  * Reduce anything tier-shaped to a BARE canonical tier key, the form the tier
- * maps are actually keyed by (`fast` / `standard` / `thinking` / …).
+ * maps are actually keyed by (`fast` / `thinking` / `deep_thinking` / …). A
+ * retired tier (`standard`) comes back as the tier that replaced it.
  *
  * Callers that look a tier up directly — `tiers[name]` — silently miss on the
  * `tier:`-prefixed form and fall back to a different model without saying so.
@@ -293,7 +291,7 @@ function canonicalTierName(value) {
 // see findTierKeyForModel for why the order has to be spelled out at all.
 // Legacy aliases are absent on purpose — canonicalTierName folds `smart` into
 // `thinking`, and `pro` is a first-class key (see LEGACY_TIER_ALIASES).
-const TIER_MATCH_PRIORITY = ['fast', 'standard', 'swarm', 'thinking', 'writer', 'pro', 'deep_thinking'];
+const TIER_MATCH_PRIORITY = ['fast', 'swarm', 'thinking', 'writer', 'pro', 'deep_thinking'];
 
 /**
  * Which tier a bare model id belongs to, when the caller has nothing better.
@@ -327,7 +325,7 @@ function findTierKeyForModel(tiers, modelId) {
     }
     // Custom tiers (`custom:<id>`) and any future key are not on the ladder;
     // fall back to insertion order for those rather than missing them entirely.
-    for (const [key, val] of Object.entries(tiers)) {
+    for (const [key, val] of Object.entries(withoutRetiredTiers(tiers))) {
         if (val && val.modelId === modelId) return key;
     }
     return null;
@@ -450,6 +448,7 @@ function applyReasoningDefaults(merged, userConfig, tierName) {
  * @param {string} tierName
  */
 async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, userId?: string | null }} */ { userOrgId = null, userId = null } = {}) {
+    tierName = String(readRetiredTier(tierName));
     // Custom tiers carry their own full config — no TIER_DEFAULTS fallback needed.
     if (tierName && tierName.startsWith('custom:')) {
         const custom = await getCustomTierById(tierName, { userOrgId, userId });
@@ -467,7 +466,7 @@ async function getTierConfig(tierName, /** @type {{ userOrgId?: string | null, u
         // Fall through to fast defaults if the id is unknown
     }
     let tiers = await configStore.getConfig('chat_model_tiers') || {};
-    tiers = await applyEUOverrides(tiers, { userOrgId, userId });
+    tiers = withoutRetiredTiers(await applyEUOverrides(tiers, { userOrgId, userId }));
     const userConfig = tiers[tierName] || tiers['fast'] || {};
     const defaults = TIER_DEFAULTS[tierName] || TIER_DEFAULTS['fast'];
     // Merge: defaults provide baselines, user config overrides; 0 is the model's maximum, every cap held to its ceiling (./outputBudget.mts).
@@ -515,7 +514,8 @@ async function resolveModelForTierName(tierName, { userOrgId = null, userId = nu
  */
 async function getEUAwareTiers({ userOrgId = null, userId = null } = {}) {
     let tiers = await configStore.getConfig('chat_model_tiers') || {};
-    return applyEUOverrides(tiers, { userOrgId, userId });
+    // A retired tier's stored row stays in the config, never in what is offered.
+    return withoutRetiredTiers(await applyEUOverrides(tiers, { userOrgId, userId }));
 }
 
 /**

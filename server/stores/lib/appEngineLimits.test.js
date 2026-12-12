@@ -32,7 +32,7 @@ test('a row cap follows its setting, and 0 is unlimited', () => {
 
 test('each transaction kind has its own statement time-out', () => {
     assert.strictEqual(statementTimeoutMs('read', {}), 30_000);
-    assert.strictEqual(statementTimeoutMs('measure', {}), 20_000);
+    assert.strictEqual(statementTimeoutMs('measure', {}), 15_000);
     assert.strictEqual(statementTimeoutMs('preview', {}), 5_000);
     assert.strictEqual(statementTimeoutMs('load', {}), 120_000);
     assert.strictEqual(statementTimeoutMs('write', {}), null, 'a write keeps the pool time-out');

@@ -9,6 +9,11 @@
  *   scope    as app_run_action's (readScope, at most the action body limit, runBodyLimit.mts)
  *   mock     keys on mockable walker paths of the action (checkMock), at most 50, the same limit
  *   expect   1-50 items { path ≤300, op, value ≤4 KB }; a parseable path with a known root
+ *   as       optional: "persona:<key>", the persona of the test data the test acts as
+ *            (appStudio/goLive/personas.mts); without it the test acts as the owner of the app's
+ *            test twin, never as the app's owner
+ *   given    optional: rows this test adds to the test data, { <table>: [row, ...] } in the shape
+ *            of goLive/fixtures.mts; checked against the data model when the test runs
  *   whole    at most a scope and a mock at their limit plus 128 KB, as JSON
  */
 
@@ -28,13 +33,36 @@ export const MAX_EXPECT_VALUE_BYTES = 4 * 1024;
 /** The whole test: a scope and a mock each at their limit, plus 128 KB for the name and the expectations. */
 export const maxSpecBytes = (): number => 2 * scopeBodyLimit() + 128 * 1024;
 
-export type TestSpec = { scope: RunScope; mock: Obj; expect: Expectation[] };
+export type TestSpec = { scope: RunScope; mock: Obj; expect: Expectation[]; as?: string; given?: Record<string, Obj[]> };
 export type CheckedTest = { name: string; spec: TestSpec; mockPaths: string[]; unmockedAiPaths: string[]; hints: string[] };
 /** A refusal: the English sentence, and the key and values the editor shows in the person's language. */
 export type SpecProblem = { error: string; _fixHint?: string; key?: string; values?: Record<string, string | number> };
 
 /** The parts of an action test; any other key of a spec is refused by name, never dropped. */
-export const SPEC_KEYS: readonly string[] = Object.freeze(['scope', 'mock', 'expect']);
+export const SPEC_KEYS: readonly string[] = Object.freeze(['scope', 'mock', 'expect', 'as', 'given']);
+const MAX_GIVEN_ROWS = 200;
+const AS_RE = /^persona:[A-Za-z0-9_-]{1,40}$/;
+
+/** `as` of an action test: a persona, or nothing. */
+function readAsOf(raw: unknown): { as?: string } | SpecProblem {
+    if (raw === undefined || raw === null || raw === '') return {};
+    if (typeof raw === 'string' && AS_RE.test(raw)) return { as: raw };
+    return { error: 'as names a persona of the test data: "persona:<name>".', key: 'studio_tests.err_as' };
+}
+
+/** `given` of a test: rows per table, at most MAX_GIVEN_ROWS in all; their fields are checked when it runs. */
+export function readGiven(raw: unknown): { given?: Record<string, Obj[]> } | SpecProblem {
+    if (raw === undefined || raw === null) return {};
+    const bad: SpecProblem = { error: `given holds rows per table: { "<table>": [ { field: value }, ... ] }, at most ${MAX_GIVEN_ROWS} rows.`, key: 'studio_tests.err_given', values: { max: MAX_GIVEN_ROWS } };
+    if (!isObject(raw)) return bad;
+    let n = 0;
+    for (const rows of Object.values(raw)) {
+        if (!Array.isArray(rows) || rows.some((r) => !isObject(r))) return bad;
+        n += rows.length;
+    }
+    if (n > MAX_GIVEN_ROWS) return bad;
+    return Object.keys(raw).length ? { given: raw as Record<string, Obj[]> } : {};
+}
 /** The keys of one expectation. */
 export const EXPECTATION_KEYS: readonly string[] = Object.freeze(['path', 'op', 'value']);
 
@@ -105,7 +133,11 @@ export function normaliseTestSpec(args: Obj, action: unknown, actionId: string, 
     if ('error' in mock) return mock;
     const expect = readExpectations(args.expect, action, opts);
     if ('error' in expect) return expect;
-    const spec: TestSpec = { scope, mock: mock.mock, expect };
+    const as = readAsOf(args.as);
+    if ('error' in as) return as;
+    const given = readGiven(args.given);
+    if ('error' in given) return given;
+    const spec: TestSpec = { scope, mock: mock.mock, expect, ...as, ...given };
     if (bytes(spec) > maxSpecBytes()) return { error: `The test is larger than ${Math.round(maxSpecBytes() / 1024)} KB.` };
     const mockPaths = Object.keys(mock.mock);
     // await_approval has an answer of its own (approved) when nobody mocks it.
@@ -118,6 +150,7 @@ export function normaliseTestSpec(args: Obj, action: unknown, actionId: string, 
 const WRITE_ARGS: readonly string[] = Object.freeze(['appId', 'kind', 'target', 'actionId', 'name', 'spec', 'scope', 'mock', 'expect', 'intent', 'characterise', 'confirm', 'remove']);
 /** The parts of a test given flat, next to the other arguments, instead of inside `spec`. */
 const FLAT_PARTS: readonly string[] = Object.freeze(['scope', 'mock', 'expect']);
+
 
 /**
  * A write with an argument it does not know, a spec part the kind does not know, or `spec` next to

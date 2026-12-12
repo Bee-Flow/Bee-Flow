@@ -6,6 +6,7 @@ import type { App, RunDeps, RunTarget, StepReport } from '../mcpRunHost.mts';
 import type { RunLimits } from '../mcpRunActionPolicy.mts';
 import type { ExpectationResult } from './expectations.mts';
 import type { TestRow, TestStore } from '../../stores/studioApp/tests.mts';
+import type { TwinSession, Unavailable } from '../goLive/twin.mts';
 
 export type Obj = Record<string, unknown>;
 
@@ -41,10 +42,20 @@ export type TestDeps = {
     audit: (event: string, entry: Obj, app: App, userId: string) => Promise<void>;
     /** Told after each test of a round: how many are done of how many (the check's progress). */
     onProgress?: (done: number, total: number) => void;
+    /**
+     * The app's test twin for a round (goLive/twin.mts openTwin): the tests write, read and fire
+     * triggers there. Absent: no twin (a test records what it would write).
+     */
+    twin?: (app: App, def: Obj, model: unknown) => Promise<{ session: TwinSession } | { unavailable: Unavailable }>;
 };
 
 /** What one call of the runner shares between its tests. */
-export type RunCtx = { target: RunTarget; userId: string; deps: TestDeps; limits: RunLimits; startedAt: number; tier?: string };
+export type RunCtx = {
+    target: RunTarget; userId: string; deps: TestDeps; limits: RunLimits; startedAt: number; tier?: string;
+    /** The twin this round writes in; null when there is none (then `twinUnavailable` says why, or no twin was asked). */
+    twin?: TwinSession | null;
+    twinUnavailable?: Unavailable | null;
+};
 
 /** A checked spec: what is stored, and what the caller is told about it. */
 export type CheckedSpec = { name: string; spec: Obj; mockPaths: string[]; hints: string[] };
@@ -76,6 +87,22 @@ export type TestKind = {
      * named by its stable id) read back as the current path. Absent: the stored spec is what runs.
      */
     asRun?(def: Obj, target: Obj, spec: Obj): Obj;
+    /**
+     * True when a test of this kind reads and writes nothing of the app (a code component drawn
+     * against the fake broker): it runs outside the test twin, needs none, and anyone who may edit
+     * the app runs it on every engine. Absent: the test runs in the twin.
+     */
+    outsideTwin?: true;
+    /**
+     * True when a test of this kind reads or writes the raw rows of the warehouse (appStudio/layerReadRole.mts: a raw
+     * table is the owner's alone): only the owner of the app writes, lists, reads and runs it.
+     */
+    ownerOnly?: true;
+    /**
+     * Why tests of this kind may not be written into an app of this organisation now (a switch that
+     * is off), or null. Absent: always allowed. Asked by every write: the tool, the Tests view, an import.
+     */
+    refusal?(orgId: string | null): Promise<string | null>;
     run(c: RunCtx, t: TestRow): Promise<TestReport>;
 };
 

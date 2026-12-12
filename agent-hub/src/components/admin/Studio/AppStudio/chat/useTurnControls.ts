@@ -118,13 +118,16 @@ export function useTurnControls({
         const def = definitionRef.current;
         const { selectedNodeId: anchor, selectedNodeIds: ids } = selectionRef.current;
         const idList = ids instanceof Set ? [...ids] : [];
+        // In the Data area the open tab goes along: the server then gives the turn the data tools of that tab.
+        const dataView = chromeRef.current?.dataArea?.() ?? null;
         return {
             screenId: screenIdRef.current,
             selectedNodeIds: idList,
             boundTableId: boundTableIdFor(def, anchor || idList[idList.length - 1] || null),
+            ...(dataView ? { dataView } : {}),
             ...(extraContext && typeof extraContext === 'object' ? extraContext : {}),
         };
-    }, [definitionRef, screenIdRef]);
+    }, [definitionRef, screenIdRef, chromeRef]);
 
     /**
      * Start one AI turn with `text`, threading editor focus as context.
@@ -191,5 +194,18 @@ export function useTurnControls({
         runApproval(pendingPlan.planId, editedPlan);
     }, [busy, pendingPlan, runApproval]);
 
-    return { startTurn, retryLastTurn, approvePlan, cancelStart };
+    /**
+     * Start the team plan that waits for the person (several agents under a coordinator). The
+     * request names the plan by its id only: the server runs the plan it kept. Same lock/flush/commit
+     * flow as a turn; a start that failed is started again from its card, so nothing is kept for "Try again".
+     */
+    const startTeamPlan = useCallback((planId: string) => {
+        if (busy || !planId) return;
+        lastTurnRef.current = null;
+        // The start is a team's turn whatever the picker says now; "Just advise" builds nothing, so it starts as a plan.
+        const workMode = modeOptions.workMode && modeOptions.workMode !== 'discuss' ? modeOptions.workMode : 'plan';
+        lockAndRun(() => send({ team: true, teamStart: { planId }, workMode, modelTier: tierForSend }));
+    }, [busy, lockAndRun, send, tierForSend, modeOptions.workMode]);
+
+    return { startTurn, retryLastTurn, approvePlan, startTeamPlan, cancelStart };
 }

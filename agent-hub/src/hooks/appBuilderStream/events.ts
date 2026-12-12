@@ -2,6 +2,10 @@ import type { BuilderMessage, BuilderStreamData, BuilderTodo, ThinkingPart } fro
 import { rateOf } from '../builderStream';
 import type { AppBuilderEventCtx } from './types';
 import { cleanReviewQuestions } from './session';
+import { TEAM_EVENT_HANDLERS, waitingPlanId } from './team';
+import { proposalFromToolCall, publishColumnProposal } from './columnProposals';
+import { modelProposalFromToolCall, publishModelProposal } from './modelProposals';
+import { receiptOf } from './receipt';
 
 // The per-event handlers of the App Studio builder stream. Each takes the turn's
 // context (the hook's setters/refs plus this leg's options and outcome) and
@@ -169,6 +173,10 @@ function onThinkingStop(ctx: AppBuilderEventCtx): void {
 // On the assistant message it belongs to — one typed activity timeline per
 // turn. The card being typed has landed.
 function onToolCall(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
+    const proposed = proposalFromToolCall(data);
+    if (proposed) publishColumnProposal(proposed);
+    const model = modelProposalFromToolCall(data);
+    if (model) publishModelProposal(model);
     ctx.lastToolCallRef.current = { name: data.name, ok: data.ok !== false, added: Array.isArray(data.added) ? data.added : [], at: Date.now() };
     ctx.patchAssistant((m) => ({
         ...m,
@@ -191,10 +199,14 @@ function onToolCall(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
 }
 
 // The 4th argument is the call that produced this draft — its `added` list is
-// the order the canvas deals the cards in.
+// the order the canvas deals the cards in. A draft of a team run is a part an
+// agent finished and saved (`landed` names the agent): no call of this stream
+// produced it, and the canvas shows it whole.
 function onDraft(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
     markTextBoundary(ctx);
-    ctx.cb.onDraft.current?.(data.definition, data.version, data.appId, { lastCall: ctx.lastToolCallRef.current });
+    const landed = (data as { landed?: unknown }).landed;
+    if (typeof landed === 'string' && landed) ctx.cb.onDraft.current?.(data.definition, data.version, data.appId, { lastCall: null, landed });
+    else ctx.cb.onDraft.current?.(data.definition, data.version, data.appId, { lastCall: ctx.lastToolCallRef.current });
 }
 
 // A screenshot the AI took of the draft (app_screenshot) — its own transcript
@@ -286,6 +298,12 @@ function onUsage(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
     ctx.patchTurn(() => ({ usage: { promptTokens: data.prompt_tokens ?? null, completionTokens: data.completion_tokens ?? null, timings: t } }));
 }
 
+// The receipt of a turn in the Data area: what the answer used, shown under it (./receipt.ts).
+function onReceipt(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
+    const receipt = receiptOf(data);
+    if (receipt) ctx.patchAssistant((m) => ({ ...m, receipt }));
+}
+
 // The send() loop decides whether this is terminal (fire onDone) or a leg to
 // auto-continue — it owns the cap, which runTurn can't see.
 function onDone(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
@@ -295,6 +313,8 @@ function onDone(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
         finalized: !!data.finalized,
         awaitingPlan: !!data.awaitingPlan,
     };
+    // A team plan waits for the person's start only as long as the server says so: a turn without one ends the wait.
+    ctx.setWaitingTeamPlan(waitingPlanId((data as { teamPlan?: unknown }).teamPlan));
     const fromDone = cleanReviewQuestions(data.reviewQuestions);
     if (fromDone) ctx.setReviewQuestions(fromDone);
     if (data.continuation && data.continuation.token) {
@@ -330,8 +350,11 @@ const HANDLERS: Record<string, Handler> = {
     checkpoint: onCheckpoint,
     validation_errors: onValidationErrors,
     usage: onUsage,
+    receipt: onReceipt,
     done: onDone,
     error: onError,
+    // A build by several agents under a coordinator (./team.ts): the run rides on the assistant message.
+    ...TEAM_EVENT_HANDLERS,
 };
 
 /** Route one SSE event of the builder stream; unknown events are ignored. */

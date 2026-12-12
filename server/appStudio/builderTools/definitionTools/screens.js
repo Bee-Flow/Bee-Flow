@@ -56,6 +56,8 @@ function applyAddScreen(draftWrap, args) {
                 error: `The person asked for exactly ${rule.screens} screen${rule.screens === 1 ? '' : 's'} ("${rule.source}") and the app already has ${screens.length}: ${have}. A screen "${String(args?.name || '').trim() || 'new'}" was not added.`,
                 _fixHint: `Put what this screen was for ON ${first ? `"${first.name}" (${first.id})` : 'the existing screen'} — a section with a data_grid, stat or chart there — and never navigate to a screen that does not exist. ${describeScreenConstraints(rule)}`,
                 screenLimit: rule.screens,
+                // The step row the person reads says it in their language (turnLine.mts refusalInPersonLanguage).
+                msg: { key: rule.screens === 1 ? 'studio_builder_lines.screen_limit_one' : 'studio_builder_lines.screen_limit', values: { n: rule.screens } },
             };
         }
     }
@@ -92,15 +94,26 @@ function applyAddScreen(draftWrap, args) {
     return result;
 }
 
+/**
+ * Why app_update_screen refuses: an unknown screen, or `kind: 'code'`. A code screen is made only by
+ * app_code_screen, behind the switch for code components (it holds one code component that fills
+ * it); this tool never turns a screen into one.
+ */
+function updateScreenRefusal(def, screenId, args) {
+    if (!screenId || !ops.findScreen(def, screenId)) {
+        const suggestion = pickClosestId(screenId, (def.screens || []).map((s) => s.id));
+        return { error: `Unknown screenId ${JSON.stringify(screenId)}.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`, _fixHint: idHint(def) };
+    }
+    if (args?.kind === 'code') {
+        return { error: 'A code screen is made with app_code_screen, not by changing the kind of a screen.', _fixHint: 'Call app_code_screen { name, component }; it refuses with a sentence while code components are off.' };
+    }
+    return null;
+}
+
 function applyUpdateScreen(draftWrap, args) {
     const screenId = typeof args?.screenId === 'string' ? args.screenId : null;
-    if (!screenId || !ops.findScreen(draftWrap.def, screenId)) {
-        const suggestion = pickClosestId(screenId, (draftWrap.def.screens || []).map((s) => s.id));
-        return {
-            error: `Unknown screenId ${JSON.stringify(screenId)}.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
-            _fixHint: idHint(draftWrap.def),
-        };
-    }
+    const refused = updateScreenRefusal(draftWrap.def, screenId, args);
+    if (refused) return refused;
     const patch = {};
     for (const k of Object.keys(SCREEN_SPEC)) {
         if (args?.[k] !== undefined) patch[k] = args[k];

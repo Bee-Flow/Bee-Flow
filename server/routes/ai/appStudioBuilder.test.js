@@ -607,7 +607,7 @@ test('scripted invalid mutation → validation_errors + [VALIDATION REPORT] user
             onEvent('tool_use', { id: 'v2', name: 'app_remove_screen', input: { screenId: added.screenId } });
         },
         async (messages, options, onEvent) => {
-            onEvent('text', { text: 'I will fix that reference.' });
+            onEvent('text', { text: 'The navigate action points at a removed screen; I did not fix it.' }); // a report, no announcement (closingCheck.mts)
         },
     ];
 
@@ -776,7 +776,7 @@ test('auto tier resolves to the MOST CAPABLE configured model and streams the FU
         const toolNames = state.adapterCalls[0].toolNames;
         assert.ok(toolNames.includes('app_screenshot'), `full menu carries app_screenshot: ${toolNames.join(',')}`);
         assert.ok(toolNames.includes('app_propose_plan') && toolNames.includes('app_dry_run'), 'plan/dry-run tools present');
-        assert.deepStrictEqual([...toolNames].sort(), [...require('../../appStudio/builderTools/schemas').TOOL_SCHEMAS.map((tool) => tool.function.name).filter((n) => !n.startsWith('app_code_')), 'app_crop_image', 'app_view_image'].sort(), 'code components are off by default: every tool but the code tools');
+        assert.deepStrictEqual([...toolNames].sort(), [...require('../../appStudio/builderTools/schemas').TOOL_SCHEMAS.map((tool) => tool.function.name).filter((n) => !n.startsWith('app_code_') && !require('../../appStudio/warehouse/recipeMenu.mts').RECIPE_TOOL_NAMES.includes(n)), 'app_crop_image', 'app_view_image'].sort(), 'code components and the query editor\'s assistant are off by default: every tool but the code and recipe tools');
         assert.match(JSON.stringify(state.adapterCalls[0].messages), /Code components are OFF for this app/, 'and the note says how to tell the user');
     } finally {
         state.tiers = DEFAULT_TIERS;
@@ -2188,9 +2188,9 @@ test('"only a dashboard" in the brief caps the screens the model can add: the se
     assert.strictEqual(calls.length, 2);
     assert.strictEqual(calls[0].data.ok, true);
     assert.strictEqual(calls[1].data.ok, false);
-    assert.match(String(calls[1].data.error), /A screen "Invoice detail" was not added/);
+    assert.deepStrictEqual([calls[1].data.error, calls[1].data.errorSaid], ['No screen added: you asked for one screen, so its content goes on that screen.', true]); // the person's sentence; the model keeps its English error
     // The refusal reached the model as a tool result naming the evidence.
-    assert.ok((state.screenCapToolMessages || []).some((c) => /exactly 1 screen/.test(c) && /SCREENS \(binding/.test(c)), (state.screenCapToolMessages || []).join('\n'));
+    assert.ok((state.screenCapToolMessages || []).some((c) => /exactly 1 screen/.test(c) && /SCREENS \(binding/.test(c) && /A screen \\"Invoice detail\\" was not added/.test(c)), (state.screenCapToolMessages || []).join('\n'));
 });
 
 // ── The version row at the end of a turn (#652) ─────────────────────

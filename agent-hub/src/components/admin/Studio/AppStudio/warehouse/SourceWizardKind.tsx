@@ -9,6 +9,7 @@ import { SegmentedControl } from '@/ui/SegmentedControl';
 import type { WarehouseApi } from '@/api/studioWarehouse';
 import Labeled from './Labeled';
 import type { PagingKind, SourceKind, WizardState } from './sourceWizardModel';
+import { DatabaseFields, PushFields } from './SourceWizardDatabase';
 import { useWarehouseConnections, useWarehouseIntegrations } from './warehouseQueries';
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -24,6 +25,8 @@ export default function KindStep({ api, appId, state: s, set, onFile, busy, t }:
         { id: 'rest' as const, label: t('studio_warehouse.wizard.kind.rest', 'Web address') },
         { id: 'integration_tool' as const, label: t('studio_warehouse.wizard.kind.integration', 'Integration') },
         { id: 'file' as const, label: t('studio_warehouse.wizard.kind.file', 'File') },
+        { id: 'database' as const, label: t('studio_warehouse.wizard.kind.database', 'Database') },
+        { id: 'push' as const, label: t('studio_warehouse.wizard.kind.push', 'Sent to you') },
     ];
     return (
         <>
@@ -32,6 +35,8 @@ export default function KindStep({ api, appId, state: s, set, onFile, busy, t }:
             {s.kind === 'rest' ? <RestFields api={api} appId={appId} state={s} set={set} t={t} /> : null}
             {s.kind === 'integration_tool' ? <IntegrationFields api={api} appId={appId} state={s} set={set} t={t} /> : null}
             {s.kind === 'file' ? <FileFields state={s} set={set} onFile={onFile} busy={busy} t={t} /> : null}
+            {s.kind === 'database' ? <DatabaseFields api={api} appId={appId} state={s} set={set} t={t} /> : null}
+            {s.kind === 'push' ? <PushFields state={s} set={set} t={t} /> : null}
         </>
     );
 }

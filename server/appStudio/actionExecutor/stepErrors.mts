@@ -38,6 +38,8 @@ export type StepFailureResult = {
     used?: unknown;
     /** A field rule refused the write: one sentence per form field (or column) name. */
     fieldErrors?: Record<string, string>;
+    /** The column (the field's key) a refused write named, so a screen says the field by its name. */
+    field?: string;
 };
 
 type Deps = {
@@ -105,6 +107,11 @@ function messageOf(e: Obj): string {
     return typeof e.message === 'string' ? e.message : '';
 }
 
+/** The column an engine refusal named (pgAppEngineHelpers.mapPgError), as `field`. */
+function columnOf(e: Obj): Partial<StepFailureResult> {
+    return typeof e.column === 'string' && e.column ? { field: e.column.slice(0, 120) } : {};
+}
+
 /** The rows of the mapping that read the error's own status / code (everything a person can act on). */
 function knownFailure(e: Obj, kind: string): StepFailureResult | null {
     const status = typeof e.status === 'number' ? e.status : null;
@@ -121,10 +128,10 @@ function knownFailure(e: Obj, kind: string): StepFailureResult | null {
         // An AI step's answer checks (actionExecutor/aiChecks.mts): the message names paths and rules, never values.
         if (code === 'ai_check_failed') return fail(msg || 'The AI answer did not pass its checks.', 'ai_check_failed', true);
         if (e.name === 'CompileError') return fail(msg || 'The step names a field it cannot use.', 'invalid_field', false);
-        if (code in ENGINE_SAFE_CODES && msg) return fail(msg, code, false);
+        if (code in ENGINE_SAFE_CODES && msg) return fail(msg, code, false, columnOf(e));
         return fail(msg || `The ${nounOf(kind)} step could not use this input.`, 'unprocessable', false);
     }
-    if (status === 409 && code in ENGINE_SAFE_CODES && msg) return fail(msg, code, false);
+    if (status === 409 && code in ENGINE_SAFE_CODES && msg) return fail(msg, code, false, columnOf(e));
     // A refusal from the table layer (appStudio/readError.js): a safe message and a status (503
     // "could not establish it", 501 "not possible here yet").
     if (e.safe === true && status !== null) return fail(msg || 'The linked table could not be reached.', 'datatable_source', status >= 500 && status !== 501);

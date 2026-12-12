@@ -3,8 +3,11 @@ import { NOT_BATCHED, queueRead, unwrapReadResult } from '@/api/dataBatchClient'
 import { pageOf } from '../pagination';
 import type { RuntimeValue } from '../RuntimeContext';
 import { stableStringify } from '../resolveBinding.helpers';
+import { contextFor, type ReportFilter } from '../reportClauses';
 import { createBroker, type Broker, type BrokerLimits, type BrokerPorts, type MeasuresAnswer, type RecordsPage, type RecordsRead, type Reply } from './capabilityBroker';
 import { kindOfReply, pinnedBuild, reportCodeError } from './codeErrorReport';
+import { createFakeBroker, fakeVars } from './fakeBroker';
+import { headlessCalls, headlessCode } from './headlessCode';
 
 /**
  * The capability broker of one placed code component, wired to the app it sits in: its emits
@@ -14,7 +17,8 @@ import { kindOfReply, pinnedBuild, reportCodeError } from './codeErrorReport';
  * (`denied`): a code component there is a picture of itself, as a react_block is.
  *
  * Also gives the frame state the instance may read: the current values of the variables it
- * declared and was wired to, under the names the component knows them by. A call the broker
+ * declared and was wired to, under the names the component knows them by. Drawn on its own in the
+ * headless renderer, the fake broker (./fakeBroker.ts) answers instead, from the test's mocks. A call the broker
  * refuses on a live page is counted for the watch after going live (./codeErrorReport.ts).
  */
 
@@ -77,6 +81,13 @@ export function runtimePorts(appId: string, rt: () => RuntimeValue): BrokerPorts
         readRecords: (read) => readRecordsVia(appId, read),
         readMeasures: (query) => readMeasuresVia(appId, query),
         setVar: (name, value) => rt().setVar(name, value),
+        reportContext: () => {
+            const { scope } = rt();
+            const screen = isObj(scope.screen) && typeof scope.screen.id === 'string' ? scope.screen.id : null;
+            const ui = scope.ui;
+            const filters = screen && isObj(ui) && isObj(ui.filters) && isObj(ui.filters[screen]) ? ui.filters[screen] as Record<string, ReportFilter> : undefined;
+            return contextFor(filters, null);
+        },
         navigate: (screenId, params) => {
             const go = rt().navigate;
             if (typeof go !== 'function') throw NO_PORT;
@@ -119,9 +130,13 @@ export function useCodeBroker({ appId, name, props, runtime }: CodeBrokerInput) 
     const limits = useMemo(() => limitsOf(runtime.appCode), [runtime.appCode]);
     // One broker per instance and declaration: its rate window and in-flight count live in it.
     const broker = useRef<Broker | null>(null);
+    // Drawn on its own in the headless renderer (./headlessCode.ts): the fake broker answers from the mocks.
+    const headless = headlessCode();
     useLayoutEffect(() => {
-        broker.current = createBroker({ decl, props, limits, ports: runtimePorts(appId, () => live.current) });
-    }, [decl, props, limits, appId]);
+        broker.current = headless
+            ? createFakeBroker({ decl, mocks: headless.mocks, calls: headlessCalls() })
+            : createBroker({ decl, props, limits, ports: runtimePorts(appId, () => live.current) });
+    }, [decl, props, limits, appId, headless]);
     const editing = runtime.mode === 'edit';
     const buildId = pinnedBuild(runtime.appCode);
     const onFrameCall = useCallback(async (data: Obj) => {
@@ -134,7 +149,7 @@ export function useCodeBroker({ appId, name, props, runtime }: CodeBrokerInput) 
         const id = own(data, 'id');
         return own(data, 'type') === 'bf-call' && typeof id === 'number' ? { id, reply: DENIED } : null;
     }, [editing, appId, name, buildId]);
-    const varsJson = JSON.stringify(frameVars(decl, props, runtime.scope.vars));
+    const varsJson = JSON.stringify(headless ? fakeVars(decl, headless.mocks) : frameVars(decl, props, runtime.scope.vars));
     const frameState = useMemo(() => ({ vars: JSON.parse(varsJson) as Obj, strings: {} }), [varsJson]);
     return { onFrameCall, frameState };
 }

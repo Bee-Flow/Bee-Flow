@@ -12,7 +12,7 @@ interface Props {
 
 export default function CoworkModelPicker({ tiers, value, onChange, t }: Props) {
     const id = useId();
-    const options = Object.entries(tiers).filter(([key]) => key !== 'standard' && key !== 'swarm');
+    const options = Object.entries(tiers).filter(([key]) => key !== 'swarm');
     if (!options.length) return null;
     const name = (key: string) => {
         if (key === 'auto') return t('cowork_task.uses.auto_model', 'Automatic');

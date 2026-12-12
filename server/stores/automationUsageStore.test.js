@@ -93,7 +93,7 @@ test('without a studio_apps table the rows come back without a title, not withou
     assert.deepEqual(await store.usageIndexCoverage(), { complete: true, pending: 0 });
     assert.deepEqual(await store.listUnindexedApps(10), []);
     // From here on the table exists.
-    await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, name TEXT, updated_at TIMESTAMPTZ DEFAULT NOW())');
+    await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, name TEXT, updated_at TIMESTAMPTZ DEFAULT NOW(), twin_of TEXT)');
 });
 
 // ── 1: the ownership lock ────────────────────────────────────────────

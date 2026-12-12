@@ -5,7 +5,7 @@ import ExpressionInput from '../logic/ExpressionInput';
 import { TextField, TextAreaField, IconField, INPUT_CLS, usePatch } from './kit';
 import { SpecListField } from './SpecListField';
 import { clearedPropValue, firstSentence, isClearedProp, isLateEntry } from './specProps';
-import { specPropLabel } from './specPropLabel';
+import { specPropHint, specPropLabel, specValueLabel } from './specPropLabel';
 import useTranslation from '@/hooks/useTranslation';
 import FormField from '@/components/shared/FormField';
 import Toggle from '@/components/shared/Toggle';
@@ -161,7 +161,7 @@ interface SpecFieldProps {
     disabled: boolean;
 }
 
-function SpecEnumField({ label, fs, value, commit, disabled }: Omit<SpecNumberFieldProps, 'fs'> & { fs: PropSpec }) {
+function SpecEnumField({ propKey, label, fs, value, commit, disabled }: Omit<SpecNumberFieldProps, 'fs'> & { fs: PropSpec; propKey: string }) {
     const { t } = useTranslation();
     const values = fs.values || [];
     // A late enum is absent until set: offer that state as its own option.
@@ -177,7 +177,7 @@ function SpecEnumField({ label, fs, value, commit, disabled }: Omit<SpecNumberFi
             >
                 {offerUnset ? <option value="">{t('studio_apps_panels.spec.default_option', '(default)')}</option> : null}
                 {values.map((v) => (
-                    <option key={String(v)} value={v == null ? '' : String(v)}>{v === null ? t('studio_apps_panels.spec.default_option', '(default)') : String(v)}</option>
+                    <option key={String(v)} value={v == null ? '' : String(v)}>{v === null ? t('studio_apps_panels.spec.default_option', '(default)') : specValueLabel(propKey, v, t)}</option>
                 ))}
             </select>
         </FormField>
@@ -214,7 +214,7 @@ function SpecField({ propKey, fs, value, patch, definition, node, disabled }: Sp
             return <Toggle label={label} checked={checked} onChange={(v) => commit(v)} disabled={disabled} size="sm" />;
         }
         case 'enum':
-            return <SpecEnumField label={label} fs={fs} value={value} commit={commit} disabled={disabled} />;
+            return <SpecEnumField propKey={propKey} label={label} fs={fs} value={value} commit={commit} disabled={disabled} />;
         case 'list': {
             if (!fs.itemShape) return null; // inferred fallback list — needs the real catalog
             return (
@@ -279,9 +279,9 @@ function SpecField({ propKey, fs, value, patch, definition, node, disabled }: Sp
  * link while it holds something a node without it would not.
  */
 export function SpecPropRow(props: SpecFieldProps & { describe?: boolean }) {
-    const { t } = useTranslation();
-    const { propKey, fs, value, patch, disabled, describe = false } = props;
-    const gloss = describe ? firstSentence(fs.description) : undefined;
+    const { t, locale } = useTranslation();
+    const { propKey, fs, value, patch, disabled, node, describe = false } = props;
+    const gloss = describe ? specPropHint(node.type, propKey, firstSentence(fs.description), t, locale) : undefined;
     return (
         <div className="flex flex-col gap-1" data-spec-prop={propKey}>
             <SpecField {...props} />

@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 
 import { forbiddenBridges, isInputName } from '../codeStepRules.mts';
 import type { CodeAnalysisLike } from '../codeStepRules.mts';
+import { stepCodeSyntax, stepLanguageOf } from '../code/stepTypescript.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -58,7 +59,15 @@ function checkSource(step: Obj, path: string, ctx: Ctx): void {
         return;
     }
     if (!code.trim()) return;
-    for (const f of sourceFindings(code, `${path}.code`)) {
+    // TypeScript is read as JavaScript with its types stripped (the type check itself is async: the run and POST /:id/code/check-step).
+    let js = code;
+    let findings: Omit<Finding, 'severity'>[] | null = null;
+    if (stepLanguageOf(step) === 'ts') {
+        const stripped = stepCodeSyntax(code);
+        if ('error' in stripped) findings = [{ code: 'action.code_syntax', path: `${path}.code`, message: `The TypeScript has a syntax error at line ${stripped.error.line}, column ${stripped.error.col}: ${stripped.error.message}`, hint: 'Fix the code; it does not run until it parses.' }];
+        else js = stripped.js;
+    }
+    for (const f of findings ?? sourceFindings(js, `${path}.code`)) {
         if (ctx.dataRefsAsWarnings) ctx.pushW({ ...f, severity: 'warning' });
         else ctx.pushE({ ...f, severity: 'error' });
     }

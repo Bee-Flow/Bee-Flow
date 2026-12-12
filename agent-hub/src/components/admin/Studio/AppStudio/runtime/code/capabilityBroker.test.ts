@@ -132,6 +132,23 @@ describe('capabilityBroker', () => {
         expect((await broker.handle(call('query', 'revenue', { year: 'twenty' })))?.reply).toEqual({ ok: false, error: { code: 'bad_call' } }); // a param of the wrong type
     });
 
+    it('a measures query follows the filters of the screen only when the instance asks for it, and the code never sets one', async () => {
+        const context = [{ name: 'Region', path: 'customer.region', op: 'eq', value: 'North' }];
+        const asked = ports({ reportContext: () => context });
+        const follows = createBroker({ decl: DECL, props: { ...PROPS, followFilters: true }, ports: asked });
+        await follows.handle(call('query', 'revenue', { year: 2026 }));
+        expect(asked.readMeasures).toHaveBeenCalledWith({ measures: ['revenue'], filters: [{ field: 'year', op: 'eq', value: 2026 }], context });
+        const off = ports({ reportContext: () => context });
+        await createBroker({ decl: DECL, props: PROPS, ports: off }).handle(call('query', 'revenue', { year: 2026 }));
+        expect(off.readMeasures).toHaveBeenCalledWith({ measures: ['revenue'], filters: [{ field: 'year', op: 'eq', value: 2026 }] });
+        const none = ports({ reportContext: () => [] });
+        await createBroker({ decl: DECL, props: { ...PROPS, followFilters: true }, ports: none }).handle(call('query', 'revenue', { year: 2026 }));
+        expect(none.readMeasures).toHaveBeenCalledWith({ measures: ['revenue'], filters: [{ field: 'year', op: 'eq', value: 2026 }] });
+        // The code has no call that sets a filter of the screen: a message that tries is no call at all.
+        const reply = await follows.handle(call('setFilter' as never, 'region', 'South'));
+        expect(reply?.reply).toEqual({ ok: false, error: { code: 'bad_call' } });
+    });
+
     it('variables, targets and names: only what this instance declared and wired, by own key', async () => {
         const p = ports();
         const broker = createBroker({ decl: DECL, props: PROPS, ports: p });

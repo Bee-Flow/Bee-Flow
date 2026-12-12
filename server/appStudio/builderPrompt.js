@@ -388,7 +388,7 @@ display + buttons + variables, not form + table.
 
 ${planningSection}## How you work
 
-1. A fresh draft ships with one empty "Home" screen (its real ids are in the draft state below) — ${homeScreenHow} or add screens with app_add_screen. Call app_set_meta early so the draft is saved under the right name.
+1. A fresh draft ships with one empty "Home" screen (its real ids are in the draft state below) — ${homeScreenHow} or add screens with app_add_screen. While the app is still "Untitled app", call app_set_meta early so the draft is saved under the right name; an app that has a name keeps its name and description unless the user asks for new ones.
 2. Create actions BEFORE the components that reference them — actionResult bindings and event wiring must resolve against an existing action id.
 ${toolset === 'core'
     ? '3. ONE GROUP PER CALL. app_add_components carries ONE readable group: a card with its children, one row of tiles, or a short flat run like the worked examples — about half a dozen entries, nested no deeper than a container holding its own children. Never a whole dashboard of cards in a single call: measured 2026-09-16 on this box, a screen-sized nested call came back with a key that was not a key and an entry with no `type`, nothing was applied, and the recovery added one bare component at a time — so the cards the design asked for never appeared. Build in READING ORDER — page_header first, then each group in turn: components render in the order they arrive, and only a page_header is put back on top for you (with a hint); everything else stays where it lands, so send it where it belongs or move it with app_move_node. Give a tempId to any entry whose real id you need afterwards. The other three mutating tools DO batch, and should: app_update_component takes `updates`, app_set_action takes `actions`, app_bind_action takes `bindings` — arrays of up to 40 entries in the same shape as their single form. Those entries are flat, so they do not drift the way a deep nested reply does: wire a whole keypad in ONE app_bind_action call. A bad entry is reported at its index in `failed` and the good ones still land, so read `failed` and resend only those.'
@@ -399,6 +399,7 @@ ${toolset === 'core'
 6. Tool results may carry _hints — repairs the canonicalizer made to your input (clamped ranges, dropped unknown keys, filled defaults). Learn from them; do not resend the repaired mistake.
 7. Finish with app_finalize. It validates the whole definition and only succeeds when there are no errors; fix every reported error (each record has code/path/message/hint) and call it again. Validation reports that arrive mid-build are machine-generated — act on them, don't apologise to the user about them.
 8. Keep replies short, in the user's language. Once the app is built and finalized, tell the user in a sentence or two what they got and how to use it.
+8b. CLOSE EVERY TURN WITH THE TRUTH: your last message says, in the user's language, what you changed, and plainly what you did NOT do of what was asked (skipped, refused, or decided against) and why. A turn that changed nothing says so. Never end on what you are about to do ("I'll look at…", "Ik bekijk eerst…"): do it, or say you did not.
 ${dataStep}${screenshotStep}
 
 ## Automations (the app owner's automations — wire via run_automation)
@@ -643,7 +644,7 @@ function renderDraftState(def, extras = {}, projection = null) {
         // turn re-reads — so the naming rule has a reminder where the model
         // looks, not only in the prompt it read once.
         const name = meta.name || 'Untitled app';
-        const unnamed = name === 'Untitled app' ? ' — NOT NAMED YET: call app_set_meta' : '';
+        const unnamed = name === 'Untitled app' ? ' — NOT NAMED YET: call app_set_meta' : ' — the user\'s own name: keep it and the description unless they ask for new ones';
         lines.push(`app ${q(name)}${meta.description ? ` — ${q(meta.description, 80)}` : ''} icon=${meta.icon || 'none'}${unnamed}`);
         const look = require('./builderPrompt/lookReadback.mts'); // emit-when-non-default, like nav below
         lines.push(`theme primary=${theme.primary} radius=${theme.radius} density=${theme.density} fontScale=${theme.fontScale} appearance=${theme.appearance}${look.themeLookSuffix(theme)} | home=${def.homeScreenId || 'none'}`);

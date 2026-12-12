@@ -14,20 +14,23 @@ import { filterValue, type PathJoins } from './measurePaths.mts';
 import type { Clause } from './measureCalc.mts';
 import { measureLimit, limitWords, rangeWords, type MeasureLimitName } from './measureLimits.mts';
 
+/** `matrix_too_large`: a matrix with more cells than the installation draws (core/dataEngine/measures/matrix.mts). */
+export type MeasureQueryCode = 'unknown_measure' | 'measure_query' | 'matrix_too_large';
+
 /** A refusal of a measure query: 422 with a sentence the client may show as it is. */
 export class MeasureQueryError extends Error {
     status = 422;
     safe = true;
-    code: 'unknown_measure' | 'measure_query';
+    code: MeasureQueryCode;
 
-    constructor(message: string, code: 'unknown_measure' | 'measure_query' = 'measure_query') {
+    constructor(message: string, code: MeasureQueryCode = 'measure_query') {
         super(message);
         this.name = 'MeasureQueryError';
         this.code = code;
     }
 }
 
-const FILTER_OPS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull', 'isNotNull']);
+export const FILTER_OPS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull', 'isNotNull']);
 const COMPARE: Readonly<Record<string, string>> = Object.freeze({ gt: '>', gte: '>=', lt: '<', lte: '<=' });
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);

@@ -8,6 +8,7 @@
  * sentence comes as a key with values and is said in the person's language (./sayMsg.ts). The
  * acknowledgements and reasons live in the dialog, which sends them with Publish. A refused
  * publication hands its own view in (`refused`). */
+import TableChecks from './TableChecks';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
@@ -19,7 +20,7 @@ import { messageOf } from '@/utils/caughtError';
 import { goLiveApi, goLivePreviewKey, useGoLivePreview, useRoundProgress, waitingApi as defaultWaitingApi } from './goLiveApi';
 import type { GoLiveApi, GoLiveChange, GoLiveLine, GoLivePolicy, GoLiveView, WaitingApi } from './goLiveApi';
 import { sayMsg } from './sayMsg';
-import { statusWord } from './testsModel';
+import { ackLabel, statusWord } from './testsModel';
 import type { TestStatus } from './testsApi';
 import { useMayDo } from '../collab/buildRights';
 import OwnerPart from '../collab/OwnerPart';
@@ -55,7 +56,7 @@ function LineRow({ line, acked, reason, onAck, onReason }: { line: GoLiveLine; a
             {line.need === 'ack' ? (
                 <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
                     <input type="checkbox" className="accent-[var(--accent-primary)]" checked={acked} onChange={(e) => onAck(e.target.checked)} />
-                    {t('studio_tests.golive_ack', 'Acknowledge')}
+                    {ackLabel(line, t)}
                 </label>
             ) : null}
             {line.need === 'reason' ? (
@@ -81,8 +82,8 @@ const GROUP_OF: Readonly<Record<string, string>> = Object.freeze({
     trigger_armed: 'group_triggers', trigger_disarmed: 'group_triggers', measure_visible: 'group_measures',
     name_removed: 'group_removed', live_reads_field: 'group_live', live_field_type: 'group_live', live_field_rule: 'group_live',
     tests_red: 'group_tests', tests_not_run: 'group_tests', tests_running: 'group_tests', tests_infra: 'group_tests',
-    test_removed: 'group_tests', model_change: 'group_model',
-    scan_warning: 'group_speed', first_publication: 'group_first', build_red: 'group_build', build_stale: 'group_build', build_missing: 'group_build',
+    test_removed: 'group_tests', model_change: 'group_model', public_unreadable: 'group_tables',
+    scan_warning: 'group_speed', scan_warning_recipe: 'group_speed', scan_warning_measure: 'group_speed', untested_recipe: 'group_tests', untested_measure: 'group_tests', first_publication: 'group_first', build_red: 'group_build', build_stale: 'group_build', build_missing: 'group_build',
 });
 const GROUP_WORDS: Readonly<Record<string, string>> = Object.freeze({
     group_screens: 'New screens someone can open', group_actions: 'New actions someone can run', group_lost: 'Access that is lost',
@@ -380,6 +381,7 @@ export default function GoLiveTab({ appId, refused = null, acks, reasons, onAck,
             <ChangesInline view={view} onAll={() => setChangesOpen(true)} />
             <LineGroups lines={view.lines} acks={acks} reasons={reasons} onAck={onAck} onReason={onReason} />
             <TestList view={view} />
+            <TableChecks lines={view.checks} />
             <OwnerControls appId={appId} view={view} api={api} busy={run.isPending || running} onRun={() => run.mutate()} onSaved={reload} />
             <ChangesPanel view={view} open={changesOpen} onClose={() => setChangesOpen(false)} />
         </div>

@@ -13,9 +13,13 @@
  * microseconds, bytea, arrays, jsonb), and no page holds more than one page of rows in memory.
  * Every table's rows are counted on both sides before the copy is accepted.
  *
- * What an app schema never holds is refused, before anything is written: views, partitioned or
- * foreign tables, inheritance, row level security, and own types. A refused schema stays where it
- * was, with the reason in the error (`schema_copy_unsupported`).
+ * A partitioned table (a model table stored per month, appStudio/warehouse/monthParts.mts) arrives as
+ * ONE plain table with the rows of all its parts, and its indexes as plain indexes on it; its parts
+ * are not tables of their own there. The next whole refresh stores it per month again.
+ *
+ * What an app schema never holds is refused, before anything is written: views, foreign tables, a
+ * partitioned table inside another, inheritance outside partitions, row level security, and own
+ * types. A refused schema stays where it was, with the reason in the error (`schema_copy_unsupported`).
  */
 
 export type Queryable = { query(sql: string, params?: unknown[]): Promise<{ rows: Array<Record<string, unknown>>; rowCount?: number | null }> };
@@ -36,16 +40,16 @@ async function schemaOid(c: Queryable, schema: string): Promise<number | null> {
 
 const UNSUPPORTED_SQL = `
   SELECT 'relation ' || c.relname::text || ' of kind ' || c.relkind::text AS what FROM pg_catalog.pg_class c
-   WHERE c.relnamespace = $1 AND c.relkind NOT IN ('r', 'i', 'S')
+   WHERE c.relnamespace = $1 AND (c.relkind NOT IN ('r', 'i', 'S', 'p', 'I') OR (c.relkind = 'p' AND c.relispartition))
   UNION ALL
   SELECT 'type ' || t.typname::text FROM pg_catalog.pg_type t LEFT JOIN pg_catalog.pg_class c ON c.oid = t.typrelid
    WHERE t.typnamespace = $1 AND (t.typtype IN ('e', 'd', 'r', 'm') OR (t.typtype = 'c' AND c.relkind = 'c'))
   UNION ALL
   SELECT 'inheritance of ' || c.relname::text FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
-   WHERE c.relnamespace = $1
+   WHERE c.relnamespace = $1 AND NOT c.relispartition
   UNION ALL
   SELECT 'row level security on ' || c.relname::text FROM pg_catalog.pg_class c
-   WHERE c.relnamespace = $1 AND c.relkind = 'r' AND c.relrowsecurity
+   WHERE c.relnamespace = $1 AND c.relkind IN ('r', 'p') AND c.relrowsecurity
   UNION ALL
   SELECT 'routine ' || p.proname::text || ' of kind ' || p.prokind::text FROM pg_catalog.pg_proc p
    WHERE p.pronamespace = $1 AND p.prokind NOT IN ('f', 'p')`;
@@ -61,7 +65,7 @@ type Column = { name: string; type: string; notNull: boolean; generated: string;
 type Table = { oid: number; name: string; unlogged: boolean; columns: Column[] };
 
 const TABLES_SQL = `SELECT c.oid, c.relname, c.relpersistence FROM pg_catalog.pg_class c
-     WHERE c.relnamespace = $1 AND c.relkind = 'r' ORDER BY c.oid`;
+     WHERE c.relnamespace = $1 AND c.relkind IN ('r', 'p') AND NOT c.relispartition ORDER BY c.oid`;
 const COLUMNS_SQL = `SELECT a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull,
        a.attgenerated, a.attidentity, pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS expr,
        CASE WHEN a.attcollation <> t.typcollation THEN
@@ -134,15 +138,15 @@ const FUNCTIONS_SQL = `SELECT pg_catalog.pg_get_functiondef(p.oid) AS def FROM p
  WHERE p.pronamespace = $1 AND p.prokind IN ('f', 'p') ORDER BY p.oid`;
 const CONSTRAINTS_SQL = `SELECT c.conname, t.relname, pg_catalog.pg_get_constraintdef(c.oid) AS def
   FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
- WHERE t.relnamespace = $1 AND c.contype IN ('p', 'u', 'x', 'c', 'f')
+ WHERE t.relnamespace = $1 AND NOT t.relispartition AND c.contype IN ('p', 'u', 'x', 'c', 'f')
  ORDER BY CASE c.contype WHEN 'p' THEN 0 WHEN 'u' THEN 1 WHEN 'x' THEN 2 WHEN 'c' THEN 3 ELSE 4 END, c.oid`;
 const INDEXES_SQL = `SELECT pg_catalog.pg_get_indexdef(i.indexrelid) AS def FROM pg_catalog.pg_index i
   JOIN pg_catalog.pg_class t ON t.oid = i.indrelid
- WHERE t.relnamespace = $1 AND NOT EXISTS (
+ WHERE t.relnamespace = $1 AND NOT t.relispartition AND NOT EXISTS (
    SELECT 1 FROM pg_catalog.pg_constraint c WHERE c.conindid = i.indexrelid AND c.conrelid = i.indrelid AND c.contype IN ('p', 'u', 'x'))
  ORDER BY i.indexrelid`;
 const TRIGGERS_SQL = `SELECT pg_catalog.pg_get_triggerdef(g.oid) AS def, g.tgname, g.tgenabled, c.relname FROM pg_catalog.pg_trigger g
-  JOIN pg_catalog.pg_class c ON c.oid = g.tgrelid WHERE c.relnamespace = $1 AND NOT g.tgisinternal ORDER BY g.oid`;
+  JOIN pg_catalog.pg_class c ON c.oid = g.tgrelid WHERE c.relnamespace = $1 AND NOT c.relispartition AND NOT g.tgisinternal ORDER BY g.oid`;
 
 const TRIGGER_STATE: Record<string, string> = { D: 'DISABLE', R: 'ENABLE REPLICA', A: 'ENABLE ALWAYS' };
 
@@ -216,7 +220,8 @@ export async function copySchema(source: Queryable, target: Queryable, schema: s
     for (const t of tables) report.tables.push({ name: t.name, rows: await copyRows(source, target, t, Math.max(1, Math.floor(chunkRows))) });
 
     await replay(source, target, CONSTRAINTS_SQL, oid, (r) => [`ALTER TABLE ${quoteIdent(str(r.relname))} ADD CONSTRAINT ${quoteIdent(str(r.conname))} ${str(r.def)}`]);
-    await replay(source, target, INDEXES_SQL, oid, (r) => [str(r.def)]);
+    // An index of a partitioned table reads `ON ONLY <table>`; the table arrives plain.
+    await replay(source, target, INDEXES_SQL, oid, (r) => [str(r.def).replace(' ON ONLY ', ' ON ')]);
     await replay(source, target, TRIGGERS_SQL, oid, (r) => {
         const state = TRIGGER_STATE[str(r.tgenabled)];
         return state ? [str(r.def), `ALTER TABLE ${quoteIdent(str(r.relname))} ${state} TRIGGER ${quoteIdent(str(r.tgname))}`] : [str(r.def)];

@@ -250,7 +250,9 @@ export function stepMeasures(o: { app: AppRow; model: Model; table: TableDef; wh
         if (other !== undefined) throw stepRefusal(`unknown measure: ${String(other)}`, 'unknown_measure');
         const outside = scope.queryOutside(model, table, query, allowed);
         if (outside) throw stepRefusal(outside);
-        return { ...(await runMeasureRead(ctx, query)) };
+        // The screen filters of a report are for people in a running app, never for a step of the AI.
+        const { context: _screenFilters, ...plain } = query;
+        return { ...(await runMeasureRead(ctx, plain)) };
     };
     return { measures: { keys, read } };
 }

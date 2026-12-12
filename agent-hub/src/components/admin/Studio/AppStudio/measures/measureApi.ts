@@ -15,7 +15,7 @@ import type { MeasureModel } from './measuresModel';
 import { PREVIEW_MONTHS } from './measureEdit';
 import { enginePgRequired } from '../tables/engineGate';
 import type { EnginePgRequired } from '../tables/engineGate';
-import { previewLines } from './measurePreview';
+import { answeredFromOf, previewLines } from './measurePreview';
 import type { Preview, PreviewAnswers, PreviewPlan, PreviewRow } from './measurePreview';
 
 type Obj = Record<string, unknown>;
@@ -136,6 +136,11 @@ const num = (v: unknown): number | null => {
 };
 
 /** The answers of one batch, in the order of its reads; a refused read throws its sentence. */
+/** Whether a read was answered with "the app's calendar is being built" (measureRead.mts): it reads in a moment. */
+export function calendarBuilding(err: unknown): boolean {
+    return !!err && typeof err === 'object' && (err as { code?: unknown }).code === 'calendar_building';
+}
+
 async function batchResults(appId: string, reads: Obj[], signal?: AbortSignal): Promise<Obj[]> {
     const body = await apiJson<'POST /api/studio-apps/{id}/data/batch', { results?: unknown }>('POST /api/studio-apps/{id}/data/batch', {
         params: { id: appId }, body: { reads }, init: { signal },
@@ -157,7 +162,8 @@ export async function previewNumbers(appId: string, plan: PreviewPlan, signal?: 
         const data = r.data as Obj;
         answers[String(r.id ?? plan.reads[i].id)] = (Array.isArray(data.rows) ? data.rows : []).filter(isObject);
     });
-    return previewLines(plan, answers);
+    const from = results.map((r) => answeredFromOf(r.data)).find((a) => a !== null) ?? null;
+    return { ...previewLines(plan, answers), ...(from ? { answeredFrom: from } : {}) };
 }
 
 /** The numbers of a variant of a saved measure: one measures read through the data batch, the latest months. */
@@ -172,5 +178,61 @@ export async function previewMeasureRead(appId: string, descriptor: Obj, signal?
         const period = by && r[String(by.key)] != null ? String(r[String(by.key)]) : null;
         return { period, value: num(r[String(measure.key)]), kind: period ? 'period' : by ? 'undated' : 'total' };
     });
-    return { rows: rows.slice(-PREVIEW_MONTHS), percent: measure.show === 'share' || measure.show === 'changePct' };
+    const from = answeredFromOf(data);
+    return { rows: rows.slice(-PREVIEW_MONTHS), percent: measure.show === 'share' || measure.show === 'changePct', ...(from ? { answeredFrom: from } : {}) };
+}
+
+/** One measures read through the data batch, as it answers: its columns and rows. */
+export interface MeasureTable { columns: Obj[]; rows: Obj[] }
+
+export async function readMeasureTable(appId: string, read: Obj, signal?: AbortSignal): Promise<MeasureTable> {
+    const [first] = await batchResults(appId, [{ id: 'table', ...read }], signal);
+    const data = first.data as Obj;
+    return { columns: Array.isArray(data.columns) ? data.columns.filter(isObject) : [], rows: Array.isArray(data.rows) ? data.rows.filter(isObject) : [] };
+}
+
+/**
+ * One number per read, by the read's id, through one data batch; a read that is refused (a
+ * calculation over several tables, an app without a calendar) is left out instead of failing the
+ * others.
+ */
+export async function readCurrentValues(appId: string, reads: Obj[], signal?: AbortSignal): Promise<Record<string, number | null>> {
+    if (!reads.length) return {};
+    const body = await apiJson<'POST /api/studio-apps/{id}/data/batch', { results?: unknown }>('POST /api/studio-apps/{id}/data/batch', {
+        params: { id: appId }, body: { reads }, init: { signal },
+    });
+    const out: Record<string, number | null> = {};
+    for (const r of Array.isArray(body.results) ? body.results.filter(isObject) : []) {
+        const data = isObject(r.data) ? r.data : null;
+        if (r.ok !== true || !data || typeof r.id !== 'string') continue;
+        const row = Array.isArray(data.rows) && isObject(data.rows[0]) ? data.rows[0] : null;
+        out[r.id] = row ? num(row[r.id]) : null;
+    }
+    return out;
+}
+
+/** A page of the rows behind a number (server appStudio/measureReport.mts runMeasureRows). */
+export interface RowsPage {
+    columns: Array<{ key: string; type: 'number' | 'date' | 'bool' | 'text'; label: string }>;
+    rows: Obj[];
+    total: number;
+    truncated: boolean;
+}
+
+const ROW_TYPES: readonly string[] = ['number', 'date', 'bool', 'text'];
+
+/** A column of a rows answer: a key, one of the four types and a label. */
+function isRowsColumn(c: unknown): c is RowsPage['columns'][number] {
+    return isObject(c) && typeof c.key === 'string' && typeof c.label === 'string' && typeof c.type === 'string' && ROW_TYPES.includes(c.type);
+}
+
+export async function readRowsPage(appId: string, read: Obj, offset: number, signal?: AbortSignal): Promise<RowsPage> {
+    const [first] = await batchResults(appId, [{ id: 'rows', ...read, kind: 'measureRows', ...(offset ? { offset } : {}) }], signal);
+    const data = first.data as Obj;
+    return {
+        columns: Array.isArray(data.columns) ? data.columns.filter(isRowsColumn) : [],
+        rows: Array.isArray(data.rows) ? data.rows.filter(isObject) : [],
+        total: typeof data.total === 'number' ? data.total : 0,
+        truncated: data.truncated === true,
+    };
 }

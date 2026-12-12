@@ -22,7 +22,9 @@
  *   mcpDryRun    app_run_action with dryRun: true: 'mock' (runs, a test may give it a fixed answer),
  *                'run' (runs, never mocked), 'skip'
  *   public       an anonymous visitor of a public page: 'browser', 'step', 'stream', 'refuse'
- *   test         a saved app test (appTests/): 'run' (runs; nothing in it leaves Bee Flow),
+ *   test         a saved app test (appTests/): 'run' (runs; nothing in it leaves Bee Flow; a step
+ *                that writes rows runs in the app's test twin, goLive/twin.mts, and is recorded
+ *                as `wouldWrite` where there is none),
  *                'mock' (never runs: the test gives its answer, and without one the test is an
  *                error `needs_mock`), 'capture' (never runs: what it would send, start or write is
  *                recorded as `sent`, `effects` or `wouldWrite`), 'skip' (a browser step; a screen
@@ -96,6 +98,8 @@ const BRANCH = row({ ...WALKED, mailboxHook: 'run' });
 // Server work that stays inside Bee Flow: runs wherever a server step runs. A test records what it
 // would write or make and never runs it (until tests run in a copy of the app of their own).
 const INTERNAL = row({ click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'skip', public: 'step', test: 'capture', egress: 'internal' });
+// Writes rows of the app: in a test it runs in the app's test twin (goLive/twin.mts), never on the app.
+const ROWS_IN_TWIN = row({ ...INTERNAL, test: 'run' });
 // Reads and model calls: a dry run executes them; a test needs a mocked answer.
 const READS = row({ ...INTERNAL, mcpDryRun: 'mock', test: 'mock' });
 // A model call: what it is given goes to the model provider.
@@ -130,10 +134,10 @@ const BASE_STEP_META = /** @type {Readonly<Record<string, StepMeta>>} */ (Object
     set_variable: { ...CLIENT, policy: WALKED, writesVars: Object.freeze([{ field: 'name', as: 'set_variable', where: '' }]) },
     refresh: { ...CLIENT, policy: DEFERRED },
     run_automation: { ...SERVER, retrySafe: false, policy: row({ ...OWNER_REACH, egress: 'outbound' }), budget: 'heavy', summary: (/** @type {Record<string, unknown>} */ s) => `run_automation(${String(s.automationId ?? 'null')})` },
-    create_record: { ...RECORD_WRITE, policy: INTERNAL },
-    update_record: { ...RECORD_WRITE, policy: INTERNAL },
+    create_record: { ...RECORD_WRITE, policy: ROWS_IN_TWIN },
+    update_record: { ...RECORD_WRITE, policy: ROWS_IN_TWIN },
     // Nothing erases data on an arriving mail; an owner's app_run_action may.
-    delete_record: { ...RECORD_WRITE, policy: row({ ...INTERNAL, mailboxHook: 'refuse' }) },
+    delete_record: { ...RECORD_WRITE, policy: row({ ...ROWS_IN_TWIN, mailboxHook: 'refuse' }) },
     request_approval: { ...SERVER, retrySafe: false, policy: OWNER_REACH, budget: 'light' },
     ai_extract: { ...SERVER, policy: MODEL, budget: 'ai' },
     ai_generate: { ...SERVER, policy: MODEL, budget: 'ai' },
@@ -187,7 +191,7 @@ const BASE_STEP_META = /** @type {Readonly<Record<string, StepMeta>>} */ (Object
     switch: { ...CONTROL, policy: BRANCH, summary: branchSummary },
     call_action: { ...CONTROL, policy: WALKED, summary: (/** @type {Record<string, unknown>} */ s) => `call_action→${String(s.actionId)}` },
     transaction: {
-        ...SERVER, policy: INTERNAL, budget: 'light',
+        ...SERVER, policy: ROWS_IN_TWIN, budget: 'light',
         summary: (/** @type {Record<string, unknown>} */ s) => `transaction{${Array.isArray(s.steps) ? s.steps.length : 0}}`,
     },
 }));

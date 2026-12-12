@@ -49,6 +49,7 @@ require('./studioApp/deps').install({
     appDataDb: () => require('./appDataDb.mts'),
     storageStore: () => require('./storageStore'),
     automationUsageSync: () => require('../appStudio/automationUsageSync'),
+    reportState: () => require('./studioReportState.mts'),
 });
 
 const { initDB } = require('./studioApp/schema');

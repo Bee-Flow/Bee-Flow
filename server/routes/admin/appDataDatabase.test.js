@@ -22,7 +22,7 @@ const db = { pg: null };
 before(async () => {
     db.pg = newPglite();
     await db.pg.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'pg',
-                          data_database TEXT NOT NULL DEFAULT 'core', data_move_error TEXT);
+                          data_database TEXT NOT NULL DEFAULT 'core', data_move_error TEXT, twin_of TEXT);
                       CREATE TABLE studio_app_wh_usage (app_id TEXT PRIMARY KEY, bytes BIGINT NOT NULL DEFAULT 0)`);
 });
 after(async () => { await db.pg.close(); });
@@ -96,7 +96,7 @@ test('STUDIO_APP_DATABASE_WARN_BYTES sets the limit, and 0 switches the warning 
 test('a server without a warehouse usage table counts nothing', async () => {
     const bare = newPglite();
     try {
-        await bare.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT, engine TEXT, data_database TEXT, data_move_error TEXT)`);
+        await bare.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT, engine TEXT, data_database TEXT, data_move_error TEXT, twin_of TEXT)`);
         const s = await appDataDatabaseStatus({ coreRun: pgliteQuery(bare), appRun: null, reachable: async () => true, moving: () => false });
         assert.equal(s.warehouseBytesOnCore, 0);
         assert.equal(s.warn, false);

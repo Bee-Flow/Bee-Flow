@@ -89,15 +89,24 @@ function renderDraftStateNote(def, draftWrap = {}) {
 
 /**
  * `kind` says what a drafted request points at (a node, an action, a test, a measure); `testId` names
- * the test, `measureId` the measure, `sourceId` the source, `filePath` the code file.
- * @typedef {{ screenId?: string, nodeId?: string, boundTableId?: string, templateId?: string, actionId?: string, event?: string, kind?: string, testId?: string, measureId?: string, sourceId?: string, filePath?: string, selectedNodeIds?: string[] }} EditorContext
+ * the test, `measureId` the measure, `sourceId` the source, `filePath` the code file; kind
+ * `recipeStep`: `tableId` the model table, `stepIndex` the step (from 0) and `stepKind` its kind.
+ * `dataView`: the tab of the Data area in front of the person (tables, sources, models, map,
+ * variables); a turn there gets the data pack (./dataTurn.mts).
+ * @typedef {{ screenId?: string, nodeId?: string, boundTableId?: string, templateId?: string, actionId?: string, event?: string, kind?: string, testId?: string, measureId?: string, sourceId?: string, tableId?: string, stepKind?: string, stepIndex?: number, filePath?: string, selectedNodeIds?: string[], dataView?: string }} EditorContext
  */
 
-/** @type {Array<'screenId'|'nodeId'|'boundTableId'|'templateId'|'actionId'|'event'|'kind'|'testId'|'measureId'|'sourceId'>} */
-const CONTEXT_STRING_KEYS = ['screenId', 'nodeId', 'boundTableId', 'templateId', 'actionId', 'event', 'kind', 'testId', 'measureId', 'sourceId'];
+/** @type {Array<'screenId'|'nodeId'|'boundTableId'|'templateId'|'actionId'|'event'|'kind'|'testId'|'measureId'|'sourceId'|'tableId'|'stepKind'|'dataView'>} */
+const CONTEXT_STRING_KEYS = ['screenId', 'nodeId', 'boundTableId', 'templateId', 'actionId', 'event', 'kind', 'testId', 'measureId', 'sourceId', 'tableId', 'stepKind', 'dataView'];
+const MAX_STEP_INDEX = 999;
 const MAX_SELECTED_NODE_IDS = 20;
 const MAX_CONTEXT_ID_LEN = 64;
 const MAX_CONTEXT_PATH_LEN = 200;
+
+/** A step number from the client: a whole number from 0, or null. @param {unknown} v @returns {number|null} */
+function stepIndexOf(v) {
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_STEP_INDEX ? v : null;
+}
 
 /**
  * Whitelist + bound the client's editor context; null when nothing usable.
@@ -114,6 +123,8 @@ function sanitizeEditorContext(raw) {
     }
     // A code file's path is longer than an id; it is shown as text, never used as a key.
     if (typeof raw.filePath === 'string' && raw.filePath && raw.filePath.length <= MAX_CONTEXT_PATH_LEN) out.filePath = raw.filePath;
+    const stepIndex = stepIndexOf(raw.stepIndex);
+    if (stepIndex !== null) out.stepIndex = stepIndex;
     if (Array.isArray(raw.selectedNodeIds)) {
         const ids = raw.selectedNodeIds
             .filter((v) => typeof v === 'string' && v && v.length <= MAX_CONTEXT_ID_LEN)
@@ -124,14 +135,40 @@ function sanitizeEditorContext(raw) {
 }
 
 /**
- * @param {EditorContext|null|undefined} context
+ * The lines about a table: the step of a model table's recipe "Bewerken" in the query editor points at
+ * (the table, the step and its kind), the data table in view, the template the app started from. The
+ * recipe tools are named only while the menu has them (`recipeTools`).
+ * @param {EditorContext} context
+ * @param {boolean} recipeTools
+ * @returns {string[]}
  */
-function renderEditorContextNote(context) {
+function tableLines(context, recipeTools) {
+    const out = [];
+    const at = context.stepIndex ?? 0;
+    // The recipe tools read the saved steps from the table id; a column for this step reaches the person as a card in the query editor.
+    const recipeHow = recipeTools
+        ? `; the recipe tools read the saved steps themselves, never rebuild them: look at the rows after it with app_preview_recipe { tableId: "${context.tableId}", upTo: ${at} }, `
+            + `propose a new column after it with app_propose_column { tableId: "${context.tableId}", upTo: ${at}, name, expr } (it shows as a card in the query editor, where the user adds it), `
+            + 'save steps with app_set_recipe only when the user asks to save'
+        : '';
+    if (context.kind === 'recipeStep' && context.tableId) out.push(`recipe step to change: step ${at + 1}${context.stepKind ? ` (${context.stepKind})` : ''} of the model table ${context.tableId} (app_get_data_model { view: "object", object } shows its columns and the kinds of its steps; the step kinds and their columns are in app_inspect_catalog${recipeHow})`);
+    if (context.boundTableId) out.push(`data table in view: ${context.boundTableId}`);
+    if (context.templateId) out.push(`started from template: ${context.templateId}`);
+    return out;
+}
+
+/**
+ * @param {EditorContext|null|undefined} context
+ * @param {{ recipeTools?: boolean }} [opts]  `recipeTools`: the turn's menu has the recipe tools
+ */
+function renderEditorContextNote(context, { recipeTools = true } = {}) {
     if (!context) return null;
     const lines = [EDITOR_CONTEXT_PREFIX];
     if (context.screenId) lines.push(`open screen: ${context.screenId}`);
     if (context.selectedNodeIds) lines.push(`selected component(s): ${context.selectedNodeIds.join(', ')}`);
     if (context.nodeId) lines.push(`focused component: ${context.nodeId}`);
+    // "Bewerken" on a chart, tile or table of a report: the visual itself; its filters, drill and interactions are props of the component.
+    if (context.kind === 'visual' && context.nodeId) lines.push(`visual to change: ${context.nodeId} (read it with app_get_node, change it with app_update_component; what it reads is its source, how a click and a drill behave are its interactions, drill and drillTarget props)`);
     // "Change with AI" in the inspector: the action behind the sentence the person wants changed, and its event slot.
     if (context.actionId) lines.push(`action to change: ${context.actionId}`);
     if (context.event) lines.push(`event slot to change: ${context.event}`);
@@ -143,8 +180,7 @@ function renderEditorContextNote(context) {
     if (context.filePath) lines.push(`code file to change: ${context.filePath} (read it with app_code_read, change it with app_code_write, then app_code_build)`);
     // "Bewerken" in the source panel: the source the request is about.
     if (context.sourceId) lines.push(`source to change: ${context.sourceId} (app_get_data_model { view: "object", object } shows it; look with app_inspect_source, change it with app_upsert_source, try it with app_run_data_job { mode: "trial" })`);
-    if (context.boundTableId) lines.push(`data table in view: ${context.boundTableId}`);
-    if (context.templateId) lines.push(`started from template: ${context.templateId}`);
+    lines.push(...tableLines(context, recipeTools));
     lines.push('When the user says "this"/"here", they most likely mean the ids above.');
     return lines.join('\n');
 }

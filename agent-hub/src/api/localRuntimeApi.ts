@@ -9,7 +9,7 @@ import { errorMessage, messageOf } from '../utils/caughtError';
 
 export const TIER_LABELS: Record<StarterTier, string> = {
     fast: 'Fast',
-    standard: 'Flow',
+    standard: 'Standard',
     thinking: 'Thinking',
     deep_thinking: 'Deep Thinking',
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VERBS, describeAppToolCall, appDetailPayload, landedTypeLabel, verbFor } from './appToolCallDisplay';
+import { VERBS, describeAppToolCall, appDetailPayload, landedTypeLabel, verbFor, turnLabel } from './appToolCallDisplay';
 import { dictionaryTranslation } from '@/test/i18n';
 import TOOL_SCHEMAS_NAMES from './appToolNames.generated.json';
 
@@ -19,12 +19,36 @@ describe('describeAppToolCall', () => {
         expect(describeAppToolCall({ name: 'app_add_components', ok: true, added: [{ id: 'c1', type: 'heading' }] }).title).toBe('Added 1 component');
     });
 
-    it('a refusal keeps the error and hint on the row', () => {
+    it('a refusal reads as one plain sentence; the model\'s English error and hint are not shown', () => {
         const row = describeAppToolCall({ name: 'app_add_components', ok: false, error: 'Unknown parentId "sec_x".', hint: 'Use a real id.', summary: 'Unknown parentId "sec_x".' });
         expect(row.status).toBe('failed');
         expect(row.title).toBe('Not applied');
-        expect(row.detail).toBe('Unknown parentId "sec_x".');
-        expect(row.hint).toBe('Use a real id.');
+        expect(row.detail).toBe('This step was not carried out. The assistant continues without it.');
+        expect(row.error).toBe(row.detail);
+        expect(row.hint).toBeNull();
+        const nl = dictionaryTranslation({ 'studio_builder_steps.refused': 'Deze stap is niet uitgevoerd. De assistent gaat verder zonder.' }, 'nl').t;
+        expect(describeAppToolCall({ name: 'app_add_screen', ok: false, error: 'The person asked for exactly 1 screen', hint: 'Put it on scr_1' }, nl).detail)
+            .toBe('Deze stap is niet uitgevoerd. De assistent gaat verder zonder.');
+        // A refusal the server wrote for the person, in their language, is shown as it is.
+        const said = describeAppToolCall({ name: 'app_add_screen', ok: false, error: 'Geen scherm toegevoegd: je vroeg om één scherm.', errorSaid: true }, nl);
+        expect(said.detail).toBe('Geen scherm toegevoegd: je vroeg om één scherm.');
+    });
+
+    it('a step that went through says what it did in words, never with an id or the server\'s English summary', () => {
+        const nl = dictionaryTranslation({ 'studio_builder_steps.rows': '{n} rijen', 'studio_builder_steps.links': '{n} bedieningselementen', 'studio_builder_steps.no_problems': 'Geen problemen gevonden' }, 'nl').t;
+        const seeded = describeAppToolCall({ name: 'app_seed_records', ok: true, arguments: '{"tableId":"tbl_9696d3"}', result: '{"inserted":5,"tableId":"tbl_9696d3"}', summary: 'Inserted 5 row(s) into tbl_9696d3' }, nl);
+        expect(seeded.detail).toBe('5 rijen');
+        expect(describeAppToolCall({ name: 'app_bind_action', ok: true, result: '{"batch":true,"applied":2}', summary: 'Wired 2 handler(s)' }, nl).detail).toBe('2 bedieningselementen');
+        expect(describeAppToolCall({ name: 'app_dry_run', ok: true, result: '{"ok":true}', summary: 'Dry-run clean' }, nl).detail).toBe('Geen problemen gevonden');
+        expect(describeAppToolCall({ name: 'app_update_screen', ok: true, arguments: '{"screenId":"scr_5e32g9"}', summary: 'Updated screen scr_5e32g9' }).detail).toBeNull();
+        expect(describeAppToolCall({ name: 'app_propose_plan', ok: true, result: '{"presented":true,"planId":"plan_ab816e"}', summary: 'Proposed a build plan (plan_ab816e)' }).detail).toBeNull();
+        expect(describeAppToolCall({ name: 'app_mark_phase', ok: true, result: '{"index":1,"label":"Koppelingen"}', summary: 'Phase 1: Koppelingen' }).detail).toBe('Koppelingen');
+    });
+
+    it('a turn that only planned is labelled as planned, one that only read the app as looked at', () => {
+        expect(turnLabel([{ name: 'app_propose_plan', ok: true }]).en).toBe('Planned');
+        expect(turnLabel([{ name: 'app_get_draft', ok: true }, { name: 'app_query_data', ok: true }]).en).toBe('Looked at the app');
+        expect(turnLabel([{ name: 'app_set_plan', ok: true }, { name: 'app_add_screen', ok: true }]).en).toBe('Built');
     });
 
     it('single landings name the thing; other tools use their verb; translation goes through t()', () => {

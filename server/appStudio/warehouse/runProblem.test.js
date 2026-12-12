@@ -100,3 +100,17 @@ test('a refusal by its code: a known code has its sentence with its values, an u
     // A request on a source that another tab removed in the meantime says so, not "no source with that id".
     assert.match(refusalProblem('source_not_found').text, /removed in the meantime/);
 });
+
+test('rows a changed recipe holds say so in the person\'s language, with the counts of the run and nothing else', () => {
+    const { reconcileText } = require('../goLive/recipeReconcile.mts');
+    const { HELD_TEXT } = require('./refreshRun.mts');
+    const grouped = `${reconcileText({ rowsLive: 200, rowsNext: 190, groups: 4, shifted: 3, grouped: true })} One OK of the owner lets the new rows through. ${HELD_TEXT}`;
+    const shifted = runProblem('check_held', grouped, { status: 'failed' });
+    assert.equal(shifted.key, 'studio_warehouse.problem.recipe_shifted');
+    assert.deepEqual(shifted.values, { rowsNext: 190, rowsLive: 200, shifted: 3, groups: 4 });
+    assert.match(nl.translations[shifted.key], /\{shifted\} van de \{groups\}/);
+    const rows = runProblem('check_held', `${reconcileText({ rowsLive: 12, rowsNext: 10, groups: 0, shifted: 1, grouped: false })} ${HELD_TEXT}`, { status: 'failed' });
+    assert.deepEqual([rows.key, rows.values], ['studio_warehouse.problem.recipe_rows_shifted', { rowsNext: 10, rowsLive: 12 }]);
+    // A failing check of the owner keeps its own sentence.
+    assert.equal(runProblem('check_held', '1 check(s) failed', { status: 'failed' }).reason, 'check_held');
+});

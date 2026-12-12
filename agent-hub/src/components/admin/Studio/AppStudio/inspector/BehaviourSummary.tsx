@@ -38,7 +38,7 @@ export default function BehaviourSummary({ node, definition, lookups, standalone
             {events.map((event) => (
                 <EventSentence
                     key={event}
-                    heading={eventText(t, event)}
+                    heading={node.type === 'chart' && event === 'onRowClick' ? t('studio_reports.behaviour.when_point_clicked', 'When a bar or point is clicked') : eventText(t, event)}
                     actionIds={node[event]}
                     definition={definition}
                     lookups={lookups}

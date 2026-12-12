@@ -23,7 +23,7 @@ function mock(id, exports) {
 
 // ── Mutable mock state (tests flip these) ────────────────────────────────────
 const state = {
-    tierMap: { fast: { modelId: 'm-fast' }, standard: { modelId: 'm-std' }, thinking: { modelId: 'claude-fable-5' } },
+    tierMap: { fast: { modelId: 'm-fast' }, thinking: { modelId: 'claude-fable-5' } },
     tierConfig: { maxTokens: 1024, temperature: 0.2, reasoningEffort: 'low' },
     globalModel: null,
     visibleKbIds: null,
@@ -111,14 +111,25 @@ test('resolveOwnerModel: honours a configured tier + returns options and vision 
 
 test('resolveOwnerModel: auto / unconfigured tier falls back to a configured tier (never the global default)', async () => {
     const auto = await aiRuntime.resolveOwnerModel(APP, 'auto');
-    assert.strictEqual(auto.modelId, 'm-std'); // prefers standard
+    assert.strictEqual(auto.modelId, 'm-fast'); // prefers fast
     const stale = await aiRuntime.resolveOwnerModel(APP, 'no-such-tier');
-    assert.strictEqual(stale.modelId, 'm-std');
+    assert.strictEqual(stale.modelId, 'm-fast');
+    const saved = state.tierMap;
+    try {
+        // App Studio has no "standard" tier: a row left under that name is not preferred over fast.
+        state.tierMap = { standard: { modelId: 'm-std' }, thinking: { modelId: 'claude-fable-5' }, fast: { modelId: 'm-fast' } };
+        assert.strictEqual((await aiRuntime.resolveOwnerModel(APP, 'auto')).tierName, 'fast');
+        // Without a fast tier the first configured tier answers.
+        state.tierMap = { thinking: { modelId: 'claude-fable-5' }, pro: { modelId: 'm-pro' } };
+        assert.strictEqual((await aiRuntime.resolveOwnerModel(APP, 'auto')).tierName, 'thinking');
+    } finally {
+        state.tierMap = saved;
+    }
 });
 
 test('resolveOwnerModel: accepts a tier: prefix and a legacy alias', async () => {
     // Tier maps are keyed by bare names. 'tier:smart' missed the lookup and fell
-    // through to the standard fallback, so the support desk's "smart" draft
+    // through to the fallback, so the support desk's "smart" draft
     // button has never once used the smart model — silently, which is why it
     // survived. 'smart' is the legacy alias for 'thinking'.
     for (const asked of ['tier:thinking', 'smart', 'tier:smart']) {
@@ -137,7 +148,7 @@ test('resolveOwnerModel: askedTier / fellBack say what was asked and whether ano
     const miss = await aiRuntime.resolveOwnerModel(APP, 'no-such-tier');
     assert.strictEqual(miss.askedTier, 'no-such-tier');
     assert.strictEqual(miss.fellBack, true);
-    assert.strictEqual(miss.tierName, 'standard');
+    assert.strictEqual(miss.tierName, 'fast');
 });
 
 test('resolveOwnerModel: a tier from a formula is never written to the log', async () => {
@@ -170,7 +181,7 @@ test('resolveOwnerModel: throws 400 when the owner has no configured model at al
 
 test('runStructured: returns the parsed object and logs owner-attributed usage', async () => {
     state.usageCalls = [];
-    const model = await aiRuntime.resolveOwnerModel(APP, 'standard');
+    const model = await aiRuntime.resolveOwnerModel(APP, 'fast');
     const params = aiRuntime.fieldsToObjectSchema([{ name: 'vendor', type: 'string', required: true }]);
     const { structured } = await aiRuntime.runStructured(APP, model, { system: 'sys', user: 'extract', parameters: params });
     assert.deepStrictEqual(structured, state.structured);
@@ -185,7 +196,7 @@ test('runStructured: throws 422 when the model returns no structured output', as
     const saved = state.structured;
     state.structured = null;
     try {
-        const model = await aiRuntime.resolveOwnerModel(APP, 'standard');
+        const model = await aiRuntime.resolveOwnerModel(APP, 'fast');
         await assert.rejects(
             () => aiRuntime.runStructured(APP, model, { system: 's', user: 'u', parameters: { type: 'object' } }),
             (e) => e.status === 422,
@@ -292,7 +303,7 @@ test('runStructured passes a hard timeout to the provider', async () => {
     // 8 documents x 60k chars inside a loop is two clicks away. Without a
     // ceiling nothing can end that request: it holds an Express handler, a DB
     // connection and the viewer's spinner for as long as the provider likes.
-    const model = await aiRuntime.resolveOwnerModel(APP, 'standard');
+    const model = await aiRuntime.resolveOwnerModel(APP, 'fast');
     await aiRuntime.runStructured(APP, model, { system: 's', user: 'u', parameters: { type: 'object' } });
     const opts = state.forcedToolOptions;
     assert.strictEqual(opts.timeoutMs, aiRuntime.STUDIO_APP_AI_TIMEOUT_MS);

@@ -65,6 +65,17 @@ const BatchBody = bodyOf({
     // The handler answers a missing or non-list `reads` itself, with its cap.
     reads: z.unknown().optional(),
 }, 'A batch of reads');
+// An export of a visual (routes/studio/appDataExportView.mts): the read the visual makes, and the file it becomes.
+const ExportViewBody = bodyOf({
+    read: z.record(z.string(), z.unknown(), { error: typeError({ required: 'read is the read the visual makes.', invalid: 'read is the read the visual makes.' }) }),
+    nodeId: idText('nodeId'),
+    format: choice(['csv', 'xlsx'], 'format is csv or xlsx.').optional(),
+    locale: worded('locale is a language tag such as nl-NL.').max(35, 'locale is a language tag such as nl-NL.').optional(),
+    name: worded('name is text.').max(120, 'name is at most 120 characters.').optional(),
+    labels: z.record(z.string(), z.unknown(), { error: typeError({ invalid: 'labels is an object of short words.' }) }).optional(),
+}, 'An export of a visual');
+// A person switches their own report deliveries off or on (appStudio/reports/deliveryPreference.mts).
+const DeliveryPreferenceBody = bodyOf({ deliver: flag('deliver is true or false.') }, 'A report delivery preference');
 const datasetShape = {
     name: worded('name is text.').max(200, 'name is at most 200 characters.').optional(),
     tableId: idText('tableId').nullish(),
@@ -134,7 +145,7 @@ const { requireAuth } = require('../auth/permissions');
 // What every handler shares (limits, budgets, gates, the data context), then
 // the handler bodies. This file keeps the request schemas and the route table.
 const {
-    readLimiter, writeLimiter, readDescriptorLimiter, jsonBody, requireJson, bodySizeGuard,
+    readLimiter, writeLimiter, readDescriptorLimiter, exportViewLimiter, jsonBody, requireJson, bodySizeGuard,
 } = require('./studio/appDataContext');
 const Records = require('./studio/appDataRecords');
 const Query = require('./studio/appDataQuery');
@@ -142,6 +153,8 @@ const Admin = require('./studio/appDataAdmin');
 const Empty = require('./studio/appDataEmpty');
 const Restore = require('./studio/appDataRestore.mts');
 const FieldChange = require('./studio/appDataFieldChange.mts');
+const ExportView = require('./studio/appDataExportView.mts');
+const Delivery = require('./studio/appReportDelivery.mts');
 
 // ── Tables and records ──────────────────────────────────────────────
 
@@ -157,6 +170,10 @@ router.delete('/:id/data/tables/:tableId/records/:recordId', requireAuth, writeL
 router.get('/:id/data/export', requireAuth, readLimiter, Query.exportData);
 router.post('/:id/data/query', requireAuth, readLimiter, requireJson, jsonBody, bodySizeGuard, validate({ query: RefreshQuery }), Query.queryData);
 router.post('/:id/data/batch', requireAuth, readLimiter, requireJson, jsonBody, bodySizeGuard, validate({ body: BatchBody }), readDescriptorLimiter, Query.batchRead);
+// What one visual shows, as a file (CSV or a spreadsheet), and the recipient's own switch for reports mailed to them.
+router.post('/:id/data/export-view', requireAuth, readLimiter, exportViewLimiter, requireJson, jsonBody, bodySizeGuard, validate({ body: ExportViewBody }), ExportView.exportView);
+router.get('/:id/data/report-delivery/me', requireAuth, readLimiter, Delivery.getDeliveryPreference);
+router.put('/:id/data/report-delivery/me', requireAuth, writeLimiter, requireJson, jsonBody, bodySizeGuard, validate({ body: DeliveryPreferenceBody }), Delivery.deliveryPreference);
 
 // ── Datasets, schema and members ────────────────────────────────────
 

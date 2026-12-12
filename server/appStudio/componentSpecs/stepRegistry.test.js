@@ -70,21 +70,26 @@ test('a saved test runs only what stays inside the run, and records or mocks the
     const answer = (/** @type {string} */ kind) => registry.stepPolicy(kind, 'test');
     for (const kind of ['condition', 'loop', 'switch', 'call_action', 'set_variable']) assert.equal(answer(kind), 'run', kind);
     for (const kind of ['ai_extract', 'ai_generate', 'kb_query', 'kb_log_query', 'dataset_query', 'ai_browse']) assert.equal(answer(kind), 'mock', kind);
-    for (const kind of ['send_email', 'request_approval', 'run_automation', 'create_record', 'update_record', 'delete_record', 'fill_document', 'generate_file', 'copy_document']) {
+    for (const kind of ['send_email', 'request_approval', 'run_automation', 'fill_document', 'generate_file', 'copy_document']) {
         assert.equal(answer(kind), 'capture', kind);
     }
+    // Writes of rows run in the app's test twin (and are recorded where there is none: mcpRunHost.mts).
+    for (const kind of ['create_record', 'update_record', 'delete_record', 'transaction']) assert.equal(answer(kind), 'run', kind);
     for (const kind of ['navigate', 'toast', 'open_modal', 'confirm', 'refresh']) assert.equal(answer(kind), 'skip', kind);
-    // Nothing that reaches out of Bee Flow runs in a test; the code sandbox has no network.
+    // Nothing that reaches out of Bee Flow runs in a test; the code sandbox has no network, and the
+    // steps that write rows write the twin only.
+    const inTwin = new Set(['create_record', 'update_record', 'delete_record', 'transaction']);
     for (const [kind, meta] of Object.entries(registry.STEP_META)) {
-        if (kind === 'code') continue;
+        if (kind === 'code' || inTwin.has(kind)) continue;
         if (meta.side === 'server' && meta.policy.test === 'run') assert.fail(`${kind}: a server step in a test is mocked or recorded`);
     }
+    for (const kind of inTwin) assert.equal(registry.STEP_META[kind].policy.egress, 'internal', `${kind} stays inside Bee Flow`);
     assert.equal(answer('code'), 'run');
 });
 
 test('every step that can carry data out of Bee Flow says so, and nothing else does', () => {
     const outbound = Object.keys(registry.STEP_META).filter((k) => registry.stepPolicy(k, 'egress') === 'outbound').sort();
-    assert.deepEqual(outbound, ['ai_browse', 'ai_extract', 'ai_generate', 'http_request', 'kb_query', 'open_url', 'redact_pdf', 'run_automation', 'send_email']);
+    assert.deepEqual(outbound, ['ai_browse', 'ai_extract', 'ai_generate', 'http_request', 'kb_query', 'open_url', 'redact_pdf', 'run_automation', 'send_email', 'send_view']);
 });
 
 test('a step kind without an egress answer fails the catalogue check', () => {

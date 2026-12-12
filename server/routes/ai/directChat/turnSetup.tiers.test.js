@@ -5,13 +5,13 @@
  * tier (`swarm`) included.
  *
  * A member whose group may only use `fast` POSTed `modelTier: "pro"` and the
- * turn ran on Deep Thinking; only Flow (`standard`) had a server-side gate,
- * and that one checks the betas, not the groups. Pinned:
+ * turn ran on Deep Thinking. Pinned:
  *
  *   - no tier runs on the fast model, as before;
- *   - Flow without its betas still runs as fast (not refused);
+ *   - a request naming the retired Flow tier (`standard`, an older client)
+ *     is accepted and runs on thinking, measured as thinking;
  *   - a tier the groups leave out is a JSON 403 `tier_not_permitted` before
- *     any model is resolved; Flow with its betas but outside the groups too;
+ *     any model is resolved;
  *   - `auto` only classifies over the tiers the groups allow (plus fast);
  *   - Investigate with its beta but outside the groups is refused the same way;
  *   - Investigate is checked against the chat AND its own subscription limit,
@@ -35,7 +35,6 @@ const TIERS = {
     fast: { modelId: 'model-fast' },
     thinking: { modelId: 'model-thinking' },
     pro: { modelId: 'model-pro' },
-    standard: { modelId: 'model-flow' },
     swarm: { modelId: 'model-swarm' },
 };
 
@@ -129,11 +128,12 @@ test('no tier runs on the fast model without asking the groups', async () => {
     assert.deepEqual(fx.models, ['model-fast']);
 });
 
-test('Flow without its betas still runs as fast, not refused', async () => {
-    allow('fast');
+test('a request naming the retired Flow tier runs on thinking', async () => {
+    allow('fast', 'thinking');
     const { res, setup } = await turn('standard');
     assert.equal(res.statusCode, 200);
-    assert.equal(setup.resolvedTier, 'fast');
+    assert.equal(setup.resolvedTier, 'thinking');
+    assert.equal(setup.modelId, 'model-thinking');
 });
 
 test('a fast-only member naming pro is refused before any model is resolved (the leak)', async () => {
@@ -145,14 +145,14 @@ test('a fast-only member naming pro is refused before any model is resolved (the
     assert.deepEqual(fx.models, []);
 });
 
-test('Flow with its betas is measured against the groups too', async () => {
-    fx.betas = true;
+test('the retired Flow tier is measured as thinking: a group without thinking refuses it', async () => {
     allow('fast');
-    assert.equal((await turn('standard')).res.statusCode, 403);
+    const { res } = await turn('standard');
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, 'tier_not_permitted');
+    assert.deepEqual(fx.models, []);
     allow('fast', 'standard');
-    const { res, setup } = await turn('standard');
-    assert.equal(res.statusCode, 200);
-    assert.equal(setup.modelId, 'model-flow');
+    assert.equal((await turn('standard')).setup.modelId, 'model-thinking', 'a group that still lists standard allows thinking');
 });
 
 test('a tier the groups allow, or a person in no group, runs on its model', async () => {
@@ -169,7 +169,7 @@ test('auto classifies only over the tiers the groups allow, plus fast', async ()
     assert.deepEqual(fx.classifierPools, [['fast', 'thinking']]);
     fx.groups = [];
     await turn('auto');
-    assert.deepEqual(fx.classifierPools[1], ['fast', 'pro', 'standard', 'thinking'], 'unrestricted: the pool as before (no swarm, no custom)');
+    assert.deepEqual(fx.classifierPools[1], ['fast', 'pro', 'thinking'], 'unrestricted: every configured tier (no swarm, no custom)');
 });
 
 test('auto in a conversation keeps the tier its previous turn ran on while the cache is warm', async () => {

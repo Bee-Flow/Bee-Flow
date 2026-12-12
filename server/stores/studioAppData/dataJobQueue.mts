@@ -49,11 +49,15 @@ export type DataRun = RunCounts & {
     trigger: string | null; attempt: number; truncated: boolean; errorCode: string | null; error: string | null;
     queuedAt: string | null; startedAt: string | null; endedAt: string | null; durationMs: number | null;
     lagSeconds: number | null;
+    /** A refresh: which way it ran and why (appStudio/warehouse/refreshParts.mts RefreshMode); null for other runs. */
+    refreshMode: Record<string, unknown> | null;
 };
 
 export type Outcome = Partial<RunCounts> & {
     status: 'done' | 'failed' | 'cancelled'; truncated?: boolean; errorCode?: string | null; error?: string | null;
     lagSeconds?: number | null;
+    /** A refresh: which way it ran and why (codes, counts and an English sentence; never a value of a row). */
+    refreshMode?: Record<string, unknown> | null;
 };
 
 const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() : (typeof v === 'string' && v ? v : null));
@@ -82,6 +86,7 @@ function runOf(r: Record<string, unknown>): DataRun {
         queuedAt: iso(r.queued_at), startedAt: queued ? null : startedAt, endedAt,
         durationMs: !queued && startedAt && endedAt ? Math.max(0, Date.parse(endedAt) - Date.parse(startedAt)) : null,
         lagSeconds: r.lag_seconds === null || r.lag_seconds === undefined ? null : whole(r.lag_seconds),
+        refreshMode: r.refresh_mode && typeof r.refresh_mode === 'object' ? r.refresh_mode as Record<string, unknown> : null,
     };
 }
 
@@ -183,11 +188,12 @@ function runPart(db: Queryable) {
         const res = await db.query(
             `UPDATE studio_app_table_jobs SET status = $3, ended_at = NOW(), heartbeat_at = NOW(), claim_token = NULL,
                     rows_in = $4, inserted = $5, updated = $6, deleted = $7, rejected = $8, truncated = $9,
-                    error_code = $10, error = $11, lag_seconds = $12
+                    error_code = $10, error = $11, lag_seconds = $12, refresh_mode = $13::jsonb
               WHERE id = $1 AND claim_token = $2 AND status = 'running' RETURNING id`,
             [jobId, token, o.status, whole(o.rowsIn), whole(o.inserted), whole(o.updated), whole(o.deleted), whole(o.rejected),
                 o.truncated === true, o.errorCode ?? null, o.error ? String(o.error).slice(0, ERROR_MAX) : null,
-                o.lagSeconds === null || o.lagSeconds === undefined ? null : whole(o.lagSeconds)],
+                o.lagSeconds === null || o.lagSeconds === undefined ? null : whole(o.lagSeconds),
+                o.refreshMode ? JSON.stringify(o.refreshMode) : null],
         );
         return res.rows.length > 0;
     }
@@ -289,6 +295,30 @@ function logPart(db: Queryable, ready: Ready) {
         return rows.map(runOf);
     }
 
+    /**
+     * One page of an app's loads and refreshes for the Activity list, newest first (by id): those of
+     * one table or source (`tableId` matches either), of one kind (`held`: refreshes a check held),
+     * only those that went wrong or were held or warned (`problems`), and older than run `beforeId`.
+     * Answers at most `limit` + 1 runs, so the caller knows whether there is a next page.
+     */
+    async function activityRuns(appId: string, o: { tableIds?: readonly string[] | null; kind?: 'load' | 'refresh' | 'held' | null; problems?: boolean; beforeId?: string | null; limit: number }): Promise<DataRun[]> {
+        await ready();
+        const digits = (v: string): boolean => v.length >= 1 && v.length <= 18 && [...v].every((ch) => ch >= '0' && ch <= '9');
+        const before = o.beforeId && digits(o.beforeId) ? o.beforeId : null;
+        const kind = o.kind === 'held' ? 'refresh' : o.kind ?? null;
+        const { rows } = await db.query(
+            `SELECT * FROM studio_app_table_jobs WHERE app_id = $1 AND queued_at IS NOT NULL AND kind IN ('load', 'refresh')
+                AND ($2::text IS NULL OR table_id IN (SELECT jsonb_array_elements_text($2::jsonb)) OR source_id IN (SELECT jsonb_array_elements_text($2::jsonb)))
+                AND ($3::text IS NULL OR kind = $3)
+                AND ($4::boolean IS NOT TRUE OR error_code = 'check_held')
+                AND ($5::boolean IS NOT TRUE OR status = 'failed' OR error_code = 'check_warned')
+                AND ($6::bigint IS NULL OR id < $6::bigint)
+              ORDER BY id DESC LIMIT $7`,
+            [appId, o.tableIds?.length ? JSON.stringify(o.tableIds) : null, kind, o.kind === 'held', o.problems === true, before, Math.max(1, Math.min(201, whole(o.limit) + 1))],
+        );
+        return rows.map(runOf);
+    }
+
     /** A run by id within its app, or null. */
     async function getRun(appId: string, jobId: string): Promise<DataRun | null> {
         await ready();
@@ -304,7 +334,23 @@ function logPart(db: Queryable, ready: Ready) {
         return new Set(rows.map((r) => String(r.id)));
     }
 
-    return { listRuns, getRun, liveJobIds };
+    /**
+     * The lowest id of a write job on one of `tableIds` queued before job `beforeId` and not finished
+     * (a refresh in parts reads the raw rows only up to it); null: there is none.
+     */
+    async function openBelow(appId: string, tableIds: readonly string[], beforeId: string): Promise<number | null> {
+        await ready();
+        if (!tableIds.length || !/^\d{1,18}$/.test(beforeId)) return null;
+        const { rows } = await db.query(
+            `SELECT min(id) AS id FROM studio_app_table_jobs WHERE app_id = $1 AND table_id = ANY($2::text[]) AND lane = 'write'
+                AND status IN ('queued', 'running') AND id < $3`,
+            [appId, [...tableIds], beforeId],
+        );
+        const id = rows[0]?.id;
+        return id === null || id === undefined ? null : Number(id);
+    }
+
+    return { listRuns, activityRuns, getRun, liveJobIds, openBelow };
 }
 
 export function makeDataJobQueue(db: Queryable, { ready = async () => {} }: { ready?: Ready } = {}) {

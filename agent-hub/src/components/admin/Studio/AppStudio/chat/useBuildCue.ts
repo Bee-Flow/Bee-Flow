@@ -13,6 +13,8 @@ interface ToolCallRow {
     name?: string;
     ok?: boolean;
     error?: string;
+    /** True when `error` is written for the person, in their language (appToolCallDisplay.ts refusalSentence). */
+    errorSaid?: boolean;
     summary?: string;
 }
 
@@ -74,7 +76,8 @@ export function useBuildCue({
             startedAt: buildStart.at,
             phase: lastOk && lastOk.name === 'app_finalize' ? 'finishing' : (lastOk && lastOk.name === 'app_dry_run' ? 'checking' : 'building'),
             lastCall: described && lastOk ? { name: lastOk.name, title: described.title, detail: described.detail, added: described.added, ok: true } : null,
-            skipped: lastAny && lastAny.ok === false && lastAny === calls[calls.length - 1] ? (lastAny.error || lastAny.summary || null) : null,
+            // A refusal the server wrote for the person (errorSaid); the model's own English error is not shown.
+            skipped: lastAny && lastAny.ok === false && lastAny.errorSaid && lastAny === calls[calls.length - 1] ? (lastAny.error || null) : null,
             todos,
             phaseInfo: currentPhase,
             engine,

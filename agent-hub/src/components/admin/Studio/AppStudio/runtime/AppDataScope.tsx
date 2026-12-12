@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { requestsForBindings, subscribeBatchAvailability } from '@/api/dataBatchClient';
 import { DataProvider, useDataState } from './DataContext';
 import type { DataState } from './DataContext';
-import { dataCacheKey, resolveBinding, resolveBindingFilters, resolveBindingParams, resolveBindingShape } from './resolveBinding';
+import { dataCacheKey, effectiveMeasures, resolveBinding, resolveBindingFilters, resolveBindingParams, resolveBindingShape } from './resolveBinding';
+import { ownerIdOf, registerNodeOwners } from './reportOwners';
 import type { BindingInput, ConnectorBinding, DataBinding as RecordsBinding } from './resolveBinding.types';
 import useAppDataSource, { MIN_REFRESH_MS } from './useAppDataSource';
 import { readsOwnPages } from './pagination';
@@ -164,8 +165,12 @@ export function collectDataBindings(
             return;
         }
         if (typeof value.kind === 'string' && DATA_BINDING_KINDS.has(value.kind)) {
-            const key = dataCacheKey(value as DataBinding);
-            if (!key) return;
+            const baseKey = dataCacheKey(value as DataBinding);
+            if (!baseKey) return;
+            // A visual of a report follows the screen's filters except its own: two visuals reading
+            // the same measures are two entries, which read the same answer when their filters agree.
+            const owner = value.kind === 'measures' ? ownerIdOf(value) : null;
+            const key = owner ? `${baseKey}@${owner}` : baseKey;
             const found = byKey.get(key);
             if (!found) {
                 const entry: BindingEntry = { cacheKey: key, binding: value as DataBinding, live: liveSeconds };
@@ -180,6 +185,7 @@ export function collectDataBindings(
             }
             return; // a binding's own fields never hold nested data bindings we fetch
         }
+        registerNodeOwners(value);
         if (readsOwnPages(value)) pagedSources.add((value.props as { source?: unknown } | undefined)?.source);
         // A node's own liveSeconds applies to every binding underneath it, and
         // a child that asks for its own keeps it.
@@ -236,9 +242,12 @@ function BindingFetcher({ binding, sample, scope, refreshMs, live }: {
     live: LiveSetting | null;
 }) {
     const resolved = useMemo(
-        () => (binding.kind === 'connector'
-            ? resolveBindingParams(binding, scope)
-            : resolveBindingParams(resolveBindingFilters(resolveBindingShape(binding, scope), scope), scope)),
+        () => {
+            if (binding.kind === 'connector') return resolveBindingParams(binding, scope);
+            // A measures binding takes the screen's filters (and its drill level) first, as its component does.
+            if (binding.kind === 'measures') return effectiveMeasures(binding, scope);
+            return resolveBindingParams(resolveBindingFilters(resolveBindingShape(binding, scope), scope), scope);
+        },
         [binding, scope],
     );
     // A component's own interval beats the screen's, and `liveWhile` decides

@@ -119,7 +119,9 @@ describe('a measure by hand', () => {
         expect((within(panel).getByRole('combobox', { name: 'Table' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('Deals');
         expect(within(panel).getByTestId('measure-kept-rule').textContent).toContain('Stage is not one of Won, Lost');
         await waitFor(() => expect(within(panel).getByTestId('numbers-preview').textContent).toMatch(/Total\s*212,300/));
-        expect((calls.find((c) => c.url.endsWith('/data/batch'))?.body as { reads: unknown[] }).reads).toEqual([{ id: 'total', kind: 'measures', measures: ['open_pipeline'] }]);
+        // The list reads every measure's value now (its id is the measure's key); the panel reads its own numbers.
+        const panelRead = calls.filter((c) => c.url.endsWith('/data/batch')).map((c) => (c.body as { reads: Array<{ id: string }> }).reads).find((r) => r[0]?.id === 'total');
+        expect(panelRead).toEqual([{ id: 'total', kind: 'measures', measures: ['open_pipeline'] }]);
     });
 
     it('a condition on a related row reads the stored row by its id and finds others by a search over their name', async () => {
@@ -222,6 +224,50 @@ describe('a measure by hand', () => {
         await user.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(screen.getByTestId('measure-detail').closest('[role="dialog"]')?.textContent).toContain('Move the data first: save the data model to move it.'));
         expect(puts(calls)).toHaveLength(1);
+    });
+
+    it('the list names a measure\'s time switches under its rule, the old variant datasets folded in', async () => {
+        const legacyVariants = { revenue: { variants: ['lastYear', 'yearToDate'], datasets: [{ id: 'ds_1', name: 'Revenue YTD', time: 'yearToDate' }] } };
+        serve({ tables: [ORDERS], measures: [REVENUE] }, (call) => (call.url.endsWith('/schema') && call.method === 'GET' ? jsonResponse({ model: { tables: [ORDERS], measures: [REVENUE] }, modelVersion: 4, legacyVariants }) : null));
+        renderWithClient(<MeasuresView appId="app1" />);
+        const line = await screen.findByTestId('measure-row-variants');
+        expect(line.textContent).toBe('Last year · Year to date');
+    });
+
+    it('a new measure starts on a table it may count: loaded raw data and a linked table are not offered', async () => {
+        const user = userEvent.setup();
+        const raw = { id: 'tbl_raw001', key: 'orders_raw', name: 'Orders as loaded', layer: 'raw', fields: ORDERS.fields };
+        const linked = { id: 'tbl_lnk001', key: 'shared', name: 'Shared', source: { kind: 'datatable', id: 'dt1' }, fields: ORDERS.fields };
+        serve({ tables: [raw, linked, { ...ORDERS, layer: 'model' }] });
+        renderWithClient(<MeasuresView appId="app1" />);
+        await user.click(await screen.findByRole('button', { name: 'Make the first measure' }));
+        const select = within(await screen.findByTestId('measure-detail')).getByRole('combobox', { name: 'Table' }) as HTMLSelectElement;
+        expect([...select.options].map((o) => o.textContent)).toEqual(['Orders']);
+        expect(select.selectedOptions[0].textContent).toBe('Orders');
+    });
+
+    it('with only loaded raw data the form says to make a model table first, and cannot save', async () => {
+        const user = userEvent.setup();
+        serve({ tables: [{ ...ORDERS, layer: 'raw' }] });
+        renderWithClient(<MeasuresView appId="app1" />);
+        await user.click(await screen.findByRole('button', { name: 'Make the first measure' }));
+        const panel = await screen.findByTestId('measure-detail');
+        expect(within(panel).getByTestId('measure-no-tables').textContent).toMatch(/Make a model table from the loaded data first/);
+        await user.type(within(panel).getByRole('textbox', { name: 'Name' }), 'Revenue');
+        expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('a save the data model refuses says so in one plain sentence, never the check\'s own words', async () => {
+        const user = userEvent.setup();
+        const refused = { error: 'Data model failed validation', errors: ['tables[0].fields[0] has indexed: a model table is written whole by its refresh'] };
+        serve({ tables: [ORDERS], measures: [REVENUE] }, (call) => (call.method === 'PUT' ? jsonResponse(refused, 422) : null));
+        renderWithClient(<MeasuresView appId="app1" />);
+        await user.click(await screen.findByRole('button', { name: /Revenue/ }));
+        await user.type(await screen.findByRole('textbox', { name: 'Name' }), '!');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        const panel = screen.getByTestId('measure-detail');
+        expect(await within(panel).findByText('The data model did not accept this change, so nothing was saved. Let the assistant look at it with Edit.')).toBeTruthy();
+        expect(panel.textContent).not.toContain('written whole');
     });
 
     it('a measure a calculation reads cannot be removed; one with a saved variant takes the variant along', async () => {
@@ -327,8 +373,85 @@ describe('a builder by hand', () => {
         await user.click(await screen.findByTestId('calendar-row'));
         const panel = await screen.findByTestId('calendar-panel');
         expect(panel.textContent).toContain('The owner of the app makes, changes and removes its calendar.');
-        expect(within(panel).getByRole('textbox', { name: 'Time zone' })).toBeDisabled();
+        expect(within(panel).getByRole('combobox', { name: 'Time zone' })).toBeDisabled();
         expect(screen.queryByRole('button', { name: /^(Save|Remove)$/ })).toBeNull();
+    });
+});
+
+describe('time variants as switches', () => {
+    const COUNT = { id: 'msr_000002', key: 'order_count', name: 'Orders', table: 'orders', agg: { fn: 'count' } };
+
+    it('switching one on for a measure without a date asks which date, and sets the calendar up in the same save', async () => {
+        const user = userEvent.setup();
+        const calls = serve({ tables: [ORDERS], measures: [COUNT] });
+        renderWithClient(<MeasuresView appId="app1" definition={{ format: { timeZone: 'Europe/Brussels' } }} />);
+        await user.click(await screen.findByRole('button', { name: /^Orders/ }));
+        const panel = await screen.findByTestId('measure-detail');
+        await user.click(within(panel).getByRole('checkbox', { name: /Last year/ }));
+        expect(within(panel).getByTestId('variants-calendar-note').textContent).toContain('Europe/Brussels');
+        expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+        await user.selectOptions(within(panel).getByTestId('variants-date'), 'ordered_on');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(puts(calls)).toHaveLength(1));
+        const saved = puts(calls)[0].model as { measures: Array<Record<string, unknown>>; calendar?: unknown };
+        expect(saved.measures[0]).toMatchObject({ key: 'order_count', dateField: 'ordered_on', variants: ['lastYear'] });
+        expect(saved.calendar).toEqual({ timeZone: 'Europe/Brussels' });
+    });
+
+    it('names the date of the switches by the field\'s name, and a field without a name by its key made readable', async () => {
+        const user = userEvent.setup();
+        const loaded = { ...ORDERS, fields: [...ORDERS.fields, { key: 'invoice_date', type: 'date' }] };
+        serve({ tables: [loaded], measures: [{ ...COUNT, dateField: 'ordered_on' }, { ...COUNT, id: 'msr_000003', key: 'invoices', name: 'Invoices', dateField: 'invoice_date' }] });
+        renderWithClient(<MeasuresView appId="app1" />);
+        await user.click(await screen.findByRole('button', { name: /^Orders/ }));
+        expect(within(await screen.findByTestId('time-variants')).getByText('Over time, on Ordered on')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /^Invoices/ }));
+        await waitFor(() => expect(within(screen.getByTestId('time-variants')).getByText('Over time, on Invoice date')).toBeInTheDocument());
+    });
+
+    it('several measures selected in the list get one switch on together', async () => {
+        const user = userEvent.setup();
+        const calendar = { timeZone: 'UTC' };
+        const calls = serve({ tables: [ORDERS], measures: [REVENUE, { ...COUNT, dateField: 'ordered_on' }], calendar });
+        renderWithClient(<MeasuresView appId="app1" />);
+        await user.click(await screen.findByRole('checkbox', { name: 'Select Revenue' }));
+        await user.click(screen.getByRole('checkbox', { name: 'Select Orders' }));
+        const bar = screen.getByTestId('bulk-variant-bar');
+        await user.selectOptions(within(bar).getByRole('combobox', { name: 'Time variant' }), 'yearToDate');
+        await user.click(within(bar).getByRole('button', { name: 'Switch on for all' }));
+        await waitFor(() => expect(puts(calls)).toHaveLength(1));
+        const saved = puts(calls)[0].model as { measures: Array<{ key: string; variants?: string[] }>; calendar?: unknown };
+        expect(saved.measures.map((m) => [m.key, m.variants])).toEqual([['revenue', ['yearToDate']], ['order_count', ['yearToDate']]]);
+        expect(saved.calendar).toEqual(calendar);
+    });
+
+    it('the test table shows every switched-on figure; a number opens its rows, page by page', async () => {
+        const user = userEvent.setup();
+        const reads: Array<Record<string, unknown>> = [];
+        serve({ tables: [ORDERS], measures: [{ ...REVENUE, variants: ['lastYear', 'changeLastYearPct'] }], calendar: { timeZone: 'UTC', fiscalYearStartMonth: 4 } }, (call) => {
+            if (!call.url.endsWith('/data/batch')) return null;
+            const read = (call.body as { reads: Array<Record<string, unknown>> }).reads[0];
+            reads.push(read);
+            if (read.id === 'table') return jsonResponse({ results: [{ id: 'table', ok: true, data: { rows: [{ month: '2026-11', revenue: 120, revenue_last_year: 100, revenue_vs_last_year_pct: 0.2 }] } }] });
+            if (read.id === 'rows') {
+                const first = !read.offset;
+                return jsonResponse({ results: [{ id: 'rows', ok: true, data: { columns: [{ key: 'amount', type: 'number', label: 'Amount' }], rows: [{ amount: first ? 60 : 40 }], total: 2, truncated: first } }] });
+            }
+            return batchAnswer(call, {});
+        });
+        renderWithClient(<MeasuresView appId="app1" />);
+        await user.click(await screen.findByRole('button', { name: /^Revenue/ }));
+        const table = await screen.findByTestId('variant-test-table');
+        expect(reads.find((r) => r.id === 'table')).toMatchObject({ measures: ['revenue', { measure: 'revenue', time: 'lastYear' }, { measure: 'revenue', time: 'changeLastYearPct' }], range: 'last12Months', limit: 3 });
+        await waitFor(() => expect(within(table).getAllByTestId('variant-cell')).toHaveLength(2));
+        expect(table.textContent).toContain('Revenue, last year');
+        await user.click(within(table).getByRole('button', { name: /Revenue, last year in/ }));
+        const rows = await screen.findByTestId('measure-rows');
+        await waitFor(() => expect(within(rows).getByTestId('measure-rows-count').textContent).toBe('Rows 1 to 1 of 2'));
+        expect(reads.find((r) => r.id === 'rows')).toEqual({ id: 'rows', kind: 'measureRows', measure: 'revenue', range: { from: '2025-11-01', to: '2025-11-30' } });
+        await user.click(within(rows).getByRole('button', { name: 'Next' }));
+        await waitFor(() => expect(within(rows).getByTestId('measure-rows-count').textContent).toBe('Rows 2 to 2 of 2'));
+        expect(reads.filter((r) => r.id === 'rows').at(-1)?.offset).toBe(1);
     });
 });
 
@@ -343,7 +466,7 @@ describe('the calendar by hand', () => {
         const panel = await screen.findByTestId('calendar-panel');
         const note = await within(panel).findByTestId('calendar-span');
         expect(note.textContent).toBe('The calendar covers 2000 to 2030, but these dates of the app reach outside it: Orders › Ordered on (1985 to 2026). A split by date shows the rows outside those years without a period: widen the years to include them.');
-        const read = (calls.find((c) => c.url.endsWith('/data/batch'))?.body as { reads: unknown[] }).reads[0];
+        const read = calls.filter((c) => c.url.endsWith('/data/batch')).map((c) => (c.body as { reads: Array<{ id: string }> }).reads[0]).find((r) => r?.id === 'span0');
         expect(read).toEqual({ id: 'span0', kind: 'aggregate', tableId: 'tbl_ord001', aggregates: [{ fn: 'min', as: 'first', field: 'ordered_on' }, { fn: 'max', as: 'last', field: 'ordered_on' }] });
         const first = within(panel).getByRole('textbox', { name: 'First year' });
         await user.clear(first);
@@ -357,10 +480,9 @@ describe('the calendar by hand', () => {
         renderWithClient(<MeasuresView appId="app1" definition={{ format: { timeZone: 'UTC' } }} />);
         await user.click(await screen.findByRole('button', { name: 'Make the calendar' }));
         const panel = await screen.findByTestId('calendar-panel');
-        const zone = within(panel).getByRole('textbox', { name: 'Time zone' });
+        const zone = within(panel).getByRole('combobox', { name: 'Time zone' });
         expect(zone).toHaveProperty('value', 'UTC');
-        await user.clear(zone);
-        await user.type(zone, 'Europe/Amsterdam');
+        await user.selectOptions(zone, 'Europe/Amsterdam');
         await user.selectOptions(within(panel).getByRole('combobox', { name: 'Fiscal year starts in' }), '7');
         expect(within(panel).getByTestId('calendar-preview').textContent).toContain('Quarter 1: July to September');
         await user.click(within(screen.getByRole('dialog', { name: 'Calendar' })).getByRole('button', { name: 'Make the calendar' }));
@@ -379,9 +501,8 @@ describe('the calendar by hand', () => {
         const calls = serve({ tables: [ORDERS], calendar: { timeZone: 'UTC' } }, (call) => (call.method === 'PUT' && !(call.body as { goLiveAcks?: unknown }).goLiveAcks ? jsonResponse(refusal, 409) : null));
         renderWithClient(<MeasuresView appId="app1" />);
         await user.click(await screen.findByTestId('calendar-row'));
-        const zone = within(await screen.findByTestId('calendar-panel')).getByRole('textbox', { name: 'Time zone' });
-        await user.clear(zone);
-        await user.type(zone, 'Europe/Amsterdam');
+        const zone = within(await screen.findByTestId('calendar-panel')).getByRole('combobox', { name: 'Time zone' });
+        await user.selectOptions(zone, 'Europe/Amsterdam');
         await user.click(screen.getByRole('button', { name: 'Save' }));
         const dialog = await screen.findByRole('dialog', { name: 'Change the time zone?' });
         expect(dialog.textContent).toContain('counted as a day in Europe/Amsterdam');
@@ -389,6 +510,15 @@ describe('the calendar by hand', () => {
         await waitFor(() => expect(puts(calls)).toHaveLength(2));
         expect(puts(calls)[1].goLiveAcks).toEqual(['calendar.timeZone']);
         expect(puts(calls)[1].model).toEqual({ tables: [ORDERS], calendar: { timeZone: 'Europe/Amsterdam' } });
+    });
+
+    it('keeps a stored zone that the list does not hold, next to the zones to choose from', async () => {
+        serve({ tables: [ORDERS], calendar: { timeZone: 'Mars/Olympus' } });
+        renderWithClient(<MeasuresView appId="app1" />);
+        await userEvent.setup().click(await screen.findByTestId('calendar-row'));
+        const zone = within(await screen.findByTestId('calendar-panel')).getByRole('combobox', { name: 'Time zone' });
+        expect(zone).toHaveProperty('value', 'Mars/Olympus');
+        expect(within(zone).getByRole('option', { name: 'Europe/Amsterdam' })).toBeTruthy();
     });
 
     it('removing the calendar names the screens that compare periods with it', async () => {

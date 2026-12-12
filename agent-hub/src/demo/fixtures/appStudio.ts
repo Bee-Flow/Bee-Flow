@@ -668,6 +668,8 @@ export const ROUTES = {
     },
     'GET /api/studio-apps/:id/members': () => ({ members: [] }),
     'GET /api/studio-apps/:id/data/connectors': () => ({ connectors: [] }),
+    // A demo app mails no reports, and delivery is off for the demo organisation.
+    'GET /api/studio-apps/:id/data/report-delivery/me': () => ({ deliver: false, offered: false, available: false }),
     // The Tests view and the dot beside the save status: a demo app has no saved tests.
     'GET /api/studio-apps/:id/tests': () => ({ ok: true, tests: [], coverage: { actions: { covered: 0, total: 0, uncovered: [] } }, kinds: ['action'] }),
     // The editor header asks whether a publication waits for its check: a demo app has none.

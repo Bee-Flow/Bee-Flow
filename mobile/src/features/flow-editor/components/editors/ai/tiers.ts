@@ -10,13 +10,12 @@
 
 import type { TranslateFn } from '@/core/i18n';
 
-export const STANDARD_TIER_ORDER: readonly string[] = ['auto', 'fast', 'standard', 'swarm', 'thinking', 'writer', 'pro'];
+export const STANDARD_TIER_ORDER: readonly string[] = ['auto', 'fast', 'swarm', 'thinking', 'writer', 'pro'];
 
 /** Built-in tier names under the web's `tier.<key>` keys; `pro` is an alias of deep_thinking. */
 const BUILT_IN: Readonly<Record<string, readonly [string, string]>> = {
     auto: ['tier.auto', 'Auto'],
     fast: ['tier.fast', 'Fast'],
-    standard: ['tier.standard', 'Flow'],
     swarm: ['tier.swarm', 'Investigate'],
     thinking: ['tier.thinking', 'Think'],
     writer: ['tier.writer', 'Write'],

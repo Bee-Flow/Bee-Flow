@@ -5,7 +5,7 @@ import FormField from '@/components/shared/FormField';
 import { RepeatableList, inputCls } from '@/components/admin/product-website/fields';
 import { actionOptions } from '../actionLabels';
 import { itemTitle, newListItem, setItemKey } from './specProps';
-import { useSpecPropLabel } from './specPropLabel';
+import { specValueLabel, useSpecPropLabel } from './specPropLabel';
 import type { ListItem, PropSpec } from './specProps';
 import type { BindingInput } from '../../runtime/resolveBinding.types';
 import type { AppDefinition, AppNode } from '../appDefinition';
@@ -57,7 +57,7 @@ function EnumItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
                 </option>
             ) : null}
             {values.map((v) => (
-                <option key={String(v)} value={v == null ? '' : String(v)}>{v === null ? t('studio_apps_more_options.item_default', '(default)') : String(v)}</option>
+                <option key={String(v)} value={v == null ? '' : String(v)}>{v === null ? t('studio_apps_more_options.item_default', '(default)') : specValueLabel(itemKey, v, t)}</option>
             ))}
         </select>
     );

@@ -57,7 +57,7 @@ export function percentCellText(value: unknown, format: string | undefined, perc
 }
 
 /** A level in the reader's words ("month", "fiscal quarter"). */
-function levelWord(level: string, t: TranslateFn): string {
+export function levelWord(level: string, t: TranslateFn): string {
     switch (level) {
         case 'day': return t('studio_measures.level_day', 'day');
         case 'week': return t('studio_measures.level_week', 'week');

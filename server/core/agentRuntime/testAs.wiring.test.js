@@ -309,7 +309,7 @@ test('the pre-flight hands the turn\'s simulation to the knowledge phase', async
         messageMetadata: { ephemeral: true, ...(testAs ? { testAs } : {}) },
         globalConfig: {}, config: { providerType: 'claude', url: 'u' }, modelToUse: 'claude-x',
         conversation: { id: 'c1', messages: [] }, messages: [{ role: 'user', content: 'hoi' }],
-        tools: [], validProjectId: null, validProject: null, isStandardTier: false,
+        tools: [], validProjectId: null, validProject: null,
         onEvent: () => {}, userSave: null, promptUserMsg: { role: 'user', content: 'hoi' },
     });
 

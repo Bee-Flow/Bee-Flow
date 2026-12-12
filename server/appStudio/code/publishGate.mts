@@ -17,6 +17,7 @@
 import { createRequire } from 'node:module';
 import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 import { expectedBuildId } from './buildWorker.mts';
+import { refreshVendorSettings } from './vendorPackage.mts';
 import { isObject } from './codeComponents.mts';
 import { defaultCodeStore } from './codeTree.mts';
 
@@ -74,6 +75,7 @@ export async function codeBuildRefusal(input: GateInput): Promise<GateRefusal | 
 
 async function refusalOf(input: GateInput): Promise<GateRefusal | null> {
     if (!usesCode(input.def)) return null;
+    await refreshVendorSettings();
     const def = input.def as Record<string, unknown>;
     const pin = isObject(def.code) ? def.code : {};
     if (typeof pin.build !== 'string') return refusal('code.not_built', 'The code of this app has not been built yet. Build it, then publish.');

@@ -14,7 +14,7 @@ export function actionsOf(definition: AppDefinition | null): Record<string, AppA
 export function whatOf(t: TranslateFn, actionId: string, definition: AppDefinition | null, titleFor: ((automationId?: string | null) => string | null) | null) {
     const action = actionsOf(definition)[actionId];
     if (!action) return t('app_studio.canvas.mark_missing_action', 'points at an action that no longer exists');
-    return describeAction(actionId, action, definition, titleFor);
+    return describeAction(actionId, action, definition, titleFor, t);
 }
 
 export function baseRow(extra: RowExtra & Pick<LogicRow, 'what'>): LogicRow {

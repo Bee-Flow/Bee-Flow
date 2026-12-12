@@ -12,6 +12,7 @@ import { useBuilderTurn } from './useBuilderTurn';
 import type { AppMetaUpdate, TurnEnd } from './useBuilderTurn';
 import type { AppBuilderSendOptions } from '@/hooks/useAppBuilderStream';
 import { useTurnControls } from './useTurnControls';
+import { useTeamChoice, useTeamOption } from './useTeamBuild';
 import { restoredTurnChange } from './restoredChange';
 import ValidationNotice from './ValidationNotice';
 import useAppTables from '../bi/useAppTables';
@@ -95,10 +96,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
     // behaviour: no mode and no planMode on a typed message (the model
     // decides, as before); its auto-sent brief sets planMode 'never' itself.
     const { workMode, setWorkMode, alwaysPlanLarge, setAlwaysPlanLarge } = useAppWorkModePrefs();
-    const modeOptions = useMemo<AppBuilderSendOptions>(
-        () => (forcedTier ? {} : { workMode, planMode: planModeFor(workMode, alwaysPlanLarge) }),
-        [forcedTier, workMode, alwaysPlanLarge],
-    );
+    const [teamChosen, chooseTeam] = useTeamChoice(appId);
     // A small targeted ask (an idea, a Fix): never worth the plan-first flow.
     const smallAsk = useMemo<AppBuilderSendOptions>(
         () => (forcedTier ? { planMode: 'never' } : { workMode: 'build', planMode: 'never' }),
@@ -117,6 +115,15 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
 
     const { stream, lastChange, setLastChange, changeOpen, setChangeOpen, reveal, doneInfoRef, beginTurn } = useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, onTurnEnd, onAppUpdated });
     const { messages, running, send, stop, lastValidation, pendingPlan, reviewQuestions, phases, checkpoints, continuation, turn, engine, toolDraft, todos } = stream;
+    // "Team" (several agents led by a coordinator) is WHO builds, beside how to work: an entry in the picker of the
+    // depths where the server offers it. A pinned-tier mount (a playbook drives the build) never gets it.
+    const team = useTeamOption({ offered: stream.teamEnabled && !forcedTier, chosen: teamChosen, workMode, onChoose: chooseTeam });
+    const modeOptions = useMemo<AppBuilderSendOptions>(
+        () => (forcedTier ? {} : { workMode, planMode: planModeFor(workMode, alwaysPlanLarge), ...(team.active ? { team: true } : {}) }),
+        [forcedTier, workMode, alwaysPlanLarge, team.active],
+    );
+    // Picking a depth is picking the assistant by itself again.
+    const pickTier = useCallback((tier: string) => { setSelectedTier(tier); chooseTeam(false); }, [setSelectedTier, chooseTeam]);
     // After a reload the live summary is gone: the last reply's saved ids give it back (./restoredChange.ts).
     const shownChange = useMemo(() => lastChange ?? restoredTurnChange(messages, definition), [lastChange, messages, definition]);
 
@@ -124,7 +131,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
     // isn't locked yet, so this is what keeps the UI closed until it is.
     const [starting, setStarting] = useState(false);
     const busy = running || streamLock || starting;
-    const { startTurn, retryLastTurn, approvePlan, cancelStart } = useTurnControls({
+    const { startTurn, retryLastTurn, approvePlan, startTeamPlan, cancelStart } = useTurnControls({
         busy, send, tierForSend, modeOptions, autoSend, messageCount: messages.length, pendingPlan: pendingPlan as { planId?: unknown } | null,
         dispatch, setStarting, beginTurn, definitionRef, screenIdRef, chromeRef, selectedNodeId, selectedNodeIds,
     });
@@ -185,6 +192,17 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
     const onPickWelcome = useCallback((text: string, kind: WelcomePickKind) => {
         startTurn(text, undefined, kind === 'idea' ? smallAsk : undefined);
     }, [startTurn, smallAsk]);
+    // A team run takes no pictures: a message with one goes to the assistant itself, and the person is told.
+    const sendOptionsFor = useCallback((attached: string[]): AppBuilderSendOptions | undefined => {
+        if (!attached.length) return undefined;
+        if (!team.active) return { images: attached };
+        toast.info(t('studio_team.no_images', 'A team build takes no pictures, so the assistant handles this message by itself.'));
+        return { images: attached, team: false };
+    }, [team.active, t]);
+    const teamPlan = useMemo(
+        () => ({ waitingTeamPlan: stream.waitingTeamPlan, onStartTeamPlan: startTeamPlan, onChangeTeamPlan: focusComposer }),
+        [stream.waitingTeamPlan, startTeamPlan, focusComposer],
+    );
     const fixAll = useCallback(() => startTurn('Fix the validation errors in this app so it passes checks, without removing working features.', undefined, smallAsk), [startTurn, smallAsk]);
     const currentPhase = phases.length ? phases[phases.length - 1] as BuildPhaseInfo : null;
     const { waitingForFirstToken } = useBuildCue({ running, messages, turn, engine, toolDraft: toolDraft as ToolDraft | null, todos, currentPhase, reveal, doneInfoRef, definitionRef, chromeRef });
@@ -215,6 +233,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
                             onRevert={checkpoints.length ? revertToCheckpoint : null} onRetry={retryLastTurn}
                             onApprovePlan={approvePlan} onDiscussPlan={focusComposer} waitingForFirstToken={waitingForFirstToken}
                             reviewQuestions={reviewQuestions} onAnswerQuestions={(text) => startTurn(text)}
+                            teamPlan={teamPlan}
                         />
                     </div>
                 )}
@@ -232,17 +251,18 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
                 initialPrompt={initialPrompt}
                 busy={busy}
                 composerRef={composerRef}
-                onSend={(text, attached) => startTurn(text, draftContextFor(chrome?.aiDraft, text), attached.length ? { images: attached } : undefined)}
+                onSend={(text, attached) => startTurn(text, draftContextFor(chrome?.aiDraft, text), sendOptionsFor(attached))}
                 onStop={onStop}
                 modelTiers={modelTiers}
                 tier={tierForSend}
-                onTierChange={setSelectedTier}
+                onTierChange={pickTier}
                 forcedTier={forcedTier}
                 workMode={workMode}
                 onWorkModeChange={forcedTier ? null : setWorkMode}
                 alwaysPlanLarge={alwaysPlanLarge}
                 onAlwaysPlanLargeChange={setAlwaysPlanLarge}
                 draft={chrome?.aiDraft}
+                teamOption={team.option}
             />
         </div>
     );

@@ -28,6 +28,8 @@ export interface ToolDeps {
     availability(orgId: string | null): Promise<Availability>;
     /** The owner's saved connections: provider ids and their state, never a token. */
     connections(userId: string): Promise<Array<{ provider: string; status: string }>>;
+    /** The owner's saved database connections (databaseConnections.mts): ids, engines and names, never a secret. */
+    databaseConnections(userId: string): Promise<Array<{ id: string; engine: 'postgres' | 'firebird' }>>;
     /** The provider an integration signs in with, or null. */
     providerOf(integrationId: string): string | null;
     /** Whether an attachment of the app exists (a file source's file). */
@@ -59,6 +61,7 @@ export const toolDeps: ToolDeps = {
         const list = await (nodeRequire('../../stores/automationCredentialStore') as { listProvidersForUser: (u: string) => Promise<Array<{ provider: string; status: string }>> }).listProvidersForUser(userId);
         return list.map((c) => ({ provider: String(c.provider), status: String(c.status) }));
     },
+    databaseConnections: async (userId) => (await (nodeRequire('./databaseConnections.mts') as typeof import('./databaseConnections.mts')).listDatabaseConnections(userId)).map((c) => ({ id: c.id, engine: c.engine })),
     providerOf: (integrationId) => {
         try {
             const { providersForIntegrations } = nodeRequire('../../auth/integrationProviders.mts') as { providersForIntegrations: (ids: string[]) => string[] };

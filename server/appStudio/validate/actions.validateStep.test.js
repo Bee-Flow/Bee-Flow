@@ -187,3 +187,25 @@ test('lookupTables: tables of the app pass; an unknown table, a fifth table or a
     assert.match(notList.message, /must be an array/);
     assert.ok(notList.hint);
 });
+
+test('a step that writes a field the table does not have is said to a person by the table\'s and the fields\' names, not ids', () => {
+    const errors = [];
+    const model = { tables: [{ id: 'tbl_tk', key: 'tickets', name: 'Tickets', fields: [{ key: 'status', name: 'Status' }, { key: 'details', name: 'Omschrijving' }, { key: 'priority' }] }] };
+    validateAction('act_1', { kind: 'sequence', steps: [att('create_record', { tableId: 'tbl_tk', values: { subject: st('x') } })] }, 'actions.act_1', {
+        pushE: (r) => errors.push(r), pushW: () => {}, screenIds: new Set(), ownedAutomations: undefined,
+        dataTables: new Map([['tbl_tk', new Set(['status', 'details', 'priority'])]]), dataMeasureModel: model,
+    });
+    const finding = errors.find((r) => r.code === 'step.unknown_field');
+    assert.ok(finding, JSON.stringify(errors));
+    assert.match(finding.message, /references field "subject"/, 'the English for the AI builder stays as it was');
+    assert.deepEqual(finding.msg, { key: 'studio_validate.unknown_field', values: { field: 'subject', table: 'Tickets', fields: 'Status, Omschrijving, priority' } });
+});
+
+test('without the model at hand the table is named by its id, still in a sentence of ours', () => {
+    const errors = [];
+    validateAction('act_1', { kind: 'sequence', steps: [att('create_record', { tableId: 'tbl_a', values: { ghost: st(1) } })] }, 'actions.act_1', {
+        pushE: (r) => errors.push(r), pushW: () => {}, screenIds: new Set(), ownedAutomations: undefined,
+        dataTables: new Map([['tbl_a', new Set(['name'])]]),
+    });
+    assert.deepEqual(errors.find((r) => r.code === 'step.unknown_field').msg, { key: 'studio_validate.unknown_field', values: { field: 'ghost', table: 'tbl_a', fields: 'name' } });
+});

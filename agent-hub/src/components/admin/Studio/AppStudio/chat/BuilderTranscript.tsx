@@ -9,11 +9,14 @@
 import type { ReactNode } from 'react';
 import AppBuilderActivity from './AppBuilderActivity';
 import PlanCard from './PlanCard';
+import ReceiptLine from './ReceiptLine';
+import TeamRunCard from './TeamRunCard';
 import { ErrorItem, ScreenshotItem } from './TranscriptItems';
 import type { TranscriptImage } from './TranscriptItems';
 import WhatChanged from './WhatChanged';
 import type { TurnChange } from './WhatChanged';
 import type { BuilderMessage } from '@/hooks/builderStream';
+import type { TeamRunView } from '@/hooks/appBuilderStream/team';
 import type { BuildPhaseInfo } from '../editor/BuildCueContext';
 import useTranslation from '@/hooks/useTranslation';
 import MessageBubble from '@/components/automation/Builder/chat/MessageBubble';
@@ -41,9 +44,19 @@ interface BuilderTranscriptProps {
     /** The questions the builder asked before planning; the shared card answers them. */
     reviewQuestions: BuilderQuestion[] | null;
     onAnswerQuestions: (text: string) => void;
+    /** The team plan that waits for the person's start, and what its card does with it. */
+    teamPlan: TeamPlanControls;
 }
 
-function TranscriptItem({ item, isLatest, running, busy, onRetry }: { item: BuilderMessage; isLatest: boolean; running: boolean; busy: boolean; onRetry: () => void }): ReactNode {
+/** What the card of a team run needs from the pane to offer the start of a plan that waits. */
+interface TeamPlanControls {
+    /** The id of the plan the server still keeps waiting; null when none waits. */
+    waitingTeamPlan: string | null;
+    onStartTeamPlan: ((planId: string) => void) | null;
+    onChangeTeamPlan: (() => void) | null;
+}
+
+function TranscriptItem({ item, isLatest, running, busy, onRetry, plan }: { item: BuilderMessage; isLatest: boolean; running: boolean; busy: boolean; onRetry: () => void; plan: TeamPlanControls }): ReactNode {
     const { t } = useTranslation();
     if (item?.kind === 'image') return <ScreenshotItem item={item as TranscriptImage} />;
     if (item?.kind === 'error') {
@@ -58,12 +71,26 @@ function TranscriptItem({ item, isLatest, running, busy, onRetry }: { item: Buil
             />
         );
     }
+    const live = !!item.isStreaming && running;
+    // A reply of a team run shows the run under the coordinator's own steps: its plan and a row per agent.
+    const team = item.role === 'assistant' ? item.teamRun as TeamRunView | undefined : undefined;
     return (
         <MessageBubble
             msg={item}
-            activity={item.role === 'assistant'
-                ? <AppBuilderActivity toolCalls={item.toolCalls} running={!!item.isStreaming && running} t={t} />
-                : null}
+            activity={item.role === 'assistant' ? (
+                <>
+                    <AppBuilderActivity toolCalls={item.toolCalls} running={live && !team} t={t} />
+                    {team ? (
+                        <TeamRunCard
+                            run={team} running={live} busy={busy}
+                            // Only the plan the server still keeps can be started: an older card of a replaced plan shows it as it was.
+                            waiting={!!team.awaiting && team.awaiting === plan.waitingTeamPlan}
+                            onStartPlan={plan.onStartTeamPlan} onChangePlan={plan.onChangeTeamPlan}
+                        />
+                    ) : null}
+                    {live ? null : <ReceiptLine receipt={item.receipt} />}
+                </>
+            ) : null}
         />
     );
 }
@@ -71,13 +98,13 @@ function TranscriptItem({ item, isLatest, running, busy, onRetry }: { item: Buil
 export default function BuilderTranscript({
     messages, running, busy, pendingPlan, currentPhase, continuation, lastChange, changeOpen, onToggleChange,
     onSelectChanged, onUndoTurn, onRevert, onRetry, onApprovePlan, onDiscussPlan, waitingForFirstToken,
-    reviewQuestions, onAnswerQuestions,
+    reviewQuestions, onAnswerQuestions, teamPlan,
 }: BuilderTranscriptProps) {
     const { t } = useTranslation();
     return (
         <>
             {messages.map((item, i) => (
-                <TranscriptItem key={i} item={item} isLatest={i === messages.length - 1} running={running} busy={busy} onRetry={onRetry} />
+                <TranscriptItem key={i} item={item} isLatest={i === messages.length - 1} running={running} busy={busy} onRetry={onRetry} plan={teamPlan} />
             ))}
 
             {/* The AI proposed an editable plan — approve or discuss it. */}

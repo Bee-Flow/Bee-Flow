@@ -82,6 +82,25 @@ test('a table with a column named like the row alias, or like a one-letter alias
     assert.deepEqual(await rowsOf(h.target, q), await rowsOf(h.source, q));
 });
 
+test('a table partitioned by month arrives as one plain table with the rows of every part and its indexes', async () => {
+    await h.source.exec(`CREATE SCHEMA "app_parts"; SET search_path = "app_parts";
+        CREATE TABLE sales (id TEXT NOT NULL, sold DATE, amount NUMERIC) PARTITION BY RANGE (sold);
+        CREATE TABLE "_bf_m_tbl_s_none" PARTITION OF sales DEFAULT;
+        CREATE TABLE "_bf_m_tbl_s_202603" PARTITION OF sales FOR VALUES FROM ('2026-03-01') TO ('2026-04-01');
+        CREATE INDEX "pk_tbl_s" ON sales (id);
+        INSERT INTO sales VALUES ('a', '2026-03-05', 1), ('b', NULL, 2);
+        RESET search_path;`);
+    await h.source.exec('BEGIN');
+    await h.target.exec('BEGIN');
+    const report = await copySchema(h.src, h.dst, 'app_parts');
+    await h.target.exec('COMMIT');
+    await h.source.exec('COMMIT');
+    assert.deepEqual(report.tables.map((t) => [t.name, t.rows]), [['sales', 2]], 'the parts are no tables of their own');
+    assert.deepEqual(await rowsOf(h.target, `SELECT c.relname, c.relkind::text AS k FROM pg_class c WHERE c.relnamespace = 'app_parts'::regnamespace ORDER BY 1`),
+        [{ relname: 'pk_tbl_s', k: 'i' }, { relname: 'sales', k: 'r' }]);
+    assert.deepEqual(await rowsOf(h.target, `SELECT id, sold::text, amount::text FROM "app_parts".sales ORDER BY id`), [{ id: 'a', sold: '2026-03-05', amount: '1' }, { id: 'b', sold: null, amount: '2' }]);
+});
+
 test('a schema that does not exist copies nothing', async () => {
     assert.equal(await copySchema(h.src, h.dst, 'app_none'), null);
     assert.equal((await rowsOf(h.target, `SELECT 1 FROM pg_namespace WHERE nspname = 'app_none'`)).length, 0);

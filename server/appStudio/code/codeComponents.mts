@@ -28,6 +28,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { canonLibraryPins } from './libraryPins.mts';
 
 type Obj = Record<string, unknown>;
 type Push = (code: string, path: string, message: string) => void;
@@ -304,6 +305,10 @@ export function canonCodePin(value: unknown, push: Push): Obj | undefined {
     if (isHashRef(value.build)) out.build = value.build;
     if (isHashRef(value.schema)) out.schema = value.schema;
     if (isHashRef(value.bundle)) out.bundle = value.bundle;
+    if (value.libraries !== undefined) {
+        const libraries = canonLibraryPins(value.libraries, push);
+        if (libraries) out.libraries = libraries;
+    }
     return out;
 }
 

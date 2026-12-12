@@ -14,7 +14,7 @@ import { IconButton } from '@/ui/IconButton';
 import { Button } from '@/ui/Button';
 import type { MeasureModel } from './measuresModel';
 import type { FilterDraft, FilterOp, MeasureDraft } from './measureEdit';
-import { MEASURE_FNS, dateFieldsOfTable, fieldsForFn, filterFieldsOf, tableByRef } from './measureEdit';
+import { MEASURE_FNS, dateFieldsOfTable, fieldsForFn, filterFieldsOf, measurableTables, tableByRef } from './measureEdit';
 import type { ConditionField } from './conditionInput';
 import { opsFor } from './conditionInput';
 import ConditionValue from './ConditionValue';
@@ -99,8 +99,10 @@ function FilterRow({ filter, index, appId = null, draft, model, disabled, onChan
 export default function MeasureForm(props: MeasureFormProps) {
     const { draft, model, disabled = false, onChange } = props;
     const { t } = useTranslation();
-    const tables = Array.isArray(model?.tables) ? model.tables : [];
     const table = tableByRef(model, draft.table);
+    // Only the tables a measure may count; a measure saved on another one still shows its own.
+    const offered = measurableTables(model);
+    const tables = table && !offered.includes(table) ? [table, ...offered] : offered;
     const inputs = fieldsForFn(table, draft.fn);
     const dates = dateFieldsOfTable(table);
     // A new table or function keeps the field only when it can still read it.
@@ -123,6 +125,7 @@ export default function MeasureForm(props: MeasureFormProps) {
                     {table ? null : <option value={draft.table}>{t('studio_measures.pick_table', 'Pick a table')}</option>}
                     {tables.map((tb) => <option key={tb.key || tb.id} value={tb.key || tb.id}>{tb.name || tb.key}</option>)}
                 </Select>
+                {offered.length ? null : <p className="text-xs text-[var(--ui-text-muted)]" data-testid="measure-no-tables">{t('studio_measures.no_measurable_tables', 'There is no table a measure can count yet. Make a model table from the loaded data first.')}</p>}
             </Labelled>
             <Labelled label={t('studio_measures.what_it_does', 'What it does with the rows')}>
                 <Select value={draft.fn} disabled={disabled} onChange={(e) => pickFn(e.target.value)}>

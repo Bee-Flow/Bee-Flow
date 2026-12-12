@@ -15,7 +15,7 @@
 
 import { createRequire } from 'node:module';
 
-import { isRawTable } from '../../core/dataEngine/dataModel/warehouseWords.mts';
+import { isLayerTable, isRawTable } from '../../core/dataEngine/dataModel/warehouseWords.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { envInt } = nodeRequire('../../utils/envNumber.mts') as { envInt: (name: string, dflt: number, o?: { min?: number }) => number };
@@ -40,14 +40,17 @@ const over = (n: number, cap: number) => cap > 0 && n > cap;
 export function warehouseLimitErrors(model: Obj, limits: WarehouseLimits = warehouseLimits()): string[] {
     const out: string[] = [];
     const tables = Array.isArray(model.tables) ? model.tables : [];
-    const raw = tables.filter((t): t is Obj => isObject(t) && isRawTable(t));
-    if (over(raw.length, limits.maxTables)) {
-        out.push(`the model has ${raw.length} raw tables; this installation allows ${limits.maxTables} (STUDIO_WH_MAX_TABLES)`);
+    const layered = tables.filter((t): t is Obj => isObject(t) && isLayerTable(t));
+    const rawCount = layered.filter((t) => isRawTable(t)).length;
+    if (over(layered.length, limits.maxTables)) {
+        const what = rawCount === layered.length ? 'raw tables' : 'raw and model tables';
+        out.push(`the model has ${layered.length} ${what}; this installation allows ${limits.maxTables} (STUDIO_WH_MAX_TABLES)`);
     }
-    for (const t of raw) {
+    // A model table holds what its recipe keeps of raw tables: the same limit on its width.
+    for (const t of layered) {
         const fields = Array.isArray(t.fields) ? t.fields.length : 0;
         if (over(fields, limits.maxFieldsPerRawTable)) {
-            out.push(`the raw table "${String(t.key)}" has ${fields} fields; this installation allows ${limits.maxFieldsPerRawTable} per raw table (STUDIO_WH_MAX_FIELDS_PER_RAW_TABLE)`);
+            out.push(`the ${isRawTable(t) ? 'raw' : 'model'} table "${String(t.key)}" has ${fields} fields; this installation allows ${limits.maxFieldsPerRawTable} per raw table (STUDIO_WH_MAX_FIELDS_PER_RAW_TABLE)`);
         }
     }
     const conns = Array.isArray(model.connectors) ? model.connectors : [];

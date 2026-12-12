@@ -4189,3 +4189,40 @@ studio_apps_turn.save_failed
 # The number input of a running app reads numbers the way the reader's language writes
 # them now: "use a dot" is no longer true.
 studio_apps_runtime.inputs.bad_number
+
+# The Flow tier (`standard`) is retired: its name and description, its Claude
+# recommendation, the bootstrap model field of its admin card, and the
+# regenerate control and empty states of its stages in the skills popover.
+tier.standard
+chat_state.tier_desc_standard
+ai_model_setup.claude_rec_note_standard
+admin_ai_config.tier_bootstrap
+admin_ai_config.tier_bootstrap_hint
+admin_ai_config.tier_same_as_main
+skills.regenerate
+skills.regenerate_confirm
+skills.regenerate_title
+skills.regenerating
+skills.flow_none
+skills.flow_send_first
+studio_golive.sentence_needs_ack_publish
+studio_golive.sentence_needs_ack_save
+studio_golive.sentence_second_person_publish
+studio_golive.sentence_second_person_save
+# The model table screen: closing it keeps the draft (no leave question), publishing replaces saving, and the texts on it say "loaded data" (studio_table.*).
+studio_warehouse.steps.leave_title
+studio_warehouse.steps.leave_body
+studio_warehouse.steps.leave_discard
+studio_warehouse.steps.leave_keep
+studio_warehouse.steps.save
+studio_warehouse.steps.undo
+studio_warehouse.steps.changed
+studio_warehouse.steps.saved
+studio_warehouse.models.intro
+studio_warehouse.models.no_raw
+studio_warehouse.create.from
+studio_warehouse.create.note
+studio_warehouse.steps.intro
+studio_warehouse.access.intro
+studio_warehouse.access.confirm_body
+studio_split.unknown_default

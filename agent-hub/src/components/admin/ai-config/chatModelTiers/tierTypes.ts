@@ -12,7 +12,7 @@ export interface TierSettings {
     [key: string]: unknown;
 }
 
-/** Tier key ('fast', 'standard', …) → its settings. */
+/** Tier key ('fast', 'thinking', …) → its settings. */
 export type TierConfig = Record<string, TierSettings>;
 
 /** An org-defined tier on top of the standard ones. */

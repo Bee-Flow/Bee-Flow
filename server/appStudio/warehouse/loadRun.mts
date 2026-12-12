@@ -36,13 +36,16 @@ import type { ClaimedJob, RunCounts } from '../../stores/studioAppData/dataJobQu
 import { realGuardDeps, writeChunk, type Checkpoint, type GuardApp, type GuardDeps, type GuardRow, type GuardTable } from './bulkWriteGuard.mts';
 import { purgeExpiredIn, type TxRun } from './erase.mts';
 import { ensureHiddenTables } from './hiddenTables.mts';
+import { fail, failureOf } from './loadFailure.mts';
 import { registerJobKind, type JobAnswer, type JobRunContext } from './jobKinds.mts';
 import { pageLimitReached, pagingOf } from './paging.mts';
-import { WarehouseQuotaError } from './quota.mts';
-import { runLogError } from './runProblem.mts';
-import { DeleteGuardError, ensureSeenTable, reconciles, reconcileTable } from './reconcile.mts';
+import { ensureSeenTable, reconciles, reconcileTable } from './reconcile.mts';
 import { REJECT_REASONS, keyOfRow, mapRow, rawFieldsOf, type RawField, type Reject } from './rawRows.mts';
 import { FILE_ROW_NUMBER, tombstoneTest } from './fileSourceRules.mts';
+import { lagAtEnd } from './freshness.mts';
+import { announceLoadFinished, type LoadFinished } from './loadEvents.mts';
+import { pushVersion, versionKindOf } from './inboxRules.mts';
+import './nearLive.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { envInt } = nodeRequire('../../utils/envNumber.mts') as { envInt: (name: string, dflt: number, o?: { min?: number }) => number };
@@ -66,6 +69,8 @@ export interface LoadDeps {
     transaction<T>(app: LoadApp, fn: (run: TxRun) => Promise<T>): Promise<T>;
     /** The ids of the app's data jobs still queued or running (their seen keys stay); absent: only this run's. */
     liveRuns?(appId: string): Promise<ReadonlySet<string>>;
+    /** A finished load announces itself (loadEvents.mts); absent: nobody is told. */
+    finished?(event: LoadFinished): Promise<void>;
 }
 
 /** Rows per chunk (STUDIO_WH_CHUNK_ROWS, default 5000). */
@@ -73,12 +78,7 @@ export function chunkRows(): number {
     return envInt('STUDIO_WH_CHUNK_ROWS', 5000, { min: 1 });
 }
 
-/** How often a run is claimed before it fails (STUDIO_WH_MAX_ATTEMPTS, default 5; 0: no limit). */
-export function maxAttempts(): number {
-    return envInt('STUDIO_WH_MAX_ATTEMPTS', 5, { min: 0 });
-}
-
-const fail = (errorCode: string, error: string, counts: RunCounts): JobAnswer => ({ status: 'failed', errorCode, error, ...counts });
+export { maxAttempts } from './loadFailure.mts';
 
 /**
  * The page kept in the checkpoint: the token of the page to read next, the highest cursor value
@@ -164,6 +164,9 @@ function stripProgress(p: Progress): RunCounts & { max: string | null } {
 /** The row number a file source gives each row (fileSource.mts), or null. */
 const rowNumberOf = (row: Obj): number | null => (typeof row[FILE_ROW_NUMBER] === 'number' ? row[FILE_ROW_NUMBER] as number : null);
 
+/** The version a push source compares its copies of a row by, or null for a source that does not push. */
+const pushOf = (load: Obj): { field: string; kind: string } | null => versionKindOf(load);
+
 /** The source rows of one page as guard rows, rejects, and the keys the source marked as deleted. */
 function pageRows(rows: Obj[], plan: Plan): { rows: GuardRow[]; rejects: Reject[]; keys: string[]; tombstones: string[] } {
     const keyFields = (plan.load.key as unknown[]).map(String);
@@ -183,7 +186,7 @@ function pageRows(rows: Obj[], plan: Plan): { rows: GuardRow[]; rejects: Reject[
         if (deleted(row)) { tombstones.push(key); continue; }
         const mapped = mapRow(plan.table.fields, row, key);
         if ('rejects' in mapped) rejects.push(...withSubjects(mapped.rejects, plan.table.subjectFields, row));
-        else out.push({ key, values: mapped.values, rowNumber: rowNumberOf(row) });
+        else out.push({ key, values: mapped.values, rowNumber: rowNumberOf(row), ...(pushOf(plan.load) ? { version: pushVersion(row, pushOf(plan.load)) } : {}) });
     }
     return { rows: out, rejects, keys, tombstones };
 }
@@ -216,6 +219,7 @@ async function writePage(r: RunCtx, page: SourcePage, cp: Omit<Checkpoint, 'sour
             run: job.jobId, sourceId: job.sourceId, ensure: p.first, seenTable: p.seenTable,
             rejects: last ? rejects : [], sourceKeys: last ? keys : [], tombstones: last ? tombstones : [],
             checkpoint: last ? { sourceId: String(job.sourceId), ...cp } : null,
+            ...(pushOf(plan.load) ? { newer: pushOf(plan.load)?.kind } : {}),
         }, r.guard);
         p.first = false;
         p.inserted += out.inserted; p.updated += out.updated; p.rejected += out.rejected; p.deleted += out.deleted ?? 0;
@@ -327,6 +331,7 @@ async function dropSeen(app: LoadApp, p: Progress, deps: LoadDeps): Promise<void
 
 /** Run a claimed load job (the header says how). */
 export async function runLoadJob(job: ClaimedJob, ctx: JobRunContext, deps: LoadDeps = realLoadDeps()): Promise<JobAnswer> {
+    const startedAt = Date.now();
     const p: Progress = { rowsIn: 0, inserted: 0, updated: 0, deleted: 0, rejected: 0, max: null, since: null, first: true, seenTable: null, carried: false, truncated: false };
     const plan = await planOf(job, deps);
     if ('gone' in plan) return fail('source_gone', plan.gone, p);
@@ -338,7 +343,13 @@ export async function runLoadJob(job: ClaimedJob, ctx: JobRunContext, deps: Load
         if (stopped) answer = stopped;
         else {
             await reconcileAfter(r, deps);
-            answer = { status: 'done', ...stripProgress(p), ...(p.truncated ? { truncated: true } : {}) };
+            // How far behind the source the table is now (freshness.mts), kept in the run log.
+            const lagSeconds = p.truncated ? null : lagAtEnd({ now: Date.now(), startedAt, cursor: p.max, load: plan.load, push: plan.connector.kind === 'push' });
+            answer = { status: 'done', ...stripProgress(p), ...(p.truncated ? { truncated: true } : {}), lagSeconds };
+            await deps.finished?.({
+                appId: plan.app.id, orgId: plan.app.organizationId ?? null, ownerId: plan.app.userId, sourceId: String(job.sourceId), tableId: plan.table.id, tableKey: plan.table.key, jobId: job.jobId,
+                rowsIn: p.rowsIn, changed: p.inserted + p.updated + p.deleted, truncated: p.truncated, cursor: p.max, finishedAt: Date.now(),
+            });
         }
     } catch (e) {
         answer = failureOf(e, job, p);
@@ -347,30 +358,6 @@ export async function runLoadJob(job: ClaimedJob, ctx: JobRunContext, deps: Load
     if ('status' in answer && answer.status === 'failed') await dropSeen(plan.app, p, deps).catch(() => undefined);
     return answer;
 }
-
-/** A source that asked to wait (429, 503) puts the run back in the queue, at most STUDIO_WH_MAX_ATTEMPTS times. */
-function waitAnswer(err: { status?: number; code?: string; retryAfterMs?: number }, job: ClaimedJob): JobAnswer | null {
-    const max = maxAttempts();
-    if (!(err?.status === 429 || err?.status === 503) || (max !== 0 && job.attempt >= max)) return null;
-    const { backoffMinutes } = nodeRequire('../../core/scheduling/nextRun.js') as { backoffMinutes: (base: number, n: number) => number };
-    const delayMs = typeof err.retryAfterMs === 'number' && err.retryAfterMs > 0 ? err.retryAfterMs : backoffMinutes(1, job.attempt) * 60_000;
-    return { requeue: true, delayMs, errorCode: err.code || 'source_busy', error: 'The source asked to wait; the load goes on later.' };
-}
-
-function failureOf(e: unknown, job: ClaimedJob, p: RunCounts): JobAnswer {
-    // Our own refusals: their sentences hold counts and env names, never a value of the source.
-    if (e instanceof WarehouseQuotaError || e instanceof DeleteGuardError) return fail(e.code, e.message, p);
-    const err = e as { status?: number; code?: string; message?: string; retryAfterMs?: number };
-    const wait = waitAnswer(err, job);
-    if (wait) return wait;
-    // The run log keeps the code and a sentence of ours, never the exception's text (runLogError).
-    if (Number.isInteger(err?.status) && typeof err.code === 'string') return fail(err.code, runLogError(err.code, err.message), p);
-    // The code (or the kind of error) only: an exception's text can quote what the source sent.
-    const kind = typeof err?.code === 'string' && err.code ? err.code : (e instanceof Error ? e.name : 'error');
-    (nodeRequire('../../telemetry/log') as { warn: (...a: unknown[]) => void }).warn(`[warehouse] load ${job.jobId} failed (${kind}); the run ends as load_failed.`);
-    return fail('load_failed', 'The load failed. Run it again; the rows loaded before this stay.', p);
-}
-
 
 export function realLoadDeps(): LoadDeps {
     return {
@@ -384,7 +371,8 @@ export function realLoadDeps(): LoadDeps {
         },
         guard: (model) => realGuardDeps(model),
         // By the source's kind: a connector page by page, a file row by row (sourceReaders.mts).
-        reader: (connector, app, load) => (nodeRequire('./sourceReaders.mts') as typeof import('./sourceReaders.mts')).sourceReader(connector, app, load),
+        reader: (connector, app, load) => (nodeRequire('./sourceReaders.mts') as typeof import('./sourceReaders.mts')).sourceReader(connector, app, load, { forLoad: true }),
+        finished: announceLoadFinished,
         liveRuns: (appId) => (nodeRequire('../../stores/studioAppData/dataJobQueue.mts') as typeof import('../../stores/studioAppData/dataJobQueue.mts')).dataJobQueue().liveJobIds(appId),
         transaction: (app, fn) => (nodeRequire('../../stores/studioAppDbStore') as { transaction: <T>(o: string, a: string, opts: { kind: string }, f: (run: TxRun) => Promise<T>) => Promise<T> }).transaction(app.userId, app.id, { kind: 'load' }, fn),
     };

@@ -132,9 +132,10 @@ describe('AttentionList', () => {
         await screen.findByTestId('studio-attention');
         expect([...container.querySelectorAll('[data-severity]')].map((el) => el.getAttribute('data-severity')))
             .toEqual(['error', 'warning', 'info']);
-        // The producer's own sentence, with the object's name in it.
-        expect(screen.getByText(/"Onboarding" cannot be published yet/)).toBeTruthy();
-        expect(screen.getByText(/Add a document/)).toBeTruthy();
+        // The source's own translated line, never the producer's English sentence or its hint.
+        expect(screen.getByText(/Solution has blocking findings/)).toBeTruthy();
+        expect(screen.queryByText(/cannot be published yet/)).toBeNull();
+        expect(screen.queryByText(/Add a document/)).toBeNull();
     });
 
     it('counts what it cannot draw instead of shrinking the list quietly', async () => {
@@ -204,5 +205,39 @@ describe('AttentionList', () => {
         renderList({ user, hasFeature });
         await screen.findByTestId('studio-attention');
         await waitFor(() => expect(runMock).toHaveBeenCalledWith({ user, hasFeature }));
+    });
+    describe('apps are grouped', () => {
+        const appRow = (code: string, targetId: string, targetTitle: string | null, over = {}) => ({
+            source: 'appValidation', code, severity: 'warning', kind: 'app', targetId, targetTitle,
+            message: `binding references "tbl_sddeal" (${code})`, remediation: 'Known table ids: tbl_x.', deepLink: `/app/studio/apps/${targetId}/data`, ...over,
+        });
+
+        it('draws one card per app with its name, a count and a plain sentence, and no code or id', async () => {
+            runMock.mockResolvedValue(run({ findings: [
+                appRow('binding.table_missing', 'app-1', 'Offerteportaal'),
+                appRow('binding.unknown_dataset', 'app-1', 'Offerteportaal'),
+                appRow('formula.parse_error', 'app-1', 'Offerteportaal'),
+                appRow('binding.table_missing', 'app-2', 'Planbord'),
+            ] }));
+            const { container } = renderList();
+            const card = await screen.findByTestId('studio-attention-app-app-1');
+            expect(card.textContent).toMatch(/Offerteportaal/);
+            expect(card.textContent).toMatch(/3 things to check/);
+            // Two reasons, not three rows: both binding findings share one sentence.
+            expect(card.querySelectorAll('li')).toHaveLength(2);
+            expect(card.textContent).toMatch(/A data link points to a table or source that is missing or set up wrong/);
+            expect(screen.getByTestId('studio-attention-app-app-2').textContent).toMatch(/1 thing to check/);
+            expect(container.textContent).not.toMatch(/tbl_sddeal|binding\.|app-1|Known table ids/);
+            // The header still counts every finding.
+            expect(screen.getByTestId('studio-attention-count').textContent).toMatch(/4 things need attention/);
+        });
+
+        it('opens the app in its editor', async () => {
+            const onNavigate = vi.fn();
+            runMock.mockResolvedValue(run({ findings: [appRow('formula.parse_error', 'app-1', 'Offerteportaal')] }));
+            renderList({ onNavigate });
+            await userEvent.click(await screen.findByTestId('studio-attention-app-open'));
+            expect(onNavigate).toHaveBeenCalledWith('studio/apps/app-1');
+        });
     });
 });

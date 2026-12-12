@@ -298,7 +298,7 @@ async function usageIndexCoverage() {
     const r = await getOne(
         `SELECT COUNT(*)::int AS pending
            FROM studio_apps a
-          WHERE NOT EXISTS (
+          WHERE a.twin_of IS NULL AND NOT EXISTS (
                 SELECT 1 FROM automation_usage_indexed i
                  WHERE i.consumer_kind = 'app' AND i.consumer_id = a.id)`,
     );
@@ -318,7 +318,7 @@ async function listUnindexedApps(limit = 50) {
     const rows = await getAll(
         `SELECT a.id
            FROM studio_apps a
-          WHERE NOT EXISTS (
+          WHERE a.twin_of IS NULL AND NOT EXISTS (
                 SELECT 1 FROM automation_usage_indexed i
                  WHERE i.consumer_kind = 'app' AND i.consumer_id = a.id)
           ORDER BY a.updated_at DESC NULLS LAST

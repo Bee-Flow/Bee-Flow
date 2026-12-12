@@ -9,7 +9,7 @@ import { EditorChromeContext as EditorChromeContextJs } from './EditorChromeCont
 import { BuildCueContext as BuildCueContextJs } from './BuildCueContext';
 import { ScreenValuesContext as ScreenValuesContextJs, useScreenValuesStore } from './ScreenValuesContext';
 import EditorHeader, { PANEL_VIEWS } from './EditorHeader';
-import type { HeaderApp, HeaderView } from './header/headerModel';
+import type { HeaderApp, HeaderView, PanelView } from './header/headerModel';
 import { ChatColumn, DragChip, InspectorColumn, useEditorPanes } from './shell/ShellPanes';
 import { useChromeHandles } from './shell/useChromeHandles';
 import type { BuildCue } from './shell/useChromeHandles';
@@ -57,7 +57,7 @@ import './editor.css';
 export interface AppEditorShellProps {
     app: HeaderApp;
     /** Open on this view instead of the canvas: 'data' for a link to the app's data model. */
-    initialView?: 'data' | 'roles' | null;
+    initialView?: PanelView | null;
     onClose?: () => void;
     onAppUpdated?: (app: HeaderApp) => void;
     chatSlot?: ReactNode;
@@ -236,7 +236,7 @@ interface EditorCenterProps {
     setCommandOpen: (open: boolean) => void;
     editorView: HeaderView;
     setEditorView: (view: HeaderView) => void;
-    initialView: 'data' | 'roles' | null;
+    initialView: PanelView | null;
     buildCue: BuildCue | null;
     dropHint: DropHint | null;
     drag: ReturnType<typeof useCanvasDrag>;

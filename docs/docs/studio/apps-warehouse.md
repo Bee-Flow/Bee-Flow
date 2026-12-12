@@ -139,6 +139,74 @@ are read and written a few thousand at a time; the file itself is read once and 
 load runs. A larger export (millions of rows) loads through a web service that answers in pages
 (see Pages above).
 
+## A database as a source
+
+A table or view of a PostgreSQL or Firebird database can be a source (`kind: "database"`). In the
+wizard choose **Database**, then your saved connection (a PostgreSQL database is connected right
+there with **Connect a database**; its password is stored sealed with your other connections and
+is never shown again; a Firebird database uses the connection of Settings → Connections), the
+table or view and the columns to read.
+
+- **Read only, and never a query.** Bee Flow builds the statement itself from the table and
+  columns you chose: every name is quoted for the database, every value is bound, and the read runs
+  in a read-only transaction with a time-out (`STUDIO_WH_DB_STATEMENT_TIMEOUT_MS`) and a limit on
+  rows per page and bytes per read. A person or the AI cannot type SQL into a source.
+- **Only after you confirmed it.** Like every source it loads as you, with your connection, and only
+  once you confirmed it; changing the table, the columns or the connection takes the confirmation
+  away.
+- **Where it may connect.** The address of Bee Flow's own databases, Redis, the sidecars and the
+  object store is refused in every mode, link-local and cloud-metadata addresses too, and a private
+  network address is refused in the cloud unless the operator lists the host
+  (`STUDIO_WH_DB_ALLOWED_HOSTS`). The check resolves the name once and the connection goes to the
+  address it checked.
+- **One switch opens a door: `STUDIO_WH_DB_ALLOW_OWN_SERVER`.** It is off by default. Set to `1`, a
+  database source may read ANOTHER database on the same PostgreSQL server as Bee Flow's own
+  databases (a business database that shares the server). It does not open Bee Flow's own databases:
+  the core database and the databases of the apps stay refused. But it does mean that anyone who may
+  save a PostgreSQL connection in your installation can point a source at any other database on that
+  server with the credentials they give, so turn it on only when every such person is trusted with
+  that server, and prefer a separate server for the business database.
+- **The host is pinned.** A source remembers the host its saved connection pointed at when it was
+  set up. If the connection is later changed to point at another host, the source stops with a
+  message until it is set up again, and the pinned host is a line in the access check before the app
+  is published.
+- **Only what changed.** With a change column (a time or number that goes up with every change) and
+  the overlap you set, each load reads only the rows since the last one; the time zone of the source
+  is part of the cursor, and a time written without a zone is read in it.
+
+## Sent rows: a source that is pushed to
+
+A source of kind "Sent to you" (`kind: "push"`, strategy `push`) has no address to read: another
+system sends its rows. You paste one example row in the wizard; the columns of the table follow from
+it, and you choose the column that says which copy of a row is newer (the **version**). In the
+source's settings you make its address and a secret (shown once; only a fingerprint is stored). The
+other system posts JSON (one row, a list, or `{ "events": [...] }`) to the address with
+`Authorization: Bearer <secret>`.
+
+- Rows arrive in any order: a copy of a row replaces the one in the table only when its version is
+  higher, so the newest copy always wins.
+- A delivery takes only the columns of the raw table; anything else it holds is dropped before it
+  is stored. A delivery is accepted whole or refused whole.
+- A wrong secret, an unknown address, a source that is not confirmed or is paused, and a warehouse
+  that is off all answer the same 404. The limits are `STUDIO_WH_INBOX_*`.
+- The waiting rows are a copy of data: they are erased with a person like the raw table, and dropped
+  after `STUDIO_WH_INBOX_DAYS`.
+
+## How fresh a table is
+
+The Sources tab shows how far behind its source a table is ("4 min behind") and never calls a table
+that is loaded by polling live. The lag is now minus the newest change column value (read in the
+zone of the source), or, without a time column, now minus the start of the last complete load; a
+push source is behind by the age of its oldest waiting row. A schedule never loads more often than
+`STUDIO_WH_MIN_POLL_SECONDS` (60).
+
+Set a goal in the wizard or under **Settings**: how many minutes behind the table may be. You get one
+message in the app and one mail when the table falls behind it, and one when it is up to date again;
+both name only the table and how far behind it is. A table behind its goal also shows up in the watch
+after a version goes live.
+
+The `dataReady` trigger starts an action after a load changed rows of a table, once per load.
+
 ## Rows the source no longer has
 
 A full load with `deletes: "reconcile"` remembers every key it reads. When its last page is in,
@@ -176,6 +244,12 @@ of those fields, with **Erase a person** in the panel of its source or through
 of them, and the keys are remembered so that the next full load does not bring them back. Each
 erasure is in the audit list.
 
+A model table whose rows are the raw rows loses only the person's rows. One that groups, combines or
+looks at neighbouring rows (a group, a union, a previous value or running total) is emptied and
+filled again by its next refresh. A picture in time of the raw rows loses the person's rows of every
+period and keeps everyone else's; any other picture in time is emptied, and its past periods cannot
+be filled again. The preview of an erasure request says which of these happens to each table.
+
 ## Who a load runs as
 
 A load runs as the owner of the app, checked again every time it starts. When the app moves to
@@ -189,6 +263,23 @@ of an organisation. In an organisation with zero-knowledge encryption, loading s
 administrator of the organisation accepts that declaration on the Sources tab. The acceptance is
 in the audit list. When the wording of the declaration changes, an administrator accepts it again.
 A managed organisation sees the same declaration, with loading on.
+
+## New columns in the query editor
+
+A model table's recipe gets a new column in three ways; each ends as a `derive` step that you save with the others, and nothing is saved before you do.
+
+- **A formula you type.** The editor checks it a moment after the last key: the sentence of what is wrong with it, or how many rows it gives a value for, counted over the whole step.
+- **Results you give.** "Add a column by giving results": type the result you want for a few rows. The server searches the formulas of the recipe language (text, number and date functions) by code, checks the best ones on every row and shows how many of your rows each one gives and how many rows get a value. No AI model is involved and your typed values stay on the server.
+- **The assistant.** With `STUDIO_QUERY_AI_ENABLED` on, the builder chat can look at a table's steps (a few rows and the profile of the columns), check a column over the whole column and, once you confirm the card in the chat, save the steps. Columns that hold personal data reach the model as counts only, a step that filters or groups on one is refused, a formula over one is for you to write by hand, and every answer that sends rows is written to the audit list without a value. These tools are the owner's: a builder of the app, and a team run a builder started, get the owner-only answer, and over MCP only the owner's token reaches them (a save needs a confirmation card, which MCP cannot show).
+
+The formula language: `coalesce`, `abs`, `round`, `greatest`, `least`, the date parts (`year`, `quarter`, `month`, `day`, `week`, `weekday`, `hour`), `date_trunc`, `make_date`, and the text functions `split_part`, `strpos`, `left`, `right`, `lpad`, `initcap`, `lower`, `upper`, `trim`, `length` and `concat`.
+
+## History, pictures in time and pairs
+
+- **Steps over rows.** "Add a running total, a rank or a share" adds a column worked out over the rows around each row: a running total, a rank (rows that tie share their place), the previous value, or a share of the total, each per the columns you pick and in the order of one column. The rows stay as they are. A table with such a step is always refreshed whole.
+- **Keep history.** In the column panel of a table of things (one row per key), "Keep history" keeps what the column was and from when to when, next to the table, written by each refresh in the same transaction as the new rows (whole, in parts, a period, or held rows let through). A refresh that changes nothing writes nothing. Without a change date the history starts at the next refresh: what changed before is not known. With a date column that says when a row's values began, the first refresh fills the history from the rows. A measure with `asOf: "then"` splits by the value as it was on the row's date. An erase by key empties the history of the tables that read that raw table; it starts again at the next refresh. Switching history off for the last column removes the history kept so far, and removing the table removes it too.
+- **Pictures in time.** The Pictures panel of a model table makes a new table that keeps a picture of it every day, week or month (stock, open invoices). A refresh within a period takes that period's picture again; earlier periods stay as they were taken, and a period of it is never rebuilt. `STUDIO_WH_PICTURE_KEEP_PERIODS` keeps only the latest periods. A sum or count over the pictures takes the last period of each group, never the periods added up.
+- **Pairs.** A table with two links, one row per pair (a customer in a segment), can be marked in the Links panel as "one of these can be in several of those". A measure may then split by the other side. The rule: a row counts once in each group it reaches, so revenue per segment counts an order in every segment of its customer and the segments add up to more than the total; the total, and any one group, never count a row twice (a pair listed twice counts once). Splits across pairs are answered without variants, ranges, shares or last-value measures.
 
 ## A database of its own for app data
 

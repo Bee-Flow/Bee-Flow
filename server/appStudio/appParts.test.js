@@ -96,7 +96,7 @@ test('a file is a claim: what is not a test is dropped and named, and a test on 
     const { tests, warnings } = sanitizeTests([
         carried({ id: 'sat_x', confirmedBy: 'someone', lastStatus: 'passed', createdBy: 'someone' }),
         carried(),
-        carried({ kind: 'screen' }),
+        carried({ kind: 'robot' }),
         carried({ name: '' }),
         carried({ name: 'no spec', spec: 'expect ok' }),
         carried({ name: 'gone', target: { actionId: 'act_gone' } }),
@@ -106,7 +106,7 @@ test('a file is a claim: what is not a test is dropped and named, and a test on 
     assert.deepEqual(Object.keys(tests[0]).sort(), ['intent', 'kind', 'name', 'origin', 'revision', 'revisions', 'spec', 'target']);
     const text = warnings.join('\n');
     assert.match(text, /a second test of the same name/);
-    assert.match(text, /unknown kind "screen"/);
+    assert.match(text, /unknown kind "robot"/);
     assert.match(text, /without a usable name/);
     assert.match(text, /"no spec": no spec/);
     assert.match(text, /not an object/);
@@ -116,11 +116,11 @@ test('a file is a claim: what is not a test is dropped and named, and a test on 
 test('a template or a Solution without the choice leaves the saved tests out', async () => {
     const { parts, warnings } = await captureAppParts('app_src', { tests: false });
     assert.equal('tests' in parts, false);
-    assert.equal(warnings.some((w) => /test/i.test(w)), false);
+    assert.equal(warnings.some((w) => /saved test/i.test(w)), false);
 });
 
 test('pickParts copies the non-empty parts only, so a payload without tests stays the bytes it was', () => {
-    assert.deepEqual(PART_KEYS, ['tests', 'code', 'warehouseSources']);
+    assert.deepEqual(PART_KEYS, ['tests', 'baselines', 'code', 'warehouseSources', 'warehouseModels', 'testData']);
     assert.deepEqual(pickParts({ tests: [], definition: {} }), {});
     assert.deepEqual(pickParts({ tests: 'x' }), {});
     assert.deepEqual(pickParts({ tests: [1], other: [2] }), { tests: [1] });
@@ -199,9 +199,9 @@ test('a Solution app carries its tests in and out, and a part that fails to inst
         const captureWarnings = [];
         // Without the person's choice the tests stay home; with it they travel.
         await addAppParts([{ id: 'app_a' }], [{}], []);
-        assert.deepEqual(calls.splice(0), [{ capture: 'app_a', choice: { tests: false } }]);
+        assert.deepEqual(calls.splice(0), [{ capture: 'app_a', choice: { tests: false, keepGroups: false } }]);
         await addAppParts([{ id: 'app_a' }, { id: 'app_b' }], captured, captureWarnings, { tests: true });
-        assert.deepEqual(calls.splice(0).map((c) => c.choice), [{ tests: true }, { tests: true }]);
+        assert.deepEqual(calls.splice(0).map((c) => c.choice), [{ tests: true, keepGroups: false }, { tests: true, keepGroups: false }]);
         assert.equal(captured[0].tests.length, 1);
         assert.equal(captured[1].tests, undefined);
         assert.deepEqual(captureWarnings, ['The tests of this app could not be read; they are not included.']);

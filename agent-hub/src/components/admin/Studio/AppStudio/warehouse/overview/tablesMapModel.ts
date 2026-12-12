@@ -1,0 +1,219 @@
+/**
+ * The Tables tab of the Data area without React: every table of the app as a card (its name, its
+ * kind, its status from the run data, its rows, what one row is and whether its steps hold a draft), the lines between cards (a link
+ * between two tables; with the sources and loaded data shown, also what loads and what reads what),
+ * where each card sits, and the one "next step" worth doing now.
+ *
+ * The cards come from the data graph (server: warehouse/modelGraph.mts dataGraph) joined with the
+ * model tables' view and the sources' view, for the owner of an app whose warehouse is on; for
+ * everyone else from the app's own tables (GET …/data/tables), which carry their relation fields.
+ * Where a card sits is worked out by the relationship layout of the table designer
+ * (tables/relationOps.ts layoutTables), with long rows wrapped.
+ */
+import type { SourceView, WarehouseView } from '@/api/studioWarehouse';
+import type { DataGraph, ModelTablesView, ModelTableView } from '@/api/studioWarehouseModels';
+import type { AppTable } from '../../bi/useAppTables';
+import { LAYOUT, layoutTables } from '../../tables/relationOps';
+import type { ModelTable } from '../../tables/tablesManagerModel';
+import { isLive } from '../warehouseQueries';
+
+export type CardKind = 'source' | 'raw' | 'model' | 'app';
+/** How a table is doing, from its runs: `empty` has never been filled, `behind` is older than its freshness goal. */
+export type CardStatus = 'fresh' | 'refreshing' | 'waiting' | 'failed' | 'behind' | 'empty';
+
+export interface TableCard {
+    id: string;
+    name: string;
+    kind: CardKind;
+    /** Null for a table without runs (an app table). */
+    status: CardStatus | null;
+    rows: number | null;
+    /** What one row is ("customer"), when the table says so. */
+    rowPer: string | null;
+    /** The source that loads this loaded-data table. */
+    sourceId: string | null;
+    /** How many columns a model table has. */
+    columns?: number;
+    /** A model table whose changed steps are kept as a draft, not published yet (query/recipeDraft.ts). */
+    draft?: boolean;
+}
+
+/** `links`: a relation field of `from` points at `to`. `loads`: a source fills a table. `reads`: `to` is made from `from`. */
+export interface CardLine { from: string; to: string; kind: 'links' | 'reads' | 'loads'; field: string | null }
+
+export interface TablesMap { cards: TableCard[]; lines: CardLine[] }
+
+/** What one row of a model table is: its grain's label, else the names of its grain's fields. Null when it does not say. */
+type Grain = { fields?: unknown; label?: unknown } | null | undefined;
+function rowPerOf(table: ModelTableView & { grain?: Grain }): string | null {
+    const grain: Grain = table.grain ?? table.checkList?.find((c) => c.kind === 'grain');
+    if (!grain) return null;
+    if (typeof grain.label === 'string' && grain.label.trim()) return grain.label.trim();
+    const fields = Array.isArray(grain.fields) ? grain.fields.map(String) : [];
+    return fields.length ? fields.map((k) => table.fields.find((f) => f.key === k)?.name || k).join(', ') : null;
+}
+
+function modelStatus(table: ModelTableView): CardStatus {
+    if (table.held) return 'waiting';
+    if (isLive(table.lastRun)) return 'refreshing';
+    // A run a check held is not a failure: its rows wait only while `held` says so.
+    if (table.lastRun?.status === 'failed' && table.lastRun.errorCode !== 'check_held') return 'failed';
+    if (table.rows === null && !table.refreshedAt && table.lastRun?.status !== 'done') return 'empty';
+    if (table.freshness === 'behind' || table.freshness === 'late') return 'behind';
+    return 'fresh';
+}
+
+function sourceStatus(source: SourceView): CardStatus {
+    // Not confirmed yet, or paused: it loads again only when the owner says so.
+    if (source.block) return 'waiting';
+    if (isLive(source.lastRun)) return 'refreshing';
+    if (source.lastRun?.status === 'failed') return 'failed';
+    if (!source.lastRun) return 'empty';
+    if (source.freshness?.state === 'late') return 'behind';
+    return 'fresh';
+}
+
+/** The cards and lines of the owner's view: the graph, with the status and rows of the model tables and sources. */
+function rawCard(base: TableCard, graph: DataGraph, warehouse?: WarehouseView | null): TableCard {
+    const sourceId = graph.edges.find((e) => e.kind === 'loads' && e.to === base.id)?.from ?? null;
+    const s = sourceId ? warehouse?.sources.find((x) => x.id === sourceId) : undefined;
+    const rows = base.rows ?? warehouse?.tables.find((x) => x.id === base.id)?.rows ?? null;
+    return { ...base, rows, sourceId, status: s ? sourceStatus(s) : null };
+}
+
+function graphCard(node: DataGraph['nodes'][number], graph: DataGraph, models?: ModelTablesView | null, warehouse?: WarehouseView | null): TableCard {
+    const base: TableCard = { id: node.id, name: node.name, kind: node.kind, status: null, rows: node.rows ?? null, rowPer: null, sourceId: null };
+    if (node.kind === 'model') {
+        const m = models?.tables.find((x) => x.id === node.id);
+        return m ? { ...base, status: modelStatus(m), rows: m.rows, rowPer: rowPerOf(m), columns: m.fields.length } : base;
+    }
+    if (node.kind === 'source') {
+        const s = warehouse?.sources.find((x) => x.id === node.id);
+        return { ...base, status: s ? sourceStatus(s) : null };
+    }
+    return node.kind === 'raw' ? rawCard(base, graph, warehouse) : base;
+}
+
+export function mapFromGraph(graph: DataGraph, models?: ModelTablesView | null, warehouse?: WarehouseView | null): TablesMap {
+    const cards = graph.nodes.map((node) => graphCard(node, graph, models, warehouse));
+    const lines = graph.edges.map((e): CardLine => ({ from: e.from, to: e.to, kind: e.kind, field: e.field ?? null }));
+    return { cards, lines };
+}
+
+/** The cards with `draft` set on the model tables that have a draft of their steps (`hasDraft` reads where drafts are kept). */
+export function withDrafts(map: TablesMap, hasDraft: (tableId: string) => boolean): TablesMap {
+    if (!map.cards.some((c) => c.kind === 'model' && hasDraft(c.id))) return map;
+    return { ...map, cards: map.cards.map((c) => (c.kind === 'model' && hasDraft(c.id) ? { ...c, draft: true } : c)) };
+}
+
+/** The cards and lines of the app's own tables, for a viewer who reads no graph: a relation field is a link. */
+export function mapFromAppTables(tables: AppTable[]): TablesMap {
+    const ids = new Map<string, string>();
+    for (const t of tables) { ids.set(t.id, t.id); ids.set(t.key, t.id); }
+    const cards = tables.map((t): TableCard => ({
+        id: t.id, name: t.name || t.key, kind: t.layer === 'raw' ? 'raw' : 'app', status: null,
+        rows: typeof t.rowCount === 'number' ? t.rowCount : null, rowPer: null, sourceId: null,
+    }));
+    const lines: CardLine[] = [];
+    const seen = new Set<string>();
+    for (const t of tables) {
+        for (const f of (Array.isArray(t.fields) ? t.fields : []) as Array<{ key: string; type: string; relation?: { table?: string } }>) {
+            const to = f.type === 'relation' ? ids.get(f.relation?.table ?? '') : undefined;
+            const pair = [t.id, to].sort().join('|');
+            if (!to || to === t.id || seen.has(pair)) continue;
+            seen.add(pair);
+            lines.push({ from: t.id, to, kind: 'links', field: f.key });
+        }
+    }
+    return { cards, lines };
+}
+
+/** What shows: without `flow` the sources and loaded data are folded away, and only links are drawn. */
+export function visibleMap(map: TablesMap, flow: boolean): TablesMap {
+    const cards = flow ? map.cards : map.cards.filter((c) => c.kind === 'model' || c.kind === 'app');
+    const shown = new Set(cards.map((c) => c.id));
+    const lines = map.lines.filter((l) => shown.has(l.from) && shown.has(l.to) && (flow || l.kind === 'links'));
+    return { cards, lines };
+}
+
+/** At most this many cards side by side; a longer row wraps. */
+const PER_ROW = 4;
+const GAP_X = 60;
+const GAP_Y = 70;
+const PAD = 24;
+export const CARD = { width: LAYOUT.NODE_W, height: 112 };
+
+export interface Placed { x: number; y: number }
+
+/**
+ * Where each card sits (top left, from 0,0), and the size of the whole. A table sits below the one it
+ * links to, and below what it is made from or loaded by (the designer's layout, by depth); a row wider
+ * than PER_ROW cards wraps.
+ */
+export function placeCards(map: TablesMap): { at: Record<string, Placed>; width: number; height: number } {
+    const parents = new Map<string, string[]>(map.cards.map((c) => [c.id, []]));
+    for (const l of map.lines) {
+        // The table holding a link sits below the one it points at; a table sits below what fills it.
+        const [child, parent] = l.kind === 'links' ? [l.from, l.to] : [l.to, l.from];
+        parents.get(child)?.push(parent);
+    }
+    const pseudo: ModelTable[] = map.cards.map((c) => ({ id: c.id, key: c.id, fields: (parents.get(c.id) ?? []).map((p, i) => ({ id: `${c.id}_${i}`, key: `${c.id}_${i}`, type: 'relation', relation: { table: p } })) }));
+    const raw = layoutTables(pseudo);
+    const byDepth = new Map<number, string[]>();
+    for (const c of map.cards) {
+        const p = raw[c.id] ?? { x: 0, y: 0 };
+        byDepth.set(p.y, [...(byDepth.get(p.y) ?? []), c.id]);
+    }
+    const rows: string[][] = [];
+    for (const y of [...byDepth.keys()].sort((a, b) => a - b)) {
+        const ids = (byDepth.get(y) ?? []).sort((a, b) => (raw[a]?.x ?? 0) - (raw[b]?.x ?? 0));
+        for (let i = 0; i < ids.length; i += PER_ROW) rows.push(ids.slice(i, i + PER_ROW));
+    }
+    const widest = Math.max(1, ...rows.map((r) => r.length));
+    const width = PAD * 2 + widest * CARD.width + (widest - 1) * GAP_X;
+    const at: Record<string, Placed> = {};
+    rows.forEach((ids, r) => {
+        const rowWidth = ids.length * CARD.width + (ids.length - 1) * GAP_X;
+        const left = (width - rowWidth) / 2;
+        ids.forEach((id, i) => { at[id] = { x: left + i * (CARD.width + GAP_X), y: PAD + r * (CARD.height + GAP_Y) }; });
+    });
+    return { at, width, height: PAD * 2 + rows.length * CARD.height + Math.max(0, rows.length - 1) * GAP_Y };
+}
+
+/** Where a line from the middle of card `a` towards the middle of card `b` leaves `a`'s edge. */
+export function edgePoint(a: Placed, b: Placed): Placed {
+    const ax = a.x + CARD.width / 2;
+    const ay = a.y + CARD.height / 2;
+    const dx = b.x + CARD.width / 2 - ax;
+    const dy = b.y + CARD.height / 2 - ay;
+    if (!dx && !dy) return { x: ax, y: ay };
+    const s = Math.min(dx ? (CARD.width / 2) / Math.abs(dx) : Infinity, dy ? (CARD.height / 2) / Math.abs(dy) : Infinity);
+    return { x: ax + dx * s, y: ay + dy * s };
+}
+
+export type NextStep =
+    | { kind: 'waiting' | 'failed' | 'link' | 'make_model'; card: TableCard }
+    | { kind: 'model_from_raw'; card: TableCard };
+
+/** A model table with this many columns or more, no links and no grain looks flat. */
+const FLAT_COLUMNS = 6;
+
+/**
+ * The one most useful thing to do now, or null: rows waiting for a decision, a table that failed,
+ * loaded data no model table is made from, a wide table that looks like one flat export ("Make this
+ * a model"), then two or more tables with no link between them.
+ */
+export function nextStepOf(map: TablesMap): NextStep | null {
+    const waiting = map.cards.find((c) => c.status === 'waiting');
+    if (waiting) return { kind: 'waiting', card: waiting };
+    const failed = map.cards.find((c) => c.status === 'failed');
+    if (failed) return { kind: 'failed', card: failed };
+    const unused = map.cards.find((c) => c.kind === 'raw' && !map.lines.some((l) => l.kind === 'reads' && l.from === c.id));
+    if (unused) return { kind: 'model_from_raw', card: unused };
+    // A wide model table that says nothing about its rows and links to nothing looks like one flat export.
+    const flat = map.cards.find((c) => c.kind === 'model' && (c.columns ?? 0) >= FLAT_COLUMNS && !c.rowPer && !map.lines.some((l) => l.kind === 'links' && (l.from === c.id || l.to === c.id)));
+    if (flat) return { kind: 'make_model', card: flat };
+    const tables = map.cards.filter((c) => c.kind === 'model' || c.kind === 'app');
+    if (tables.length >= 2 && !map.lines.some((l) => l.kind === 'links')) return { kind: 'link', card: tables[0] };
+    return null;
+}

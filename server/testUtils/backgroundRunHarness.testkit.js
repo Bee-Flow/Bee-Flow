@@ -58,7 +58,7 @@ function backgroundRunHarness({ before, after, beforeEach }) {
     const tracked = (action, over) => { s.lastInput = input(action, over); return s.lastInput; };
 
     before(async () => {
-        await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL)');
+        await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, twin_of TEXT)');
         await pg.exec(studioRunTableDdl('studio_app_action_runs'));
         await pg.exec(studioRunTableDdl('studio_app_action_run_steps'));
         await pg.query("INSERT INTO studio_apps (id, user_id) VALUES ('app_1', 'owner')");

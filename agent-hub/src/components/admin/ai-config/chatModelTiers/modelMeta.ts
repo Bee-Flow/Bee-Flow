@@ -91,7 +91,7 @@ const EFFORT_RANK: Record<string, number> = { none: 0, minimal: 1, low: 2, mediu
 // modelResolver.js TIER_DEFAULTS). `fast` has none there; on a model with a
 // stamped vocabulary the adapter then sends `none`.
 const TIER_DEFAULT_EFFORT: Record<string, string> = {
-    fast: 'none', standard: 'low', swarm: 'low', thinking: 'medium',
+    fast: 'none', swarm: 'low', thinking: 'medium',
     writer: 'low', deep_thinking: 'high', smart: 'medium', pro: 'low',
 };
 export const defaultTierEffort = (tierKey: string) => TIER_DEFAULT_EFFORT[tierKey] || 'none';

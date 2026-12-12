@@ -43,18 +43,66 @@ async function withEnv(values, fn) {
     }
 }
 
-function useWarehouseApp(test) {
+/**
+ * The model tables' dependencies over `wh`, with the data model in memory: a save goes through the
+ * data model's canonical form, the access lock of new tables and its validation; audits and queued
+ * refreshes are kept in `world`. `refresh(tableId)` runs a refresh job on the app engine, `tableOf(id)`
+ * reads a table of the saved model, and `refreshDeps()` are the refresh's own dependencies.
+ */
+function modelWorld(wh, prefix = 'm') {
+    const { validateDataModel, canonicalizeDataModel } = require('../dataModel');
+    const { lockNewModelAccess } = require('./modelAccess.mts');
+    const { runRefreshJob } = require('./refreshRun.mts');
+    const world = { model: null, audits: [], queued: [] };
+    const modelDeps = {
+        getModel: async () => world.model,
+        saveModel: async (_app, next) => {
+            const { model } = canonicalizeDataModel(lockNewModelAccess(world.model, next));
+            const { errors } = validateDataModel(model);
+            if (errors.length) return { ok: false, errors };
+            world.model = model;
+            return { ok: true };
+        },
+        availability: async () => ({ ok: true, tier: 'managed', consent: null }),
+        appEngine: async () => 'pg', serverEngine: () => 'pg',
+        queue: { enqueue: async (j) => { world.queued.push(j); return { jobId: String(world.queued.length), existing: false }; }, listRuns: async () => [] },
+        rowCounts: async () => ({}),
+        read: (app, sql, params) => wh.transaction(app, (run) => run(sql, params).then((r) => r.rows)),
+        dropHeld: async () => true,
+        audit: async (event, _target, userId, details) => { world.audits.push({ event, userId, details }); },
+    };
+    const refreshDeps = () => ({
+        getApp: async () => wh.app, getModel: async () => world.model,
+        transaction: (app, fn) => wh.transaction(app, fn),
+        setCount: async () => {}, bumpVersion: async () => {}, wait: async () => {},
+        enqueue: async () => ({ jobId: 'x', existing: false }),
+    });
+    let seq = 0;
+    const refresh = (tableId) => runRefreshJob({ ...wh.job(`${prefix}${seq++}`), kind: 'refresh', tableId, sourceId: null, trigger: 'manual' }, wh.ctx(), refreshDeps());
+    const tableOf = (id) => world.model.tables.find((t) => t.id === id);
+    return { world, modelDeps, refreshDeps, refresh, tableOf };
+}
+
+function useWarehouseApp(test, o = {}) {
     const pgApp = usePgAppEngine(test);
+    // This kit has the app engine and no core tables: the erase of what an app's tests keep
+    // (goLive/testErase.mts, tested in appTests/testData.pg.test.js) finds nothing here.
+    require('../goLive/testErase.mts').setTestErasePorts({
+        store: () => ({ listFixtures: async () => [] }),
+        db: () => ({ withTransaction: async () => 0 }),
+        dropTwin: async () => false,
+        dropBaselines: async () => 0,
+    });
     let seq = 0;
     const h = {
-        model: MODEL, raw: RAW, source: SOURCE, owner: OWNER,
+        model: o.model || MODEL, raw: RAW, source: SOURCE, owner: OWNER,
         app: null, counts: new Map(), versions: 0, beats: [],
         /** A fresh app with the model's tables; the counts start at zero. */
         async open() {
             const { migrationPlan } = require('../dataModel');
             const id = `wh${++seq}`;
             await pgApp.rawQuery(`INSERT INTO studio_apps (id, user_id, engine) VALUES ($1, $2, 'pg')`, [id, OWNER]);
-            await pgApp.engine.applyMigration(OWNER, id, migrationPlan({ tables: [] }, MODEL, { dialect: 'pg' }));
+            await pgApp.engine.applyMigration(OWNER, id, migrationPlan({ tables: [] }, h.model, { dialect: 'pg' }));
             h.app = { id, userId: OWNER, organizationId: 'org-wh' };
             h.counts = new Map();
             h.versions = 0;
@@ -125,4 +173,4 @@ function useWarehouseApp(test) {
     return h;
 }
 
-module.exports = { useWarehouseApp, sourceRow, withEnv };
+module.exports = { useWarehouseApp, modelWorld, sourceRow, withEnv, RAW, SOURCE, OWNER };

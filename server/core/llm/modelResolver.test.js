@@ -105,24 +105,21 @@ test('Mistral: the thinking tiers ask for a value that maps to high', async () =
     config.rows['chat_model_tiers'] = {
         thinking: { modelId: 'mistral-small-latest' },
         deep_thinking: { modelId: 'mistral-medium-latest' },
-        standard: { modelId: 'mistral-small-latest' },
     };
     const thinking = await getTierConfig('thinking');
     const deep = await getTierConfig('deep_thinking');
-    const standard = await getTierConfig('standard');
     assert.strictEqual(normalizeMistralEffort(thinking.modelId, thinking.reasoningEffort), 'high');
     assert.strictEqual(normalizeMistralEffort(deep.modelId, deep.reasoningEffort), 'high');
-    assert.strictEqual(normalizeMistralEffort(standard.modelId, standard.reasoningEffort), 'none');
 });
 
 test('Mistral: an admin-chosen effort is kept, and a model without the switch is left alone', async () => {
     config.rows['chat_model_tiers'] = {
         fast: { modelId: 'mistral-small-latest', reasoningEffort: 'high' },
-        standard: { modelId: 'mistral-large-latest' },
+        writer: { modelId: 'mistral-large-latest' },
     };
     assert.strictEqual((await getTierConfig('fast')).reasoningEffort, 'high');
     // Large 3 is not a reasoning model: no summary switched on for it.
-    assert.notStrictEqual((await getTierConfig('standard')).reasoningSummary, true);
+    assert.notStrictEqual((await getTierConfig('writer')).reasoningSummary, true);
 });
 
 // ─── Open-weight models (self-hosted, Scaleway, IONOS) ───────────────────────
@@ -145,10 +142,9 @@ test('open weights: the fast tier asks a graded family for low, not medium', asy
     assert.strictEqual((await getTierConfig('swarm')).reasoningEffort, 'medium');
 });
 
-test('open weights: only the fast tiers move; a family that always thinks keeps the default', async () => {
-    config.rows['chat_model_tiers'] = { fast: { modelId: 'deepseek-r1:32b' }, standard: { modelId: 'qwen3:30b' } };
+test('open weights: a family that always thinks keeps the default on the fast tier', async () => {
+    config.rows['chat_model_tiers'] = { fast: { modelId: 'deepseek-r1:32b' } };
     assert.strictEqual((await getTierConfig('fast')).reasoningEffort, 'medium', 'R1 has no off switch');
-    assert.strictEqual((await getTierConfig('standard')).reasoningEffort, 'low', 'the standard tier keeps its own default');
 });
 
 test('Scaleway and IONOS: the fast tier answers from the catalog vocabulary', async () => {
@@ -175,4 +171,30 @@ test('Scaleway and IONOS: the fast tier answers from the catalog vocabulary', as
     } finally {
         ionos._resetIonosModelRegistry();
     }
+});
+
+// ─── The retired Flow tier ───────────────────────────────────────────────────
+// `standard` was the Flow tier. A stored choice of it (a person's picker, an
+// agent's `tier:standard`, an automation step) now runs on thinking, and a
+// stored tier row for it is neither offered nor resolved. The row itself stays
+// in the database.
+
+test('retired tier: a stored `standard` choice resolves to the thinking tier', async () => {
+    const { resolveModelForTier, canonicalTierName, normalizeTierModel } = require('./modelResolver');
+    config.rows['chat_model_tiers'] = {
+        fast: { modelId: 'm-fast' },
+        thinking: { modelId: 'm-thinking' },
+        standard: { modelId: 'm-flow' },
+    };
+    assert.strictEqual(canonicalTierName('standard'), 'thinking');
+    assert.strictEqual(normalizeTierModel('tier:standard'), 'tier:thinking');
+    assert.strictEqual((await getTierConfig('standard')).modelId, 'm-thinking');
+    assert.strictEqual(await resolveModelForTier('tier:standard'), 'm-thinking');
+});
+
+test('retired tier: a stored `standard` row is not offered in the tier map', async () => {
+    config.rows['chat_model_tiers'] = { fast: { modelId: 'm-fast' }, thinking: { modelId: 'm-thinking' }, standard: { modelId: 'm-flow' } };
+    const tiers = await getUserTierMap({ userOrgId: null, userId: 'u1' });
+    assert.strictEqual('standard' in tiers, false);
+    assert.strictEqual(tiers.thinking.modelId, 'm-thinking');
 });

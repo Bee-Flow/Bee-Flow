@@ -26,7 +26,8 @@ import SourceRuns from './SourceRuns';
 import SourceSettingsForm from './SourceSettingsForm';
 import RefusalNote from './RefusalNote';
 import TrialSummary from './TrialSummary';
-import { kindText, originRows, problemText, refusalOf, refusalText, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
+import PushInbox from './PushInbox';
+import { freshnessText, kindText, originRows, problemText, refusalOf, refusalText, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
 import type { Refusal } from './sourcesModel';
 import { useAiValues, useWarehouseChange } from './warehouseQueries';
 
@@ -109,6 +110,7 @@ function SettingsTab({ api, appId, source: s, tableName, disabled, t }: { api: W
         [t('studio_warehouse.panel.table', 'Loads into'), tableName],
         [t('studio_warehouse.panel.strategy', 'How it loads'), strategyText(s.strategy, t)],
         [t('studio_warehouse.panel.schedule', 'How often'), scheduleText(s, t)],
+        ...(freshnessText(s.freshness, t) ? [[t('studio_warehouse.panel.freshness', 'How fresh'), freshnessText(s.freshness, t) as string] as [string, string]] : []),
         [t('studio_warehouse.panel.state', 'State'), sourceStateText(s, t)],
     ];
     return (
@@ -116,6 +118,7 @@ function SettingsTab({ api, appId, source: s, tableName, disabled, t }: { api: W
             <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 text-xs">
                 {rows.map(([k, v]) => [<dt key={`k-${k}`} className="text-[var(--text-tertiary)]">{k}</dt>, <dd key={`v-${k}`} className="text-[var(--text-primary)]">{v}</dd>])}
             </dl>
+            {s.kind === 'push' ? <PushInbox api={api} appId={appId} source={s} disabled={disabled} /> : null}
             <AiValuesSwitch api={api} appId={appId} source={s} disabled={disabled} t={t} />
             <PauseRow api={api} appId={appId} source={s} disabled={disabled} t={t} />
         </>

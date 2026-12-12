@@ -299,6 +299,19 @@ test('app_get_data_model: an overview by layer, and one object in full without a
     assert.match(dataModelView(draft, { view: 'object', object: 'nope' }).error, /No table, source or measure/);
 });
 
+test('app_get_data_model: a model table in full names how many steps it has and their kinds, never what a step compares with', () => {
+    const { draft } = toolWorld();
+    const steps = [{ from: RAW_ID }, { filter: { filters: [{ field: 'email', op: 'eq', value: 'anna@example.test' }] } }, { derive: { big: 'amount * 10' } }];
+    const model = { ...draft.dataModel, tables: [...draft.dataModel.tables, { id: 'tbl_mod001', key: 'contacts', name: 'Contacts', layer: 'model', recipe: { steps, refresh: 'manual' }, fields: [] }] };
+    const one = dataModelView({ ...draft, dataModel: model }, { view: 'object', object: 'tbl_mod001' });
+    assert.deepEqual(one.recipe.steps.map((s) => s.kind), ['from', 'filter', 'derive']);
+    assert.deepEqual(one.recipe.steps.map((s) => s.step), [1, 2, 3]);
+    assert.equal(one.recipe.refresh, 'manual');
+    assert.match(one.recipe.note, /app_propose_column \{ tableId: "tbl_mod001", upTo/);
+    assert.ok(!JSON.stringify(one).includes('anna@example.test'), 'a value a step compares with stays out');
+    assert.equal(dataModelView(draft, { view: 'object', object: 'contacts_raw' }).recipe, undefined);
+});
+
 test('a file source names a file of the app: its settings go on the file block; a file that is not there is refused', async () => {
     const { draft, deps, calls } = toolWorld();
     const file = { name: 'Price list', kind: 'file', connection: { attachmentId: 'att_ok', format: 'csv', headerRow: 1, skipRows: 2 }, table: { key: 'prices_raw', fields: [{ key: 'sku', type: 'text' }] }, load: { strategy: 'full', key: ['sku'], deletes: 'tombstoneField', tombstone: { field: 'removed' } } };

@@ -1,5 +1,6 @@
 /**
- * The variants of a saved measure, in its panel: the ones saved so far (each a saved dataset a
+ * The variants of a saved measure that are no time switch (TimeVariantSwitches has those), in its
+ * panel: the ones saved so far (each a saved dataset a
  * chart, number tile or grid picks by its name), and a form to make one by hand: how it adds up
  * (from the start of the year, quarter or month, or over the last months), what it is compared
  * with (the previous period, a year earlier) and what it shows (the earlier value, the change,
@@ -30,6 +31,7 @@ import { previewMeasureRead } from './measureApi';
 import { ACCUMULATE, COMPARE, SHOW, emptyVariant, variantDescriptor, variantDraftOf, variantEntry, variantText, variantsOf } from './variantModel';
 import type { AccumulateChoice, CompareChoice, ShowChoice, VariantDraft } from './variantModel';
 import { Labelled } from './MeasureForm';
+import { legacyOf } from './timeVariantModel';
 import NumbersPreview from './NumbersPreview';
 
 export interface VariantsSectionProps {
@@ -172,7 +174,9 @@ export default function VariantsSection({ appId, measure, model, definition, dis
     const [editing, setEditing] = useState<Editing | null>(null);
     const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
     const [removeError, setRemoveError] = useState<string | null>(null);
-    const variants = variantsOf(datasets, measure.key);
+    // A saved variant that is a time switch shows as the switch (timeVariantModel.ts); the dataset stays for what reads it.
+    const folded = new Set((legacyOf(model, measure.key)?.datasets ?? []).map((d) => d.id));
+    const variants = variantsOf(datasets, measure.key).filter((v) => !folded.has(v.id));
     const usedOn = removing ? screensUsingDataset(definition, removing.id) : [];
     const removeVariant = async () => {
         if (!removing) return;
@@ -186,7 +190,7 @@ export default function VariantsSection({ appId, measure, model, definition, dis
     const manages = useMayDo('data_manage');
     return (
         <section className="flex flex-col gap-2" data-testid="variants-section">
-            <h3 className="text-xs font-medium text-[var(--ui-text-muted)]">{t('studio_measures.variants', 'Variants')}</h3>
+            <h3 className="text-xs font-medium text-[var(--ui-text-muted)]">{t('studio_measures.tv_other_views', 'Other variants, saved as views')}</h3>
             {variants.length ? (
                 <ul className="flex flex-col gap-1" aria-label={t('studio_measures.variants', 'Variants')}>
                     {variants.map((v) => {
@@ -205,7 +209,7 @@ export default function VariantsSection({ appId, measure, model, definition, dis
                         );
                     })}
                 </ul>
-            ) : <p className="text-sm text-[var(--ui-text-muted)]">{t('studio_measures.variants_none', 'No variants yet: the same measure from the start of the year, compared with a year earlier, or as a share of the total.')}</p>}
+            ) : <p className="text-sm text-[var(--ui-text-muted)]">{t('studio_measures.tv_other_views_none', 'For a comparison the switches above do not make (the quarter to date, the previous month, a share of the total), save a view.')}</p>}
             {!manages ? <OwnerPart text={t('studio_measures.variants_owner_only', 'The owner of the app makes, changes and removes the variants of a measure.')} /> : formOpen ? <VariantForm key={editing?.id ?? 'new'} appId={appId} measure={measure} model={model} editing={editing} onDone={() => { setAdding(false); setEditing(null); }} /> : (
                 <div>
                     <Button size="sm" variant="secondary" disabled={disabled} onClick={() => setAdding(true)}>{t('studio_measures.variant_add', 'Make a variant')}</Button>

@@ -223,6 +223,10 @@ const CONTENT_SPECS = {
                 'How the tile writes its value and its delta when they are numbers.',
                 'A numeric value is written as an amount when currency is set (or as a percentage when percentScale is set), as a number otherwise; text values are shown as they are. The delta follows deltaFormat and takes decimals and compact.',
             ),
+            drillTarget: {
+                type: 'string', maxLen: 80, default: null, since: 5,
+                description: 'The id of a screen a click on the tile opens. It carries the filters of this screen. A tile over measures only.',
+            },
         },
         styleKnobs: ['span', 'size', 'align', 'color'],
         defaultStyle: { span: 3 },

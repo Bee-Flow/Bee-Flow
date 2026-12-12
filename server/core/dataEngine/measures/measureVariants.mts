@@ -29,6 +29,7 @@
 import { fail } from './measureFilters.mts';
 import { measureLimit, limitWords, rangeWords } from './measureLimits.mts';
 import { periodStartSql, periodEndSql, shiftSql, LEVEL_RANK, type PeriodCalendar } from './calendarTable.mts';
+import { expandTimeEntry, type TimeVariant } from './timeVariants.mts';
 
 export type Accumulate = 'ytd' | 'qtd' | 'mtd' | 'running' | { rolling: { n: number; level: string } };
 export type Compare = 'previousPeriod' | 'previousYear';
@@ -50,6 +51,8 @@ export type Entry = {
     share: Share | null;
     /** True for a plain measure key (or { measure } alone). */
     plain: boolean;
+    /** The switch of the measure this entry is ({ measure, time }: timeVariants.mts), if any. */
+    time?: TimeVariant;
 };
 
 const ACCUMULATE_WORDS: readonly string[] = Object.freeze(['ytd', 'qtd', 'mtd', 'running']);
@@ -119,8 +122,14 @@ function variantOf(v: unknown, key: string): { accumulate: Accumulate | null; co
     return { accumulate, compare, as, toDate: variant.toDate === true };
 }
 
-/** One entry of `measures`: a key, or { measure, as?, variant?, share?, ignore? }. */
-export function parseEntry(entry: unknown): Entry {
+/** One entry of `measures`: a key, { measure, time, as? } (timeVariants.mts), or { measure, as?, variant?, share?, ignore? }. */
+export function parseEntry(raw: unknown): Entry {
+    const { entry, time } = expandTimeEntry(raw);
+    const parsed = parseVariantEntry(entry);
+    return time ? { ...parsed, time } : parsed;
+}
+
+function parseVariantEntry(entry: unknown): Entry {
     if (typeof entry === 'string' && entry) {
         return { key: entry, alias: entry, current: { accumulate: null, compare: null, toDate: false }, compareWith: null, as: 'value', share: null, plain: true };
     }
@@ -187,9 +196,11 @@ export function windowBounds(w: Window, p: { ps: string; pe: string; pa: string 
         } else {
             start = shiftSql(p.ps, back, -1);
             // A whole period ends where its own period ends (a February has 29 days in a leap
-            // year); the same days, or a period of days or weeks, end on the shifted day.
+            // year); a period of days or weeks ends on the shifted day.
             const fine = level === null || (LEVEL_RANK[level] ?? 0) <= LEVEL_RANK.week;
-            anchor = w.toDate || fine ? shiftSql(anchor, back, -1) : periodEndSql(start, level as string, cal);
+            const whole = fine ? shiftSql(p.pe, back, -1) : periodEndSql(start, level as string, cal);
+            // Only the period that holds today is cut: a period that is over, or has not begun, is compared whole.
+            anchor = w.toDate ? `(CASE WHEN ${p.pa} < ${p.pe} AND ${p.pa} >= ${p.ps} THEN ${shiftSql(p.pa, back, -1)} ELSE ${whole} END)` : fine ? shiftSql(anchor, back, -1) : whole;
         }
     }
     const acc = w.accumulate;

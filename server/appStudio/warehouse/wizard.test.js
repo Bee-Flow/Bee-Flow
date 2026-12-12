@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 
 const h = require('../../testUtils/routeHarness');
 const { warehouseRouter } = require('../../routes/studioWarehouse.mts');
-const { toolWorld, OWNER, SOURCE_ID, RAW_ID } = require('./warehouseTools.testkit.js');
+const { toolWorld, OWNER, SOURCE_ID, RAW_ID, DB_CONNECTION } = require('./warehouseTools.testkit.js');
 
 const app = { id: 'app_wt', userId: OWNER, organizationId: null };
 const world = toolWorld();
@@ -177,4 +177,58 @@ test('the AI values switch names a source or raw table of the app, is audited, a
     assert.deepEqual([last[0], last[1].id, last[3]], ['studio_wh_ai_values', 'app_wt', { objectId: RAW_ID, enabled: true }]);
     await api.call('POST', `${base}/ai-values`, { body: { objectId: RAW_ID, enabled: false } });
     assert.deepEqual((await api.call('GET', `${base}/ai-values`)).body, { objectIds: [] });
+});
+
+test('a database source is planned from a table or view and its columns: tried, saved as a draft, never with a query or a connection that is not the owner\'s', async () => {
+    const database = { engine: 'postgres', connection: DB_CONNECTION, schema: 'public', relation: 'orders', columns: ['ext_id', 'email', 'amount', 'remark'] };
+    const source = {
+        name: 'Orders database', kind: 'database', connection: database,
+        table: { key: 'orders_db_raw', fields: [{ key: 'ext_id', type: 'text' }, { key: 'email', type: 'text' }, { key: 'amount', type: 'number' }, { key: 'remark', type: 'text' }] },
+        load: { strategy: 'full', key: ['ext_id'], freshness: { targetMinutes: 5 } },
+    };
+    const plan = (step, s = source) => api.call('POST', `${base}/sources/plan`, { body: { step, source: s } });
+    const looked = await plan('inspect', { kind: 'database', connection: database });
+    assert.equal(looked.status, 200, JSON.stringify(looked.body));
+    assert.ok(!JSON.stringify(looked.body).includes(world.rows[0].email), 'the e-mail column is a profile');
+    assert.equal((await plan('trial')).status, 200);
+    const before = world.calls.persist.length;
+    const saved = await plan('save');
+    assert.deepEqual([saved.status, saved.body.saved, saved.body.source.kind], [200, true, 'database']);
+    const stored = world.calls.persist.at(-1).next.connectors.find((c) => c.kind === 'database');
+    assert.deepEqual(stored.database, database, 'the connection is named by its id, with no credential');
+    assert.equal(stored.load.freshness.targetMinutes, 5);
+    assert.equal(world.calls.persist.length, before + 1);
+    // A host the client sends is not taken: the store's save writes it from the saved connection (databasePin.mts).
+    const pinned = await plan('save', { ...source, name: 'Orders pinned', connection: { ...database, server: 'elsewhere.example.test' } });
+    assert.equal(pinned.status, 200, JSON.stringify(pinned.body).slice(0, 300));
+    assert.equal(world.calls.persist.at(-1).next.connectors.find((c) => c.name === 'Orders pinned').database.server, undefined);
+    // A query of a person is no word of a source.
+    const sql = await plan('save', { ...source, connection: { ...database, sql: 'SELECT * FROM users' } });
+    assert.equal(sql.status, 422);
+    assert.match(sql.body.error, /connection has keys a database source does not take: sql/);
+    // A connection that is not among the owner's.
+    const foreign = await plan('save', { ...source, connection: { ...database, connection: '99999999-2222-3333-4444-555555555555' } });
+    assert.deepEqual([foreign.status, foreign.body.code], [422, 'connection_required']);
+    // An address, an account or a password typed into the connection is refused too.
+    const secret = await plan('save', { ...source, connection: { ...database, password: 'p', host: 'h' } });
+    assert.equal(secret.status, 422);
+    assert.ok(!JSON.stringify(secret.body).includes('"p"'));
+});
+
+test('a push source is saved with its version and no address; strategy and kind go together', async () => {
+    const push = {
+        name: 'Pushed', kind: 'push', connection: {},
+        table: { key: 'pushed_raw', fields: [{ key: 'ext_id', type: 'text' }, { key: 'amount', type: 'number' }] },
+        load: { strategy: 'push', key: ['ext_id'], version: { field: 'amount', kind: 'number' } },
+    };
+    const save = (s) => api.call('POST', `${base}/sources/plan`, { body: { step: 'save', source: s } });
+    const ok = await save(push);
+    assert.deepEqual([ok.status, ok.body.saved, ok.body.source.kind], [200, true, 'push']);
+    const noVersion = await save({ ...push, load: { strategy: 'push', key: ['ext_id'] } });
+    assert.equal(noVersion.status, 422);
+    assert.match(noVersion.body.error, /version is required/);
+    const wrongKind = await save({ ...push, load: { ...push.load, strategy: 'full' } });
+    assert.equal(wrongKind.status, 422);
+    const withUrl = await save({ ...push, connection: { url: 'https://example.test' } });
+    assert.equal(withUrl.status, 422);
 });

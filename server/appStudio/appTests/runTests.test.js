@@ -229,10 +229,12 @@ test('only a confirmed intent counts as coverage; a characterisation test says s
     assert.deepEqual(audits.map((a) => a.event), ['studio_app_test_saved', 'studio_app_test_saved', 'studio_app_test_confirmed', 'studio_app_test_removed']);
 });
 
-test('an editor may save a test but not run it; a stranger may do neither', async () => {
+test('without a test copy an editor may save a test but not run it; a stranger may do neither', async () => {
     assert.equal((await save(CUSTOMER_TEST, EDITOR)).ok, true);
+    // These deps have no twin: a run would act as the owner on the app itself, so only the owner runs.
     const run = await runAll({}, EDITOR);
-    assert.match(run.error, /app_run_tests runs as the app owner/);
+    assert.equal(run.code, 'owner_only');
+    assert.match(run.error, /Only the owner runs the tests of this app on this server/);
     assert.match((await save(CUSTOMER_TEST, 'stranger')).error, /not found, or this user cannot edit it/);
     assert.match((await runAll({}, 'stranger')).error, /not found/);
 });
@@ -534,6 +536,32 @@ test('an action without a name is offered by what runs it: its button, or its fo
     assert.equal(form.form, 'New ticket');
     assert.equal(form.button, undefined, 'a form is sent, its submit text is no button name');
     assert.deepEqual(form.formFields, [{ name: 'subject', label: 'Subject' }, { name: 'priority', label: 'priority' }]);
+});
+
+test('a field the test gives no value starts as its form starts it: a date of today, a fixed value; a value the test gives wins', async () => {
+    const write = { kind: 'create_record', tableId: 'tbl_jobs', values: {
+        date: { kind: 'formula', expr: 'form.date' }, kind: { kind: 'formula', expr: 'form.kind' }, note: { kind: 'formula', expr: 'form.note' },
+    } };
+    appRow.definition = {
+        screens: [{ id: 's_new', name: 'New job', sections: [{ id: 'x2', children: [{
+            id: 'f1', type: 'form', props: { name: 'frm_f1', submitLabel: 'Save' }, onSubmit: 'act_job',
+            children: [
+                { id: 'i1', type: 'input_date', props: { name: 'date', label: 'Date', defaultValue: 'today' } },
+                { id: 'i2', type: 'text_input', props: { name: 'kind', label: 'Kind', defaultValue: 'repair' } },
+                { id: 'i3', type: 'text_input', props: { name: 'note', label: 'Note', defaultValue: 'none' } },
+            ],
+        }] }] }],
+        actions: { act_job: { kind: 'sequence', steps: [write] } },
+    };
+    appRow.definitionVersion += 1;
+    const today = new Date().toISOString().slice(0, 10);
+    await save({ actionId: 'act_job', name: 'saves a job', scope: { form: { note: 'given' } }, expect: [
+        { path: 'wouldWrite.items[0].values.date', op: 'is', value: today },
+        { path: 'wouldWrite.items[0].values.kind', op: 'is', value: 'repair' },
+        { path: 'wouldWrite.items[0].values.note', op: 'is', value: 'given' },
+    ] });
+    const run = await runAll({ tier: 'full' });
+    assert.equal(run.verdict, 'passed', JSON.stringify(run.tests[0]));
 });
 
 test('a run answers the coverage as it stands, so the Tests tab shows it at once', async () => {

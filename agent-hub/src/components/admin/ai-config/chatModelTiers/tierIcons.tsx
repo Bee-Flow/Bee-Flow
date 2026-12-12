@@ -1,10 +1,9 @@
-import { Brain, Network, PenLine, Sparkles, Workflow, Zap } from 'lucide-react';
+import { Brain, Network, PenLine, Sparkles, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { TierDef } from './constants';
 
 const TIER_GLYPHS: Record<string, LucideIcon> = {
     fast: Zap,
-    standard: Workflow,
     swarm: Network,
     thinking: Brain,
     writer: PenLine,

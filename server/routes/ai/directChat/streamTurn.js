@@ -279,7 +279,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     incognitoRules.assertIncognitoRequest(req.body, 'direct');
     incognitoRules.applyIncognitoPolicy(req.body, 'direct');
     const incognito = incognitoRules.isIncognito(req.body);
-    const { message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings, disabledMedia, webSearchEnabled = true, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument, projectId, timezone, systemPrompt: requestSystemPrompt, activeSkillIds, reasoningEffort: requestReasoningEffort, sessionSkills: requestSessionSkills, activatedSessionSkillIds: requestActivatedSessionSkillIds, knowledgeBaseIds: requestedKbIds, planExecution: webpagePlanExecution, createImage, browseWebEnabled, fileSelection, askFormUi, formAnswers, a2uiUi, a2uiAction } = req.body;
+    const { message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings, disabledMedia, webSearchEnabled = true, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument, projectId, timezone, systemPrompt: requestSystemPrompt, activeSkillIds, reasoningEffort: requestReasoningEffort, knowledgeBaseIds: requestedKbIds, planExecution: webpagePlanExecution, createImage, browseWebEnabled, fileSelection, askFormUi, formAnswers, a2uiUi, a2uiAction } = req.body;
     const userId = sessionUser(req).id;
 
     if (!message && (!attachments || attachments.length === 0)) {
@@ -310,7 +310,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
         // A browser on a machine set to UTC says nothing about its person's day (core/llm/clock.js browserZone).
         sidePanelWebpage, sidePanelDocument, projectId, timezone: browserZone(timezone), requestSystemPrompt, activeSkillIds, requestReasoningEffort,
-        requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito,
+        requestedKbIds, webpagePlanExecution, incognito,
         // The composer's Image switch: true on, false off (no image tool then), null from a client without it.
         createImage: imageSwitchOf(createImage), browseWebEnabled, fileSelection,
         askFormUi: askFormUi === true, formAnswers,

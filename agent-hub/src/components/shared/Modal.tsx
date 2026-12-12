@@ -75,6 +75,8 @@ export interface ModalProps {
     zIndex?: number;
     /** false leaves the page behind undimmed (a click on it still closes): for a panel that stands beside the menu as its extension. */
     veil?: boolean;
+    /** false: a panel beside the page, not over it: no veil, no focus trap, clicks reach the page; Escape and close still close it. */
+    modal?: boolean;
     /** Disables backdrop-click-to-close (use for destructive confirmations). */
     disableBackdropClose?: boolean;
     /**
@@ -288,7 +290,7 @@ export default function Modal({
     variant = 'panel',
     role = 'dialog',
     zIndex,
-    veil = true,
+    veil = true, modal = true,
     disableBackdropClose = false,
     disableEscapeClose = false,
     initialFocus,
@@ -308,11 +310,10 @@ export default function Modal({
     const entry = useStackEntry(open, zIndex, disableEscapeClose ? null : onClose, hostDoc);
     useDialogFocus(open, panelRef, initialFocus, hostDoc);
 
-    // Minimal focus trap: keep Tab/Shift+Tab inside the panel.
+    // Minimal focus trap: keep Tab/Shift+Tab inside the panel (a modal one only).
     const onPanelKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-        if (e.key !== 'Tab') return;
-        const panel = panelRef.current;
-        if (!panel) return;
+        if (e.key !== 'Tab' || !modal) return;
+        const panel = panelRef.current; if (!panel) return;
         const items = panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
         if (items.length === 0) {
             e.preventDefault();
@@ -328,7 +329,7 @@ export default function Modal({
             e.preventDefault();
             first.focus();
         }
-    }, []);
+    }, [modal]);
 
     if (!open) return null;
     if (typeof document === 'undefined' || !portalRoot) return null;
@@ -347,14 +348,14 @@ export default function Modal({
         <ParentDialog.Provider value={entry}>
             <div
                 role="presentation"
-                onMouseDown={onBackdropClick}
-                className={veil ? (OVERLAY[placement] ?? OVERLAY.center) : (OVERLAY[placement] ?? OVERLAY.center).replace(VEIL, '')}
+                onMouseDown={modal ? onBackdropClick : undefined}
+                className={`${veil && modal ? (OVERLAY[placement] ?? OVERLAY.center) : (OVERLAY[placement] ?? OVERLAY.center).replace(VEIL, '')}${modal ? '' : ' pointer-events-none'}`}
                 style={zIndex == null && level === DEFAULT_Z_INDEX ? undefined : { zIndex: level }}
             >
                 <div
                     ref={panelRef}
                     role={role}
-                    aria-modal="true"
+                    aria-modal={modal ? 'true' : undefined}
                     aria-labelledby={titleId}
                     aria-label={titleId == null ? label : undefined}
                     data-testid={testId}
@@ -362,7 +363,7 @@ export default function Modal({
                     onKeyDown={onPanelKeyDown}
                     className={
                         `relative ${ownWidth(className) ? '' : 'w-full '}${SIZE[size]} ${PANEL_CHROME[variant]} outline-none ` +
-                        `flex flex-col ${PANEL_SHAPE[placement] ?? PANEL_SHAPE.center} ` +
+                        `flex flex-col ${PANEL_SHAPE[placement] ?? PANEL_SHAPE.center} ${modal ? '' : 'pointer-events-auto '}` +
                         className
                     }
                 >

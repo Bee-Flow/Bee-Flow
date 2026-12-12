@@ -13,6 +13,7 @@ import HexColourField from './HexColourField';
 import { registerInspector } from '../registry';
 import type { PanelProps } from '../appDefinition';
 import FormatOptionsFields from './FormatOptionsFields';
+import { ChartInteractionFields } from './InteractionFields';
 import { useFollowMeasureColumns } from '../../measures/MeasureColumnField';
 import { useEditorChrome } from '../../editor/EditorChromeContext';
 
@@ -114,6 +115,8 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
     // Measures: the axis and the series follow the columns the measures read returns.
     const followSource = useFollowMeasureColumns(useEditorChrome()?.appId ?? null);
     const isPie = props.chartType === 'pie' || props.chartType === 'donut';
+    // A chart over measures is part of a report: what a click does, the drill levels, the screen it opens.
+    const isMeasures = (props.source as { kind?: string } | undefined)?.kind === 'measures';
 
     return (
         <div className="flex flex-col gap-4">
@@ -243,6 +246,7 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
                     </fieldset>
                 </>
             ) : null}
+            {isMeasures ? <ChartInteractionFields node={node} definition={definition} patch={patch} disabled={disabled} /> : null}
         </div>
     );
 }
@@ -267,4 +271,4 @@ function ColourRow({ value, onPick }: { value?: string; onPick: (colour: string 
     );
 }
 
-registerInspector('chart', ChartInspector, { props: ['chartType', 'source', 'title', 'xKey', 'xType', 'series', 'stacked', 'showLegend', 'showGrid', 'valueFormat', 'unitLabel', 'yMin', 'yMax', 'referenceBands', 'referenceLines', 'formatOptions'], items: { series: ['key', 'label', 'color'], referenceBands: ['from', 'to', 'label', 'color'], referenceLines: ['value', 'label', 'color'] } });
+registerInspector('chart', ChartInspector, { props: ['chartType', 'source', 'title', 'xKey', 'xType', 'series', 'stacked', 'showLegend', 'showGrid', 'valueFormat', 'unitLabel', 'yMin', 'yMax', 'referenceBands', 'referenceLines', 'formatOptions', 'interactions', 'drill', 'drillTarget'], items: { series: ['key', 'label', 'color'], interactions: ['target', 'mode'], drill: ['date', 'level', 'path'], referenceBands: ['from', 'to', 'label', 'color'], referenceLines: ['value', 'label', 'color'] } });

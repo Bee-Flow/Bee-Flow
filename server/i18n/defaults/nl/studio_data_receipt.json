@@ -1,0 +1,7 @@
+{
+  "translations": {
+    "studio_data_receipt.line": "{input} in · {output} uit · {seconds} s",
+    "studio_data_receipt.detail": "Gelezen tokens: {input}, waarvan {cached} uit de cache. Geschreven tokens: {output}. Toolaanroepen: {calls}. Tijd: {seconds} seconden."
+  },
+  "sameAsEnglish": []
+}

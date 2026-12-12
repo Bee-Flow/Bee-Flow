@@ -18,6 +18,30 @@ export interface ColumnProfile {
     personal?: string;
     keyCandidate?: boolean;
     cursorCandidate?: boolean;
+    /** Text columns: rows that hold no text at all. */
+    empty?: number | null;
+    /** The smallest and the largest value, as text. */
+    min?: string | null;
+    max?: string | null;
+    /** The most frequent values with how often each occurs (the owner's editor only). */
+    top?: Array<{ value: string; count: number }>;
+}
+
+/** Digits only, compared one by one: the text comes from the data, so no pattern is run over it. */
+const isDigits = (s: string | undefined): boolean => !!s && [...s].every((c) => c >= '0' && c <= '9');
+/** "12", "-12" or "12.50": a plain number written as text. */
+function isPlainNumber(value: string): boolean {
+    const [whole, frac, ...rest] = (value.startsWith('-') ? value.slice(1) : value).split('.');
+    return rest.length === 0 && isDigits(whole) && (frac === undefined || isDigits(frac));
+}
+
+/** A number sent as text ("99.9500000000000000"): trailing zeros dropped, shown in the reader's format; any other text as it is. */
+export function extremeText(value: string, locale: string): string {
+    if (!isPlainNumber(value)) return value;
+    const trimmed = value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+    if (trimmed.replace(/\D/g, '').length > 15) return trimmed;
+    const decimals = trimmed.includes('.') ? trimmed.split('.')[1].length : 0;
+    return new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(Number(trimmed));
 }
 
 function filledPercent(p: ColumnProfile): number | null {
@@ -25,18 +49,39 @@ function filledPercent(p: ColumnProfile): number | null {
     return Math.round((p.filled / p.rows) * 100);
 }
 
-export default function ProfileHeader({ profile }: { profile: ColumnProfile }) {
-    const { t } = useTranslation();
+function Extremes({ profile, t, locale }: { profile: ColumnProfile; t: ReturnType<typeof useTranslation>['t']; locale: string }) {
+    const top = profile.top ?? [];
+    return (
+        <>
+            {profile.min != null && profile.max != null ? <span className="truncate text-[10px] font-normal text-[var(--text-secondary)]">{t('studio_query.profile.range', '{min} to {max}', { min: extremeText(profile.min, locale), max: extremeText(profile.max, locale) })}</span> : null}
+            {top.length ? (
+                <details className="text-[10px] font-normal text-[var(--text-secondary)]">
+                    <summary className="cursor-pointer">{t('studio_query.profile.top', 'Most frequent')}</summary>
+                    <ul>{top.map((v) => <li key={v.value} className="truncate">{t('studio_query.profile.top_value', '{value} ({count})', { value: v.value === '' ? t('studio_query.profile.blank', '(blank)') : v.value, count: v.count })}</li>)}</ul>
+                </details>
+            ) : null}
+        </>
+    );
+}
+
+/** `onOpen`: the column's name is a button that opens its panel. */
+export default function ProfileHeader({ profile, onOpen }: { profile: ColumnProfile; onOpen?: () => void }) {
+    const { t, resolvedLocale } = useTranslation();
     const pct = filledPercent(profile);
+    const format = (n: number) => new Intl.NumberFormat(resolvedLocale).format(n);
     const facts = [
         profile.type ? typeText(profile.type, t) : null,
-        pct !== null ? t('studio_warehouse.grid.filled', '{n}% filled', { n: pct }) : null,
-        profile.distinct !== undefined ? t('studio_warehouse.grid.distinct', '{n} different', { n: profile.distinct }) : null,
+        pct !== null ? t('studio_warehouse.grid.filled', '{n}% filled', { n: format(pct) }) : null,
+        profile.empty ? t('studio_query.profile.empty', '{n} empty', { n: format(profile.empty) }) : null,
+        profile.distinct !== undefined ? t('studio_warehouse.grid.distinct', '{n} different', { n: format(profile.distinct) }) : null,
     ].filter(Boolean).join(' · ');
     return (
         <div className="flex min-w-[8rem] flex-col gap-0.5 text-left">
-            <span className="truncate text-xs font-medium text-[var(--text-primary)]">{profile.key}</span>
+            {onOpen ? (
+                <button type="button" className="truncate text-left text-xs font-medium text-[var(--text-primary)] underline decoration-dotted underline-offset-2" onClick={onOpen}>{profile.key}</button>
+            ) : <span className="truncate text-xs font-medium text-[var(--text-primary)]">{profile.key}</span>}
             {facts ? <span className="text-[10px] font-normal text-[var(--text-secondary)]">{facts}</span> : null}
+            <Extremes profile={profile} t={t} locale={resolvedLocale} />
             <span className="flex flex-wrap gap-1">
                 {profile.personal ? <Tag label={t('studio_warehouse.grid.personal', 'Personal: {kind}', { kind: personalKindText(profile.personal, t) })} /> : null}
                 {profile.keyCandidate ? <Tag label={t('studio_warehouse.grid.key_candidate', 'Could identify a row')} /> : null}

@@ -20,7 +20,7 @@ import useDatasets from '../bi/useDatasets';
 import { useMayDo } from '../collab/buildRights';
 import OwnerPart from '../collab/OwnerPart';
 import type { CalendarDraft } from './calendarModel';
-import { WEEK_STARTS, appZone, calendarDraftOf, calendarFromDraft, calendarProblems, calendarView, fiscalQuarters, monthName, weekdayName, withCalendar } from './calendarModel';
+import { WEEK_STARTS, appZone, calendarDraftOf, calendarFromDraft, calendarProblems, calendarView, fiscalQuarters, monthName, timeZoneChoices, weekdayName, withCalendar } from './calendarModel';
 import type { MeasureModel } from './measuresModel';
 import { screensUsingCalendar } from './measureEdit';
 import { variantDatasetIds } from './variantModel';
@@ -45,7 +45,9 @@ function CalendarForm({ draft, disabled, onChange }: { draft: CalendarDraft; dis
     return (
         <div className="flex flex-col gap-3" data-testid="calendar-form">
             <Labelled label={t('studio_measures.calendar_zone', 'Time zone')}>
-                <TextField value={draft.timeZone} disabled={disabled} onChange={(e) => onChange({ ...draft, timeZone: e.target.value })} />
+                <Select value={draft.timeZone} disabled={disabled} onChange={(e) => onChange({ ...draft, timeZone: e.target.value })}>
+                    {timeZoneChoices(draft.timeZone).map((z) => <option key={z} value={z}>{z}</option>)}
+                </Select>
             </Labelled>
             <Labelled label={t('studio_measures.calendar_fiscal_start', 'Fiscal year starts in')}>
                 <Select value={String(draft.fiscalYearStartMonth)} disabled={disabled} onChange={(e) => onChange({ ...draft, fiscalYearStartMonth: Number(e.target.value) })}>

@@ -45,6 +45,8 @@ switchMatrix(test, codeComponentsSwitch, async ({ on, orgId }) => {
         assert.match(note, /when no catalogue component fits/);
         assert.match(note, /app_code_component .* app_add_components \{ type: "code_component"/s);
         assert.match(note, /in the language they write in/);
+        assert.match(note, /every new code component, keep a component test: .*app_upsert_test \{ kind: "component"/s, 'the rule: a component test per new code component');
+        assert.match(note, /app_code_screen \{ name, component \}/);
     } else {
         assert.match(note, /Code components are OFF for this app/);
         assert.match(note, /ONE honest sentence, in the language they write in/);

@@ -132,15 +132,15 @@ async function resolveOwnerModel(app, tierName, opts = {}) {
     // Tier maps are keyed by BARE names, but a definition may carry the
     // `tier:`-prefixed form or a legacy alias. Looking those up raw always
     // missed and fell through to the fallback below — silently, so an app asking
-    // for the smart model got the standard one and nothing said otherwise.
+    // for the smart model got another one and nothing said otherwise.
     let resolved = canonicalTierName(tierName) || 'auto';
     const asked = resolved;
     // 'auto' is a UI sentinel (classify), not a real tier; keep v1 deterministic
     // and free of an extra classifier call by preferring a configured tier.
     if (resolved === 'auto' || !tiers[resolved]?.modelId) {
-        resolved = tiers.standard?.modelId ? 'standard'
-            : tiers.fast?.modelId ? 'fast'
-                : (Object.keys(tiers).find((k) => tiers[k]?.modelId) || 'fast');
+        // App Studio's tiers are fast, thinking and deep thinking: the fast one first, then the first configured.
+        resolved = tiers.fast?.modelId ? 'fast'
+            : (Object.keys(tiers).find((k) => tiers[k]?.modelId) || 'fast');
         // Say it out loud. An app asking for a named tier that has no model
         // configured would otherwise land on whatever was left, silently — which is
         // how a step written for a reasoning model got answered by a 0.6B local

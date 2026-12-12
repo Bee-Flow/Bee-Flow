@@ -89,6 +89,7 @@ export default function FilterRowsEditor({
     node = null,
     allowGroups = false,
     allowIgnoreCase = false,
+    onlyOps,
     depth = 0,
     parentKind = null,
     maxItems,
@@ -255,7 +256,7 @@ export default function FilterRowsEditor({
                                     }}
                                     aria-label={t('studio_apps_bi.filter.operator', 'Filter operator')}
                                 >
-                                    {opsFor(field, f.op, t).filter((o) => !comparesField || isCompareOp(o.value)).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                    {opsFor(field, f.op, t).filter((o) => (!comparesField || isCompareOp(o.value)) && (!onlyOps || onlyOps.includes(o.value) || o.value === f.op)).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                                 </select>
                             </div>
                             {needsValue ? (

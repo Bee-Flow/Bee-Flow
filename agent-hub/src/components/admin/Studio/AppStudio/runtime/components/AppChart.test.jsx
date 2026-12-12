@@ -57,6 +57,31 @@ describe('AppChart', () => {
         expect(container.querySelector('svg.recharts-surface')).toBeNull();
     });
 
+    // One measure without a split resolves to its number (measureBinding.measureValue).
+    const measureNode = () => chartNode({ source: { kind: 'measures', measures: ['omzet'] }, series: [], title: null });
+    const measureState = (rows) => {
+        const key = dataCacheKey({ kind: 'measures', measures: ['omzet'] });
+        return { [key]: { status: 'success', result: { rows, columns: [{ key: 'omzet', kind: 'measure', name: 'Omzet' }], asOf: '2026-12-12T06:51:00.000Z' } } };
+    };
+
+    it('a chart on one measure draws its number as one bar named by the measure, in the editor and in the app', () => {
+        for (const mode of ['edit', 'run']) {
+            const { container, queryByText, unmount } = withRuntime(<AppChart node={measureNode()} />, { mode, dataState: measureState([{ omzet: 119178.4 }]) });
+            expect(container.querySelectorAll('.recharts-bar-rectangle').length).toBe(1);
+            expect(queryByText('Sample')).toBeNull();
+            expect(queryByText('No chart data yet.')).toBeNull();
+            expect(container.querySelector('.recharts-legend-item-text')?.textContent).toBe('Omzet');
+            unmount();
+        }
+    });
+
+    it('a chart on a measure without numbers says so in the editor too, and never shows sample bars with a date', () => {
+        const { container, getByText, queryByText } = withRuntime(<AppChart node={measureNode()} />, { mode: 'edit', dataState: measureState([]) });
+        expect(getByText('This measure has no numbers to show yet.')).toBeTruthy();
+        expect(queryByText('Sample')).toBeNull();
+        expect(container.querySelector('[data-app-measure-as-of]')).toBeNull();
+    });
+
     it('renders line / area / pie / donut variants', () => {
         for (const chartType of ['line', 'area', 'pie', 'donut']) {
             const { container } = withRuntime(<AppChart node={chartNode({ chartType })} />);

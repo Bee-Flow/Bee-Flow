@@ -36,7 +36,7 @@ export function isOwnerStep(step: unknown): boolean {
     if (!isObj(step)) return false;
     if (typeof step.connectorId === 'string' && step.connectorId) return true;
     if (typeof step.automationId === 'string' && step.automationId) return true;
-    return step.kind === 'send_email' || step.kind === 'code' || step.kind === 'run_automation';
+    return step.kind === 'send_email' || step.kind === 'send_view' || step.kind === 'code' || step.kind === 'run_automation';
 }
 
 /** Whether the action `id` of `def`, or an action it calls, has an owner step. */

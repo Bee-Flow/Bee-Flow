@@ -32,13 +32,13 @@ function comboSeries(s: SeriesSpec, i: number, palette: string[] | null, stacked
     return <Bar {...common} fill={color} radius={[3, 3, 0, 0]} stackId={stacked ? 'bar' : undefined} />;
 }
 
-function comboPlot({ width, height, data, series, palette, stacked, clickable, chartClick, fmt, parts }: PlotArgs) {
+function comboPlot({ width, height, data, series, palette, stacked, clickable, chartClick, fmt, fmtSecond, parts }: PlotArgs) {
     const second = series.some((s) => s.yAxis === SECOND_AXIS);
     return (
         <ComposedChart width={width} height={height} data={data} onClick={chartClick} style={clickable ? { cursor: 'pointer' } : undefined}>
             {parts.xAxis}
             {parts.yAxis}
-            {second ? <YAxis yAxisId={SECOND_AXIS} orientation="right" tickFormatter={fmt} {...CHART_AXIS} /> : null}
+            {second ? <YAxis yAxisId={SECOND_AXIS} orientation="right" tickFormatter={fmtSecond ?? fmt} {...CHART_AXIS} /> : null}
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => comboSeries(s, i, palette, stacked))}
         </ComposedChart>

@@ -93,6 +93,20 @@ describe('code_component', () => {
     });
 });
 
+describe('code screen', () => {
+    it('is drawn on the web only: no blocks, no banner of parts, and a flag that says so', () => {
+        const definition = {
+            ...app([node('code_component', { props: { component: 'Planning' } })]),
+            schemaVersion: 5,
+            codeComponents: { Planning: { phone: 'notice' } },
+        } as AppDefinition;
+        const [home] = definition.screens ?? [];
+        definition.screens = [{ ...home, id: home?.id ?? 's1', kind: 'code' }];
+        expect(planScreen(definition)).toMatchObject({ blocks: [], unsupported: [], webOnly: true });
+        expect(planScreen(app([node('heading', { props: { text: 'x' } })])).webOnly).toBeUndefined();
+    });
+});
+
 describe('spacer', () => {
     it('is empty space, not a visible rule', () => {
         const plan = planScreen(app([node('spacer', { props: { steps: 2 } })]));

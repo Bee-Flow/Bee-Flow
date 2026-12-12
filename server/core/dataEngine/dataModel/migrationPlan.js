@@ -29,6 +29,7 @@ const { dropTouchedObjects, fulltextSteps, droppedTableFulltext } = require('./m
 const { dropTriggersFirst, prepareColumns, regenerateTriggers } = require('./migrationTriggerSteps.mts');
 const { isManyRelation, junctionName } = require('./linkedFields');
 const { tableDrops } = require('./migrationDrops.mts');
+const { dropHistoryTables } = require('./migrationHistory.mts');
 const {
     retireMetaFor, retiredColumnKey, readRetireState, retainConflicts,
     retainOptions, conflictsOf, retiredHadColumn, retireDdl, unretireDdl,
@@ -220,6 +221,7 @@ function dropTables(p) {
  *   6. dropped columns          DROP INDEX (if unique) then DROP COLUMN
  *   6b. dropped junctions       DROP TABLE of a many relation that left the model
  *   7. dropped tables           DROP TABLE, a table before the table it points at
+ *   7b. history tables          DROP TABLE of the history of a model table that goes or stops keeping it (migrationHistory.mts)
  *
  * Renames run first so later column ops address the new table name. New tables
  * precede new columns so a relation ADD COLUMN can reference a freshly-created
@@ -363,6 +365,7 @@ function planMigration(oldModel, newModel, opts = {}) {
     dropColumns(p);            // 6
     dropJunctions(p);          // 6b
     dropTables(p);             // 7
+    dropHistoryTables(p);      // 7b (migrationHistory.mts)
     return { statements: p.plan, ops: p.ops, probes: p.probes, newTableForeignKeys: p.newTableForeignKeys, triggers: p.triggers };
 }
 

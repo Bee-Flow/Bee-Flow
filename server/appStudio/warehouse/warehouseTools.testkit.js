@@ -13,6 +13,8 @@ const { canonicalizeDataModel } = require('../dataModel');
 const OWNER = 'owner-wt';
 const SOURCE_ID = 'conn_src001';
 const RAW_ID = 'tbl_raw001';
+/** The id of the owner's saved database connection in a tool world. */
+const DB_CONNECTION = '11111111-2222-3333-4444-555555555555';
 
 const MODEL = canonicalizeDataModel({
     modelVersion: 2,
@@ -42,6 +44,7 @@ function toolWorld(o = {}) {
     const deps = {
         availability: async () => (o.available === false ? { ok: false, code: 'warehouse_off', message: 'Loading data at scale is off (STUDIO_WH_ENABLED).' } : { ok: true }),
         connections: async () => o.connections ?? [{ provider: 'example_crm', status: 'active' }],
+        databaseConnections: async () => o.databaseConnections ?? [{ id: DB_CONNECTION, engine: 'postgres' }],
         providerOf: (id) => (id === 'crm' ? 'example_crm' : null),
         hasFile: async (_app, id) => id === 'att_ok',
         reader: () => async () => { calls.reads += 1; return { rows, next: null }; },
@@ -81,4 +84,21 @@ function pglitePersist(kit, appId, ownerId) {
     };
 }
 
-module.exports = { toolWorld, pglitePersist, sourceRow, MODEL, OWNER, SOURCE_ID, RAW_ID };
+/**
+ * The source's Settings form (wizard.mts wizardSettings) on a pgliteModelGuard kit: a tool world
+ * that saves for real, the saved model as the kit holds it, and the deps wizardSettings takes.
+ *
+ *   const { world, saved, wizardDeps } = settingsWorld(kit, app.id, OWNER);
+ */
+function settingsWorld(kit, appId, ownerId) {
+    const world = toolWorld();
+    world.deps.persist = pglitePersist(kit, appId, ownerId);
+    const saved = async () => {
+        const { rows } = await kit.query('SELECT model, model_version FROM studio_app_data_meta WHERE app_id = $1', [appId]);
+        return { model: rows[0].model, version: rows[0].model_version };
+    };
+    const wizardDeps = { tools: world.deps, getSaved: saved, aiValues: { optedInIds: async () => new Set(), setOptIn: async () => {} }, live: async () => ({ published: false, model: null }) };
+    return { world, saved, wizardDeps };
+}
+
+module.exports = { toolWorld, pglitePersist, settingsWorld, sourceRow, MODEL, OWNER, SOURCE_ID, RAW_ID, DB_CONNECTION };

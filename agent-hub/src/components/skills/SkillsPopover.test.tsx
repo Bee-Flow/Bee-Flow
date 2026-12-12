@@ -1,4 +1,4 @@
-import { screen, cleanup, waitFor } from '@testing-library/react';
+import { screen, cleanup } from '@testing-library/react';
 import { renderWithClient as render } from '@/test/render';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import SkillsPopover from './SkillsPopover';
@@ -209,15 +209,12 @@ describe('SkillsPopover — the Flow Stages heading and progress pill', () => {
     expect(screen.queryByText(/\d+\/\d+ done/)).toBeNull();
   });
 
-  it('translates the two empty-state lines of the Flow section', () => {
-    transOverride.current = { 'skills.flow_none': 'Nog geen Flow-fases voor deze chat.' };
+  it('shows no Flow section for a chat without stages: nothing makes new ones', () => {
     renderDirect({ directSessionSkills: NO_STAGES, directActivatedSessionSkillIds: NO_IDS });
-    expect(screen.getByText('Nog geen Flow-fases voor deze chat.')).toBeTruthy();
-
+    expect(screen.queryByText('Flow Stages')).toBeNull();
     cleanup();
-    transOverride.current = { 'skills.flow_send_first': 'Stuur het eerste bericht om Flow-fases te maken.' };
     renderPopover({ directMode: true, directConversationId: null });
-    expect(screen.getByText('Stuur het eerste bericht om Flow-fases te maken.')).toBeTruthy();
+    expect(screen.queryByText('Flow Stages')).toBeNull();
     expect(screen.queryByText('Send the first message to generate Flow stages.')).toBeNull();
   });
 });
@@ -357,23 +354,6 @@ describe('SkillsPopover — keyboard and accessible names', () => {
     await user.keyboard('{Escape}');
 
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
-  });
-
-  it('leaves Escape to a confirmation it asked for: the question closes, the popover stays', async () => {
-    const user = userEvent.setup();
-    const onOpenChange = vi.fn();
-    renderDirect({ onOpenChange });
-    await user.click(screen.getByRole('button', { name: /Regenerate/ }));
-    expect(await screen.findByRole('dialog')).toBeTruthy();
-    onOpenChange.mockClear();
-
-    await user.keyboard('{Escape}');
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(onOpenChange).not.toHaveBeenCalled();
-    // With the question gone, the next Escape is the popover's again.
-    await user.keyboard('{Escape}');
-    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('does not listen for Escape while it is closed', async () => {

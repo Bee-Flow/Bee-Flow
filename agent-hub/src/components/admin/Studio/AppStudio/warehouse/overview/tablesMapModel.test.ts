@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { mapFromAppTables, mapFromGraph, nextStepOf, placeCards, visibleMap } from './tablesMapModel';
+import type { TableCard, TablesMap } from './tablesMapModel';
+
+/** The Tables tab without React: the app's own tables as cards and links, the next step, and where cards sit. */
+
+const TABLES = [
+    { id: 't_cust', key: 'customers', name: 'Customers', rowCount: 4, fields: [{ key: 'name', type: 'text' }, { key: 'invoices', type: 'relation', relation: { table: 't_inv' } }] },
+    { id: 't_inv', key: 'invoices', name: 'Invoices', rowCount: 9, fields: [{ key: 'customer', type: 'relation', relation: { table: 'customers' } }] },
+    { id: 't_note', key: 'notes', name: 'Notes', fields: [] },
+];
+
+describe('tablesMapModel status', () => {
+    const model = (over: Record<string, unknown>) => ({ id: 'm1', key: 'm', name: 'M', layer: 'model', fields: [], rows: 5, refreshedAt: 'x', ...over });
+    const card = (table: Record<string, unknown>) => mapFromGraph({ nodes: [{ id: 'm1', key: 'm', name: 'M', kind: 'model' }], edges: [], screens: [] }, { tables: [model(table)] } as never).cards.find((c) => c.id === 'm1');
+
+    it('does not count a run a check held as waiting or failed once its rows no longer wait', () => {
+        const run = { status: 'failed', errorCode: 'check_held' };
+        expect(card({ held: true, lastRun: run })?.status).toBe('waiting');
+        expect(card({ held: false, lastRun: run })?.status).toBe('fresh');
+        expect(card({ held: false, lastRun: { status: 'failed', errorCode: 'refresh_failed' } })?.status).toBe('failed');
+    });
+});
+
+describe('tablesMapModel', () => {
+    it('makes a card per app table and one line per linked pair, by id or key', () => {
+        const map = mapFromAppTables(TABLES);
+        expect(map.cards.map((c) => `${c.name}:${c.kind}:${c.rows}`)).toEqual(['Customers:app:4', 'Invoices:app:9', 'Notes:app:null']);
+        expect(map.lines).toEqual([{ from: 't_cust', to: 't_inv', kind: 'links', field: 'invoices' }]);
+    });
+
+    it('asks for a link while two tables have none, and nothing once they do', () => {
+        const unlinked = mapFromAppTables(TABLES.map((t) => ({ ...t, fields: [] })));
+        expect(nextStepOf(unlinked)).toMatchObject({ kind: 'link', card: { id: 't_cust' } });
+        expect(nextStepOf(mapFromAppTables(TABLES))).toBeNull();
+    });
+
+    it('offers "Make this a model" for a wide model table that links to nothing and does not say what a row is', () => {
+        const card = (id: string, over: Partial<TableCard> = {}): TableCard => ({ id, name: id, kind: 'model', status: 'fresh', rows: 120, rowPer: null, sourceId: null, columns: 9, ...over });
+        const flat: TablesMap = { cards: [card('sales'), card('notes', { columns: 3 })], lines: [] };
+        expect(nextStepOf(flat)).toMatchObject({ kind: 'make_model', card: { id: 'sales' } });
+        expect(nextStepOf({ ...flat, cards: [card('sales', { rowPer: 'order line' }), card('notes', { columns: 3 })] })).toMatchObject({ kind: 'link' });
+        expect(nextStepOf({ ...flat, lines: [{ from: 'sales', to: 'notes', kind: 'links', field: 'note' }] })).toBeNull();
+        expect(nextStepOf({ cards: [card('sales', { columns: 5 })], lines: [] })).toBeNull();
+        // Rows waiting for a decision still come first.
+        expect(nextStepOf({ ...flat, cards: [...flat.cards, card('held', { status: 'waiting', columns: 2 })] })).toMatchObject({ kind: 'waiting' });
+    });
+
+    it('puts a table below the one it links to and wraps a long row', () => {
+        const many = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, key: `t${i}`, name: `T${i}`, fields: [] }));
+        const { at } = placeCards(visibleMap(mapFromAppTables(many), false));
+        expect(new Set(Object.values(at).map((p) => p.y)).size).toBe(2);
+        const linked = placeCards(mapFromAppTables(TABLES.slice(1).concat([{ ...TABLES[0], fields: [] }])));
+        expect(linked.at.t_inv.y).toBeGreaterThan(linked.at.t_cust.y);
+    });
+});

@@ -1,10 +1,8 @@
 /**
- * Chat-local skills.
- *
- * The endpoint only answers usefully for a Standard-tier conversation, and
- * regeneration 400s with "Standard tier is not configured." on an install that
- * has not set one up. Neither is a broken screen, so a 404/403 collapses the
- * section entirely and any other failure to a single sentence.
+ * Chat-local skills: the stages of a conversation started on the retired Flow
+ * tier. Nothing makes new ones, so the section shows only for a conversation
+ * that has them. A 404/403 collapses it entirely and any other failure to a
+ * single sentence.
  */
 
 import React from 'react';
@@ -15,14 +13,14 @@ import { useTranslation } from '@/core/i18n';
 import type { ChatDetails } from '@/features/chat/hooks/useChatDetails';
 import type { SessionSkill } from '@/features/chat/model/types';
 import { useConfirm } from '@/shared/patterns';
-import { Button, Section, Spinner, Text } from '@/shared/ui';
+import { Section, Spinner, Text } from '@/shared/ui';
 
 import { SessionSkillRows } from './SessionSkillRows';
 
 export function SessionSkillsSection({ details }: { details: ChatDetails }) {
     const t = useTranslation();
     const confirm = useConfirm();
-    const { skillsQuery, regenerate, dropSkill } = details;
+    const { skillsQuery, dropSkill } = details;
     const error = skillsQuery.error;
     const heading = t('mobile.chat.details.session_skills', 'Session skills');
 
@@ -48,6 +46,9 @@ export function SessionSkillsSection({ details }: { details: ChatDetails }) {
         );
     }
 
+    const skills = skillsQuery.data?.skills ?? [];
+    if (skills.length === 0) return null;
+
     const askToRemove = async (skill: SessionSkill) => {
         const ok = await confirm({
             title: t('mobile.chat.details.remove_skill_title', 'Remove “{name}”?', { name: skill.name }),
@@ -63,16 +64,9 @@ export function SessionSkillsSection({ details }: { details: ChatDetails }) {
             subtitle={t('mobile.chat.details.session_skills_subtitle', 'The steps Bee Flow planned for this conversation. They live in this chat only.')}
         >
             <SessionSkillRows
-                skills={skillsQuery.data?.skills ?? []}
+                skills={skills}
                 activated={new Set(skillsQuery.data?.activatedSkillIds ?? [])}
                 onDelete={(skill) => void askToRemove(skill)}
-            />
-            <Button
-                label={t('mobile.chat.details.replan', 'Re-plan the steps')}
-                variant="secondary"
-                loading={regenerate.isPending}
-                disabled={regenerate.isPending}
-                onPress={() => regenerate.mutate()}
             />
         </Section>
     );

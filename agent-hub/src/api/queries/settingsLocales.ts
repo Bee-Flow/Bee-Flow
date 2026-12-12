@@ -4,6 +4,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '../../utils/helpers';
+import { apiRequest } from '../typedRequest';
 
 export function useUiLocales<L>() {
     return useQuery<L[], Error>({
@@ -21,4 +22,17 @@ export function useUiLocales<L>() {
         staleTime: 0,
         retry: false,
     });
+}
+
+/**
+ * Save the language the person picked on their own account (PUT /api/languages/user/locale), so what
+ * the server writes to them (notifications, mail) is in it too. The screen has switched already; a
+ * failure only leaves the account's language as it was.
+ */
+export async function saveOwnLocale(locale: string): Promise<void> {
+    try {
+        await apiRequest('PUT /api/languages/user/locale', { body: { locale } });
+    } catch (e) {
+        console.warn('[Preferences] saving the account language failed', e);
+    }
 }

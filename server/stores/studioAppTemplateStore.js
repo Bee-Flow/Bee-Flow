@@ -121,6 +121,9 @@ function mapRow(row, { includePayload = true } = {}) {
         ...(Array.isArray(payload.tests) && payload.tests.length ? { tests: payload.tests } : {}),
         ...(Array.isArray(payload.code) && payload.code.length ? { code: payload.code } : {}),
         ...(Array.isArray(payload.warehouseSources) && payload.warehouseSources.length ? { warehouseSources: payload.warehouseSources } : {}),
+        ...(Array.isArray(payload.warehouseModels) && payload.warehouseModels.length ? { warehouseModels: payload.warehouseModels } : {}),
+        ...(Array.isArray(payload.testData) && payload.testData.length ? { testData: payload.testData } : {}),
+        ...(Array.isArray(payload.baselines) && payload.baselines.length ? { baselines: payload.baselines } : {}),
     };
 }
 

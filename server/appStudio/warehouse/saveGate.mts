@@ -9,18 +9,26 @@
  *     organisation (the switch STUDIO_WH_ENABLED and, for a zero-knowledge organisation, the
  *     accepted declaration) and the app's data on Postgres (`engine_pg_required`)
  *
+ *   - a NEW model table or a changed recipe needs the same (a refresh is warehouse work)
+ *   - the access of an existing model table changes only in its panel, where the owner confirms it
+ *     (modelAccess.mts): any other save that changes it is refused
+ *
  * A save that leaves the warehouse words as they were passes whatever the switch says, so an app
  * whose warehouse was turned off can still be edited and its tables stay readable.
  */
 
 import { createRequire } from 'node:module';
 
-import { isRawTable, loadSources } from '../../core/dataEngine/dataModel/warehouseWords.mts';
+import { isModelTable, isRawTable, loadSources } from '../../core/dataEngine/dataModel/warehouseWords.mts';
+import { modelAccessRefusal } from './modelAccess.mts';
 import { pgEngineRefusal } from '../engineGate.mts';
 import { changedConnections, resetConfirmationsIn, syncSchedulesIn } from './sourceState.mts';
 import { warehouseAvailability, type Availability } from './warehouseSwitch.mts';
 
 const nodeRequire = createRequire(import.meta.url);
+// Key order does not count: a model read back from JSONB has its keys in another order than the one a client sends.
+const { stableStringify } = nodeRequire('../../utils/stableJson') as { stableStringify: (v: unknown, o?: { undefined?: 'drop' | 'null' }) => string | undefined };
+const same = (a: unknown, b: unknown): boolean => stableStringify(a, { undefined: 'drop' }) === stableStringify(b, { undefined: 'drop' });
 
 type Obj = Record<string, unknown>;
 type Client = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Obj[] }> };
@@ -51,7 +59,7 @@ function layerChange(previous: unknown, next: unknown): Obj | null {
 }
 
 /** The subject fields of a table as one text ('' for none), to compare two models. */
-const subjectsOf = (t: Obj | undefined): string => (t && Array.isArray(t.subjectFields) && t.subjectFields.length ? JSON.stringify(t.subjectFields) : '');
+const subjectsOf = (t: Obj | undefined): string => (t && Array.isArray(t.subjectFields) && t.subjectFields.length ? String(stableStringify(t.subjectFields)) : '');
 
 /**
  * True when the next model adds a raw table, adds or changes a load block, or adds or changes the
@@ -62,9 +70,10 @@ export function addsWarehouseWork(previous: unknown, next: unknown): boolean {
     const rawBefore = new Set(tablesOf(previous).filter(isRawTable).map((t) => t.id));
     if (tablesOf(next).some((t) => isRawTable(t) && !rawBefore.has(t.id))) return true;
     const before = new Map(tablesOf(previous).map((t) => [t.id, t]));
+    if (tablesOf(next).some((t) => isModelTable(t) && !same(t.recipe, before.get(t.id)?.recipe))) return true;
     if (tablesOf(next).some((t) => subjectsOf(t) !== '' && subjectsOf(t) !== subjectsOf(before.get(t.id)))) return true;
-    const loadsBefore = new Map(loadSources(previous).map((c) => [c.id, JSON.stringify(c.load)]));
-    return loadSources(next).some((c) => loadsBefore.get(c.id) !== JSON.stringify(c.load));
+    const loadsBefore = new Map(loadSources(previous).map((c) => [c.id, c.load]));
+    return loadSources(next).some((c) => !loadsBefore.has(c.id) || !same(loadsBefore.get(c.id), c.load));
 }
 
 /**
@@ -81,9 +90,11 @@ export async function warehouseAfterSave({ appId, previous, next, client }: { ap
 }
 
 export async function warehouseSaveRefusal(
-    { appId, previous, next, client }: { appId: string; previous: unknown; next: unknown; client: Client },
+    { appId, previous, next, client, modelAccess = null }: { appId: string; previous: unknown; next: unknown; client: Client; modelAccess?: string | null },
     deps: SaveGateDeps = realDeps,
 ): Promise<SaveRefusal | null> {
+    const access = modelAccessRefusal(previous, next, modelAccess);
+    if (access) return access;
     const moved = layerChange(previous, next);
     if (moved) {
         return {

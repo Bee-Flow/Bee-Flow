@@ -13,6 +13,8 @@
  *   computed  its expression reads a personal field of the same row
  *   derive    a rule whose source, condition, formula, expression or code names a personal field:
  *             the fields it fills (a details set fills fields of another table)
+ *   recipe    a model table's column whose lineage reads a personal field of an input table; a
+ *             count too when what it counts was computed by a formula (computedColumn)
  *
  * Followed through other tables up to MAX_HOPS deep, and within a row until nothing new is found.
  */
@@ -20,7 +22,8 @@
 import { createRequire } from 'node:module';
 
 import { referencedKeys } from '../../core/dataEngine/dataModel/computedDeps.mts';
-import { isLayerTable } from '../../core/dataEngine/dataModel/warehouseWords.mts';
+import { isLayerTable, isModelTable } from '../../core/dataEngine/dataModel/warehouseWords.mts';
+import { planRecipe, recipeRoots, type Column } from '../../core/dataEngine/queryCompilerRecipe.mts';
 import { detailsSetsOf, rulesOf, ruleTargetKeys } from '../derive/deriveShape.mts';
 import { ANY_HOPS, walkPath, type Model as MeasureModel, type Table as MeasureTable } from '../../core/dataEngine/measures/measurePaths.mts';
 
@@ -32,21 +35,35 @@ const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' &
 /** Column key → the kind of person data it holds (subject, name, email, …). */
 export type PersonalKinds = Record<string, string>;
 
-/** The person columns of a table: its subject fields, and on a raw table also the columns whose name says person. */
+/**
+ * The person columns of a table: its subject fields, and on a raw table also the columns whose name says person,
+ * unless a person decided such a column is not personal (`notPersonal`, the register's "Not personal").
+ */
 export function personalColumnsOf(table: unknown, o: { names?: boolean } = {}): PersonalKinds {
     if (!isObject(table)) return {};
     const out: PersonalKinds = {};
     const names = o.names ?? isLayerTable(table);
     if (names) {
         const { kindFromName } = nodeRequire('../../core/privacy/personalColumns') as { kindFromName: (f: unknown) => string | null };
+        const decided = new Set(Array.isArray(table.notPersonal) ? table.notPersonal : []);
         for (const f of Array.isArray(table.fields) ? table.fields : []) {
-            if (!isObject(f) || typeof f.key !== 'string') continue;
+            if (!isObject(f) || typeof f.key !== 'string' || decided.has(f.key)) continue;
             const kind = kindFromName(f);
             if (kind) out[f.key] = kind;
         }
     }
     for (const k of Array.isArray(table.subjectFields) ? table.subjectFields : []) if (typeof k === 'string') out[k] = 'subject';
     return out;
+}
+
+/**
+ * The columns of a raw table an erasure request looks for a person in: every column the register shows as
+ * personal, marked (its subject fields) or recognised by its name, unless a person decided it is not personal.
+ */
+export function searchFieldsOf(table: unknown): string[] {
+    if (!isObject(table)) return [];
+    const marked = Array.isArray(table.subjectFields) ? table.subjectFields.filter((k): k is string => typeof k === 'string') : [];
+    return [...new Set([...marked, ...Object.keys(personalColumnsOf(table, { names: true }))])];
 }
 
 /** Aggregate functions that answer how many, never a value of the column. */
@@ -140,14 +157,58 @@ function detailsKinds(model: unknown, table: Obj, hops: number): PersonalKinds {
     return out;
 }
 
+/** How deep computedColumn follows a column through the model tables under it. */
+const MAX_CHAIN = 16;
+
+/**
+ * Whether a recipe column's value was made by a formula (Column.computed): in its own recipe, or in a
+ * model table under it that it reads the column of, through the whole chain.
+ */
+export function computedColumn(model: unknown, col: Column, depth = MAX_CHAIN): boolean {
+    if (col.computed) return true;
+    if (depth <= 0) return false;
+    return col.reads.some((r) => {
+        const input = tableOf(model, r.table);
+        if (!input || !isModelTable(input)) return false;
+        const below = planRecipe(model, input).output.find((c) => c.key === r.field);
+        return !!below && computedColumn(model, below, depth - 1);
+    });
+}
+
+/**
+ * The columns of a model table that carry a person's value: a recipe column (an alias, a derived
+ * column, a group key, an aggregate, after any number of steps) whose lineage (`reads`,
+ * queryCompilerRecipe.mts) reads a personal field of an input table.
+ */
+function lineageKinds(model: unknown, table: Obj, hops: number): PersonalKinds {
+    if (!isModelTable(table)) return {};
+    const out: PersonalKinds = {};
+    const inputs = new Map<string, PersonalKinds>();
+    const kindsOf = (id: string): PersonalKinds => {
+        if (!inputs.has(id)) inputs.set(id, personalFieldsOf(model, tableOf(model, id), hops - 1));
+        return inputs.get(id) as PersonalKinds;
+    };
+    // Through every model table under it to the tables at the root (recipeRoots), so a chain of any
+    // length keeps a person's value personal. A count carries none (it answers how many), unless what
+    // it counts was computed: a formula can make a count answer whether a person's value is there.
+    const roots = recipeRoots(model, table);
+    for (const col of planRecipe(model, table).output) {
+        if (COUNTS.has(String(col.agg ?? '')) && !computedColumn(model, col)) continue;
+        const kind = (roots.reads.get(col.key) ?? []).map((r) => kindsOf(r.table)[r.field]).find((k) => typeof k === 'string');
+        if (kind) out[col.key] = kind;
+    }
+    return out;
+}
+
 /**
  * The fields of a table that hold or carry a person's value: its person columns (personalColumnsOf)
  * and every field whose value comes from one (the header).
  */
 export function personalFieldsOf(model: unknown, table: unknown, hops = MAX_HOPS): PersonalKinds {
     if (!isObject(table)) return {};
-    const out: PersonalKinds = { ...personalColumnsOf(table) };
+    const out: PersonalKinds = withoutDecided(model, table, personalColumnsOf(table));
     if (hops > 0) {
+        for (const [k, kind] of Object.entries(lineageKinds(model, table, hops))) out[k] ??= kind;
         for (const f of fieldsOf(table)) {
             const kind = typeof f.key === 'string' && !out[f.key] ? linkedKind(model, table, f, hops) : null;
             if (kind) out[f.key as string] = kind;
@@ -155,6 +216,27 @@ export function personalFieldsOf(model: unknown, table: unknown, hops = MAX_HOPS
         for (const [k, kind] of Object.entries(detailsKinds(model, table, hops))) out[k] ??= kind;
     }
     sameRowKinds(table, out);
+    return out;
+}
+
+/**
+ * A model table's columns that are personal only by their name, without those made from columns a person
+ * decided are not personal at the table they come from: that decision travels like a mark does.
+ */
+function withoutDecided(model: unknown, table: Obj, kinds: PersonalKinds): PersonalKinds {
+    if (!isModelTable(table)) return kinds;
+    const subjects = new Set(Array.isArray(table.subjectFields) ? table.subjectFields : []);
+    const roots = recipeRoots(model, table);
+    const decided = (id: string, field: string): boolean => {
+        const input = tableOf(model, id);
+        return !!input && Array.isArray(input.notPersonal) && input.notPersonal.includes(field);
+    };
+    const out: PersonalKinds = {};
+    for (const [key, kind] of Object.entries(kinds)) {
+        const reads = roots.reads.get(key) ?? [];
+        if (!subjects.has(key) && reads.length && reads.every((r) => decided(r.table, r.field))) continue;
+        out[key] = kind;
+    }
     return out;
 }
 

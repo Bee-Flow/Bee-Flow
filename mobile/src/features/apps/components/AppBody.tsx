@@ -47,7 +47,13 @@ export function AppBody({
                 />
             }
         >
-            {plan.blocks.length === 0 ? (
+            {plan.webOnly ? (
+                <EmptyState
+                    icon="Monitor"
+                    title={t('mobile.apps.open_on_web', 'Open on the web')}
+                    message={t('mobile.apps.code_screen_web_only', 'This screen is made for the web. Open the app in a browser to use it.')}
+                />
+            ) : plan.blocks.length === 0 ? (
                 <EmptyState
                     icon="Monitor"
                     title={t('mobile.apps.nothing_to_fill', 'Nothing to fill in here')}

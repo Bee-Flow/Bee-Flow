@@ -364,12 +364,12 @@ async function captureDocument({ doc, assets, viewport, fulfil = null, target = 
                 () => window.__bfMounted === true || !!window.__bfMountError,
                 { timeout: MOUNT_WAIT_MS, polling: 100 },
             ).catch((e) => bestEffort('services/appStudioRender:captureDocument#2', e));
-            await page.waitForTimeout(SETTLE_MS);
+            await require('./appStudioRenderCode.mts').settle(page, SETTLE_MS, MOUNT_WAIT_MS); // a code component on its own: until it drew
             await waitForFonts(page);
 
             const mountError = await page.evaluate(() => window.__bfMountError || null).catch((e) => fallback('services/appStudioRender:captureDocument#3', e, null));
             const { png, note } = await shoot(page, target);
-            return { png, mountError, consoleErrors, pageErrors, frameLog: await frames.read(page), cropNote: note };
+            return { png, mountError, consoleErrors, pageErrors, frameLog: await frames.read(page), cropNote: note, code: await require('./appStudioRenderCode.mts').readCodeOutcome(page) };
         },
     );
 }
@@ -466,9 +466,9 @@ function unavailable(reason, code) {
  *   model?: (Omit<DataModel, 'roles'> & { roles?: unknown }) | null, screenId?: string | null, asRole?: string | null,
  *   viewport?: 'desktop' | 'tablet' | 'mobile' | string | { width: number, height: number },
  *   deps?: Partial<ReturnType<typeof defaultDeps>> & { files?: Parameters<typeof makeFileFulfil>[1] } | null,
- *   view?: Record<string, unknown> | null, viewerId?: string | null }} [input]
+ *   view?: Record<string, unknown> | null, code?: Record<string, unknown> | null, viewerId?: string | null }} [input]
  */
-async function renderAppScreenshot({ app = null, definition = null, model = null, screenId = null, asRole = null, viewport = 'desktop', deps = null, view: rawView = null, viewerId = null } = {}) {
+async function renderAppScreenshot({ app = null, definition = null, model = null, screenId = null, asRole = null, viewport = 'desktop', deps = null, view: rawView = null, code = null, viewerId = null } = {}) {
     try {
         const d = { ...defaultDeps(), ...(deps || {}) };
 
@@ -526,7 +526,7 @@ async function renderAppScreenshot({ app = null, definition = null, model = null
             currentUser,
             previewRole: asRole || null,
             // Screenshot mode of the headless entry: query client, assets, shell, start state.
-            screenshot: view ? renderView.screenshotPayload(view) : {},
+            screenshot: view ? renderView.screenshotPayload(view) : {}, ...(code ? { code } : {}), // code: one code component on its own (code/codeRender.mts)
         }, { hostTheme: view ? view.hostTheme : null });
         const assets = {
             [BUNDLE_JS]: { contentType: 'text/javascript; charset=utf-8', body: bundle.js },
@@ -536,7 +536,7 @@ async function renderAppScreenshot({ app = null, definition = null, model = null
 
         const target = view && (view.nodeId || view.openModal) ? { nodeId: view.nodeId, fullPage: !!view.openModal } : null;
         const fulfil = makeFileFulfil(app && app.id ? app : null, (deps && deps.files) || {});
-        const shot = await withHardTimeout(d.capture({ doc, assets, viewport: vp, fulfil, target }), d.hardTimeoutMs);
+        const shot = await require('./screenSlots.mts').withScreenSlot(() => withHardTimeout(d.capture({ doc, assets, viewport: vp, fulfil, target }), d.hardTimeoutMs));
         if (!shot || !shot.png) {
             return unavailable(shot && shot.mountError
                 ? `the screen failed to mount: ${shot.mountError}`
@@ -554,7 +554,7 @@ async function renderAppScreenshot({ app = null, definition = null, model = null
             mountError: shot.mountError || null,
             consoleErrors: shot.consoleErrors || [],
             pageErrors: shot.pageErrors || [], frameLog: Array.isArray(shot.frameLog) ? shot.frameLog : [],
-            ...(shot.cropNote ? { cropNote: shot.cropNote } : {}),
+            ...(shot.cropNote ? { cropNote: shot.cropNote } : {}), ...(shot.code ? { code: shot.code } : {}),
         };
     } catch (e) {
         const msg = e && e.message ? e.message : String(e);
@@ -565,18 +565,10 @@ async function renderAppScreenshot({ app = null, definition = null, model = null
 module.exports = {
     renderAppScreenshot,
     VIEWPORTS,
+    // The screen tests' page (appStudioProbe.mts) is drawn with these pieces, handed to it.
+    probeScreen: (/** @type {import('./appStudioProbe.mts').ProbeInput} */ input) => require('./appStudioProbe.mts').probeScreen(input, { buildDataState, readRuntimeBundle, resolveViewport, resolveScreen, withHardTimeout, defaultDeps, PREVIEW_ORIGIN, BUNDLE_JS, BUNDLE_CSS }),
     // exposed for tests
-    _test: {
-        captureDocument, buildDataState,
-        composeRenderDocument,
-        dataCacheKey,
-        stableStringify,
-        resolveFilters,
-        resolveShape,
-        resolveParams,
-        buildRenderScope,
-        resolveScreen,
-    },
+    _test: { captureDocument, buildDataState, composeRenderDocument, dataCacheKey, stableStringify, resolveFilters, resolveShape, resolveParams, buildRenderScope, resolveScreen },
 };
 
 /** @typedef {import('../appStudio/actionExecutor/shared').DataModel} DataModel */

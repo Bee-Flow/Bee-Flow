@@ -34,8 +34,7 @@ interface TierCardProps {
 export default function TierCard(props: TierCardProps) {
     const { t } = useTranslation();
     const { tier, tierConfig, updateFn, defaults, expandedTier, setExpandedTier, chatModels, byProvider, hiddenModelIds, toggleHiddenModel } = props;
-    // The Flow tier has a bootstrap model to show even where the tier has no defaults (EU).
-    const hasSettings = !!defaults || tier.key === 'standard';
+    const hasSettings = !!defaults;
     const isExpanded = hasSettings && expandedTier === tier.key;
     const selectedModel = chatModels.find(m => m.id === tierConfig.modelId);
     const displayName = selectedModel ? getModelDisplayName(selectedModel) : null;

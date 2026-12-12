@@ -1,6 +1,6 @@
 /**
- * The detail panel of the Tests view, on the right (ui/Drawer, wide): a new test of an action, or
- * one saved test with its last run. A person writes, runs and confirms a test here without the AI:
+ * The detail panel of the Tests view, on the right (ui/Drawer, wide): a new test of an action or of
+ * a code component (./ComponentTestDrawer.tsx), or one saved test with its last run. A person writes, runs and confirms a test here without the AI:
  * one primary button (Save for a new test, Run for a saved one; Run saves an edit first), a menu
  * with Remove, and one "Bewerken" button that drafts a request about the test in the chat.
  */
@@ -16,8 +16,8 @@ import { Drawer } from '@/ui/Drawer';
 import { Menu } from '@/ui/Menu';
 import AskAiButton from '../inspector/AskAiButton';
 import useAskAi from '../inspector/useAskAi';
-import type { ActionInfo, TestOutcome, TestSaved, TestsApi, TestSummary } from './testsApi';
-import { useConfirmTest, useRemoveTest, useSaveTest, useTestDetail } from './testsApi';
+import type { ActionInfo, ComponentInfo, DataInfo, TestOutcome, TestsApi, TestSummary, TestWrite } from './testsApi';
+import { useBaseline, useConfirmTest, useRemoveTest, useSaveTest, useTestDetail } from './testsApi';
 import { ActionField, FormError, IntentField, LastRun, NameField } from './TestFields';
 import SpecEditor from './SpecForm';
 import { testAbout, testErrorText } from './actionWords';
@@ -26,6 +26,12 @@ import { useMayDo } from '../collab/buildRights';
 import OwnerPart from '../collab/OwnerPart';
 import { exampleSpec } from './specForm';
 import type { RowsApi } from './RowPicker';
+import { noticeOfSave, useGuardedClose } from './testDrawerParts';
+import { KindField, NewComponentTestDrawer, SavedComponentSpec, type NewTestKind } from './ComponentTestDrawer';
+import { NewDataTestDrawer, SavedDataSpec } from './DataTestDrawer';
+import { BaselinePanel, NewScreenTestDrawer, SavedScreenSpec } from './ScreenTestDrawer';
+import type { PersonaInfo, ScreenInfo } from './screenSpec';
+import { DATA_KINDS, type DataKind } from './dataTestForm';
 
 /** The `testId` that opens the panel on a new test. */
 export const NEW_TEST = '__new__';
@@ -50,40 +56,49 @@ export interface TestDetailProps {
     onCreated: (testId: string) => void;
     /** The rows a test can start from (injectable, tests). */
     rows?: RowsApi;
+    /** The code components a component test can draw. */
+    components?: ComponentInfo[];
+    /** The sources, recipes and measures a data test can be about, and the kinds a new test may be of. */
+    data?: DataInfo;
+    kinds?: NewTestKind[];
+    /** The screens a screen test can open, and the personas it can look as. */
+    screens?: ScreenInfo[];
+    personas?: PersonaInfo[];
+}
+
+/** The kinds a new test may be of: the ones the list offers, else what the app has to test. */
+function kindsOf(props: TestDetailProps): NewTestKind[] {
+    if (props.kinds) return props.kinds;
+    return [...(props.actionIds.length ? ['action' as const] : []), ...(props.screens?.length ? ['screen' as const] : []), ...(props.components?.length ? ['component' as const] : [])];
+}
+
+/** The form of a new test of `kind`: the drawer of that kind, with the kind choice at its top. */
+function NewDrawerOf({ kind, props, kindField }: { kind: NewTestKind; props: TestDetailProps; kindField: ReactNode }) {
+    const components = props.components ?? [];
+    const screens = props.screens ?? [];
+    if (isDataKind(kind)) return <NewDataTestDrawer key={kind} api={props.api} appId={props.appId} data={props.data} initial={kind} disabled={props.disabled} onClose={props.onClose} onCreated={props.onCreated} kindField={kindField} />;
+    if (kind === 'component' && components.length) return <NewComponentTestDrawer {...props} components={components} kindField={kindField} />;
+    if (kind === 'screen' && screens.length) return <NewScreenTestDrawer {...props} screens={screens} personas={props.personas ?? []} kindField={kindField} />;
+    return <NewTestDrawer {...props} kindField={kindField} />;
+}
+
+function NewTestDetail(props: TestDetailProps) {
+    const kinds = kindsOf(props);
+    const [chosen, setKind] = useState<NewTestKind | null>(null);
+    // The first kind the app can be tested with, until a person chooses another.
+    const kind: NewTestKind = chosen && kinds.includes(chosen) ? chosen : kinds[0] ?? 'action';
+    // More than one kind is possible: the choice sits at the top of every form.
+    const kindField = kinds.length > 1 ? <KindField value={kind} kinds={kinds} onChange={setKind} disabled={props.disabled} /> : null;
+    return <NewDrawerOf kind={kind} props={props} kindField={kindField} />;
 }
 
 export default function TestDetail(props: TestDetailProps) {
-    if (props.testId === NEW_TEST) return <NewTestDrawer {...props} />;
+    if (props.testId === NEW_TEST) return <NewTestDetail {...props} />;
     if (props.testId) return <TestDrawer key={props.testId} {...props} testId={props.testId} />;
     return null;
 }
 
-/** A save's answer as one notice: what is not mocked yet comes first, it decides whether the test can pass. */
-function noticeOfSave(out: TestSaved, saved: string): void {
-    if (out.hints?.length) toast.info(out.hints[0]);
-    else toast.success(saved);
-}
-
-/**
- * Closing the panel with edits that are not saved asks first: they would be gone without a word.
- * Answers the close to give the drawer, and the dialog to render.
- */
-function useGuardedClose(dirty: boolean, onClose: () => void): { close: () => void; run: (then: () => void) => void; dialog: ReactNode } {
-    const { t } = useTranslation();
-    const { confirm, confirmDialog } = useConfirm();
-    // Anything that leaves the panel (closing it, handing the test to the assistant) goes through here.
-    const run = (then: () => void) => {
-        if (!dirty) return then();
-        void confirm({
-            title: t('studio_tests.close_unsaved_title', 'Close without saving?'),
-            description: t('studio_tests.close_unsaved_body', 'Your changes to this test are not saved. Closing throws them away.'),
-            confirmLabel: t('studio_tests.close_unsaved_confirm', 'Throw away changes'),
-            cancelLabel: t('studio_tests.close_unsaved_cancel', 'Keep editing'),
-            destructive: true,
-        }).then((ok) => { if (ok) then(); });
-    };
-    return { close: () => run(onClose), run, dialog: confirmDialog };
-}
+const isDataKind = (kind: string): kind is DataKind => (DATA_KINDS as readonly string[]).includes(kind);
 
 /** What a new test starts from, per action: its example (./specForm.ts exampleSpec). */
 function useExample() {
@@ -91,7 +106,7 @@ function useExample() {
     return (action: ActionInfo | undefined) => specText(exampleSpec(action, t('studio_tests.example_ai_answer', 'An example answer')));
 }
 
-function NewTestDrawer({ api, appId, actionIds, actions, words, disabled, onClose, onCreated, rows }: TestDetailProps) {
+function NewTestDrawer({ api, appId, actionIds, actions, words, disabled, onClose, onCreated, rows, kindField }: TestDetailProps & { kindField?: ReactNode }) {
     const { t } = useTranslation();
     const save = useSaveTest(api, appId);
     const example = useExample();
@@ -122,8 +137,9 @@ function NewTestDrawer({ api, appId, actionIds, actions, words, disabled, onClos
             footer={<Button variant="primary" onClick={submit} busy={save.isPending} disabled={disabled || !ready}>{t('studio_tests.save', 'Save')}</Button>}
         >
             <div className="flex flex-col gap-4" data-testid="test-detail-new">
+                {kindField}
                 <p className="text-xs text-[var(--ui-text-muted)]" data-testid="test-covers">
-                    {t('studio_tests.what_a_test_covers', 'A test runs one action of this app in a closed world: from the values or the row you give it, it checks what the action would write, send or answer, and nothing is written or sent. Screens and automations are not tested here.')}
+                    {t('studio_tests.what_a_test_covers', 'A test runs one action of this app in a test copy: from your test data and the values or the row you give it, it checks what the action writes, sends or answers. Rows are written only in the copy and nothing is sent. Screens are not tested here.')}
                 </p>
                 <ActionField value={form.actionId} actionIds={actionIds} words={words} disabled={disabled} onChange={chooseAction} />
                 <NameField value={form.name} disabled={disabled} onChange={(v) => set({ name: v })} />
@@ -138,6 +154,9 @@ function NewTestDrawer({ api, appId, actionIds, actions, words, disabled, onClos
 }
 
 type SavedTest = TestSummary & { spec: Record<string, unknown> };
+
+/** The kind a save writes: the kind of the test it revises. */
+const writeKindOf = (kind: string): TestWrite['kind'] => (kind === 'component' || kind === 'screen' || isDataKind(kind) ? kind : 'action');
 
 /** The edits of a saved test, over what the server holds; Save writes a new revision. */
 function useTestDraft(api: TestsApi, appId: string, test: SavedTest | undefined) {
@@ -156,7 +175,7 @@ function useTestDraft(api: TestsApi, appId: string, test: SavedTest | undefined)
         if (!test) return;
         if ('error' in read) return setError(t('studio_tests.invalid_json', 'This is not valid JSON.'));
         setError(null);
-        save.mutate({ testId: test.id, write: { kind: 'action', target: { actionId: String(test.target.actionId ?? '') }, name: test.name, spec: read.spec, intent: intent.trim() || null } }, {
+        save.mutate({ testId: test.id, write: { kind: writeKindOf(test.kind), target: test.target, name: test.name, spec: read.spec, intent: intent.trim() || null } }, {
             onSuccess: (out) => { setDraft({}); noticeOfSave(out, t('studio_tests.saved', 'Saved')); then?.(); },
             onError: (e) => fail(e, t('studio_tests.save_failed', 'The test could not be saved.')),
         });
@@ -177,7 +196,17 @@ function useTestDraft(api: TestsApi, appId: string, test: SavedTest | undefined)
     };
 }
 
-function TestDrawer({ api, appId, testId, actions, words, outcome, running, disabled, onRun, onClose, onOpenRun, rows }: TestDetailProps & { testId: string }) {
+/**
+ * Whether the stored test compares with a look, and whether a look it drew waits for approval. The
+ * look is read for the test as it is stored: a box ticked in an edit not saved yet has none to read.
+ */
+function useLookWaiting(api: TestsApi, appId: string, test: (TestSummary & { spec?: Record<string, unknown> }) | null | undefined): { storedBaseline: boolean; lookWaiting: boolean } {
+    const storedBaseline = !!test && test.kind === 'screen' && test.spec?.baseline === true;
+    const look = useBaseline(api, appId, test?.id ?? null, storedBaseline);
+    return { storedBaseline, lookWaiting: storedBaseline && !!look.data && !look.data.approved && !!look.data.proposed };
+}
+
+function TestDrawer({ api, appId, testId, actions, words, outcome, running, disabled, onRun, onClose, onOpenRun, rows, components, data, screens, personas }: TestDetailProps & { testId: string }) {
     const { t } = useTranslation();
     const q = useTestDetail(api, appId, testId);
     const test = q.data?.test;
@@ -187,6 +216,7 @@ function TestDrawer({ api, appId, testId, actions, words, outcome, running, disa
     const run = () => (d.dirty ? d.saveEdit(() => onRun(testId)) : onRun(testId));
     const mayRun = useMayDo('tests_run');
     const guard = useGuardedClose(d.dirty, onClose);
+    const { storedBaseline, lookWaiting } = useLookWaiting(api, appId, test);
     const footer = test ? (
         <TestFooter api={api} appId={appId} test={test} about={about} disabled={disabled} onClose={onClose} leave={guard.run}>
             <Button onClick={() => d.saveEdit()} busy={d.saving} disabled={disabled || !d.dirty}>{t('studio_tests.save', 'Save')}</Button>
@@ -200,12 +230,13 @@ function TestDrawer({ api, appId, testId, actions, words, outcome, running, disa
             {test ? (
                 <div className="flex flex-col gap-4" data-testid="test-detail">
                     <p className="text-xs text-[var(--ui-text-muted)]">{metaLine(test, t, about)}</p>
-                    <LastRun test={test} outcome={outcome} onOpenRun={onOpenRun} />
+                    <LastRun test={test} outcome={outcome} onOpenRun={onOpenRun} lookWaiting={lookWaiting} />
                     <IntentField
                         value={d.intent} onChange={d.setIntent} disabled={disabled}
                         confirmed={test.confirmed && d.intent === (test.intent ?? '')} onConfirm={d.confirmIntent} confirming={d.confirming}
                     />
-                    <SpecEditor text={d.spec} onChange={d.setSpec} action={action} disabled={disabled} appId={appId} rows={rows} />
+                    <TestSpecPart test={test} text={d.spec} onChange={d.setSpec} action={action} components={components} data={data} screens={screens} personas={personas} disabled={disabled} appId={appId} rows={rows} />
+                    {comparesWithBaseline(test, d.spec) ? <BaselinePanel api={api} appId={appId} testId={test.id} disabled={disabled} saved={storedBaseline} /> : null}
                     <p className="text-xs text-[var(--ui-text-subtle)]">{t('studio_tests.coverage_title', 'Coverage')}: {coverageWord(test.coverage, t)}</p>
                     <FormError message={d.error} />
                 </div>
@@ -217,6 +248,26 @@ function TestDrawer({ api, appId, testId, actions, words, outcome, running, disa
             {guard.dialog}
         </Drawer>
     );
+}
+
+/** The test itself: the form of its kind over the JSON text the drawer saves. */
+function TestSpecPart({ test, text, onChange, action, components, data, screens, personas, disabled, appId, rows }: {
+    test: SavedTest; text: string; onChange: (v: string) => void; action: ActionInfo | undefined; components: ComponentInfo[] | undefined; data: DataInfo | undefined;
+    screens: ScreenInfo[] | undefined; personas: PersonaInfo[] | undefined; disabled: boolean; appId: string; rows?: RowsApi;
+}) {
+    if (test.kind === 'screen') return <SavedScreenSpec text={text} onChange={onChange} screenId={String(test.target.screenId ?? '')} screens={screens ?? []} personas={personas ?? []} disabled={disabled} />;
+    if (isDataKind(test.kind)) {
+        const target = String(test.target.source ?? test.target.table ?? test.target.measure ?? '');
+        return <SavedDataSpec kind={test.kind} target={target} text={text} data={data} disabled={disabled} onChange={onChange} />;
+    }
+    if (test.kind === 'component') return <SavedComponentSpec text={text} onChange={onChange} component={components?.find((c) => c.name === test.target.component)} disabled={disabled} />;
+    return <SpecEditor text={text} onChange={onChange} action={action} disabled={disabled} appId={appId} rows={rows} />;
+}
+
+/** Whether a saved screen test compares the page with a baseline (the panel with the look is shown then). */
+function comparesWithBaseline(test: SavedTest, text: string): boolean {
+    const read = readSpec(text);
+    return test.kind === 'screen' && !('error' in read) && read.spec.baseline === true;
 }
 
 /** The footer of a saved test: "Bewerken" on the left, the menu, then the caller's Save and Run. */

@@ -72,7 +72,7 @@ const realAiRuntime = require('./aiRuntime');
 // ── aiRuntime stub (controllable per test) ───────────────────────────────────
 const calls = { resolveOwnerModel: [], extractDocuments: [], groundWithKB: [], runStructured: [], runText: [] };
 const aiState = {
-    model: { modelId: 'm-std', options: {}, supportsVision: false, tierName: 'standard' },
+    model: { modelId: 'm-std', options: {}, supportsVision: false, tierName: 'fast' },
     structured: { rows: [{ vendor: 'ACME', amount: 10 }, { vendor: 'Globex', amount: 20 }] },
     genStructured: { title: 'Ticket', priority: 'high' },
     text: 'a concise summary',
@@ -716,7 +716,7 @@ test('ai_extract: no rows array is a 422 naming the model — after ONE retry', 
         }, ctx());
         assert.strictEqual(res.ok, false, 'never a cheerful ok:true with nothing written');
         assert.match(res.error, /m-std/, 'the model that failed is named');
-        assert.match(res.error, /standard/, 'and the tier it came from');
+        assert.match(res.error, /fast/, 'and the tier it came from');
         assert.strictEqual(attempts, 2, 'exactly one retry — a 163-drawing loop must not triple the bill');
     } finally {
         aiRuntime.runStructuredWithTools = original;
@@ -732,7 +732,7 @@ test('ai_extract: the result says WHICH model answered', async () => {
     // "The AI is bad at drawings" and "the AI was a 0.6B text model" look the
     // same from the outside unless the run records this.
     assert.strictEqual(res.result.model, 'm-std');
-    assert.strictEqual(res.result.tier, 'standard');
+    assert.strictEqual(res.result.tier, 'fast');
 });
 
 test('modelTier from a formula picks the right model (spec)', async () => {
@@ -769,12 +769,12 @@ test('modelTier: a formula that gives no tier name uses the default tier, with a
 
 test('modelTier: a formula tier that is not set up says which tier answered', async () => {
     const saved = aiState.model;
-    aiState.model = { modelId: 'm-std', options: {}, supportsVision: false, tierName: 'standard', askedTier: 'turbo', fellBack: true };
+    aiState.model = { modelId: 'm-std', options: {}, supportsVision: false, tierName: 'fast', askedTier: 'turbo', fellBack: true };
     try {
         const step = { kind: 'ai_generate', prompt: 'Summarize', output: 'structured', schema: [{ name: 'title' }], resultVar: 'out', modelTier: { kind: 'static', value: 'turbo' } };
         const r = await actionExecutor.executeDataStep(app, model, step, ctx());
         assert.strictEqual(r.ok, true, r.error);
-        assert.deepStrictEqual(r.notes, ['The model tier "turbo" is not set up in this workspace; "standard" was used.']);
+        assert.deepStrictEqual(r.notes, ['The model tier "turbo" is not set up in this workspace; "fast" was used.']);
         assert.strictEqual(r.result.notes, undefined, 'a structured result keeps its own fields');
     } finally {
         aiState.model = saved;

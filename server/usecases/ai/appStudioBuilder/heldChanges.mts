@@ -35,6 +35,8 @@
  *                     person confirms it. The tool checks the proposal first and
  *                     the loop holds it after the call (holdProposal): ONE card
  *                     per cause, every change in it with before and after.
+ *   app_propose_baseline  always: a baseline is approved by a person. The tool runs the screen test once
+ *                     and its drawing waits as a proposal; the card's "apply" approves it.
  *   any call after which app code reaches more (heldCode.mts): undone and held.
  *   any data model save of a published app that the check of the live app
  *                     refuses for acknowledgements (holdGoLiveSave, after the
@@ -48,7 +50,7 @@ import { saveAfterCall } from './saveAfterCall.mts';
 import type { PersistResult } from './saveAfterCall.mts';
 import { asConfirmed, inBuilderCall } from '../../../appStudio/goLive/saveScope.mts';
 import type { HeldRefusal } from '../../../appStudio/goLive/saveScope.mts';
-import { APPLY, MAX_HELD_ARGS_CHARS, SKIP, isObj, oneLine } from './heldCard.mts';
+import { APPLY, MAX_HELD_ARGS_CHARS, SKIP, WAITS_MSG, appliedAs, isObj, localCard, oneLine } from './heldCard.mts';
 import type { ConfirmCard, HeldChange, Send, TurnLike } from './heldCard.mts';
 import { mayTouchCode } from '../../../appStudio/codeReachPolicy.mts';
 import { isBuilderTurn } from '../../../appStudio/builderTools/builderTurnRights.mts';
@@ -71,11 +73,11 @@ export type { CardChange, ConfirmCard, HeldChange } from './heldCard.mts';
 export { APPLY, SKIP } from './heldCard.mts';
 const { PUBLIC_ROLE_KEY: PUBLIC_ROLE } = nodeRequire('../../../core/dataEngine/dataModel/vocabulary.js') as { PUBLIC_ROLE_KEY: string };
 
-import { PROPOSE_EXPECTATION } from './heldProposal.mts';
-export { PROPOSE_EXPECTATION, holdProposal } from './heldProposal.mts';
+import { PROPOSE_BASELINE, PROPOSE_EXPECTATION, isTestProposal } from './heldProposal.mts';
+export { PROPOSE_BASELINE, PROPOSE_EXPECTATION, holdProposal } from './heldProposal.mts';
 export const PROPOSE_FIELD_CHANGE = 'app_propose_field_change';
-const { WAREHOUSE_CONFIRMABLE, warehouseConfirmPrompt } = nodeRequire('../../../appStudio/warehouse/heldSources.mts') as typeof import('../../../appStudio/warehouse/heldSources.mts');
-export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive', PROPOSE_EXPECTATION, PROPOSE_FIELD_CHANGE, ...WAREHOUSE_CONFIRMABLE]);
+const { WAREHOUSE_CONFIRMABLE, warehouseConfirmPrompt, recipeNeedsConfirm } = nodeRequire('../../../appStudio/warehouse/heldSources.mts') as typeof import('../../../appStudio/warehouse/heldSources.mts');
+export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive', PROPOSE_EXPECTATION, PROPOSE_BASELINE, PROPOSE_FIELD_CHANGE, ...WAREHOUSE_CONFIRMABLE]);
 
 const quoted = (t: unknown): string => `"${oneLine(t).slice(0, 80)}"`;
 const modelOf = (draft: Draft): Model => (isObj(draft.dataModel) ? draft.dataModel as Model : {});
@@ -217,23 +219,29 @@ export function holdCall(name: string, args: unknown, draft: Draft): HoldOutcome
     }
     const card: ConfirmCard = { id: `confirm_${randomUUID()}`, header: 'Confirm change', prompt: prompt.slice(0, 1000), options: [APPLY, SKIP] };
     return {
-        held: { name, args: a, prompt: card.prompt },
+        // The card names what the steps break; the person's "apply" is the confirmation the save asks for. The model cannot give it.
+        held: { name, args: name === 'app_set_recipe' && recipeNeedsConfirm(a, draft) ? { ...a, confirm: true } : a, prompt: card.prompt },
         card,
         result: {
             error: `Not applied yet: ${name} changes live data, so it waits for the user's confirmation (the chat shows them a card). End your turn now with one short sentence that says what waits for their confirmation. Do not call it again: when they confirm, it is applied for you.`,
+            msg: WAITS_MSG,
         },
     };
 }
 
+const strings = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : null);
+
 /** The held change of the last turn, and whether this message is the card's answer "apply". */
 export function readConfirmation(prior: unknown, message: unknown): { held: HeldChange; confirmed: boolean } | null {
     if (!isObj(prior) || typeof prior.name !== 'string' || !isObj(prior.args) || typeof prior.prompt !== 'string') return null;
-    const acks = Array.isArray(prior.acks) ? prior.acks.filter((k): k is string => typeof k === 'string') : null;
-    const widens = Array.isArray(prior.widens) ? prior.widens.filter((k): k is string => typeof k === 'string') : null;
+    const acks = strings(prior.acks);
+    const widens = strings(prior.widens);
     if (!CONFIRMABLE_TOOLS.has(prior.name) && !acks && !widens) return null;
-    const held: HeldChange = { name: prior.name, args: prior.args, prompt: prior.prompt, ...(acks ? { acks } : {}), ...(widens ? { widens } : {}) };
+    const apply = typeof prior.apply === 'string' ? prior.apply : null;
+    const held: HeldChange = { name: prior.name, args: prior.args, prompt: prior.prompt, ...(acks ? { acks } : {}), ...(widens ? { widens } : {}), ...(apply ? { apply } : {}) };
     const answer = (parseAnswersText(message) || []).find((p) => oneLine(p.prompt) === oneLine(held.prompt));
-    return { held, confirmed: !!answer && oneLine(answer.answer) === APPLY };
+    // "Apply" as the card showed it, in the person's language, or the English one.
+    return { held, confirmed: !!answer && [APPLY, apply].includes(oneLine(answer.answer)) };
 }
 
 /** What the model is told about the held change at the start of the next turn. */
@@ -268,8 +276,8 @@ export function gateConfirmable(name: string, args: unknown, turn: TurnLike, ctx
     const hold = holdCall(name, args, ctx.draftWrap);
     if (!hold) return null;
     if ('held' in hold) {
-        turn.heldChange = hold.held;
-        ctx.send('review_questions', { questions: [hold.card] });
+        turn.heldChange = { ...hold.held, ...appliedAs(ctx.draftWrap) };
+        ctx.send('review_questions', { questions: [localCard(hold.card, ctx.draftWrap)] });
     }
     return hold.result;
 }
@@ -282,7 +290,7 @@ export function gateConfirmable(name: string, args: unknown, turn: TurnLike, ctx
  * live version reads under `block`) goes back to the model, saying where the user decides it.
  * Null when the call was not refused by that check.
  */
-export function holdGoLiveSave({ name, args, result }: { name: string; args: unknown; result: unknown }, refusal: HeldRefusal | null, turn: TurnLike, ctx: { send: Send }): Obj | null {
+export function holdGoLiveSave({ name, args, result }: { name: string; args: unknown; result: unknown }, refusal: HeldRefusal | null, turn: TurnLike, ctx: { send: Send; draftWrap?: unknown }): Obj | null {
     if (!refusal || !isObj(result) || !result.error) return null;
     if (refusal.outcome !== 'needs_ack' || !refusal.missingAcks.length) {
         const where = name === 'app_remove_source' ? REMOVE_IN_SOURCES : 'The user decides this in the app editor: they open the data model there and save the change, answering the check.';
@@ -296,10 +304,11 @@ export function holdGoLiveSave({ name, args, result }: { name: string; args: unk
     const n = refusal.missingAcks.length;
     const prompt = `This change affects the published app and needs your acknowledgement (${n} ${n === 1 ? 'change' : 'changes'}): ${shown.slice(0, 8).join(' ')}${shown.length > 8 ? ' …' : ''} Apply it anyway?`;
     const card: ConfirmCard = { id: `confirm_${randomUUID()}`, header: 'Confirm change to the live app', prompt: prompt.slice(0, 1000), options: [APPLY, SKIP] };
-    turn.heldChange = { name, args: a, prompt: card.prompt, acks: [...refusal.missingAcks] };
-    ctx.send('review_questions', { questions: [card] });
+    turn.heldChange = { name, args: a, prompt: card.prompt, acks: [...refusal.missingAcks], ...appliedAs(ctx.draftWrap) };
+    ctx.send('review_questions', { questions: [localCard(card, ctx.draftWrap)] });
     return {
         error: `Not applied yet: ${name} changes the data model of the published app, so it waits for the user's acknowledgement (the chat shows them a card with each change). End your turn now with one short sentence on what waits. Do not call it again: when they confirm, it is applied for you.`,
+        msg: WAITS_MSG,
     };
 }
 
@@ -322,8 +331,9 @@ type ApplyProposal = (draftWrap: unknown, held: unknown) => Promise<Obj>;
  */
 async function applyHeld(held: HeldChange, draftWrap: DraftWrap, apply: (n: string, a: unknown, d: unknown) => Promise<unknown>, applyProposal?: ApplyProposal): Promise<unknown> {
     if (held.acks) return asConfirmed(String(draftWrap.userId ?? ''), held.acks, () => Promise.resolve(apply(held.name, held.args, draftWrap)));
-    if (held.name !== PROPOSE_EXPECTATION) return apply(held.name, held.args, draftWrap);
-    const run = applyProposal ?? (nodeRequire('../../../appStudio/builderTools/runTools.mts') as { applyHeldProposal: ApplyProposal }).applyHeldProposal;
+    if (!isTestProposal(held.name)) return apply(held.name, held.args, draftWrap);
+    const tools = nodeRequire('../../../appStudio/builderTools/runTools.mts') as { applyHeldProposal: ApplyProposal; applyHeldBaseline: ApplyProposal };
+    const run = applyProposal ?? (held.name === PROPOSE_BASELINE ? tools.applyHeldBaseline : tools.applyHeldProposal);
     const out = await run(draftWrap, held.args);
     return out.ok ? out : { error: Array.isArray(out.skipped) ? `nothing applied: ${out.skipped.join(', ')}` : out.error };
 }
@@ -365,7 +375,7 @@ export async function settleHeldChange({ prior, message, workMode, draftWrap, se
         return confirmationNoteBody(held, { applied: false, reason: `the builder refused it: ${oneLine((result as Obj).error).slice(0, 300)}${where}` });
     }
     // A confirmed test change is no build: it leaves the draft as it is.
-    if (held.name === PROPOSE_EXPECTATION) return confirmationNoteBody(held, { applied: true, result });
+    if (isTestProposal(held.name)) return confirmationNoteBody(held, { applied: true, result });
     turn.mutatingToolCalls += 1;
     turn.builtThisTurn = true;
     const saved = tools.savesDraftAfter(held.name) ? await saveAfterCall(turn, result, { send, sendError, draftWrap }, tools.persistDraft) : null;

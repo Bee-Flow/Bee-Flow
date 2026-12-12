@@ -135,7 +135,8 @@ const SCANS = Object.freeze({
                                             'published', COALESCE(s.published_definition, '{}'::jsonb)),
                          '$.**.agentId') AS v(val)
                WHERE jsonb_typeof(v.val) = 'string'
-                 AND (v.val #>> '{}') = ANY($1::text[])`,
+                 AND (v.val #>> '{}') = ANY($1::text[])
+                 AND s.twin_of IS NULL`,
     },
     // W3's `bridge_grants.agent`. The exact shape is W3's to choose, so all
     // three plausible ones are covered: a nested `agentId` key at any depth

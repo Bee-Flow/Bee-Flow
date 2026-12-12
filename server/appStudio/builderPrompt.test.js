@@ -943,7 +943,8 @@ test('the draft state says NOT NAMED YET on its first line while the app is Unti
     const untitled = renderDraftState(emptyDefinition());
     assert.match(untitled.split('\n')[0], /^app "Untitled app" icon=\w+ — NOT NAMED YET: call app_set_meta$/);
     const named = renderDraftState(emptyDefinition('Facturen'));
-    assert.match(named.split('\n')[0], /^app "Facturen" icon=\w+$/);
+    // A named app says the name is the user's: the model keeps it unless asked.
+    assert.match(named.split('\n')[0], /^app "Facturen" icon=\w+ — the user's own name: keep it and the description unless they ask for new ones$/);
     assert.ok(!named.includes('NOT NAMED YET'));
 });
 
