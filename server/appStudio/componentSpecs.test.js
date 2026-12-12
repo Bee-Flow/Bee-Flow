@@ -43,10 +43,10 @@ const {
 
 // ── Version + limits ────────────────────────────────────────────────────────
 
-test('the base schema version is 2, the newest is 3, and 1, 2 and 3 are accepted', () => {
+test('the base schema version is 2, the newest is 4, and 1 to 4 are accepted', () => {
     assert.equal(specs.SCHEMA_VERSION_BASE, 2);
-    assert.equal(SCHEMA_VERSION_CURRENT, 3);
-    assert.deepEqual(SCHEMA_VERSIONS_ACCEPTED, [1, 2, 3]);
+    assert.equal(SCHEMA_VERSION_CURRENT, 4);
+    assert.deepEqual(SCHEMA_VERSIONS_ACCEPTED, [1, 2, 3, 4]);
 });
 
 test('v2 limits are present with the contracted values', () => {
@@ -70,10 +70,10 @@ test('v2 limits are present with the contracted values', () => {
 
 // ── Bindings / formula scope ────────────────────────────────────────────────
 
-test('binding kinds add the v2 data kinds on top of v1', () => {
+test('binding kinds add the v2 data kinds on top of v1, and measures since schema 4', () => {
     // `aggregate` reuses the server's existing compileAggregate descriptor, so
     // it adds a binding kind without adding a second query vocabulary.
-    assert.deepEqual(BINDING_KINDS, ['static', 'actionResult', 'formula', 'record', 'records', 'dataset', 'connector', 'aggregate']);
+    assert.deepEqual(BINDING_KINDS, ['static', 'actionResult', 'formula', 'record', 'records', 'dataset', 'connector', 'aggregate', 'measures']);
 });
 
 test('formula scope roots include every documented root', () => {
@@ -302,7 +302,7 @@ test('every step spec has a fields table', () => {
 test('buildCatalog is JSON-serializable and advertises the base version for new definitions', () => {
     const cat = buildCatalog();
     assert.equal(cat.schemaVersion, 2);
-    assert.deepEqual(cat.acceptedSchemaVersions, [1, 2, 3]);
+    assert.deepEqual(cat.acceptedSchemaVersions, [1, 2, 3, 4]);
     assert.deepEqual(cat.events, EVENT_NAMES);
     assert.ok(cat.actions.stepKinds && cat.actions.stepSpecs, 'catalog exposes step schema');
     assert.deepEqual(cat.bindings.formulaScopeRoots, FORMULA_SCOPE_ROOTS);

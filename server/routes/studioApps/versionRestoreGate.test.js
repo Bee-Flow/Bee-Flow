@@ -25,6 +25,10 @@ let snapshot = emptyDefinition('Snapshot');
 /** Statements that change an app or its snapshots (the stores' own schema bookkeeping is not what is asked here). */
 const isAppWrite = (sql) => {
     const s = sql.trimStart().toUpperCase();
+    // The store's start sorts old snapshots into their lane (stores/studioApp/goLiveSchema.mts): bookkeeping.
+    if (s.includes("SET LANE = 'PUBLISHED' WHERE SUMMARY")) return false;
+    // ...and stamps the newest of them with the live version number.
+    if (s.startsWith('UPDATE STUDIO_APP_VERSIONS V SET PUBLISHED_VERSION = A.PUBLISHED_VERSION')) return false;
     return (s.startsWith('INSERT') || s.startsWith('UPDATE') || s.startsWith('DELETE')) && s.includes('STUDIO_APP');
 };
 
@@ -45,6 +49,8 @@ const { db, api } = h.routeUnderTest(test, '/api/studio-apps', () => require('..
     },
 });
 const writes = () => db.calls.filter((c) => isAppWrite(c.sql));
+/** The write that puts a definition back over the app's draft. */
+const appUpdates = () => writes().filter((c) => c.sql.trimStart().toUpperCase().startsWith('UPDATE STUDIO_APPS'));
 
 test('a snapshot written by a newer install is refused with 409 schema_newer and nothing is written', async () => {
     snapshot = { ...emptyDefinition('Later'), schemaVersion: SCHEMA_VERSION_CURRENT + 1 };
@@ -63,7 +69,7 @@ test('a snapshot with validator errors is restored verbatim and the findings com
     assert.strictEqual(res.body.version, 5);
     assert.ok(res.body.findings.errors.some((e) => e.code === 'screens.missing'), JSON.stringify(res.body.findings));
     assert.ok(Array.isArray(res.body.findings.warnings) && Array.isArray(res.body.findings.repairs));
-    const [update] = writes();
+    const [update] = appUpdates();
     assert.ok(update, 'the restore wrote');
     assert.strictEqual(update.params[0], JSON.stringify(snapshot), 'the snapshot bytes, not a canonicalized copy');
 });
@@ -78,8 +84,13 @@ test('a snapshot with uploaded files and triggers goes back verbatim: the files 
     const res = await api.call('POST', URL, { body: {} });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     const all = writes();
-    assert.strictEqual(all.length, 1, all.map((w) => w.sql).join('\n'));
-    assert.strictEqual(all[0].params[0], JSON.stringify(snapshot));
+    // The draft as it was, the restore itself, and the history's new entry: nothing else.
+    assert.strictEqual(all.length, 3, all.map((w) => w.sql).join('\n'));
+    const [before, update, restored] = all;
+    // Told apart by what they write: the history's summary lines, and the definition.
+    assert.strictEqual(before.params[4], `Before restoring ${VERSION_ID}`);
+    assert.strictEqual(update.params[0], JSON.stringify(snapshot));
+    assert.deepStrictEqual([restored.params[3], restored.params[4]], [JSON.stringify(snapshot), `Restored from ${VERSION_ID}`]);
     assert.ok(!all.some((w) => /TRIGGER|WEBHOOK|ATTACHMENT/i.test(w.sql)), 'no trigger, webhook or file row is written by a restore');
 });
 

@@ -113,7 +113,11 @@ async function setStudioAppPublished(io, id, isPublished, ownerId, sharedGroups 
         if (isPublished) {
             // Same transaction as the freeze (atomic) — pass the client so the
             // snapshot never commits independently of published_definition.
-            await createVersionSnapshot(id, ownerId, frozenPayload, 'Published', { client });
+            const snapshotId = await createVersionSnapshot(id, ownerId, frozenPayload, 'Published', { client });
+            // The live snapshot (republish.mts can point it at an older publication later), and the
+            // version it carries, so making it live again restores a known version number.
+            await client.query(`UPDATE studio_apps SET published_snapshot_id = $1 WHERE id = $2`, [snapshotId, id]);
+            await client.query(`UPDATE studio_app_versions SET published_version = $1 WHERE id = $2`, [frozenVersion, snapshotId]);
         }
         return true;
     });
@@ -204,11 +208,12 @@ async function publishDefinitionWith(io, client, id, definition, version, { mana
         table: 'studio_apps',
         updates: write,
         columnMap: APP_PUBLISH_COLUMNS,
-        extraSet: ['updated_at = NOW()'],
+        // A deploy writes no snapshot: no snapshot is the live one any more.
+        extraSet: ['updated_at = NOW()', 'published_snapshot_id = NULL'],
         where: [{ col: 'id', value: id }],
     });
     await client.query(built.sql, built.params);
     return true;
 }
 
-module.exports = { setStudioAppPublished, setStudioAppAudience, publishDefinitionWith };
+module.exports = { setStudioAppPublished, setStudioAppAudience, publishDefinitionWith, readThemePrimary };

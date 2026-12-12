@@ -16,23 +16,23 @@ const ICON = 'h-3 w-3';
 export default function DeviceSwitch() {
     const { t } = useTranslation();
     const { previewDevice, dispatch } = useAppEditorState();
-    const framed = (device: Exclude<PreviewDevice, 'fit'>) => (
-        <span className="sr-only">
-            {t('studio_apps_device.option', '{device}, {width} px', { device: deviceLabel(device, t), width: DEVICE_WIDTH[device] })}
-        </span>
-    );
+    const name = (device: Exclude<PreviewDevice, 'fit'>) => t('studio_apps_device.option', '{device}, {width} px', { device: deviceLabel(device, t), width: DEVICE_WIDTH[device] });
+    const framed = (device: Exclude<PreviewDevice, 'fit'>) => <span className="sr-only">{name(device)}</span>;
+    const fit = t('studio_apps_device.fit', 'Fit to canvas');
     return (
         <div className="shrink-0" data-testid="device-switch">
             <SegmentedControl<PreviewDevice>
                 size="sm"
+                // Every option is an icon, so none needs the padding and the gap of a word.
+                className="*:px-2! *:gap-0!"
                 ariaLabel={t('studio_apps_device.switch_aria', 'Preview width')}
                 value={previewDevice}
                 onChange={(device) => dispatch({ type: 'set_preview_device', device })}
                 options={[
-                    { value: 'fit', label: <span className="sr-only">{t('studio_apps_device.fit', 'Fit to canvas')}</span>, icon: <Maximize2 className={ICON} aria-hidden="true" /> },
-                    { value: 'desktop', label: framed('desktop'), icon: <Monitor className={ICON} aria-hidden="true" /> },
-                    { value: 'tablet', label: framed('tablet'), icon: <Tablet className={ICON} aria-hidden="true" /> },
-                    { value: 'phone', label: framed('phone'), icon: <Smartphone className={ICON} aria-hidden="true" /> },
+                    { value: 'fit', label: <span className="sr-only">{fit}</span>, title: fit, icon: <Maximize2 className={ICON} aria-hidden="true" /> },
+                    { value: 'desktop', label: framed('desktop'), title: name('desktop'), icon: <Monitor className={ICON} aria-hidden="true" /> },
+                    { value: 'tablet', label: framed('tablet'), title: name('tablet'), icon: <Tablet className={ICON} aria-hidden="true" /> },
+                    { value: 'phone', label: framed('phone'), title: name('phone'), icon: <Smartphone className={ICON} aria-hidden="true" /> },
                 ]}
             />
         </div>

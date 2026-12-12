@@ -19,7 +19,7 @@ const { makeRunLogStore } = require('../../stores/studioAppData/runLogStore.mts'
 const { startRun, withRunLog, NOOP_RECORDER, toStepRecord } = require('./recorder.mts');
 const { noteAiCall } = require('./runTrace.mts');
 const { runAction, resetRunWindows, takeRunBudget } = require('../mcpRunAction.mts');
-const { runTests } = require('../actionTests/mcpActionTests.mts');
+const { runTests } = require('../appTests/runTests.mts');
 const { listRuns, getRun } = require('../mcpRunLog.mts');
 const { runLogError } = require('../../stores/studioAppData/runPolicy.mts');
 
@@ -158,13 +158,16 @@ test('MCP reads: owner only, filters, and a wrong run id is "not found"', async 
 
 test('app_run_tests: one run per test (origin test), mocked AI steps carry no AI usage', async () => {
     appRow.definition = { actions: { act_1: { kind: 'sequence', steps: [ACTION.steps[0], ACTION.steps[1]] } } };
-    const saved = [{ id: 't1', actionId: 'act_1', name: 'works', spec: { mock: { 'steps[0]': 'fixed' }, expect: [{ path: 'ok', op: 'is', value: true }] }, lastStatus: null }];
+    const saved = [{
+        id: 't1', kind: 'action', target: { actionId: 'act_1' }, targetKey: 'act_1', name: 'works', revision: 1, origin: 'ai', intent: null, confirmedBy: null,
+        spec: { mock: { 'steps[0]': 'fixed' }, expect: [{ path: 'ok', op: 'is', value: true }] }, lastStatus: null,
+    }];
     const out = await runTests({ appId: 'app_1' }, OWNER, {
         run: deps(),
-        store: () => ({ listActionTests: async () => saved, recordTestStatuses: async () => {} }),
+        store: () => ({ listTests: async () => saved, recordTestStatuses: async () => {} }),
         audit: async () => {},
     });
-    assert.equal(out.summary.pass, 1);
+    assert.equal(out.summary.passed, 1);
     const runId = out.tests[0].runId;
     assert.match(runId, /^sar_/);
     const steps = await store.getSteps(runId);

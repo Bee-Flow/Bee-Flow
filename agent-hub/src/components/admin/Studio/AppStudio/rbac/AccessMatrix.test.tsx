@@ -8,6 +8,9 @@ import AccessMatrix from './AccessMatrix';
 import useAppRoles from './useAppRoles';
 import { getVisibleToRoles } from '../state/definitionOps';
 import { asMock } from '@/test/mocks';
+import { TranslationContext } from '@/hooks/useTranslation';
+import { dictionaryTranslation } from '@/test/i18n';
+import { asBuilder } from '../collab/buildRights.testkit';
 
 const definition = {
     schemaVersion: 2,
@@ -34,6 +37,15 @@ describe('AccessMatrix', () => {
         const { getByLabelText } = render(<AccessMatrix appId="a1" definition={definition} onCommit={() => {}} />);
         expect(getByLabelText(/Title visible to Member/i).getAttribute('aria-checked')).toBe('true');
         expect(getByLabelText(/Home visible to Admin/i).getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('names a component by its type in the person\'s language, with its own text', () => {
+        const { getByLabelText } = render(
+            <TranslationContext.Provider value={dictionaryTranslation({ 'studio_editor.components.heading.label': 'Kop' }, 'nl')}>
+                <AccessMatrix appId="a1" definition={definition} onCommit={() => {}} />
+            </TranslationContext.Provider>,
+        );
+        expect(getByLabelText(/^Kop · Title visible to Member/i)).toBeInTheDocument();
     });
 
     it('unchecking a role writes an allow-list of the others into visibleToRoles', async () => {
@@ -79,5 +91,12 @@ describe('AccessMatrix', () => {
         const { queryByTestId, getByText } = render(<AccessMatrix appId="a1" definition={definition} onCommit={() => {}} />);
         expect(queryByTestId('access-matrix')).toBeNull();
         expect(getByText(/No roles yet/i)).toBeTruthy();
+    });
+
+    it('tells a builder, who cannot make roles, that the owner makes them', () => {
+        asMock(useAppRoles).mockReturnValue({ roles: [] });
+        const { getByText, queryByText } = render(asBuilder(<AccessMatrix appId="a1" definition={definition} onCommit={() => {}} />));
+        expect(getByText('This app has no roles yet. The owner of the app makes them.')).toBeTruthy();
+        expect(queryByText(/Create roles/)).toBeNull();
     });
 });

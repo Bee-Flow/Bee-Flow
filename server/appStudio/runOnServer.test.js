@@ -39,7 +39,8 @@ test('the field is declared on the sequence, marked since 3, with no default', (
     assert.equal(field.since, 3);
     assert.deepEqual(field.values, ['server']);
     assert.equal(Object.hasOwn(field, 'default'), false);
-    assert.equal(Object.keys(ACTION_SPECS.sequence.fields).at(-1), 'runOn', 'appended after every other field');
+    const upToThree = Object.entries(ACTION_SPECS.sequence.fields).filter(([, f]) => (f.since || 0) <= 3).map(([k]) => k);
+    assert.equal(upToThree.at(-1), 'runOn', 'appended after every field of its version and older');
     const item = extensionItems().find((i) => i.name === 'sequence.runOn');
     assert.ok(item, 'listed in the extension index the builder reads');
     assert.equal(item.family, 'actionFields');

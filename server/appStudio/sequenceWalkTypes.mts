@@ -34,7 +34,8 @@ export type PausedWalk = { path: string; kind: string; ordinal: number | null; o
 export type ResumeOutcome = { result: unknown } | { error: string; code: string };
 export type Decision =
     | { run: true; step: Step; note?: string }
-    | { run: false; status: 'skipped' | 'refused' | 'deferred'; reason: string; result?: unknown };
+    /** `code`: what kind of skip it is, for a screen that says it in a person's language (the run log). */
+    | { run: false; status: 'skipped' | 'refused' | 'deferred'; reason: string; code?: string; result?: unknown };
 
 export type StepEvent = {
     path: string; kind: string; ordinal: number | null; ownerActionId: string;
@@ -123,4 +124,6 @@ export type StepPath = { path: string; kind: string; ordinal: number | null; own
 export type OutcomeView = {
     ok: boolean; stopped: string | null; failed: WalkState['failed'];
     vars: Obj; result: unknown; steps: Map<string, Outcome>;
+    /** A saved test: what it recorded instead of doing it (mcpRunHost.mts Capture), read by `sent`, `effects`, `wouldWrite`. */
+    captured?: Record<'sent' | 'effects' | 'wouldWrite', { count: number; items: Obj[] }>;
 };

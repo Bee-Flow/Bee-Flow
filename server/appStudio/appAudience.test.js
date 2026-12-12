@@ -179,3 +179,12 @@ test('resolveOwnerOrgId falls back to the organisation of the owner\'s first gro
     assert.strictEqual(await resolveOwnerOrgId('u', userStore), 'org2');
     assert.strictEqual(await resolveOwnerOrgId('u', { getUser: async () => null, getAllGroups: async () => [] }), null);
 });
+
+test('the check of a first publication without an organisation reads the organisation it stamps', async () => {
+    const { deps, validateDraft } = world();
+    const seen = [];
+    const goLiveGate = async (def, ctx) => { seen.push(ctx.organizationId); return { ok: true }; };
+    const out = await setAppAudience({ app: { ...APP, organizationId: null }, publishing: true, actorId: 'owner', validateDraft, goLiveGate, deps });
+    assert.strictEqual(out.ok, true);
+    assert.deepStrictEqual(seen, ['org1'], 'the owner\'s organisation, so its minimum policy holds');
+});

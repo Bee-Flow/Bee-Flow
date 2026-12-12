@@ -446,6 +446,21 @@
         "manage_apps"
       ]
     },
+    "DELETE /api/studio-apps/:id/builders/:userId": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "DELETE /api/studio-apps/:id/code/file": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "DELETE /api/studio-apps/:id/data/attachments/:fileId": {
       "gate": "permission",
       "anyOf": [
@@ -485,6 +500,13 @@
       ]
     },
     "DELETE /api/studio-apps/:id/public-pages/:token": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "DELETE /api/studio-apps/:id/tests/:testId": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -1002,6 +1024,10 @@
     "GET /api": {
       "gate": "open",
       "reason": "API-naamkaartje ({ name, status }) — geen data, geen sessie nodig"
+    },
+    "GET /api/admin/app-data-database": {
+      "gate": "platform",
+      "via": "superAdmin"
     },
     "GET /api/admin/guard/status": {
       "gate": "platform",
@@ -2605,6 +2631,9 @@
     "GET /api/org-ai-context/:orgId": {
       "gate": "auth"
     },
+    "GET /api/org-app-golive/:orgId": {
+      "gate": "auth"
+    },
     "GET /api/org-automation-image-ai/:orgId": {
       "gate": "auth"
     },
@@ -3034,6 +3063,62 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/builders": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/code": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/code/artifacts/:digest": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/code/file": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/data-model/parts": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/data-model/versions": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/data-model/versions/:version": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/data/attachments/:fileId": {
       "gate": "permission",
       "anyOf": [
@@ -3073,6 +3158,22 @@
       ]
     },
     "GET /api/studio-apps/:id/data/export": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/data/field-changes": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/data/restore-points": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -3143,7 +3244,37 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/draft": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/draft/step-diff": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/export": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/golive": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/golive/waiting": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -3167,6 +3298,14 @@
       ]
     },
     "GET /api/studio-apps/:id/members": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/pending-changes": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -3230,6 +3369,20 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/tests": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/tests/:testId": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/triggers": {
       "gate": "permission",
       "anyOf": [
@@ -3250,6 +3403,41 @@
         "all",
         "manage_apps",
         "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse/ai-values": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse/connections": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse/integrations": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse/runs": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
       ]
     },
     "GET /api/studio-apps/builder/session/:appId": {
@@ -3406,6 +3594,10 @@
     },
     "GET /api/studio-documents/templates": {
       "gate": "auth"
+    },
+    "GET /api/studio-warehouse/orgs/:orgId/declaration": {
+      "gate": "scope",
+      "via": "orgAdminOfParam"
     },
     "GET /api/studio/attention": {
       "gate": "auth"
@@ -6849,12 +7041,49 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/builders": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/check": {
       "gate": "permission",
       "anyOf": [
         "all",
         "manage_apps",
         "use_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/code/build": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/code/check-model": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/code/errors": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data-model/versions/:version/restore": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
       ]
     },
     "POST /api/studio-apps/:id/data/attachments": {
@@ -6952,6 +7181,27 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/data/field-changes/:changeId/cancel": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/field-changes/:changeId/finish": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/field-changes/:changeId/switch": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/data/query": {
       "gate": "permission",
       "anyOf": [
@@ -6981,12 +7231,47 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/data/tables/:tableId/fields/:fieldId/change": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/fields/:fieldId/change/preview": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/data/tables/:tableId/records": {
       "gate": "permission",
       "anyOf": [
         "all",
         "manage_apps",
         "use_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/removed-fields/:fieldId/restore": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/removed/erase": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/tables/:tableId/restore": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
       ]
     },
     "POST /api/studio-apps/:id/datasets": {
@@ -7002,6 +7287,20 @@
         "all",
         "manage_apps",
         "use_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/golive/approval": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/golive/run": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
       ]
     },
     "POST /api/studio-apps/:id/large-datasets": {
@@ -7021,6 +7320,20 @@
       ]
     },
     "POST /api/studio-apps/:id/members": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/pending-changes/:changeId/confirm": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/pending-changes/:changeId/reject": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -7049,6 +7362,27 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/tests": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/tests/:testId/confirm": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/tests/run": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/triggers/:triggerId/webhook/rotate": {
       "gate": "permission",
       "anyOf": [
@@ -7063,7 +7397,84 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/versions/:versionId/republish": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/versions/:versionId/restore": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/ai-values": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/inspect": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/pause": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/remove": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/run": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/settings": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/trial": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/confirm": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/plan": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/tables/:tableId/erase": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -7211,6 +7622,10 @@
     "POST /api/studio-documents/sheets": {
       "gate": "middleware",
       "via": "requireSheets"
+    },
+    "POST /api/studio-warehouse/orgs/:orgId/declaration": {
+      "gate": "scope",
+      "via": "orgAdminOfParam"
     },
     "POST /api/studio/ai/route": {
       "gate": "auth"
@@ -8329,6 +8744,9 @@
     "PUT /api/org-ai-context/:orgId": {
       "gate": "auth"
     },
+    "PUT /api/org-app-golive/:orgId": {
+      "gate": "auth"
+    },
     "PUT /api/org-automation-image-ai/:orgId": {
       "gate": "auth"
     },
@@ -8460,6 +8878,21 @@
         "manage_apps"
       ]
     },
+    "PUT /api/studio-apps/:id/code/file": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "PUT /api/studio-apps/:id/data-model/parts": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
     "PUT /api/studio-apps/:id/datasets/:datasetId": {
       "gate": "permission",
       "anyOf": [
@@ -8468,6 +8901,21 @@
       ]
     },
     "PUT /api/studio-apps/:id/definition": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "PUT /api/studio-apps/:id/draft": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "PUT /api/studio-apps/:id/golive/policy": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -8483,6 +8931,13 @@
       ]
     },
     "PUT /api/studio-apps/:id/schema": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "PUT /api/studio-apps/:id/tests/:testId": {
       "gate": "permission",
       "anyOf": [
         "all",

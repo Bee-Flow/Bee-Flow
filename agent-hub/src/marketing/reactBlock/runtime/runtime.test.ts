@@ -7,19 +7,12 @@
  * frame does. Proves the require shim, the mount, the props message, the
  * height report and the error path.
  */
-import { createRequire } from 'node:module';
 import * as esbuild from 'esbuild-wasm';
 import { describe, it, expect } from 'vitest';
 import runtime from 'virtual:cms-react-runtime';
 import { compileReactBlock } from '@shared/cmsReact/compile.mjs';
-import { buildReactFrameDoc, themeCss, readSiteTheme, type FrameMode, type FramePolicy } from '../frameDoc';
-
-type Posted = { type?: string; height?: number; message?: string; stack?: string; event?: string; value?: unknown };
-
-// jsdom ships no types of its own; this is the part the test uses.
-interface JsdomOptions { runScripts: 'dangerously'; pretendToBeVisual: boolean; beforeParse: (w: Window) => void }
-type JsdomCtor = new (html: string, opts: JsdomOptions) => { window: Window & typeof globalThis };
-const { JSDOM } = createRequire(import.meta.url)('jsdom') as { JSDOM: JsdomCtor };
+import type { FrameMode, FramePolicy } from '../frameDoc';
+import { runFrame, until, type Posted } from './frameTestkit';
 
 async function compile(source: string): Promise<string> {
     const result = await compileReactBlock(esbuild, source);
@@ -27,26 +20,9 @@ async function compile(source: string): Promise<string> {
     return result.code;
 }
 
-/** Load a frame document; every message the frame posts to its parent (here: itself) is collected. */
-function loadFrame(compiled: string, props: Record<string, unknown>, mode: FrameMode = 'public', policy: FramePolicy = 'site') {
-    const posted: Posted[] = [];
-    const html = buildReactFrameDoc({ runtime, compiled, theme: themeCss(readSiteTheme(null)), props, mode, policy });
-    const dom = new JSDOM(html, {
-        runScripts: 'dangerously',
-        pretendToBeVisual: true,
-        beforeParse(window) {
-            window.addEventListener('message', (e: MessageEvent) => posted.push(e.data as Posted));
-        },
-    });
-    return { dom, posted };
-}
-
-async function until(check: () => boolean, ms = 3000): Promise<void> {
-    const start = Date.now();
-    while (!check()) {
-        if (Date.now() - start > ms) throw new Error('timed out');
-        await new Promise((r) => setTimeout(r, 10));
-    }
+/** Load a frame document with the website runtime; see frameTestkit. */
+function loadFrame(compiled: string, props: Record<string, unknown>, mode: FrameMode = 'public', policy: FramePolicy = 'site', log = false) {
+    return runFrame({ runtime, compiled, props, mode, policy, log });
 }
 
 const COUNTER = `
@@ -128,6 +104,20 @@ describe('cms react runtime (built bundle in jsdom)', () => {
         pub.dom.window.close();
     });
 
+    it('only a failed render is a failed draw; an error after it drew is an error but not one, and a good render says it drew', async () => {
+        const broken = loadFrame(await compile('export default function Broken() { throw new Error("kaput"); }'), {}, 'public');
+        await until(() => broken.posted.some((m) => m.type === 'bf-react-render-failed'));
+        expect(broken.posted.find((m) => m.type === 'bf-react-render-failed')).toEqual({ type: 'bf-react-render-failed', message: 'kaput' });
+        expect(broken.posted.some((m) => m.type === 'bf-react-drawn')).toBe(false);
+        broken.dom.window.close();
+
+        const rejects = loadFrame(await compile('export default function Fine() { setTimeout(() => { throw new Error("later"); }, 0); return <p>fine</p>; }'), {}, 'public');
+        await until(() => rejects.posted.some((m) => m.type === 'bf-react-error'));
+        await until(() => rejects.posted.some((m) => m.type === 'bf-react-drawn'));
+        expect(rejects.posted.some((m) => m.type === 'bf-react-render-failed')).toBe(false);
+        rejects.dom.window.close();
+    });
+
     it('sealed: renders nothing before the parent posts its data, then the data, and emit() posts an event', async () => {
         const source = `
 export default function Picker({ rows, emit }: { rows: string[]; emit: (e: string, v: unknown) => void }) {
@@ -148,6 +138,38 @@ export default function Picker({ rows, emit }: { rows: string[]; emit: (e: strin
         await until(() => posted.some((m) => m.type === 'bf-react-event'));
         expect(posted.find((m) => m.type === 'bf-react-event')).toEqual({ type: 'bf-react-event', event: 'pick', value: { name: 'Bob' }, id: 1 });
         dom.window.close();
+    });
+
+    it('sealed with log: console.error, console.warn and a render error go to the parent as bf-react-log, capped; without log nothing does', async () => {
+        const source = `
+export default function Noisy({ rows }: { rows: string[] }) {
+  console.error('rows missing', { n: rows.length });
+  console.warn('x'.repeat(900));
+  for (let i = 0; i < 60; i += 1) console.error('again', i);
+  if (rows.length > 0) throw new Error('kaput');
+  return <p>ok</p>;
+}`;
+        const compiled = await compile(source);
+        const send = (dom: { window: Window & typeof globalThis }) => dom.window.dispatchEvent(new dom.window.MessageEvent('message', {
+            data: { type: 'bf-react-props', props: { rows: ['a'] } },
+            source: dom.window,
+        }));
+
+        const logged = loadFrame(compiled, {}, 'public', 'sealed', true);
+        send(logged.dom);
+        await until(() => logged.posted.some((m) => m.type === 'bf-react-error'));
+        const lines = logged.posted.filter((m) => m.type === 'bf-react-log');
+        expect(lines[0]).toEqual({ type: 'bf-react-log', level: 'error', text: 'rows missing {"n":1}' });
+        expect(lines[1]).toMatchObject({ type: 'bf-react-log', level: 'warn' });
+        expect(String(lines[1].text).length).toBe(500);
+        expect(lines.length).toBe(50);
+        logged.dom.window.close();
+
+        const quiet = loadFrame(compiled, {}, 'public', 'sealed');
+        send(quiet.dom);
+        await until(() => quiet.posted.some((m) => m.type === 'bf-react-error'));
+        expect(quiet.posted.some((m) => m.type === 'bf-react-log')).toBe(false);
+        quiet.dom.window.close();
     });
 
     it('sealed: await emit() settles with the parent\'s answer for its id; a block that ignores it runs as before', async () => {

@@ -51,6 +51,7 @@ import { CLIENT_PLAN, planFilters, planParams, planShape } from '@shared/appDefi
 import type { BindingPlan } from '@shared/appDefinition/bindingPlan.mjs';
 import type { Binding, BindingInput, DataBinding, DataMap, ResolveResult, Scope } from './resolveBinding.types';
 import { isRelativePath, stableStringify, normalizeBag, fromDataEntry, applyPick } from './resolveBinding.helpers';
+import { measureAsOf, measureCacheKey, measureColumnInfo, measureFormat, measureValue } from './measureBinding';
 
 /**
  * Safe path walk with the ONE path grammar the automation runtime and the
@@ -132,6 +133,7 @@ export function dataCacheKey(binding: Binding | null | undefined): string | null
         });
         return `aggregate:${binding.tableId ?? ''}:${shape}`;
     }
+    if (binding.kind === 'measures') return measureCacheKey(binding);
     if (binding.kind === 'connector') {
         // Params are resolved to literals (resolveBindingParams) BEFORE this key
         // is computed, so a vars/currentUser change splits the cache correctly.
@@ -288,7 +290,22 @@ export function resolveBinding(binding: BindingInput, arg?: unknown): ResolveRes
         }
 
         default:
-            return { value: undefined, isLoading: false, error: null, errorCode: null };
+            return binding.kind === 'measures'
+                ? resolveMeasures(binding, scope, dataState)
+                : { value: undefined, isLoading: false, error: null, errorCode: null };
     }
+}
+
+/**
+ * A measures binding: its filters and calc parameters resolve first, as the fetch layer resolves
+ * them, then the stored answer gives the value and the moment its numbers were computed.
+ */
+function resolveMeasures(binding: DataBinding, scope: Scope, dataState: DataMap | null | undefined): ResolveResult {
+    const key = dataCacheKey(resolveBindingParams(resolveBindingFilters(binding, scope), scope));
+    if (!key) return { value: undefined, isLoading: false, error: null, errorCode: null };
+    const entry = fromDataEntry((dataState || {})[key]);
+    const format = measureFormat(entry.value, binding);
+    const columns = measureColumnInfo(entry.value);
+    return { ...entry, value: measureValue(entry.value, binding), asOf: measureAsOf(entry.value), ...(format ? { measureFormat: format } : {}), ...(columns ? { measureColumns: columns } : {}) };
 }
 

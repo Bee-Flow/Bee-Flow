@@ -101,6 +101,14 @@ async function _initDB() {
         // model version it is about: a later look tries the app again once its model changed.
         `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migration_problems JSONB`,
         `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS engine_migration_model_version INT`,
+        // Which database holds the app's data on the Postgres engine: 'core' (beeflow_core, the
+        // default and every app that predates the setting) or 'app' (the database of its own that
+        // STUDIO_APP_DATABASE_URL names, stores/appDataDb.mts). A SAFETY INTERLOCK like `engine`:
+        // the engine serves an app only from the database its row names. Flipped per app by the
+        // move at start (boot/startupAppDataDatabase.mts), after the copy committed there; why the
+        // last move of an app failed is in data_move_error (NULL: never tried, or moved).
+        `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS data_database TEXT NOT NULL DEFAULT 'core'`,
+        `ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS data_move_error TEXT`,
         // Studio Project membership. NULL = standalone, which is every existing
         // app and stays the default; set = the app belongs to a project, and
         // its members are an audience for it alongside shared_groups — a
@@ -141,6 +149,10 @@ async function _initDB() {
     ]);
 
     await initActionTests();
+    await initAppTests();
+    await initGoLive();
+    // Builders, revisions per screen and data model object, changes waiting for the owner.
+    await runDdl('studioAppStore', [...require('./platformSchema.mts').PLATFORM_DDL]);
 
     // Columns whose rationale doesn't fit on one line live as their own
     // migration file under ../migrations (same convention as automationStore),
@@ -180,4 +192,85 @@ async function initActionTests() {
     `);
 }
 
-module.exports = { initDB };
+/**
+ * The tests of an app, of every kind (queries in ./tests.mts; the kinds in
+ * appStudio/appTests/kinds.mts), and one immutable row per save of a test. They replace
+ * studio_app_action_tests: the first start that creates studio_app_tests copies every
+ * action test over as the kind `action` (statuses renamed: pass -> passed, fail ->
+ * failed), in the same statement batch, so a crash leaves both or neither. The old table
+ * stays, read by nothing, so a rollback to the previous release still finds its tests.
+ * created_by / updated_by / confirmed_by are nullable: account erasure detaches them.
+ */
+const APP_TESTS_DDL = `
+        CREATE TABLE IF NOT EXISTS studio_app_tests (
+            id TEXT PRIMARY KEY,
+            app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            target JSONB NOT NULL DEFAULT '{}'::jsonb,
+            target_key TEXT NOT NULL,
+            name TEXT NOT NULL,
+            spec JSONB NOT NULL DEFAULT '{}'::jsonb,
+            revision INTEGER NOT NULL DEFAULT 1,
+            origin TEXT NOT NULL DEFAULT 'person',
+            intent TEXT,
+            confirmed_by TEXT,
+            confirmed_at TIMESTAMPTZ,
+            touch JSONB,
+            last_status TEXT,
+            last_run_at TIMESTAMPTZ,
+            last_run_id TEXT,
+            created_by TEXT,
+            updated_by TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_studio_app_tests_name ON studio_app_tests(app_id, kind, target_key, name);
+        CREATE TABLE IF NOT EXISTS studio_app_test_revisions (
+            id TEXT PRIMARY KEY,
+            test_id TEXT NOT NULL REFERENCES studio_app_tests(id) ON DELETE CASCADE,
+            app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL,
+            spec JSONB NOT NULL DEFAULT '{}'::jsonb,
+            intent TEXT,
+            origin TEXT NOT NULL DEFAULT 'person',
+            created_by TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_studio_app_test_revisions ON studio_app_test_revisions(test_id, revision);
+`;
+
+/** The one-time copy of the saved action tests (and a first revision for each). */
+const APP_TESTS_COPY = `
+        INSERT INTO studio_app_tests (id, app_id, kind, target, target_key, name, spec, revision, origin,
+                                      last_status, last_run_at, created_by, updated_by, created_at, updated_at)
+        SELECT id, app_id, 'action', jsonb_build_object('actionId', action_id), action_id, name, spec, 1, 'person',
+               CASE last_status WHEN 'pass' THEN 'passed' WHEN 'fail' THEN 'failed' ELSE last_status END,
+               last_run_at, created_by, updated_by, created_at, updated_at
+          FROM studio_app_action_tests
+        ON CONFLICT DO NOTHING;
+        INSERT INTO studio_app_test_revisions (id, test_id, app_id, revision, spec, origin, created_by, created_at)
+        SELECT 'str_' || md5(t.id || ':1'), t.id, t.app_id, 1, t.spec, 'person', t.created_by, t.created_at
+          FROM studio_app_tests t
+         WHERE t.kind = 'action'
+        ON CONFLICT DO NOTHING;
+`;
+
+async function initAppTests() {
+    const { rows } = await dep('db').run("SELECT to_regclass('studio_app_tests') IS NULL AS fresh");
+    const fresh = rows[0] && rows[0].fresh === true;
+    await exec(fresh ? APP_TESTS_DDL + APP_TESTS_COPY : APP_TESTS_DDL);
+}
+
+/**
+ * The check before publication (queries and the reasons for each table in ./goLiveReports.mts):
+ * its reports, the reasons for dropped names, and the policy, baseline and snapshot columns.
+ */
+async function initGoLive() {
+    const { GOLIVE_DDL, GOLIVE_COLUMNS } = require('./goLiveSchema.mts');
+    await exec(GOLIVE_DDL);
+    await runDdl('studioAppStore', [...GOLIVE_COLUMNS]);
+    // The publication that waits for its check, shared by every server process (./waitingPublications.mts).
+    await exec(require('./waitingPublicationSchema.mts').WAITING_PUBLICATION_DDL);
+}
+
+module.exports = { initDB, APP_TESTS_DDL, APP_TESTS_COPY };

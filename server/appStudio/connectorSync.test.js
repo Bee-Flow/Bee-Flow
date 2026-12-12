@@ -21,6 +21,7 @@ const assert = require('node:assert');
 
 const connectorSync = require('./connectorSync');
 const dataModel = require('./dataModel');
+const { withSyncFakes } = require('../testUtils/syncUpsertFake');
 
 const app = { id: 'app-1', userId: 'owner-1', organizationId: 'org-1' };
 
@@ -72,6 +73,8 @@ function harness({ runs = [], existing = new Map(), claim = true } = {}) {
         }),
         exec: async () => { log.deletes += 1; store.clear(); return { changes: 0 }; },
         writeRecordBatch: async (_a, _m, _t, rows, opts) => {
+            // A replace empties the table in the same write (`before`).
+            if (opts.before && opts.before.length) { log.deletes += 1; store.clear(); }
             // Ids are minted off a counter read ONCE — reading store.size inside
             // the loop would skip numbers as the map grows.
             const base = log.nextRecordId;
@@ -91,6 +94,7 @@ function harness({ runs = [], existing = new Map(), claim = true } = {}) {
         bumpDataVersion: async () => {},
         batch: async () => [],
     };
+    withSyncFakes(_deps);
     return { log, store, _deps, withWatermark: (w) => { log.priorWatermark = w; return { log, store, _deps }; } };
 }
 

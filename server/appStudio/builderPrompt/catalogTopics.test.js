@@ -23,6 +23,7 @@ const { applyToolCall } = require('../builderTools');
 const { COMPONENT_SPECS, STEP_SPECS, LIMITS, emptyDefinition } = require('../componentSpecs');
 const { fullCatalogue } = require('../catalogTiers.mts');
 const { APP_CORE_TOOL_NAMES } = require('../builderModelProfiles');
+const { MEASURE_TOOL_NAMES } = require('./measuresMenu.mts');
 
 const wrap = () => ({ def: emptyDefinition('Topics') });
 const inspect = (args) => applyToolCall('app_inspect_catalog', args, wrap());
@@ -112,7 +113,20 @@ test('every topic the prompt asks for by name exists', () => {
     for (const name of ['formulas', 'sizing', 'sequences', 'actions', 'data_model', 'mail_apps', 'derived_fields', 'documents', 'theme', 'screens', 'node_logic', 'bindings', 'variables', 'limits']) {
         assert.ok(index.includes(name) && CATALOG_TOPIC_NAMES.includes(name), `${name} is in the index and served`);
     }
-    assert.deepEqual([...CATALOG_TOPIC_NAMES].sort(), ['actions', 'bindings', 'data_model', 'derived_fields', 'design_css', 'design_example', 'documents', 'formulas', 'freeform', 'layout_dashboard', 'layout_form_wizard', 'layout_kanban_board', 'layout_landing', 'layout_list_detail', 'layout_report', 'layouts', 'limits', 'mail_apps', 'node_logic', 'screens', 'sequences', 'sizing', 'theme', 'variables']);
+    assert.deepEqual([...CATALOG_TOPIC_NAMES].sort(), ['actions', 'bindings', 'code_components', 'data_model', 'derived_fields', 'design_css', 'design_example', 'documents', 'formulas', 'freeform', 'layout_dashboard', 'layout_form_wizard', 'layout_kanban_board', 'layout_landing', 'layout_list_detail', 'layout_report', 'layouts', 'limits', 'mail_apps', 'measures', 'node_logic', 'screens', 'sequences', 'sizing', 'testing', 'theme', 'variables', 'warehouse']);
+});
+
+test('topic code_components: no new react_block while the code tools work, promote the one there, every tool it names is on the menu', async () => {
+    const served = (await inspect({ components: [`${TOPIC_PREFIX}code_components`] })).topics.code_components;
+    for (const fact of ['never start a new react_block', 'app_code_promote_block { nodeId, name }', 'VirtualTable', 'build.status']) assert.ok(served.includes(fact), `topic code_components holds: ${fact}`);
+    assert.ok(FULL.includes('topic:code_components'));
+    const { TOOL_SCHEMAS } = require('../builderTools');
+    const names = new Set(TOOL_SCHEMAS.map((t) => t.function.name));
+    for (const tool of served.match(/app_code_[a-z_]+/g)) assert.ok(names.has(tool), `${tool} is on the menu`);
+    // Only the libraries this server offers are named: never an import every build refuses.
+    const { VENDORS, frameModules } = require('../code/vendorPackage.mts');
+    const offered = frameModules();
+    for (const v of VENDORS) assert.equal(served.includes(v.name), offered.includes(v.name), `${v.name}: named only when offered`);
 });
 
 test('topic derived_fields: the order to work in, the tool calls, the pattern subset; the mail topic points at it', async () => {
@@ -196,12 +210,14 @@ test('the small band keeps every capability: what its catalogue stopped spelling
         assert.ok(compact.split('\n').find((l) => l.startsWith('Other step kinds')).includes(kind), `${kind} is named`);
         assert.ok((await inspect({ steps: [kind] })).steps[kind].startsWith(`${kind} [`));
     }
-    // The topics the core prompt asks for name no tool off its menu.
+    // The topics the core prompt asks for name no tool off its menu: the core names plus the
+    // measure tools measureToolMenu appends to every band.
     const asked = [...new Set([...CORE.matchAll(/topic:([a-z_]+)/g)].map((m) => m[1]))];
-    assert.deepEqual(asked.sort(), ['data_model', 'formulas']);
+    assert.deepEqual(asked.sort(), ['data_model', 'formulas', 'measures']);
+    const onMenu = new Set([...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES]);
     for (const name of asked) {
         const tools = renderTopic(name).match(/\bapp_[a-z_]+/g) || [];
-        assert.deepEqual(tools.filter((t) => !APP_CORE_TOOL_NAMES.has(t)), [], `topic ${name} names only tools on the core menu`);
+        assert.deepEqual(tools.filter((t) => !onMenu.has(t)), [], `topic ${name} names only tools on the core menu`);
     }
 });
 
@@ -215,7 +231,7 @@ test('one story on the look: catalog first for structure, three layers for the l
     assert.match(FULL, /never for layout \(no grid-column, display or position on a cell\)/);
     assert.match(FULL, /A custom_block or react_block is welcome for a showpiece no catalog component can draw/);
     assert.match(FULL, /data entry, tables and anything gated by roles stay on catalog components/);
-    assert.match(FULL, /Read an Extensions entry with app_inspect_catalog before you use it, and never write HTML, CSS or JavaScript outside the stylesheet and those two blocks/);
+    assert.match(FULL, /Read an Extensions entry with app_inspect_catalog before you use it, and never write HTML, CSS or JavaScript outside the stylesheet, those two blocks and a code component \(while the CODE COMPONENTS note says they are on\)/);
     // The small band has no extension tier, so for it the sentence is still true.
     assert.ok(CORE.includes('There is no HTML, CSS or JavaScript here'));
     assert.ok(!CORE.includes('### Extensions'));
@@ -265,4 +281,12 @@ test('a list inside a list shows its item keys', () => {
     assert.ok(nested.includes('data_grid.columns.toneMap') && nested.length >= 3);
     assert.ok(renderCatalogText().includes('toneMap:[{value!, label, tone}]'));
     assert.ok(buildCatalogSections().components.includes('options:[{value!, label}]'));
+});
+
+test('topic measures: the shapes, the access rule, the check before binding; the full prompt points at it', async () => {
+    const served = (await inspect({ components: [`${TOPIC_PREFIX}measures`] })).topics.measures;
+    for (const fact of ['app_upsert_measure', 'app_query_measures', 'last / first', 'a division by zero is empty', 'NEVER reads a raw or linked table', '"kind": "measures"', 'version 4']) {
+        assert.ok(served.includes(fact), `topic measures holds: ${fact}`);
+    }
+    assert.ok(FULL.includes('topic:measures'));
 });

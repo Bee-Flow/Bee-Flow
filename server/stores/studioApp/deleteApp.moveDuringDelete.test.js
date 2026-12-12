@@ -8,6 +8,9 @@
  * the row lock until the move commits. Removing the row then must take the new
  * schema with it, or the records outlive a delete that was reported as done.
  *
+ * The same holds for an app whose data moved to the separate app database (a second PGlite here):
+ * its schema goes there before the row, and while that database cannot be reached nothing goes.
+ *
  * Run: cd server && node --test stores/studioApp/deleteApp.moveDuringDelete.test.js
  */
 
@@ -16,6 +19,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const { pgliteDb } = require('../../testUtils/pgliteDb');
+const { newPglite } = require('../../testUtils/pgliteTemplate');
 
 const { makeStudioAppWriters } = require('../studioAppStore');
 const deps = require('./deps');
@@ -64,7 +68,7 @@ before(async () => {
     `);
 });
 
-after(async () => { await pg.close(); });
+after(async () => { await pg.close(); await appPg.close(); });
 
 test('a move that commits during the delete leaves no app schema behind', async () => {
     await pg.query(`INSERT INTO studio_apps (id, user_id, name) VALUES ($1, 'owner1', 'Moving')`, [APP]);
@@ -82,4 +86,55 @@ test('an app that stays on SQLite has no schema to drop, and the delete still su
     const out = await apps.deleteStudioApp(other, 'owner1');
     assert.ok(out && out.id === other);
     assert.strictEqual((await pg.query('SELECT 1 FROM studio_apps WHERE id = $1', [other])).rows.length, 0);
+});
+
+// ── App data in the separate app database ───────────────────────────────────
+
+const appPg = newPglite();
+const appDb = { configured: true, answers: true };
+const appSchemaThere = async (id) => (await appPg.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [`app_${id}`])).rows.length > 0;
+
+/** An app whose row names the app database, with a schema there and the engine's reset a no-op. */
+async function movedApp(id) {
+    await pg.query(`ALTER TABLE studio_apps ADD COLUMN IF NOT EXISTS data_database TEXT NOT NULL DEFAULT 'core'`);
+    await pg.query(`INSERT INTO studio_apps (id, user_id, name, engine, data_database) VALUES ($1, 'owner1', 'Moved', 'pg', 'app')`, [id]);
+    await appPg.exec(`CREATE SCHEMA "app_${id}"; CREATE TABLE "app_${id}".contacts (id TEXT PRIMARY KEY); INSERT INTO "app_${id}".contacts VALUES ('r1');`);
+    deps.install({
+        studioAppDbStore: () => ({ reset: async () => {}, invalidate: async () => {} }),
+        appDataDb: () => ({
+            appDataPool: () => (appDb.configured ? {} : null),
+            appDatabaseReachable: async () => appDb.answers,
+            runAppData: async (sql) => {
+                if (!appDb.answers) throw new Error('connection refused');
+                return appPg.query(sql);
+            },
+        }),
+    });
+}
+const rowThere = async (id) => (await pg.query('SELECT 1 FROM studio_apps WHERE id = $1', [id])).rows.length > 0;
+
+test('an app whose data is in the app database: its schema goes there, then the row', async () => {
+    const id = 'a1b2c3d4-0000-4000-8000-00000000cccc';
+    await movedApp(id);
+    const out = await apps.deleteStudioApp(id, 'owner1');
+    assert.ok(out && out.id === id);
+    assert.strictEqual(await rowThere(id), false);
+    assert.strictEqual(await appSchemaThere(id), false, 'nothing of the app is left in the app database');
+});
+
+test('without the app database configured, or when it does not answer, nothing is deleted (503)', async () => {
+    const id = 'a1b2c3d4-0000-4000-8000-00000000dddd';
+    await movedApp(id);
+    const refused = (e) => e.status === 503 && e.code === 'app_database_unavailable' && e.expose === true;
+    for (const state of [{ configured: false, answers: true }, { configured: true, answers: false }]) {
+        Object.assign(appDb, state);
+        await assert.rejects(apps.deleteStudioApp(id, 'owner1'), refused);
+        assert.strictEqual(await rowThere(id), true, `the row stays (${JSON.stringify(state)})`);
+        assert.strictEqual(await appSchemaThere(id), true);
+    }
+    // It answers again, but fails on the drop itself: the core transaction rolls back and the row stays.
+    Object.assign(appDb, { configured: true, answers: true });
+    deps.install({ appDataDb: () => ({ appDataPool: () => ({}), appDatabaseReachable: async () => true, runAppData: async () => { throw new Error('lost'); } }) });
+    await assert.rejects(apps.deleteStudioApp(id, 'owner1'), refused);
+    assert.strictEqual(await rowThere(id), true);
 });

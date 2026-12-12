@@ -284,4 +284,21 @@ function queryFailure(e, { appId, linked = false, read = {} } = {}) {
     return { error: 'The query could not be run (details are in the server log).' };
 }
 
-module.exports = { parseQueryArgs, shapeRow, shapeTableRow, pageDatasetRows, pageMeta, queryFailure, MAX_QUERY_LIMIT };
+/**
+ * A page of a saved dataset as the model reads it: the dataset's own keys of a person's value
+ * masked as a table's columns are (warehouse/aiDataPayload.mts).
+ * @param {import('../builderTools').BuilderDraft} draftWrap
+ * @param {Record<string, unknown> | null} table
+ * @param {unknown} descriptor
+ * @param {{ rows: Record<string, unknown>[] } & Record<string, unknown>} page
+ */
+async function maskedDatasetPage(draftWrap, table, descriptor, page) {
+    if (!table) return page;
+    const { datasetRowsForAi, payloadNote } = require('../warehouse/aiDataPayload.mts');
+    const masked = await datasetRowsForAi(draftWrap, table, descriptor, page.rows);
+    const note = payloadNote(masked);
+    return { ...page, rows: masked.rows, ...(masked.personalColumns ? { personalColumns: masked.personalColumns } : {}), ...(note ? { _privacyNote: note } : {}) };
+}
+
+module.exports = {
+    maskedDatasetPage, parseQueryArgs, shapeRow, shapeTableRow, pageDatasetRows, pageMeta, queryFailure, MAX_QUERY_LIMIT };

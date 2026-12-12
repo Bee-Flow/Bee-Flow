@@ -91,7 +91,7 @@ const { resolveDialect } = require('./engineFlag');
 const { MAX_RESULT_ROWS, DEFAULT_LIMIT, MAX_KEY_INDEX_KEYS, MAX_AGGREGATES, CompileError, RowsLockedError, assertRowsWritable, qi, assertTableMeta, fieldMap, resolveColumn, scalar, assertAccessFilter, MATCH_MODES, buildWhere, clampLimit } = require('./queryCompilerBase');
 const { compileInsert, compileUpdate, compileDelete, compileUpsertByKey, compileUpsertById } = require('./queryCompilerWrite');
 const { compileIdList, compileKeyValues, compileDeleteAll, compileDeleteOlderThan, compileSelectOlderThan, compileDeleteOrphans, compileDoomedUnderParent, compileRetentionDelete } = require('./queryCompilerMaintenance');
-const { encodeCursor, decodeCursor, resolvePrimarySort, keysetClause, recordOrderBy, MAX_ORDER_BY, resolveOrderBy, orderByClause, orderKeysetClause, encodeOrderCursor } = require('./queryCompilerOrder.mts');
+const { encodeCursor, decodeCursor, resolvePrimarySort, keysetClause, recordOrderBy, MAX_ORDER_BY, resolveOrderBy, orderByClause, orderKeysetClause, encodeOrderCursor, loadOrder, LOAD_ROW } = require('./queryCompilerOrder.mts');
 const { recordSelectList, computedSelectFor, computedReadMeta } = require('./queryCompilerSelect.mts');
 const { compileAggregate } = require('./queryCompilerAggregate.mts');
 const { compileValueSearch } = require('./queryCompilerValues.mts');
@@ -106,6 +106,17 @@ const { scopeColumns, scopeRead, visibleColumns, OWNER_ACCESS } = require('./col
  */
 function scopedSelect(scope) {
     return scope.hidden ? visibleColumns(scope.tableMeta).map(qi) : undefined;
+}
+
+/**
+ * scopedSelect for an `orderBy` read. The load column of a read in load order is no field, so a
+ * narrowed select names it too: the next cursor reads it from the last row.
+ * @param {{ tableMeta: TableMeta, hidden: ReadonlySet<string> | null }} scope
+ * @param {boolean} byLoad
+ */
+function orderedScopedSelect(scope, byLoad) {
+    const scoped = scopedSelect(scope);
+    return scoped && byLoad ? [...scoped, qi(LOAD_ROW)] : scoped;
 }
 
 // ── Public compilers ────────────────────────────────────────────────
@@ -147,9 +158,11 @@ function compileRecordList(table, opts = {}, accessFilter, relationRead) {
         tableMeta, fm, opts.filters, accessFilter, dialect, opts.match, opts.search, read ? read.related : undefined);
     const limit = clampLimit(opts.limit, opts.maxLimit);
     const shape = read ? recordShape(tableMeta, fm, read, dialect) : null;
-    const order = resolveOrderBy(tableMeta, fm, opts.orderBy);
+    // A raw table without a sort or an orderBy reads in the order it was loaded (queryCompilerOrder.mts).
+    const byLoad = loadOrder(tableMeta, opts.sort, dialect, opts.orderBy);
+    const order = byLoad ?? resolveOrderBy(tableMeta, fm, opts.orderBy);
     if (order) {
-        const select = (shape ? shape.select(order.map((c) => c.column)) : undefined) || scopedSelect(scope);
+        const select = (shape ? shape.select(order.map((c) => c.column)) : undefined) || orderedScopedSelect(scope, !!byLoad);
         const computed = computedSelectFor(tableMeta, opts, dialect);
         const listed = recordListOrdered(tableMeta, { where, params, limit, order, cursor: opts.cursor, select, computed });
         return shape ? { ...listed, ...shape.result } : listed;

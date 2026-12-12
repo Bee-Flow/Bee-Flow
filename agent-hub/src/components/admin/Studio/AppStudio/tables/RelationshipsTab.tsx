@@ -18,6 +18,7 @@ import {
 import type { NodeChange } from '@xyflow/system';
 import type { Connector } from '../bi/connectors/connectorModel';
 import type { ModelField, ModelTable } from './tablesManagerModel';
+import { useFieldRemoval } from './useFieldRemoval';
 
 /**
  * App Studio — how the tables hang together, as a map you can edit.
@@ -41,7 +42,9 @@ import type { ModelField, ModelTable } from './tablesManagerModel';
  * location the server would have to validate and migrate.
  *
  * Everything else goes through the same `onChange(tables)` the field designer
- * uses, so it dirty-tracks and saves with one Save changes.
+ * uses, so it dirty-tracks and saves with one Save changes. Removing a link
+ * whose field was saved takes its values with it, so it asks first, the way the
+ * designer asks (useFieldRemoval, against `savedTables`).
  */
 
 const NODE_TYPE = 'studioTable';
@@ -115,6 +118,16 @@ interface CanvasProps {
     onChange: (nextTables: ModelTable[]) => void;
     onOpenTable: (id: string) => void;
     disabled?: boolean;
+    /** The tables as the server has them: a link whose field is there holds values. */
+    savedTables?: ModelTable[];
+    /** Where removed values go and until when, when the app is live. */
+    kept?: string;
+}
+
+/** The field types of a table as the server has it, by field id. */
+function savedTypesOf(savedTables: ModelTable[] | undefined, tableId: string): Map<string | undefined, string> {
+    const saved = (savedTables || []).find((tbl) => tbl.id === tableId);
+    return new Map((saved?.fields || []).map((f: ModelField) => [f.id, f.type || 'text']));
 }
 
 interface OnConnectArgs {
@@ -165,8 +178,9 @@ function useCanvasLayout(tables: ModelTable[]) {
     return { positions: canvas.positions, sizes: canvas.sizes, onNodesChange, rearrange };
 }
 
-function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasProps) {
+function Canvas({ tables, connectors, onChange, onOpenTable, disabled, savedTables, kept }: CanvasProps) {
     const { t: tr } = useTranslation();
+    const removal = useFieldRemoval(kept);
     const relations = useMemo(() => relationsOf(tables), [tables]);
     const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -233,9 +247,13 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasP
             setError(tr('studio_apps_tables.rel.filled_by_connector', '“{name}” fills this link on every refresh. Stop it filling that table first.', { name: fillers[0].name || tr('studio_apps_tables.rel.a_connector_cap', 'A connector') }));
             return;
         }
-        onChange(removeRelation(tables, { tableId: selected.fromTableId, fieldId: selected.fieldId }));
-        setSelectedEdgeId(null);
-        setError(null);
+        const next = removeRelation(tables, { tableId: selected.fromTableId, fieldId: selected.fieldId });
+        const fieldsOf = (list: ModelTable[]) => list.find((tbl) => tbl.id === selected.fromTableId)?.fields || [];
+        removal.apply(fieldsOf(tables), fieldsOf(next), savedTypesOf(savedTables, selected.fromTableId), () => {
+            onChange(next);
+            setSelectedEdgeId(null);
+            setError(null);
+        });
     };
 
     if (!(tables || []).length) {
@@ -276,6 +294,7 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled }: CanvasP
             </div>
 
             <CanvasSection selected={selected} from={from} to={to} tr={tr} disabled={disabled} onChange={onChange} tables={tables} deleteSelected={deleteSelected} dangling={dangling} error={error} />
+            {removal.confirmDialog}
         </div>
     );
 }

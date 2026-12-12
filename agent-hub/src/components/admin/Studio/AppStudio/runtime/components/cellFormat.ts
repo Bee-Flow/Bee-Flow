@@ -11,7 +11,9 @@
  * block is not in this branch's data model.
  */
 
-import { LEGACY, formatContext, formatDate, formatNumber, useAppFormat } from '../appFormat';
+import useTranslation from '@/hooks/useTranslation';
+import { LEGACY, formatContext, formatDate, formatNumber, localeDateArgs, useAppFormat } from '../appFormat';
+import { percentCellText, periodCellText } from './periodCell';
 import type { AppFormat } from '../appFormat';
 
 export interface CellFormatters {
@@ -44,7 +46,14 @@ function cellFormatters(app: AppFormat | null, options: unknown): CellFormatters
     };
 }
 
-/** cellFormatters for a column, with the app's format from the runtime context. */
-export function useCellFormatters(col: { formatOptions?: unknown } | null | undefined): CellFormatters {
-    return cellFormatters(useAppFormat(), col?.formatOptions);
+/**
+ * cellFormatters for a column, with the app's format from the runtime context, and `period`: the
+ * words of a cell of a measure answer (periodCell.ts): a period of a split column (`periodLevel`),
+ * or a share or change in % as a percentage (`measurePercent`), in the app's language; else null.
+ */
+export function useCellFormatters(col: { formatOptions?: unknown; periodLevel?: string; measurePercent?: boolean } | null | undefined): CellFormatters & { period: (value: unknown, format: string | undefined) => string | null } {
+    const app = useAppFormat();
+    const { t, locale } = useTranslation();
+    const periodLocale = localeDateArgs(app, {})[0] || locale || undefined;
+    return { ...cellFormatters(app, col?.formatOptions), period: (value, format) => periodCellText(value, format, col?.periodLevel, periodLocale, t) ?? percentCellText(value, format, col?.measurePercent, periodLocale) };
 }

@@ -280,3 +280,8 @@ export function useAppEditor() {
     if (!ctx) throw new Error('useAppEditor must be used inside <AppEditorProvider>');
     return ctx;
 }
+
+/** Whether this part is drawn inside an editor (a panel that also opens on its own asks before it reads the editor). */
+export function useInAppEditor(): boolean {
+    return useContext(AppEditorContext) !== null;
+}

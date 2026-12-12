@@ -129,6 +129,11 @@ export interface FrameDocInput {
     lang?: string;
     /** 'site' (the website, the default) or 'sealed' (App Studio react_block, see SEALED_FRAME_CSP). */
     policy?: FramePolicy;
+    /**
+     * Sealed only: forward the frame's console.error and console.warn lines to the parent
+     * (`bf-react-log`, ./frameLog.ts). Set only when something listens (the headless render).
+     */
+    log?: boolean;
 }
 
 /**
@@ -217,14 +222,14 @@ export function frameLang(lang: unknown): string {
  * the document: its data arrives by postMessage only (`bf-react-props`), and the
  * runtime renders once the first set is there (`sealed: true`).
  */
-export function buildReactFrameDoc({ runtime, compiled, css = '', theme, props, mode, lang, policy = 'site' }: FrameDocInput): string {
+export function buildReactFrameDoc({ runtime, compiled, css = '', theme, props, mode, lang, policy = 'site', log = false }: FrameDocInput): string {
     const sealed = policy === 'sealed';
     const target = mode === 'editor' ? '_blank' : '_top';
     const tag = frameLang(lang);
     const head = sealed
         ? sealedHead()
         : `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base target="${target}">`;
-    const opts = sealed ? { mode, sealed: true } : { mode };
+    const opts = sealed ? { mode, sealed: true, ...(log ? { log: true } : {}) } : { mode };
     return [
         `<!DOCTYPE html><html${tag ? ` lang="${tag}"` : ''}><head>${head}`,
         `<style>${defangStyleClose(theme)}\n${BASE_CSS}${sealed ? `\n${SEALED_HELPER_CSS}` : ''}</style>`,

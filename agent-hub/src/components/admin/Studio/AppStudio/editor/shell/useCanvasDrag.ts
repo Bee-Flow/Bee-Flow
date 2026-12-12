@@ -22,6 +22,7 @@ import type { AppEditorAction } from '../../state/appEditorState';
 import { findNode, moveNode } from '../../state/definitionOps';
 import { computeDragEnd, resolveDrop, screenIdFromScreenTabDroppable } from '../dnd';
 import { computeDropHint } from '../dropHint';
+import { componentTypeLabel } from '../componentTypeText';
 import type { DropHint } from '../dropHint';
 
 /** The DragOverlay chip: always a compact icon + label, never the live component. */
@@ -72,7 +73,7 @@ export function useCanvasDrag({ t, dispatch, definitionRef, screenIdRef, commitD
         const type = data.type === 'palette' ? data.componentType : data.node?.type;
         const entry = (APP_COMPONENT_TYPES as Record<string, { label?: string; icon?: ActiveDrag['Icon'] } | undefined>)[type as string];
         setActiveDrag({
-            label: entry?.label || type || t('app_studio.shell.component', 'Component'),
+            label: type ? componentTypeLabel(type, t) : t('app_studio.shell.component', 'Component'),
             Icon: entry?.icon || null,
         });
     }, [t, definitionRef, setActiveDrag]);

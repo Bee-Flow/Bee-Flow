@@ -17,8 +17,7 @@
 const { assertPageStatement } = require('./sqliteStatementGuard');
 
 const MAX_SQL_BYTES = 500_000;
-const MAX_RESULT_ROWS = 10_000;
-const { MAX_BATCH_STATEMENTS } = require('./appEngineLimits.mts');
+const { MAX_BATCH_STATEMENTS, DEFAULT_STATEMENT_ROW_CAP } = require('./appEngineLimits.mts');
 
 // ── Pure helpers (stateless — shared across engine instances) ───────
 
@@ -103,8 +102,9 @@ const STATEMENT_OPS = {
     /**
      * A read-only SELECT. Refuses SQL that isn't read-only (better-sqlite3's
      * `prepare().readonly`) so write paths can't sneak in via the query entry point.
+     * `rowCap` is the most rows it hands back (Infinity = no cap).
      */
-    query(db, sql, params = []) {
+    query(db, sql, params = [], rowCap = DEFAULT_STATEMENT_ROW_CAP) {
         validateSql(sql);
         const stmt = db.prepare(sql);
         if (!stmt.readonly) {
@@ -112,11 +112,10 @@ const STATEMENT_OPS = {
         }
         const safeParams = normalizeParams(params);
         const rows = safeParams.length ? stmt.all(...safeParams) : stmt.all();
-        if (rows.length > MAX_RESULT_ROWS) {
-            rows.length = MAX_RESULT_ROWS;
-        }
+        const truncated = rows.length > rowCap;
+        if (truncated) rows.length = rowCap;
         const columns = (stmt.columns?.() || []).map((/** @type {{ name: string }} */ c) => c.name);
-        return { rows, columns, truncated: rows.length === MAX_RESULT_ROWS };
+        return { rows, columns, truncated };
     },
 
     /** Tables, their columns, and column types. */
@@ -159,8 +158,8 @@ const STATEMENT_OPS = {
         return runResult(db.prepare(sql).run(...safeParams));
     },
 
-    /** A series of `{ sql, params? }` in one transaction; per-statement results. */
-    batch(db, statements) {
+    /** A series of `{ sql, params? }` in one transaction; per-statement results, each read capped at `rowCap`. */
+    batch(db, statements, rowCap = DEFAULT_STATEMENT_ROW_CAP) {
         validateBatch(statements, 'batch');
         const tx = db.transaction((/** @type {{ sql: string, params?: unknown[], expectChanges?: boolean }[]} */ stmts) => {
             const results = [];
@@ -171,7 +170,7 @@ const STATEMENT_OPS = {
                 const stmt = db.prepare(s.sql);
                 if (stmt.readonly) {
                     const rows = params.length ? stmt.all(...params) : stmt.all();
-                    results.push({ rows: rows.slice(0, MAX_RESULT_ROWS) });
+                    results.push({ rows: rows.length > rowCap ? rows.slice(0, rowCap) : rows });
                 } else {
                     const res = runResult(params.length ? stmt.run(...params) : stmt.run());
                     // A statement that MUST change a row: none changed rolls the batch back.
@@ -211,8 +210,11 @@ const STATEMENT_OPS = {
  * @typedef {{ changes: number, lastInsertRowid: number, multi?: boolean }} ExecResult
  */
 
-/** @param {{ getHandle: ReturnType<typeof import('./sqliteBlobHandles').createHandleLoader>['getHandle'], runner: StatementRunner }} deps */
-function createReadApi({ getHandle, runner }) {
+/**
+ * @param {{ getHandle: ReturnType<typeof import('./sqliteBlobHandles').createHandleLoader>['getHandle'], runner: StatementRunner, rowCap: () => number }} deps
+ *   rowCap: the most rows one statement hands back, asked per statement (the engine's config).
+ */
+function createReadApi({ getHandle, runner, rowCap }) {
     /**
      * Return a read handle. Identical to getWriteHandle today — reads and
      * writes share the in-process handle. Kept separate to document read
@@ -235,7 +237,7 @@ function createReadApi({ getHandle, runner }) {
         validateSql(sql);
         const safeParams = normalizeParams(params);
         const entry = await getReadHandle(ownerId, id);
-        return runner.run(entry, 'query', [sql, safeParams]);
+        return runner.run(entry, 'query', [sql, safeParams, rowCap()]);
     }
 
     /**
@@ -253,10 +255,10 @@ function createReadApi({ getHandle, runner }) {
 }
 
 /**
- * @param {{ getHandle: ReturnType<typeof import('./sqliteBlobHandles').createHandleLoader>['getHandle'], scheduleFlush: ReturnType<typeof import('./sqliteBlobFlush').createFlusher>['scheduleFlush'], entityLabel: string, runner: StatementRunner }} deps
- *   getHandle (loader), scheduleFlush (flusher), entityLabel, runner.
+ * @param {{ getHandle: ReturnType<typeof import('./sqliteBlobHandles').createHandleLoader>['getHandle'], scheduleFlush: ReturnType<typeof import('./sqliteBlobFlush').createFlusher>['scheduleFlush'], entityLabel: string, runner: StatementRunner, rowCap: () => number }} deps
+ *   getHandle (loader), scheduleFlush (flusher), entityLabel, runner, rowCap (as in createReadApi).
  */
-function createWriteApi({ getHandle, scheduleFlush, entityLabel, runner }) {
+function createWriteApi({ getHandle, scheduleFlush, entityLabel, runner, rowCap }) {
     /**
      * Return the writable handle. In single-replica mode this is just
      * getHandle; the accessor exists so future lease-based multi-replica
@@ -304,7 +306,7 @@ function createWriteApi({ getHandle, scheduleFlush, entityLabel, runner }) {
         for (const s of statements) validateSql(s?.sql);
         const entry = await getWriteHandle(ownerId, id);
         assertWritable(entry);
-        const results = await runner.run(entry, 'batch', [statements]);
+        const results = await runner.run(entry, 'batch', [statements, rowCap()]);
         scheduleFlush(id);
         return results;
     }
@@ -334,4 +336,4 @@ function createWriteApi({ getHandle, scheduleFlush, entityLabel, runner }) {
     return { getWriteHandle, exec, batch, applyMigration };
 }
 
-module.exports = { createReadApi, createWriteApi, validateSql, normalizeParams, quoteIdent, STATEMENT_OPS, MAX_SQL_BYTES, MAX_RESULT_ROWS };
+module.exports = { createReadApi, createWriteApi, validateSql, normalizeParams, quoteIdent, STATEMENT_OPS, MAX_SQL_BYTES };

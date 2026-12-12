@@ -146,6 +146,11 @@ before(async () => {
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
     `);
+    // The version lanes and the live-snapshot pointer, as the store ships them.
+    for (const sql of require('./studioApp/goLiveSchema.mts').GOLIVE_COLUMNS) await pg.exec(sql);
+    // What a save that restructures a table asks: whether a job or a sync is writing into it.
+    for (const sql of require('./studioAppData/tableJobsSchema.mts').TABLE_JOBS_DDL) await pg.exec(sql);
+    await pg.exec(require('./studioAppData/connectorSyncSchema.mts').CONNECTOR_SYNC_DDL);
     await applySolutionStageSchema({
         runDdl: async (_tag, statements) => {
             for (const stmt of statements) await pg.exec(typeof stmt === 'string' ? stmt : stmt.sql);

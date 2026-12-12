@@ -76,9 +76,9 @@ describe('More options round-trips on corpus nodes', () => {
         const app = corpusApp('sample-kitchen-sink');
         const { container, user, props, latest } = await mount(app, 'cmp_table1');
         const box = field(container, 'data-more-item', 'columns[].align');
-        await user.selectOptions(within(box).getByLabelText('Align'), 'right');
+        await user.selectOptions(within(box).getByLabelText('Alignment'), 'right');
         expect((props().columns as Array<Record<string, unknown>>)[0].align).toBe('right');
-        await user.selectOptions(within(field(container, 'data-more-item', 'columns[].align')).getByLabelText('Align'), '');
+        await user.selectOptions(within(field(container, 'data-more-item', 'columns[].align')).getByLabelText('Alignment'), '');
         expect((props().columns as Array<Record<string, unknown>>)[0]).not.toHaveProperty('align');
         expect(canonical(latest())).toEqual(app);
     });
@@ -87,7 +87,7 @@ describe('More options round-trips on corpus nodes', () => {
         const app = corpusApp('public-intake');
         const { container, user, props, latest } = await mount(app, 'cmp_pubgrd');
         const box = field(container, 'data-more-item', 'columns[].toneMap');
-        await user.click(within(box).getByRole('button', { name: /Add tone map/ }));
+        await user.click(within(box).getByRole('button', { name: /Add colour per value/ }));
         expect((props().columns as Array<Record<string, unknown>>)[0].toneMap).toEqual([{ value: '', label: '', tone: 'neutral' }]);
         await user.click(within(field(container, 'data-more-item', 'columns[].toneMap')).getByRole('button', { name: 'Remove' }));
         expect((props().columns as Array<Record<string, unknown>>)[0]).not.toHaveProperty('toneMap');
@@ -97,9 +97,9 @@ describe('More options round-trips on corpus nodes', () => {
     it('data_grid zebra (a base boolean the panel never had): on, off', async () => {
         const app = corpusApp('public-intake');
         const { container, user, props, latest } = await mount(app, 'cmp_pubgrd');
-        await user.click(within(field(container, 'data-spec-prop', 'zebra')).getByText('Zebra'));
+        await user.click(within(field(container, 'data-spec-prop', 'zebra')).getByText('Striped rows'));
         expect(props().zebra).toBe(true);
-        await user.click(within(field(container, 'data-spec-prop', 'zebra')).getByText('Zebra'));
+        await user.click(within(field(container, 'data-spec-prop', 'zebra')).getByText('Striped rows'));
         expect(props().zebra).toBe(false);
         expect(canonical(latest())).toEqual(app);
     });
@@ -107,7 +107,7 @@ describe('More options round-trips on corpus nodes', () => {
     it('kanban WIP limit (an int item key): typed, then emptied', async () => {
         const app = corpusApp('sample-v21-batch');
         const { container, user, props, latest } = await mount(app, 'cmp_v21kb');
-        const input = within(container.querySelectorAll('[data-more-item="columns[].wipLimit"]')[0] as HTMLElement).getByLabelText('Wip limit');
+        const input = within(container.querySelectorAll('[data-more-item="columns[].wipLimit"]')[0] as HTMLElement).getByLabelText('Work-in-progress limit');
         await user.type(input, '3');
         expect((props().columns as Array<Record<string, unknown>>)[0].wipLimit).toBe(3);
         await user.clear(input);
@@ -140,7 +140,7 @@ describe('More options round-trips on corpus nodes', () => {
         const app = corpusApp('template-ai-act-register');
         const { container, user, props, latest } = await mount(app, 'cmp_regs1');
         const box = field(container, 'data-spec-prop', 'captionSegments');
-        await user.click(within(box).getByRole('button', { name: /Add caption segment/ }));
+        await user.click(within(box).getByRole('button', { name: /Add caption parts/ }));
         expect((props().captionSegments as unknown[]).length).toBe(1);
         await user.click(within(field(container, 'data-spec-prop', 'captionSegments')).getByRole('button', { name: 'Remove' }));
         expect(props().captionSegments).toEqual([]);
@@ -163,7 +163,7 @@ describe('later props under the bespoke panels', () => {
         screens: [{ id: 'scr_t', name: 'T', sections: [{ id: 'sec_t', style: {}, children: [node] }] }],
         actions: {},
     } as unknown as AppDefinition);
-    const pagination = () => screen.getByRole('combobox', { name: 'Pagination' }) as HTMLSelectElement;
+    const pagination = () => screen.getByRole('combobox', { name: 'Pages' }) as HTMLSelectElement;
 
     it('table: pagination from the spec, written when picked and cleared by (default)', async () => {
         const { user, props } = await mount(withNode({ id: 'cmp_t', type: 'table', props: { source: SOURCE, columns: [] } }), 'cmp_t');

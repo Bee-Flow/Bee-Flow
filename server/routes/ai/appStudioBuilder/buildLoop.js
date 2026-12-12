@@ -30,9 +30,10 @@ const {
     MAX_TOKENS_PER_ROUND, requestRound, recoverWrittenCalls, accountRound, thinkingToReplay, settleToolLessRound, assistantToolMessage,
 } = require('../../../usecases/ai/appStudioBuilder/buildRound');
 const {
-    TOOL_REFUSAL_STREAK_MAX, runRoundTools, repeatedStopMessage, flushVisionImages, validateAfterMutation,
+    TOOL_REFUSAL_STREAK_MAX, runRoundTools, flushVisionImages, validateAfterMutation,
 } = require('../../../usecases/ai/appStudioBuilder/buildTools');
 const { appendImageReviews } = require('../../../core/media/imageReview.mts');
+const { sendTurnLine, repeatedStopLine } = require('../../../usecases/ai/appStudioBuilder/turnLine.mts');
 const log = require('../../../telemetry/log');
 
 /**
@@ -104,7 +105,8 @@ async function runRound(turn, iter, ctx, ls) {
     // repeated-refusal message next to the card.
     if (turn.reviewQuestions || turn.heldChange) return 'end';
     if (ls.repeatedStop) {
-        ctx.send('message', { content: repeatedStopMessage(ls.repeatedStop) });
+        // In the person's language, and kept in the saved reply (turnLine.mts).
+        await sendTurnLine(ctx.send, ctx.proseParts, ctx.locale, repeatedStopLine(ls.repeatedStop));
         return 'end';
     }
     flushVisionImages(ctx.messages, ls);

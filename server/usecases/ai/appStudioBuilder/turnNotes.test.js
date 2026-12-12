@@ -57,3 +57,36 @@ test('the context of "Change with AI" names the action and the event slot', () =
     assert.match(note, /event slot to change: onClick/);
     assert.strictEqual(sanitizeEditorContext({ actionId: 'x'.repeat(65) }), null);
 });
+
+test('the context of "Bewerken" on a test names the test and how it is changed', () => {
+    const context = sanitizeEditorContext({ kind: 'test', testId: 'sat_1', actionId: 'act_submit' });
+    assert.deepStrictEqual(context, { kind: 'test', testId: 'sat_1', actionId: 'act_submit' });
+    const note = renderEditorContextNote(context);
+    assert.match(note, /test to change: sat_1/);
+    assert.match(note, /app_propose_expectation/);
+});
+
+test('the context of "Bewerken" on a measure names the measure and the tools that change and check it', () => {
+    const context = sanitizeEditorContext({ kind: 'measure', measureId: 'msr_a1b2c3' });
+    assert.deepStrictEqual(context, { kind: 'measure', measureId: 'msr_a1b2c3' });
+    const note = renderEditorContextNote(context);
+    assert.match(note, /measure to change: msr_a1b2c3/);
+    assert.match(note, /app_upsert_measure/);
+});
+
+test('the context of "Bewerken" on a code file names the file and the tools that change and build it', () => {
+    const context = sanitizeEditorContext({ kind: 'codeFile', filePath: 'components/OrderTable/index.tsx' });
+    assert.deepStrictEqual(context, { kind: 'codeFile', filePath: 'components/OrderTable/index.tsx' });
+    const note = renderEditorContextNote(context);
+    assert.match(note, /code file to change: components\/OrderTable\/index\.tsx/);
+    assert.match(note, /app_code_write/);
+    assert.equal(sanitizeEditorContext({ filePath: 'x'.repeat(201) }), null);
+});
+
+test('the context of "Bewerken" in the source panel names the source and the tools that look at, change and try it', () => {
+    const context = sanitizeEditorContext({ kind: 'source', sourceId: 'conn_src001' });
+    assert.deepStrictEqual(context, { kind: 'source', sourceId: 'conn_src001' });
+    const note = renderEditorContextNote(context);
+    assert.match(note, /source to change: conn_src001/);
+    assert.match(note, /app_upsert_source/);
+});

@@ -268,6 +268,7 @@ const TOOL_SCHEMAS_PART_3 = [
                         items: { type: 'string' },
                         description: 'Table IDS (tbl_…) whose rows to ship WITH the template, up to 100 rows each. Use this ONLY for vocabulary the app needs to work — option lists, material lists, column maps. Never name a table holding customer records, e-mail bodies or personal data: those rows would be copied into every app installed from this template. Default: no rows at all.',
                     },
+                    withTests: { type: 'boolean', description: 'Ship the app\'s saved tests with the template too. Their test values and expected outcomes can hold values read from the app\'s rows, so pass true ONLY when the person asks for the tests to travel. Default: false, no tests.' },
                     templateId: { type: 'string', description: 'Optional: the utpl_… id of a template YOU created, to replace with a new version instead of creating a second one.' },
                 },
                 required: ['title'],

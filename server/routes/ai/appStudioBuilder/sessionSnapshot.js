@@ -11,7 +11,7 @@
  * and `questionsMeta` (this plan has had its question round). The store trims the HEAD in whole blocks so the prefix the
  * model saw survives between evictions.
  *
- * There is one snapshot per app and this route returns it whole, so it reads
+ * There is one snapshot per app (and one per builder of it) and this route returns it whole, so it reads
  * nothing from the query: a `?version=` or `?since=` that looks like it asks
  * for an older or a partial one is refused by name, not answered with the
  * latest.
@@ -25,17 +25,28 @@ const { requireAuth } = require('../../../auth/permissions');
 const { validate } = require('../../../core/http/validate');
 const { z } = require('../../../utils/zod');
 const { sessionUser } = require('../../../core/http/sessionUser');
+const { buildRoleOf } = require('../../studioApps/access');
 
 const NoQuery = z.object({}).strict();
 
 // GET the persisted builder-session snapshot for an app. Used by the client
 // on mount to rehydrate chat history + validation state after a refresh or
-// SSE drop. Owner-scoped inside getBuilderSession (non-owners get null).
+// SSE drop. Anyone who builds the app (its owner, or a builder of it) and has
+// no session yet answers `{ snapshot: null }`: opening the editor is not an
+// error, and a 404 there was logged by the browser on every open. The owner
+// gets the app's conversation, a builder their own (one per app and builder),
+// never the owner's. Someone who does not build the app, or an app that does
+// not exist, still answers 404.
 router.get('/session/:appId', requireAuth, validate({ query: NoQuery }), async (req, res) => {
     const userId = sessionUser(req).id;
-    const snapshot = await studioAppStore.getBuilderSession(/** @type {string} */ (req.params.appId), userId);
-    if (!snapshot) return res.status(404).json({ error: 'No builder session for this app' });
-    res.json({ snapshot });
+    const appId = /** @type {string} */ (req.params.appId);
+    const app = await studioAppStore.getStudioApp(appId);
+    const role = await buildRoleOf(app, userId);
+    if (!role) return res.status(404).json({ error: 'No builder session for this app' });
+    const snapshot = role === 'builder'
+        ? await studioAppStore.getBuilderSessionOf(appId, userId)
+        : await studioAppStore.getBuilderSession(appId, userId);
+    res.json({ snapshot: snapshot ?? null });
 });
 
 module.exports = router;

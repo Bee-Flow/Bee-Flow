@@ -177,7 +177,7 @@ test('while the pass runs the process says so; afterwards it does not', async ()
     assert.equal(state.isStudioEngineMigrating(), false);
 });
 
-/** Five job doubles that record their start. */
+/** Six job doubles that record their start. */
 function jobDoubles() {
     /** @type {string[]} */
     const started = [];
@@ -188,6 +188,9 @@ function jobDoubles() {
         runWake: { start: (/** @type {{ wake: unknown }} */ o) => { started.push(`runWake:${typeof o.wake}`); } },
         triggers: { start: (/** @type {{ pass: unknown }} */ o) => { started.push(`triggers:${typeof o.pass}`); } },
         deriveStale: { start: (/** @type {{ pass: unknown }} */ o) => { started.push(`deriveStale:${typeof o.pass}`); } },
+        dataJobs: { start: (/** @type {{ pass: unknown }} */ o) => { started.push(`dataJobs:${typeof o.pass}`); } },
+        // The watch's pass carries the errors of code components (watchSignal.mts), not the bare watchPass.
+        goLiveWatch: { start: (/** @type {{ pass: unknown }} */ o) => { started.push(`goLiveWatch:${o.pass === require('../appStudio/code/watchSignal.mts').watchPassWithCodeErrors ? 'with code errors' : typeof o.pass}`); } },
     };
 }
 
@@ -210,8 +213,10 @@ test('the App Studio jobs start only after the move has ended, each once', async
     finishApp();
     await h.calls.tracked[0].work;
     await startedJobs;
-    assert.deepEqual(jobs.started, ['connectorSync', 'actionRuns', 'runWake:function', 'triggers:function', 'deriveStale:function']);
+    assert.deepEqual(jobs.started, ['connectorSync', 'actionRuns', 'runWake:function', 'triggers:function', 'deriveStale:function', 'dataJobs:function', 'goLiveWatch:with code errors']);
 });
+
+const JOB_COUNT = 7;
 
 test('the jobs also start after a move that left an app behind', async () => {
     const h = harness({ apps: [app('broken')], failing: ['broken'] });
@@ -220,13 +225,13 @@ test('the jobs also start after a move that left an app behind', async () => {
     const startedJobs = startStudioAppJobs(jobs);
     await assert.rejects(Promise.resolve(h.calls.tracked[0].work));
     await startedJobs;
-    assert.equal(jobs.started.length, 5);
+    assert.equal(jobs.started.length, JOB_COUNT);
 });
 
 test('without a move (SQLite engine, or nothing begun) the jobs start in the next turn', async () => {
     const jobs = jobDoubles();
     await startStudioAppJobs(jobs);
-    assert.equal(jobs.started.length, 5);
+    assert.equal(jobs.started.length, JOB_COUNT);
 });
 
 test('a job that fails to start does not reject the start of boot', async () => {

@@ -141,7 +141,7 @@ const deps = {
     datatableDbStore: { scopeKey: (s) => `${s.kind}:${s.id}`, applyMigration: async () => {}, invalidate: () => {} },
     automationStore: { getAutomation: async (id) => state.automations[id] || null, getRun: async (id) => state.runs[id] || null },
     studioAppStore: {
-        createStudioApp: async ({ userId, name }) => { state.createdApps += 1; const id = `app_${state.createdApps}`; state.apps[id] = { id, userId, name }; return state.apps[id]; },
+        createStudioApp: async ({ userId, name, definition }) => { state.createdApps += 1; const id = `app_${state.createdApps}`; state.apps[id] = { id, userId, name, definition }; return state.apps[id]; },
         getStudioApp: async (id) => state.apps[id] || null, listPublicPages: async () => [],
     },
     userStore: { getUser: async (id) => ({ id, organizationId: 'orgA' }), getAllGroups: async () => [{ id: 'grp_fin', organizationId: 'orgA' }, { id: 'grp_other', organizationId: 'orgB' }] },
@@ -866,7 +866,7 @@ test('the fill phase runs the automation once, records the run and the rows, and
     // Continue → app pre-created, brief composed WITH the design block, appId shared with approvals.
     pb = (await api('PATCH', `/${pb.id}`, { body: { expectedVersion: pb.version, phases: [{ key: 'design', status: 'done' }] } })).body.playbook;
     assert.equal(statuses(pb), 'table:done automation:done fill:done design:done app:ready approvals:pending access:pending compliance:pending');
-    assert.equal(state.createdApps, 1);
+    assert.deepEqual([state.createdApps, state.apps.app_1.definition?.format?.timeZone], [1, require('../stores/lib/appTimeZone.mts').DEFAULT_APP_TIME_ZONE], 'one app, in the organisation\'s zone');
     assert.equal(phase(pb, 'app').artifacts.appId, 'app_1');
     assert.equal(phase(pb, 'approvals').artifacts.appId, undefined, 'the approval flow is an automation — no app id');
     assert.match(phase(pb, 'app').brief, /app_link_datatable \{datatableId:"tbl_new1"\}/);

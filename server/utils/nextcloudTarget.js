@@ -29,6 +29,7 @@ const dns = require('dns');
 const { isPrivateHostname, safeFetch } = require('../utils/ssrfGuard');
 const { bestEffort } = require('./bestEffort');
 const { fetchWithTimeout } = require('./outboundTimeout.mts');
+const { refuseInTestWorld, hostOf } = require('./testWorld.mts');
 
 const MAX_REDIRECTS = 5;
 
@@ -171,6 +172,8 @@ function isAllowedNextcloudHost(rawUrl) {
  * @param {string} url
  */
 async function nextcloudFetch(url, opts = {}) {
+    // A saved app test never reaches outside Bee Flow (testWorld.mts).
+    refuseInTestWorld('nextcloud', hostOf(url));
     const parsed = assertAllowedNextcloudHost(url);
     // A listed host goes out as a private target; any other host keeps the
     // connect-time screen of safeFetch (a public name that resolves to a

@@ -1,6 +1,6 @@
 {
   "_comment": "Gzipped size budget for agent-hub/dist/assets (bytes): the measurement plus 5%. Rewrite it with `node scripts/bundle-ratchet.mjs agent-hub --update` after a build; a raise belongs in a commit message with a reason.",
-  "_generated": "2026-11-30",
-  "totalGzip": 10967578,
-  "largestGzip": 1212288
+  "_generated": "2026-12-11",
+  "totalGzip": 11767327,
+  "largestGzip": 1293501
 }

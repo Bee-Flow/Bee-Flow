@@ -118,14 +118,14 @@ function renderBlindImageNote(count) {
 }
 
 /**
- * What the USER is told, in-stream, when their picture could not be shown to the model.
+ * What the USER is told, in-stream, when their picture could not be shown to the model: a line of
+ * the chat said in their language (./turnLine.mts).
  * @param {number} count
  * @param {string} modelId
+ * @returns {import('./turnLine.mts').TurnLine}
  */
 function renderVisionUnsupportedNotice(count, modelId) {
-    const plural = count === 1 ? '' : 's';
-    return `⚠️ The selected model (${modelId}) can't see images, so your ${count} attached image${plural} ${count === 1 ? 'was' : 'were'} ignored.`
-        + ` Switch to a vision-capable model to have me look at ${count === 1 ? 'it' : 'them'}, or describe what you want in words.\n\n`;
+    return { key: count === 1 ? 'studio_builder_lines.vision_one' : 'studio_builder_lines.vision_many', vars: { model: modelId, count } };
 }
 
 module.exports = {

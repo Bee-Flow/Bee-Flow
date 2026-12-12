@@ -132,7 +132,7 @@
                       "Condition database id"
                       <span class="[color:var(--error)]" aria-hidden="true">
                         "*"
-                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_bpudb-input" name="database_id" step="1" type="number" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" autocomplete="off" id="cmp_bpudb-input" inputmode="text" name="database_id" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                 <div class="app-node app-span-6 min-w-0" data-app-type="input_select" data-node-id="cmp_bpuproc" style="grid-column: span 6 / span 6">
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_bpuproc-input">

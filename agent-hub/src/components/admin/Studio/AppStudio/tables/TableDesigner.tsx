@@ -1,9 +1,12 @@
 import { AlertTriangle } from 'lucide-react';
 import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { useFieldRemoval } from './useFieldRemoval';
 import { RepeatableList } from '@/components/admin/product-website/fields';
 import FormulaField from '../inspector/logic/FormulaField';
-import { NumberField, TextField } from '../inspector/panels/kit';
+import { TextField } from '../inspector/panels/kit';
+import LocaleNumberField, { WholeNumberHint } from './LocaleNumberField';
+import { isWholeNumberField } from './numberInput';
 import { safeTargetTypes } from './fieldConversions';
 import FieldDisplayEditor from './FieldDisplayEditor';
 import { withTypeShape } from './fieldDisplay';
@@ -14,12 +17,15 @@ import { withIndexingForType } from './fieldIndexing';
 import { withAccessForType } from './fieldAccess';
 import { withoutRules } from './fieldRules';
 import LinkedFieldEditor from './LinkedFieldEditor';
+import LiveTypeNotice from './LiveTypeNotice';
+import type { LiveTypeChange } from './LiveTypeNotice';
 import { isLinkType, withLinkType } from './linkedFieldsModel';
 import RelationDisplayField from './RelationDisplayField';
 import TableIndexesEditor from './TableIndexesEditor';
 import type { ModelField, ModelTable } from './tablesManagerModel';
 import type { FieldFocus } from './useEngineMove';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { nameFromKey, newFieldId, slugifyKey } from './fieldKeys';
 
 /**
  * App Studio — the field editor for ONE data-model table.
@@ -60,23 +66,8 @@ const fieldTypes = (t: TranslateFn) => [
     { value: 'rollup', label: t('studio_apps_di.type_rollup', 'Rollup') },
 ];
 
-const SYSTEM_COLUMNS = new Set(['id', 'created_at', 'updated_at', 'created_by', 'org_id']);
-
-function randHex(n: number): string {
-    let s = '';
-    // nosemgrep: ajinabraham.njsscan.crypto.crypto_node.node_insecure_random_generator -- a local schema id for a new field, not a secret or a token
-    while (s.length < n) s += Math.floor(Math.random() * 16).toString(16);
-    return s.slice(0, n);
-}
-export function newFieldId(): string { return `fld_${randHex(6)}`; }
-
-/** Slugify free text into a valid, non-system field key (letters/digits/_). */
-export function slugifyKey(input: unknown): string {
-    let k = String(input || '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^[^a-z]+/, '').replace(/_+/g, '_').replace(/^_|_$/g, '');
-    if (!k) k = `field_${randHex(4)}`;
-    if (SYSTEM_COLUMNS.has(k)) k = `${k}_field`;
-    return k.slice(0, 63);
-}
+// The key helpers live in ./fieldKeys; other modules import them from here as well.
+export { newFieldId, slugifyKey,  } from './fieldKeys';
 
 const CHECK_CLS = 'accent-[var(--accent-primary)]';
 const FIELD_CLS =
@@ -121,6 +112,7 @@ interface FieldEditorProps {
     /** False for a linked table: its columns (and their indexes) live in the Studio table. */
     ownStorage?: boolean;
     disabled: boolean;
+    live?: LiveTypeChange | null;
 }
 
 /** The type options a field may take: all of them for a new field, the safe conversions for a saved one. */
@@ -131,7 +123,7 @@ function typeOptions(t: TranslateFn, field: ModelField, saved: boolean, savedTyp
     return all.filter((ft) => allowed.has(ft.value));
 }
 
-function FieldEditor({ field, update: updateField, tables, currentTableId, table, saved, savedType, roles, ownStorage = true, disabled }: FieldEditorProps) {
+function FieldEditor({ field, update: updateField, tables, currentTableId, table, saved, savedType, roles, ownStorage = true, disabled, live = null }: FieldEditorProps) {
     const { t } = useTranslation();
     // Every change drops the index options the field can no longer carry (a computed field
     // made read-time, a relation made many): their toggles are gone and the server refuses them.
@@ -141,6 +133,10 @@ function FieldEditor({ field, update: updateField, tables, currentTableId, table
     // deriving it from the name; once the user edits the key explicitly, leave it.
     // A saved field's key is frozen — its name is then just a label.
     const keyIsAuto = !saved && (!field.key || field.key === slugifyKey(field.name));
+    // The other way round too: a new field given only a column name is named after it, never saved
+    // without a name. Only while the name is empty or still the one made here from the column name.
+    const [namedByKey, setNamedByKey] = useState(false);
+    const nameIsAuto = !saved && (!field.name || namedByKey);
     const [renaming, setRenaming] = useState(false);
 
     return (
@@ -149,7 +145,7 @@ function FieldEditor({ field, update: updateField, tables, currentTableId, table
                 <TextField
                     label={t('studio_apps_tables.designer.name', 'Name')}
                     value={field.name}
-                    onChange={(v) => set({ name: v, key: keyIsAuto ? slugifyKey(v) : field.key })}
+                    onChange={(v) => { setNamedByKey(false); set({ name: v, key: keyIsAuto ? slugifyKey(v) : field.key }); }}
                     placeholder={t('studio_apps_tables.designer.name_placeholder', 'Amount')}
                     disabled={disabled}
                 />
@@ -173,7 +169,11 @@ function FieldEditor({ field, update: updateField, tables, currentTableId, table
                     <TextField
                         label={t('studio_apps_tables.designer.column_name', 'Column name')}
                         value={field.key}
-                        onChange={(v) => set({ key: slugifyKey(v) })}
+                        onChange={(v) => {
+                            const key = slugifyKey(v);
+                            if (nameIsAuto) setNamedByKey(true);
+                            set({ key, name: nameIsAuto ? (v.trim() ? nameFromKey(key) : '') : field.name });
+                        }}
                         hint={saved ? undefined : t('studio_apps_tables.designer.column_hint', 'Used inside the app')}
                         placeholder={t('studio_apps_tables.designer.column_placeholder', 'amount')}
                         disabled={disabled}
@@ -203,7 +203,9 @@ function FieldEditor({ field, update: updateField, tables, currentTableId, table
                 >
                     {typeOptions(t, field, saved, savedType).map((ft) => <option key={ft.value} value={ft.value}>{ft.label}</option>)}
                 </select>
-                {saved && field.type !== savedType ? (
+                <WholeNumberHint field={field} />
+                {saved && field.type !== savedType && live ? <LiveTypeNotice field={field} live={live} /> : null}
+                {saved && field.type !== savedType && !live ? (
                     <span className="text-[11px] font-normal text-[var(--text-tertiary)]">
                         {t('studio_apps_tables.designer.converts', 'Saving converts the existing values; you are asked first if some cannot be converted.')}
                     </span>
@@ -296,9 +298,10 @@ function FieldEditor({ field, update: updateField, tables, currentTableId, table
                 </div>
             ) : field.type !== 'bool' && field.type !== 'file' && field.type !== 'autonumber' && !field.dynamicDefault ? (
                 field.type === 'number' ? (
-                    <NumberField
+                    <LocaleNumberField
                         label={t('studio_apps_tables.designer.default', 'Default')}
-                        value={field.default ?? null}
+                        value={typeof field.default === 'number' || typeof field.default === 'string' ? field.default : null}
+                        integer={isWholeNumberField(field)}
                         onChange={(v) => set({ default: v })}
                         disabled={disabled}
                     />
@@ -329,10 +332,16 @@ interface TableDesignerProps {
     disabled?: boolean;
     /** Open this field and put the cursor in it (the data model's "Edit field"). */
     focusField?: FieldFocus | null;
+    /** The app is live: a type change offers the safe route first. */
+    live?: LiveTypeChange | null;
+    /** The new fields of field changes on their way: they go with their change, so they have no Remove of their own. */
+    changing?: ReadonlySet<string> | null;
 }
 
-export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false, focusField = null }: TableDesignerProps) {
+export default function TableDesigner({ table, tables, savedTable = null, onChange, roles = null, disabled = false, focusField = null, live = null, changing = null }: TableDesignerProps) {
     const { t } = useTranslation();
+    // Removing a saved field asks first (useFieldRemoval).
+    const removal = useFieldRemoval(live?.kept);
     if (!table) return null;
     const set = (patch: Partial<ModelTable>) => onChange({ ...table, ...patch });
     const fields = Array.isArray(table.fields) ? table.fields : [];
@@ -352,13 +361,16 @@ export default function TableDesigner({ table, tables, savedTable = null, onChan
 
             <RepeatableList
                 items={fields}
-                onChange={(next) => set({ fields: next })}
+                onChange={(next) => removal.apply(fields, next, savedTypeById, () => set({ fields: next }))}
                 makeNew={() => ({ id: newFieldId(), key: '', name: '', type: 'text', required: false, unique: false })}
                 label={t('studio_apps_tables.designer.fields', 'Fields')}
                 addLabel={t('studio_apps_tables.designer.add_field', 'Add field')}
                 collapsible
                 openItem={focusField}
-                itemLabel={(f) => f.name || f.key}
+                itemLabel={(f) => (changing?.has(f.id || '')
+                    ? t('studio_tests.fc_part_of_change', '{field} (part of a change on its way)', { field: f.name || f.key })
+                    : f.name || f.key)}
+                canRemove={(f) => !changing?.has(f.id || '')}
                 renderItem={(field, update) => (
                     <FieldEditor
                         field={field}
@@ -371,10 +383,12 @@ export default function TableDesigner({ table, tables, savedTable = null, onChan
                         roles={table.source ? null : roles}
                         ownStorage={!table.source}
                         disabled={disabled}
+                        live={table.source ? null : live}
                     />
                 )}
             />
             {table.source ? null : <TableIndexesEditor table={table} onChange={onChange} disabled={disabled} />}
+            {removal.confirmDialog}
         </div>
     );
 }

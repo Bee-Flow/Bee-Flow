@@ -12,6 +12,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const connectorSync = require('./connectorSync');
+const { withSyncFakes } = require('../testUtils/syncUpsertFake');
 
 const app = { id: 'app-1', userId: 'owner-1', organizationId: 'org-1' };
 const THREADS = { id: 'tbl_aaaaaa', key: 'threads', name: 'Threads', fields: [
@@ -63,6 +64,7 @@ function harness(run, existing = [], { firstRun = false } = {}) {
         bumpDataVersion: async () => {},
         adoptRecordedReplies: async () => {},
     };
+    withSyncFakes(_deps);
     return { log, _deps };
 }
 

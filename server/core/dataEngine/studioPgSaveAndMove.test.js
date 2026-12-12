@@ -22,6 +22,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { pgliteQuery } = require('../../testUtils/pglitePool');
 const { saveAndMove, unmovableChanges } = require('./studioPgSaveAndMove.mts');
+const { TABLE_STATS_DDL } = require('../../stores/studioAppData/tableStatsSchema.mts');
 
 const OWNER = 'owner-S';
 const SYS = `"id" TEXT PRIMARY KEY, "created_at" TEXT, "updated_at" TEXT, "created_by" TEXT, "org_id" TEXT`;
@@ -99,6 +100,7 @@ test.before(async () => {
         CREATE TABLE studio_app_datasets (id TEXT PRIMARY KEY, app_id TEXT NOT NULL);
         CREATE TABLE studio_app_dataset_cache (id TEXT PRIMARY KEY, dataset_id TEXT NOT NULL, result JSONB NOT NULL DEFAULT '{}'::jsonb);
     `);
+    await pg.exec(TABLE_STATS_DDL);
 });
 
 test.after(async () => {

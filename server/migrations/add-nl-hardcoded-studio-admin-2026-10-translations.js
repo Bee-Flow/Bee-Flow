@@ -29,7 +29,7 @@ const DATA = require(path.join(__dirname, 'data', 'hardcoded-studio-admin-2026-1
  * install that already ran this migration. Pinning the data's hash here makes
  * every data change a change to this file; the test fails until it is updated.
  */
-const DATA_SHA256 = 'b10dc24bf0a6688a6f6258098ff65863ef2a383ced9348e396209aa4e74b06b4';
+const DATA_SHA256 = 'de0e91512669cc63d7c3ef3393706583df3196f573d8636a395cdb273981a7c4';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 

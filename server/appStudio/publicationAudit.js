@@ -14,6 +14,8 @@
  *     when, or which app.
  *   • that URL revoked
  *   • surfaced in the Nextcloud menu for everyone in the org
+ *   • a file of the app's code written or deleted by a person (the path, its
+ *     version and size: what runs in every viewer's browser changed)
  *
  * Nothing here records app CONTENT. The row names the app, its owner, who acted
  * and the audience — not the definition, not the data, not the page body. An
@@ -33,7 +35,32 @@ const PUBLICATION_ACTIONS = Object.freeze({
     PUBLIC_PAGE_CREATED: 'studio_app_public_page_created',
     PUBLIC_PAGE_REVOKED: 'studio_app_public_page_revoked',
     NEXTCLOUD_MENU_CHANGED: 'studio_app_nextcloud_menu_changed',
+    // The check before publication (appStudio/goLive/): what it found and what was acknowledged.
+    GOLIVE_PASSED: 'studio_app_golive_passed',
+    GOLIVE_MODEL_SAVE: 'studio_app_golive_model_save',
+    GOLIVE_POLICY_CHANGED: 'studio_app_golive_policy_changed',
+    // An older publication was made the live version again (appStudio/goLive/rollback.mts).
+    REPUBLISHED: 'studio_app_republished',
+    // App code (appStudio/code/): a file written or deleted by hand.
+    CODE_FILE_CHANGED: 'studio_app_code_file_changed',
 });
+
+/** Codes and counts only: a key that is not a known count list is dropped, never a value of a row. */
+const GOLIVE_KEYS = Object.freeze(['outcome', 'policy', 'verdict', 'reportId', 'codes', 'acks', 'removedNames', 'from', 'to', 'lowered', 'scope']);
+
+/**
+ * The check before publication passed, or a person changed its policy. The details hold
+ * codes and counts (which kinds of change, how many acknowledged), never a definition or a row.
+ * @param {{ event: string, app?: AppRef, actorId?: string | null, details?: Record<string, unknown> }} opts
+ */
+async function auditGoLive({ event, app, actorId, details = {} }) {
+    const known = /** @type {string[]} */ (Object.values(PUBLICATION_ACTIONS));
+    const action = known.includes(event) ? event : PUBLICATION_ACTIONS.GOLIVE_PASSED;
+    /** @type {Record<string, unknown>} */
+    const kept = {};
+    for (const k of GOLIVE_KEYS) if (details[k] !== undefined) kept[k] = details[k];
+    await record(action, { app, actorId, details: kept });
+}
 
 /**
  * How wide an audience a publish gives, as a word rather than a list of ids.
@@ -110,6 +137,18 @@ async function auditPublicPage({ app, actorId, token, created }) {
 }
 
 /**
+ * An older publication became the live version again: which version was live, which is live now,
+ * and the snapshot. Version numbers and ids only.
+ * @param {{ app?: AppRef, actorId?: string | null, details?: { fromVersion?: number | null, toVersion?: number | null, snapshotId?: string | null } }} opts
+ */
+async function auditRepublish({ app, actorId, details = {} }) {
+    await record(PUBLICATION_ACTIONS.REPUBLISHED, {
+        app, actorId,
+        details: { fromVersion: details.fromVersion ?? null, toVersion: details.toVersion ?? null, snapshotId: details.snapshotId ?? null },
+    });
+}
+
+/**
  * The app was added to, or removed from, the organisation's Nextcloud menu.
  * @param {{ app?: AppRef, actorId?: string | null, enabled?: boolean }} opts
  */
@@ -119,10 +158,25 @@ async function auditNextcloudMenu({ app, actorId, enabled }) {
     });
 }
 
+/**
+ * A file of the app's code was written or deleted. The row holds the path, the file's version,
+ * its size and who wrote it (person, ai, import), never its text.
+ * @param {{ app?: AppRef, actorId?: string | null, path: string, change: 'written' | 'deleted', fileVersion?: number | null, bytes?: number | null, origin?: string | null }} opts
+ */
+async function auditCodeFile({ app, actorId, path, change, fileVersion = null, bytes = null, origin = null }) {
+    await record(PUBLICATION_ACTIONS.CODE_FILE_CHANGED, {
+        app, actorId,
+        details: { path: String(path).slice(0, 200), change, fileVersion, bytes, origin },
+    });
+}
+
 module.exports = {
     PUBLICATION_ACTIONS,
     audienceOf,
     auditPublishChange,
     auditPublicPage,
     auditNextcloudMenu,
+    auditGoLive,
+    auditRepublish,
+    auditCodeFile,
 };

@@ -17,6 +17,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getComponentEntry } from '../runtime/componentRegistry';
+import { componentTypeLabel } from '../editor/componentTypeText';
 import REGISTRY_VERBS from './appToolVerbs.generated.json';
 
 interface Verb {
@@ -135,6 +136,32 @@ export function verbFor(name: string, registry: Readonly<Record<string, Verb | u
 }
 
 const ONE_COMPONENT = { key: 'app_studio.builder.act.add_component_one', en: 'Added 1 component' };
+const SET_FORMAT = { key: 'app_studio.builder.act.set_format', en: 'Changed how numbers and dates are shown' };
+const SET_DETAILS = { key: 'app_studio.builder.act.set_details', en: 'Changed the app\'s description or icon' };
+
+const objectOf = (v: unknown): Record<string, unknown> | null => {
+    let out = v;
+    if (typeof out === 'string') { try { out = JSON.parse(out); } catch { return null; } }
+    return out && typeof out === 'object' && !Array.isArray(out) ? out as Record<string, unknown> : null;
+};
+
+/**
+ * app_set_meta names the app, describes it, or changes how numbers and dates are shown: the row
+ * says which of these the call did, from its arguments. "Named the app" over a change of the
+ * date format read as if the app had been renamed, also when the call repeated the app's name next
+ * to the format: a call with a format says so. Null: the call only named the app (the table verb).
+ */
+function setMetaRow(args: unknown, t: TranslateFn | null): { title: string; detail: string | null } | null {
+    const a = objectOf(args);
+    if (!a) return null;
+    const format = objectOf(a.format);
+    if (format || a.format === null) {
+        const values = format ? Object.values(format).filter((v) => typeof v === 'string' || typeof v === 'number').map(String) : [];
+        return { title: tr(t, SET_FORMAT), detail: values.length ? values.join(' · ') : null };
+    }
+    if (str(a.name)) return null;
+    return { title: tr(t, SET_DETAILS), detail: str(a.description) };
+}
 const REFUSED = { key: 'app_studio.builder.act.refused', en: 'Not applied' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -147,8 +174,7 @@ export function landedTypeLabel(type: unknown, t: TranslateFn | null): string {
     if (ty === 'screen') return tr(t, { key: 'app_studio.builder.act.kind_screen', en: 'Screen' });
     if (ty === 'table') return tr(t, { key: 'app_studio.builder.act.kind_table', en: 'Table' });
     if (ty === 'action') return tr(t, { key: 'app_studio.builder.act.kind_action', en: 'Action' });
-    const entry = getComponentEntry(ty);
-    return (entry && entry.label) || ty.replace(/_/g, ' ');
+    return getComponentEntry(ty) ? componentTypeLabel(ty, t) : ty.replace(/_/g, ' ');
 }
 
 /** The lucide icon for a landed thing (a component type's palette icon), or null. */
@@ -180,6 +206,11 @@ export function describeAppToolCall(tc: AppToolCall | null | undefined, t: Trans
     else if (added.length === 1 && name !== 'app_add_components') detail = added[0].title;
     else if (added.length > 1) detail = added.map((a) => a.title).filter(Boolean).join(' · ');
     else detail = str(tc && tc.summary);
+    const meta = !failed && name === 'app_set_meta' ? setMetaRow(tc && tc.arguments, t) : null;
+    if (meta) {
+        title = meta.title;
+        detail = meta.detail;
+    }
     return {
         status: failed ? 'failed' : 'ok',
         title,
@@ -187,7 +218,7 @@ export function describeAppToolCall(tc: AppToolCall | null | undefined, t: Trans
         added,
         error: failed ? (str(tc.error) || null) : null,
         hint: failed ? (str(tc.hint) || null) : null,
-        verbLabel: verb ? tr(t, verb, { n: added.length }) : null,
+        verbLabel: meta ? meta.title : (verb ? tr(t, verb, { n: added.length }) : null),
     };
 }
 

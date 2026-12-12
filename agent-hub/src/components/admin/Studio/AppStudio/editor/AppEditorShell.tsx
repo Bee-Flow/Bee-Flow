@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import CanvasJs from './Canvas';
 import canvasCollision from './collision';
@@ -16,6 +16,9 @@ import type { BuildCue } from './shell/useChromeHandles';
 import { useCanvasDrag } from './shell/useCanvasDrag';
 import type { ActiveDrag } from './shell/useCanvasDrag';
 import { useEditorSave } from './shell/useEditorSave';
+import { BuildRightsContext } from '../collab/buildRights';
+import PartConflictDialog from '../collab/PartConflictDialog';
+import LostAccessDialog from '../collab/LostAccessDialog';
 import useEditorHotkeysJs from './useEditorHotkeys';
 import CanvasPlanPanelJs from '@/components/automation/Builder/CanvasPlanPanel';
 import InspectorPanelJs from '../inspector/InspectorPanel';
@@ -54,10 +57,12 @@ import './editor.css';
 export interface AppEditorShellProps {
     app: HeaderApp;
     /** Open on this view instead of the canvas: 'data' for a link to the app's data model. */
-    initialView?: 'data' | null;
+    initialView?: 'data' | 'roles' | null;
     onClose?: () => void;
     onAppUpdated?: (app: HeaderApp) => void;
     chatSlot?: ReactNode;
+    /** Open the app for use (as the people it is published to): offered when this person no longer builds it. */
+    onOpenAsViewer?: () => void;
 }
 
 // Typed views of .jsx/.js siblings whose defaults would mistype their props.
@@ -73,15 +78,19 @@ const EditorChromeContext = EditorChromeContextJs;
 const BuildCueContext = BuildCueContextJs;
 const DropHintContext = DropHintContextJs;
 
-export default function AppEditorShell({ app, initialView = null, onClose, onAppUpdated, chatSlot }: AppEditorShellProps) {
+export default function AppEditorShell({ app, initialView = null, onClose, onAppUpdated, chatSlot, onOpenAsViewer }: AppEditorShellProps) {
+    // What this person may do here (collab/buildRights.ts): every panel reads it, none is handed the app for it.
+    const rights = useMemo(() => ({ buildRole: app?.buildRole ?? null, rights: app?.rights }), [app?.buildRole, app?.rights]);
     return (
         <AppEditorProvider app={app}>
-            <EditorChrome app={app} initialView={initialView} onClose={onClose} onAppUpdated={onAppUpdated} chatSlot={chatSlot} />
+            <BuildRightsContext.Provider value={rights}>
+                <EditorChrome app={app} initialView={initialView} onClose={onClose} onAppUpdated={onAppUpdated} chatSlot={chatSlot} onOpenAsViewer={onOpenAsViewer} />
+            </BuildRightsContext.Provider>
         </AppEditorProvider>
     );
 }
 
-function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot }: AppEditorShellProps) {
+function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot, onOpenAsViewer }: AppEditorShellProps) {
     const { definition, version, screenId, mode, streamLock, dispatch } = useAppEditorState();
     const { t } = useTranslation();
 
@@ -118,7 +127,7 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
     // pause lifts, so the save that follows is of the committed result.
     const save = useEditorSave({
         appId: app?.id, definition, version, enabled: !!app?.id && !streamLock && !activeDrag,
-        dispatch, resetHistory: history.reset, t,
+        dispatch, resetHistory: history.reset, t, buildRole: app?.buildRole === 'builder' ? 'builder' : 'owner',
     });
 
     // ---- command palette (⌘K) ----------------------------------------------
@@ -167,7 +176,8 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
     const inspectorShown = mode === 'edit' && editorView === 'edit';
     const { shellRef, floats, chatPane, inspectorPane } = useEditorPanes(!!chatSlot, inspectorShown);
     const { chrome, buildCue } = useChromeHandles({
-        chatPane, commitTurn: drag.commitTurn, markSaved: save.markSaved, flush: save.flush, appId: app?.id ?? null, undo: history.undo,
+        chatPane, commitTurn: drag.commitTurn, markSaved: save.markSaved, flush: save.flush,
+        adoptServerDefinition: save.adoptServerDefinition, appId: app?.id ?? null, undo: history.undo,
     });
 
     // ---- the live values on the canvas, readable from the inspector ---------
@@ -199,6 +209,8 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
                 buildCue={buildCue} dropHint={dropHint} drag={drag} activeDrag={activeDrag} testActionState={testActionState}
             />
 
+            <LostAccessDialog open={save.lostAccess} appId={app?.id} onClose={onClose} onOpenAsViewer={onOpenAsViewer} />
+
             {/* RIGHT — inspector (edit mode only; preview gets the full width) */}
             {inspectorShown
                 ? (
@@ -224,7 +236,7 @@ interface EditorCenterProps {
     setCommandOpen: (open: boolean) => void;
     editorView: HeaderView;
     setEditorView: (view: HeaderView) => void;
-    initialView: 'data' | null;
+    initialView: 'data' | 'roles' | null;
     buildCue: BuildCue | null;
     dropHint: DropHint | null;
     drag: ReturnType<typeof useCanvasDrag>;
@@ -238,6 +250,7 @@ function EditorCenter({
     buildCue, dropHint, drag, activeDrag, testActionState,
 }: EditorCenterProps) {
     const { t } = useTranslation();
+    const { definition } = useAppEditorState();
     // Header + tabs + canvas share the DndContext with the palette.
     // overflow-x-clip: whatever the header/tabs/ribbon do at extreme widths,
     // they may never paint across the column boundary into the inspector
@@ -267,6 +280,7 @@ function EditorCenter({
                     onRedo={history.redo}
                     saveStatus={save.saveStatus}
                     saveError={save.saveError}
+                    saveErrorKind={save.saveErrorKind}
                     saveNotices={save.saveNotices}
                     onFlush={save.flush}
                     conflict={save.conflict}
@@ -277,6 +291,10 @@ function EditorCenter({
                     commandOpen={commandOpen}
                     onCommandOpenChange={setCommandOpen}
                     onViewChange={setEditorView}
+                />
+                <PartConflictDialog
+                    conflicts={save.partConflicts} definition={definition} people={save.builders}
+                    onResolve={save.onPartConflictResolve} onDismiss={save.onPartConflictDismiss}
                 />
                 {(PANEL_VIEWS as readonly string[]).includes(editorView) ? null : (
                     <div className="relative flex min-h-0 flex-1 flex-col">

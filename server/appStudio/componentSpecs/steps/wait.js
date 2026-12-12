@@ -30,7 +30,7 @@ module.exports = {
     },
     childSlots: [],
     retrySafe: true,
-    policy: { click: 'browser', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser' },
+    policy: { click: 'browser', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser', test: 'skip', egress: 'internal' },
     summary: (/** @type {Record<string, unknown>} */ s) => (s.until !== undefined ? 'wait(until)' : `wait(${String(s.seconds ?? '?')}s)`),
     description: `Pauses the sequence. { kind: "wait", seconds: 3 } holds the next step back for three seconds. `
         + `In the browser a wait lasts 1 to ${LIMITS.MAX_CLIENT_WAIT_SECONDS} seconds: use it to leave a message on screen before navigate moves on, or to give a slow outside system a moment before a refresh reads it again. The person can keep using the screen meanwhile, and leaving the app ends the wait and the rest of the sequence. `

@@ -8,6 +8,9 @@ vi.mock('../studioAppsApi', () => {
 
 import { studioAppsApi } from '../studioAppsApi';
 import useAppAutosave from './useAppAutosave';
+import { useEditorSave } from '../editor/shell/useEditorSave';
+import type { AppDefinition } from '../inspector/appDefinition';
+import type { TranslateFn } from '@/hooks/useTranslation';
 import { asMock } from '@/test/mocks';
 
 const defA = { schemaVersion: 1, tag: 'a' };
@@ -35,17 +38,18 @@ function mount(overrides = {}) {
 
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+// Both hooks below save through the same mocked API, on fake timers.
+beforeEach(() => {
+    vi.useFakeTimers();
+    asMock(studioAppsApi.saveDefinition).mockReset();
+    asMock(studioAppsApi.saveDefinition).mockResolvedValue({ ok: true, version: 4, warnings: [], repairs: [] });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
 describe('useAppAutosave', () => {
-    beforeEach(() => {
-        vi.useFakeTimers();
-        asMock(studioAppsApi.saveDefinition).mockReset();
-        asMock(studioAppsApi.saveDefinition).mockResolvedValue({ ok: true, version: 4, warnings: [], repairs: [] });
-    });
-
-    afterEach(() => {
-        vi.useRealTimers();
-    });
-
     it('debounces a burst of edits into a single save of the last definition', async () => {
         const { rerender, initialProps } = mount();
 
@@ -223,14 +227,33 @@ describe('useAppAutosave', () => {
         });
         rerender({ ...initialProps, definition: defC });
         await act(async () => {
-            expect(await result.current.flush()).toEqual({ ok: false, error: 'Screen name is required' });
+            expect(await result.current.flush()).toEqual({ ok: false, error: 'Screen name is required', kind: 'invalid' });
         });
 
         asMock(studioAppsApi.saveDefinition).mockRejectedValue(new Error('Network down'));
         rerender({ ...initialProps, definition: defD });
         await act(async () => {
-            expect(await result.current.flush()).toEqual({ ok: false, error: 'Network down' });
+            expect(await result.current.flush()).toEqual({ ok: false, error: 'Network down', kind: 'offline' });
         });
+    });
+
+    it('says WHY a save failed, so the header can put it in plain words', async () => {
+        const { result, rerender, initialProps } = mount();
+        const cases: Array<[unknown, string]> = [
+            [Object.assign(new Error('Internal Server Error'), { status: 500 }), 'server'],
+            [Object.assign(new Error('Payload Too Large'), { status: 413 }), 'too_large'],
+            [Object.assign(new Error('Bad Request'), { status: 400 }), 'refused'],
+            [new TypeError('Failed to fetch'), 'offline'],
+        ];
+        let n = 0;
+        for (const [err, kind] of cases) {
+            asMock(studioAppsApi.saveDefinition).mockRejectedValueOnce(err);
+            n += 1;
+            rerender({ ...initialProps, definition: { schemaVersion: 1, tag: `kind-${n}` } });
+            await act(async () => { await result.current.flush(); });
+            expect(result.current.status).toBe('error');
+            expect(result.current.errorKind).toBe(kind);
+        }
     });
 
     it('flush() reports ok when there is nothing left to save', async () => {
@@ -258,5 +281,61 @@ describe('useAppAutosave', () => {
         rerender({ ...initialProps, definition: defB });
         await tick(900);
         expect(studioAppsApi.saveDefinition).toHaveBeenCalledWith('app-1', defB, 9);
+    });
+
+    it('hasUnsaved() is true from an edit until its save lands', async () => {
+        let release: (value: unknown) => void = () => {};
+        asMock(studioAppsApi.saveDefinition).mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+        const { result, rerender, initialProps } = mount();
+        expect(result.current.hasUnsaved()).toBe(false);
+
+        rerender({ ...initialProps, definition: defB });
+        expect(result.current.hasUnsaved()).toBe(true); // waiting for the debounce
+        await tick(900);
+        expect(result.current.hasUnsaved()).toBe(true); // out in a save
+        await act(async () => { release({ ok: true, version: 4, warnings: [], repairs: [] }); });
+        expect(result.current.hasUnsaved()).toBe(false);
+    });
+});
+
+describe('useEditorSave: a definition the server rewrote in another save', () => {
+    const asDef = (d: object) => d as unknown as AppDefinition;
+    const rewritten = asDef({ schemaVersion: 1, tag: 'rewritten' });
+    const t = ((_key: string, fallback?: string) => fallback ?? _key) as unknown as TranslateFn;
+
+    function mountEditor() {
+        const dispatch = vi.fn();
+        const initialProps = { appId: 'app-1', definition: asDef(defA) as AppDefinition | null, version: 3 as unknown, enabled: true, dispatch, resetHistory: vi.fn(), t };
+        const hook = renderHook((props) => useEditorSave(props), { initialProps });
+        return { ...hook, dispatch, initialProps };
+    }
+
+    it('is adopted as saved when the tab has nothing unsaved, and the next edit saves on its version', async () => {
+        const { result, rerender, dispatch, initialProps } = mountEditor();
+        let adopted = false;
+        act(() => { adopted = result.current.adoptServerDefinition(rewritten, 8); });
+        expect(adopted).toBe(true);
+        expect(dispatch).toHaveBeenCalledWith({ type: 'set_definition', definition: rewritten, version: 8 });
+
+        // The shell's state follows the dispatch; the adopted definition is not saved back.
+        rerender({ ...initialProps, definition: rewritten, version: 8 });
+        await tick(3000);
+        expect(studioAppsApi.saveDefinition).not.toHaveBeenCalled();
+
+        rerender({ ...initialProps, definition: asDef(defB), version: 8 });
+        await tick(900);
+        expect(studioAppsApi.saveDefinition).toHaveBeenCalledWith('app-1', defB, 8);
+    });
+
+    it('is refused while an edit is unsaved: the edit stays, and its save meets the newer version', async () => {
+        const { result, rerender, dispatch, initialProps } = mountEditor();
+        rerender({ ...initialProps, definition: asDef(defB) });
+        let adopted = true;
+        act(() => { adopted = result.current.adoptServerDefinition(rewritten, 8); });
+        expect(adopted).toBe(false);
+        expect(dispatch).not.toHaveBeenCalled();
+
+        await tick(900);
+        expect(studioAppsApi.saveDefinition).toHaveBeenCalledWith('app-1', defB, 3);
     });
 });

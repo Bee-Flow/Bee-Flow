@@ -2,6 +2,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { DryRunIssue } from './dryRunIssues';
 import type { HeaderApp } from './header/headerModel';
 import type { AppDefinition } from '../inspector/appDefinition';
+import type { PendingPublication } from './header/usePendingPublication';
+import type { SaveFailureKind } from './saveFailure';
 
 // Re-exported so PublishModal.tsx takes all its types from one import: the file is at its line ceiling.
 export type { TranslateFn } from '@/hooks/useTranslation';
@@ -35,9 +37,17 @@ export interface PublishModalProps {
     managed?: boolean;
     /** The editor's commit, for the public page tab's settings (absent = read-only). */
     onCommit?: (next: AppDefinition) => void;
-    /** Saves pending edits before Apply publishes; resolves `{ ok: false }` when that failed. */
-    onFlush?: () => Promise<{ ok?: boolean; error?: string } | null | undefined | void> | { ok?: boolean; error?: string } | null | undefined | void;
+    /** Saves pending edits before Publish; resolves `{ ok: false }` (with why, as a kind) when that failed. */
+    onFlush?: () => Promise<FlushOutcome> | FlushOutcome;
+    /** A publication that waits for its check, as the header follows it (./header/usePendingPublication.ts). */
+    pending?: PendingPublication | null;
+    /** Publish was told to wait for the check: the header follows it from now on, and runs `onPublished` once it goes live. */
+    onPending?: (then?: { onPublished?: () => unknown }) => void;
+    /** The person has seen how the waiting publication ended (the dialog closed on it, or a publication went through). */
+    onPendingSeen?: () => void;
 }
+
+type FlushOutcome = { ok?: boolean; error?: string; kind?: SaveFailureKind } | null | undefined | void;
 
 export interface BlockerListProps {
     errors: DryRunIssue[];
@@ -45,6 +55,8 @@ export interface BlockerListProps {
     revealTarget: (issue: DryRunIssue) => IssueTarget | null;
     onReveal: (target: IssueTarget) => void;
     context?: 'publish' | 'check';
+    /** The app is not live now (never published, or private again): a refusal leaves no version that readers still see. */
+    notLive?: boolean;
 }
 
 export interface IssuePanelProps {

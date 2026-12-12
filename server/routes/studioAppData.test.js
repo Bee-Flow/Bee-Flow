@@ -554,11 +554,11 @@ test('owner PUT schema validates rowFilters before saving', async () => {
     const okModel = baseModel();
     okModel.tables[0].access.rowFilters = { member: 'record.region == viewer.region' };
     const ok = await dispatch({ method: 'PUT', url: `/${app.id}/schema`, user: OWNER, body: { model: okModel } });
-    assert.strictEqual(ok.statusCode, 200);
+    assert.deepStrictEqual([ok.statusCode, 'definitionVersion' in ok.body, 'definition' in ok.body], [200, false, false]);
     assert.strictEqual(saveModelCalls.length, 1);
 });
 
-test('owner PUT schema { dryRun } answers the preview and saves nothing; conversions are on for a save', async () => {
+test('owner PUT schema { dryRun } answers the preview and saves nothing; a save converts, and answers a definition it rewrote as the editor may draw it', async () => {
     const app = makeApp();
     const before = saveModelCalls.length;
     const dry = await dispatch({ method: 'PUT', url: `/${app.id}/schema`, user: OWNER, body: { model: baseModel(), dryRun: true, onUnconvertible: 'clear' } });
@@ -568,13 +568,13 @@ test('owner PUT schema { dryRun } answers the preview and saves nothing; convers
     assert.strictEqual(saveModelCalls.length, before, 'a dry run never saves');
     assert.deepStrictEqual(previewCalls.at(-1).opts, { onUnconvertible: 'clear' });
 
-    const ok = await dispatch({ method: 'PUT', url: `/${app.id}/schema`, user: OWNER, body: { model: baseModel() } });
-    assert.strictEqual(ok.statusCode, 200);
-    assert.strictEqual(saveModelCalls.at(-1).opts.convertTypes, true);
-    assert.strictEqual(saveModelCalls.at(-1).opts.onUnconvertible, 'refuse');
-
-    const badFlag = await dispatch({ method: 'PUT', url: `/${app.id}/schema`, user: OWNER, body: { model: baseModel(), onUnconvertible: 'drop' } });
-    assert.strictEqual(badFlag.statusCode, 400);
+    nextSaveResult = { ok: true, version: 2, definitionVersion: 7, definition: { screens: [{ sections: [{ children: [{ type: 'react_block', props: { block: { source: 'x', compiled: 'y' } } }] }] }] } };
+    process.env.STUDIO_APP_CODE_ENABLED = '0'; // code in apps off: the rewritten definition goes out without compiled code
+    const ok = await dispatch({ method: 'PUT', url: `/${app.id}/schema`, user: OWNER, body: { model: baseModel() } }).finally(() => { delete process.env.STUDIO_APP_CODE_ENABLED; });
+    const block = ok.body.definition.screens[0].sections[0].children[0].props.block;
+    assert.deepStrictEqual([ok.statusCode, ok.body.definitionVersion, block.compiled, typeof block.compileError], [200, 7, undefined, 'string']);
+    assert.deepStrictEqual([saveModelCalls.at(-1).opts.convertTypes, saveModelCalls.at(-1).opts.onUnconvertible], [true, 'refuse']);
+    assert.strictEqual((await dispatch({ method: 'PUT', url: `/${app.id}/schema`, user: OWNER, body: { model: baseModel(), onUnconvertible: 'drop' } })).statusCode, 400);
 });
 
 test('owner PUT schema: refused conversion and failed migration are 422 with their code and details', async () => {

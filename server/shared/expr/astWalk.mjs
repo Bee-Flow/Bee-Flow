@@ -81,6 +81,51 @@ export function collectRefs(node, out) {
 }
 
 /**
+ * The step of a path as text: a name, a quoted key, or `*` for any other index.
+ * @param {{ kind: string, v?: unknown, expr?: ExprNode }} seg
+ * @returns {string | null} null for a step that is not a name or an index
+ */
+function segmentText(seg) {
+    if (seg.kind === 'name' || seg.kind === 'local') return String(seg.v);
+    if (seg.kind === 'index' && seg.expr && seg.expr.kind === 'str') return String(seg.expr.v);
+    if (seg.kind === 'index' || seg.kind === 'wildcard') return '*';
+    return null;
+}
+
+/**
+ * Every path an AST reads, as dotted text from its root, in source order:
+ * `item.amount * 2 + records.t1[0].x` → ['item.amount', 'records.t1.*.x'].
+ * An index that is not a quoted key is `*`; a path that starts from a value
+ * (`(a).b`, a call) is left out, its inner paths are not. collectRefs gives
+ * only the roots; this gives what a field-level index needs.
+ * @param {ExprNode | null | undefined} node
+ * @param {string[]} [out]
+ * @returns {string[]}
+ */
+export function collectPaths(node, out = []) {
+    if (!node || typeof node !== 'object') return out;
+    const head = node.kind === 'path' ? node.segments?.[0] : undefined;
+    if (head && (head.kind === 'name' || head.kind === 'local')) out.push(pathText(node.segments || []));
+    for (const child of childNodes(node, REF_KEYS)) collectPaths(child, out);
+    return out;
+}
+
+/**
+ * @param {Array<{ kind: string, v?: unknown, expr?: ExprNode }>} segs
+ * @returns {string}
+ */
+function pathText(segs) {
+    /** @type {string[]} */
+    const parts = [];
+    for (const seg of segs) {
+        const text = segmentText(seg);
+        if (text === null) break;
+        parts.push(text);
+    }
+    return parts.join('.');
+}
+
+/**
  * Every host call in an AST, in source order: the nodes a caller has to
  * answer before it evaluates. Walks the same keys as collectRefs.
  * @param {ExprNode | null | undefined} node

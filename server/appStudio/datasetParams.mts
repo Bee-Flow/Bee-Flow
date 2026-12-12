@@ -107,13 +107,24 @@ export function datasetParamNames(row: unknown): string[] | null {
     return names.length ? names : null;
 }
 
+/** The query parts of a measure dataset's descriptor (appStudio/measureDataset.mts), or null for any other dataset. */
+function measureReadOf(descriptor: unknown): Obj | null {
+    if (!isPlainObject(descriptor) || descriptor.kind !== 'measures') return null;
+    const out: Obj = {};
+    for (const key of ['measures', 'by', 'filters', 'params', 'sort', 'limit', 'range', 'topN']) if (descriptor[key] !== undefined) out[key] = descriptor[key];
+    return out;
+}
+
 /**
  * A saved dataset as the AI builder's data block lists it: `{ id, name }`, plus
- * `params` (the names) only for a dataset that declares parameters.
+ * `params` (the names) only for a dataset that declares parameters, and
+ * `measureRead` (its query) for a dataset that reads measures: the data block
+ * names the measures it reads, and the validator knows the columns it answers.
  */
-export function datasetEntry(row: { id: string; name?: string; descriptor?: unknown }): { id: string; name?: string; params?: string[] } {
+export function datasetEntry(row: { id: string; name?: string; descriptor?: unknown }): { id: string; name?: string; params?: string[]; measureRead?: Obj } {
     const names = datasetParamNames(row);
-    return { id: row.id, name: row.name, ...(names ? { params: names } : {}) };
+    const measureRead = measureReadOf(row.descriptor);
+    return { id: row.id, name: row.name, ...(names ? { params: names } : {}), ...(measureRead ? { measureRead } : {}) };
 }
 
 function coerceText(v: unknown): unknown {

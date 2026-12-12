@@ -46,10 +46,24 @@ const DefinitionBody = bodyOf({
     baseVersion: wholeNumber('baseVersion is the version the editor loaded.'),
 }, 'Saving the draft');
 const GROUPS_TEXT = 'sharedGroups is a list of group ids; an empty list means the whole organisation.';
+// The check before publication (appStudio/goLive/): the lines a person acknowledges, by key, and
+// the reason for each name that existed at the last publication and is gone.
+const ACKS_TEXT = 'goLiveAcks is a list of the keys of the lines you acknowledge.';
+const goLiveAcks = z.array(appText(ACKS_TEXT, 300), { error: typeError({ invalid: ACKS_TEXT }) }).max(1000, ACKS_TEXT).optional();
+const REASON_TEXT = 'removedNameReasons is a list of { kind, name, reason }: why a name that existed at the last publication is gone.';
+const removedNameReasons = z.array(closedObject({
+    kind: appText(REASON_TEXT, 40),
+    name: appText(REASON_TEXT, 300),
+    reason: appText(REASON_TEXT, 500),
+}), { error: typeError({ invalid: REASON_TEXT }) }).max(500, REASON_TEXT).optional();
 const PublishBody = bodyOf({
     isPublished: z.boolean({ error: 'isPublished is true or false.' }),
     sharedGroups: z.array(appText(GROUPS_TEXT, 200), { error: typeError({ invalid: GROUPS_TEXT }) }).optional(),
+    goLiveAcks,
+    removedNameReasons,
 }, 'Publishing an app');
+// Making an older publication live again: the access lines of the check acknowledged (appStudio/goLive/rollback.mts).
+const RepublishBody = bodyOf({ goLiveAcks }, 'Making an older version live');
 const NextcloudMenuBody = bodyOf({
     enabled: z.boolean({ error: 'enabled is true or false.' }),
 }, 'The Nextcloud menu');
@@ -106,6 +120,9 @@ module.exports = {
     UpdateAppBody,
     DefinitionBody,
     PublishBody,
+    RepublishBody,
+    goLiveAcks,
+    removedNameReasons,
     NextcloudMenuBody,
     CheckBody,
     DownloadQuery,

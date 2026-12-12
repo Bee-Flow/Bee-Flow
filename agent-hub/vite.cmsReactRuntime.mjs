@@ -42,6 +42,10 @@ export async function bundleCmsReactRuntime(root, entry) {
         // Lib mode keeps process.env.NODE_ENV for the consumer; this bundle IS
         // the consumer, and React picks its production build on this define.
         define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+        // JSX in the runtime's own files (the code components' @beeflow/ui) compiles to the
+        // production jsx(), also when the bundle is made under vitest (NODE_ENV=test), where
+        // vite would otherwise emit jsxDEV, which the production React does not have.
+        oxc: { jsx: { development: false } },
         build: {
             write: false,
             emptyOutDir: false,

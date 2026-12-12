@@ -130,8 +130,10 @@ type ModeAndTierProps = Pick<BuilderComposerProps, 'busy' | 'modelTiers' | 'tier
 function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange }: ModeAndTierProps) {
     const { t } = useTranslation();
     const hasTiers = Object.keys(modelTiers || {}).length > 0;
+    // Wraps, so a narrow pane puts the tier on a line of its own: side by side, the fixed-width tier pill squeezed the
+    // work mode's name to "Change it right…" ("Meteen aanp…" in Dutch).
     return (
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="builder-mode-and-tier">
             {onWorkModeChange && <WorkModePicker
                 anchor="composer"
                 modes={APP_WORK_MODES}

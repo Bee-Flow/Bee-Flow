@@ -1,0 +1,357 @@
+/**
+ * stores/studioAppCode/codeStore.mts: the code of an app (the tables are in ../ddl/studio-app-code-2026-12.js).
+ *
+ *   listFiles / readFile        the working tree, file by file
+ *   writeFile / deleteFile      compare and set per file: `expectedVersion` undefined writes
+ *                               whatever is there, 0 only creates, n only replaces version n
+ *   totalBytes                  what the working tree holds (the STUDIO_APP_CODE_BYTES budget)
+ *   snapshotTree / getTree      the working tree as an immutable tree, by its hash
+ *   restoreTree                 make the working tree equal to a stored tree
+ *   saveBuild / getBuild        one build of a tree; an identical build id is stored once
+ *   greenBuildOf                the green build whose bundle is a given artifact, if any
+ *   putBlob / getBlob           content-addressed bytes (texts, bundles)
+ *   prune                       drop builds and trees nobody keeps, then unreferenced blobs
+ *   liveCode                    what the watch after going live needs: the published build, the
+ *                               labels of its components, the build the replaced version pinned
+ *
+ * Every query is keyed by the app id the caller has ALREADY authorised; nothing of another app
+ * is reachable through any accessor. Plain TypeScript that imports only node:crypto: the database
+ * arrives as `db`, the init as `ready`.
+ */
+
+import { createHash } from 'node:crypto';
+
+export interface Queryable {
+    query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
+}
+
+export type FileOrigin = 'person' | 'ai' | 'import';
+export interface CodeFile { path: string; sha256: string; fileVersion: number; size: number; updatedBy: string | null; origin: FileOrigin; updatedAt: string | null }
+export interface TreeEntry { path: string; sha256: string }
+export type BuildStatus = 'ok' | 'failed';
+export interface BuildRow {
+    buildId: string; treeHash: string; status: BuildStatus; diagnostics: unknown[];
+    artifacts: Record<string, string>; sourcemaps: Record<string, string>; imports: Record<string, string[]>;
+    toolchain: string; createdBy: string | null; createdAt: string | null;
+}
+export interface WriteInput { orgId: string | null; appId: string; path: string; text: string; expectedVersion?: number; userId: string | null; origin: FileOrigin }
+export type WriteOutcome =
+    | { ok: true; fileVersion: number; sha256: string; changed: boolean }
+    | { ok: false; conflict: true; current: number | null };
+
+const ORIGINS: readonly FileOrigin[] = Object.freeze(['person', 'ai', 'import']);
+const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() : (typeof v === 'string' ? v : null));
+const json = <T,>(v: unknown, fallback: T): T => {
+    const parsed = typeof v === 'string' ? JSON.parse(v) : v;
+    return (parsed ?? fallback) as T;
+};
+
+export function sha256Of(data: string | Buffer): string {
+    return `sha256:${createHash('sha256').update(data).digest('hex')}`;
+}
+
+/** The hash of a tree: its entries sorted by path, as JSON. */
+export function treeHashOf(entries: TreeEntry[]): string {
+    const sorted = [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((e) => [e.path, e.sha256]);
+    return sha256Of(JSON.stringify(sorted));
+}
+
+function toFile(row: Record<string, unknown>): CodeFile {
+    return {
+        path: String(row.path), sha256: String(row.sha256), fileVersion: Number(row.file_version), size: Number(row.size ?? 0),
+        updatedBy: typeof row.updated_by === 'string' ? row.updated_by : null,
+        origin: ORIGINS.includes(row.origin as FileOrigin) ? row.origin as FileOrigin : 'person', updatedAt: iso(row.updated_at),
+    };
+}
+
+function toBuild(row: Record<string, unknown>): BuildRow {
+    return {
+        buildId: String(row.build_id), treeHash: String(row.tree_hash), status: row.status === 'ok' ? 'ok' : 'failed',
+        diagnostics: json(row.diagnostics, []), artifacts: json(row.artifacts, {}), sourcemaps: json(row.sourcemaps, {}),
+        imports: json(row.imports, {}), toolchain: String(row.toolchain), createdBy: typeof row.created_by === 'string' ? row.created_by : null,
+        createdAt: iso(row.created_at),
+    };
+}
+
+const asBuffer = (v: unknown): Buffer => (Buffer.isBuffer(v) ? v : v instanceof Uint8Array ? Buffer.from(v) : Buffer.from(String(v ?? '')));
+
+interface Ctx { db: Queryable; ready: () => Promise<unknown> }
+
+
+async function putBlob(c: Ctx, orgId: string | null, appId: string, content: Buffer | string): Promise<string> {
+    await c.ready();
+    const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+    const sha = sha256Of(bytes);
+    await c.db.query(
+        `INSERT INTO studio_app_code_blobs (organization_id, app_id, sha256, content, size) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (app_id, sha256) DO NOTHING`,
+        [orgId, appId, sha, bytes, bytes.length],
+    );
+    return sha;
+}
+
+async function getBlob(c: Ctx, appId: string, sha: string): Promise<Buffer | null> {
+    await c.ready();
+    const { rows } = await c.db.query('SELECT content FROM studio_app_code_blobs WHERE app_id = $1 AND sha256 = $2', [appId, sha]);
+    return rows[0] ? asBuffer(rows[0].content) : null;
+}
+
+async function listFiles(c: Ctx, appId: string): Promise<CodeFile[]> {
+    await c.ready();
+    const { rows } = await c.db.query(
+        `SELECT f.*, b.size FROM studio_app_code_files f
+           LEFT JOIN studio_app_code_blobs b ON b.app_id = f.app_id AND b.sha256 = f.sha256
+          WHERE f.app_id = $1 ORDER BY f.path`,
+        [appId],
+    );
+    return rows.map(toFile);
+}
+
+async function readFile(c: Ctx, appId: string, path: string): Promise<(CodeFile & { text: string }) | null> {
+    await c.ready();
+    const { rows } = await c.db.query(
+        `SELECT f.*, b.size, b.content FROM studio_app_code_files f
+           JOIN studio_app_code_blobs b ON b.app_id = f.app_id AND b.sha256 = f.sha256
+          WHERE f.app_id = $1 AND f.path = $2`,
+        [appId, path],
+    );
+    return rows[0] ? { ...toFile(rows[0]), text: asBuffer(rows[0].content).toString('utf8') } : null;
+}
+
+async function totalBytes(c: Ctx, appId: string): Promise<number> {
+    await c.ready();
+    const { rows } = await c.db.query(
+        `SELECT COALESCE(SUM(b.size), 0)::bigint AS total FROM studio_app_code_files f
+           JOIN studio_app_code_blobs b ON b.app_id = f.app_id AND b.sha256 = f.sha256 WHERE f.app_id = $1`,
+        [appId],
+    );
+    return Number(rows[0]?.total ?? 0);
+}
+
+async function currentVersion(c: Ctx, appId: string, path: string): Promise<number | null> {
+    const { rows } = await c.db.query('SELECT file_version FROM studio_app_code_files WHERE app_id = $1 AND path = $2', [appId, path]);
+    return rows[0] ? Number(rows[0].file_version) : null;
+}
+
+/** Write one file. A conflict changes nothing and says which version is there now. */
+async function writeFile(c: Ctx, input: WriteInput): Promise<WriteOutcome> {
+    const sha = await putBlob(c, input.orgId, input.appId, input.text);
+    const { appId, path, expectedVersion, userId, origin } = input;
+    const bump = 'file_version = CASE WHEN studio_app_code_files.sha256 = $3 THEN studio_app_code_files.file_version ELSE studio_app_code_files.file_version + 1 END';
+    let rows: Record<string, unknown>[];
+    if (expectedVersion === undefined) {
+        ({ rows } = await c.db.query(
+            `INSERT INTO studio_app_code_files (app_id, path, sha256, updated_by, origin) VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (app_id, path) DO UPDATE SET ${bump}, sha256 = $3, updated_by = $4, origin = $5, updated_at = NOW()
+             RETURNING file_version`,
+            [appId, path, sha, userId, origin],
+        ));
+    } else if (expectedVersion === 0) {
+        ({ rows } = await c.db.query(
+            `INSERT INTO studio_app_code_files (app_id, path, sha256, updated_by, origin) VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (app_id, path) DO NOTHING RETURNING file_version`,
+            [appId, path, sha, userId, origin],
+        ));
+    } else {
+        ({ rows } = await c.db.query(
+            `UPDATE studio_app_code_files SET ${bump}, sha256 = $3, updated_by = $4, origin = $5, updated_at = NOW()
+              WHERE app_id = $1 AND path = $2 AND file_version = $6 RETURNING file_version`,
+            [appId, path, sha, userId, origin, expectedVersion],
+        ));
+    }
+    if (!rows[0]) return { ok: false, conflict: true, current: await currentVersion(c, appId, path) };
+    const fileVersion = Number(rows[0].file_version);
+    return { ok: true, fileVersion, sha256: sha, changed: expectedVersion === undefined || fileVersion !== expectedVersion };
+}
+
+async function deleteFile(c: Ctx, appId: string, path: string, expectedVersion?: number): Promise<{ ok: boolean; current: number | null }> {
+    await c.ready();
+    const { rows } = await c.db.query(
+        `DELETE FROM studio_app_code_files WHERE app_id = $1 AND path = $2 AND ($3::int IS NULL OR file_version = $3::int) RETURNING path`,
+        [appId, path, expectedVersion ?? null],
+    );
+    return { ok: rows.length > 0, current: rows.length ? null : await currentVersion(c, appId, path) };
+}
+
+/** The working tree as a stored tree; an identical tree is stored once. */
+async function snapshotTree(c: Ctx, appId: string): Promise<{ treeHash: string; entries: TreeEntry[] }> {
+    const files = await listFiles(c, appId);
+    const entries = files.map((f) => ({ path: f.path, sha256: f.sha256 }));
+    const treeHash = treeHashOf(entries);
+    await c.db.query(
+        'INSERT INTO studio_app_code_trees (app_id, tree_hash, entries) VALUES ($1, $2, $3::jsonb) ON CONFLICT (app_id, tree_hash) DO NOTHING',
+        [appId, treeHash, JSON.stringify(entries)],
+    );
+    return { treeHash, entries };
+}
+
+async function getTree(c: Ctx, appId: string, treeHash: string): Promise<TreeEntry[] | null> {
+    await c.ready();
+    const { rows } = await c.db.query('SELECT entries FROM studio_app_code_trees WHERE app_id = $1 AND tree_hash = $2', [appId, treeHash]);
+    return rows[0] ? json<TreeEntry[]>(rows[0].entries, []) : null;
+}
+
+/** The texts of a stored tree, path -> text; null when the tree or one of its blobs is gone. */
+async function treeTexts(c: Ctx, appId: string, treeHash: string): Promise<Record<string, string> | null> {
+    const entries = await getTree(c, appId, treeHash);
+    if (!entries) return null;
+    const out: Record<string, string> = {};
+    for (const e of entries) {
+        const blob = await getBlob(c, appId, e.sha256);
+        if (!blob) return null;
+        out[e.path] = blob.toString('utf8');
+    }
+    return out;
+}
+
+/** Make the working tree equal to a stored tree (a version restore). False when the tree is gone. */
+async function restoreTree(c: Ctx, appId: string, treeHash: string, userId: string | null): Promise<boolean> {
+    const entries = await getTree(c, appId, treeHash);
+    if (!entries) return false;
+    await c.db.query('DELETE FROM studio_app_code_files WHERE app_id = $1 AND NOT (path = ANY($2::text[]))', [appId, entries.map((e) => e.path)]);
+    for (const e of entries) {
+        await c.db.query(
+            `INSERT INTO studio_app_code_files (app_id, path, sha256, updated_by, origin) VALUES ($1, $2, $3, $4, 'person')
+             ON CONFLICT (app_id, path) DO UPDATE SET file_version = CASE WHEN studio_app_code_files.sha256 = $3 THEN studio_app_code_files.file_version ELSE studio_app_code_files.file_version + 1 END,
+                 sha256 = $3, updated_by = $4, updated_at = NOW()`,
+            [appId, e.path, e.sha256, userId],
+        );
+    }
+    return true;
+}
+
+async function saveBuild(c: Ctx, appId: string, b: Omit<BuildRow, 'createdAt'>): Promise<void> {
+    await c.ready();
+    await c.db.query(
+        `INSERT INTO studio_app_code_builds (app_id, build_id, tree_hash, status, diagnostics, artifacts, sourcemaps, imports, toolchain, created_by)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10) ON CONFLICT (app_id, build_id) DO NOTHING`,
+        [appId, b.buildId, b.treeHash, b.status, JSON.stringify(b.diagnostics), JSON.stringify(b.artifacts), JSON.stringify(b.sourcemaps), JSON.stringify(b.imports), b.toolchain, b.createdBy],
+    );
+}
+
+async function getBuild(c: Ctx, appId: string, buildId: string): Promise<BuildRow | null> {
+    await c.ready();
+    const { rows } = await c.db.query('SELECT * FROM studio_app_code_builds WHERE app_id = $1 AND build_id = $2', [appId, buildId]);
+    return rows[0] ? toBuild(rows[0]) : null;
+}
+
+/** The id of a green build of the app whose bundle is `sha`, or null (an artifact no green build has). */
+async function greenBuildOf(c: Ctx, appId: string, sha: string): Promise<string | null> {
+    await c.ready();
+    const { rows } = await c.db.query(
+        "SELECT build_id FROM studio_app_code_builds WHERE app_id = $1 AND status = 'ok' AND artifacts->>'bundle' = $2 LIMIT 1",
+        [appId, sha],
+    );
+    return rows[0] && typeof rows[0].build_id === 'string' ? rows[0].build_id : null;
+}
+
+/**
+ * Drop every build and tree of the app that is not kept, then every blob nothing refers to
+ * any more (the working tree, a kept tree, a kept build's artifacts and source maps). The
+ * caller lists what is kept: whatever a stored definition (draft, published, a saved version)
+ * pins, so a version restore always finds its build.
+ */
+// stepwise: a cleanup; a prune cut short leaves only unreferenced rows, and the next prune drops them.
+async function prune(c: Ctx, appId: string, keep: { builds: string[]; trees: string[] }): Promise<{ builds: number; trees: number; blobs: number }> {
+    await c.ready();
+    const builds = await c.db.query('DELETE FROM studio_app_code_builds WHERE app_id = $1 AND NOT (build_id = ANY($2::text[])) RETURNING build_id', [appId, keep.builds]);
+    const trees = await c.db.query(
+        `DELETE FROM studio_app_code_trees t WHERE t.app_id = $1 AND NOT (t.tree_hash = ANY($2::text[]))
+            AND NOT EXISTS (SELECT 1 FROM studio_app_code_builds b WHERE b.app_id = t.app_id AND b.tree_hash = t.tree_hash)
+         RETURNING tree_hash`,
+        [appId, keep.trees],
+    );
+    const blobs = await c.db.query(
+        `DELETE FROM studio_app_code_blobs x WHERE x.app_id = $1
+            AND NOT EXISTS (SELECT 1 FROM studio_app_code_files f WHERE f.app_id = x.app_id AND f.sha256 = x.sha256)
+            AND NOT EXISTS (SELECT 1 FROM studio_app_code_trees t, jsonb_array_elements(t.entries) e
+                             WHERE t.app_id = x.app_id AND e->>'sha256' = x.sha256)
+            AND NOT EXISTS (SELECT 1 FROM studio_app_code_builds b
+                             WHERE b.app_id = x.app_id AND (x.sha256 IN (SELECT value FROM jsonb_each_text(b.artifacts))
+                                                         OR x.sha256 IN (SELECT value FROM jsonb_each_text(b.sourcemaps))))
+         RETURNING sha256`,
+        [appId],
+    );
+    return { builds: builds.rows.length, trees: trees.rows.length, blobs: blobs.rows.length };
+}
+
+/**
+ * What every stored definition of the app pins (the draft, the published copy, each saved
+ * version): the builds and trees a prune must keep. A database without the version table
+ * (a test's) answers with the app row alone.
+ */
+async function pinnedRefs(c: Ctx, appId: string): Promise<{ builds: string[]; trees: string[] }> {
+    await c.ready();
+    const pins = ["definition->'code'", "published_definition->'code'"];
+    const { rows } = await c.db.query(
+        `SELECT ${pins.map((p, i) => `${p}->>'build' AS b${i}, ${p}->>'tree' AS t${i}`).join(', ')} FROM studio_apps WHERE id = $1`,
+        [appId],
+    );
+    const builds = new Set<string>();
+    const trees = new Set<string>();
+    const add = (b: unknown, t: unknown) => {
+        if (typeof b === 'string' && b) builds.add(b);
+        if (typeof t === 'string' && t) trees.add(t);
+    };
+    for (const r of rows) { add(r.b0, r.t0); add(r.b1, r.t1); }
+    const versions = await c.db.query(
+        `SELECT definition->'code'->>'build' AS b, definition->'code'->>'tree' AS t FROM studio_app_versions WHERE app_id = $1`,
+        [appId],
+    ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+    for (const r of versions.rows) add(r.b, r.t);
+    return { builds: [...builds], trees: [...trees] };
+}
+
+/** The published code of an app and the build of the version it replaced (undefined: that version is not kept). */
+export interface LiveCode { build: string | null; components: Record<string, string>; previousBuild: string | null | undefined }
+
+/** The published code of the app and what publication `previousVersion` pinned; null when the app is not published. */
+async function liveCode(c: Ctx, appId: string, previousVersion: number): Promise<LiveCode | null> {
+    await c.ready();
+    const { rows } = await c.db.query(
+        `SELECT a.is_published, a.published_definition->'code'->>'build' AS build, a.published_definition->'codeComponents' AS components,
+                (SELECT jsonb_build_object('build', v.definition->'code'->>'build') FROM studio_app_versions v
+                  WHERE v.app_id = a.id AND v.lane = 'published' AND v.published_version = $2
+                  ORDER BY v.created_at DESC LIMIT 1) AS previous
+           FROM studio_apps a WHERE a.id = $1`,
+        [appId, previousVersion],
+    );
+    const r = rows[0];
+    if (!r || r.is_published !== true) return null;
+    const decls = json<Record<string, unknown> | null>(r.components, null);
+    const components: Record<string, string> = {};
+    for (const [name, d] of Object.entries(decls && typeof decls === 'object' ? decls : {})) {
+        const label = d && typeof d === 'object' ? (d as { label?: unknown }).label : null;
+        components[name] = typeof label === 'string' && label ? label : name;
+    }
+    const previous = json<{ build?: unknown } | null>(r.previous, null);
+    return {
+        build: typeof r.build === 'string' ? r.build : null, components,
+        previousBuild: previous ? (typeof previous.build === 'string' ? previous.build : null) : undefined,
+    };
+}
+
+export function makeCodeStore(db: Queryable, opts: { ready?: () => Promise<unknown> } = {}) {
+    const c: Ctx = { db, ready: opts.ready ?? (async () => {}) };
+    return {
+        putBlob: (orgId: string | null, appId: string, content: Buffer | string) => putBlob(c, orgId, appId, content),
+        getBlob: (appId: string, sha: string) => getBlob(c, appId, sha),
+        listFiles: (appId: string) => listFiles(c, appId),
+        readFile: (appId: string, path: string) => readFile(c, appId, path),
+        totalBytes: (appId: string) => totalBytes(c, appId),
+        writeFile: (input: WriteInput) => writeFile(c, input),
+        deleteFile: (appId: string, path: string, expectedVersion?: number) => deleteFile(c, appId, path, expectedVersion),
+        snapshotTree: (appId: string) => snapshotTree(c, appId),
+        getTree: (appId: string, treeHash: string) => getTree(c, appId, treeHash),
+        treeTexts: (appId: string, treeHash: string) => treeTexts(c, appId, treeHash),
+        restoreTree: (appId: string, treeHash: string, userId: string | null) => restoreTree(c, appId, treeHash, userId),
+        saveBuild: (appId: string, b: Omit<BuildRow, 'createdAt'>) => saveBuild(c, appId, b),
+        getBuild: (appId: string, buildId: string) => getBuild(c, appId, buildId),
+        greenBuildOf: (appId: string, sha: string) => greenBuildOf(c, appId, sha),
+        prune: (appId: string, keep: { builds: string[]; trees: string[] }) => prune(c, appId, keep),
+        pinnedRefs: (appId: string) => pinnedRefs(c, appId),
+        liveCode: (appId: string, previousVersion: number) => liveCode(c, appId, previousVersion),
+    };
+}
+
+export type CodeStore = ReturnType<typeof makeCodeStore>;

@@ -5,7 +5,9 @@
  * at module load, to the engine STUDIO_APP_ENGINE selects:
  *
  *   'pg' (default)      stores/lib/pgAppEngine — per-app Postgres SCHEMA
- *                       (app_<appId>) inside the existing beeflow_core DB.
+ *                       (app_<appId>) inside the existing beeflow_core DB, or
+ *                       in a database of its own (STUDIO_APP_DATABASE_URL,
+ *                       stores/appDataDb.mts).
  *   'sqlite'            stores/lib/sqliteBlobEngine — per-app data.db blob in
  *                       RustFS, handle map, LRU eviction, sha-gated debounced
  *                       flush. One server replica only.
@@ -53,11 +55,21 @@ const { isPg } = require('../utils/engineFlag');
 //     whole batch rolls back with an Error { code: 'batch_no_rows',
 //     statementIndex } (the transaction step: "step N found no record").
 //     Existing callers never set it.
+//   query / exec / batch take an optional last argument { kind }: the
+//     transaction kind (lib/appEngineLimits.mts: read, measure, preview, load,
+//     write) whose statement time-out the pg engine sets. The sqlite engine
+//     keeps its own statement deadline and ignores it.
 //   applyMigration(ownerId, appId, ddl, { targetVersion, probes }) -> { applied, skipped, probed }
 //   getSchemaStamp(ownerId, appId)      -> number
 //   schema(ownerId, appId)              -> { tables: [...] }
 //   sizeBytes(ownerId, appId)           -> number (authoritative)
 //   reset / flush / invalidate / closeAll
+//   forgetTimeZone(appId): drop the cached data zone (lib/appTimeZone.mts) after a
+//     write that may change it; no-op on the sqlite engine.
+//   withAppDataTransaction(fn, alongside?): fn(client) in a transaction on the separate app
+//     database (STUDIO_APP_DATABASE_URL, stores/appDataDb.mts), committed when fn
+//     returns; fn(null) when app data is in the core database or on sqlite.
+//     `alongside`: the caller's core transaction, lifted off its idle limit too.
 // Raw handles (getWriteHandle/getReadHandle) are deliberately NOT exported:
 // every caller that needs the database goes through the contract above, so
 // either engine drops in behind this module without touching callers.
@@ -70,10 +82,26 @@ if (isPg()) {
     // ── Postgres engine ─────────────────────────────────────────────
     const db = require('../db');
     const { createPgAppEngine } = require('./lib/pgAppEngine');
+    // Where app data is: the core database (the default), or a database of its own
+    // (STUDIO_APP_DATABASE_URL). Read once, like the engine: a replica serves one of the two.
+    const appData = require('./appDataDb.mts');
+    const separate = appData.isSeparate();
 
     const engine = createPgAppEngine({
         runQuery: db.run,
-        getClient: db.getClient,
+        getClient: separate ? appData.getAppDataClient : db.getClient,
+        // The ownership check reads studio_apps in the core database, with the engine's own cache;
+        // on its own database an app transaction cannot see that table.
+        ownershipQuery: separate ? db.run : undefined,
+        // The engine serves an app only from the database its row names (studio_apps.data_database),
+        // on every server: one without the app database refuses a moved app (mid-rollout, or after
+        // the setting was taken away) instead of writing into a core copy nobody reads.
+        dataLocation: () => (separate ? 'app' : 'core'),
+        // The size metadata of a dropped schema lives in the core database too.
+        clearMeta: separate
+            ? (/** @type {unknown} */ _client, /** @type {string} */ appId, /** @type {string} */ ownerId) => db.run(
+                `UPDATE studio_apps SET db_sha256 = '', db_size = 0, updated_at = NOW() WHERE id = $1 AND user_id = $2`, [appId, ownerId])
+            : undefined,
         logPrefix: 'StudioAppDB',
         entityLabel: 'Studio App DB',
         // Dashes kept: 'app_' + a 36-char UUID = 40 chars, safely inside PG's
@@ -82,12 +110,18 @@ if (isPg()) {
         // An app the start of this server has not moved to Postgres yet answers
         // "being moved, try again" while the move runs (utils/studioEngineMigrationState.mts).
         engineMigrating: () => require('../utils/studioEngineMigrationState.mts').isStudioEngineMigrating(),
+        // Every transaction on the app's schema computes days in the app's zone (lib/appTimeZone.mts).
+        timeZoneFor: (/** @type {string} */ appId) => require('./lib/appTimeZone.mts').readAppTimeZone(db.run, appId),
+        // A statement hands back up to the larger of the screen and export caps (settings).
+        rowCap: () => require('./lib/appEngineLimits.mts').engineRowCap(),
     });
 
     module.exports = {
         query: engine.query,
         exec: engine.exec,
         batch: engine.batch,
+        // One transaction with a runner that answers every statement's rows (the warehouse's bulk writes).
+        transaction: engine.transaction,
         // pg applyMigration is natively tolerant (per-statement savepoints skip
         // duplicate column/table SQLSTATEs) and stamps _meta.schema_stamp in
         // the same transaction — the equivalent of the sqlite override below.
@@ -98,7 +132,15 @@ if (isPg()) {
         reset: engine.reset,
         flush: engine.flush,
         invalidate: engine.invalidate,
-        closeAll: engine.closeAll,
+        forgetTimeZone: engine.forgetTimeZone,
+        // At shutdown the app database's own pool closes with the caches (boot/lifecycle.js).
+        closeAll: async () => {
+            await engine.closeAll();
+            if (separate) await appData.closeAppDataPool();
+        },
+        // A transaction on the separate app database for a caller that also holds a core one (the
+        // data model save), or fn(null) with app data in the core database.
+        withAppDataTransaction: appData.withAppDataTransaction,
         // Test-only (surface kept identical across engines; pg has no handles)
         _handles: new Map(),
         _normalizeParams: engine._normalizeParams,
@@ -119,6 +161,8 @@ if (isPg()) {
         entityLabel: 'Studio App DB',
         storage: storageStore,
         runQuery: run,
+        // A statement hands back up to the larger of the screen and export caps (settings).
+        rowCap: () => require('./lib/appEngineLimits.mts').engineRowCap(),
         // The sqlite half of the engine interlock: an app the migrator has
         // already moved to Postgres must NOT be served from its (now frozen)
         // blob. Without this, a replica still running the sqlite engine would
@@ -225,7 +269,11 @@ if (isPg()) {
         reset: engine.reset,
         flush: engine.flush,
         invalidate: engine.invalidate,
+        // The sqlite engine computes no app zone, so there is nothing to forget.
+        forgetTimeZone: (/** @type {string} */ _appId) => {},
         closeAll: engine.closeAll,
+        // App data has no database of its own on the sqlite engine.
+        withAppDataTransaction: (/** @type {(client: null) => Promise<any>} */ fn) => fn(null),
         // Test-only
         _handles: engine._handles,
         _normalizeParams: engine._normalizeParams,

@@ -12,7 +12,7 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppDefinition, AppNode } from '../inspector/appDefinition';
 import { getKnobsForType } from '../inspector/styleKnobMeta';
-import { getComponentEntry } from '../runtime/componentRegistry';
+import { componentTypeLabel } from './componentTypeText';
 import { GRID_CONTAINER_TYPES } from '../runtime/styleResolver';
 import { useRuntime } from '../runtime/RuntimeContext';
 import { useAppEditorState } from '../state/appEditorState';
@@ -160,8 +160,8 @@ export default function EditorNodeWrapper({ node, className, style, children, on
     const isContainer = Array.isArray(node.children);
     const hasChildren = isContainer && (node.children?.length || 0) > 0;
     const childCount = node.children?.length || 0;
-    const entry = getComponentEntry(node.type);
-    const label: string = entry?.label || node.type || '';
+    // The type's name in the person's language: the toolbar, the logic marks and the delete question.
+    const label: string = componentTypeLabel(node.type, t);
 
     const knobs: string[] = getKnobsForType(node.type);
     // The width grip used to render for EVERY selected node, including types

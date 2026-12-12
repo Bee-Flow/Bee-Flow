@@ -10,7 +10,8 @@
  *
  * `userId` is the caller (must own/be able to edit the app), `definition` the
  * canonical draft definition, `seedTables` the table IDS whose rows to capture
- * (default none).
+ * (default none), `withTests` whether the saved tests travel too (default no: they can hold
+ * values read from the app's rows).
  */
 
 import { createRequire } from 'node:module';
@@ -49,8 +50,8 @@ async function readSeedRows(appId: string, userId: string, dataModel: unknown, t
     return rowsByTable;
 }
 
-export async function captureFromApp({ appId, userId, definition, dataModel = null, seedTables = [], meta = {} }: {
-    appId: string; userId: string; definition: unknown; dataModel?: Obj | null; seedTables?: string[]; meta?: Obj;
+export async function captureFromApp({ appId, userId, definition, dataModel = null, seedTables = [], withTests = false, meta = {} }: {
+    appId: string; userId: string; definition: unknown; dataModel?: Obj | null; seedTables?: string[]; withTests?: boolean; meta?: Obj;
 }): Promise<CaptureResult> {
     const wanted = new Set((Array.isArray(seedTables) ? seedTables : []).filter((t) => typeof t === 'string' && t));
     const tables = (isObject(dataModel) && Array.isArray(dataModel.tables) ? dataModel.tables : []) as Table[];
@@ -81,10 +82,14 @@ export async function captureFromApp({ appId, userId, definition, dataModel = nu
     // The uploaded files the definition refers to travel with it (portableAssetStore.mts).
     const { collectPortableAssets } = nodeRequire('./portableAssetStore.mts') as typeof import('./portableAssetStore.mts');
     const files = await collectPortableAssets({ id: appId, userId }, definition);
+    // The app parts of the register (appParts.mts); the tests only when the person chose so.
+    const { captureAppParts } = nodeRequire('./appParts.mts') as typeof import('./appParts.mts');
+    const carried = await captureAppParts(appId, { tests: withTests === true });
     const { captureTemplate } = nodeRequire('./templateCapture') as { captureTemplate: (o: Obj) => CaptureResult };
     const captured = captureTemplate({
-        definition, dataModel, rowsByTable, datasets, meta, maxSeedRows: MAX_SEED_ROWS_PER_TABLE, assets: files.assets,
+        definition, dataModel, rowsByTable, datasets, meta, maxSeedRows: MAX_SEED_ROWS_PER_TABLE, assets: files.assets, parts: carried.parts,
     });
-    if (captured.ok && captured.report && files.left.length) captured.report.warnings.unshift(...files.left.map((why) => `Uploaded file left out: ${why}.`));
+    const left = [...files.left.map((why) => `Uploaded file left out: ${why}.`), ...carried.warnings];
+    if (captured.ok && captured.report && left.length) captured.report.warnings.unshift(...left);
     return captured;
 }

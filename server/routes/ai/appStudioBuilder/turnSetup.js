@@ -136,9 +136,28 @@ function readTurnRequest(req) {
 }
 
 /**
- * The draft this turn edits (owner-only), plus the persisted builder session
- * it continues. `{ notFound: true }` is the route's pre-SSE 404; a store
- * failure throws and the route answers 500, as it always did.
+ * How the caller builds the app this turn edits: 'owner', 'builder' (a builder of the app who may
+ * build apps at all: manage_apps and the App Studio grant, as on the builder's hand routes), or null.
+ * @param {{ id: string, userId: string, organizationId?: string|null }} app
+ * @param {string} userId
+ * @returns {Promise<'owner'|'builder'|null>}
+ */
+async function turnRoleOf(app, userId) {
+    if (studioAppStore.canWriteStudioApp(app, userId)) return 'owner';
+    const access = require('../../studioApps/access');
+    if (await access.buildRoleOf(app, userId) !== 'builder') return null;
+    return await access.canBuildApps(userId) ? 'builder' : null;
+}
+
+/**
+ * The draft this turn edits, plus the persisted builder session it continues. The owner's turn
+ * works as it always did. A builder of the app gets a turn within a builder's rights: the stores
+ * read the owner's app (`userId` is the owner, as on the builder's hand routes), the writes save
+ * part by part as the builder (`partSaves`, ./builderSaves.mts), and the tools a builder may not
+ * use answer the owner-only sentence (appStudio/builderTools/builderTurnRights.mts). The builder's
+ * conversation is their own (studio_app_builder_sessions), never the owner's.
+ * `{ notFound: true }` is the route's pre-SSE 404 (anyone else); a store failure throws and the
+ * route answers 500, as it always did.
  * @param {import('express').Request} req
  * @param {{ userId: string, requestedAppId?: string|null, clientSession?: string|null }} opts
  */
@@ -147,7 +166,8 @@ async function loadDraftWrap(req, { userId, requestedAppId, clientSession }) {
     let priorSnapshot = null;
     if (requestedAppId) {
         const app = await studioAppStore.getStudioApp(requestedAppId);
-        if (!app || !studioAppStore.canWriteStudioApp(app, userId)) {
+        const role = app ? await turnRoleOf(app, userId) : null;
+        if (!app || !role) {
             return { notFound: true };
         }
         // An app a Solution stage manages is changed in Dev and deployed: refuse
@@ -162,15 +182,21 @@ async function loadDraftWrap(req, { userId, requestedAppId, clientSession }) {
         );
         // Pre-SSE, like the managed refusal above: a clean 422 schema_newer.
         if (refused) throw schemaNewerError(app.definition);
-        priorSnapshot = await studioAppStore.getBuilderSession(app.id, userId).catch((e) => fallback('routes/ai/appStudioBuilder/turnSetup:loadDraftWrap', e, null));
+        // The owner continues the app's conversation; a builder their own (one per app and builder).
+        priorSnapshot = await (role === 'owner' ? studioAppStore.getBuilderSession(app.id, userId) : studioAppStore.getBuilderSessionOf(app.id, userId))
+            .catch((e) => fallback('routes/ai/appStudioBuilder/turnSetup:loadDraftWrap', e, null));
         draftWrap = {
-            userId,
+            userId: app.userId,
             orgId: app.organizationId || req.session?.user?.organizationId || null,
             appId: app.id,
             version: app.definitionVersion,
             builderSessionId: clientSession || priorSnapshot?.sessionId || `as_${Date.now().toString(36)}`,
             def,
         };
+        if (role === 'builder') {
+            const { builderPartSaves } = require('../../../usecases/ai/appStudioBuilder/builderSaves.mts');
+            Object.assign(draftWrap, { buildRole: 'builder', actorId: userId, partSaves: builderPartSaves(userId) });
+        }
     } else {
         draftWrap = {
             userId,
@@ -203,7 +229,8 @@ async function loadTurnDataModel(draftWrap, userId) {
         // an org table): what they are and how many LIVE rows they hold —
         // the per-app recount above says 0 for them. Lazy: an app with no
         // linked table never touches the datatable stores.
-        draftWrap.linkedTables = await describeLinkedTables(draftWrap.dataModel, userId);
+        // A builder's turn describes only the linked tables they hold a grade on too.
+        draftWrap.linkedTables = await describeLinkedTables(draftWrap.dataModel, userId, {}, draftWrap.actorId ?? null);
         draftWrap.rowCounts = overlayLinkedRowCounts(/** @type {Record<string, number>} */ (draftWrap.rowCounts), draftWrap.linkedTables);
     } else {
         // Fresh app: no database yet — any table/dataset reference is a

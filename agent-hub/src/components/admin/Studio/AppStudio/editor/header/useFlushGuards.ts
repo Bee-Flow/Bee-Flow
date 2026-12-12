@@ -2,9 +2,10 @@ import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
+import { flushFailureText, type SaveFailureKind } from '../saveFailure';
 
 /** What the autosave flush resolves to; it never rejects. */
-export type FlushResult = { ok?: boolean; error?: string } | null | undefined | void;
+export type FlushResult = { ok?: boolean; error?: string; kind?: SaveFailureKind } | null | undefined | void;
 
 interface FlushGuardInputs {
     t: TranslateFn;
@@ -39,7 +40,7 @@ export function useFlushGuards({ t, isManaged, onFlush, onClose }: FlushGuardInp
         try {
             const res = await onFlush?.();
             if (res && res.ok === false) {
-                toast.error(`${res.error || t('app_studio.header.save_failed', 'Saving failed')}. ${t('app_studio.header.close_kept', 'Your changes are still here — the editor stays open.')}`);
+                toast.error(`${flushFailureText(res, t)} ${t('app_studio.header.close_kept', 'Your changes are still here — the editor stays open.')}`);
                 return;
             }
             onClose?.();
@@ -77,7 +78,7 @@ export function useFlushGuards({ t, isManaged, onFlush, onClose }: FlushGuardInp
         try {
             const res = await onFlush?.();
             if (res && res.ok === false) {
-                toast.error(`${res.error || t('app_studio.header.save_failed', 'Saving failed')}. ${t('app_studio.header.publish_not_opened', 'Publishing would freeze the last version that saved, so it has not opened.')}`);
+                toast.error(`${flushFailureText(res, t)} ${t('app_studio.header.publish_not_opened', 'Publishing would freeze the last version that saved, so it has not opened.')}`);
                 return;
             }
             setPublishOpen(true);

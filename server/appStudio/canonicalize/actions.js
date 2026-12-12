@@ -12,6 +12,7 @@ const { cleanInputMapping, cleanEffects, cleanNavParams, cleanCallParams } = req
 const { cleanStringList, cleanAiSchema, cleanAiWriteTo, cleanTierChoice } = require('./aiFields');
 const { cleanRecordValues, cleanSteps } = require('./steps');
 const { cleanAiChecks } = require('../aiReliability.mts');
+const { cleanResultShape } = require('../code/codeComponents.mts');
 
 // ---------------------------------------------------------------------------
 // Actions
@@ -20,7 +21,8 @@ const { cleanAiChecks } = require('../aiReliability.mts');
 /**
  * call_action's { name: binding } params (as in cleanStep), or modelTier: a tier
  * name (as the string field was) or a binding, or an AI step's answer checks
- * (aiReliability.mts). undefined = drop the field.
+ * (aiReliability.mts), or a sequence's resultShape (code/codeComponents.mts).
+ * undefined = drop the field.
  * @param {{ type: string, maxLen?: number }} fs
  * @param {string} p
  * @param {(arg0: string, arg1: string, arg2: string) => void} push
@@ -28,6 +30,7 @@ const { cleanAiChecks } = require('../aiReliability.mts');
 function cleanCallField(fs, v, p, push) {
     if (fs.type === 'callParams') return cleanCallParams(v, p, push);
     if (fs.type === 'aiChecks') return cleanAiChecks(v, p, push);
+    if (fs.type === 'resultShape') return cleanResultShape(v, push, p);
     return cleanTierChoice(v, fs.maxLen || LIMITS.MAX_STRING, p, push, 'action.field_invalid');
 }
 
@@ -104,7 +107,7 @@ function canonAction(raw, path, push) {
             // ai_extract.source / ai_generate.attachments / kb_query.query — the
             // first actions to carry a binding. Same treatment as in cleanStep.
             if (v !== undefined) out[field] = cleanBinding(v, p, push);
-        } else if (fs.type === 'callParams' || fs.type === 'tierChoice' || fs.type === 'aiChecks') {
+        } else if (fs.type === 'callParams' || fs.type === 'tierChoice' || fs.type === 'aiChecks' || fs.type === 'resultShape') {
             const c = v === undefined ? undefined : cleanCallField(fs, v, p, push);
             if (c !== undefined) out[field] = c;
         } else if (fs.type === 'int' || fs.type === 'number') {

@@ -27,8 +27,8 @@
 const studioAppStore = require('../../../stores/studioAppStore');
 const log = require('../../../telemetry/log');
 
-const BUILD_FINISHED_SUMMARY = 'AI build finished';
-const CHANGE_SUMMARY = 'AI change';
+// The summaries the version history reads back (stores/studioApp/versionKinds.mts).
+const { BUILDER_FINISHED: BUILD_FINISHED_SUMMARY, BUILDER_CHANGE: CHANGE_SUMMARY } = require('../../../stores/studioApp/versionKinds.mts');
 
 /**
  * The list under `key` of an object, or an empty list.

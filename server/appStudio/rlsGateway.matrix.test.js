@@ -355,3 +355,30 @@ test('LINKED table: a row rule never WIDENS — own-scope still bites under it',
     assert.deepStrictEqual(run(db, q.sql, q.params).map((r) => r.id), ['rec_a1'],
         'AND, never OR: own-scope and the rule both hold');
 });
+
+// ── Measures (Postgres): the same access matrix holds for a measure ──
+
+test('measure: a member\'s count and sum fold ONLY own rows; the manager\'s span all; a row filter scopes them too', async () => {
+    const { pgEngine } = require('../testUtils/appEngines');
+    const { ddlForTable } = require('../core/dataEngine/dataModel/ddl');
+    const { compileMeasureQuery } = await import('../core/dataEngine/measures/measureCompiler.mts');
+    const engine = pgEngine();
+    try {
+        await engine.exec(ddlForTable(table(), { dialect: 'pg' }));
+        for (const [id, by, region, title, amount] of [['rec_a1', 'alice', 'EU', 'A1', 10], ['rec_a2', 'alice', 'US', 'A2', 20], ['rec_b1', 'bob', 'EU', 'B1', 30], ['rec_c1', 'carol', 'EU', 'C1', 40]]) {
+            await engine.query('INSERT INTO tasks (id, created_by, org_id, title, region, amount) VALUES (?, ?, ?, ?, ?, ?)', [id, by, 'org1', title, region, amount]);
+        }
+        const measures = [
+            { id: 'msr_0001', key: 'n', table: 'tasks', agg: { fn: 'count' } },
+            { id: 'msr_0002', key: 'total', table: 'tasks', agg: { fn: 'sum', field: 'amount' } },
+        ];
+        const run = async (model, role, viewer) => {
+            const c = compileMeasureQuery({ ...model, measures }, { measures: ['n', 'total'] }, { role, viewer });
+            return (await engine.query(c.sql, c.params)).rows[0];
+        };
+        assert.deepStrictEqual(await run(makeModel(), 'member', ALICE), { n: 2, total: 30 });
+        assert.deepStrictEqual(await run(makeModel(), 'manager', CAROL), { n: 4, total: 100 });
+        const filtered = makeModel({ manager: 'record.region == viewer.region' });
+        assert.deepStrictEqual(await run(filtered, 'manager', CAROL), { n: 3, total: 80 });
+    } finally { await engine.close(); }
+});

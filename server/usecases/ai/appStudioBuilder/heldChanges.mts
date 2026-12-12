@@ -27,10 +27,34 @@
  *   app_set_mailbox_hook  arming or changing a hook (switching it off never waits).
  *   app_run_derive    the real run over the stored rows (dryRun: false); a dry
  *                     run, a try-out of unsaved rules and a status read never wait.
+ *   app_upsert_source, app_remove_source, app_run_data_job (mode "run")  a source's
+ *                     mapping, its removal and a real load (appStudio/warehouse/heldSources.mts).
+ *   app_propose_field_change  the start of a field's change route (start: true);
+ *                     the proposal itself writes nothing and never waits.
+ *   app_propose_expectation  always: what saved tests expect changes only when a
+ *                     person confirms it. The tool checks the proposal first and
+ *                     the loop holds it after the call (holdProposal): ONE card
+ *                     per cause, every change in it with before and after.
+ *   any call after which app code reaches more (heldCode.mts): undone and held.
+ *   any data model save of a published app that the check of the live app
+ *                     refuses for acknowledgements (holdGoLiveSave, after the
+ *                     call): the card lists each line, and "apply" runs the call
+ *                     again with those lines acknowledged by the user.
  */
 
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
+import { saveAfterCall } from './saveAfterCall.mts';
+import type { PersistResult } from './saveAfterCall.mts';
+import { asConfirmed, inBuilderCall } from '../../../appStudio/goLive/saveScope.mts';
+import type { HeldRefusal } from '../../../appStudio/goLive/saveScope.mts';
+import { APPLY, MAX_HELD_ARGS_CHARS, SKIP, isObj, oneLine } from './heldCard.mts';
+import type { ConfirmCard, HeldChange, Send, TurnLike } from './heldCard.mts';
+import { mayTouchCode } from '../../../appStudio/codeReachPolicy.mts';
+import { isBuilderTurn } from '../../../appStudio/builderTools/builderTurnRights.mts';
+import { REMOVE_IN_SOURCES, runAsBuilder, sourceTableRefusal } from './heldElsewhere.mts';
+import { holdCodeWidening } from './heldCode.mts';
+import { recordStep } from './turnRecord.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { parseAnswersText } = nodeRequire('../../../automation/builderTools/questionAnswers.js') as {
@@ -43,19 +67,16 @@ type Table = { id?: string; key?: string; name?: string; fields?: Field[]; acces
 type Model = { tables?: Table[]; roles?: Array<{ key?: string }>; roleMapping?: unknown; directory?: { orgMembers?: boolean }; connectors?: Array<{ id?: string; kind?: string }> };
 type Draft = { dataModel?: unknown; rowCounts?: Record<string, unknown> | null; def?: { actions?: unknown } | null };
 
-export type ConfirmCard = { id: string; header: string; prompt: string; options: string[] };
-export type HeldChange = { name: string; args: Obj; prompt: string };
-
-export const APPLY = 'Apply this change';
-export const SKIP = 'Leave it as it is';
-/** The arguments of a held call are kept in the session snapshot; a larger call is split instead. */
-const MAX_HELD_ARGS_CHARS = 32_000;
+export type { CardChange, ConfirmCard, HeldChange } from './heldCard.mts';
+export { APPLY, SKIP } from './heldCard.mts';
 const { PUBLIC_ROLE_KEY: PUBLIC_ROLE } = nodeRequire('../../../core/dataEngine/dataModel/vocabulary.js') as { PUBLIC_ROLE_KEY: string };
 
-export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive']);
+import { PROPOSE_EXPECTATION } from './heldProposal.mts';
+export { PROPOSE_EXPECTATION, holdProposal } from './heldProposal.mts';
+export const PROPOSE_FIELD_CHANGE = 'app_propose_field_change';
+const { WAREHOUSE_CONFIRMABLE, warehouseConfirmPrompt } = nodeRequire('../../../appStudio/warehouse/heldSources.mts') as typeof import('../../../appStudio/warehouse/heldSources.mts');
+export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive', PROPOSE_EXPECTATION, PROPOSE_FIELD_CHANGE, ...WAREHOUSE_CONFIRMABLE]);
 
-const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
-const oneLine = (t: unknown): string => String(t ?? '').replace(/\s+/g, ' ').trim();
 const quoted = (t: unknown): string => `"${oneLine(t).slice(0, 80)}"`;
 const modelOf = (draft: Draft): Model => (isObj(draft.dataModel) ? draft.dataModel as Model : {});
 const tablesOf = (m: Model): Table[] => (Array.isArray(m.tables) ? m.tables : []);
@@ -174,7 +195,10 @@ export function confirmationPrompt(name: string, args: unknown, draft: Draft): s
         case 'app_upsert_table': return upsertTablePrompt(a, draft);
         case 'app_set_roles': return setRolesPrompt(a, draft);
         case 'app_run_derive': return runDerivePrompt(a, draft);
-        default: return null;
+        case PROPOSE_FIELD_CHANGE: return (nodeRequire('../../../appStudio/builderTools/fieldChangeTool.mts') as typeof import('../../../appStudio/builderTools/fieldChangeTool.mts'))
+            .fieldChangePrompt(a, tableName(modelOf(draft), a.tableId));
+        // The warehouse's sources: their mapping, removal and a real load (appStudio/warehouse/heldSources.mts).
+        default: return warehouseConfirmPrompt(name, a, draft);
     }
 }
 
@@ -203,8 +227,11 @@ export function holdCall(name: string, args: unknown, draft: Draft): HoldOutcome
 
 /** The held change of the last turn, and whether this message is the card's answer "apply". */
 export function readConfirmation(prior: unknown, message: unknown): { held: HeldChange; confirmed: boolean } | null {
-    if (!isObj(prior) || typeof prior.name !== 'string' || !CONFIRMABLE_TOOLS.has(prior.name) || !isObj(prior.args) || typeof prior.prompt !== 'string') return null;
-    const held: HeldChange = { name: prior.name, args: prior.args, prompt: prior.prompt };
+    if (!isObj(prior) || typeof prior.name !== 'string' || !isObj(prior.args) || typeof prior.prompt !== 'string') return null;
+    const acks = Array.isArray(prior.acks) ? prior.acks.filter((k): k is string => typeof k === 'string') : null;
+    const widens = Array.isArray(prior.widens) ? prior.widens.filter((k): k is string => typeof k === 'string') : null;
+    if (!CONFIRMABLE_TOOLS.has(prior.name) && !acks && !widens) return null;
+    const held: HeldChange = { name: prior.name, args: prior.args, prompt: prior.prompt, ...(acks ? { acks } : {}), ...(widens ? { widens } : {}) };
     const answer = (parseAnswersText(message) || []).find((p) => oneLine(p.prompt) === oneLine(held.prompt));
     return { held, confirmed: !!answer && oneLine(answer.answer) === APPLY };
 }
@@ -220,8 +247,7 @@ export function confirmationNoteBody(held: HeldChange, outcome: { applied: boole
 
 // ── The route's side ─────────────────────────────────────────────────
 
-type Send = (event: string, data: unknown) => void;
-type TurnLike = { heldChange: HeldChange | null; toolCallCount: number; mutatingToolCalls: number; builtThisTurn: boolean };
+type SendError = (code: string, message: string) => void;
 type DraftWrap = Draft & { appId?: string | null; version?: number; [k: string]: unknown };
 
 /** The refusal of every call after a change was held this turn: the turn ends at the card. */
@@ -229,8 +255,16 @@ export function heldWait(turn: { heldChange: HeldChange | null }): Obj | null {
     return turn.heldChange ? { error: 'A change waits for the user\'s confirmation: end your turn now.' } : null;
 }
 
-/** The gate of the build loop: null to run the call, or the result the model reads (the card is sent here). */
+/**
+ * The gate of the build loop: null to run the call, or the result the model reads (the card is sent here).
+ * A builder's turn (not the owner's) puts up no card: the person cannot confirm for the owner, and
+ * the save itself holds for the owner what the owner must confirm (./builderSaves.mts).
+ * The raw table of a source is never removed on its own (./heldElsewhere.mts).
+ */
 export function gateConfirmable(name: string, args: unknown, turn: TurnLike, ctx: { draftWrap: Draft; send: Send }): Obj | null {
+    const sourced = sourceTableRefusal(name, args, ctx.draftWrap);
+    if (sourced) return sourced;
+    if (isBuilderTurn(ctx.draftWrap)) return null;
     const hold = holdCall(name, args, ctx.draftWrap);
     if (!hold) return null;
     if ('held' in hold) {
@@ -241,12 +275,71 @@ export function gateConfirmable(name: string, args: unknown, turn: TurnLike, ctx
 }
 
 /**
+ * A builder call whose data model save the check of the live app refused (appStudio/goLive/
+ * modelGate.mts, kept in the save scope). Under `warn` the user acknowledges it on a card: the
+ * call is held with the keys the card lists, and runs again on their "apply" with those keys as
+ * their acknowledgements. A refusal no card can answer (a reason, a second person, a field the
+ * live version reads under `block`) goes back to the model, saying where the user decides it.
+ * Null when the call was not refused by that check.
+ */
+export function holdGoLiveSave({ name, args, result }: { name: string; args: unknown; result: unknown }, refusal: HeldRefusal | null, turn: TurnLike, ctx: { send: Send }): Obj | null {
+    if (!refusal || !isObj(result) || !result.error) return null;
+    if (refusal.outcome !== 'needs_ack' || !refusal.missingAcks.length) {
+        const where = name === 'app_remove_source' ? REMOVE_IN_SOURCES : 'The user decides this in the app editor: they open the data model there and save the change, answering the check.';
+        return { error: `${oneLine(result.error)} ${where} Tell them, and do not retry this call.` };
+    }
+    const a = isObj(args) ? args : {};
+    if (JSON.stringify(a).length > MAX_HELD_ARGS_CHARS) return { error: `${oneLine(result.error)} This call is too large to hold for the user's acknowledgement. Split it into smaller calls.` };
+    const wanted = new Set(refusal.missingAcks);
+    // One line, as the card's answer text needs.
+    const shown = refusal.lines.filter((l) => wanted.has(l.key)).map((l) => oneLine(l.text));
+    const n = refusal.missingAcks.length;
+    const prompt = `This change affects the published app and needs your acknowledgement (${n} ${n === 1 ? 'change' : 'changes'}): ${shown.slice(0, 8).join(' ')}${shown.length > 8 ? ' …' : ''} Apply it anyway?`;
+    const card: ConfirmCard = { id: `confirm_${randomUUID()}`, header: 'Confirm change to the live app', prompt: prompt.slice(0, 1000), options: [APPLY, SKIP] };
+    turn.heldChange = { name, args: a, prompt: card.prompt, acks: [...refusal.missingAcks] };
+    ctx.send('review_questions', { questions: [card] });
+    return {
+        error: `Not applied yet: ${name} changes the data model of the published app, so it waits for the user's acknowledgement (the chat shows them a card with each change). End your turn now with one short sentence on what waits. Do not call it again: when they confirm, it is applied for you.`,
+    };
+}
+
+/** One builder call through the check of the live app: a refusal it can hold becomes a card, and so does a call that widens what code reaches. */
+export async function runBuilderCall<R>(name: string, args: unknown, turn: TurnLike, ctx: { draftWrap: unknown; send: Send }, apply: (n: string, a: unknown, d: unknown) => Promise<R>): Promise<R | Obj> {
+    const def = isObj(ctx.draftWrap) ? ctx.draftWrap.def : undefined;
+    const before = mayTouchCode(name, args, def) ? structuredClone(def) : undefined;
+    if (isBuilderTurn(ctx.draftWrap)) return runAsBuilder(name, args, ctx.draftWrap as Obj, before, apply);
+    const { value, refusal } = await inBuilderCall(() => apply(name, args, ctx.draftWrap));
+    const held = holdGoLiveSave({ name, args, result: value }, refusal, turn, ctx);
+    if (held) return held;
+    return (before !== undefined ? holdCodeWidening({ name, args, before, result: value }, turn, ctx) : null) ?? value;
+}
+
+type ApplyProposal = (draftWrap: unknown, held: unknown) => Promise<Obj>;
+
+/**
+ * The held call run on the user's "apply": a proposal goes to the tests, any other call to the
+ * builder; a save the check of the live app held counts the keys its card listed as theirs.
+ */
+async function applyHeld(held: HeldChange, draftWrap: DraftWrap, apply: (n: string, a: unknown, d: unknown) => Promise<unknown>, applyProposal?: ApplyProposal): Promise<unknown> {
+    if (held.acks) return asConfirmed(String(draftWrap.userId ?? ''), held.acks, () => Promise.resolve(apply(held.name, held.args, draftWrap)));
+    if (held.name !== PROPOSE_EXPECTATION) return apply(held.name, held.args, draftWrap);
+    const run = applyProposal ?? (nodeRequire('../../../appStudio/builderTools/runTools.mts') as { applyHeldProposal: ApplyProposal }).applyHeldProposal;
+    const out = await run(draftWrap, held.args);
+    return out.ok ? out : { error: Array.isArray(out.skipped) ? `nothing applied: ${out.skipped.join(', ')}` : out.error };
+}
+
+/**
  * Start of a turn: the change held last turn runs when this message is the
  * card's "apply" answer, and is dropped otherwise. Returns the note body for
- * the model, or null when nothing was held.
+ * the model, or null when nothing was held. Its save is the build loop's
+ * (./saveAfterCall.mts): one that stopped sends the conflict and the newer
+ * version, ends the turn after the model's answer, and the change is reported
+ * as not applied.
  */
-export async function settleHeldChange({ prior, message, workMode, draftWrap, send, turn }: {
-    prior: unknown; message: unknown; workMode: unknown; draftWrap: DraftWrap; send: Send; turn: TurnLike;
+export async function settleHeldChange({ prior, message, workMode, draftWrap, send, sendError, turn, applyProposal }: {
+    prior: unknown; message: unknown; workMode: unknown; draftWrap: DraftWrap; send: Send; sendError: SendError; turn: TurnLike;
+    /** How a confirmed test-change proposal is applied (appStudio/builderTools/runTools.mts by default). */
+    applyProposal?: ApplyProposal;
 }): Promise<string | null> {
     const read = readConfirmation(prior, message);
     if (!read) return null;
@@ -255,23 +348,29 @@ export async function settleHeldChange({ prior, message, workMode, draftWrap, se
     if (workMode === 'discuss') return confirmationNoteBody(held, { applied: false, reason: 'the chat is in Just advise mode, which changes nothing' });
     const tools = nodeRequire('../../../appStudio/builderTools') as {
         applyToolCall: (n: string, a: unknown, d: unknown) => Promise<unknown>;
-        persistDraft: (d: unknown) => Promise<{ error?: string }>;
+        persistDraft: (d: DraftWrap) => Promise<PersistResult>;
         MUTATING_TOOLS: Set<string>; DATA_MODEL_TOOLS: Set<string>;
         savesDraftAfter: (name: string) => boolean;
     };
     const { toolCallEvent } = nodeRequire('./toolCallEvents') as { toolCallEvent: (n: string, a: unknown, r: unknown, ok: boolean, d: unknown) => Obj };
     const { dataModelEvent } = nodeRequire('./dataModelEvent') as { dataModelEvent: (d: unknown) => unknown };
-    const result = await tools.applyToolCall(held.name, held.args, draftWrap);
+    const result = await applyHeld(held, draftWrap, tools.applyToolCall, applyProposal);
     const ok = !(isObj(result) && result.error);
     turn.toolCallCount += 1;
-    send('tool_call', toolCallEvent(held.name, held.args, result, ok, draftWrap));
-    if (!ok) return confirmationNoteBody(held, { applied: false, reason: `the builder refused it: ${oneLine((result as Obj).error).slice(0, 300)}` });
+    const event = toolCallEvent(held.name, held.args, result, ok, draftWrap);
+    send('tool_call', event);
+    recordStep(turn, event); // its step row survives a reload, like any call of the turn (./turnRecord.mts)
+    if (!ok) {
+        const where = held.name === 'app_remove_source' ? ` ${REMOVE_IN_SOURCES}` : '';
+        return confirmationNoteBody(held, { applied: false, reason: `the builder refused it: ${oneLine((result as Obj).error).slice(0, 300)}${where}` });
+    }
+    // A confirmed test change is no build: it leaves the draft as it is.
+    if (held.name === PROPOSE_EXPECTATION) return confirmationNoteBody(held, { applied: true, result });
     turn.mutatingToolCalls += 1;
     turn.builtThisTurn = true;
-    if (tools.savesDraftAfter(held.name)) {
-        const persisted = await tools.persistDraft(draftWrap);
-        if (!persisted.error) send('draft', { appId: draftWrap.appId, definition: draftWrap.def, version: draftWrap.version });
-    }
+    const saved = tools.savesDraftAfter(held.name) ? await saveAfterCall(turn, result, { send, sendError, draftWrap }, tools.persistDraft) : null;
+    // The data side the call wrote is stored either way: the editor reloads it.
     if (tools.DATA_MODEL_TOOLS.has(held.name)) send('data_model', dataModelEvent(draftWrap));
+    if (saved && !saved.saved) return confirmationNoteBody(held, { applied: false, reason: `it could not be saved: ${oneLine(saved.error).slice(0, 400)}` });
     return confirmationNoteBody(held, { applied: true, result });
 }

@@ -19,7 +19,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, RefObject } from 'react';
-import { DATA_QUERY_KEY_FAMILIES, friendlyBuilderError } from './builderPaneModel';
+import { DATA_QUERY_KEY_FAMILIES, TESTS_QUERY_KEY_FAMILY, friendlyBuilderError } from './builderPaneModel';
 import type { EditorChrome } from './builderPaneModel';
 import { diffDefinitions } from './draftDiff';
 import type { DraftDiff, TurnChange } from './WhatChanged';
@@ -188,7 +188,9 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
             }
         }
         dispatch({ type: 'set_stream_lock', streamLock: false });
-    }, [dispatch, chromeRef]);
+        // The turn may have written or run tests: the Tests view and the dot beside the save status read them again.
+        queryClient.invalidateQueries({ queryKey: TESTS_QUERY_KEY_FAMILY(appId) });
+    }, [dispatch, chromeRef, queryClient, appId]);
 
     const handleError = useCallback((message: string, code?: string) => {
         const last = lastDraftRef.current;

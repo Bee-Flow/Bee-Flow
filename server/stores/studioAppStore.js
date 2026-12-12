@@ -45,6 +45,8 @@ require('./studioApp/deps').install({
     /** @param {string} userId @param {import('../core/entitlements/entitlementTypes').SessionLike | null} session */
     mayUseSharedApps: (userId, session) => require('../auth/permissions').hasPermission(userId, 'use_apps', session),
     studioAppDbStore: () => require('./studioAppDbStore'),
+    // Where app data is (the core database or a database of its own): a new app is born there.
+    appDataDb: () => require('./appDataDb.mts'),
     storageStore: () => require('./storageStore'),
     automationUsageSync: () => require('../appStudio/automationUsageSync'),
 });
@@ -59,6 +61,7 @@ const {
 } = require('./studioApp/access');
 const {
     SNAPSHOT_MAX_BYTES, PINNED_SNAPSHOT_KEYS, SNAPSHOT_TRIM_MARKER, getBuilderSession, clearBuilderSession,
+    getBuilderSessionOf, setBuilderSessionOf,
 } = require('./studioApp/builderSession');
 const {
     setStudioAppNextcloudMenu, listNextcloudMenuApps, MAX_NEXTCLOUD_MENU_APPS,
@@ -67,7 +70,7 @@ const {
 } = require('./studioApp/publication');
 const {
     makeStudioAppWriters, writers, createStudioAppIndexed, saveDefinitionIndexed, restoreVersionIndexed,
-    setStudioAppPublishedIndexed, deleteStudioAppIndexed,
+    setStudioAppPublishedIndexed, deleteStudioAppIndexed, rewriteDefinitionWithIndexed, republishVersionIndexed,
 } = require('./studioApp/writers');
 
 module.exports = {
@@ -91,6 +94,9 @@ module.exports = {
     setTemplateStamp,
     setTemplateProvenance,
     saveDefinition: saveDefinitionIndexed,
+    // A data model save that changes what the definition refers to rewrites it in its own
+    // transaction (stores/studioAppData/definitionRewrite.mts).
+    rewriteDefinitionWith: rewriteDefinitionWithIndexed,
     setStudioAppPublished: setStudioAppPublishedIndexed,
     // Solution stages: the audience alone (never the published copy), the
     // deploy's commit flip, and the stage an app belongs to.
@@ -113,6 +119,8 @@ module.exports = {
     // Also a definition writer, so also through the wrapper — a restored
     // version can name other automations than the version it replaces.
     restoreVersion: restoreVersionIndexed,
+    // An older publication made live again (studioApp/republish.mts); the draft stays.
+    republishVersion: republishVersionIndexed,
     // Access
     canReadStudioApp,
     canReadStudioAppAsync,
@@ -122,6 +130,8 @@ module.exports = {
     getBuilderSession,
     setBuilderSession: writers.setBuilderSession,
     clearBuilderSession,
+    getBuilderSessionOf,
+    setBuilderSessionOf,
     // Public pages (anonymous entry points)
     createPublicPage,
     getPublicPage,

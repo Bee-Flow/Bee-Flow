@@ -22,6 +22,7 @@ export default {
     "studio_apps_public.look.own_colour_aria": "{label}: use a colour of its own",
     "studio_apps_public.look.same_as_app": "Same as the app",
     "studio_apps_public.managed": "A Solution stage manages this app, so its screens and look change only with a deploy. The links below are still yours to manage.",
+    "studio_apps_public.owner_only": "The owner of the app decides about its public page and its links.",
     "studio_apps_public.private_warning": "The audience is set to Private. Applying that unpublishes the app, and the public page closes with it.",
     "studio_apps_public.reach.actions": "What the buttons and forms on those screens do: {names}.",
     "studio_apps_public.reach.called": "Those also run, as part of them: {names}.",

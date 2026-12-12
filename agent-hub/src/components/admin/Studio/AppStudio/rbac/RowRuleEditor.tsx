@@ -13,6 +13,7 @@ import useTranslation, { TranslateParams } from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import EmptyState from '@/components/shared/EmptyState';
+import { useMayDo } from '../collab/buildRights';
 import SegmentedControl from '@/components/shared/SegmentedControl';
 import toast from '@/components/shared/Toast';
 import type { AppRole, DataModelTable } from './useAppRoles';
@@ -92,6 +93,8 @@ function checkRuleSet(set: RuleSet, table: RuleTable | null, t: TranslateFn) {
 
 export default function RowRuleEditor({ appId, onDirtyChange = null }: RowRuleEditorProps) {
     const { t } = useTranslation();
+    // Roles are the owner's to make: a builder is not told to make them.
+    const makesRoles = useMayDo('roles');
     const { roles, tables, saveTableAccess, savingAccess } = useAppRoles(appId);
 
     const [tableId, setTableId] = useState('');
@@ -189,7 +192,7 @@ export default function RowRuleEditor({ appId, onDirtyChange = null }: RowRuleEd
             <EmptyState
                 icon={<Database className="h-8 w-8" aria-hidden="true" />}
                 title={t('studio_apps_edit.rule_editor.no_roles', 'No roles yet')}
-                description={t('studio_apps_edit.rule_editor.no_roles_desc', 'Create roles on the Roles tab first, then set what each role can see row-by-row here.')}
+                description={makesRoles ? t('studio_apps_edit.rule_editor.no_roles_desc', 'Create roles on the Roles tab first, then set what each role can see row-by-row here.') : t('studio_builders.no_roles_builder', 'This app has no roles yet. The owner of the app makes them.')}
             />
         );
     }

@@ -36,7 +36,7 @@ const STUDIO_TOOLS = [
                 actionId: { type: 'string', description: 'The action to run (act_… id from app_get_draft).' },
                 scope: {
                     type: 'object',
-                    description: 'What the click would have in scope: vars (variable values), form (submitted form values by input name), item (the row of a list/grid click), params (what a call_action would pass, to test a called action alone), trigger (a mocked trigger root, for an action a trigger starts: { kind: "record", record: { event, row, before, changed, … } } or { kind: "webhook", webhook: { body, headers } }; a test with it still starts no trigger). All optional, together at most what a click may send (1 MB unless the instance sets STUDIO_APP_RUN_BODY_BYTES).',
+                    description: 'What the click would have in scope: vars (variable values), form (submitted form values by input name), item (the row of a list/grid click), params (what a call_action would pass, to test a called action alone), value (what the click hands its action: the column a card is dropped on, a field\'s new value), trigger (a mocked trigger root, for an action a trigger starts: { kind: "record", record: { event, row, before, changed, … } } or { kind: "webhook", webhook: { body, headers } }; a test with it still starts no trigger). All optional, together at most what a click may send (1 MB unless the instance sets STUDIO_APP_RUN_BODY_BYTES).',
                     properties: { vars: { type: 'object' }, form: { type: 'object' }, item: {}, params: { type: 'object' }, trigger: { type: 'object' } },
                 },
                 dryRun: { type: 'boolean', description: 'Default true: write nothing, send nothing. false: really run the steps (send_email only as a draft).' },
@@ -51,13 +51,13 @@ const STUDIO_TOOLS = [
     },
     {
         name: 'app_save_test',
-        description: 'Save (or replace, by actionId + name) a TEST of one action: a scope, optional AI mocks and expectations, kept with the app (not in its definition, so it never ships to viewers). Editors may save tests; only the owner can run them (app_run_tests). expect: [{ path, op, value }], path roots: ok, stopped, vars.<name>…, result… (the last server step\'s result), or a step path with .status / .result… / .error / .prompt / .count / .mocked / .attempts / .handled (e.g. "steps[0].result.rows[0].customer", "steps[1].status" = ok|error|skipped|refused|not_run). op: is, isNot, eq, neq, contains, notContains, startsWith, endsWith, gt, gte, lt, lte, isEmpty, isNotEmpty. mock: as in app_run_action; a test whose AI steps are all mocked is free and repeatable. remove: true deletes the test by actionId + name. Returns hints (e.g. an AI step that is not mocked).',
+        description: 'The older name of app_upsert_test for an action test: save (or extend, by actionId + name) a TEST of one action: a scope, mocks and expectations, kept with the app (not in its definition, so it never ships to viewers). Editors may save tests; only the owner can run them (app_run_tests). expect: [{ path, op, value }], path roots: ok, stopped, vars.<name>…, result… (the last server step\'s result), sent / wouldWrite / effects (what the run recorded instead of sending, writing or starting: .count, .items[0].to, .items[0].tableId, …), or a step path with .status / .result… / .error / .prompt / .count / .mocked / .attempts / .handled (e.g. "steps[0].result.rows[0].customer", "steps[1].status" = ok|error|skipped|refused|not_run). op: is, isNot, eq, neq, contains, notContains, startsWith, endsWith, gt, gte, lt, lte, isEmpty, isNotEmpty. mock: a fixed answer for every step that reads from outside (ai_generate, ai_extract, kb_query, dataset_query, http_request { status?, body }, ai_browse { answer }, kb_log_query, sanctions_screen); a test never reaches outside Bee Flow, so such a step without a mock ends the test in error needs_mock. A saved test only grows: an expectation is never dropped or changed here, and a test is removed by a person in the editor. Returns hints (e.g. a step that is not mocked).',
         parameters: {
             type: 'object',
             properties: {
                 actionId: { type: 'string', description: 'The action the test runs (act_… id).' },
                 name: { type: 'string', description: 'The test name, unique per action (1-80 characters).' },
-                scope: { type: 'object', description: 'As app_run_action scope: { vars?, form?, item?, params?, trigger? }.', properties: { vars: { type: 'object' }, form: { type: 'object' }, item: {}, params: { type: 'object' }, trigger: { type: 'object' } } },
+                scope: { type: 'object', description: 'As app_run_action scope: { vars?, form?, item?, params?, trigger?, value? }.', properties: { vars: { type: 'object' }, form: { type: 'object' }, item: {}, params: { type: 'object' }, trigger: { type: 'object' }, value: {} } },
                 mock: { type: 'object', description: 'As app_run_action mock: { "<step path>": <model answer> }.' },
                 expect: {
                     type: 'array',
@@ -68,17 +68,61 @@ const STUDIO_TOOLS = [
                         required: ['path', 'op'],
                     },
                 },
-                remove: { type: 'boolean', description: 'true: delete the test (actionId + name) instead of saving it.' },
             },
             required: ['actionId', 'name'],
         },
     },
     {
-        name: 'app_run_tests',
-        description: 'Run the saved tests of the app (app_save_test) against the latest saved draft, always as a dry run (nothing written or sent), as the app OWNER (owner only). Reports per test pass | fail | error | not_run with the failing expectations ({ path, op, expected, actual }), the steps of a test that did not pass, and wasStatus (the result of the previous run). Mocked AI steps are free; an unmocked AI step counts against the app_run_action rate limit. Filter with actionIds and/or names.',
+        name: 'app_list_tests',
+        description: 'The tests of the app (read-only, the app\'s editors): per test its id, kind, target, name, last status (passed | failed | error | infra | not_run), revision, intent and coverage (confirmed | unconfirmed | characterisation = "current behaviour, not confirmed" | smoke = only checks ok), and the actions without a confirmed test. Only a test whose intent a person confirmed counts as coverage.',
         parameters: {
             type: 'object',
             properties: {
+                kind: { type: 'string', enum: ['action'], description: 'Only tests of this kind.' },
+                status: { type: 'string', enum: ['passed', 'failed', 'error', 'infra', 'not_run'], description: 'Only tests with this last status.' },
+            },
+        },
+    },
+    {
+        name: 'app_upsert_test',
+        description: 'Write a test of the app, or extend one (same kind, target and name; each save is a revision). kind "action": target { actionId }, spec { scope?, mock?, expect } as described at app_save_test. intent: one sentence of what the test guards; a person confirms it in the editor\'s Tests tab, and only then does the test count as coverage. characterise: true pins the current behaviour before you change something ("current behaviour, not confirmed"). A saved test only grows: an expectation is never dropped or changed here (that is a person\'s call in the editor), and a test is removed by a person.',
+        parameters: {
+            type: 'object',
+            properties: {
+                kind: { type: 'string', enum: ['action'], description: 'The kind of test.' },
+                target: { type: 'object', description: '{ actionId } for an action test.', properties: { actionId: { type: 'string' } } },
+                name: { type: 'string', description: 'The test name, unique per target (1-80 characters).' },
+                spec: {
+                    type: 'object',
+                    description: 'action: { scope?, mock?, expect: [{ path, op, value }] }.',
+                    properties: { scope: { type: 'object' }, mock: { type: 'object' }, expect: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, op: { type: 'string' }, value: {} }, required: ['path', 'op'] } } },
+                },
+                intent: { type: 'string', description: 'One sentence: what the test guards (at most 300 characters).' },
+                characterise: { type: 'boolean', description: 'true: the test pins the current behaviour before a change.' },
+            },
+            required: ['kind', 'target', 'name', 'spec'],
+        },
+    },
+    {
+        name: 'app_propose_expectation',
+        description: 'Propose that saved tests expect something else, after a change made on purpose. Over MCP this is always refused: a change of what a test expects waits for a person, who confirms it in the App Studio editor. Say in your answer which expectation should change and why.',
+        parameters: {
+            type: 'object',
+            properties: {
+                cause: { type: 'string', description: 'One sentence: why the tests should expect something else.' },
+                changes: { type: 'array', items: { type: 'object', properties: { test: { type: 'string' }, path: { type: 'string' }, op: { type: 'string' }, value: {}, remove: { type: 'boolean' } } }, description: 'The expectations this cause moves.' },
+            },
+            required: ['cause', 'changes'],
+        },
+    },
+    {
+        name: 'app_run_tests',
+        description: 'Run the tests of the app against the latest saved draft, as the app OWNER (owner only). Every test runs in a test world: nothing leaves Bee Flow, mail, record writes and automations are recorded (sent / wouldWrite / effects), never done, and a step that reads from outside needs a mock. Returns { verdict, tier, summary, parts, failures: [{ test, path, expected, actual, step, explain }], tests } with per test passed | failed | error | infra | not_run (infra: a limit or the time budget cut the run short; it ran once more and names the variable; never a pass), the steps of a test that did not pass, wasStatus and the runId of its logged run. tier "fast" (the default) runs every test within the fast-round budget; narrow with only (test ids or names), or with actionIds / names.',
+        parameters: {
+            type: 'object',
+            properties: {
+                tier: { type: 'string', enum: ['fast', 'full'], description: 'The round: fast (default; the tests a change since the last publication touches) or full (every test of the app, the check before publication).' },
+                only: { type: 'array', items: { type: 'string' }, description: 'Only these tests, by id or name (at most 50).' },
                 actionIds: { type: 'array', items: { type: 'string' }, description: 'Only the tests of these actions (at most 50).' },
                 names: { type: 'array', items: { type: 'string' }, description: 'Only the tests with these names (at most 50).' },
             },
@@ -113,7 +157,7 @@ const STUDIO_TOOLS = [
     },
     {
         name: 'app_list_table_jobs',
-        description: 'The background jobs over the app\'s tables, newest first per table (read-only, the app\'s editors): today the derive runs that fill derived fields over the rows a table holds (app_run_derive { dryRun: false } starts one). Per job { tableId, table, kind, jobId, status: running|done|failed|interrupted, startedAt, endedAt, durationMs, rows (at the start), done, changed, errors, error? (a sentence, never a row value) }; behind: the tables whose derived values are marked as behind (a write that could not derive them waits for the background pass), with the reason and since when. Follow a run you started until its status is no longer running; a job silent for two minutes reads as interrupted (running it again finishes the rest).',
+        description: 'The older name of app_list_data_runs. The background jobs over the app\'s tables, newest first per table (read-only, the app\'s editors): the derive runs that fill derived fields over the rows a table holds (app_run_derive { dryRun: false } starts one), and runs: the load runs of the app\'s sources. Per job { tableId, table, kind, jobId, status: running|done|failed|interrupted, startedAt, endedAt, durationMs, rows (at the start), done, changed, errors, error? (a sentence, never a row value) }; behind: the tables whose derived values are marked as behind (a write that could not derive them waits for the background pass), with the reason and since when. Follow a run you started until its status is no longer running; a job silent for two minutes reads as interrupted (running it again finishes the rest).',
         parameters: {
             type: 'object',
             properties: {

@@ -65,11 +65,19 @@ export default function Disclosure({
                 <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform shrink-0 ${open ? '[transform:rotate(0deg)]' : '[transform:rotate(-90deg)]'}`}
                 />
-                <span className="text-xs font-semibold uppercase tracking-wider flex-1 min-w-0 truncate">
+                {/* The title keeps its room and the hint gives way: a long hint used to
+                    squeeze the heading to "LAYO…" in the inspector's narrow column. */}
+                <span className="text-xs font-semibold uppercase tracking-wider shrink-0 max-w-full truncate" data-disclosure-title="">
                     {title}
                 </span>
                 {hint != null && (
-                    <span className="text-[11px] text-[var(--text-muted)] shrink-0">{hint}</span>
+                    <span
+                        className="text-[11px] text-[var(--text-muted)] min-w-0 flex-1 truncate text-right"
+                        title={typeof hint === 'string' ? hint : undefined}
+                        data-disclosure-hint=""
+                    >
+                        {hint}
+                    </span>
                 )}
             </button>
             {open && (

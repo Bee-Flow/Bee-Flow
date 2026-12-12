@@ -50,6 +50,8 @@ import './AiChatInspector';
 // (loaded when a block is selected).
 import './CustomBlockPanel';
 import './ReactBlockPanel';
+// A code component instance: on or off, its simple settings, its data and events, its code read only.
+import './CodeComponentPanel';
 
 ;
 ;

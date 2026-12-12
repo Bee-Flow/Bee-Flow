@@ -152,6 +152,17 @@ async function anonymiseSupportThreads(userId, step) {
 }
 
 /**
+ * The code files of apps that stay: a file names who last wrote it (updated_by, nullable). The
+ * footprint discovery does not count updated_by as user-keyed, so the table is not among the
+ * generic detached entries; the reference is cleared here and the file stays with its app.
+ * @param {string} userId
+ * @param {Step} step
+ */
+async function detachCodeFileAuthors(userId, step) {
+    await step('studio_app_code_files', () => run('UPDATE studio_app_code_files SET updated_by = NULL WHERE updated_by = $1', [userId]));
+}
+
+/**
  * Everything erasureCoverage.js names, in order: the content stores (bytes
  * outside Postgres first, while the rows that locate them exist), the
  * person's own rows, the references on records that stay, and finally
@@ -170,6 +181,7 @@ async function eraseContent(userId, step, { content, oldestOrgAdmin }) {
     await eraseOwnedRows(userId, step);
     await anonymiseSupportThreads(userId, step);
     await detachRecordRefs(userId, step);
+    await detachCodeFileAuthors(userId, step);
     await reassignRecordRefs(userId, step, oldestOrgAdmin);
     await step('object storage', () => content.eraseStoragePrefix(userId));
 }

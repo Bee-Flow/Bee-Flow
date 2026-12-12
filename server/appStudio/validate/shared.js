@@ -34,7 +34,7 @@ module.exports = { isObject, pushDataRef, pickClosestId };
  *   modalIds: Set<string>, formIds: Set<string>, inputNamesByForm: Map<string, Set<string>>,
  *   allInputNames: Set<string>, ownedAutomations: Map<string, true | Record<string, any>> | null,
  *   ownedDocuments: Map<string, Record<string, any>> | null, knownTables: Set<string> | null,
- *   knownDatasets: Set<string> | null, dataTables: Map<string, Set<string>> | null,
+ *   knownDatasets: Set<string> | null, dataTables: Map<string, Set<string>> | null, dataMeasureModel?: unknown, dataMeasureDatasets?: Map<string, Record<string, unknown>> | null, partialChartsAsWarnings?: boolean,
  *   dataFieldTypes?: Map<string, Map<string, string>> | null, dataRelationTargets?: Map<string, Map<string, string>> | null,
  *   dataTableSources: Map<string, any> | null, knownDatatables: Set<string> | null, dataDatasets: Set<string> | null,
  *   dataRestrictedFields?: import('./columnRightsChecks.mts').RestrictedFields | null,

@@ -12,6 +12,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { groupByAlias } from '../../core/dataEngine/outputAliases.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -51,14 +52,8 @@ export function buildRelationTargets(dataModel: unknown): Map<string, Map<string
     return map;
 }
 
-/** The output column a groupBy entry produces (queryCompilerAggregate*.mts derive it the same way). */
-export function groupByAlias(g: Obj): string | null {
-    if (typeof g.as === 'string' && g.as) return g.as;
-    if (typeof g.field !== 'string' || !g.field) return null;
-    const name = present(g.relatedField) ? `${g.field}_${g.relatedField}` : g.field;
-    const suffix = g.bucket ? `_${g.bucket}` : present(g.binWidth) ? '_bin' : '';
-    return `${name}${suffix}`;
-}
+// The output column a groupBy entry produces (queryCompilerAggregate*.mts derive it the same way).
+export { groupByAlias };
 
 function fieldType(ctx: Ctx, tableId: unknown, key: unknown): string | undefined {
     const types = ctx.dataFieldTypes && typeof tableId === 'string' ? ctx.dataFieldTypes.get(tableId) : null;

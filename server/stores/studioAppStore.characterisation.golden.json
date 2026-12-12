@@ -18,6 +18,7 @@
   "setTemplateStamp": "function",
   "setTemplateProvenance": "function",
   "saveDefinition": "function",
+  "rewriteDefinitionWith": "function",
   "setStudioAppPublished": "function",
   "setStudioAppAudience": "function",
   "publishDefinitionWith": "function",
@@ -31,6 +32,7 @@
   "listVersions": "function",
   "getVersion": "function",
   "restoreVersion": "function",
+  "republishVersion": "function",
   "canReadStudioApp": "function",
   "canReadStudioAppAsync": "function",
   "canWriteStudioApp": "function",
@@ -38,6 +40,8 @@
   "getBuilderSession": "function",
   "setBuilderSession": "function",
   "clearBuilderSession": "function",
+  "getBuilderSessionOf": "function",
+  "setBuilderSessionOf": "function",
   "createPublicPage": "function",
   "getPublicPage": "function",
   "listPublicPages": "function",
@@ -45,7 +49,7 @@
   "touchPublicPage": "function"
  },
  "constants": {
-  "MAX_VERSIONS_PER_APP": 20,
+  "MAX_VERSIONS_PER_APP": 200,
   "SNAPSHOT_MAX_BYTES": 65536,
   "PINNED_SNAPSHOT_KEYS": [
    "pendingPlan",
@@ -91,7 +95,7 @@
   "trace": [
    {
     "ch": "getOne",
-    "sql": "INSERT INTO studio_apps (id, user_id, organization_id, name, description, icon, accent_color, definition, engine, template_id, template_version, template_install_hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12) RETURNING *",
+    "sql": "INSERT INTO studio_apps (id, user_id, organization_id, name, description, icon, accent_color, definition, engine, template_id, template_version, template_install_hash, data_database) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13) RETURNING *",
     "params": [
      "uuid-1",
      "u1",
@@ -104,7 +108,8 @@
      "sqlite",
      "t",
      2,
-     "h"
+     "h",
+     "core"
     ]
    },
    {
@@ -125,7 +130,7 @@
  },
  "createStudioApp.tooLarge": {
   "value": {
-   "threw": "App definition exceeds 524288 bytes",
+   "threw": "App definition exceeds 8388608 bytes",
    "code": "definition_too_large"
   },
   "trace": []
@@ -676,30 +681,38 @@
    },
    {
     "ch": "tx",
-    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary) VALUES ($1, $2, $3, $4::jsonb, $5)",
+    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary, lane, created_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6, GREATEST(clock_timestamp(), (SELECT max(created_at) + interval '1 millisecond' FROM studio_app_versions WHERE app_id = $2)))",
     "params": [
      "uuid-1",
      "app-1",
      "u1",
      "{\"schemaVersion\":1,\"theme\":{\"primary\":\"#112233\"}}",
-     "Published"
+     "Published",
+     "published"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 ORDER BY created_at DESC, id OFFSET $2",
+    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 AND lane = $2 ORDER BY created_at DESC, id",
     "params": [
      "app-1",
-     20
+     "published"
     ]
    },
    {
     "ch": "tx",
-    "sql": "DELETE FROM studio_app_versions WHERE id = ANY($1::text[])",
+    "sql": "UPDATE studio_apps SET published_snapshot_id = $1 WHERE id = $2",
     "params": [
-     [
-      "v-1"
-     ]
+     "uuid-1",
+     "app-1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "UPDATE studio_app_versions SET published_version = $1 WHERE id = $2",
+    "params": [
+     4,
+     "uuid-1"
     ]
    },
    {
@@ -768,30 +781,38 @@
    },
    {
     "ch": "tx",
-    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary) VALUES ($1, $2, $3, $4::jsonb, $5)",
+    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary, lane, created_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6, GREATEST(clock_timestamp(), (SELECT max(created_at) + interval '1 millisecond' FROM studio_app_versions WHERE app_id = $2)))",
     "params": [
      "uuid-1",
      "app-1",
      "u1",
      "{\"theme\":{\"primary\":\"#abcdef\"}}",
-     "Published"
+     "Published",
+     "published"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 ORDER BY created_at DESC, id OFFSET $2",
+    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 AND lane = $2 ORDER BY created_at DESC, id",
     "params": [
      "app-1",
-     20
+     "published"
     ]
    },
    {
     "ch": "tx",
-    "sql": "DELETE FROM studio_app_versions WHERE id = ANY($1::text[])",
+    "sql": "UPDATE studio_apps SET published_snapshot_id = $1 WHERE id = $2",
     "params": [
-     [
-      "v-1"
-     ]
+     "uuid-1",
+     "app-1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "UPDATE studio_app_versions SET published_version = $1 WHERE id = $2",
+    "params": [
+     3,
+     "uuid-1"
     ]
    },
    {
@@ -986,7 +1007,7 @@
    },
    {
     "ch": "tx",
-    "sql": "UPDATE studio_apps SET published_definition = $1::jsonb, published_version = $2, accent_color = $3, updated_at = NOW() WHERE id = $4",
+    "sql": "UPDATE studio_apps SET published_definition = $1::jsonb, published_version = $2, accent_color = $3, updated_at = NOW(), published_snapshot_id = NULL WHERE id = $4",
     "params": [
      "{\"theme\":{\"primary\":\"#00ff00\"}}",
      7,
@@ -1272,30 +1293,22 @@
    },
    {
     "ch": "tx",
-    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary) VALUES ($1, $2, $3, $4::jsonb, $5)",
+    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary, lane, created_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6, GREATEST(clock_timestamp(), (SELECT max(created_at) + interval '1 millisecond' FROM studio_app_versions WHERE app_id = $2)))",
     "params": [
      "uuid-1",
      "app-1",
      "u1",
      "{\"a\":1}",
-     "Checkpoint"
+     "Checkpoint",
+     "checkpoint"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 ORDER BY created_at DESC, id OFFSET $2",
+    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 AND lane = $2 ORDER BY created_at DESC, id",
     "params": [
      "app-1",
-     20
-    ]
-   },
-   {
-    "ch": "tx",
-    "sql": "DELETE FROM studio_app_versions WHERE id = ANY($1::text[])",
-    "params": [
-     [
-      "v-1"
-     ]
+     "checkpoint"
     ]
    },
    {
@@ -1313,30 +1326,22 @@
   "trace": [
    {
     "ch": "tx",
-    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary) VALUES ($1, $2, $3, $4::jsonb, $5)",
+    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary, lane, created_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6, GREATEST(clock_timestamp(), (SELECT max(created_at) + interval '1 millisecond' FROM studio_app_versions WHERE app_id = $2)))",
     "params": [
      "uuid-1",
      "app-1",
      "u1",
      "{\"b\":2}",
-     "AI checkpoint"
+     "AI checkpoint",
+     "checkpoint"
     ]
    },
    {
     "ch": "tx",
-    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 ORDER BY created_at DESC, id OFFSET $2",
+    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 AND lane = $2 ORDER BY created_at DESC, id",
     "params": [
      "app-1",
-     20
-    ]
-   },
-   {
-    "ch": "tx",
-    "sql": "DELETE FROM studio_app_versions WHERE id = ANY($1::text[])",
-    "params": [
-     [
-      "v-1"
-     ]
+     "checkpoint"
     ]
    }
   ]
@@ -1347,13 +1352,17 @@
     "id": "v-1",
     "appId": "app-1",
     "summary": "Published",
-    "createdAt": "2026-01-01T00:00:00.000Z"
+    "lane": "checkpoint",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "kind": "published",
+    "madeBy": "person",
+    "step": "published"
    }
   ],
   "trace": [
    {
     "ch": "getAll",
-    "sql": "SELECT id, app_id, summary, created_at FROM studio_app_versions WHERE app_id = $1 AND user_id = $2 ORDER BY created_at DESC, id",
+    "sql": "SELECT id, app_id, summary, lane, created_at FROM studio_app_versions WHERE app_id = $1 AND user_id = $2 ORDER BY created_at DESC, id",
     "params": [
      "app-1",
      "u1"
@@ -1366,6 +1375,7 @@
    "id": "v-1",
    "appId": "app-1",
    "summary": "Published",
+   "lane": "checkpoint",
    "createdAt": "2026-01-01T00:00:00.000Z",
    "userId": "u1",
    "definition": {
@@ -1434,7 +1444,7 @@
    },
    {
     "ch": "tx",
-    "sql": "SELECT project_id FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE",
+    "sql": "SELECT project_id, definition FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE",
     "params": [
      "app-1",
      "u1"
@@ -1457,11 +1467,60 @@
    },
    {
     "ch": "tx",
+    "sql": "SELECT $2::jsonb = definition AS same FROM studio_app_versions WHERE app_id = $1 AND user_id = $3 ORDER BY created_at DESC, id LIMIT 1",
+    "params": [
+     "app-1",
+     "{\"schemaVersion\":1,\"theme\":{\"primary\":\"#112233\"}}",
+     "u1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary, lane, created_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6, GREATEST(clock_timestamp(), (SELECT max(created_at) + interval '1 millisecond' FROM studio_app_versions WHERE app_id = $2)))",
+    "params": [
+     "uuid-1",
+     "app-1",
+     "u1",
+     "{\"schemaVersion\":1,\"theme\":{\"primary\":\"#112233\"}}",
+     "Before restoring v-1",
+     "checkpoint"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 AND lane = $2 ORDER BY created_at DESC, id",
+    "params": [
+     "app-1",
+     "checkpoint"
+    ]
+   },
+   {
+    "ch": "tx",
     "sql": "UPDATE studio_apps SET definition = $1::jsonb, definition_version = definition_version + 1, updated_at = NOW() WHERE id = $2 AND user_id = $3 RETURNING *",
     "params": [
      "{\"v\":1}",
      "app-1",
      "u1"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "INSERT INTO studio_app_versions (id, app_id, user_id, definition, summary, lane, created_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6, GREATEST(clock_timestamp(), (SELECT max(created_at) + interval '1 millisecond' FROM studio_app_versions WHERE app_id = $2)))",
+    "params": [
+     "uuid-2",
+     "app-1",
+     "u1",
+     "{\"v\":1}",
+     "Restored from v-1",
+     "checkpoint"
+    ]
+   },
+   {
+    "ch": "tx",
+    "sql": "SELECT id FROM studio_app_versions WHERE app_id = $1 AND lane = $2 ORDER BY created_at DESC, id",
+    "params": [
+     "app-1",
+     "checkpoint"
     ]
    },
    {

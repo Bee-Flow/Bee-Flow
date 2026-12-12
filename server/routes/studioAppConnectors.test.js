@@ -225,6 +225,21 @@ test('a visible non-owner viewer runs a connector ACTS-AS-OWNER', async () => {
     assert.deepStrictEqual(opts.params, { q: 'hello' });
 });
 
+test('a source of the warehouse (a connector with a load block) is the owner\'s: a viewer neither sees nor runs it', async () => {
+    const SOURCE = { ...REST_CONNECTOR, id: 'conn_src01', name: 'Customers', load: { target: 'tbl_raw01', strategy: 'full', key: ['id'] } };
+    const app = makeApp({ connectorsList: [REST_CONNECTOR, SOURCE] });
+    const listed = await dispatch({ url: `/${app.id}/data/connectors`, user: 'viewer-9', orgIds: [ORG] });
+    assert.deepStrictEqual(listed.body.connectors.map((c) => c.id), ['conn_rest01']);
+    const run = await dispatch({ method: 'POST', url: `/${app.id}/data/connectors/conn_src01/run`, user: 'viewer-9', orgIds: [ORG], body: {} });
+    assert.strictEqual(run.statusCode, 404);
+    assert.strictEqual(runCalls.length, 0, 'nothing ran');
+    const own = await dispatch({ url: `/${app.id}/data/connectors`, user: OWNER });
+    assert.deepStrictEqual(own.body.connectors.map((c) => c.id), ['conn_rest01', 'conn_src01'], 'the owner sees it');
+    // No step of an app reaches a source by its id either.
+    assert.strictEqual(connectors.findConnector({ connectors: [SOURCE] }, 'conn_src01'), null);
+    assert.strictEqual(connectors.findConnector({ connectors: [SOURCE] }, 'conn_src01', { sources: true }).id, 'conn_src01');
+});
+
 test('a tool connector only forwards its DECLARED params — undeclared viewer keys are dropped', async () => {
     const declaring = { ...TOOL_CONNECTOR, params: [{ key: 'q', type: 'text', required: false }] };
     const app = makeApp({ connectorsList: [declaring] });
@@ -261,6 +276,28 @@ test('a connectorError status/code is surfaced to the client', async () => {
     const r = await dispatch({ method: 'POST', url: `/${app.id}/data/connectors/conn_rest01/run`, user: OWNER, body: {} });
     assert.strictEqual(r.statusCode, 403);
     assert.strictEqual(r.body.code, 'forbidden_host');
+});
+
+test('a throttled or unavailable source passes its wait on as Retry-After, in seconds and at most an hour', async () => {
+    // A fresh app per run: the run limiter allows three per (user, app).
+    const cases = [
+        [429, 'rate_limited', 120_000, '120'],
+        [503, 'upstream_unavailable', 1_500, '2'],
+        [503, 'upstream_unavailable', 86_400_000, '3600'],
+    ];
+    for (const [status, code, retryAfterMs, header] of cases) {
+        runImpl = async () => { throw Object.assign(new Error('connector fetch failed'), { status, code, retryAfterMs }); };
+        const app = makeApp();
+        const r = await dispatch({ method: 'POST', url: `/${app.id}/data/connectors/conn_rest01/run`, user: OWNER, body: {} });
+        assert.strictEqual(r.statusCode, status);
+        assert.strictEqual(r.body.code, code);
+        assert.strictEqual(r.headers['retry-after'], header);
+    }
+    runImpl = async () => { throw Object.assign(new Error('connector fetch failed'), { status: 429, code: 'rate_limited' }); };
+    const app = makeApp();
+    const r = await dispatch({ method: 'POST', url: `/${app.id}/data/connectors/conn_rest01/run`, user: OWNER, body: {} });
+    assert.strictEqual(r.statusCode, 429);
+    assert.strictEqual(r.headers['retry-after'], undefined, 'no wait said, no header');
 });
 
 test('a 409 connection_required also surfaces the provider (runAs:viewer connectors)', async () => {

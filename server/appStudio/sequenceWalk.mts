@@ -267,7 +267,7 @@ async function walkLeaf(fr: Frame, step: Step, ev: StepEvent, startedAt: number)
     const decision = await decideSafe(fr, step, ev);
     if ('error' in decision) return fail(fr, ev, decision, startedAt);
     if (!decision.run) {
-        return record(fr, ev, { status: decision.status, error: decision.reason, ...(decision.result !== undefined ? { result: decision.result } : {}) }, startedAt);
+        return record(fr, ev, { status: decision.status, error: decision.reason, ...(decision.code ? { code: decision.code } : {}), ...(decision.result !== undefined ? { result: decision.result } : {}) }, startedAt);
     }
     const ctx = host.ctxFor(w, ev);
     const prompt = promptFor(fr, decision.step, ctx);

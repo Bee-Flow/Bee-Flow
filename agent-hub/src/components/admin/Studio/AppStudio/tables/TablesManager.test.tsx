@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('../studioAppsApi', () => {
     const studioAppsApi = { getSchema: vi.fn(), saveSchema: vi.fn(), previewSchema: vi.fn() };
@@ -24,9 +24,13 @@ vi.mock('./RelationshipsTab', () => ({
 }));
 
 import TablesManager from './TablesManager';
+import { EditorChromeContext } from '../editor/EditorChromeContext';
+import type { EditorChromeValue } from '../editor/EditorChromeContext';
 import { authFetch } from '@/utils/helpers';
 import toast from '@/components/shared/Toast';
 import { studioAppsApi } from '../studioAppsApi';
+import { goLiveApi } from '../tests/goLiveApi';
+import { collabApi } from '../collab/collabApi';
 import { asMock } from '@/test/mocks';
 
 /**
@@ -46,21 +50,24 @@ const DEFINITION = {
     screens: [{ id: 'scr_1', name: 'Home', sections: [{ id: 'sec_1', children: [] }] }],
 };
 
-function renderManager(props = {}) {
+/** `chrome`: the editor's handles, as the shell provides them around the data view. */
+function renderManager(props = {}, chrome: EditorChromeValue | null = null) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const onCommit = vi.fn();
     const onClose = vi.fn();
     const utils = render(
         <QueryClientProvider client={qc}>
-            <TablesManager
-                open
-                appId="app1"
-                definition={DEFINITION}
-                screenId="scr_1"
-                onCommit={onCommit}
-                onClose={onClose}
-                {...props}
-            />
+            <EditorChromeContext.Provider value={chrome}>
+                <TablesManager
+                    open
+                    appId="app1"
+                    definition={DEFINITION}
+                    screenId="scr_1"
+                    onCommit={onCommit}
+                    onClose={onClose}
+                    {...props}
+                />
+            </EditorChromeContext.Provider>
         </QueryClientProvider>,
     );
     return { onCommit, onClose, ...utils };
@@ -80,6 +87,14 @@ beforeEach(() => {
 });
 
 describe('TablesManager', () => {
+    it('opens at one height, the same while loading as with the tables in it', async () => {
+        renderManager();
+        // A centred dialog sized by its content moved as the spinner gave way to the tables.
+        expect(screen.getByTestId('tables-manager')).toHaveClass('h-[90vh]');
+        expect(await screen.findByPlaceholderText('Invoices')).toBeInTheDocument();
+        expect(screen.getByTestId('tables-manager')).toHaveClass('h-[90vh]');
+    });
+
     it('saves pending edits BEFORE a generator closes the modal', async () => {
         const { onCommit } = renderManager();
         await screen.findByPlaceholderText('Invoices');
@@ -133,7 +148,8 @@ describe('TablesManager', () => {
         editTableName('Bills');
         await user.click(screen.getByRole('button', { name: /save changes/i }));
 
-        expect(await screen.findByText('invoices.amount: 2 of 5 values cannot become number')).toBeTruthy();
+        // The field by the names the draft gives it (the table was just renamed), never by its keys.
+        expect(await screen.findByText('Bills › Amount: 2 of 5 values cannot become Number')).toBeTruthy();
         expect(screen.getByText('For example: “12,50”, “n/a”')).toBeTruthy();
         const confirm = screen.getByRole('button', { name: /save and clear them/i }) as HTMLButtonElement;
         expect(confirm.disabled).toBe(true);
@@ -144,6 +160,102 @@ describe('TablesManager', () => {
         expect(asMock(studioAppsApi.saveSchema).mock.calls[1][3]).toEqual({ onUnconvertible: 'clear' });
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Data model saved — 5 row values updated.'));
         expect(asMock(studioAppsApi.saveSchema).mock.calls[0][3]).toEqual({});
+    });
+
+    // The refusal as the server sends it (appStudio/goLive/modelGate.mts): a line per finding with
+    // what it needs, the keys still unacknowledged, the names still without a reason.
+    const REMOVED = 'name_removed:field:invoices.amount';
+    const WIDER = 'access_wider:table:invoices:read:sales';
+    const LINES = [
+        { key: REMOVED, code: 'name_removed', need: 'reason', text: 'Field invoices.amount was published and is gone.' },
+        { key: WIDER, code: 'access_wider', need: 'ack', text: 'Role sales can now read invoices.' },
+    ];
+    async function refusedSave(code: string, sentence: string) {
+        const goLive = { lines: LINES, missingAcks: [WIDER], missingReasons: [{ kind: 'field', name: 'invoices.amount' }],
+            changeRoute: [{ kind: 'retire_field', table: 'invoices', field: 'amount', fieldName: 'Invoices › Amount', where: ['Home'] }] };
+        // The second answer is the save with the answers; under block there is none.
+        asMock(studioAppsApi.saveSchema)
+            .mockResolvedValueOnce({ ok: false, code, error: sentence, goLive })
+            .mockResolvedValue({ ok: true, version: 6 });
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+        editTableName('Bills');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+        expect(await screen.findByText(sentence)).toBeTruthy();
+    }
+
+    it('a save the check of the live app refuses for a removed name asks its reason, and saves again with the reason and the acknowledgement', async () => {
+        const user = userEvent.setup();
+        await refusedSave('golive.needs_reason', 'Say why invoices.amount is gone before this data model change is saved.');
+        expect(screen.getByText('Retire Invoices › Amount first: take it off Home, publish, then remove it.')).toBeTruthy();
+        const saveButton = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+        await user.click(screen.getByLabelText('Acknowledge'));
+        expect(saveButton.disabled).toBe(true);
+        await user.type(screen.getByLabelText('Why is it gone?'), 'Merged into total');
+        expect(saveButton.disabled).toBe(false);
+        await user.click(saveButton);
+
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(2));
+        expect(asMock(studioAppsApi.saveSchema).mock.calls[1][3]).toEqual({
+            goLiveAcks: [WIDER],
+            removedNameReasons: [{ kind: 'field', name: 'invoices.amount', reason: 'Merged into total' }],
+        });
+    });
+
+    it('under block the dialog asks a second person about the refused save itself', async () => {
+        const ask = vi.spyOn(goLiveApi, 'askSecondPerson').mockResolvedValue({ ok: true });
+        await refusedSave('golive.needs_second_person', 'A second person acknowledges this before this data model change is saved.');
+        expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Ask a second person' }));
+
+        await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+        const [appId, keys, model] = ask.mock.calls[0];
+        expect([appId, keys]).toEqual(['app1', [WIDER]]);
+        expect((model as { tables: Array<{ name: string }> }).tables[0].name).toBe('Bills');
+        expect(toast.success).toHaveBeenCalledWith('The other builders of this app are asked to acknowledge.');
+    });
+
+    it('a save that would break the app\'s code shows the type error before anything is sent; "Save anyway" sends it', async () => {
+        const user = userEvent.setup();
+        const diagnostic = { file: 'components/OrderTable/index.tsx', line: 4, col: 12, code: 'TS2339', message: "Property 'amount' does not exist on type 'BfRow_invoices'." };
+        asMock(authFetch).mockImplementation(async (url: string) => ({
+            ok: true, status: 200,
+            json: async () => (String(url).includes('/code/check-model') ? { changed: true, ok: false, diagnostics: [diagnostic] } : { tables: [TABLE] }),
+        }));
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+        editTableName('Bills');
+        await user.click(screen.getByRole('button', { name: /save changes/i }));
+
+        expect(await screen.findByText(/TS2339 Property 'amount' does not exist/)).toBeTruthy();
+        expect(studioAppsApi.saveSchema).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Save anyway' }));
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.queryByText(/TS2339/)).toBeNull());
+    });
+
+    it('a save that breaks the code AND has values that cannot convert: each answer holds, the save goes through', async () => {
+        const user = userEvent.setup();
+        const checks = () => asMock(authFetch).mock.calls.filter(([url]) => String(url).includes('/code/check-model'));
+        asMock(authFetch).mockImplementation(async (url: string) => ({
+            ok: true, status: 200,
+            json: async () => (String(url).includes('/code/check-model') ? { changed: true, ok: false, diagnostics: [{ file: 'a.tsx', line: 1, col: 1, code: 'TS2322', message: 'Nope.' }] } : { tables: [TABLE] }),
+        }));
+        const refused = { ok: false, conversionRefused: true, conversions: [{ table: 'invoices', field: 'amount', from: 'text', to: 'number', rows: 5, unconvertible: 2 }] };
+        asMock(studioAppsApi.saveSchema).mockResolvedValueOnce(refused).mockResolvedValueOnce({ ok: true, version: 5 });
+        asMock(studioAppsApi.previewSchema).mockResolvedValue(null);
+        renderManager();
+        await screen.findByPlaceholderText('Invoices');
+        editTableName('Bills');
+        await user.click(screen.getByRole('button', { name: /save changes/i }));
+        await user.click(await screen.findByRole('button', { name: 'Save anyway' }));
+        await user.click(await screen.findByLabelText(/clear the values that cannot be converted/i));
+        await user.click(screen.getByRole('button', { name: /save and clear them/i }));
+
+        await waitFor(() => expect(studioAppsApi.saveSchema).toHaveBeenCalledTimes(2));
+        expect(asMock(studioAppsApi.saveSchema).mock.calls[1][3]).toEqual({ onUnconvertible: 'clear' });
+        expect(checks()).toHaveLength(1);
+        expect(screen.queryByRole('button', { name: 'Save anyway' })).toBeNull();
     });
 
     it('a failed recompute says which field and why, in fixed words', async () => {
@@ -261,6 +373,111 @@ describe('TablesManager', () => {
         await waitFor(() => expect(toast.error).toHaveBeenCalled());
         expect(asMock(toast.error).mock.calls.at(-1)![0]).toMatch(/Prices.*web address/i);
         expect(studioAppsApi.saveSchema).not.toHaveBeenCalled();
+    });
+
+    it('the Connectors tab opens the Sources subtab of the Data view', async () => {
+        const onOpenSources = vi.fn();
+        renderManager({ onOpenSources });
+        await screen.findByPlaceholderText('Invoices');
+        await userEvent.click(screen.getByRole('button', { name: 'Connectors' }));
+        await userEvent.click(within(screen.getByTestId('sources-link')).getByRole('button', { name: 'Open Sources' }));
+        expect(onOpenSources).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks a table with a change that waits for the owner, in the list and above its designer', async () => {
+        onTestFinished(() => { vi.mocked(collabApi.listPendingChanges).mockRestore(); });
+        vi.spyOn(collabApi, 'listPendingChanges').mockResolvedValue({ changes: [
+            { id: 'chg_1', target: 'data_model', part: 'model:table:tbl_a', reasons: [], status: 'pending', createdBy: 'u2', decidedBy: null, createdAt: null, decidedAt: null },
+        ] });
+        renderManager();
+        expect(await screen.findByTestId('table-held-mark')).toHaveTextContent('A change waits for the owner');
+        expect(screen.getByTestId('table-held-note')).toHaveTextContent('A builder’s change to this table waits for your decision');
+        expect(collabApi.listPendingChanges).toHaveBeenCalledWith('app1');
+    });
+
+    it.each([
+        ['a source that loads into it', { id: 'conn_src001', kind: 'rest', name: 'Orders file', load: { target: 'tbl_a' } }, 'is a source of this app and loads into this table. Remove the source on the Sources tab', true],
+        ['a mailbox that imports files into it', { id: 'conn_mail01', kind: 'mailbox', name: 'Inbox', fileImport: { tableId: 'tbl_a' } }, 'fills this table. Stop it filling the table first', false],
+    ])('deleting a table that %s asks nothing and says where it is stopped, never a refused save', async (_what, connector, sentence, toSources) => {
+        asMock(studioAppsApi.getSchema).mockResolvedValue({ model: { modelVersion: 1, tables: [TABLE], connectors: [connector] }, modelVersion: 3 });
+        const onOpenSources = vi.fn();
+        renderManager({ onOpenSources });
+        await screen.findByPlaceholderText('Invoices');
+        await userEvent.click(screen.getByRole('button', { name: 'Delete Invoices' }));
+        expect(asMock(toast.error).mock.calls.at(-1)![0]).toContain(`“${connector.name}” ${sentence}`);
+        expect(screen.queryByRole('button', { name: 'Delete table' })).toBeNull();
+        // A source goes on the Sources tab; any other connector is stopped on the Connectors tab.
+        expect(onOpenSources).toHaveBeenCalledTimes(toSources ? 1 : 0);
+        if (!toSources) expect(screen.getByTestId('sources-link')).toBeInTheDocument();
+        expect(studioAppsApi.saveSchema).not.toHaveBeenCalled();
+    });
+
+    it('with unsaved changes, deleting a source\'s table only says where it goes: the designer stays open and keeps the changes', async () => {
+        const connector = { id: 'conn_src001', kind: 'rest', name: 'Orders file', load: { target: 'tbl_a' } };
+        asMock(studioAppsApi.getSchema).mockResolvedValue({ model: { modelVersion: 1, tables: [TABLE], connectors: [connector] }, modelVersion: 3 });
+        const onOpenSources = vi.fn();
+        renderManager({ onOpenSources });
+        await screen.findByPlaceholderText('Invoices');
+        editTableName('Bills');
+        await userEvent.click(screen.getByRole('button', { name: 'Delete Bills' }));
+        expect(asMock(toast.error).mock.calls.at(-1)![0]).toContain('Remove the source on the Sources tab');
+        expect(onOpenSources).not.toHaveBeenCalled();
+        expect((screen.getByPlaceholderText('Invoices') as HTMLInputElement).value).toBe('Bills');
+    });
+});
+
+describe('TablesManager — a save that rewrote the app definition', () => {
+    const REWRITTEN = { ...DEFINITION, meta: { name: 'Rewritten by the save' } };
+
+    function editorChrome() {
+        const order: string[] = [];
+        const chrome = {
+            appId: 'app1',
+            flush: vi.fn(async () => { order.push('flush'); return { ok: true }; }),
+            adoptServerDefinition: vi.fn(() => true),
+        };
+        asMock(studioAppsApi.saveSchema).mockImplementation(async () => { order.push('save'); return { ok: true, version: 4, definitionVersion: 8, definition: REWRITTEN }; });
+        return { chrome, order };
+    }
+
+    it('saves the editor\'s definition first, then adopts the definition the answer carries', async () => {
+        const { chrome, order } = editorChrome();
+        renderManager({}, chrome);
+        await screen.findByPlaceholderText('Invoices');
+
+        editTableName('Bills');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+        await waitFor(() => expect(chrome.adoptServerDefinition).toHaveBeenCalledWith(REWRITTEN, 8));
+        expect(order).toEqual(['flush', 'save']);
+    });
+
+    it('a form made right after such a save goes onto the adopted definition, so committing it keeps the rewrite', async () => {
+        const { chrome } = editorChrome();
+        const { onCommit } = renderManager({}, chrome);
+        await screen.findByPlaceholderText('Invoices');
+
+        editTableName('Bills');
+        await userEvent.click(screen.getByRole('button', { name: /make a form/i }));
+
+        await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1));
+        const committed = onCommit.mock.calls[0][0];
+        expect(committed.meta).toEqual(REWRITTEN.meta);
+        expect(committed.screens[0].sections[0].children).toHaveLength(1);
+    });
+
+    it('adopts nothing when the answer carries no rewritten definition', async () => {
+        const { chrome } = editorChrome();
+        asMock(studioAppsApi.saveSchema).mockResolvedValue({ ok: true, version: 4 });
+        renderManager({}, chrome);
+        await screen.findByPlaceholderText('Invoices');
+
+        editTableName('Bills');
+        await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        expect(chrome.flush).toHaveBeenCalled();
+        expect(chrome.adoptServerDefinition).not.toHaveBeenCalled();
     });
 });
 

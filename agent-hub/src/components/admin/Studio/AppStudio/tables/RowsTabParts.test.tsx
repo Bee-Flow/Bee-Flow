@@ -1,6 +1,8 @@
+import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import toast from '@/components/shared/Toast';
-import { reportCellSaveError, rowCountLabelFor } from './RowsTabParts';
+import { RowsCell, reportCellSaveError, rowCountLabelFor } from './RowsTabParts';
+import type { RowsField } from './RowsTab.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RowRecord } from './recordsApi';
 
@@ -39,5 +41,22 @@ describe('reportCellSaveError', () => {
         reportCellSaveError(new Error('boom'), 'a', setRows, t);
         expect(setRows).not.toHaveBeenCalled();
         expect(error).toHaveBeenCalledWith('boom');
+    });
+});
+
+describe('RowsCell', () => {
+    const cell = (field: RowsField, value: unknown, relationRows: RowRecord[] | null = null) => render(
+        <RowsCell row={{ id: 'r1', [field.key]: value }} field={field} isEditing={false} saving={false} relationRows={relationRows} relationTable={null}
+            onCommit={() => {}} onEdit={() => {}} onCancel={() => {}} />,
+    );
+
+    it('a relation shows the row it points at by its display value, not its id', () => {
+        cell({ key: 'customer', type: 'relation', relation: { table: 'tbl_c', displayField: 'name' } } as RowsField, 'c7', [{ id: 'c7', name: 'North Shop' }]);
+        expect(screen.getByRole('button').textContent).toBe('North Shop');
+    });
+
+    it('a date is written in the person\'s locale', () => {
+        cell({ key: 'due', type: 'date' } as RowsField, '2026-03-14');
+        expect(screen.getByRole('button').textContent).toBe('14 Mar 2026');
     });
 });

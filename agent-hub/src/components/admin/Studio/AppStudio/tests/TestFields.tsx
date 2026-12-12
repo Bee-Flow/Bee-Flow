@@ -1,0 +1,139 @@
+/**
+ * The parts of a test's form in the detail panel (TestDetail): the action it runs, its name, the
+ * sentence that says what it protects (with the inline Confirm), the test itself as JSON, and its
+ * last run with the way to the run's steps.
+ */
+import { Check } from 'lucide-react';
+import { useId } from 'react';
+import useTranslation from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { StatusPill } from '@/ui/StatusPill';
+import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
+import { Select, TextField } from '@/ui/fields';
+import type { TestOutcome, TestSummary } from './testsApi';
+import { outcomeLines, pillOf, statusWord } from './testsModel';
+
+const LABEL = 'text-xs font-medium text-[var(--ui-text-muted)]';
+const HELP = 'text-xs text-[var(--ui-text-subtle)]';
+const AREA = cx(
+    'min-h-[14rem] w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 py-2 font-mono text-[var(--ui-text)]',
+    'disabled:cursor-not-allowed disabled:opacity-50',
+    TEXT_XS, FOCUS_RING,
+);
+
+/** The action a new test runs, each by the words a person knows it by (./actionWords.ts), never its id. */
+export function ActionField({ value, actionIds, words, onChange, disabled }: { value: string; actionIds: string[]; words: Record<string, string>; onChange: (v: string) => void; disabled?: boolean }) {
+    const { t } = useTranslation();
+    const id = useId();
+    const unnamed = t('studio_tests.label_action', 'An action without a name');
+    return (
+        <div className="flex flex-col gap-1">
+            <label htmlFor={id} className={LABEL}>{t('studio_tests.field_action', 'Action')}</label>
+            <Select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+                {actionIds.map((a) => <option key={a} value={a}>{words[a] ?? unnamed}</option>)}
+            </Select>
+        </div>
+    );
+}
+
+export function NameField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+    const { t } = useTranslation();
+    const id = useId();
+    return (
+        <div className="flex flex-col gap-1">
+            <label htmlFor={id} className={LABEL}>{t('studio_tests.field_name', 'Name')}</label>
+            <TextField id={id} value={value} maxLength={80} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+        </div>
+    );
+}
+
+interface IntentFieldProps {
+    value: string;
+    onChange: (v: string) => void;
+    disabled?: boolean;
+    /** The saved test is confirmed with the sentence it has now. */
+    confirmed?: boolean;
+    /** Confirm the sentence (a saved test); absent for a new test, whose save confirms it. */
+    onConfirm?: () => void;
+    confirming?: boolean;
+}
+
+/** What the test protects, in one sentence: until a person confirms it, the test does not count as coverage. */
+export function IntentField({ value, onChange, disabled, confirmed = false, onConfirm, confirming = false }: IntentFieldProps) {
+    const { t } = useTranslation();
+    const id = useId();
+    return (
+        <div className="flex flex-col gap-1">
+            <label htmlFor={id} className={LABEL}>{t('studio_tests.field_intent', 'What it protects')}</label>
+            <div className="flex items-center gap-2">
+                <TextField id={id} className="flex-1" value={value} maxLength={300} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+                {onConfirm && !confirmed ? (
+                    <Button size="sm" onClick={onConfirm} busy={confirming} disabled={disabled || !value.trim()}>{t('studio_tests.confirm', 'Confirm')}</Button>
+                ) : null}
+                {confirmed ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--ui-text-muted)]" data-testid="test-confirmed">
+                        <Check className="size-3.5" aria-hidden="true" />
+                        {t('studio_tests.confirmed', 'Confirmed')}
+                    </span>
+                ) : null}
+            </div>
+            {/* The ask is gone once the sentence is there: confirmed, or written in a new test (its save confirms it).
+                A saved test whose sentence nobody confirmed yet (AI-made, imported) asks to read it and confirm. */}
+            {confirmed || (!onConfirm && value.trim()) ? null : (
+                <p className={HELP} data-testid="intent-hint">
+                    {onConfirm && value.trim()
+                        ? t('studio_tests.confirm_read_hint', 'Read the sentence and confirm it: until then this test does not count as coverage.')
+                        : t('studio_tests.confirm_hint', 'Say in one sentence what this test protects. Until you do, it does not count as coverage.')}
+                </p>
+            )}
+        </div>
+    );
+}
+
+export function SpecField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+    const { t } = useTranslation();
+    const id = useId();
+    const helpId = useId();
+    return (
+        <div className="flex flex-col gap-1">
+            <label htmlFor={id} className={LABEL}>{t('studio_tests.field_spec', 'Test (JSON)')}</label>
+            <textarea id={id} className={AREA} rows={14} spellCheck={false} value={value} disabled={disabled} aria-describedby={helpId} onChange={(e) => onChange(e.target.value)} />
+            <p id={helpId} className={HELP}>
+                {t('studio_tests.expect_help', 'scope is what the run starts with, mock answers a step that would reach outside Bee Flow, and expect is a list of { path, op, value }. A path starts at ok, stopped, vars, result, sent, wouldWrite or effects, or at a step (steps[0].result).')}
+            </p>
+        </div>
+    );
+}
+
+/** The error of the form, under its fields. */
+export function FormError({ message }: { message: string | null }) {
+    if (!message) return null;
+    return <p role="alert" className="text-xs text-[var(--ui-danger)]">{message}</p>;
+}
+
+/** The last run of a saved test: its status, when, the way to its steps, and what went wrong. */
+export function LastRun({ test, outcome, onOpenRun }: { test: TestSummary; outcome: TestOutcome | null; onOpenRun?: (runId: string) => void }) {
+    const { t, locale } = useTranslation();
+    const status = outcome?.status ?? test.status;
+    const runId = outcome?.runId ?? test.lastRunId;
+    const lines = outcomeLines(outcome, t);
+    return (
+        <section className="flex flex-col gap-1" data-testid="test-last-run">
+            <h3 className={LABEL}>{t('studio_tests.last_run', 'Last run')}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+                <StatusPill status={pillOf(status)} label={statusWord(status, t)} />
+                <span className="text-xs text-[var(--ui-text-muted)]">
+                    {test.lastRunAt ? new Date(test.lastRunAt).toLocaleString(locale) : t('studio_tests.never_run', 'Not run yet')}
+                </span>
+                {runId && onOpenRun ? (
+                    <button type="button" className="text-xs text-[var(--accent-primary)]" onClick={() => onOpenRun(runId)}>{t('studio_tests.open_run', 'Open the run')}</button>
+                ) : null}
+            </div>
+            {lines.length ? (
+                <ul className="flex flex-col gap-1 text-xs text-[var(--ui-danger)]" data-testid="test-outcome-lines">
+                    {lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}
+                </ul>
+            ) : null}
+        </section>
+    );
+}

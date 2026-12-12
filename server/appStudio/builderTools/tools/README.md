@@ -15,6 +15,8 @@ module.exports = {
     apply: (draftWrap, args) => require('./appSetCustomCss.mts').apply(draftWrap, args),
     mutating: true,                      // changes the definition: persisted after the call
     dataModel: false,                    // optional: true when it changes tables, rows, datasets or roles
+    // A data tool (dataModel: true) also says how a save that finds a newer version keeps both
+    // sides' work: rebase: true, or rebaseExempt: 'rows' | 'datasets' | 'codeFiles' | 'tests'.
     core: false,                         // never on the small-model menu
     mcp: true,                           // also offered over the Studio MCP endpoint
     verb: { key: 'studio_apps_<ns>.act_set_custom_css', en: 'Changed the stylesheet' },
@@ -33,6 +35,16 @@ What a file here gets without any other edit:
   the draft after a successful call, discuss mode refuses it); `dataModel: true` also in
   `DATA_MODEL_TOOLS` (the route sends a `data_model` event). Discuss mode only lets the read
   tools it lists through, so a read-only registry tool is refused there too.
+- **Rebase.** A save that finds a newer version (a person, another tab or MCP saved in between)
+  keeps both sides' work. The definition needs nothing from a tool: the dispatcher logs each call
+  that changed it and applies those calls again on the newer definition
+  (`../definitionRebase.mts`). A data tool declares its part, or the registry refuses the file
+  (`REBASE_RULE` in `../toolRegistry.mts`, held by `../rebaseRule.test.js`):
+  - `rebase: true` when it saves the data model through `persistDataModel`
+    (`../dataToolsShared.js`) and passes `{ rebase }`: a pure `rebase(serverModel)` that applies
+    its change again on the newer model, or answers `{ error }` when it does not fit any more;
+  - `rebaseExempt: '<kind>'` when it writes no versioned document: `rows`, `datasets`,
+    `codeFiles` or `tests`, each with its reason in `REBASE_EXEMPTIONS`.
 - **MCP.** `mcp: true` lists it on the Studio MCP endpoint with `appId` spliced in and a write
   annotation from `mutating`; `mcp: false` keeps it out of the list and out of `tools/call`.
   A tool with `mcp: false` may take the name of an MCP-only tool (`../../mcpStudioTools.js`) as

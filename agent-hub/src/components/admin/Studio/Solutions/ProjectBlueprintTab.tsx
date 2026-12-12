@@ -155,6 +155,8 @@ export default function ProjectBlueprintTab({ projectId, projectName, role, forc
     // kept on the instance is subject to the size ceiling.
     const [keepHereChoice, setKeepHere] = useState<boolean>(false);
     const keepHere = forceKeepHere || keepHereChoice;
+    // Off by default: the apps' saved tests can hold values from their data.
+    const [withTests, setWithTests] = useState<boolean>(false);
 
     const isOwner = role === 'owner';
 
@@ -164,7 +166,7 @@ export default function ProjectBlueprintTab({ projectId, projectName, role, forc
         try {
             let res: Response;
             try {
-                res = await apiRequest('POST /api/projects/{id}/package/export', { params: { id: projectId }, body: { save: keepHere } });
+                res = await apiRequest('POST /api/projects/{id}/package/export', { params: { id: projectId }, body: { save: keepHere, withTests } });
             } catch (err) {
                 if (!(err instanceof RefusedError)) throw err;
                 const body = errorBody(err) ?? {};
@@ -197,6 +199,14 @@ export default function ProjectBlueprintTab({ projectId, projectName, role, forc
                            className="mt-0.5 w-4 h-4 flex-shrink-0 accent-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]" />
                     {t('projects.blueprint_keep_here',
                         'Also keep it on this instance, so colleagues can install it without a file')}
+                </label>
+
+                <label className="flex items-start gap-3 min-h-[44px] sm:min-h-0 text-sm text-[var(--text-secondary)]">
+                    <input type="checkbox" checked={withTests} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setWithTests(e.target.checked)}
+                           disabled={!isOwner}
+                           className="mt-0.5 w-4 h-4 flex-shrink-0 accent-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]" />
+                    {t('solution_export.with_tests',
+                        "Also include the saved tests of its apps. Their test values and expected outcomes can hold values from the apps' data.")}
                 </label>
 
                 <button

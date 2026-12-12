@@ -217,6 +217,50 @@ const ERASURE_COVERAGE = Object.freeze({
     studio_app_record_events: { mode: 'cascade', parent: 'studio_apps' },
     // A saved action test names who wrote it (an editor of someone else's app); the app keeps the test.
     studio_app_action_tests: { mode: 'detached', column: 'created_by,updated_by' },
+    // A test of an app, of any kind, and who confirmed its intent; the app keeps the test.
+    studio_app_tests: { mode: 'detached', column: 'created_by,updated_by,confirmed_by' },
+    // One row per save of a test: the app keeps its history without naming who saved it.
+    studio_app_test_revisions: { mode: 'detached', column: 'created_by' },
+    // A check before publication names who ran it; the app keeps its reports.
+    studio_app_golive_reports: { mode: 'detached', column: 'created_by' },
+    // The reason a name was dropped at a publication names who gave it; the app keeps the reason.
+    studio_app_removed_names: { mode: 'detached', column: 'created_by' },
+    // A publication waiting for its check is the request of who asked (and the reasons they typed): it goes
+    // with the account, so nothing is published on behalf of an erased person.
+    studio_app_golive_waiting: { mode: 'deleted', column: 'created_by' },
+    // The code of an app: a build names who started it; the app keeps the build.
+    studio_app_code_builds: { mode: 'detached', column: 'created_by' },
+    // A file names who last wrote it in updated_by, a column the footprint discovery does not count as
+    // user-keyed (scripts/lib/userDataFootprint.js), so the generic detach cannot list the table: a step
+    // of its own clears it (contentErasure.detachCodeFileAuthors) and the app keeps the file.
+    studio_app_code_files: { mode: 'step', step: 'studio_app_code_files' },
+    // Bytes and tree snapshots name nobody; they go with their app.
+    studio_app_code_blobs: { mode: 'cascade', parent: 'studio_apps' },
+    studio_app_code_trees: { mode: 'cascade', parent: 'studio_apps' },
+    // The app-builder role: the person's place on someone else's app goes with the account; who added a builder is
+    // cleared, the builder stays.
+    studio_app_builders: { mode: 'deleted', column: 'user_id', detach: 'added_by' },
+    // A builder's own conversation with the AI builder on someone else's app goes with the account.
+    studio_app_builder_sessions: { mode: 'deleted', column: 'user_id' },
+    // The revision of a screen or data model object names who made it; the app keeps the revision.
+    studio_app_part_revisions: { mode: 'detached', column: 'created_by' },
+    // A change waiting for the owner names who proposed and who decided it; the app keeps the change.
+    studio_app_pending_changes: { mode: 'detached', column: 'created_by,decided_by' },
+    // One row per save of an app's data model: the app keeps its history without naming who saved it.
+    studio_app_data_model_versions: { mode: 'detached', column: 'created_by' },
+    // The watch after a version went live: codes and counts of the app, gone with the app; it names no account.
+    studio_app_golive_watch: { mode: 'cascade', parent: 'studio_apps' },
+    // A restore point of the data model names who made the save that removed the field; the app keeps
+    // the point (its values live in the app's own schema and go with the app or an erased source key).
+    studio_app_restore_points: { mode: 'detached', column: 'created_by' },
+    // The change route of a field names who started it; the app keeps the route.
+    studio_app_field_changes: { mode: 'detached', column: 'created_by' },
+    // The warehouse: who confirmed a source is cleared (its loads then wait for the app's owner to
+    // confirm it again); a person's leave for the AI to read person values goes with them; the
+    // organisation's acceptance of the declaration stays, handed to its oldest remaining admin.
+    studio_app_wh_sources: { mode: 'detached', column: 'confirmed_owner' },
+    studio_app_wh_ai_values: { mode: 'deleted', column: 'enabled_by' },
+    studio_org_wh_consent: { mode: 'reassigned', column: 'accepted_by', org: 'org_id' },
     automation_form_scenarios: { mode: 'detached', column: 'created_by' },
     automation_golden_runs: { mode: 'detached', column: 'created_by' },
     automation_shares: { mode: 'detached', column: 'created_by' },

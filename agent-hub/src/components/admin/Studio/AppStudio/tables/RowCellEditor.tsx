@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { boolValue, dateInputValue, listValue, optionPairs, type RowField } from './rowValues';
 import { importableFields, type ImportTable } from './spreadsheetPaste';
+import { isWholeNumberField, numberProblemText } from './numberInput';
+import { numberDraft, readNumber } from '@/utils/localeNumber';
 import useTranslation from '@/hooks/useTranslation';
 import type { TableColumn } from '../inspector/aiFieldMatching';
 
@@ -19,7 +21,7 @@ const CELL_CLS = 'w-full rounded-md px-2 py-1 text-sm border bg-[var(--bg-primar
     + 'border-[var(--border-default)] text-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)] '
     + 'focus:border-[var(--accent-primary)]';
 
-const INPUT_TYPE: Record<string, string> = { number: 'number', date: 'date', datetime: 'datetime-local' };
+const INPUT_TYPE: Record<string, string> = { date: 'date', datetime: 'datetime-local' };
 
 /** A row of the table a relation cell points at. */
 interface RelationRecord {
@@ -28,7 +30,7 @@ interface RelationRecord {
 }
 
 /** The label a relation cell shows for a row of the table it points at. */
-function relationLabel(record: RelationRecord, targetTable: ImportTable | null | undefined, displayField?: string) {
+export function relationLabel(record: RelationRecord, targetTable: ImportTable | null | undefined, displayField?: string) {
     // The column the author picked on the relation, when this record has a value in it.
     const chosen = displayField ? record?.[displayField] : null;
     if (chosen != null && chosen !== '') return String(chosen);
@@ -125,47 +127,81 @@ function MultiChoiceCell({ field, value, onChange, onDone, disabled, ariaLabel }
 }
 
 interface TypedCellProps {
-    field: TableColumn;
+    field: TableColumn & RowField;
     value?: string | number | null;
     onCommit: (value: unknown) => void;
     onCancel?: () => void;
+    /** A typed number that cannot be read: its sentence, and null once it reads again. */
+    onProblem?: (problem: string | null) => void;
     disabled: boolean;
     live: boolean;
     autoFocus: boolean;
     label: string;
 }
 
-function TypedCell({ field, value, onCommit, onCancel, disabled, live, autoFocus, label }: TypedCellProps) {
-    const [draft, setDraft] = useState(() => (field.type === 'date' || field.type === 'datetime'
-        ? dateInputValue(value, field.type)
-        : (value ?? '')));
+/**
+ * A number is typed as text and read the way the person's language writes numbers
+ * (@/utils/localeNumber): a browser number box reads "12,5" its own way and stored 125.
+ * What cannot be read is never committed: the cell says why, under it, naming the field.
+ */
+/** The bounds a number field's rules give it, for the keypad and a screen reader. */
+function boundsOf(field: TypedCellProps['field']): { min: number | undefined; max: number | undefined } {
+    const rules = (field as { validation?: { min?: unknown; max?: unknown } }).validation;
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+    return { min: num(rules?.min), max: num(rules?.max) };
+}
 
-    const numeric = (raw: string | number) => {
-        if (raw === '' || raw == null) return null;
-        const n = Number(raw);
-        return Number.isFinite(n) ? n : null;
+function TypedCell({ field, value, onCommit, onCancel, onProblem, disabled, live, autoFocus, label }: TypedCellProps) {
+    const { t, resolvedLocale } = useTranslation();
+    const isNumber = field.type === 'number';
+    const whole = isWholeNumberField(field);
+    const [draft, setDraft] = useState(() => {
+        if (field.type === 'date' || field.type === 'datetime') return dateInputValue(value, field.type);
+        return isNumber ? numberDraft(value, resolvedLocale) : (value ?? '');
+    });
+    const [problem, setProblem] = useState<string | null>(null);
+    // While typing in the new-row line the problem is held back until the cell is left ("-" on its way to "-5").
+    const [left, setLeft] = useState(!live);
+    const say = (next: string | null) => { setProblem(next); onProblem?.(next); };
+    const { min, max } = boundsOf(field);
+    const shown = left ? problem : null;
+
+    const emit = (raw: string | number) => {
+        if (!isNumber) { onCommit(raw === '' ? null : raw); return; }
+        const read = readNumber(raw, resolvedLocale, { integer: whole });
+        if (!read.ok) { say(numberProblemText(t, read.problem, String(raw).trim(), label, resolvedLocale)); return; }
+        say(null);
+        onCommit(read.value);
     };
-    const emit = (raw: string | number) => onCommit(field.type === 'number' ? numeric(raw) : (raw === '' ? null : raw));
 
     return (
-        <input
-            className={CELL_CLS}
-            type={INPUT_TYPE[field.type] || 'text'}
-            value={draft ?? ''}
-            autoFocus={autoFocus}
-            disabled={disabled}
-            aria-label={label}
-            spellCheck={false}
-            onChange={(e) => {
-                setDraft(e.target.value);
-                if (live) emit(e.target.value);
-            }}
-            onBlur={live ? undefined : () => emit(draft)}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
-                if (e.key === 'Escape') { e.preventDefault(); onCancel?.(); }
-            }}
-        />
+        <span className="flex flex-col gap-0.5">
+            <input
+                className={CELL_CLS}
+                type={isNumber ? 'text' : (INPUT_TYPE[field.type] || 'text')}
+                // A phone's decimal keypad has no minus key: only for a field that cannot go below zero.
+                inputMode={isNumber ? (min !== undefined && min >= 0 ? (whole ? 'numeric' : 'decimal') : 'text') : undefined}
+                role={isNumber ? 'spinbutton' : undefined}
+                aria-valuemin={isNumber ? min : undefined}
+                aria-valuemax={isNumber ? max : undefined}
+                value={draft ?? ''}
+                autoFocus={autoFocus}
+                disabled={disabled}
+                aria-label={label}
+                aria-invalid={shown ? true : undefined}
+                spellCheck={false}
+                onChange={(ev) => {
+                    setDraft(ev.target.value);
+                    if (live) { setLeft(false); emit(ev.target.value); }
+                }}
+                onBlur={live ? () => setLeft(true) : () => emit(draft)}
+                onKeyDown={(ev) => {
+                    if (ev.key === 'Enter') { ev.preventDefault(); ev.currentTarget.blur(); }
+                    if (ev.key === 'Escape') { ev.preventDefault(); say(null); onCancel?.(); }
+                }}
+            />
+            {shown ? <span className="text-xs text-[var(--error)]" role="alert">{shown}</span> : null}
+        </span>
     );
 }
 
@@ -174,6 +210,8 @@ interface RowCellEditorProps {
     value?: string | number | null;
     onCommit: (value: unknown) => void;
     onCancel?: () => void;
+    /** A typed value that cannot be read (a number): its sentence, null once it reads (the draft row holds its Add). */
+    onProblem?: (problem: string | null) => void;
     relationRows?: RelationRecord[] | null;
     relationTable?: ImportTable | null;
     disabled?: boolean;
@@ -182,7 +220,7 @@ interface RowCellEditorProps {
 }
 
 export default function RowCellEditor({
-    field, value, onCommit, onCancel, relationRows, relationTable,
+    field, value, onCommit, onCancel, onProblem, relationRows, relationTable,
     disabled = false, live = false, autoFocus = false,
 }: RowCellEditorProps) {
     const label = `${field.name || field.key}`;
@@ -233,6 +271,7 @@ export default function RowCellEditor({
             value={value}
             onCommit={onCommit}
             onCancel={onCancel}
+            onProblem={onProblem}
             disabled={disabled}
             live={live}
             autoFocus={autoFocus}

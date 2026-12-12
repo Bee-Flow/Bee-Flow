@@ -21,12 +21,27 @@ const pass = (req, res, next) => next();
 
 const MOCKS = {
     '../../../stores/studioAppStore': {
+        // app1 has a session, fresh has none yet, theirs belongs to someone else.
+        getStudioApp: async (appId) => ({ app1: { id: 'app1', userId: 'u1' }, fresh: { id: 'fresh', userId: 'u1' }, built: { id: 'built', userId: 'u2' }, theirs: { id: 'theirs', userId: 'u2' } })[appId] ?? null,
         getBuilderSession: async (appId, userId) => {
             touched.push({ appId, userId });
             return appId === 'app1' ? { sessionId: 's1', messages: [] } : null;
         },
+        // A builder's own conversation, per app and builder.
+        getBuilderSessionOf: async (appId, userId) => {
+            touched.push({ appId, userId, of: 'builder' });
+            return { sessionId: `own-${userId}`, messages: [] };
+        },
     },
     '../../../auth/permissions': { requireAuth: pass },
+    // u1 owns app1 and fresh and builds built (owned by u2); theirs is u2's alone.
+    '../../studioApps/access': {
+        buildRoleOf: async (app, userId) => {
+            if (!app) return null;
+            if (app.userId === userId) return 'owner';
+            return app.id === 'built' && userId === 'u1' ? 'builder' : null;
+        },
+    },
 };
 
 const MOCK_IDS = {};
@@ -88,4 +103,25 @@ test('the plain request the builder sends on mount still rehydrates, scoped to t
     assert.strictEqual(res.statusCode, 200);
     assert.deepStrictEqual(res.body, { snapshot: { sessionId: 's1', messages: [] } });
     assert.deepStrictEqual(touched, [{ appId: 'app1', userId: 'u1' }]);
+});
+
+test('an own app without a builder session yet answers an empty session, not a 404', async () => {
+    const res = await dispatch({ method: 'GET', url: '/session/fresh' });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(res.body, { snapshot: null });
+});
+
+test('a builder of the app gets their own conversation, never the owner\'s', async () => {
+    const res = await dispatch({ method: 'GET', url: '/session/built' });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(res.body, { snapshot: { sessionId: 'own-u1', messages: [] } });
+    assert.deepStrictEqual(touched, [{ appId: 'built', userId: 'u1', of: 'builder' }]);
+});
+
+test('an app of someone else, or one that does not exist, still answers 404 without reading a session', async () => {
+    for (const appId of ['theirs', 'gone']) {
+        const res = await dispatch({ method: 'GET', url: `/session/${appId}` });
+        assert.strictEqual(res.statusCode, 404, appId);
+    }
+    assert.deepStrictEqual(touched, []);
 });

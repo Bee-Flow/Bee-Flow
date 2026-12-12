@@ -320,12 +320,22 @@ function AppListSection({ loading, isEmpty, t, showCreate, apps, ownedIds, onOpe
                             className={`${CARD_CLASSES} cursor-pointer`}
                             style={CARD_STYLE}
                         >
-                            <CardBody app={app} onUpgrade={setUpgradeTarget} />
-                            <OwnerMenu
-                                app={app}
-                                onOpen={() => onOpen?.(app)}
-                                onRename={() => startRename(app)}
-                                onDelete={() => setDeleteTarget(app)} />
+                            {/* An app this person builds next to its owner opens in the editor; renaming and deleting stay with the owner. */}
+                            {app.buildRole === 'builder' ? (
+                                <>
+                                    <CardBody app={app} />
+                                    <span className="absolute top-2 right-2 text-[10px] font-medium text-[var(--text-secondary)]">{t('studio_builders.role_builder', 'Builder')}</span>
+                                </>
+                            ) : (
+                                <>
+                                    <CardBody app={app} onUpgrade={setUpgradeTarget} />
+                                    <OwnerMenu
+                                        app={app}
+                                        onOpen={() => onOpen?.(app)}
+                                        onRename={() => startRename(app)}
+                                        onDelete={() => setDeleteTarget(app)} />
+                                </>
+                            )}
                         </div>
                     );
                 })}

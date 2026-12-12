@@ -214,3 +214,12 @@ test('the table option is marked in the data vocabulary since version 3', () => 
     assert.match(mark.shape, /kind/);
     assert.match(mark.description, /mailbox/i);
 });
+
+test('onlyOnWrite is true, on an expr rule that copies one field of the table', () => {
+    const copy = (over) => [{ id: 'dr_copy0001', kind: 'expr', target: 'brand', expr: 'supplier', ...over }];
+    assert.deepEqual(errs(copy({ onlyOnWrite: true })), []);
+    for (const bad of [copy({ onlyOnWrite: false }), copy({ onlyOnWrite: true, expr: 'supplier + "x"' })]) {
+        assert.match(errs(bad)[0], /onlyOnWrite is true, on a rule whose expr is the key of one field of the table/);
+    }
+    assert.match(errs([{ id: 'dr_regx0001', kind: 'regex', target: 'brand', from: 'description', patterns: ['x'], onlyOnWrite: true }])[0], /unknown keys for a regex rule: onlyOnWrite/);
+});

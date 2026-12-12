@@ -1,0 +1,31 @@
+{
+  "translations": {
+    "studio_apps_tables.cell.relation_many": "Er zijn meer rijen die “{text}” heten, dus “{field}” weet niet welke bedoeld is.",
+    "studio_apps_tables.cell.relation_none": "“{text}” is geen rij waar “{field}” naar kan wijzen.",
+    "studio_apps_tables.designer.remove_field": "Veld verwijderen",
+    "studio_apps_tables.designer.remove_field_saved": "“{field}” verdwijnt uit de tabel als je opslaat, met de waarden erin.",
+    "studio_apps_tables.designer.remove_field_title": "“{field}” verwijderen?",
+    "studio_apps_tables.designer.this_field": "dit veld",
+    "studio_apps_tables.designer.whole_only_hint": "Alleen hele getallen: een waarde met decimalen wordt geweigerd.",
+    "studio_apps_tables.manager.a_source": "Een bron",
+    "studio_apps_tables.manager.filled_by_source": "“{name}” is een bron van deze app en laadt in deze tabel. Verwijder de bron op het tabblad Bronnen: de tabel gaat dan mee.",
+    "studio_apps_tables.manager.held_builder": "Een wijziging aan deze tabel wacht op de eigenaar van de app. Tot die haar bevestigt, zie je de tabel zoals hij is.",
+    "studio_apps_tables.manager.held_connector_builder": "Een wijziging aan de koppeling “{name}” wacht op de eigenaar van de app. Tot die haar bevestigt, zie je de koppeling zoals ze is.",
+    "studio_apps_tables.manager.held_connector_owner": "Een wijziging van een bouwer aan de koppeling “{name}” wacht op jouw besluit, onder Rollen, Bouwers. Tot dan zie je de koppeling zoals ze is.",
+    "studio_apps_tables.manager.held_mark": "Een wijziging wacht op de eigenaar",
+    "studio_apps_tables.manager.held_owner": "Een wijziging van een bouwer aan deze tabel wacht op jouw besluit, onder Rollen, Bouwers. Tot dan zie je de tabel zoals hij is.",
+    "studio_apps_tables.write.invalid": "Een waarde van “{field}” past niet bij wat het veld aanneemt.",
+    "studio_apps_tables.write.invalid_plain": "Een waarde past niet bij wat het veld aanneemt.",
+    "studio_apps_tables.write.no_related": "“{field}” wijst naar een rij die niet bestaat.",
+    "studio_apps_tables.write.no_related_plain": "Deze rij wijst naar een gekoppelde rij die niet bestaat.",
+    "studio_apps_tables.write.not_number": "Vul bij “{field}” een getal in.",
+    "studio_apps_tables.write.required": "“{field}” moet een waarde hebben: elke rij heeft er een nodig.",
+    "studio_apps_tables.write.required_plain": "Een veld dat elke rij moet invullen is leeg.",
+    "studio_apps_tables.write.unique": "“{field}” moet in elke rij anders zijn, en een andere rij heeft deze waarde al.",
+    "studio_apps_tables.write.unique_plain": "Een andere rij heeft deze waarde al, en die moet in elke rij anders zijn.",
+    "studio_apps_tables.write.whole_only": "“{field}” neemt alleen hele getallen aan, zonder decimalen.",
+    "studio_apps_tables.number.other_signs": "“{text}” is geschreven met de tekens van een andere taal. Schrijf decimalen met “{decimal}”, zoals {example}.",
+    "studio_apps_tables.number.too_long": "“{text}” heeft meer cijfers dan een getal precies kan bewaren. Gebruik hoogstens 15 cijfers."
+  },
+  "sameAsEnglish": []
+}

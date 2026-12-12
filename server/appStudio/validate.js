@@ -72,39 +72,15 @@ const { checkSectionKeys } = require('./validate/sectionChecks.mts');
 
 const ID_HINT = 'Ids must match <prefix>_<4-12 lowercase alphanumerics> with prefix scr/sec/cmp/act. Use newId() from componentSpecs.';
 
-// ---------------------------------------------------------------------------
-// Cheap iterative counts for the LIMITS ceilings — runs before the deep walk
-// so pathological blobs never reach the O(n) per-node checks.
-// ---------------------------------------------------------------------------
-
-function countTree(screens) {
-    let total = 0; // sections + components across the whole app
-    const stack = [];
-    for (const screen of screens) {
-        if (!isObject(screen) || !Array.isArray(screen.sections)) continue;
-        for (const section of screen.sections) {
-            if (!isObject(section)) continue;
-            total++;
-            if (Array.isArray(section.children)) stack.push(section.children);
-        }
-    }
-    while (stack.length) {
-        const arr = stack.pop();
-        for (const node of arr) {
-            if (!isObject(node)) continue;
-            total++;
-            if (total > LIMITS.MAX_TOTAL_NODES) return total; // already tripped — stop counting
-            if (Array.isArray(node.children)) stack.push(node.children);
-        }
-    }
-    return total;
-}
+// The budgets per screen and the screen count (settings of the installation), checked before the
+// deep walk so pathological blobs never reach the O(n) per-node checks.
+const { budgetProblems, definitionByteCeiling } = require('./appBudgets.mts');
 
 // ---------------------------------------------------------------------------
 // Top level
 // ---------------------------------------------------------------------------
 
-function normalizeOwnedAutomations(owned) {
+function normalizeOwnedRecords(owned) {
     if (!owned) return null;
     if (owned instanceof Map) return owned;
     if (Array.isArray(owned)) {
@@ -116,6 +92,8 @@ function normalizeOwnedAutomations(owned) {
     }
     return null;
 }
+
+const normalizeOwnedAutomations = normalizeOwnedRecords;
 
 /**
  * opts.ownedDocuments → documentId → record, or null.
@@ -124,18 +102,7 @@ function normalizeOwnedAutomations(owned) {
  * ({ id, name, placeholders }) as well as a ready Map, so the builder can hand
  * over exactly what it already has.
  */
-function normalizeOwnedDocuments(owned) {
-    if (!owned) return null;
-    if (owned instanceof Map) return owned;
-    if (Array.isArray(owned)) {
-        const map = new Map();
-        for (const rec of owned) {
-            if (isObject(rec) && typeof rec.id === 'string') map.set(rec.id, rec);
-        }
-        return map;
-    }
-    return null;
-}
+const normalizeOwnedDocuments = normalizeOwnedRecords;
 
 // opts.knownTables / opts.knownDatasets → a Set of ids (publish-gate), or null
 // (draft — references are warned, not errored). Accepts a Set, an array of
@@ -152,6 +119,19 @@ function normalizeIdSet(known) {
         return set;
     }
     return null;
+}
+
+/**
+ * opts.datasets → Map(datasetId → measure query) for the entries that read measures
+ * (datasetParams.datasetEntry `measureRead`); null when there are none.
+ * @param {unknown} datasets
+ * @returns {Map<string, Record<string, unknown>> | null}
+ */
+function measureDatasetsOf(datasets) {
+    if (!Array.isArray(datasets)) return null;
+    const map = new Map();
+    for (const d of datasets) if (isObject(d) && typeof d.id === 'string' && isObject(d.measureRead)) map.set(d.id, d.measureRead);
+    return map.size ? map : null;
 }
 
 // opts.dataModel → Map(tableId → Set(fieldKeys)), or null when the option was
@@ -373,11 +353,7 @@ function checkActionsAndVariables(actionsObj, screens, declaredVars, varWrites, 
 /** The shared context every phase of the walk reads (and the finding sinks). */
 function buildValidationContext(def, opts, { pushE, pushW, actionIds, screenIds, roleIds, knownVars }) {
     return {
-        pushE,
-        pushW,
-        actionIds,
-        screenIds,
-        roleIds,
+        pushE, pushW, actionIds, screenIds, roleIds,
         knownVars, watchers: def.watchers, triggers: def.triggers, // watchers and triggers: schema 3, their actions are reachable
         knownVarList: knownVars ? [...knownVars].filter((n) => n !== 'true' && n !== 'false' && n !== 'null').sort() : null,
         varReads: new Set(),
@@ -395,11 +371,12 @@ function buildValidationContext(def, opts, { pushE, pushW, actionIds, screenIds,
         // Data-model mode (opts.dataModel !== undefined): tableId → Set of field keys, plus the known
         // dataset ids. null model = "no model yet" (every table/dataset reference is unknown); see the header.
         dataTables: buildDataTables(opts.dataModel),
+        dataMeasureModel: opts.dataModel === undefined ? null : (opts.dataModel || {}), // a measures binding compiles against it
         dataFieldTypes: buildFieldTypes(opts.dataModel),
         dataRelationTargets: require('./validate/aggregateChecks.mts').buildRelationTargets(opts.dataModel),
-        // The second table kind: tableId → model.tables[].source. Empty for an app whose
-        // tables all have their own storage, so nothing changes for that kind.
+        // The second table kind: tableId → model.tables[].source; empty when every table has its own storage.
         dataTableSources: buildTableSources(opts.dataModel),
+        ...require('./validate/layerTableChecks.mts').layerCtx(opts.dataModel), // dataLayerTables: raw tables, which nothing of the app names
         // Column rights (field.access): which fields some role may not read or write. Null for a
         // model without any, so no reference is looked at twice.
         dataRestrictedFields: require('./validate/columnRightsChecks.mts').buildRestrictedFields(opts.dataModel),
@@ -409,6 +386,10 @@ function buildValidationContext(def, opts, { pushE, pushW, actionIds, screenIds,
         // a list checkTableSource reports the id by name as a warning; with a list it is a hard error.
         knownDatatables: normalizeIdSet(opts.datatables),
         dataDatasets: opts.dataModel !== undefined ? (normalizeIdSet(opts.datasets) || new Set()) : null,
+        // The saved datasets that read measures, by id: a chart on one draws the columns they answer (validate/measureBinding.mts).
+        dataMeasureDatasets: measureDatasetsOf(opts.datasets),
+        // Publication: a chart on measures with one stale series but data in another is a warning (measureBinding.mts).
+        partialChartsAsWarnings: opts.partialChartsAsWarnings === true,
         // Connector ids ride on the data model itself (model.connectors[]), so
         // the publish gate — which already passes opts.dataModel — verifies them
         // with no extra plumbing. binding.unknown_connector mirrors dataset.
@@ -468,21 +449,16 @@ function validateAppDefinition(def, opts = {}) {
         return { ok: false, errors, warnings };
     }
     const capErrorsBefore = errors.length;
-    if (bytes > LIMITS.MAX_DEFINITION_BYTES) {
-        pushE({ code: 'shape.too_large', severity: 'error', path: '', message: `Definition is ${bytes} bytes — the maximum is ${LIMITS.MAX_DEFINITION_BYTES}.`, hint: 'Trim large static values; bind data from automations instead of inlining it.' });
-    }
-    if (screens.length > LIMITS.MAX_SCREENS) {
-        pushE({ code: 'shape.too_many_screens', severity: 'error', path: 'screens', message: `App has ${screens.length} screens — the maximum is ${LIMITS.MAX_SCREENS}.`, hint: 'Merge or remove screens.' });
+    const ceiling = definitionByteCeiling();
+    if (bytes > ceiling) {
+        pushE({ code: 'shape.too_large', severity: 'error', path: '', message: `Definition is ${bytes} bytes — this installation's maximum is ${ceiling} (STUDIO_APP_MAX_DEFINITION_BYTES).`, hint: 'Trim large static values; bind data from automations instead of inlining it.' });
     }
     screens.forEach((screen, i) => {
         if (isObject(screen) && Array.isArray(screen.sections) && screen.sections.length > LIMITS.MAX_SECTIONS_PER_SCREEN) {
             pushE({ code: 'screen.too_many_sections', severity: 'error', path: `screens[${i}].sections`, message: `Screen has ${screen.sections.length} sections — the maximum is ${LIMITS.MAX_SECTIONS_PER_SCREEN}.`, hint: 'Merge sections.' });
         }
     });
-    const totalNodes = countTree(screens);
-    if (totalNodes > LIMITS.MAX_TOTAL_NODES) {
-        pushE({ code: 'shape.too_many_nodes', severity: 'error', path: '', message: `App has ${totalNodes} sections + components — the maximum is ${LIMITS.MAX_TOTAL_NODES}.`, hint: 'Split the app or remove components.' });
-    }
+    for (const problem of budgetProblems(def)) pushE({ ...problem, severity: 'error' });
     const actionCount = actionsObj ? Object.keys(actionsObj).length : 0;
     if (actionCount > LIMITS.MAX_ACTIONS) {
         pushE({ code: 'shape.too_many_actions', severity: 'error', path: 'actions', message: `App has ${actionCount} actions — the maximum is ${LIMITS.MAX_ACTIONS}.`, hint: 'Remove unused actions.' });
@@ -558,14 +534,14 @@ function validateAppDefinition(def, opts = {}) {
         : null;
 
     const ctx = buildValidationContext(def, opts, { pushE, pushW, actionIds, screenIds, roleIds, knownVars });
-
     walkScreens(screens, ctx);
+    require('./validate/codeComponentChecks.mts').checkCodeComponents(def, opts.dataModel, ctx, require('./validate/bindings').validateBinding);
     // Schema 3 variable keys: before the unused check, so a derived formula's reads count.
     require('./validate/variableChecks.mts').checkVariableBehaviour(def, declaredVars, varWrites.names, ctx);
 
     checkActionsAndVariables(actionsObj, screens, declaredVars, varWrites, ctx);
     checkMailboxHooks(opts.dataModel, actionsObj, pushE);
-
+    require('./validate/formulaFieldTypes.mts').checkFormulaFieldTypes(def, opts.dataModel, ctx); // a text field used as a number
     if (isObject(def.publicAccess)) checkPublicAccess(def, pushE, pushW);
     validateRegisteredKeys(def, pushE, pushW, opts);
 
@@ -587,5 +563,5 @@ module.exports = {
  * @typedef {import('./validate/shared').Finding} Finding
  * @typedef {import('./validate/shared').ValidationCtx} ValidationCtx
  * @typedef {(finding: Finding) => void} PushFinding
- * @typedef {{ ownedAutomations?: unknown, ownedDocuments?: unknown, knownTables?: unknown, knownDatasets?: unknown, dataModel?: unknown, datasets?: unknown, datatables?: unknown, dataRefsAsWarnings?: boolean, assetIds?: unknown }} ValidateOpts
+ * @typedef {{ ownedAutomations?: unknown, ownedDocuments?: unknown, knownTables?: unknown, knownDatasets?: unknown, dataModel?: unknown, datasets?: unknown, datatables?: unknown, dataRefsAsWarnings?: boolean, partialChartsAsWarnings?: boolean, assetIds?: unknown }} ValidateOpts
  */

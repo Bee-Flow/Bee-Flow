@@ -1,0 +1,131 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { renderWithClient } from '@/test/render';
+import toast from '@/components/shared/Toast';
+import { DataView } from '../editor/EditorViews';
+import SourcesTab from './SourcesTab';
+import { asBuilder } from '../collab/buildRights.testkit';
+import { durationText } from './sourcesModel';
+import { fakeApi, RUN, SOURCE, VIEW } from './warehouse.testkit';
+
+/**
+ * The Sources subtab: each source with its state and what its owner can do (Confirm, Load now,
+ * Pause, Resume), every load of the selected source (a failed one too) with status, rows, duration
+ * and what happened as a sentence (the code only under Details), the raw data,
+ * the reason loading is off, and the declaration of a zero-knowledge organisation. The Data view
+ * has the subtabs Tables, Sources, Models and Variables. The api is handed in.
+ */
+
+describe('SourcesTab', () => {
+    it('lists a source with its state and every load of it, a failed one with what went wrong as a sentence', async () => {
+        const api = fakeApi(VIEW());
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        expect(await screen.findByText('Orders')).toBeInTheDocument();
+        expect(screen.getByText(/Orders \(raw\) · Only what changed · Every 60 min · Loads on your behalf/)).toBeInTheDocument();
+        const rows = await screen.findAllByRole('row');
+        const failed = rows.find((r) => r.getAttribute('data-run-status') === 'failed') as HTMLElement;
+        expect(within(failed).getByText(/The rows of the source do not have the columns chosen to identify a row/)).toBeInTheDocument();
+        expect(within(failed).getByText('900 ms')).toBeInTheDocument();
+        const done = rows.find((r) => r.getAttribute('data-run-status') === 'done') as HTMLElement;
+        expect(within(done).getByText('1200 read · 1000 new · 150 changed · 50 refused')).toBeInTheDocument();
+        expect(within(done).getByText('3 min 5 s')).toBeInTheDocument();
+        expect(api.runs).toHaveBeenCalledWith('app-1', 'conn_orders');
+        expect(screen.getByText(/Orders \(raw\) · 1000 rows/)).toBeInTheDocument();
+    });
+
+    it('a builder is told that the owner adds and loads the sources, and reads nothing of them', async () => {
+        const api = fakeApi(VIEW());
+        renderWithClient(asBuilder(<SourcesTab appId="app-1" api={api} />));
+        expect(screen.getByRole('note')).toHaveTextContent('The owner of the app adds, changes and loads its sources, with their own connections.');
+        expect(screen.queryByText('Orders')).toBeNull();
+        expect(api.overview).not.toHaveBeenCalled();
+    });
+
+    it('a failed load never shows a bare code: the sentence says what to do, the code and the source\'s text are under Details', async () => {
+        const user = userEvent.setup();
+        const problem = { reason: 'address_not_found', key: 'studio_warehouse.problem.address_not_found', values: { status: 404 }, text: 'The source answered that this address does not exist. Check the address of the source.' };
+        const runs = [RUN({ status: 'failed', errorCode: 'connector_failed', error: 'connector fetch failed (404)', problem }), RUN({ jobId: '5', status: 'failed', errorCode: 'something_new', error: 'Odd.' }),
+            RUN({ jobId: '6', status: 'running', errorCode: 'warehouse_off', error: null, problem: null })];
+        renderWithClient(<SourcesTab appId="app-1" api={fakeApi(VIEW(), runs)} />);
+        expect(await screen.findByText(problem.text)).toBeInTheDocument();
+        expect(screen.getAllByText(/Something went wrong during this load/)).toHaveLength(1);
+        const details = screen.getAllByText('Details');
+        expect(screen.getByText('Code: connector_failed')).not.toBeVisible();
+        await user.click(details[0]);
+        expect(screen.getByText('Code: connector_failed')).toBeVisible();
+        expect(screen.getByText('connector fetch failed (404)')).toBeVisible();
+    });
+
+    it('a source that waits for its owner offers Confirm, not Load now; a confirmed one loads by hand', async () => {
+        const user = userEvent.setup();
+        const api = fakeApi(VIEW({ sources: [SOURCE({ confirmed: false, paused: true, pausedReason: 'installed', block: 'unconfirmed', lastRun: null })] }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        expect(await screen.findByText(/Paused after install: confirm it to load/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Load now' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+        const success = vi.spyOn(toast, 'success');
+        await user.click(screen.getByRole('button', { name: 'Confirm' }));
+        await waitFor(() => expect(api.confirm).toHaveBeenCalledWith('app-1', ['conn_orders']));
+        await waitFor(() => expect(success).toHaveBeenCalledWith('The source is confirmed: it loads as you from now on.'));
+        success.mockRestore();
+
+        const ready = fakeApi(VIEW());
+        renderWithClient(<SourcesTab appId="app-2" api={ready} />);
+        await user.click(await screen.findByRole('button', { name: 'Load now' }));
+        await waitFor(() => expect(ready.runNow).toHaveBeenCalledWith('app-2', 'conn_orders'));
+    });
+
+    it('says why loading is off, and shows the declaration of a zero-knowledge organisation with its accept button', async () => {
+        const user = userEvent.setup();
+        const api = fakeApi(VIEW({
+            available: { ok: false, code: 'warehouse_consent_required', message: 'This organisation uses zero-knowledge encryption.' },
+            declaration: { text: 'The declaration.', version: 1, tier: 'zk', required: true, accepted: false, acceptedAt: null },
+        }));
+        api.acceptDeclaration.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        expect(await screen.findByRole('status')).toHaveTextContent(/uses zero-knowledge encryption/);
+        await user.click(screen.getByRole('button', { name: 'Accept for the organisation' }));
+        await waitFor(() => expect(api.acceptDeclaration).toHaveBeenCalledWith('org-1'));
+        expect(await screen.findByText('Only an administrator of the organisation can accept this declaration.')).toBeInTheDocument();
+    });
+
+    it('a managed organisation sees the same declaration, with loading on and nothing to accept', async () => {
+        renderWithClient(<SourcesTab appId="app-1" api={fakeApi(VIEW())} />);
+        const declaration = await screen.findByRole('region', { name: 'Declaration' });
+        // The declaration's text comes from the dictionary (translated); its English is the server's text.
+        expect(within(declaration).getByText(/^Data that sources load into an app/)).toBeInTheDocument();
+        expect(within(declaration).getByText(/does not use zero-knowledge encryption, so sources can load/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Accept for the organisation' })).not.toBeInTheDocument();
+    });
+
+    it('a paused source says so and offers Resume, not Confirm; Resume asks the server to resume it', async () => {
+        const user = userEvent.setup();
+        const api = fakeApi(VIEW({ sources: [SOURCE({ paused: true, pausedReason: 'owner', block: 'paused' })] }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        expect(await screen.findByText(/Paused: loads nothing until you resume it/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Load now' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Resume' }));
+        await waitFor(() => expect(api.pause).toHaveBeenCalledWith('app-1', 'conn_orders', false));
+    });
+
+    it('a load stopped at its page limit says so', async () => {
+        renderWithClient(<SourcesTab appId="app-1" api={fakeApi(VIEW(), [RUN({ truncated: true })])} />);
+        expect(await screen.findByText(/Stopped at the page limit/)).toBeInTheDocument();
+    });
+});
+
+describe('DataView', () => {
+    it('has the subtabs Tables, Sources, Models and Variables', () => {
+        render(<DataView app={{ id: 'app-1', name: 'Orders' } as never} definition={null} screenId={null} onCommit={() => {}} dispatch={() => {}} initialTab="sources" />);
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual(['Tables', 'Sources', 'Models', 'Variables']);
+        expect(screen.getByRole('tab', { name: 'Sources' })).toHaveAttribute('aria-selected', 'true');
+    });
+});
+
+describe('durationText', () => {
+    it('reads as people say it', () => {
+        expect([durationText(null), durationText(850), durationText(12_000), durationText(185_000), durationText(7_440_000)]).toEqual(['', '850 ms', '12 s', '3 min 5 s', '2 h 4 min']);
+    });
+});

@@ -24,6 +24,18 @@ describe('cellValue — formats', () => {
         }
     });
 
+    it('a split column of a measure reads as a period, not as its key; a column the answer does not mark stays as it is', () => {
+        // A table on a measure per month printed "2026-08" until a date format was set by hand,
+        // and then "1 Aug 2026" for a whole month. Only the answer's split columns carry a level.
+        expect(at(<CellValue value="2026-08" format="text" col={{ key: 'closed_on_month', periodLevel: 'month' }} />).textContent).toBe('Aug 2026');
+        expect(at(<CellValue value="2026-Q3" col={{ key: 'closed_on_quarter', periodLevel: 'quarter' }} />).textContent).toMatch(/^Jul\s*–\s*Sep 2026$/);
+        expect(at(<CellValue value="2026-08" format="date" col={{ key: 'month', periodLevel: 'month' }} />).textContent).toBe('Aug 2026');
+        expect(at(<CellValue value="FY2025-Q4" col={{ key: 'closed_on_fiscal_quarter', periodLevel: 'fiscalQuarter' }} />).textContent).toBe('Quarter 4 of fiscal year 2025');
+        // An ordinary field whose name ends like a level, in any table: untouched.
+        expect(at(<CellValue value="1985-04-12" format="text" col={{ key: 'birth_day' }} />).textContent).toBe('1985-04-12');
+        expect(at(<CellValue value="2026-08" format="text" col={{ key: 'closed_on_month' }} />).textContent).toBe('2026-08');
+    });
+
     it('breakdown splits a quantity list into one chip per part', () => {
         // "2x M5 + 4x M8 + 3x M6" as plain text wraps to several lines in a
         // narrow column and drags every row's height with it. As chips it is a

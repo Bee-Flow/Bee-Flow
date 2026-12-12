@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { alignFor } from '../cellValue';
 import { canFacet, facetValues, filterKindFor, makeFilterFn } from '../gridColumnFilters';
 import { CellValue, EditableCell } from './gridCells';
+import { withMeasureColumns, type MeasureColumns } from '../periodCell';
+import type { TranslateFn } from '@/hooks/useTranslation';
 
 /**
  * Column derivation for the App Studio data grid: the visible column list
@@ -43,16 +45,23 @@ interface GridColumnsArgs {
     now: number | null;
     clampLines: number;
     commitEdit: (original: Record<string, any>, index: number, colKey: string, next: unknown) => void;
+    /** A measures source: what its answer says about each column (periodCell.ts), and the words its headers are in. */
+    measureColumns?: MeasureColumns;
+    t?: TranslateFn;
 }
 
-export function useGridColumns({ colDefs, baseRows, isRun, onRowSelect, runAction, now, clampLines, commitEdit }: GridColumnsArgs) {
+/** The columns as the measure answer describes them; without words to say headers in, as they are. */
+function withMarks<C extends { key?: string; label?: string }>(cols: C[], info: MeasureColumns | undefined, t: TranslateFn | undefined): C[] {
+    return t ? withMeasureColumns(cols, info, t) : cols;
+}
+
+export function useGridColumns({ colDefs, baseRows, isRun, onRowSelect, runAction, now, clampLines, commitEdit, measureColumns, t }: GridColumnsArgs) {
     // Columns: use the configured list, else derive from the first row (max 12).
     // `hidden` keeps a column in the definition — so a toneFrom or labelFrom can
     // still point at it — without giving it a place on screen.
-    const cols = useMemo<GridColumn[]>(() => {
-        if (colDefs.length) return colDefs.filter((c) => c && !c.hidden);
-        return Object.keys(baseRows[0] || {}).slice(0, 12).map((key) => ({ key, label: key, format: 'text' }));
-    }, [colDefs, baseRows]);
+    const cols = useMemo<GridColumn[]>(() => withMarks(colDefs.length
+        ? colDefs.filter((c) => c && !c.hidden)
+        : Object.keys(baseRows[0] || {}).slice(0, 12).map((key) => ({ key, label: key, format: 'text' })), measureColumns, t), [colDefs, baseRows, measureColumns, t]);
 
     // Which control each filterable column gets, from its format (see
     // gridColumnFilters.js). A column that names its values — through a

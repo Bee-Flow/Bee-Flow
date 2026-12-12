@@ -4,6 +4,34 @@
 type Json = any;
 
 declare namespace DbRow {
+    /** Row of `_bf_load_state`. */
+    interface BfLoadState {
+        cursor: string | null;
+        done: boolean;
+        page: string | null;
+        run: string;
+        source_id: string;
+        updated_at: Date;
+    }
+    /** Row of `_bf_rejects`. */
+    interface BfRejects {
+        cell_text: string | null;
+        created_at: Date;
+        field: string;
+        reason: string;
+        row_key: string;
+        run: string;
+        source_id: string | null;
+        step_id: string | null;
+        subject_hashes: Json | null;
+        table_id: string;
+    }
+    /** Row of `_bf_suppressed`. */
+    interface BfSuppressed {
+        created_at: Date;
+        key_hash: string;
+        table_id: string;
+    }
     /** Row of `_meta`. */
     interface Meta {
         key: string;
@@ -3582,21 +3610,78 @@ declare namespace DbRow {
         updated_at: Date;
         uploaded_by_visitor: string | null;
     }
+    /** Row of `studio_app_builder_sessions`. */
+    interface StudioAppBuilderSessions {
+        app_id: string;
+        snapshot: Json | null;
+        updated_at: Date;
+        user_id: string;
+    }
+    /** Row of `studio_app_builders`. */
+    interface StudioAppBuilders {
+        added_at: Date;
+        added_by: string | null;
+        app_id: string;
+        removed_at: Date | null;
+        user_id: string;
+    }
+    /** Row of `studio_app_code_blobs`. */
+    interface StudioAppCodeBlobs {
+        app_id: string;
+        content: Buffer;
+        created_at: Date;
+        organization_id: string | null;
+        sha256: string;
+        size: number;
+    }
+    /** Row of `studio_app_code_builds`. */
+    interface StudioAppCodeBuilds {
+        app_id: string;
+        artifacts: Json;
+        build_id: string;
+        created_at: Date;
+        created_by: string | null;
+        diagnostics: Json;
+        imports: Json;
+        sourcemaps: Json;
+        status: string;
+        toolchain: string;
+        tree_hash: string;
+    }
+    /** Row of `studio_app_code_files`. */
+    interface StudioAppCodeFiles {
+        app_id: string;
+        file_version: number;
+        origin: string;
+        path: string;
+        sha256: string;
+        updated_at: Date;
+        updated_by: string | null;
+    }
+    /** Row of `studio_app_code_trees`. */
+    interface StudioAppCodeTrees {
+        app_id: string;
+        created_at: Date;
+        entries: Json;
+        tree_hash: string;
+    }
     /** Row of `studio_app_connector_sync`. */
     interface StudioAppConnectorSync {
-        app_id: string;
+        app_id: string | null;
         claim_token: string | null;
-        connector_id: string;
+        connector_id: string | null;
         consecutive_errors: number;
         created_at: Date;
         last_error: string | null;
+        last_error_code: string | null;
         last_run_at: Date | null;
         next_run_at: Date | null;
         owner_user_id: string;
         rows_written: number;
         started_at: Date | null;
-        status: string;
+        status: string | null;
         table_key: string | null;
+        truncated: boolean;
         updated_at: Date;
         watermark: string | null;
     }
@@ -3609,7 +3694,18 @@ declare namespace DbRow {
         model_version: number;
         owner_user_id: string;
         row_counts: Json;
-        updated_at: Date;
+        updated_at: Date | null;
+    }
+    /** Row of `studio_app_data_model_versions`. */
+    interface StudioAppDataModelVersions {
+        app_id: string;
+        created_at: Date;
+        created_by: string | null;
+        id: string;
+        model: Json;
+        restored_from: number | null;
+        summary: string | null;
+        version: number;
     }
     /** Row of `studio_app_dataset_cache`. */
     interface StudioAppDatasetCache {
@@ -3692,6 +3788,65 @@ declare namespace DbRow {
         to_masked: string | null;
         viewer_user_id: string | null;
     }
+    /** Row of `studio_app_field_changes`. */
+    interface StudioAppFieldChanges {
+        app_id: string;
+        change: Json;
+        created_at: Date;
+        created_by: string | null;
+        done_at: Date | null;
+        from_field_id: string;
+        id: string;
+        job_id: string | null;
+        rule_id: string;
+        step: string;
+        switched_at: Date | null;
+        switched_version: number | null;
+        table_id: string;
+        to_field_id: string;
+        updated_at: Date;
+    }
+    /** Row of `studio_app_golive_reports`. */
+    interface StudioAppGoliveReports {
+        app_id: string;
+        created_at: Date;
+        created_by: string | null;
+        fingerprint: string;
+        id: string;
+        platform_version: string | null;
+        report: Json;
+        tier: string;
+        verdict: string;
+    }
+    /** Row of `studio_app_golive_waiting`. */
+    interface StudioAppGoliveWaiting {
+        app_id: string;
+        created_by: string | null;
+        ended_at: Date | null;
+        msg: Json | null;
+        published_version: number | null;
+        request: Json | null;
+        since: Date;
+        state: string;
+        taken_at: Date | null;
+        ticket: string;
+        updated_at: Date;
+    }
+    /** Row of `studio_app_golive_watch`. */
+    interface StudioAppGoliveWatch {
+        alerted_at: Date | null;
+        app_id: string;
+        checked_at: Date | null;
+        closed_at: Date | null;
+        ends_at: Date;
+        findings: Json;
+        id: string;
+        previous_live_at: Date | null;
+        previous_version: number | null;
+        started_at: Date;
+        status: string;
+        version: number | null;
+    }
     /** Row of `studio_app_mail_file_imports`. */
     interface StudioAppMailFileImports {
         app_id: string;
@@ -3714,6 +3869,16 @@ declare namespace DbRow {
         record_id: string;
         table_id: string;
     }
+    /** Row of `studio_app_measure_cache`. */
+    interface StudioAppMeasureCache {
+        app_id: string;
+        bytes: number;
+        computed_at: Date;
+        query_hash: string;
+        result: Json;
+        version_key: string;
+        viewer_scope_key: string;
+    }
     /** Row of `studio_app_members`. */
     interface StudioAppMembers {
         app_id: string;
@@ -3721,6 +3886,31 @@ declare namespace DbRow {
         role_key: string;
         updated_at: Date;
         user_id: string;
+    }
+    /** Row of `studio_app_part_revisions`. */
+    interface StudioAppPartRevisions {
+        app_id: string;
+        created_at: Date;
+        created_by: string | null;
+        hash: string;
+        part: string;
+        revision: number;
+    }
+    /** Row of `studio_app_pending_changes`. */
+    interface StudioAppPendingChanges {
+        app_id: string;
+        base_revision: number | null;
+        content: Json | null;
+        created_at: Date;
+        created_by: string | null;
+        decided_at: Date | null;
+        decided_by: string | null;
+        id: string;
+        part: string;
+        reasons: Json;
+        status: string;
+        target: string;
+        updated_at: Date | null;
     }
     /** Row of `studio_app_public_pages`. */
     interface StudioAppPublicPages {
@@ -3752,6 +3942,32 @@ declare namespace DbRow {
         writer_key: string | null;
         writer_kind: string;
     }
+    /** Row of `studio_app_removed_names`. */
+    interface StudioAppRemovedNames {
+        app_id: string;
+        created_at: Date;
+        created_by: string | null;
+        kind: string;
+        name: string;
+        reason: string;
+        reason_msg: Json | null;
+    }
+    /** Row of `studio_app_restore_points`. */
+    interface StudioAppRestorePoints {
+        app_id: string;
+        created_at: Date;
+        created_by: string | null;
+        expires_at: Date | null;
+        fields: Json;
+        id: string;
+        kind: string;
+        model_version: number | null;
+        restored_at: Date | null;
+        rows: number;
+        table_def: Json | null;
+        table_id: string;
+        table_key: string;
+    }
     /** Row of `studio_app_table_jobs`. */
     interface StudioAppTableJobs {
         app_id: string;
@@ -3778,6 +3994,14 @@ declare namespace DbRow {
         profile: Json;
         table_id: string;
     }
+    /** Row of `studio_app_table_stats`. */
+    interface StudioAppTableStats {
+        app_id: string;
+        data_version: string;
+        row_count: string | null;
+        table_key: string;
+        updated_at: Date;
+    }
     /** Row of `studio_app_templates`. */
     interface StudioAppTemplates {
         category: string | null;
@@ -3793,6 +4017,41 @@ declare namespace DbRow {
         title: string;
         updated_at: Date;
         version: number;
+    }
+    /** Row of `studio_app_test_revisions`. */
+    interface StudioAppTestRevisions {
+        app_id: string;
+        created_at: Date;
+        created_by: string | null;
+        id: string;
+        intent: string | null;
+        origin: string;
+        revision: number;
+        spec: Json;
+        test_id: string;
+    }
+    /** Row of `studio_app_tests`. */
+    interface StudioAppTests {
+        app_id: string;
+        confirmed_at: Date | null;
+        confirmed_by: string | null;
+        created_at: Date;
+        created_by: string | null;
+        id: string;
+        intent: string | null;
+        kind: string;
+        last_run_at: Date | null;
+        last_run_id: string | null;
+        last_status: string | null;
+        name: string;
+        origin: string;
+        revision: number;
+        spec: Json;
+        target: Json;
+        target_key: string;
+        touch: Json | null;
+        updated_at: Date;
+        updated_by: string | null;
     }
     /** Row of `studio_app_triggers`. */
     interface StudioAppTriggers {
@@ -3820,8 +4079,13 @@ declare namespace DbRow {
     interface StudioAppVersions {
         app_id: string;
         created_at: Date | null;
+        data_model: Json | null;
         definition: Json;
         id: string;
+        lane: string;
+        published_tests: Json | null;
+        published_version: number | null;
+        report_id: string | null;
         summary: string | null;
         user_id: string;
     }
@@ -3848,13 +4112,40 @@ declare namespace DbRow {
         secret_shown_at: Date | null;
         trigger_id: string;
     }
+    /** Row of `studio_app_wh_ai_values`. */
+    interface StudioAppWhAiValues {
+        app_id: string;
+        enabled_at: Date;
+        enabled_by: string;
+        object_id: string;
+    }
+    /** Row of `studio_app_wh_sources`. */
+    interface StudioAppWhSources {
+        app_id: string;
+        confirmed_at: Date | null;
+        confirmed_owner: string | null;
+        last_queued_at: Date | null;
+        paused: boolean;
+        paused_reason: string | null;
+        schedule_minutes: number | null;
+        source_id: string;
+    }
+    /** Row of `studio_app_wh_usage`. */
+    interface StudioAppWhUsage {
+        app_id: string;
+        bytes: string;
+        org_id: string | null;
+        updated_at: Date;
+    }
     /** Row of `studio_apps`. */
     interface StudioApps {
         accent_color: string | null;
         builder_session: Json | null;
         category: string | null;
         created_at: Date;
+        data_database: string;
         data_model_version: number | null;
+        data_move_error: string | null;
         db_lease_expires_at: Date | null;
         db_lease_owner: string | null;
         db_sha256: string | null;
@@ -3867,21 +4158,25 @@ declare namespace DbRow {
         engine_migration_error: string | null;
         engine_migration_model_version: number | null;
         engine_migration_problems: Json | null;
+        golive_baseline_at: Date | null;
+        golive_policy: string | null;
+        golive_preexisting: boolean;
         icon: string | null;
         id: string;
         is_published: boolean;
-        name: string;
+        name: string | null;
         nextcloud_menu: boolean;
         organization_id: string | null;
         project_id: string | null;
         published_at: Date | null;
         published_definition: Json | null;
+        published_snapshot_id: string | null;
         published_version: number | null;
         shared_groups: Json;
         template_id: string | null;
         template_install_hash: string | null;
         template_version: number | null;
-        updated_at: Date;
+        updated_at: Date | null;
         user_id: string;
     }
     /** Row of `studio_document_drive_copies`. */
@@ -3972,6 +4267,13 @@ declare namespace DbRow {
         version_id: string | null;
         version_seq: number;
         visibility: string;
+    }
+    /** Row of `studio_org_wh_consent`. */
+    interface StudioOrgWhConsent {
+        accepted_at: Date;
+        accepted_by: string;
+        org_id: string;
+        statement_version: number;
     }
     /** Row of `studio_sheet_documents`. */
     interface StudioSheetDocuments {

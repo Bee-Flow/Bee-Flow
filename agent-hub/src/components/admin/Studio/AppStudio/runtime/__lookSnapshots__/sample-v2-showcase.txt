@@ -34,7 +34,7 @@
                       "Quantity"
                       <span class="[color:var(--error)]" aria-hidden="true">
                         "*"
-                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_v2qty-input" max="99" min="1" name="quantity" step="1" type="number" value="1" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" aria-valuemax="99" aria-valuemin="1" aria-valuenow="1" autocomplete="off" id="cmp_v2qty-input" inputmode="decimal" name="quantity" role="spinbutton" spellcheck="false" type="text" value="1" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
               <div class="flex gap-2 items-center">
                 <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
                   <span>

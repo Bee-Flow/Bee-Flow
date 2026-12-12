@@ -5,14 +5,28 @@
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { BuildCueValue } from '../editor/BuildCueContext';
+import type { SaveFailureKind } from '../editor/saveFailure';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { findNode } from '../state/definitionOps';
 
+/** What a drafted request points at; each part of the editor that drafts one adds its kind. */
+type DraftKind = 'test' | 'measure' | 'codeFile' | 'source';
+
 /** What the editor tells the builder about the request "Change with AI" drafted: where it points. */
 export interface DraftContext {
+    /** The kind of thing the request is about (absent: a component or an action, as before). */
+    kind?: DraftKind;
     nodeId?: string;
     actionId?: string;
     event?: string;
+    /** kind 'test': the test the request is about. */
+    testId?: string;
+    /** kind 'measure': the measure the request is about (its msr_ id). */
+    measureId?: string;
+    /** kind 'codeFile': the path of the code file the request is about. */
+    filePath?: string;
+    /** kind 'source': the source the request is about (its conn_ id). */
+    sourceId?: string;
 }
 
 /**
@@ -22,7 +36,9 @@ export interface DraftContext {
 export interface EditorChrome {
     commitTurn?: (definition: AppDefinition | null | undefined) => void;
     markSaved?: (definition: AppDefinition | null | undefined, version: unknown) => void;
-    flush?: () => Promise<{ ok?: boolean; error?: string } | null | undefined | void>;
+    flush?: () => Promise<{ ok?: boolean; error?: string; kind?: SaveFailureKind } | null | undefined | void>;
+    /** Adopt a definition the server rewrote in another save; false when the tab kept unsaved edits. */
+    adoptServerDefinition?: (definition: AppDefinition, version: number | string) => boolean;
     undoTurn?: () => void;
     publishBuildCue?: (cue: BuildCueValue | null) => void;
     focusAiChat?: () => void;
@@ -63,6 +79,9 @@ export const DATA_QUERY_KEY_FAMILIES = (appId: string): Array<[string, string]> 
     ['studio-app-members', appId],
     ['studio-app-data', appId],
 ];
+
+/** The app's tests (tests/testsApi.ts), read again when an AI turn ends: it may have written or run them. */
+export const TESTS_QUERY_KEY_FAMILY = (appId: string): [string, string] => ['studio-app-tests', appId];
 
 interface ErrorCopy {
     key: string;

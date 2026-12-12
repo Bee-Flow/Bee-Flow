@@ -413,7 +413,7 @@ function buildCatalogSections() {
     ].join('\n');
 
     const dataModelChanges = `Tables that hold rows: a stored computed field (computed.stored:true) is a real column — a new one, or a changed expr, is computed for every existing row on save. A read-time computed field is not evaluated (reads empty): use stored:true for a value you show.\nA field's type converts in place only text↔select, number↔text, integer↔text, integer↔number. app_upsert_table dryRun:true counts the values that cannot convert; the save refuses them unless onUnconvertible:"clear" (empties them).`; // full catalog only
-    const limits = `${LIMITS.MAX_SCREENS} screens; ${LIMITS.MAX_SECTIONS_PER_SCREEN} sections/screen; ${LIMITS.MAX_TOTAL_NODES} total sections+components; ${LIMITS.MAX_ACTIONS} actions; nesting depth ${LIMITS.MAX_DEPTH} (section=1, each container +1); strings ≤${LIMITS.MAX_STRING} chars; formulas ≤${LIMITS.MAX_FORMULA_LEN} chars.`;
+    const limits = `${LIMITS.MAX_SCREENS} screens; ${LIMITS.MAX_SECTIONS_PER_SCREEN} sections/screen; ${LIMITS.MAX_SCREEN_NODES} sections+components per screen; ${LIMITS.MAX_ACTIONS} actions; nesting depth ${LIMITS.MAX_DEPTH} (section=1, each container +1); strings ≤${LIMITS.MAX_STRING} chars; formulas ≤${LIMITS.MAX_FORMULA_LEN} chars.`;
 
     _sections = {
         theme, design, knobs, advancedSizing, screen, components, nodeLogic, actions, steps, bindings, formulas, variables, dataModel, dataModelChanges, limits,

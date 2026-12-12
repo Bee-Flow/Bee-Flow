@@ -47,12 +47,14 @@ const datasetCache = require('./datasetCache');
 const studioAppDbStore = require('../stores/studioAppDbStore');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 const datatableSource = require('./datatableSource');
+const measureDataset = require('./measureDataset.mts');
 const { readError } = require('./readError');
 const { recordListDescriptor, aggregateDescriptor } = require('../core/dataEngine/readDescriptor.mts');
 const { queryWithComputed } = require('../core/dataEngine/computedRead.mts');
 const { isQueryTimeout, QUERY_TIMEOUT } = require('../core/dataEngine/queryTimeout.mts');
 const { relatedForAggregate } = require('../core/dataEngine/aggregateRelated.mts');
 const { relationRead, finishRecords } = require('../core/dataEngine/relationRead.mts');
+const { isLayerTable } = require('../core/dataEngine/dataModel/warehouseWords.mts');
 const log = require('../telemetry/log');
 const { bestEffort } = require('../utils/bestEffort');
 
@@ -75,7 +77,10 @@ function findTable(model, ref) {
 function requireReadableTable(ctx, ref) {
     const table = findTable(ctx.model, ref);
     if (!table) throw readError(404, 'Table not found');
-    if (!rlsGateway.canRead(table, ctx.role)) throw readError(403, 'Forbidden');
+    if (!rlsGateway.canRead(table, ctx.role)) {
+        if (isLayerTable(table)) require('./warehouse/audit.mts').auditLayerRefusal(ctx, table);
+        throw readError(403, 'Forbidden');
+    }
     return table;
 }
 
@@ -230,6 +235,9 @@ async function runSavedDataset(ctx, datasetId, opts = {}) {
         ? await studioAppDataStore.getDataset(datasetId, ctx.app.id, ctx.app.userId)
         : null;
     if (!dataset) throw readError(404, 'Dataset not found');
+    // A saved measure query: the measures read their own tables, each under the viewer's access.
+    // The binding's params are a calculation's parameters, by name.
+    if (measureDataset.isMeasureDescriptor(dataset.descriptor)) return runMeasures(ctx, measureDataset.measureDatasetQuery(dataset.descriptor, params), { refresh });
     const table = requireReadableTable(ctx, dataset.tableId);
     // A saved dataset runs through datasetCache, and that talks directly to the app's own
     // database (studioAppDbStore). A table that fetches its rows from a Studio datatable does
@@ -243,10 +251,19 @@ async function runSavedDataset(ctx, datasetId, opts = {}) {
     return { rows: out.rows, columns: out.columns, truncated: out.truncated, cached: out.cached };
 }
 
+/**
+ * A measure query (appStudio/measureRead.mts): the numbers of the data model's measures for this
+ * viewer, from the cache when the tables have not changed. Postgres only (engine_pg_required).
+ * @param {ReadCtx} ctx
+ * @param {Record<string, unknown>} query
+ * @param {{ refresh?: boolean }} [opts]
+ */
+const runMeasures = (ctx, query, opts = {}) => require('./measureRead.mts').runMeasureRead(ctx, query, { refresh: opts.refresh === true });
+
 // ── Batch descriptors ───────────────────────────────────────────────
 
 /** The read kinds a batch may carry. Connectors are absent on purpose. */
-const BATCH_READ_KINDS = new Set(['records', 'aggregate', 'dataset']);
+const BATCH_READ_KINDS = new Set(['records', 'aggregate', 'dataset', 'measures']);
 
 /**
  * Run ONE descriptor from a batch and answer in the same shape the dedicated
@@ -280,6 +297,8 @@ async function runBatchRead(ctx, read) {
         // `result` mirrors the dataset-binding contract the runtime reads.
         return { payload: { ...out, result: out.rows }, table: null };
     }
+
+    if (kind === 'measures') return { payload: await runMeasures(ctx, read), table: null };
 
     const table = requireReadableTable(ctx, read.tableId);
     if (kind === 'aggregate') {
@@ -321,10 +340,12 @@ async function runBatch(ctx, reads, { onTable } = {}) {
                 continue;
             }
             const status = err && err.safe === true && typeof err.status === 'number' ? err.status : restrictedReadStatus(ctx, read, err);
+            const code = err && err.safe === true && typeof err.code === 'string' ? { code: err.code } : {};
             results.push({
                 id,
                 ok: false,
                 status,
+                ...code,
                 error: status === 500 ? 'Data request failed' : /** @type {Error} */ (err).message,
             });
             if (status === 500) log.error(`[DataReadRunner/batch] ${err && /** @type {Error} */ (err).message}`);
@@ -357,6 +378,7 @@ module.exports = {
     runRecordList,
     runInlineAggregate,
     runSavedDataset,
+    runMeasures,
     runBatchRead,
     runBatch,
     BATCH_READ_KINDS,

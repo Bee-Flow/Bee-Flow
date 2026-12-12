@@ -28,6 +28,7 @@ const crypto = require('crypto');
 
 const { createRecordingDb } = require('../testUtils/mockDb');
 const { preloadStubs } = require('../testUtils/stubRequire');
+const { makeTableStatsFake } = require('../testUtils/tableStatsFake');
 
 process.env.NODE_ENV = 'test';
 // The golden trace is the SQLite engine's; a server would default to Postgres.
@@ -58,7 +59,11 @@ const tables = {
         { id: 'ds-1', app_id: 'app-1', owner_user_id: 'u1', name: 'DS', table_id: 'tbl_aaaaaa', source: '{"t":1}', descriptor: '{"d":1}', cache_ttl_seconds: 30, created_at: T, updated_at: T },
     ],
     studio_app_data_meta: [
-        { app_id: 'app-1', owner_user_id: 'u1', model: JSON.stringify(MODEL), model_version: 3, data_versions: '{"people":4}', row_counts: '{"people":7,"gone":2}', created_at: T, updated_at: T },
+        { app_id: 'app-1', owner_user_id: 'u1', model: JSON.stringify(MODEL), model_version: 3, created_at: T, updated_at: T },
+    ],
+    studio_app_table_stats: [
+        { app_id: 'app-1', table_key: 'people', data_version: 4, row_count: 7 },
+        { app_id: 'app-1', table_key: 'gone', data_version: 0, row_count: 2 },
     ],
     studio_app_members: [
         { app_id: 'app-1', user_id: 'm1', role_key: 'editor', created_at: T },
@@ -79,13 +84,19 @@ const tables = {
     ],
 };
 const seed = JSON.parse(JSON.stringify(tables));
+const statsFake = makeTableStatsFake(tables);
 const mock = createRecordingDb({
     tables,
+    onQuery: (sql, params) => statsFake.answer(sql, params),
     matchers: {
         // The due list joins the app row for its engine, which the equality matcher cannot follow:
         // a sync is listed when its app is on the engine asked for (an app row is on SQLite
         // unless it says otherwise, as the column default has it).
         studio_app_connector_sync: (rows, sql, params) => {
+            // A finish written only by the claim's holder, or by anyone when no token is given.
+            if (sql.includes('($11::text IS NULL OR claim_token = $11)')) {
+                return rows.filter((r) => r.app_id === params[0] && r.connector_id === params[1] && (params[10] == null || r.claim_token === params[10]));
+            }
             if (!/EXISTS \(SELECT 1 FROM studio_apps a/.test(sql)) return undefined;
             const engineOf = (appId) => (tables.studio_apps.find((a) => a.id === appId) || {}).engine || 'sqlite';
             return rows.filter((r) => engineOf(r.app_id) === params[2]);

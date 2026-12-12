@@ -1304,7 +1304,11 @@ describe('App Studio (server/routes/studioApps*.js, studioAppData.js, the builde
     });
 
     it('still answers the list, detail and gallery routes in the read shape', () => {
-        expect(missingFrom(routeSlice(apps, "router.get('/mine'"), ['usage', 'dbBytes', 'dbRatio', 'apps'])).toEqual([]);
+        // /mine answers { apps }, each row built by galleryRows with its storage use.
+        const mine = routeSlice(apps, "router.get('/mine'");
+        expect(missingFrom(mine, ['apps'])).toEqual([]);
+        expect(mine).toContain('await galleryRows(');
+        expect(missingFrom(functionSlice(read('usecases/studioApps/appHelpers.js'), 'galleryRows'), ['usage', 'dbBytes', 'dbRatio'])).toEqual([]);
         expect(missingFrom(routeSlice(apps, "router.get('/:id',"), ['app', 'readOnly'])).toEqual([]);
         expect(missingFrom(routeSlice(apps, "router.get('/templates',"), ['templates'])).toEqual([]);
         expect(missingFrom(routeSlice(apps, "router.post('/',"), ['app', 'dataInstall'])).toEqual([]);
@@ -1344,8 +1348,13 @@ describe('App Studio (server/routes/studioApps*.js, studioAppData.js, the builde
         expect(missingFrom(step, ['ok', 'result', 'error', 'code', 'limit', 'used'])).toEqual([]);
         expect(step).toContain('req.body?.stepIndex');
         expect(routeSlice(run, "router.post('/:id/actions/:actionId/run'")).toContain('req.body?.wait');
-        // A draft runtime's buttons run the draft: runAppAction sends `?draft=1`.
-        expect(routeSlice(run, "router.post('/:id/actions/:actionId/run'")).toContain('req.query?.draft');
+        // A draft runtime's buttons run the draft: runAppAction sends `?draft=1`, which the
+        // route hands to the run gate's runsDraft, and that reads it off the query.
+        expect(routeSlice(run, "router.post('/:id/actions/:actionId/run'")).toContain('pickDefinition(app, req, userId, res)');
+        const gate = read('routes/studioAppRunGate.js');
+        expect(functionSlice(gate, 'pickDefinition')).toContain('runsDraft(req, res, app)');
+        expect(functionSlice(gate, 'runsDraft')).toContain('asksForDraft(req)');
+        expect(functionSlice(gate, 'asksForDraft')).toContain('req.query?.draft');
     });
 
     it('still answers the data routes in the read shape', () => {
@@ -1364,7 +1373,8 @@ describe('App Studio (server/routes/studioApps*.js, studioAppData.js, the builde
     });
 
     it('still persists the builder snapshot keys the session reader reads', () => {
-        expect(read('routes/ai/appStudioBuilder/sessionSnapshot.js')).toContain('res.json({ snapshot })');
+        // { snapshot } with null for a builder who has no session yet; readBuilderSession reads both.
+        expect(read('routes/ai/appStudioBuilder/sessionSnapshot.js')).toContain('res.json({ snapshot: snapshot ?? null })');
         const persist = functionSlice(read('usecases/ai/appStudioBuilder/turnClosing.js'), 'persistTurnSnapshot');
         expect(missingFrom(persist, ['sessionId', 'appId', 'messages', 'lastValidation', 'summary', 'updatedAt', 'lastTier', 'todos', 'brief'])).toEqual([]);
         expect(absentTokens(persist, ['approvedPlan', 'pendingPlan', 'continueToken'])).toEqual([]);

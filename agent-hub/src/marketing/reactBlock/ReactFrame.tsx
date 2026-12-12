@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { buildReactFrameDoc, buildSealedOuterDoc, SEALED_FRAME_SANDBOX, type FrameMode, type FramePolicy } from './frameDoc';
 import type { BlockProps } from './blockProps';
@@ -12,7 +12,7 @@ import type { BlockProps } from './blockProps';
  * that keeps two blocks on one page apart and ignores every other window).
  *
  * The srcdoc is rebuilt only when the code, the stylesheet, the theme or the
- * mode change (that reloads the frame and resets the component's state). New
+ * mode change (that reloads the frame, a sealed one in a fresh element, and resets the component's state). New
  * props are posted into the running frame instead (`bf-react-props`), so live
  * editing a prop keeps the component's state.
  *
@@ -55,6 +55,24 @@ export interface ReactFrameProps {
     onFrameEvent?: (data: Record<string, unknown>) => boolean | void | Promise<boolean | void>;
     /** Fill the parent's height instead of following the content (a fixed box). */
     fill?: boolean;
+    /**
+     * Sealed only: the frame's console.error / console.warn lines (`bf-react-log`, untrusted
+     * text). Given, the frame forwards them; left out (every browser), it keeps them.
+     */
+    onFrameLog?: (line: { level: 'error' | 'warn'; text: string }) => void;
+    /**
+     * Sealed only: whether the component drew (`bf-react-drawn`) or failed to (`bf-react-render-failed`,
+     * its message: untrusted text). Any other error of the frame is not a failed draw.
+     */
+    onFrameDraw?: (outcome: { ok: true } | { ok: false; message: string }) => void;
+    /**
+     * Sealed only: a `bf-call` of a code component (untrusted; runtime/code/capabilityBroker.ts
+     * answers it). Its reply goes back as `bf-reply` to the document that asked. Left out, a call
+     * is dropped and the frame's own timeout answers it.
+     */
+    onFrameCall?: (data: Record<string, unknown>) => Promise<{ id: number; reply: { ok: true; value: unknown } | { ok: false; error: { code: string } } } | null>;
+    /** Sealed only: what a code component reads of the app (`bf-state`), posted on load and on every change. */
+    frameState?: { vars: Record<string, unknown>; strings: Record<string, string> } | null;
 }
 
 type FrameMessage = { type?: unknown; height?: unknown } & Record<string, unknown>;
@@ -84,6 +102,66 @@ async function answerEvent(frame: HTMLIFrameElement, data: FrameMessage, handler
     frame.contentWindow?.postMessage({ type: 'bf-react-result', id, ok }, '*');
 }
 
+/** Hand a code component's call to the broker, and its reply, rebuilt, to the document that asked. */
+async function answerCall(frame: HTMLIFrameElement, data: FrameMessage, handler: ReactFrameProps['onFrameCall'], stillCurrent: () => boolean): Promise<void> {
+    let out: Awaited<ReturnType<NonNullable<ReactFrameProps['onFrameCall']>>> = null;
+    try {
+        out = (await handler?.(data)) ?? null;
+    } catch {
+        out = eventId(data) === null ? null : { id: eventId(data) as number, reply: { ok: false, error: { code: 'failed' } } };
+    }
+    if (!out || !stillCurrent()) return;
+    const message = out.reply.ok
+        ? { type: 'bf-reply', id: out.id, ok: true, value: out.reply.value }
+        : { type: 'bf-reply', id: out.id, ok: false, error: { code: out.reply.error.code } };
+    // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the sealed frame has an opaque origin; the reply answers a call this instance's broker checked
+    frame.contentWindow?.postMessage(message, '*');
+}
+
+function postState(frame: HTMLIFrameElement | null, state: ReactFrameProps['frameState']): void {
+    if (!state) return;
+    // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- the sealed frame has an opaque origin; the state holds the variables and texts this instance declared
+    frame?.contentWindow?.postMessage({ type: 'bf-state', vars: state.vars, strings: state.strings }, '*');
+}
+
+type Notices = Pick<ReactFrameProps, 'onFrameLog' | 'onFrameDraw'>;
+
+const NOTICES = new Set(['bf-react-log', 'bf-react-render-failed', 'bf-react-drawn']);
+/** A console line or the outcome of a draw: what the page hears of the frame, not what it does. */
+const isNotice = (data: FrameMessage): boolean => NOTICES.has(String(data.type));
+
+/** A console line handed to the log listener as text; a draw's outcome (a failure with its message) to the draw listener. */
+function forwardNotice(data: FrameMessage, listeners: Notices): void {
+    if (data.type === 'bf-react-drawn') { listeners.onFrameDraw?.({ ok: true }); return; }
+    if (data.type === 'bf-react-render-failed') {
+        if (typeof data.message === 'string') listeners.onFrameDraw?.({ ok: false, message: data.message });
+        return;
+    }
+    if (typeof data.text === 'string') listeners.onFrameLog?.({ level: data.level === 'warn' ? 'warn' : 'error', text: data.text });
+}
+
+/**
+ * The key of the frame element for a document. A sealed frame (an App Studio block) gets a new
+ * element for every new document: a browser keeps the document an iframe was inserted with when its
+ * srcdoc changes again before that first one loaded (a block drawn at once from a cached build:
+ * first with the stand-in theme, the page's theme a moment later). The website's block keeps its
+ * element, so a new theme or language never shows an empty frame while the new document loads.
+ */
+function useDocKey(srcDoc: string | undefined, sealed: boolean): number {
+    const [docKey, setDocKey] = useState(0);
+    useAdjustOnChange([srcDoc] as const, () => { if (sealed) setDocKey((k) => k + 1); });
+    return docKey;
+}
+
+/** The latest state for a code component's frame, posted whenever it changes; the ref for the load handler. */
+function useFrameState(frameRef: RefObject<HTMLIFrameElement | null>, sealed: boolean, frameState: ReactFrameProps['frameState']) {
+    const stateJson = frameState ? JSON.stringify(frameState) : '';
+    const latest = useRef(frameState);
+    useEffect(() => { latest.current = frameState; }, [frameState]);
+    useEffect(() => { if (sealed && stateJson) postState(frameRef.current, latest.current); }, [frameRef, sealed, stateJson]);
+    return latest;
+}
+
 /** The frame's height from a resize message, or null when the message carries none. */
 function reportedHeight(data: FrameMessage): number | null {
     const h = Number(data.height);
@@ -91,8 +169,11 @@ function reportedHeight(data: FrameMessage): number | null {
     return Math.min(Math.ceil(h), MAX_FRAME_HEIGHT);
 }
 
-export default function ReactFrame({ runtime, compiled, css, theme, props, mode, minHeight, title, lang = '', policy = 'site', onFrameEvent, fill = false }: ReactFrameProps) {
+export default function ReactFrame({ runtime, compiled, css, theme, props, mode, minHeight, title, lang = '', policy = 'site', onFrameEvent, fill = false, onFrameLog, onFrameDraw, onFrameCall, frameState = null }: ReactFrameProps) {
     const sealed = policy === 'sealed';
+    const log = sealed && Boolean(onFrameLog);
+    const notices = useRef<Notices>({ onFrameLog, onFrameDraw });
+    useEffect(() => { notices.current = { onFrameLog, onFrameDraw }; }, [onFrameLog, onFrameDraw]);
     const frameRef = useRef<HTMLIFrameElement>(null);
     const [height, setHeight] = useState(minHeight);
 
@@ -106,18 +187,22 @@ export default function ReactFrame({ runtime, compiled, css, theme, props, mode,
     // The props the document is built with: the ones current when the
     // document last had to be rebuilt, not every later edit.
     const [docProps, setDocProps] = useState(currentProps);
-    useAdjustOnChange([runtime, compiled, css, theme, mode, lang, policy], () => setDocProps(currentProps));
+    useAdjustOnChange([runtime, compiled, css, theme, mode, lang, policy, log], () => setDocProps(currentProps));
     const srcDoc = useMemo(
         () => {
             if (runtime === null) return undefined;
-            const doc = buildReactFrameDoc({ runtime, compiled, css, theme, props: docProps, mode, lang, policy });
+            const doc = buildReactFrameDoc({ runtime, compiled, css, theme, props: docProps, mode, lang, policy, log });
             // Sealed: the component's frame sits inside an outer frame whose policy it cannot navigate past (frameDoc.ts).
             return policy === 'sealed' ? buildSealedOuterDoc(doc, title) : doc;
         },
-        [runtime, compiled, css, theme, docProps, mode, lang, policy, title],
+        [runtime, compiled, css, theme, docProps, mode, lang, policy, title, log],
     );
+    const docKey = useDocKey(srcDoc, sealed);
     const onEvent = useRef(onFrameEvent);
     useEffect(() => { onEvent.current = onFrameEvent; }, [onFrameEvent]);
+    const onCall = useRef(onFrameCall);
+    useEffect(() => { onCall.current = onFrameCall; }, [onFrameCall]);
+    const latestState = useFrameState(frameRef, sealed, frameState);
     // Which document the frame holds: an answer goes only to the document whose event it answers.
     const docGeneration = useRef(0);
     useEffect(() => { docGeneration.current += 1; }, [srcDoc]);
@@ -132,10 +217,15 @@ export default function ReactFrame({ runtime, compiled, css, theme, props, mode,
             const frame = frameRef.current;
             if (!frame || e.source !== frame.contentWindow) return;
             const data = (e.data && typeof e.data === 'object' ? e.data : {}) as FrameMessage;
-            if (data.type === 'bf-react-event') {
+            if (isNotice(data)) {
+                if (sealed) forwardNotice(data, notices.current);
+                return;
+            }
+            if (data.type === 'bf-call' || data.type === 'bf-react-event') {
                 if (!sealed) return;
                 const asked = docGeneration.current;
-                void answerEvent(frame, data, onEvent.current, () => docGeneration.current === asked && frameRef.current === frame);
+                const current = () => docGeneration.current === asked && frameRef.current === frame;
+                void (data.type === 'bf-call' ? answerCall(frame, data, onCall.current, current) : answerEvent(frame, data, onEvent.current, current));
                 return;
             }
             if (data.type !== 'bf-react-resize') return;
@@ -151,10 +241,12 @@ export default function ReactFrame({ runtime, compiled, css, theme, props, mode,
     // props at all: it always gets them here.
     const onLoad = () => {
         if (sealed || latestProps.current !== docProps) postProps(frameRef.current, latestProps.current);
+        if (sealed) postState(frameRef.current, latestState.current);
     };
 
     return (
         <iframe
+            key={docKey}
             ref={frameRef}
             srcDoc={srcDoc}
             title={title}

@@ -35,6 +35,14 @@ const FIXTURES = [
             'PATCH /api/studio-apps/:id/data/tables/:tableId/records/:recordId', 'GET /api/studio-apps/:id/datasets',
             'POST /api/studio-apps/:id/datasets', 'DELETE /api/studio-apps/:id/datasets/:datasetId',
             'PUT /api/studio-apps/:id/datasets/:datasetId',
+            // The restore points of the data model (routes/studio/appDataRestore.mts).
+            'GET /api/studio-apps/:id/data/restore-points', 'POST /api/studio-apps/:id/data/tables/:tableId/removed-fields/:fieldId/restore',
+            'POST /api/studio-apps/:id/data/tables/:tableId/restore', 'POST /api/studio-apps/:id/data/tables/:tableId/removed/erase',
+            // The change route of a field (routes/studio/appDataFieldChange.mts).
+            'POST /api/studio-apps/:id/data/tables/:tableId/fields/:fieldId/change/preview',
+            'POST /api/studio-apps/:id/data/tables/:tableId/fields/:fieldId/change', 'GET /api/studio-apps/:id/data/field-changes',
+            'POST /api/studio-apps/:id/data/field-changes/:changeId/switch', 'POST /api/studio-apps/:id/data/field-changes/:changeId/finish',
+            'POST /api/studio-apps/:id/data/field-changes/:changeId/cancel',
         ],
     },
     {
@@ -113,6 +121,37 @@ const FIXTURES = [
         ],
     },
     {
+        // The code of an app (routes/studioApps/code.mts): the files and the build are the owner's,
+        // an artifact the owner's or the published audience's. The app of org B is unpublished, so
+        // a member of org A gets 404 on every route, and the owner the overview.
+        kind: 'studioAppCode',
+        mount: '/api/studio-apps',
+        router: () => require('../../routes/studioApps/code.mts').codeRouter,
+        create: async ({ orgId, userId, index }) => {
+            const studioAppStore = require('../../stores/studioAppStore');
+            const app = await studioAppStore.createStudioApp({ userId, organizationId: orgId, name: `Code app ${index}` });
+            return app.id;
+        },
+        params: { digest: 'a'.repeat(64) },
+        queries: {
+            'GET /api/studio-apps/:id/code/file': 'path=components%2FProbe%2Findex.tsx',
+            'PUT /api/studio-apps/:id/code/file': 'path=components%2FProbe%2Findex.tsx',
+            'DELETE /api/studio-apps/:id/code/file': 'path=components%2FProbe%2Findex.tsx',
+        },
+        bodies: {
+            'POST /api/studio-apps/:id/code/check-model': { model: { tables: [] } },
+            'PUT /api/studio-apps/:id/code/file': { text: 'export {};\n', expectedVersion: 0 },
+            'DELETE /api/studio-apps/:id/code/file': { expectedVersion: 1 },
+            'POST /api/studio-apps/:id/code/build': {},
+            'POST /api/studio-apps/:id/code/errors': { errors: [{ component: 'Probe', buildId: null, kind: 'render' }] },
+        },
+        routes: [
+            'GET /api/studio-apps/:id/code', 'GET /api/studio-apps/:id/code/file', 'GET /api/studio-apps/:id/code/artifacts/:digest', 'POST /api/studio-apps/:id/code/check-model',
+            'PUT /api/studio-apps/:id/code/file', 'DELETE /api/studio-apps/:id/code/file', 'POST /api/studio-apps/:id/code/build',
+            'POST /api/studio-apps/:id/code/errors',
+        ],
+    },
+    {
         // What the AI of an app can reach (routes/studioApps/aiCapabilities.js): owner only, so a
         // member of org A gets 404, and the owner the capabilities.
         kind: 'studioAppAiCapabilities',
@@ -124,6 +163,56 @@ const FIXTURES = [
             return app.id;
         },
         routes: ['GET /api/studio-apps/:id/ai-capabilities'],
+    },
+    {
+        // The saved tests of an app (routes/studioApps/tests.mts): every route sits behind the
+        // editor gate of the app, so a member of org A gets 404 on all of them.
+        kind: 'studioAppTests',
+        mount: '/api/studio-apps',
+        router: () => require('../../routes/studioApps/tests.mts').makeTestsRouter(),
+        create: async ({ orgId, userId, index }) => {
+            const studioAppStore = require('../../stores/studioAppStore');
+            const app = await studioAppStore.createStudioApp({ userId, organizationId: orgId, name: `Tests app ${index}` });
+            return app.id;
+        },
+        params: { testId: '00000000-0000-4000-8000-000000000001' },
+        bodies: {
+            'POST /api/studio-apps/:id/tests': { kind: 'action', target: { actionId: 'a1' }, name: 'probe', spec: { expect: [] } },
+            'PUT /api/studio-apps/:id/tests/:testId': { spec: { expect: [] } },
+            'POST /api/studio-apps/:id/tests/:testId/confirm': { intent: 'probe' },
+        },
+        routes: [
+            'GET /api/studio-apps/:id/tests',
+            'POST /api/studio-apps/:id/tests',
+            'POST /api/studio-apps/:id/tests/run',
+            'GET /api/studio-apps/:id/tests/:testId',
+            'PUT /api/studio-apps/:id/tests/:testId',
+            'POST /api/studio-apps/:id/tests/:testId/confirm',
+            'DELETE /api/studio-apps/:id/tests/:testId',
+        ],
+    },
+    {
+        // The check before publication (routes/studioApps/goLive.mts): owner only, so a member of
+        // org A gets the 404 of an unknown app on every route.
+        kind: 'studioAppGoLive',
+        mount: '/api/studio-apps',
+        router: () => require('../../routes/studioApps/goLive.mts').makeGoLiveRouter(),
+        create: async ({ orgId, userId, index }) => {
+            const studioAppStore = require('../../stores/studioAppStore');
+            const app = await studioAppStore.createStudioApp({ userId, organizationId: orgId, name: `Check app ${index}` });
+            return app.id;
+        },
+        bodies: {
+            'PUT /api/studio-apps/:id/golive/policy': { policy: 'warn' },
+            'POST /api/studio-apps/:id/golive/approval': { keys: ['probe'] },
+        },
+        routes: [
+            'GET /api/studio-apps/:id/golive',
+            'GET /api/studio-apps/:id/golive/waiting',
+            'POST /api/studio-apps/:id/golive/run',
+            'PUT /api/studio-apps/:id/golive/policy',
+            'POST /api/studio-apps/:id/golive/approval',
+        ],
     },
     {
         // The address of a webhook trigger (routes/studioAppWebhook.mts), served beside the owner's
@@ -192,7 +281,8 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/large-datasets', 'POST /api/studio-apps/:id/large-datasets/:datasetId/complete',
             'POST /api/studio-apps/:id/public-pages', 'POST /api/studio-apps/:id/runtime/connectors/:connectorId/refresh',
             'POST /api/studio-apps/:id/template-upgrade', 'POST /api/studio-apps/:id/versions/:versionId/restore',
-            'PUT /api/studio-apps/:id', 'PUT /api/studio-apps/:id/definition',
+            'POST /api/studio-apps/:id/versions/:versionId/republish',
+            'PUT /api/studio-apps/:id','PUT /api/studio-apps/:id/definition',
             'PUT /api/studio-apps/:id/large-datasets/:datasetId/parts/:n',
             'DELETE /api/studio-apps/:id/large-datasets/:datasetId', 'DELETE /api/studio-apps/:id/public-pages/:token',
             'DELETE /api/studio-apps/:id',

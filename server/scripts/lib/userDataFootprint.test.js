@@ -93,6 +93,26 @@ test('discovery that fails or finds no table throws instead of declaring users e
     }
 });
 
+test('a person column named per table counts in that table only: the same name elsewhere means something else', async () => {
+    const { pg, db } = pgliteDb();
+    try {
+        await pg.exec(`
+            CREATE TABLE studio_app_wh_sources (app_id TEXT, source_id TEXT, confirmed_owner TEXT);
+            CREATE TABLE studio_org_wh_consent (org_id TEXT, accepted_by TEXT NOT NULL);
+            CREATE TABLE studio_app_wh_ai_values (app_id TEXT, object_id TEXT, enabled_by TEXT NOT NULL);
+            CREATE TABLE risks (id SERIAL PRIMARY KEY, accepted_by TEXT);
+        `);
+        const tables = await discoverUserTables(db);
+        assert.deepEqual(tables, [
+            { table: 'studio_app_wh_ai_values', columns: ['enabled_by'] },
+            { table: 'studio_app_wh_sources', columns: ['confirmed_owner'] },
+            { table: 'studio_org_wh_consent', columns: ['accepted_by'] },
+        ]);
+    } finally {
+        await pg.close();
+    }
+});
+
 test('identifiers are quoted, so an odd table name cannot break or extend the count query', async () => {
     const sent = [];
     const db = { async query(sql, params) { sent.push({ sql, params }); return { rows: [{ n: 0 }] }; } };

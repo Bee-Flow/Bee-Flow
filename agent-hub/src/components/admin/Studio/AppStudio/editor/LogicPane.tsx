@@ -1,4 +1,7 @@
+import { useMemo } from 'react';
 import type { ComponentType } from 'react';
+import useTranslation from '@/hooks/useTranslation';
+import { actionWordsOfDefinition } from '../tests/actionWords';
 import LogicaTabJs from './LogicaTab';
 import LogicView from './LogicView';
 import type { RevealTarget } from './header/headerModel';
@@ -31,12 +34,16 @@ export interface LogicPaneProps {
  * editor loads it when the view opens (Advanced mode, or Run history) and not with the canvas.
  */
 export default function LogicPane({ app, definition, onCommit, saveNotices, disabled = false, onReveal, runsOnly = false, onOpenLogic }: LogicPaneProps) {
+    const { t } = useTranslation();
+    // The run log names each action the way the Tests view does, never by its id.
+    const actionWords = useMemo(() => actionWordsOfDefinition(definition?.actions, t), [definition?.actions, t]);
     return (
         <LogicView
             appId={app.id}
             actionIds={Object.keys(definition?.actions ?? {})}
             runsOnly={runsOnly}
             onOpenLogic={onOpenLogic}
+            actionWords={actionWords}
             logic={<LogicaTab app={app} definition={definition} onCommit={onCommit} saveNotices={saveNotices} disabled={disabled} onReveal={onReveal} />}
         />
     );

@@ -135,7 +135,30 @@ describe('EditorHeader on an app nobody manages', () => {
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(await screen.findByRole('menuitem', { name: /Version history/ }));
         await user.click(await screen.findByRole('button', { name: 'Restore' }));
+        await user.click(await screen.findByRole('button', { name: 'Restore this version' }));
         expect(await screen.findByTestId('managed-part-banner')).toHaveTextContent('UAT.');
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull());
+    });
+});
+
+describe('EditorHeader for a builder of the app', () => {
+    it('has no Publish: one line says the owner publishes, and the view-as capsule does not call the builder Owner', () => {
+        renderHeader({ buildRole: 'builder' });
+        expect(screen.queryByTestId('publish-pill')).toBeNull();
+        expect(screen.getByTestId('owner-publishes')).toHaveTextContent('The owner publishes this app');
+        // The editing view's narrower header folds the View-as capsule away: a Builder capsule takes its
+        // place there, and the line stays down to 44rem (it used to fold at the same width as the capsule).
+        expect(screen.getByTestId('builder-capsule')).toHaveTextContent('Builder');
+        expect(screen.getByTestId('builder-capsule').className).toContain('@max-4xl/edhead:inline-flex');
+        expect(screen.getByTestId('owner-publishes').className).not.toContain('@max-4xl/edhead:hidden');
+        expect(screen.getByTestId('view-as-capsule')).toHaveTextContent('Builder');
+        expect(screen.getByTestId('view-as-capsule')).not.toHaveTextContent('Owner');
+    });
+
+    it('the owner keeps Publish and the Owner capsule', () => {
+        renderHeader({ buildRole: 'owner' });
+        expect(screen.getByTestId('publish-pill')).toBeTruthy();
+        expect(screen.queryByTestId('owner-publishes')).toBeNull();
+        expect(screen.getByTestId('view-as-capsule')).toHaveTextContent('Owner');
     });
 });

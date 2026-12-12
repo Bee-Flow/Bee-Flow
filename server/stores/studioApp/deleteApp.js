@@ -7,6 +7,7 @@
 const { dep } = require('./deps');
 const { guardOf, inTx } = require('./shared');
 const { mapAppRow } = require('./rowMappers');
+const { storeError } = require('../lib/storeError');
 
 const log = dep('log');
 
@@ -20,6 +21,43 @@ async function forgetCachedState(/** @type {string} */ id) {
         if (typeof dbStore.invalidate === 'function') await dbStore.invalidate(id);
     } catch (e) {
         log.warn(`[StudioAppStore] delete ${id}: cached engine state not dropped: ${/** @type {Error} */ (e).message}`);
+    }
+}
+
+/** Is this app's data in the separate app database (studio_apps.data_database, stores/appDataDb.mts)? */
+const inAppDatabase = (/** @type {{ engine?: string, data_database?: string } | null | undefined} */ row) =>
+    Boolean(row && row.engine === 'pg' && row.data_database === 'app');
+
+const appDatabaseUnavailable = () => storeError(503, 'app_database_unavailable',
+    'The data of this app is in the separate app database, which this server cannot reach now. Nothing was deleted; try again later.');
+
+/**
+ * Refuse, before anything is deleted, the delete of an app whose data is in the app database while
+ * this server has none (STUDIO_APP_DATABASE_URL not set) or it does not answer: the row is the only
+ * way to find that data, so it may not go first.
+ * @param {{ engine?: string, data_database?: string }} row
+ */
+async function assertAppDatabaseReachable(row) {
+    if (!inAppDatabase(row)) return;
+    const appData = dep('appDataDb')();
+    if (!appData.appDataPool() || !(await appData.appDatabaseReachable())) throw appDatabaseUnavailable();
+}
+
+/**
+ * Step 3, for an app whose data is in the app database: its schema goes there, inside the core
+ * transaction that holds the row and before the row goes. A failure throws (503), the core
+ * transaction rolls back, and the row stays, so the delete can be tried again; a schema without a
+ * row would never be found again.
+ * @param {string} id
+ */
+async function dropInAppDatabase(id) {
+    const appData = dep('appDataDb')();
+    if (!appData.appDataPool()) throw appDatabaseUnavailable();
+    try {
+        await appData.runAppData(`DROP SCHEMA IF EXISTS ${appSchemaIdent(id)} CASCADE`);
+    } catch (e) {
+        log.error(`[StudioAppStore] delete ${id}: purge in the app database FAILED, the app stays: ${/** @type {Error} */ (e).message}`);
+        throw appDatabaseUnavailable();
     }
 }
 
@@ -38,6 +76,10 @@ async function forgetCachedState(/** @type {string} */ id) {
  * The purge runs BEFORE the row goes (the row is how we find the data) and is
  * best-effort per artifact: a RustFS hiccup must not leave an app that cannot
  * be deleted at all, so failures are logged loudly and the deletion proceeds.
+ * The one exception is an app whose data is in the separate app database
+ * (stores/appDataDb.mts): there the row goes only after the schema did, and a
+ * delete the app database cannot take is refused with 503 (nothing deleted when
+ * that is known up front, the row kept when the drop itself fails).
  */
 async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
     await io.ready();
@@ -45,6 +87,7 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
     if (!r) return null;
     // An app of a Solution stage is retired by a deploy, never deleted by hand.
     await guardOf(io).assertManagedWrite({ kind: 'app', projectId: r.project_id ?? null, changedKeys: ['delete'], managedWrite });
+    await assertAppDatabaseReachable(r);
 
     // 1. The per-app database, through the engine facade (sqlite: local handle
     //    + RustFS blob + metadata; pg: DROP SCHEMA CASCADE).
@@ -95,6 +138,8 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
     //    step 1 (the engine refused the purge then, the app was still on
     //    SQLite); the schema that move committed goes here, with the row.
     //    `SELECT *`: an older table has no `engine` column.
+    //    An app whose data is in the separate app database: its schema goes
+    //    there first (dropInAppDatabase), and the row only when that worked.
     await inTx(io, async (client) => {
         const cur = (await client.query(
             `SELECT * FROM studio_apps WHERE id = $1 AND user_id = $2 FOR UPDATE`, [id, ownerId],
@@ -103,7 +148,8 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
         await guardOf(io).assertManagedWrite({
             kind: 'app', projectId: cur.project_id ?? null, changedKeys: ['delete'], managedWrite, client,
         });
-        if (cur.engine === 'pg') await client.query(`DROP SCHEMA IF EXISTS ${appSchemaIdent(id)} CASCADE`);
+        if (inAppDatabase(cur)) await dropInAppDatabase(id);
+        else if (cur.engine === 'pg') await client.query(`DROP SCHEMA IF EXISTS ${appSchemaIdent(id)} CASCADE`);
         await client.query(`DELETE FROM studio_apps WHERE id = $1 AND user_id = $2`, [id, ownerId]);
     });
     await forgetCachedState(id);

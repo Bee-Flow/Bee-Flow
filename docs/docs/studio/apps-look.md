@@ -214,6 +214,12 @@ The AI builder lists the uploaded files with `app_list_assets`. It cannot upload
 - **Value format.** In the app settings, **Value format** sets the language, the currency, the
   date style and the time zone the app writes numbers and dates in. One column, chart or stat can
   override it (`formatOptions`: `currency`, `decimals`, `pattern`, `compact`, `percentScale`).
+  On the Postgres engine the time zone is also the one the app's days are computed in: a day or
+  month in a chart, and a date stored from a moment. A new app starts with the organisation's zone
+  (`Europe/Amsterdam` until organisations have a zone setting of their own). The zone must be a
+  zone name such as `Europe/Amsterdam`; an offset such as `+01:00` is not accepted. After a publish
+  or a data model change that sets another zone, the server that made the change uses it at once;
+  with several server replicas the others follow within a minute.
 - **Cell templates.** A column with format `template` shows the result of a formula
   (`item.first + " " + item.last`). The result is plain text, never markup. Sorting and filtering
   still use the value under the column's key.
@@ -245,7 +251,9 @@ Inside a React block's frame:
 
 A custom block gets the variables, but no script, no helper classes and no loaded fonts. In the
 inspector, both kinds show a summary (what it shows, which events it fires, whether it is ready); the
-source and stylesheet are under **Advanced**. The phone app does not draw a React block.
+source and stylesheet are under **Advanced**. The phone app does not draw a React block. How the
+server builds and type-checks a block, and how an operator turns code in apps off, is in
+[Code in apps](./apps-code.md).
 
 ## What stays the same
 

@@ -178,6 +178,17 @@ function PlacementFields({ style, patch, disabled, t }: FieldsProps) {
     );
 }
 
+/**
+ * Whether LayoutSection draws the knob group `name` for this node (type null: a section). The
+ * style section's list of added knob groups leaves those out, so the same knobs are not offered
+ * twice (once as "Layout", once under the group's own name).
+ */
+export function layoutDrawsGroup(name: string, type: string | null, knobs: readonly string[]): boolean {
+    if (name === 'placement') return knobs.includes('span');
+    if (name === 'grid_columns') return type === null || GRID_CONTAINER_TYPES.includes(type);
+    return false;
+}
+
 /** The `type` LayoutSection takes: null for a section, else the node's type. */
 export function layoutTypeOf(isSection: boolean, node: { type?: string } | null | undefined): string | null {
     return isSection ? null : (node?.type ?? '');

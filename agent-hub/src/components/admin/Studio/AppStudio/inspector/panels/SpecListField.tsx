@@ -4,7 +4,8 @@ import useTranslation from '@/hooks/useTranslation';
 import FormField from '@/components/shared/FormField';
 import { RepeatableList, inputCls } from '@/components/admin/product-website/fields';
 import { actionOptions } from '../actionLabels';
-import { humanize, itemTitle, newListItem, setItemKey } from './specProps';
+import { itemTitle, newListItem, setItemKey } from './specProps';
+import { useSpecPropLabel } from './specPropLabel';
 import type { ListItem, PropSpec } from './specProps';
 import type { BindingInput } from '../../runtime/resolveBinding.types';
 import type { AppDefinition, AppNode } from '../appDefinition';
@@ -38,6 +39,7 @@ function isActionKey(key: string) {
 
 function EnumItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
     const { t } = useTranslation();
+    const name = useSpecPropLabel(itemKey);
     const values = fs.values || [];
     const offerDefault = !fs.required && !values.includes(null);
     return (
@@ -45,7 +47,7 @@ function EnumItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
             className={inputCls}
             value={value == null ? '' : String(value)}
             onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}
-            aria-label={humanize(itemKey)}
+            aria-label={name}
         >
             {offerDefault ? (
                 <option value="">
@@ -62,6 +64,7 @@ function EnumItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
 }
 
 function NumberItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
+    const name = useSpecPropLabel(itemKey);
     return (
         <input
             type="number"
@@ -75,18 +78,19 @@ function NumberItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
                 if (e.target.value === '' || !Number.isFinite(n)) { onChange(null); return; }
                 onChange(fs.type === 'int' ? Math.round(n) : n);
             }}
-            aria-label={humanize(itemKey)}
+            aria-label={name}
         />
     );
 }
 
 function ActionItem({ itemKey, value, onChange, definition }: ItemFieldProps) {
     const { t } = useTranslation();
+    const name = useSpecPropLabel(itemKey);
     const actions = actionOptions(definition);
     const current = typeof value === 'string' ? value : '';
     const known = !current || actions.some((a) => a.id === current);
     return (
-        <select className={inputCls} value={current} onChange={(e) => onChange(e.target.value || null)} aria-label={humanize(itemKey)}>
+        <select className={inputCls} value={current} onChange={(e) => onChange(e.target.value || null)} aria-label={name}>
             <option value="">{t('studio_apps_more_options.no_action', 'No action')}</option>
             {actions.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
             {known ? null : <option value={current}>{current}</option>}
@@ -95,20 +99,22 @@ function ActionItem({ itemKey, value, onChange, definition }: ItemFieldProps) {
 }
 
 function TextItem({ itemKey, value, onChange }: ItemFieldProps) {
+    const name = useSpecPropLabel(itemKey);
     return (
         <input
             type="text"
             className={inputCls}
             value={value == null ? '' : String(value)}
             onChange={(e) => onChange(e.target.value)}
-            placeholder={humanize(itemKey)}
+            placeholder={name}
             spellCheck={false}
-            aria-label={humanize(itemKey)}
+            aria-label={name}
         />
     );
 }
 
 function BooleanItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
+    const name = useSpecPropLabel(itemKey);
     const checked = value === undefined || value === null ? fs.default === true : !!value;
     return (
         <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
@@ -118,7 +124,7 @@ function BooleanItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
                 onChange={(e) => onChange(e.target.checked)}
                 className="accent-[var(--accent-primary)]"
             />
-            {humanize(itemKey)}
+            {name}
         </label>
     );
 }
@@ -126,6 +132,7 @@ function BooleanItem({ itemKey, fs, value, onChange }: ItemFieldProps) {
 /** The control for one key of one item, without its label. */
 function ItemControl(props: ItemFieldProps) {
     const { itemKey, fs, value, onChange, definition, node } = props;
+    const name = useSpecPropLabel(itemKey);
     switch (fs.type) {
         case 'enum': return <EnumItem {...props} />;
         case 'int':
@@ -138,7 +145,7 @@ function ItemControl(props: ItemFieldProps) {
         case 'list':
             return (
                 <SpecListField
-                    label={humanize(itemKey)}
+                    label={name}
                     itemShape={fs.itemShape}
                     maxItems={fs.maxItems}
                     items={Array.isArray(value) ? value as ListItem[] : undefined}
@@ -155,11 +162,12 @@ function ItemControl(props: ItemFieldProps) {
 /** One key of one item: a labelled control (a checkbox and a nested list carry their own label). */
 export function ItemField(props: ItemFieldProps) {
     const { fs, itemKey } = props;
+    const name = useSpecPropLabel(itemKey);
     if (fs.type === 'object') return null; // formatOptions: the bespoke panel's own fields
     if (fs.type === 'boolean') return <BooleanItem {...props} />;
     if (fs.type === 'list') return <ItemControl {...props} />;
     return (
-        <FormField label={<span className="text-xs text-[var(--text-secondary)]">{humanize(itemKey)}</span>}>
+        <FormField label={<span className="text-xs text-[var(--text-secondary)]">{name}</span>}>
             <ItemControl {...props} />
         </FormField>
     );
@@ -210,7 +218,8 @@ export function SpecListField({ label, itemShape, items, onChange, disabled = fa
                 items={Array.isArray(items) ? items : []}
                 onChange={onChange}
                 makeNew={() => newListItem(itemShape)}
-                addLabel={t('studio_apps_panels.spec.add_item', 'Add {item}', { item: label.toLowerCase().replace(/s$/, '') })}
+                // The name as it is, in the person's language: cutting a final "s" is English grammar that breaks a Dutch name.
+                addLabel={t('studio_apps_panels.spec.add_item', 'Add {item}', { item: label.toLowerCase() })}
                 collapsible
                 maxItems={maxItems}
                 itemLabel={(item: ListItem) => itemTitle(item, itemShape)}

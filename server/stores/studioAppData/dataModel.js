@@ -13,18 +13,26 @@ const { parseJSON } = require('../lib/json');
 const { storeError } = require('../lib/managedParts');
 const { initDB } = require('./schema');
 const { mapMetaRow } = require('./rowMappers');
-const { recountRows, bumpDataVersion } = require('./rowCounts');
-const { buildMigrationReport, applyPlanned, previewAgainst } = require('./migrationPreview.mts');
-const { isAdditiveStatement, changedRuleStatements } = require('./additiveStatements.mts');
-const { bestEffort } = require('../../utils/bestEffort');
+const { recountRows } = require('./rowCounts');
+const { applyPlanned, previewAgainst } = require('./migrationPreview.mts');
+const { additiveModel } = require('./additiveModel.mts');
+const { restructuredTables, busyTables, tableBusyMessage } = require('./tableBusy.mts');
 // db.withTransaction's runner over io.getClient, so a test hands in its own database.
 const { runTransaction, rollback } = require('../../utils/txRollback');
+// The check before publication of a published app's model (modelSaveGate.js).
+const { checkGoLive } = require('./modelSaveGate');
+const { guardMigration } = require('./migrationGuard.mts');
+const { afterCommit } = require('./dataModelAfterCommit.mts');
+const { makeReconcile } = require('./reconcileModel.mts');
 
 // The data-model contract (appStudio/dataModel) sits in the server's import
 // cycle; the barrel hands it in through cycleDeps.
 const planMigration = (...a) => deps.dataModel.planMigration(...a);
 const validateDataModel = (...a) => deps.dataModel.validateDataModel(...a);
 const emptyDataModel = (...a) => deps.dataModel.emptyDataModel(...a);
+// A model a newer installation wrote (core/dataEngine/dataModel/modelVersion.mts).
+const isDataModelNewer = (/** @type {unknown} */ m) => deps.dataModel.isDataModelNewer(m);
+const dataModelNewerMessage = (/** @type {unknown} */ m) => deps.dataModel.dataModelNewerMessage(m);
 
 // ── Data model (CAS + migration) ────────────────────────────────────
 
@@ -43,59 +51,22 @@ async function getDataModel(appId, ownerId, { reconcile = false } = {}) {
             log.warn(`[StudioAppDataStore] reconcile failed for ${appId}: ${/** @type {Error} */ (e).message}`);
         }
     }
+    // The data versions and row counts live in studio_app_table_stats (./rowCounts.js), one row
+    // per table; the maps are put back together here so the returned shape stays the same.
     const r = await getOne(
-        `SELECT * FROM studio_app_data_meta WHERE app_id = $1 AND owner_user_id = $2`,
+        `SELECT m.app_id, m.owner_user_id, m.model, m.model_version, m.created_at, m.updated_at,
+                COALESCE((SELECT jsonb_object_agg(s.table_key, s.data_version) FROM studio_app_table_stats s
+                           WHERE s.app_id = m.app_id AND s.data_version > 0), '{}'::jsonb) AS data_versions,
+                COALESCE((SELECT jsonb_object_agg(s.table_key, s.row_count) FROM studio_app_table_stats s
+                           WHERE s.app_id = m.app_id AND s.row_count IS NOT NULL), '{}'::jsonb) AS row_counts
+           FROM studio_app_data_meta m WHERE m.app_id = $1 AND m.owner_user_id = $2`,
         [appId, ownerId]
     );
     return r ? mapMetaRow(r) : null;
 }
 
-/**
- * Detect and report the SQLite-ahead-of-Postgres residual window. saveDataModel
- * stamps PRAGMA user_version = the new model_version INSIDE the SQLite
- * migration transaction, before the Postgres commit — so a PG COMMIT failure
- * leaves user_version > model_version. When that drift is seen, log it and run
- * recountRows (authoritative counts regardless of what the orphaned migration
- * did). The schema itself heals on the next saveDataModel: the replayed plan
- * executes tolerantly (already-applied signatures are skipped) and re-stamps
- * user_version, clearing the drift.
- *
- * Returns { ok:true, drift, sqliteVersion, modelVersion } or
- * { ok:false, notFound:true } / { ok:false, error } when unreadable.
- */
-async function reconcileDataModel(appId, ownerId) {
-    await initDB();
-    const meta = await getDataModel(appId, ownerId);
-    if (!meta) return { ok: false, notFound: true };
-    // Under Postgres the schema change and the model row commit TOGETHER
-    // (saveDataModel passes its client into applyMigration), so there is no
-    // window in which they can disagree. Report "no drift" rather than reading
-    // a stamp whose whole purpose was to detect a window that cannot open.
-    if (isPg()) {
-        return { ok: true, drift: false, sqliteVersion: meta.modelVersion, modelVersion: meta.modelVersion };
-    }
-    let sqliteVersion = 0;
-    try {
-        sqliteVersion = await deps.studioAppDbStore.getSchemaStamp(ownerId, appId);
-    } catch (e) {
-        log.warn(`[StudioAppDataStore] reconcile: user_version read failed for ${appId}: ${/** @type {Error} */ (e).message}`);
-        return { ok: false, error: /** @type {Error} */ (e).message };
-    }
-    const modelVersion = meta.modelVersion;
-    const drift = sqliteVersion > modelVersion;
-    if (drift) {
-        log.warn(
-            `[StudioAppDataStore] reconcile ${appId}: SQLite user_version=${sqliteVersion} ` +
-            `is ahead of model_version=${modelVersion} — recounting rows`
-        );
-        try {
-            await recountRows(appId, ownerId, Array.isArray(meta.model && meta.model.tables) ? meta.model.tables : []);
-        } catch (e) {
-            log.warn(`[StudioAppDataStore] reconcile recount failed for ${appId}: ${/** @type {Error} */ (e).message}`);
-        }
-    }
-    return { ok: true, drift, sqliteVersion, modelVersion };
-}
+// The SQLite-ahead-of-Postgres window: detected, reported and recounted (./reconcileModel.mts).
+const reconcileDataModel = makeReconcile((appId, ownerId) => getDataModel(appId, ownerId));
 
 /**
  * Persist a new data model with optimistic concurrency, applying the schema
@@ -131,6 +102,10 @@ async function reconcileDataModel(appId, ownerId) {
  * cannot convert, 'clear' empties those values. Never on a stage: an additive
  * save or a capability lock converts nothing (a type change stays model-only).
  *
+ * A model change the definition refers to rewrites it in the same commit (`io.rewriteDefinition`,
+ * definitionRewrite.mts); the answer then adds `definitionVersion` and `definition` as stored.
+ * Every save goes into the history in the same commit (`io.recordHistory`, `opts.history`: who, restored from).
+ *
  * Returns:
  *   { ok:true, version, report }                           on success (report:
  *                                                          migrationPreview.buildMigrationReport)
@@ -140,38 +115,46 @@ async function reconcileDataModel(appId, ownerId) {
  *   { ok:false, migrationFailed:true, failure }            a recompute/convert statement failed
  *                                                          (fixed reason, never the DB's text)
  *   { ok:false, invalid:true, errors }                     model failed validation
+ *   { ok:false, invalid:true, code:'data_model_newer', errors }  a newer installation wrote the
+ *                                                          model (nothing read or written)
  *   { ok:false, conflict:true, currentVersion, model }     expectedVersion mismatch
  *   { ok:false, notFound:true }                            app not owned / missing
- */
-/**
+ * `opts.goLive` is what a person gives the check before publication with the save (acknowledged
+ * keys and reasons); `false` skips the check (see appStudio/goLive/modelGate.mts).
+ *
+ * @param {Parameters<typeof makeDataModelSaver>[0] & { ready: () => Promise<unknown>, withAppData: NonNullable<DataModelIo['withAppData']> }} io
+ * @param {string} appId
+ * @param {string} ownerId
+ * @param {DataModel} model
+ * @param {{ expectedVersion?: number|null, managedWrite?: unknown, additiveOnly?: boolean, convertTypes?: boolean, onUnconvertible?: string, goLive?: unknown, history?: unknown, restore?: Array<{ pointId: string, tableId: string, fieldId?: string }>|null }} [opts]
  * @returns {Promise<SaveDataModelResult>}
  */
-async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = null, managedWrite = null, additiveOnly = false, convertTypes = false, onUnconvertible = 'refuse' } = {}) {
+async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = null, managedWrite = null, additiveOnly = false, convertTypes = false, onUnconvertible = 'refuse', goLive, history = null, restore } = {}) {
     await io.ready();
+    // A model a newer installation wrote is refused before anything is read or written, whichever
+    // path it came in by (save, import, template, Solution): core/dataEngine/dataModel/modelVersion.mts.
+    if (isDataModelNewer(model)) return { ok: false, invalid: true, code: deps.dataModel.DATA_MODEL_NEWER, errors: [dataModelNewerMessage(model)] };
     // Every save stores index references by field id and without the ones whose field is gone
     // (core/dataEngine/dataModel/indexRefs.mts), whichever path the model came in by.
     model = deps.dataModel.canonicalizeIndexRefs(model).model;
+    model = deps.dataModel.withNeededVersion?.(model) ?? model; // the version its words need
     const { errors } = validateDataModel(model);
     if (errors.length) return { ok: false, invalid: true, errors };
 
     let saved;
     try {
-        saved = await runTransaction(await io.getClient(), (client) => saveDataModelTx(client, {
-            io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible,
-        }));
+        // App data in a database of its own: the migration runs in a transaction there that commits just ahead
+        // of this one (appDataDb.mts withAppDataTransaction), which lifts the idle limit of both clients.
+        saved = await runTransaction(await io.getClient(), (client) => io.withAppData((appClient) => saveDataModelTx(client, {
+            io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient,
+        }), client));
     } catch (e) {
         const refusal = /** @type {{ saveResult?: import('./migrationPreview.mts').SaveRefusal }} */ (e).saveResult;
         if (refusal) return refusal;
         throw e;
     }
     if (!('nextVersion' in saved)) return saved;
-    const { planned, applied, nextVersion } = saved;
-    // Row counts can drift across a migration (table drops/recreates) —
-    // take an authoritative recount, best-effort (the save is committed).
-    try { await io.recountRows(appId, ownerId, Array.isArray(saved.model && saved.model.tables) ? saved.model.tables : []); } catch (err) { bestEffort('stores/studioAppData/dataModel:saveDataModelIn', err); /* advisory */ }
-    const report = buildMigrationReport(planned, applied.probed);
-    await bumpTouchedTables(io, appId, ownerId, planned);
-    return { ok: true, version: nextVersion, report };
+    return afterCommit(io, appId, ownerId, saved);
 }
 
 /**
@@ -179,7 +162,7 @@ async function saveDataModelIn(io, appId, ownerId, model, { expectedVersion = nu
  * answered through `rollback(...)`, a refusal after the migration ran is
  * thrown (with `saveResult`), and a save answers what the post-commit steps need.
  */
-async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible }) {
+async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVersion, managedWrite, additiveOnly, convertTypes, onUnconvertible, goLive, history, restore, appClient = null }) {
     const cur = await client.query(
         `SELECT owner_user_id, model, model_version FROM studio_app_data_meta WHERE app_id = $1 FOR UPDATE`,
         [appId]
@@ -229,6 +212,9 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
         }
         model = additive.model;
     }
+    // What the check keeps of an acknowledged save (reasons, audit) runs after the commit.
+    // `restore`: the points a "Restore" save fills from; the check looks them up itself (modelGate.mts).
+    const goLiveAfter = await checkGoLive({ appId, ownerId, currentModel, model, additiveOnly: stage, managed: !!lock.managed, goLive, restore: restore ?? null });
 
     // Apply the physical schema diff BEFORE persisting the new model.
     //
@@ -242,11 +228,31 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
     // the schema change and the model row ONE commit. Either both land or
     // neither does, so the drift window — and everything built to detect
     // and repair it — simply does not exist.
+    //
+    // With app data in a database of its own (STUDIO_APP_DATABASE_URL) the
+    // schema change runs on `appClient`, whose transaction commits just
+    // ahead of this one: only a failed COMMIT here leaves the schema one step
+    // ahead, which the tolerant replay of the next save absorbs.
     const nextVersion = currentVersion + 1;
     const planned = planMigration(currentModel, model, stage ? {} : { convertTypes, onUnconvertible });
-    const applied = await applyPlanned(io, { ownerId, appId, client, planned, nextVersion, refuseUnsupported: convertTypes && !stage, current: currentModel });
+    // A table a running job or sync writes into is not restructured under it (tableBusy.mts).
+    const busy = await busyTables(client, appId, currentModel, restructuredTables(planned.statements, currentModel));
+    if (busy.length) throw storeError(409, 'table_busy', tableBusyMessage(busy), { tables: busy });
+    // New warehouse words need the warehouse and Postgres; no table changes its layer (warehouse/saveGate.mts).
+    const warehouse = await deps.dataModel.warehouseSaveRefusal?.({ appId, previous: currentModel, next: model, client });
+    if (warehouse) throw storeError(warehouse.status, warehouse.code, warehouse.message, warehouse.details);
+    // Row counts and restore points around the plan, in the transaction that runs it (migrationGuard.mts);
+    // the points' records go into the core database on `client`.
+    const migrator = appClient || client;
+    // `clears`: the plan empties the values a type change cannot hold, so a restore point keeps them first.
+    const guard = await guardMigration({
+        client: migrator, core: client, appId, ownerId, currentModel, model, statements: planned.statements, nextVersion, isPg: io.isPg(), restore,
+        clears: !stage && convertTypes && onUnconvertible === 'clear',
+    }, io.guardMigration);
+    const applied = await applyPlanned(io, { ownerId, appId, client: migrator, planned, nextVersion, refuseUnsupported: convertTypes && !stage, current: currentModel });
     // A refusal is thrown so the transaction rolls back what the migration already ran.
     if ('result' in applied) throw Object.assign(new Error('data model change refused'), { saveResult: applied.result });
+    const guarded = guard ? await guard.after() : null;
     const payload = JSON.stringify(model ?? {});
     if (metaExists) {
         await client.query(
@@ -261,21 +267,16 @@ async function saveDataModelTx(client, { io, appId, ownerId, model, expectedVers
             [appId, ownerId, payload, nextVersion]
         );
     }
-    // Mirror the version onto studio_apps so an app-list read can tell an
-    // app has a data model without a join.
+    // Mirror the version onto studio_apps so an app-list read can tell an app has a data model without a join.
     await client.query(
         `UPDATE studio_apps SET data_model_version = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3`,
         [nextVersion, appId, ownerId]
     );
-    return { planned, applied, nextVersion, model };
-}
-
-/** bumpDataVersion for every table whose rows a recompute or conversion changed (best-effort). */
-async function bumpTouchedTables(io, appId, ownerId, planned) {
-    const keys = new Set(planned.ops.filter((o) => o.kind === 'recompute' || o.kind === 'convert').map((o) => o.tableKey));
-    for (const key of keys) {
-        try { await (io.bumpDataVersion || bumpDataVersion)(appId, key, ownerId); } catch (err) { bestEffort('stores/studioAppData/dataModel:bumpTouchedTables', err); }
-    }
+    await deps.dataModel.warehouseAfterSave?.({ appId, previous: currentModel, next: model, client }); // sources' schedules, same commit
+    if (io.recordHistory) await io.recordHistory(client, { appId, version: nextVersion, model, previousModel: currentModel, previousVersion: currentVersion, history }); // dataModelVersions.mts
+    // A model change the definition refers to rewrites it in this same commit (definitionRewrite.mts).
+    const rewritten = io.rewriteDefinition ? await io.rewriteDefinition(client, { appId, ownerId, previousModel: currentModel, model }) : null;
+    return { planned, applied, nextVersion, model, rewritten, goLiveAfter, guarded };
 }
 
 /**
@@ -292,61 +293,18 @@ async function previewDataModelChange(appId, ownerId, model, opts = {}) {
 }
 
 /**
- * The additive form of `model` against `current` (design 2, App row): every
- * table and field of `current` that `model` leaves out is RETAINED, so no
- * DROP is planned, and the plan from `current` to that model may hold only
- * new tables (CREATE TABLE with its own indexes), nullable ADD COLUMNs and
- * non-unique indexes. Anything else (a rename, a DROP, a unique index on an
- * existing table, a NOT NULL column) is listed in `refused`.
- *
- * A stored computed field whose rule changes is refused too: on Postgres its
- * statements read like those of a new one, so the plan's report decides
- * (additiveStatements.mts changedRuleStatements).
- *
- * Pure. `invalid` is the validator's errors when the merged model is not a
- * valid model (a new field reusing a retained field's key).
- *
- * @returns {{ model: DataModel, plan: string[], refused: string[], invalid: string[]|null }}
- */
-function additiveModel(current, model) {
-    const merged = retainRemoved(current, model);
-    const { errors } = validateDataModel(merged);
-    if (errors.length) return { model: merged, plan: [], refused: [], invalid: errors };
-    const planned = planMigration(current, merged);
-    const { statements: plan, newTableForeignKeys } = planned;
-    const refused = plan.filter((stmt) => !newTableForeignKeys.has(stmt) && !isAdditiveStatement(stmt));
-    for (const stmt of changedRuleStatements(planned)) if (!refused.includes(stmt)) refused.push(stmt);
-    return { model: merged, plan, refused, invalid: null };
-}
-
-/** `model` plus every table and field of `current` it leaves out (matched by stable id). */
-function retainRemoved(current, model) {
-    const cur = Array.isArray(current && current.tables) ? current.tables : [];
-    const next = Array.isArray(model && model.tables) ? model.tables : [];
-    const nextById = new Map(next.filter((t) => t && t.id).map((t) => [t.id, t]));
-    const tables = next.map((t) => {
-        const old = cur.find((o) => o && o.id === t.id);
-        if (!old || !Array.isArray(old.fields)) return t;
-        const fields = Array.isArray(t.fields) ? t.fields : [];
-        const ids = new Set(fields.map((f) => f && f.id));
-        const kept = old.fields.filter((f) => f && f.id && !ids.has(f.id));
-        return kept.length ? { ...t, fields: [...fields, ...kept] } : t;
-    });
-    for (const old of cur) if (old && old.id && !nextById.has(old.id)) tables.push(old);
-    return { ...(model || {}), tables };
-}
-
-/**
  * saveDataModel over its collaborators: the store's own (db.js, the per-app
  * engine) for the app, a test's own for a pglite test of the lock.
  *
  * @param {{ getClient: () => Promise<any>, ready?: () => Promise<unknown>,
- *           applyMigration: Function, isPg: () => boolean, recountRows: Function,
+ *           applyMigration: Function, isPg: () => boolean, recountRows: import('./dataModelAfterCommit.mts').AfterCommitIo['recountRows'],
  *           bumpDataVersion?: (appId: string, tableKey: string, ownerId: string) => Promise<unknown>,
- *           managedParts?: { assertManagedWrite: Function }|null }} io
+ *           managedParts?: { assertManagedWrite: Function }|null, forgetTimeZone?: (appId: string) => void,
+ *           rewriteDefinition?: DataModelIo['rewriteDefinition'], recordHistory?: DataModelIo['recordHistory'],
+ *           withAppData?: DataModelIo['withAppData'], guardMigration?: DataModelIo['guardMigration'] }} io
  */
 function makeDataModelSaver(io) {
-    const ctx = { ready: async () => {}, managedParts: null, ...io };
+    const ctx = { ready: async () => {}, managedParts: null, ...io, withAppData: io.withAppData || ((fn) => fn(null)) };
     return {
         saveDataModel: (appId, ownerId, model, opts) => saveDataModelIn(ctx, appId, ownerId, model, opts),
     };
@@ -358,8 +316,13 @@ const { saveDataModel } = makeDataModelSaver({
     getClient: () => getClient(),
     ready: () => initDB(),
     applyMigration: (...a) => deps.studioAppDbStore.applyMigration(...a),
+    withAppData: (fn, core) => (deps.studioAppDbStore.withAppDataTransaction ? deps.studioAppDbStore.withAppDataTransaction(fn, core) : fn(null)),
     isPg: () => isPg(),
     recountRows: (...a) => recountRows(...a),
+    forgetTimeZone: (appId) => deps.studioAppDbStore.forgetTimeZone?.(appId),
+    rewriteDefinition: require('./definitionRewrite.mts').makeDefinitionRewriter(
+        (client, appId, ownerId, rewrite) => deps.studioAppStore.rewriteDefinitionWith(client, appId, ownerId, rewrite)),
+    recordHistory: (client, entry) => require('./dataModelVersions.mts').recordModelVersion(client, entry),
 });
 
 module.exports = {
@@ -380,7 +343,8 @@ module.exports = {
 /**
  * What saveDataModel answers (see saveDataModelIn).
  * @typedef {{ ok: boolean, version?: number, report?: import('./migrationPreview.mts').MigrationReport,
- *   invalid?: boolean, errors?: string[], conflict?: boolean, currentVersion?: number, model?: DataModel,
+ *   invalid?: boolean, code?: string, errors?: string[], conflict?: boolean, currentVersion?: number, model?: DataModel,
+ *   definitionVersion?: number, definition?: Record<string, unknown>,
  *   notFound?: boolean, conversionRefused?: boolean, conversionUnsupported?: boolean,
  *   conversions?: Array<import('./migrationPreview.mts').ConvertEntry | import('./migrationPreview.mts').UnsupportedEntry>,
  *   migrationFailed?: boolean, failure?: import('./migrationPreview.mts').MigrationFailure }} SaveDataModelResult
@@ -394,6 +358,10 @@ module.exports = {
  *   applyMigration: (ownerId: string, appId: string, plan: string[], opts: { targetVersion: number, client?: import('pg').PoolClient }) => Promise<unknown>,
  *   isPg: () => boolean,
  *   recountRows: typeof recountRows,
- *   managedParts?: ReturnType<typeof import('../lib/managedParts').makeManagedParts> | null,
+ *   managedParts?: ReturnType<typeof import('../lib/managedParts').makeManagedParts> | null, forgetTimeZone?: (appId: string) => void,
+ *   rewriteDefinition?: (client: import('pg').PoolClient, saved: import('./definitionRewrite.mts').ModelSaved) => Promise<{ version: number, definition: Record<string, unknown> } | null>,
+ *   recordHistory?: (client: import('pg').PoolClient, entry: import('./dataModelVersions.mts').RecordEntry) => Promise<void>,
+ *   withAppData?: <T>(fn: (appClient: any) => Promise<T>, core?: { query: (sql: string) => Promise<unknown> }) => Promise<T>,
+ *   guardMigration?: import('./migrationGuard.mts').GuardFn|null,
  * }} DataModelIo
  */

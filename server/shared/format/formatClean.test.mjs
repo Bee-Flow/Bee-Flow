@@ -55,6 +55,9 @@ test('language tags, time zones and currency codes are asked of Intl or read by 
     assert.equal(cleanTimeZone('UTC'), 'UTC');
     assert.equal(cleanTimeZone('Europe/Amsterdam'), 'Europe/Amsterdam');
     assert.equal(cleanTimeZone('Europe/Nowhere'), undefined);
+    // An offset: Intl reads "+01:00" east of Greenwich, the database that computes the days west.
+    assert.equal(cleanTimeZone('+01:00'), undefined);
+    assert.equal(cleanTimeZone('-05'), undefined);
     assert.equal(cleanCurrency('US$'), undefined);
     assert.equal(cleanCurrency('ÜSD'), undefined);
 });

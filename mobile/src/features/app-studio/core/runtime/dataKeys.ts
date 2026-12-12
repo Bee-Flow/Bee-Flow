@@ -10,6 +10,7 @@
 
 import { resolveFilterList, tryEvaluate } from '@/shared/expr';
 
+import { measureCacheKey } from './measureBinding';
 import { stableStringify } from './paths';
 
 type Binding = Record<string, unknown> & { kind?: unknown };
@@ -57,6 +58,8 @@ export function dataCacheKey(binding: unknown): string | null {
             return `aggregate:${b.tableId ?? ''}:${shapeOf(b, ['filter', 'groupBy', 'aggregates', 'sort', 'limit'], ['orderBy', 'groupFilter'])}`;
         case 'connector':
             return `connector:${b.connectorId ?? ''}:${stableStringify(b.params ?? null)}`;
+        case 'measures':
+            return measureCacheKey(b);
         default:
             return null;
     }
@@ -93,7 +96,7 @@ export function resolveBindingShape<B>(binding: B, scope: Scope): B {
     return (changed ? out : binding) as B;
 }
 
-const FILTERED_KINDS = new Set(['record', 'records', 'aggregate']);
+const FILTERED_KINDS = new Set(['record', 'records', 'aggregate', 'measures']);
 
 /**
  * Resolve a record/records/aggregate binding's dynamic filter values. An
@@ -132,16 +135,19 @@ function resolveFilterClauses<B>(binding: B, scope: Scope): B | null {
     if (!binding || typeof binding !== 'object') return binding;
     const b = binding as Binding;
     if (!FILTERED_KINDS.has(b.kind as string)) return binding;
-    if (!Array.isArray(b.filter) || b.filter.length === 0) return binding;
+    // A measures binding keeps its list under `filters`, as its read sends it.
+    const key = b.kind === 'measures' ? 'filters' : 'filter';
+    const list = b[key];
+    if (!Array.isArray(list) || list.length === 0) return binding;
 
-    const res = resolveFilterList(b.filter, (value) => resolveFilterValue(value, scope));
+    const res = resolveFilterList(list, (value) => resolveFilterValue(value, scope));
     if (res.status !== 'ok') return null;
     if (!res.changed) return binding;
     if (res.filters.length === 0) {
-        const { filter: _dropped, ...rest } = b;
+        const { [key]: _dropped, ...rest } = b;
         return rest as B;
     }
-    return { ...b, filter: res.filters } as B;
+    return { ...b, [key]: res.filters } as B;
 }
 
 /**
@@ -150,7 +156,7 @@ function resolveFilterClauses<B>(binding: B, scope: Scope): B | null {
  */
 export function resolveBindingParams<B>(binding: B, scope: Scope): B {
     const kind = binding && typeof binding === 'object' ? (binding as Binding).kind : undefined;
-    if (kind !== 'connector' && kind !== 'dataset') return binding;
+    if (kind !== 'connector' && kind !== 'dataset' && kind !== 'measures') return binding;
     const params = (binding as Binding).params;
     if (!params || typeof params !== 'object' || Array.isArray(params)) return binding;
     let changed = false;

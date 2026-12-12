@@ -87,19 +87,31 @@ function notFound(): Error {
     return new HttpError(404, 'not_found', 'App not found');
 }
 
-/** The app, when the caller owns it; the uniform 404 otherwise. */
+type BuildAccess = { buildAccessOf: (req: Request, app: StudioApp) => Promise<'owner' | 'builder' | 'refused' | null>; ownerOnlyError: () => Error };
+/** How the caller builds the app on this route (appStudio/buildRights.mts): a builder sees the app's images in the preview. */
+const buildAccess = (): BuildAccess => nodeRequire('./studioApps/access.js') as BuildAccess;
+
+/**
+ * The app, when the caller owns it, or builds it and the decision table opens this route to
+ * builders (the list, in the preview); a builder on an owner's route hears owner_only, anyone
+ * else gets the uniform 404.
+ */
 async function ownedApp(req: Request): Promise<StudioApp> {
     const app = await studioAppStore.getStudioApp(String(req.params.id));
-    if (!app || app.userId !== userIdOf(req)) throw notFound();
+    if (!app || !userIdOf(req)) throw notFound();
+    if (app.userId === userIdOf(req)) return app;
+    const access = await buildAccess().buildAccessOf(req, app);
+    if (access === 'refused') throw buildAccess().ownerOnlyError();
+    if (access !== 'builder') throw notFound();
     return app;
 }
 
-/** The app, when the caller may open it: the owner, or the published app's audience. */
+/** The app, when the caller may open it: the owner, a builder (published or not), or the published app's audience. */
 async function visibleApp(req: Request): Promise<StudioApp> {
     const app = await studioAppStore.getStudioApp(String(req.params.id));
     const userId = userIdOf(req);
     if (!app || !userId) throw notFound();
-    if (app.userId === userId) return app;
+    if (app.userId === userId || await buildAccess().buildAccessOf(req, app) === 'builder') return app;
     const { orgIdArr, userGroups } = await audienceFor(req);
     if (!app.isPublished || !(await studioAppStore.canReadStudioAppAsync(app, userId, userGroups, orgIdArr, req.session))) throw notFound();
     return app;

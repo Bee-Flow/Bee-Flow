@@ -345,7 +345,7 @@ export default function AppRenderer({
     currentUser = null,
     previewRole = null,
     vars,
-    setVar = null,
+    setVar = null, navigate = null,
     forms,
     screenParams,
     initialUi = null,
@@ -391,6 +391,7 @@ export default function AppRenderer({
     // definition.format (schema 3, appFormat.ts); absent = every value written as before.
     const appFormat = definition?.format ?? null;
     const linkHosts = Array.isArray(definition?.allowedLinkHosts) ? (definition.allowedLinkHosts as string[]) : null;
+    const [appCode, appCodeComponents] = [definition?.code ?? null, definition?.codeComponents ?? null]; // schema 4: code pin, declared components
     const runtimeValue = useMemo<RuntimeValue>(() => ({
         mode: mode === 'edit' ? 'edit' : 'run',
         selectedNodeId,
@@ -419,8 +420,9 @@ export default function AppRenderer({
         initialUi: initialUi && typeof initialUi === 'object' ? initialUi : null,
         appFormat,
         linkHosts,
+        appCode, appCodeComponents, navigate: typeof navigate === 'function' ? navigate : null,
         scope: baseScope,
-    }), [mode, selectedNodeId, selectedNodeIds, onSelectNode, recentlyAddedIds, actionState, dataState, runAction, registerFormValue, currentUser, previewRole, setVar, appDesignContext, initialUi, appFormat, linkHosts, baseScope]);
+    }), [mode, selectedNodeId, selectedNodeIds, onSelectNode, recentlyAddedIds, actionState, dataState, runAction, registerFormValue, currentUser, previewRole, setVar, appDesignContext, initialUi, appFormat, linkHosts, appCode, appCodeComponents, navigate, baseScope]);
 
     // The item templates of list rows and kanban cards (./itemTemplate.tsx, schema 3) render
     // their nodes through this renderer, so they are ordinary cells with the per-row scope.

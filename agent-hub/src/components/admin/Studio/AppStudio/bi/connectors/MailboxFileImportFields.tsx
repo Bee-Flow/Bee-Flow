@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Disclosure from '@/components/shared/Disclosure';
 import useTranslation from '@/hooks/useTranslation';
+import { useMayDo } from '../../collab/buildRights';
 import type { ModelField, ModelTable } from '../../tables/tablesManagerModel';
 import { deriveOf, derivedFieldKeys } from '../../tables/derive/deriveModel';
 import type { OpenSplit } from '../../tables/derive/deriveModel';
@@ -268,7 +269,9 @@ function ImportSteps({ connector, setting, table, tables, patch, disabled, appId
     const file = sample.state?.status === 'done' ? sample.state.sample : null;
     const update: Update = (key, value) => patch({ fileImport: withImportKey(setting, key, value) });
     const onTable = (tableId: string) => patch({ fileImport: retargetImport(setting, tableId, tables.find((tb) => tb.id === tableId) || null) });
-    const onSplit = onSplitColumn && table
+    // Splitting a column runs the owner's derive routes (collab/buildRights.ts `data_manage`).
+    const mayDerive = useMayDo('data_manage');
+    const onSplit = onSplitColumn && table && mayDerive
         ? (from: string) => onSplitColumn({ tableId: table.id, from, rows: file ? fileRowsByField(table, setting.columns, file) : null })
         : null;
     return (

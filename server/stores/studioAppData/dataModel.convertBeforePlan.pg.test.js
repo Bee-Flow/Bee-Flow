@@ -30,7 +30,10 @@ const engine = createPgAppEngine({
     runQuery: client.query, getClient: async () => client,
     logPrefix: 'StudioAppDB', entityLabel: 'Studio App DB', schemaFor: (appId) => `app_${appId}`,
 });
+// The model may name the app's data zone: a save drops the engine's cached one.
+const forgotten = [];
 const { saveDataModel } = makeDataModelSaver({
+    forgetTimeZone: (appId) => forgotten.push(appId),
     getClient: async () => client,
     applyMigration: engine.applyMigration,
     isPg: () => true,
@@ -94,10 +97,30 @@ after(async () => {
 test('the first save converts the whole schema from the model the app holds, and marks it', async () => {
     const saved = await saveDataModel(APP, OWNER, model([BRAND, BRAND_NORM, NOTE], [NAME, NAME_NORM]), { expectedVersion: 1 });
     assert.deepEqual([saved.ok, saved.version], [true, 2]);
+    assert.deepEqual(forgotten, [APP], 'the cached data zone is dropped after the save');
     const generated = await inSchema(`SELECT a.attname FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
         WHERE c.relnamespace = (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = current_schema()) AND a.attgenerated = 's' AND a.attnum > 0`);
     assert.deepEqual(generated, [], 'no generated column is left, in the table the save changed or the other');
     assert.deepEqual(await inSchema(`SELECT value FROM "_meta" WHERE key = 'computed_mode'`), [{ value: 'trigger' }]);
     await pg.exec(`INSERT INTO "app_${APP}"."parts" (id, name) VALUES ('p2', 'pedal')`);
     assert.deepEqual((await inSchema('SELECT name_norm FROM parts ORDER BY id')).map((r) => r.name_norm), ['SADDLE', 'PEDAL']);
+});
+
+test('what the check of the live app keeps of a save runs after the commit, and not for a save that rolled back', async () => {
+    const { setModelSaveGate } = require('./modelSaveGate');
+    const kept = [];
+    // The model the first test saved, with one new table: nothing of a stored table is rebuilt.
+    const next = model([BRAND, BRAND_NORM, NOTE], [NAME, NAME_NORM]);
+    next.tables.push({ id: 'tbl_a00003', key: 'notes', name: 'Notes', fields: [plain('fld_a00006', 'text')] });
+    setModelSaveGate(async () => ({ ok: true, after: async () => { kept.push((await db.query('SELECT model_version FROM studio_app_data_meta WHERE app_id = $1', [APP])).rows[0].model_version); } }));
+    try {
+        const failing = makeDataModelSaver({ getClient: async () => client, applyMigration: async () => { throw new Error('migration stopped'); }, isPg: () => true, recountRows: async () => {}, managedParts: { assertManagedWrite: async () => ({ managed: false }) } });
+        await assert.rejects(failing.saveDataModel(APP, OWNER, next, { expectedVersion: 2 }));
+        assert.deepEqual(kept, [], 'a rolled back save leaves no acknowledgement behind');
+        const saved = await saveDataModel(APP, OWNER, next, { expectedVersion: 2 });
+        assert.equal(saved.ok, true);
+        assert.deepEqual(kept, [3], 'kept once, with the save committed');
+    } finally {
+        setModelSaveGate(null);
+    }
 });

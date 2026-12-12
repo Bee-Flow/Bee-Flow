@@ -396,9 +396,9 @@ function synth({ screens, sectionsPerScreen = 1, childrenPerSection = 0, actions
 test('caps from LIMITS fail fast', () => {
     assert.ok(has(validateAppDefinition(synth({ screens: LIMITS.MAX_SCREENS + 1 })).errors, 'shape.too_many_screens'));
     assert.ok(has(validateAppDefinition(synth({ screens: 1, sectionsPerScreen: LIMITS.MAX_SECTIONS_PER_SCREEN + 1 })).errors, 'screen.too_many_sections'));
-    assert.ok(has(validateAppDefinition(synth({ screens: 1, childrenPerSection: LIMITS.MAX_TOTAL_NODES })).errors, 'shape.too_many_nodes'));
+    assert.ok(has(validateAppDefinition(synth({ screens: 1, childrenPerSection: LIMITS.MAX_SCREEN_NODES })).errors, 'screen.too_many_nodes'));
     assert.ok(has(validateAppDefinition(synth({ screens: 1, actions: LIMITS.MAX_ACTIONS + 1 })).errors, 'shape.too_many_actions'));
-    assert.ok(has(broken((d) => { kids(d)[1].props.text = 'x'.repeat(LIMITS.MAX_DEFINITION_BYTES + 1); }).errors, 'shape.too_large'));
+    assert.ok(has(broken((d) => { kids(d)[1].props.text = 'x'.repeat(LIMITS.MAX_SCREEN_BYTES + 1); }).errors, 'screen.too_large'));
 });
 
 // A heading nested under `cards` cards: depth = section(1) + cards + the heading.

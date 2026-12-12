@@ -18,6 +18,7 @@
  */
 
 import { fetchWithTimeout, type OutboundTimeoutOptions } from './outboundTimeout.mts';
+import { hostOf, refuseInTestWorld } from './testWorld.mts';
 
 // For a call that keeps the plain fetch on purpose and passes this as its signal.
 export { defaultTimeoutSignal } from './outboundTimeout.mts';
@@ -26,5 +27,11 @@ export type FixedEndpointInit = RequestInit & OutboundTimeoutOptions;
 
 /** Global fetch with the outbound default time-out. */
 export function fetchFixedEndpoint(url: string | URL, init: FixedEndpointInit = {}): Promise<Response> {
+    // A saved app test never reaches outside Bee Flow, a sidecar included (testWorld.mts).
+    try {
+        refuseInTestWorld('fetch', hostOf(url));
+    } catch (err) {
+        return Promise.reject(err);
+    }
     return fetchWithTimeout((u: string | URL, i: RequestInit) => globalThis.fetch(u, i), url, init);
 }

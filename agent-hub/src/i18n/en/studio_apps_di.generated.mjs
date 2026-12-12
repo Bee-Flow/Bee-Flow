@@ -35,4 +35,6 @@ export default {
     "studio_apps_di.index_n": "Index {n}",
     "studio_apps_di.add_index": "Add index",
     "studio_apps_di.remove_index": "Remove index",
+    "studio_apps_di.remove_index_title": "Remove index {n}?",
+    "studio_apps_di.remove_index_body": "Without it, filters and sorts on {columns} can get slow on big tables. No row changes, and you can add the index again.",
 };

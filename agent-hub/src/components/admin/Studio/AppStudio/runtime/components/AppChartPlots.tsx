@@ -90,10 +90,12 @@ export interface PlotArgs {
     fmt: (v: unknown) => string;
     valueDomain: ValueDomain;
     barSize: number | undefined;
+    /** The label of a category (useCategoryLabels.ts): a period key in the reader's language. */
+    catLabel?: (v: unknown) => string;
     parts: PlotParts;
 }
 
-function piePlot({ chartType, width, height, data, xKey, series, palette, animate, clickable, emitRow, parts }: PlotArgs) {
+function piePlot({ chartType, width, height, data, xKey, series, palette, animate, clickable, emitRow, catLabel, parts }: PlotArgs) {
     const valueKey = series[0]?.key;
     const outer = Math.max(40, Math.min(width, height) / 2 - 28);
     const inner = chartType === 'donut' ? Math.max(24, outer * 0.58) : 0;
@@ -104,7 +106,7 @@ function piePlot({ chartType, width, height, data, xKey, series, palette, animat
             <Pie
                 data={data}
                 dataKey={valueKey}
-                nameKey={xKey}
+                nameKey={catLabel ? (row: ChartRow) => catLabel(row?.[xKey]) : xKey}
                 cx="50%"
                 cy="50%"
                 outerRadius={outer}
@@ -174,8 +176,9 @@ function areaPlot({ width, height, data, series, palette, animate, stacked, clic
 // written right of each bar (LabelList) — the shape "requests per
 // kind" wants when the labels are words. Stacked bars skip the labels:
 // a per-segment number at the segment's end reads as the bar's total.
-function horizontalBarPlot({ width, height, data, xKey, series, palette, animate, stacked, clickable, chartClick, fmt, valueDomain, parts }: PlotArgs) {
-    const longest = data.reduce((m, r) => Math.max(m, String(r?.[xKey] ?? '').length), 0);
+function horizontalBarPlot({ width, height, data, xKey, series, palette, animate, stacked, clickable, chartClick, fmt, valueDomain, catLabel, parts }: PlotArgs) {
+    const label = catLabel ?? ((v: unknown) => String(v ?? ''));
+    const longest = data.reduce((m, r) => Math.max(m, label(r?.[xKey]).length), 0);
     const catAxisWidth = Math.max(60, Math.min(160, 16 + 7 * longest));
     return (
         <BarChart
@@ -193,7 +196,7 @@ function horizontalBarPlot({ width, height, data, xKey, series, palette, animate
                 domain={valueDomain}
                 {...CHART_AXIS}
             />
-            <YAxis type="category" dataKey={xKey} width={catAxisWidth} {...CHART_AXIS} />
+            <YAxis type="category" dataKey={xKey} width={catAxisWidth} tickFormatter={label} {...CHART_AXIS} />
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => (
                 <Bar

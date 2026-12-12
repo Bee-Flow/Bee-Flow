@@ -74,8 +74,8 @@ function InspectorHeader({ node, tab, onTab, onDuplicate, onDelete, disabled }: 
     const { t } = useTranslation();
     const entry = getComponentEntry(node.type);
     const TypeIcon = entry?.icon || null;
-    const typeLabel = nodeTypeLabel(node);
-    const title = nodeLabel(node);
+    const typeLabel = nodeTypeLabel(node, t);
+    const title = nodeLabel(node, t);
 
     return (
         <header className="flex flex-col gap-2">
@@ -90,10 +90,10 @@ function InspectorHeader({ node, tab, onTab, onDuplicate, onDelete, disabled }: 
                     {/* The eyebrow is not a heading: a screen reader moving by
                         heading should land on the component's NAME once, not on
                         its type and then its name. */}
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] truncate">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] truncate" title={typeLabel}>
                         {typeLabel}
                     </p>
-                    <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                    <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate" title={title}>
                         {title}
                     </h2>
                 </div>
@@ -259,7 +259,7 @@ export default function InspectorPanel({ onCommit, onTestActionResult }: EditorI
                     // Lower-case on purpose — it sits mid-sentence, which is why
                     // it is its own key and not app_studio.shell.component
                     // ("Component", the name of a thing).
-                    label: entry?.label?.toLowerCase() || t('app_studio.inspector.component', 'component'),
+                    label: entry ? nodeTypeLabel(node, t).toLowerCase() : t('app_studio.inspector.component', 'component'),
                 })}
                 description={t('app_studio.inspector.delete_desc', 'It contains other components — everything inside it will be deleted too.')}
                 confirmLabel={t('app_studio.canvas.delete', 'Delete')}

@@ -364,6 +364,38 @@ test('batch: mixed read/write, limits', async (t) => {
     );
 });
 
+// The row cap belongs to the engine's config: the webpage databases (no cap of their own, their
+// raw reads go to the model and to published pages) keep 10000 whatever the App Studio caps say.
+const MANY_ROWS = 'WITH RECURSIVE g(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 10005) SELECT n FROM g';
+
+test('row cap: an engine without one hands back 10000 rows, whatever the App Studio caps say', async (t) => {
+    if (skipIfNoSqlite(t)) return;
+    const id = freshId();
+    t.after(() => engine.invalidate(id));
+    const old = process.env.STUDIO_APP_MAX_RESULT_ROWS;
+    process.env.STUDIO_APP_MAX_RESULT_ROWS = '0';
+    t.after(() => { if (old === undefined) delete process.env.STUDIO_APP_MAX_RESULT_ROWS; else process.env.STUDIO_APP_MAX_RESULT_ROWS = old; });
+    const res = await engine.query(OWNER, id, MANY_ROWS);
+    assert.strictEqual(res.rows.length, 10_000);
+    assert.strictEqual(res.truncated, true);
+    const [batched] = await engine.batch(OWNER, id, [{ sql: MANY_ROWS }]);
+    assert.strictEqual(batched.rows.length, 10_000);
+});
+
+test('row cap: an engine given its own cap applies it through the statement process', async (t) => {
+    if (skipIfNoSqlite(t)) return;
+    const capped = makeEngine({ rowCap: () => 3 });
+    const open = makeEngine({ rowCap: () => Infinity });
+    const id = freshId();
+    t.after(async () => { await capped.closeAll(); await open.closeAll(); });
+    const res = await capped.query(OWNER, id, MANY_ROWS);
+    assert.deepStrictEqual([res.rows.length, res.truncated], [3, true]);
+    const [batched] = await capped.batch(OWNER, id, [{ sql: MANY_ROWS }]);
+    assert.strictEqual(batched.rows.length, 3);
+    const all = await open.query(OWNER, freshId(), MANY_ROWS);
+    assert.deepStrictEqual([all.rows.length, all.truncated], [10_005, false]);
+});
+
 test('batch: expectChanges with no change rolls back and names the statement (through the statement process)', async (t) => {
     if (skipIfNoSqlite(t)) return;
     const id = freshId();

@@ -54,6 +54,15 @@ const datasets = require('./studioAppData/datasets');
 const connectorSync = require('./studioAppData/connectorSync');
 const members = require('./studioAppData/members');
 const attachments = require('./studioAppData/attachments');
+const { withMeasureAudit } = require('./studioAppMeasureAudit.mts');
+
+// Every save, whichever path it came by, leaves an audit line per measure it adds, changes or removes.
+const saveDataModel = withMeasureAudit(dataModel.saveDataModel, {
+    modelOf: async (appId, ownerId) => { const meta = await dataModel.getDataModel(appId, ownerId); return meta ? meta.model : null; },
+    orgOf: async (appId) => { const app = await studioAppStore.getStudioApp(appId); return (app && app.organizationId) || null; },
+    // The app's calendar: a change of zone is confirmed first, a changed calendar is built again.
+    calendar: appStudioDataModel.calendarSaveHooks,
+});
 
 module.exports = {
     // Both spellings, like studioAppStore: awaiting `ready` is the same as
@@ -62,7 +71,7 @@ module.exports = {
     initDB,
     // Data model
     getDataModel: dataModel.getDataModel,
-    saveDataModel: dataModel.saveDataModel,
+    saveDataModel: /** @type {typeof dataModel.saveDataModel} */ (/** @type {unknown} */ (saveDataModel)),
     previewDataModelChange: dataModel.previewDataModelChange,
     makeDataModelSaver: dataModel.makeDataModelSaver,
     additiveModel: dataModel.additiveModel,

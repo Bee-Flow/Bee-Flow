@@ -76,6 +76,7 @@ export * from './tableLookupShape.mts';
 export * from './tableLookupDescribe.mts';
 export { computeProfile, liveProfile, profileFor, profileLiveRows } from './tableLookupProfile.mts';
 export { parseLookup, lookupFilters } from './tableLookupParse.mts';
+import { measuresLookup } from './tableLookupMeasures.mts';
 
 /** What a derived column that is empty for a row answers. */
 export const NOT_FOUND = 'null (not found)';
@@ -390,6 +391,7 @@ function singleTotals(e: LookupEntry | undefined, returned: number, notes: strin
 
 /** Parse, run and answer in one go: `{ output, rows }` (rows: the raw rows behind `results`). */
 export async function lookup(target: LookupTarget, args: unknown, caps: LookupCaps): Promise<{ output: Obj; rows: Row[]; plan?: LookupPlan }> {
+    if (isObj(args) && args.measures !== undefined) return measuresLookup(target, args.measures);
     const parsed = parseLookup(args, target, caps);
     if ('error' in parsed) return { output: { error: parsed.error }, rows: [] };
     const run = await runLookup(target, parsed.plan);

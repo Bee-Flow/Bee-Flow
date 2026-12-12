@@ -60,7 +60,7 @@ describe('SpecListField: item fields that used to be plain text', () => {
         const { container, user, props } = mount(SpecPanel as ComponentType<PanelProps>, node as unknown as AppNode);
         const list = container.querySelector('[data-spec-prop="columns"]') as HTMLElement;
         await user.click(within(list).getByText('#1'));
-        await user.click(within(list).getByRole('button', { name: /Add tone map/ }));
+        await user.click(within(list).getByRole('button', { name: /Add colour per value/ }));
         expect((props().columns as Array<Record<string, unknown>>)[0].toneMap).toEqual([{ value: '', label: '', tone: 'neutral' }]);
     });
 
@@ -70,9 +70,9 @@ describe('SpecListField: item fields that used to be plain text', () => {
         const { container, user, props } = mount(SpecPanel as ComponentType<PanelProps>, node as unknown as AppNode, actions);
         const list = container.querySelector('[data-spec-prop="columns"]') as HTMLElement;
         await user.click(within(list).getByText('#1'));
-        await user.selectOptions(within(list).getByLabelText('Action id'), 'act_open01');
+        await user.selectOptions(within(list).getByLabelText('Action'), 'act_open01');
         expect((props().columns as Array<Record<string, unknown>>)[0].actionId).toBe('act_open01');
-        await user.selectOptions(within(list).getByLabelText('Action id'), '');
+        await user.selectOptions(within(list).getByLabelText('Action'), '');
         expect((props().columns as Array<Record<string, unknown>>)[0]).not.toHaveProperty('actionId');
     });
 

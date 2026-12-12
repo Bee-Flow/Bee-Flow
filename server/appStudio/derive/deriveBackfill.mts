@@ -31,12 +31,11 @@
  * stays an answer to wait for.
  */
 
-import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { envInt } from '../../utils/envNumber.mts';
 import type { DeriveSessionOpts } from './deriveSession.mts';
 import { countRows, readPage, storedFields, type RowSnapshot, type RowsDeps } from './deriveRows.mts';
-import { ruleSetsOf, type DeriveField, type DeriveRule, type DeriveTable, type DetailsDestination, type Obj } from './deriveShape.mts';
+import { ruleSetsOf, rulesHashOf, tableForRun, type DeriveField, type DeriveRule, type DeriveTable, type DetailsDestination, type Obj } from './deriveShape.mts';
 import { openRuleSets, type RuleSetsRun } from './deriveSets.mts';
 import { parentInputsChanged, writeDetailsPage, type DetailsWriteDeps, type PageDetails } from './deriveDetailsWrite.mts';
 import type { JobProgress, TableJob, TableJobStore } from '../../stores/studioAppData/tableJobs.mts';
@@ -124,10 +123,7 @@ function upsert() {
 const pick = (row: Obj, keys: string[]): Obj => Object.fromEntries(keys.map((k) => [k, row[k] ?? null]));
 const pickPresent = (row: Obj, keys: string[]): Obj => Object.fromEntries(keys.filter((k) => Object.hasOwn(row, k)).map((k) => [k, row[k]]));
 
-/** A hash of the table's rules: what a job ran, so a later look can tell the rules changed since. */
-export function rulesHashOf(table: Pick<DeriveTable, 'derive' | 'deriveDetails'>): string {
-    return createHash('sha256').update(JSON.stringify([table.derive ?? null, table.deriveDetails ?? null])).digest('hex').slice(0, 24);
-}
+export { rulesHashOf };
 
 export type Diff = { id: string; before: Obj; after: Obj };
 
@@ -309,11 +305,14 @@ async function runJob(jobId: string, ctx: Ctx, run: RuleSetsRun, opts: { deps: B
 /**
  * Start the table's rules over its rows. Answers at once with the job; `finished` settles when
  * the job is over (a test awaits it). Throws 409 derive_busy when a job for the table is running.
+ * An onlyOnWrite rule (deriveShape.mts ExprRule) is left out: a run from the old field would overwrite the new version's writes.
  */
 export async function startBackfill(ctx: Ctx, deps: BackfillDeps = {}): Promise<{ jobId: string; status: 'running'; finished: Promise<void> }> {
     assertRules(ctx.table);
+    const runCtx: Ctx = { ...ctx, table: tableForRun(ctx.table) };
+    if (!ruleSetsOf(runCtx.table).length) throw new HttpError(409, 'derive_held', 'The only rules of this table keep the new field of a field change current: they run on each write until that change is finished.');
     const seams = seamsOf(deps);
-    const run = openRuleSets(ctx, { deps: deps.session });
+    const run = openRuleSets(runCtx, { deps: deps.session });
     let jobId: string | null = null;
     try {
         jobId = await seams.jobs.start(ctx.app.id, ctx.table.id, JOB_KIND, await countRows(ctx.app, ctx.table, deps), rulesHashOf(ctx.table));
@@ -321,7 +320,7 @@ export async function startBackfill(ctx: Ctx, deps: BackfillDeps = {}): Promise<
         if (jobId === null) run.close();
     }
     if (jobId === null) throw new HttpError(409, 'derive_busy', 'The rules are already running over this table. Wait until that run is done.');
-    return { jobId, status: 'running', finished: runJob(jobId, ctx, run, { deps, seams }) };
+    return { jobId, status: 'running', finished: runJob(jobId, runCtx, run, { deps, seams }) };
 }
 
 /** The newest job over the table, or null; a failed one says in which step it stopped (`failedStep`). */
@@ -378,7 +377,8 @@ export function tableWithRules(table: DeriveTable, rules: DeriveRule[], destinat
 export async function dryRunBackfill(ctx: Ctx, opts: { sample?: number; rules?: DeriveRule[]; destination?: DetailsDestination | null; stored?: DeriveTable } = {}, deps: BackfillDeps = {}): Promise<DryRun> {
     assertRules(ctx.table, opts.rules);
     const keep = Math.min(MAX_SAMPLE, Math.max(0, Math.floor(opts.sample ?? DEFAULT_SAMPLE)));
-    const table = opts.rules ? tableWithRules(ctx.table, opts.rules, opts.destination) : ctx.table;
+    // What a run would change: without the onlyOnWrite rules a run leaves out (startBackfill).
+    const table = opts.rules ? tableWithRules(ctx.table, opts.rules, opts.destination) : tableForRun(ctx.table);
     const run = openRuleSets({ ...ctx, table }, { dryRun: true, codeSlotWaitMs: INTERACTIVE_SLOT_WAIT_MS, deps: deps.session });
     const sample: Diff[] = [];
     let wouldChange = 0;

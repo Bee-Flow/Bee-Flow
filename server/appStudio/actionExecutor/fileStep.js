@@ -10,16 +10,29 @@
 const studioAppDataStore = require('../../stores/studioAppDataStore');
 const { buildServerScope, resolveBinding, coerceRecordId, writeViewer } = require('./shared');
 const { bestEffort } = require('../../utils/bestEffort');
+const { exportRowCap } = require('../../stores/lib/appEngineLimits.mts');
 
 // ── generate_file ───────────────────────────────────────────────────
 
-// Export ceilings. Rows: far above the prompt cap (an export legitimately
-// wants every project line where a prompt wants a summary) but still under the
-// query compiler's own MAX_RESULT_ROWS, so no binding can escape the hard
-// limit. Cells: a second axis, so a 100-column table cannot smuggle a huge
-// render through a modest row count.
-const MAX_EXPORT_ROWS = 1000;
-const MAX_EXPORT_CELLS = 100000;
+// Export ceilings. Rows: STUDIO_APP_EXPORT_MAX_ROWS (100000, 0 = unlimited),
+// far above the prompt cap: an export legitimately wants every project line
+// where a prompt wants a summary. The query compiler reads up to it and no
+// further. Cells: a second axis, so a very wide table cannot smuggle a huge
+// render through a modest row count: on average EXPORT_COLUMNS_PER_ROW cells a
+// row, and unlimited with the rows. The attachment size limit still holds.
+const EXPORT_COLUMNS_PER_ROW = 100;
+
+/** The rows one export writes at most (a whole number; unlimited is the largest safe one). */
+function exportRowsMax() {
+    const cap = exportRowCap();
+    return Number.isFinite(cap) ? cap : Number.MAX_SAFE_INTEGER;
+}
+
+/** The cells one export renders at most. */
+function exportCellsMax() {
+    const cap = exportRowCap();
+    return Number.isFinite(cap) ? cap * EXPORT_COLUMNS_PER_ROW : Infinity;
+}
 
 // The display name lands in a download attribute, a Content-Disposition-ish
 // context and (via send_email) a MIME header — never on a filesystem path,
@@ -88,13 +101,15 @@ async function generateFileStep(app, model, step, ctx) {
     const stepDataSource = require('../stepDataSource');
 
     // rows — the one binding here that may READ.
+    const maxRows = exportRowsMax();
+    const maxCells = exportCellsMax();
     let rows;
     if (stepDataSource.isDataBinding(step.rows)) {
         rows = await stepDataSource.resolveDataBinding(app, model, step.rows, {
             viewer: writeViewer(ctx),
             role: ctx.role ?? null,
             resolveValue: (b) => resolveBinding(b, ctx, scope),
-            maxRows: MAX_EXPORT_ROWS,
+            maxRows,
         });
     } else {
         rows = resolveBinding(step.rows, ctx, scope);
@@ -105,7 +120,7 @@ async function generateFileStep(app, model, step, ctx) {
     // nobody notices until the portal import comes back empty. Refuse loudly.
     if (rows.length === 0) return { ok: false, error: 'There are no rows to put in the file' };
     let truncated = false;
-    if (rows.length > MAX_EXPORT_ROWS) { rows = rows.slice(0, MAX_EXPORT_ROWS); truncated = true; }
+    if (rows.length > maxRows) { rows = rows.slice(0, maxRows); truncated = true; }
 
     // columns — the editable format profile.
     const officegen = require('../../core/documents/office/officegen');
@@ -122,7 +137,7 @@ async function generateFileStep(app, model, step, ctx) {
 
     let matrix;
     if (columns.length) {
-        if (rows.length * columns.length > MAX_EXPORT_CELLS) {
+        if (rows.length * columns.length > maxCells) {
             return { ok: false, error: 'The file would be too large to generate' };
         }
         const header = columns.map((c) => c.name);
@@ -134,7 +149,7 @@ async function generateFileStep(app, model, step, ctx) {
         if (step.includeHeader !== false) matrix.unshift(header);
     } else {
         matrix = officegen.rowsToMatrix(rows);
-        if (matrix.length && matrix[0].length && matrix.length * matrix[0].length > MAX_EXPORT_CELLS) {
+        if (matrix.length && matrix[0].length && matrix.length * matrix[0].length > maxCells) {
             return { ok: false, error: 'The file would be too large to generate' };
         }
         if (step.includeHeader === false) matrix.shift();

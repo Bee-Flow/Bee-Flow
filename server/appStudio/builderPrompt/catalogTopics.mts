@@ -15,6 +15,10 @@ import { createRequire } from 'node:module';
 import { TOPIC_PREFIX } from './catalogDiet.mts';
 import { DERIVED_FIELDS_TOPIC, DOCUMENTS_TOPIC, MAIL_APPS_TOPIC } from './promptTopics.mts';
 import { renderFreeformTopic } from './freeformTopic.mts';
+import { TESTING_TOPIC } from './testingTopic.mts';
+import { renderCodeTopic } from './codeTopic.mts';
+import { MEASURES_TOPIC } from './measuresTopic.mts';
+import { WAREHOUSE_TOPIC } from './warehouseTopic.mts';
 import { LAYOUT_ARCHETYPES, renderDesignCssTopic, renderDesignExampleTopic, renderLayoutTopic, renderLayoutsTopic } from './designTopics.mts';
 
 type Sections = Record<string, string> & { _stepsLead: string[]; _stepNotes: string[] };
@@ -43,6 +47,10 @@ const TOPICS: Readonly<Record<string, { holds: string; render: () => string }>> 
     design_example: { holds: 'one worked design: an ask, its direction, the calls that carry it out', render: renderDesignExampleTopic },
     freeform: { holds: 'free-form surfaces: a worked react_block band (inputs, emit to actions, pending state, the calls in order)', render: renderFreeformTopic },
     design_css: { holds: 'a worked app stylesheet: gradient text, a gradient band, glass, a custom hover, dark variants, what the sanitiser keeps', render: renderDesignCssTopic },
+    testing: { holds: 'the app\'s tests: the test world, mocks, coverage, and the four rules for changing a tested app', render: () => TESTING_TOPIC },
+    code_components: { holds: 'code components: when code beats the catalogue, the app_code_* tools in order, types, builds, placing an instance', render: renderCodeTopic },
+    measures: { holds: 'measures: numbers defined once in the data model, calculations, paths, access, binding a stat or chart to them', render: () => MEASURES_TOPIC },
+    warehouse: { holds: 'loading data at scale: sources, raw tables, the order inspect, propose, map, trial, save, check, schedule; credentials never', render: () => WAREHOUSE_TOPIC },
 });
 
 export const CATALOG_TOPIC_NAMES: readonly string[] = Object.freeze(Object.keys(TOPICS));

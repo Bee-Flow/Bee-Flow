@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import { withQueryClient } from '@/test/queryWrapper';
+import { asBuilder } from '../../collab/buildRights.testkit';
 import { useDeriveWiring } from './useDeriveWiring';
 import type { ModelTable } from '../tablesManagerModel';
 
@@ -14,10 +15,10 @@ const table = (id: string, withRules: boolean): ModelTable => ({ id, key: id, fi
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-function wire(saved: ModelTable[], draft: ModelTable[]) {
+function wire(saved: ModelTable[], draft: ModelTable[], who: (ui: ReactNode) => ReactNode = (ui) => ui) {
     const save = vi.fn(async () => true);
     const data = { model: { modelVersion: 1, tables: saved, roles: [], roleMapping: { default: 'member', byGroup: {} } }, tables: draft, save };
-    const wrapper = ({ children }: { children: ReactNode }) => withQueryClient(<>{children}</>);
+    const wrapper = ({ children }: { children: ReactNode }) => withQueryClient(<>{who(children)}</>);
     return renderHook(() => useDeriveWiring(data, 'app1'), { wrapper });
 }
 
@@ -29,6 +30,14 @@ describe('useDeriveWiring', () => {
         const runs = calls.filter((c) => c.method === 'POST' && c.url.endsWith('/derive/run'));
         expect(runs.map((c) => c.url)).toEqual([expect.stringContaining('/api/studio-apps/app1/data/tables/tbl_a/derive/run')]);
         expect(runs[0].body).toEqual({ dryRun: false });
+        expect(result.current.offersBackfill('tbl_a')).toBe(false);
+    });
+
+    it('a builder\'s save starts no run: filling the stored rows is the owner\'s', async () => {
+        const calls = stubRecordingFetch(() => jsonResponse({ jobId: 'j1', status: 'running' }, 202));
+        const { result } = wire([table('tbl_a', false)], [table('tbl_a', true)], (ui) => asBuilder(ui));
+        await act(async () => { await result.current.save({}); });
+        expect(calls.filter((c) => c.url.endsWith('/derive/run'))).toEqual([]);
         expect(result.current.offersBackfill('tbl_a')).toBe(false);
     });
 

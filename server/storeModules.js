@@ -186,6 +186,11 @@ const STORE_MODULES = [
     // dataset_cache / members / attachments. FK-depends on studio_apps, so it
     // MUST come after studioAppStore (its initDB awaits studioAppStore.ready).
     { name: 'studioAppDataStore', file: './stores/studioAppDataStore' },
+    // App Studio code: studio_app_code_blobs / files / trees / builds. FK to studio_apps, so after studioAppStore.
+    { name: 'studioAppCodeStore', file: './stores/studioAppCode/index.mts' },
+    // Cached answers of App Studio measure queries (studio_app_measure_cache); its initDB awaits
+    // the data store's schema first (the rows refer to studio_apps).
+    { name: 'studioAppMeasureCacheStore', file: './stores/studioAppData/measureCache.mts' },
     // Studio Playbooks — phased AI builds (table → automation → fill → app → approvals).
     { name: 'playbookStore', file: './stores/playbookStore' },
     // App Studio LARGE DATASET manifests (multi-GB genome files) — multipart

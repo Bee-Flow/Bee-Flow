@@ -8,6 +8,7 @@ import { EmptyText, ErrorText, SkeletonLines, useStickyBinding } from '../uiBits
 import type { NodeProps } from './appNode.types';
 import { GridColumn } from './grid/useGridColumns';
 import { cellRuleStyle } from '../conditionalStyle';
+import { withMeasureColumns } from './periodCell';
 
 /** The border colour every body cell carries; a cellStyle rule that holds lays its knobs over it. */
 const CELL_BORDER = Object.freeze({ borderColor: 'var(--border-default)' });
@@ -57,9 +58,10 @@ function TableBody({ node, source: resolved, paged }: NodeProps<TableProps> & { 
     // No configured columns → derive from the first row (max 12, like the spec).
     // `hidden` keeps a column in the definition — so a toneFrom or labelFrom can
     // still point at it — without giving it a place on screen.
-    const cols = columns.length
+    // A measure's split columns carry their level, so their keys read as periods (periodCell.ts).
+    const cols = withMeasureColumns(columns.length
         ? columns.filter((c: GridColumn) => c && !c.hidden)
-        : Object.keys(rows[0] || {}).slice(0, 12).map((key) => ({ key, label: key, format: 'text' }));
+        : Object.keys(rows[0] || {}).slice(0, 12).map((key) => ({ key, label: key, format: 'text' })), resolved.measureColumns, t);
 
     if (rows.length === 0 || cols.length === 0) return <EmptyText text={emptyText} />;
 

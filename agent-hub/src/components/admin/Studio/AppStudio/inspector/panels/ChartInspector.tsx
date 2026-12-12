@@ -13,6 +13,8 @@ import HexColourField from './HexColourField';
 import { registerInspector } from '../registry';
 import type { PanelProps } from '../appDefinition';
 import FormatOptionsFields from './FormatOptionsFields';
+import { useFollowMeasureColumns } from '../../measures/MeasureColumnField';
+import { useEditorChrome } from '../../editor/EditorChromeContext';
 
 const VALUE_FORMATS = [
     { value: 'number', label: '#' },
@@ -109,6 +111,8 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
     const CHART_TYPES = getChartTypesOptions(t);
     const X_TYPES = getXTypesOptions(t);
     const patch = usePatch(node, definition, onCommit);
+    // Measures: the axis and the series follow the columns the measures read returns.
+    const followSource = useFollowMeasureColumns(useEditorChrome()?.appId ?? null);
     const isPie = props.chartType === 'pie' || props.chartType === 'donut';
 
     return (
@@ -122,7 +126,7 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
             <BindingField
                 label={t('studio_apps_panels.common.data', 'Data')}
                 value={props.source}
-                onChange={(v) => patch({ source: v })}
+                onChange={(v) => patch(followSource(props, v))}
                 onBuild={(built) => patch(builtViewPatch(built))}
                 definition={definition}
                 componentType="chart"

@@ -66,14 +66,16 @@ interface ViewAsMenuProps {
     setPreviewRole: (roleKey: string | null) => void;
     /** The Preview adds the device switch to the row, so the capsule folds away a stage earlier. */
     previewing?: boolean;
+    /** The caller builds the app next to its owner: seeing everything is not "Owner" for them. */
+    builder?: boolean;
 }
 
 /** View as role — a capsule that opens a menu. */
-export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole, previewing = false }: ViewAsMenuProps) {
+export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole, previewing = false, builder = false }: ViewAsMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement>(null);
-    const ownerLabel = t('app_studio.header.view_as_owner', 'Owner');
+    const ownerLabel = builder ? t('app_studio.header.view_as_builder', 'Builder') : t('app_studio.header.view_as_owner', 'Owner');
     return (
         <>
             <button
@@ -127,11 +129,12 @@ export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole
 interface MoreMenuProps {
     streamLock: boolean;
     onOpenCommand: () => void;
-    onOpenVersions: () => void;
+    /** Absent for someone who may not see the app's versions (a builder): the item is left out. */
+    onOpenVersions?: () => void;
     advanced: boolean;
     onAdvancedChange: (on: boolean) => void;
     /** What the app did, without the Logic tab: only offered while Advanced mode is off (it is a tab of Logic otherwise). */
-    onOpenRuns: () => void;
+    onOpenRuns?: () => void;
 }
 
 /** The Advanced mode switch of the ⋯ menu: one checkbox row with the line that says what it shows. */
@@ -190,14 +193,16 @@ export function MoreMenu({ streamLock, onOpenCommand, onOpenVersions, advanced, 
                     hint={paletteShortcut}
                     onClick={() => { setOpen(false); onOpenCommand(); }}
                 />
-                <MoreMenuItem
-                    icon={History}
-                    label={t('app_studio.header.version_history', 'Version history')}
-                    disabled={streamLock}
-                    onClick={() => { setOpen(false); onOpenVersions(); }}
-                />
+                {onOpenVersions ? (
+                    <MoreMenuItem
+                        icon={History}
+                        label={t('app_studio.header.version_history', 'Version history')}
+                        disabled={streamLock}
+                        onClick={() => { setOpen(false); onOpenVersions(); }}
+                    />
+                ) : null}
                 <AdvancedModeItem advanced={advanced} onToggle={() => { setOpen(false); onAdvancedChange(!advanced); }} />
-                {advanced ? null : (
+                {advanced || !onOpenRuns ? null : (
                     <MoreMenuItem
                         icon={ListChecks}
                         label={t('studio_apps_effects.run_history', 'Run history')}

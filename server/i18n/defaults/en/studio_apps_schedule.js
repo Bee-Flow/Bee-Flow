@@ -29,6 +29,7 @@ module.exports = {
     "studio_apps_schedule.panel.not_armed_draft": "Not armed. A trigger only runs once the app is published.",
     "studio_apps_schedule.panel.not_armed_published": "Not armed yet. Publish the app again to switch this trigger on.",
     "studio_apps_schedule.panel.not_live": "You changed this trigger. The published app still runs the old one until you publish again.",
+    "studio_apps_schedule.panel.owner_only": "The owner of the app sets up its triggers: they run its actions on the server with the owner’s access.",
     "studio_apps_schedule.panel.paused": "Paused",
     "studio_apps_schedule.panel.paused_failures": "Paused after {count} failed runs in a row. Fix the action, then switch the trigger on again.",
     "studio_apps_schedule.panel.remove": "Remove this trigger",

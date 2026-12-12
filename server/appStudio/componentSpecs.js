@@ -68,7 +68,7 @@ const {
     SCHEMA_VERSIONS_ACCEPTED,
     newId,
 } = require('./componentSpecs/ids');
-const { LIMITS } = require('./componentSpecs/limits');
+const { LIMITS, assertWithinBudgets } = require('./componentSpecs/limits');
 const {
     HEX_RE,
     THEME_SPEC,
@@ -304,6 +304,7 @@ module.exports = {
     SCHEMA_VERSION_CURRENT,
     SCHEMA_VERSIONS_ACCEPTED,
     LIMITS,
+    assertWithinBudgets,
     DESIGN_SPEC,
     FONT_FAMILIES,
     NAV_STYLES,

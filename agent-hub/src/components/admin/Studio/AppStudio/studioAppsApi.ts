@@ -13,6 +13,29 @@ import { managedRefusalOf } from '@/utils/managedPart';
 import { fromError } from '@/components/shared/managedPart';
 import type { AppDefinition } from './inspector/appDefinition';
 
+/** What a data model save may send besides the model: how to treat values that cannot convert, and the answers to the check of the live app. */
+export interface SchemaSaveOptions {
+    onUnconvertible?: 'refuse' | 'clear';
+    goLiveAcks?: string[];
+    removedNameReasons?: Array<{ kind: string; name: string; reason: string }>;
+}
+
+/** The body of a data model save: the model, the version it was loaded at and the options. */
+function schemaBody(model: Record<string, unknown>, expectedVersion: unknown, opts: SchemaSaveOptions) {
+    return {
+        model, expectedVersion,
+        ...(opts.onUnconvertible ? { onUnconvertible: opts.onUnconvertible } : {}),
+        ...(opts.goLiveAcks?.length ? { goLiveAcks: opts.goLiveAcks } : {}),
+        ...(opts.removedNameReasons?.length ? { removedNameReasons: opts.removedNameReasons } : {}),
+    };
+}
+
+/** The check of the live app refused the save (409/422 golive.*): its code, sentence and lines, as a value. */
+function goLiveResult(err: unknown): Record<string, unknown> | null {
+    const rec = errorBodyRecord(err);
+    return rec && typeof rec.code === 'string' && rec.code.startsWith('golive.') ? { ok: false, ...rec } : null;
+}
+
 /** The fields a new app can start with. */
 interface NewAppBody {
     name?: string;
@@ -150,7 +173,7 @@ export const studioAppsApi = {
     },
 
     /** body: { isPublished, sharedGroups? } */
-    publish: (id: string, body: { isPublished: boolean; sharedGroups?: string[] }) => request(apiUrl('PATCH /api/studio-apps/{id}/publish', { params: { id } }), { method: 'PATCH', body: JSON.stringify(body) }),
+    publish: (id: string, body: { isPublished: boolean; sharedGroups?: string[]; goLiveAcks?: string[]; removedNameReasons?: Array<{ kind: string; name: string; reason: string }> }) => request(apiUrl('PATCH /api/studio-apps/{id}/publish', { params: { id } }), { method: 'PATCH', body: JSON.stringify(body) }),
 
     /**
      * Upgrade a pristine created-from-template app to the registry template's
@@ -220,18 +243,19 @@ export const studioAppsApi = {
      *   { ok:false, invalid:true, errors }                     // 422
      *   { ok:false, conversionRefused:true, conversions }      // 422 conversion_refused
      *   { ok:false, migrationFailed:true, failure }            // 422 migration_failed
+     *   { ok:false, goLive, code, error }                      // 409/422 golive.* (the check of the live app)
      * A saved field whose type changes is converted in place (safe pairs);
      * `onUnconvertible: 'clear'` empties the values that cannot convert.
      */
-    saveSchema: async (id: string, model: Record<string, unknown>, expectedVersion: number | string | null | undefined, opts: { onUnconvertible?: 'refuse' | 'clear' } = {}) => {
+    saveSchema: async (id: string, model: Record<string, unknown>, expectedVersion: number | string | null | undefined, opts: SchemaSaveOptions = {}) => {
         try {
             const body = await request(apiUrl('PUT /api/studio-apps/{id}/schema', { params: { id } }), {
                 method: 'PUT',
-                body: JSON.stringify({ model, expectedVersion, ...(opts.onUnconvertible ? { onUnconvertible: opts.onUnconvertible } : {}) }),
+                body: JSON.stringify(schemaBody(model, expectedVersion, opts)),
             });
             return { ok: true, ...body };
         } catch (err) {
-            const refused = managedResult(err);
+            const refused = managedResult(err) ?? goLiveResult(err);
             if (refused) return refused;
             if (errorStatus(err) === 409) return { ok: false, conflict: true, ...(errorBodyRecord(err) ?? {}) };
             if (errorStatus(err) === 422) {

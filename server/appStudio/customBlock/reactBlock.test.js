@@ -7,7 +7,8 @@
  * (…/runtime/components/reactBlock/).
  */
 
-const { cleanReactBlock, sourceStamp } = require('./reactBlockShape.mts');
+const { cleanReactBlock, sourceStamp, buildStamp, stampMatches, stampToolchain } = require('./reactBlockShape.mts');
+const { reactToolchain } = require('../code/reactBlockBuild.mts');
 const ops = require('../../shared/appDefinition/definitionOps.mjs');
 const { applyToolCall } = require('../builderTools');
 const { canonicalizeAppDefinition } = require('../canonicalize');
@@ -43,6 +44,30 @@ test('the cleaner keeps a compile outcome only for the source it belongs to', ()
     const out = cleanReactBlock({ source: `${COUNTER}// changed`, compiled: 'module.exports={}', compiledFor: sourceStamp(COUNTER) }, stale.push, 'b');
     assert.deepEqual(Object.keys(out), ['source']);
     assert.deepEqual(stale.found.map((f) => f.code), ['block.stale_compile']);
+    assert.doesNotMatch(stale.found[0].message, /app_edit_react_block/, 'the server builds on save; no tool to send the model to');
+
+    // The editor sends back what it was shown: with code in apps off, a block without code and
+    // the reason in compileError. That is dropped quietly; nothing for a person or a model to fix.
+    const shown = collect();
+    const roundTrip = cleanReactBlock({ source: COUNTER, compileError: 'Code in apps (React blocks) is turned off on this server.' }, shown.push, 'b');
+    assert.deepEqual(Object.keys(roundTrip), ['source']);
+    assert.deepEqual(shown.found, []);
+});
+
+test('the stamp is sha256 over the toolchain and the source, readable for any toolchain; the older short stamp is still read', () => {
+    const stamp = buildStamp(COUNTER, 'esbuild-0.1.0+rules-abc');
+    assert.equal(stampToolchain(stamp), 'esbuild-0.1.0+rules-abc');
+    assert.equal(stampMatches(COUNTER, stamp), true);
+    assert.equal(stampMatches(`${COUNTER} `, stamp), false);
+    assert.equal(stampMatches(COUNTER, stamp.replace('esbuild-0.1.0', 'esbuild-0.2.0')), false, 'a toolchain swapped in the stamp no longer matches');
+    assert.equal(stampMatches(COUNTER, sourceStamp(COUNTER)), true);
+    assert.equal(stampToolchain('sha256:abc@x'), '');
+    assert.throws(() => buildStamp(COUNTER, 'bad name'), /toolchain/);
+
+    const { found, push } = collect();
+    const kept = cleanReactBlock({ source: COUNTER, compiled: 'module.exports={}', compiledFor: stamp }, push, 'b');
+    assert.equal(kept.compiledFor, stamp);
+    assert.deepEqual(found, []);
 });
 
 test('the cleaner refuses inputs named like the props the frame gives itself, and keeps css, inputs and events like a custom block', () => {
@@ -86,7 +111,8 @@ test('app_edit_react_block compiles on save and reports a compile error with dia
     assert.equal(ok.compileError, '');
     assert.match(ok.block.compiled, /^<\d+ characters>$/);
     const stored = ops.findNode(wrap.def, id).node.props.block;
-    assert.equal(stored.compiledFor, sourceStamp(COUNTER));
+    assert.equal(stored.compiledFor, buildStamp(COUNTER, reactToolchain()));
+    assert.match(stored.compiledFor, /^sha256:[0-9a-f]{64}@esbuild-[0-9.]+\+rules-[0-9a-f]{12}$/);
     assert.match(stored.compiled, /require\("react"\)|require\('react'\)/);
     assert.equal(wrap.def.schemaVersion, 3);
     const v2 = validateAppDefinition(wrap.def, { tables: [] });
@@ -98,6 +124,29 @@ test('app_edit_react_block compiles on save and reports a compile error with dia
     assert.match(ops.findNode(wrap.def, id).node.props.block.source, /n \+ 2\); emit/);
     const missing = await applyToolCall('app_edit_react_block', { nodeId: id, sourceEdits: [{ find: 'nowhere', replace: '' }] }, wrap);
     assert.match(missing.error, /not found/);
+});
+
+test('app_edit_react_block type-checks a block that compiles: TS code, file and line, and the warning react_block.type_errors', async () => {
+    const { wrap, id } = await withBlock();
+    const typed = "import { useState } from 'react';\nexport default function Counter({ start, emit }: BlockProps) {\n  const [n, setN] = useState<number>(start);\n  return <button onClick={() => { setN(n + 1); void emit('pick', n + 1); }}>{n}</button>;\n}\n";
+    const clean = await applyToolCall('app_edit_react_block', { nodeId: id, source: typed, inputs: { start: { kind: 'static', value: 3 } }, events: { pick: 'act_pick0001' } }, wrap);
+    assert.equal(clean.compiled, true);
+    assert.deepEqual(clean.typecheck, { ok: true, diagnostics: [] });
+    assert.equal(clean.warnings, undefined);
+
+    // start is a string now: the source still compiles and is saved, the type check says what is wrong.
+    const wrong = await applyToolCall('app_edit_react_block', { nodeId: id, inputs: { start: { kind: 'static', value: 'three' } } }, wrap);
+    assert.equal(wrong.compiled, true);
+    assert.equal(wrong.typecheck.ok, false);
+    const [first] = wrong.typecheck.diagnostics;
+    assert.deepEqual([first.file, first.line, first.code], ['block.tsx', 3, 'TS2345']);
+    assert.equal(wrong.warnings[0].code, 'react_block.type_errors');
+    assert.match(wrong.warnings[0].message, /TS2345 at block\.tsx:3:/);
+    assert.equal(typeof ops.findNode(wrap.def, id).node.props.block.compiled, 'string');
+
+    // A block that does not compile is not type-checked.
+    const broken = await applyToolCall('app_edit_react_block', { nodeId: id, source: 'export default function X() { return <div>; }' }, wrap);
+    assert.equal(broken.typecheck, undefined);
 });
 
 test('a source changed by another tool loses its compile outcome, and the validator says so', async () => {

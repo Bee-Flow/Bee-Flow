@@ -1,7 +1,6 @@
 /**
  * Which statements of a migration plan an older release keeps working on
- * (the additive part of a data model change, stores/studioAppData/dataModel.js
- * additiveModel).
+ * (the additive part of a data model change, stores/studioAppData/additiveModel.mts).
  */
 
 /**

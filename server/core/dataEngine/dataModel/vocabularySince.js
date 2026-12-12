@@ -27,7 +27,15 @@
  *   - A filter operator, aggregate function or date bucket used in a binding or a step of an
  *     app definition stores that definition with at least the mark's schemaVersion
  *     (appStudio/schemaSince.mts). Field types, field and table options and row rules live in the data
- *     model, which has no schema version of its own.
+ *     model, which carries its own version (DATA_MODEL_VERSION below).
+ *
+ * THE DATA MODEL'S OWN VERSION. `model.modelVersion` says which data model vocabulary a model
+ * needs. This installation reads models up to DATA_MODEL_VERSION; a model that says more was
+ * written by a newer installation, and every way in (a save, an import, a template, a Solution)
+ * refuses it with 422 `data_model_newer` before anything is written (modelVersion.mts). It is
+ * never lowered to a version this installation knows: that would store the newer words as if
+ * they were understood. A word added to the data model later raises DATA_MODEL_VERSION and is
+ * marked here with that version.
  *
  * LAYER: core/, literals and vocabulary.js only (see the note there).
  */
@@ -38,8 +46,16 @@ const vocabulary = require('./vocabulary');
 const linkedFields = require('./linkedFields');
 
 /**
- * @typedef {{ since: number, description: string, shape?: string }} VocabularyMark
- * @typedef {'fieldTypes' | 'fieldOptions' | 'tableOptions' | 'filterOps' | 'aggFns' | 'dateBuckets' | 'rowRule'} VocabularyFamily
+ * The newest data model version this installation reads (`model.modelVersion`). A model is stored
+ * with the lowest version its words need: 1 without the words below, 2 with the warehouse words
+ * `layer`, `subjectFields` (tables) and `load` (connectors), which warehouseWords.mts marks, or
+ * with `measures` (a mark's `modelVersion`).
+ */
+const DATA_MODEL_VERSION = 2;
+
+/**
+ * @typedef {{ since: number, description: string, shape?: string, modelVersion?: number }} VocabularyMark
+ * @typedef {'fieldTypes' | 'fieldOptions' | 'tableOptions' | 'modelOptions' | 'filterOps' | 'aggFns' | 'dateBuckets' | 'rowRule'} VocabularyFamily
  */
 
 /** @type {Readonly<Record<VocabularyFamily, Readonly<Record<string, VocabularyMark>>>>} */
@@ -219,6 +235,35 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
         }),
     }),
     dateBuckets: Object.freeze({}),
+    // Keys of the data model itself beside tables, roles, roleMapping, connectors and directory.
+    // `modelVersion` is the data model version a model that holds the key needs.
+    modelOptions: Object.freeze({
+        measures: Object.freeze({
+            since: 4,
+            modelVersion: 2,
+            shape: '[{ id: "msr_<hex>", key, name?, table, agg: { fn, field? | expr?, orderBy?, per? }, where?: [{ field | path, op, value }], dateField?, grain?, format?: { style, currency?, decimals? } } '
+                + '| { id, key, name?, calc: "<expression over measure keys>", params?: [{ name, type: "number", default }], format? }]',
+            description: 'A number defined once that every chart, stat and AI answer reads alike. '
+                + 'Revenue, open orders, a balance: one measure per idea, never a dataset per level of detail. '
+                + 'A base measure folds one table: agg.fn is an aggregate (count, sum, avg, min, max, p50, p90, countDistinct) over a field or a row expression (expr: "price * quantity"), '
+                + 'or last/first: the value of the latest (earliest) row by orderBy per key in per, summed over the keys (a balance). where narrows the rows the measure counts; '
+                + 'dateField is the date it is read over; grain the finest date level it may be split by. '
+                + 'A calculation (calc) combines measures, its params and numbers with + - * /, comparisons, CASE WHEN, coalesce, abs, round, greatest and least; a division by zero is empty. '
+                + 'A path (customer.region) follows single relations. A measure never reads a raw or linked table, and it is hidden from a role that may not read any field it reads. '
+                + 'Read them with a binding { kind: "measures", measures: [<key> | { measure, variant?, share?, ignore?, as? }, …], by?: [{ path } | { date, level }], filters?, range?, topN? }.',
+        }),
+        calendar: Object.freeze({
+            since: 4,
+            modelVersion: 2,
+            shape: '{ timeZone, fiscalYearStartMonth?: 1-12, weekStart?: "monday" | "sunday" | "saturday", firstYear?, lastYear? }',
+            description: 'The app\'s calendar: its time zone and the first month of its fiscal year. '
+                + 'With it a split by date gives every period (an empty month is 0) and the fiscal levels fiscalYear, fiscalQuarter and fiscalPeriod; '
+                + 'variants compare periods ({ measure, variant: { accumulate: ytd | qtd | mtd | running | { rolling: { n, level } }, compare: previousPeriod | previousYear, as: value | change | changePct, toDate } }), '
+                + 'and range takes thisMonth, lastFiscalYear, last12Months and the like, or { from, to }. '
+                + 'A share ({ measure, share: total | parent | all, ignore?: [<filter path>] }) and topN ({ n, by, others? }) need no calendar. '
+                + 'Set it with app_set_calendar; a change of timeZone moves days, so it asks for a confirmation and rebuilds the calendar.',
+        }),
+    }),
     // Row rules (`access.rowFilters[role]` of a table): what a rule can know about the viewer
     // beyond id, role and organizationId, the membership test and the rule per operation.
     rowRule: Object.freeze({
@@ -314,6 +359,7 @@ function queryValuesSince(marks = DATA_VOCABULARY_MARKS) {
 const BASE = baseVocabulary();
 
 module.exports = {
+    DATA_MODEL_VERSION,
     DATA_VOCABULARY_MARKS,
     FAMILY_LISTS,
     BASE_FIELD_TYPES: BASE.FIELD_TYPES,

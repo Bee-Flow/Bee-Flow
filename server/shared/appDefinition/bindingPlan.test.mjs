@@ -111,6 +111,23 @@ test('planner: dataset params resolve in every option set, a dataset without par
     assert.deepEqual(planParams({ kind: 'dataset', datasetId: 'd1', params: { t: f('now') } }, SCOPE, DRY_RUN_PLAN), { plan: 'fetch', binding: { kind: 'dataset', datasetId: 'd1', params: { t: 1000 } } });
 });
 
+test('planner: a measures binding resolves its filters and its params, under the same key it sends', () => {
+    const b = {
+        kind: 'measures', measures: ['revenue'], by: [{ path: 'customer.region' }],
+        filters: [clause(f('vars.q')), clause(f('vars.none'))], params: { rate: f('vars.q'), gone: f('vars.missing') },
+    };
+    const want = { ...b, filters: [clause('abc')], params: { rate: 'abc' } };
+    assert.deepEqual(planBinding(b, SCOPE, CLIENT_PLAN), { plan: 'fetch', binding: want });
+    // The dry run reads it live too: its filters are not probed.
+    assert.deepEqual(planFilters(b, SCOPE, DRY_RUN_PLAN).binding.filters, [clause('abc')]);
+    const unset = { kind: 'measures', measures: ['revenue'], filters: [clause(f('vars.none'))] };
+    assert.deepEqual(planBinding(unset, SCOPE, CLIENT_PLAN), { plan: 'fetch', binding: { kind: 'measures', measures: ['revenue'] } });
+    const required = { kind: 'measures', measures: ['revenue'], filters: [clause(f('vars.none'), { required: true })] };
+    assert.deepEqual(planBinding(required, SCOPE, CLIENT_PLAN), { plan: 'skip' });
+    const literal = { kind: 'measures', measures: ['revenue'], filters: [clause('paid')] };
+    assert.equal(planBinding(literal, SCOPE, CLIENT_PLAN).binding, literal);
+});
+
 test('planner: params of a records or aggregate binding are not touched', () => {
     const b = { ...T, params: { a: f('vars.q') } };
     assert.equal(planParams(b, SCOPE, CLIENT_PLAN).binding, b);

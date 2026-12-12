@@ -51,7 +51,7 @@ module.exports = {
     },
     // A click cannot wait for days: only a run on the server holds it (runOn: 'server' or background).
     // A test run never asks anybody: the decision is mocked (approved unless the mock says otherwise).
-    policy: { click: 'refuse', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'refuse', mcpDryRun: 'mock', public: 'refuse' },
+    policy: { click: 'refuse', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'refuse', mcpDryRun: 'mock', public: 'refuse', test: 'mock', egress: 'internal' },
     /** @param {Record<string, unknown>} s */
     summary: (s) => `await_approval${typeof s.resultVar === 'string' && s.resultVar ? `→${s.resultVar}` : ''}`,
     description: 'Asks for an approval and waits for the decision before the next step. '

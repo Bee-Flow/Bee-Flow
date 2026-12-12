@@ -302,6 +302,7 @@ const MODULE_MOCK_HELPERS = [
     'mockModule', 'stubRequire', 'installResolveStub', 'preloadStubs', 'evictModule',
     'serverStubber', 'installAiStepHarness', 'installAiAnswerCacheKit',
     'installRunnerIdentityStubs', 'installCrudRouteStubs', 'createBuilderStream', 'usePgliteLadder',
+    'installAttachmentPipeline',
 ];
 const MODULE_MOCK_PATTERN = new RegExp(
     `require\\.cache|Module\\._load|_resolveFilename|(?<![\\w$.])(?:${MODULE_MOCK_HELPERS.join('|')})\\s*\\(`

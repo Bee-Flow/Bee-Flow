@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AppList from './AppList';
@@ -107,6 +107,20 @@ describe('AppList', () => {
         await user.click(await screen.findByText('My tracker'));
         expect(onOpen).toHaveBeenCalledTimes(1);
         expect(onOpen.mock.calls[0][0]).toMatchObject({ id: 'app-owned' });
+    });
+
+    it('lists an app the person builds, published or not, marked Builder and without the owner\'s rename and delete', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        const BUILT = { ...SHARED_APP, id: 'app-built', name: 'Their draft', isPublished: false, buildRole: 'builder' };
+        asMock(studioAppsApi.listMine).mockResolvedValue({ apps: [OWNED_APP, BUILT] });
+        render(<AppList onOpen={onOpen} />);
+        const name = await screen.findByText('Their draft');
+        const card = name.closest('[class*="cursor-pointer"]') as HTMLElement;
+        expect(within(card).getByText('Builder')).toBeInTheDocument();
+        expect(within(card).queryByLabelText(/more|actions/i)).toBeNull();
+        await user.click(name);
+        expect(onOpen.mock.calls[0][0]).toMatchObject({ id: 'app-built' });
     });
 
     it('New app modal shows the template gallery and creates from a template', async () => {

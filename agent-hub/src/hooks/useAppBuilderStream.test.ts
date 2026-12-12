@@ -237,4 +237,23 @@ describe('useAppBuilderStream — plan-first UX', () => {
         await waitFor(() => expect(result.current.pendingPlan).toEqual({ planId: 'pl-9', plan: { title: 'Saved plan' } }));
         expect(result.current.checkpoints).toEqual([{ versionId: 'v3', summary: 'AI checkpoint — Screens' }]);
     });
+    it('a reply after a round or a server line after the reply starts a new paragraph; one reply streams as it came', async () => {
+        asMock(authFetch).mockResolvedValue(sseResponse([
+            sse('builder_session', { sessionId: 'bs-3', appId: 'app-1' }),
+            sse('round_start', { iter: 1 }),
+            sse('message', { content: 'I will add the' }),
+            sse('message', { content: ' component code.' }),
+            sse('tool_call', { name: 'app_add_components', ok: true, added: [] }),
+            sse('round_start', { iter: 2 }),
+            sse('message', { content: 'Done. Say the word.' }),
+            sse('usage', { iter: 2, inputTokens: 1, outputTokens: 1 }),
+            sse('draft', { appId: 'app-1', definition: { screens: [] }, version: 2 }),
+            sse('message', { content: 'The app validates — saved as it stands.' }),
+            sse('done', { appId: 'app-1', finalized: true }),
+        ]));
+        const { result } = renderHook(() => useAppBuilderStream({ appId: 'app-1' }));
+        await act(async () => { await result.current.send('Add a timeline'); });
+        const answer = result.current.messages.find((m) => m.role === 'assistant');
+        expect(answer?.content).toBe('I will add the component code.\n\nDone. Say the word.\n\nThe app validates — saved as it stands.');
+    });
 });

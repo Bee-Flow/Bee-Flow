@@ -18,6 +18,8 @@
 import { tryEvaluate } from '@/shared/expr';
 
 import { dataCacheKey, resolveBindingFilters, resolveBindingParams, resolveBindingShape } from './dataKeys';
+import { measureAsOf, measureColumnInfo, measureFormat, measureValue } from './measureBinding';
+import type { MeasureColumnInfo } from './measureBinding';
 import { walkPath } from './paths';
 
 export { dataCacheKey, resolveBindingFilters, resolveBindingParams, resolveBindingShape } from './dataKeys';
@@ -48,6 +50,12 @@ export interface Resolved {
     isLoading: boolean;
     error: unknown;
     errorCode: string | null;
+    /** A measures binding: when its numbers were computed (ISO time), or null. */
+    asOf?: string | null;
+    /** A measures binding: the format of the one number it reads (a share or a change reads as a percentage). */
+    measureFormat?: Record<string, unknown>;
+    /** A measures binding: what the answer says about each of its columns, by key. */
+    measureColumns?: Readonly<Record<string, MeasureColumnInfo>>;
 }
 
 const settled = (value: unknown, error: unknown = null): Resolved => ({ value, isLoading: false, error, errorCode: null });
@@ -116,6 +124,19 @@ function resolveData(binding: B, dataState: DataState, scope: Record<string, unk
     return entry;
 }
 
+/** A measures binding: filters and parameters first, then the value, the moment, the format and the columns out of the answer. */
+function resolveMeasures(binding: B, dataState: DataState, scope: Record<string, unknown> | undefined): Resolved {
+    const key = dataCacheKey(resolveBindingParams(resolveBindingFilters(binding, scope), scope));
+    if (!key) return settled(undefined);
+    const entry = fromDataEntry((dataState || {})[key]);
+    const format = measureFormat(entry.value, binding);
+    const columns = measureColumnInfo(entry.value);
+    return {
+        ...entry, value: measureValue(entry.value, binding, applyPick), asOf: measureAsOf(entry.value),
+        ...(format ? { measureFormat: format } : {}), ...(columns ? { measureColumns: columns } : {}),
+    };
+}
+
 /** Resolve a binding against the action/data state and the formula scope. */
 export function resolveBinding(binding: unknown, arg?: unknown): Resolved {
     if (binding == null) return settled(undefined);
@@ -140,6 +161,8 @@ export function resolveBinding(binding: unknown, arg?: unknown): Resolved {
             if (!key) return settled(undefined);
             return fromDataEntry((dataState || {})[key]);
         }
+        case 'measures':
+            return resolveMeasures(b, dataState, scope);
         default:
             return settled(undefined);
     }

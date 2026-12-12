@@ -241,6 +241,20 @@ function createNotificationStore(pool, { tag = 'NotificationStore', wantsBell = 
         return rowCount;
     }
 
+    /**
+     * Delete one person's notifications that open this link: a notice about something that does
+     * not hold any more (a change that waited and was decided) goes from their list.
+     * @param {string} userId REQUIRED tenancy scope — see {@link requireUserScope}.
+     * @param {string} link
+     * @returns {Promise<number>} how many went
+     */
+    async function deleteUserNotificationsByLink(userId, link) {
+        requireUserScope('deleteUserNotificationsByLink', userId);
+        await initDB();
+        const { rowCount } = await pool.query('DELETE FROM notifications WHERE user_id = $1 AND link = $2', [userId, link]);
+        return rowCount ?? 0;
+    }
+
     return {
         // Awaitbare init-ingang voor migrateDb en boot/storeSchemas.
         initDB,
@@ -251,6 +265,7 @@ function createNotificationStore(pool, { tag = 'NotificationStore', wantsBell = 
         markAllRead,
         deleteNotification,
         deleteUserNotifications,
+        deleteUserNotificationsByLink,
     };
 }
 

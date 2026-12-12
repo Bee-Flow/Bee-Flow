@@ -3,8 +3,8 @@ import { CartesianGrid, Legend, Tooltip, XAxis, YAxis, type MouseHandlerDataPara
 import {
     CHART_AXIS, CHART_GRID_STROKE, CHART_TOOLTIP_STYLE,
     PLACEHOLDER_DATA, PLACEHOLDER_SERIES_KEY, PLACEHOLDER_XKEY,
-    makeValueFormatter,
 } from '../chartPalette';
+import { chartFormatters, useChartAppFormat } from './measureChartFormat';
 import useMeasuredBox from '@/components/shared/charts/useMeasuredBox';
 import { brandPalette } from '../appDesign';
 import { localeDateArgs } from '../appFormat';
@@ -14,6 +14,9 @@ import { isFill } from '../styleResolver.helpers';
 import { EmptyText, ErrorText, SkeletonLines, useStickyBinding } from '../uiBits';
 import { chartPlot, chartReferences, type ValueDomain } from './AppChartPlots';
 import type { NodeProps } from './appNode.types';
+import MeasureAsOf from './MeasureAsOf';
+import { periodAxis } from './chartPeriodLabels';
+import useCategoryLabels from './useCategoryLabels';
 import type { ChartRow, SeriesSpec, ReferenceLineSpec, ReferenceBandSpec, ChartProps } from './AppChart.types';
 export type { ReferenceLineSpec, ReferenceBandSpec } from './AppChart.types';
 
@@ -215,9 +218,8 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     // silently ignores it. Horizontal bars read categories off the Y axis, so
     // the time-axis machinery (numeric X) steps aside for it below.
     const horizontal = chartType === 'bar' && props.orientation === 'horizontal';
-    const { value: source, isLoading, error, errorCode } = useStickyBinding(
-        resolveBinding(props.source, { actionState, dataState, scope }),
-    );
+    const resolved = resolveBinding(props.source, { actionState, dataState, scope });
+    const { value: source, isLoading, error, errorCode } = useStickyBinding(resolved);
     const [wrapRef, width, measuredHeight] = useMeasuredBox();
     const rows = useMemo<ChartRow[]>(
         () => (Array.isArray(source) ? source : []).filter((r) => r && typeof r === 'object'),
@@ -240,6 +242,10 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     const isTime = xType === 'time' && timeRows.length > 0 && !horizontal;
     const data: ChartRow[] = isTime ? timeRows : baseData;
     const effectiveXKey = isTime ? TIME_KEY : baseXKey;
+    // A chart on measures writes its numbers in the person's language (measureChartFormat.ts); period
+    // categories ("2026-10", "2026-Q4") read in it on every plot (useCategoryLabels.ts).
+    const chartFormat = useChartAppFormat(appFormat, resolved.measureColumns);
+    const categories = useCategoryLabels(data.map((row) => row[effectiveXKey]), chartFormat);
     const activeSeries = useMemo<SeriesSpec[]>(() => {
         if (usingPlaceholder) return [{ key: PLACEHOLDER_SERIES_KEY, label: 'Sample' }];
         const configured = (Array.isArray(series) ? series : []).filter((s) => s && s.key);
@@ -276,11 +282,10 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     // 'fill' has to become a measured number: see chartFitOf.
     const fill = isFill(node);
     const { fitted, height } = chartFitOf(fill, node.style?.height ?? '', title, measuredHeight);
-    const baseFmt = makeValueFormatter(valueFormat, { app: appFormat, options: props.formatOptions });
-    // A bare number on a health axis is unreadable — 72 what? The unit rides on
-    // both the tick and the tooltip so the two never disagree.
+    // The unit rides on tick and tooltip alike (72 what?); a change in % reads as a percentage (measureChartFormat.ts).
     const unit = typeof unitLabel === 'string' && unitLabel.trim() ? unitLabel.trim() : null;
-    const fmt = unit ? (v: unknown) => `${baseFmt(v)} ${unit}` : baseFmt;
+    const formats = chartFormatters({ valueFormat, appFormat: chartFormat, formatOptions: props.formatOptions, unit, columns: resolved.measureColumns, seriesKeys: activeSeries.map((one) => one.key) });
+    const fmt = formats.axis;
     const isPie = chartType === 'pie' || chartType === 'donut';
 
     const grid = showGrid && !isPie
@@ -309,7 +314,7 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
             {...CHART_AXIS}
         />
     ) : (
-        <XAxis dataKey={effectiveXKey} {...CHART_AXIS} />
+        <XAxis dataKey={effectiveXKey} {...periodAxis(categories.label)} {...CHART_AXIS} />
     );
 
     const hasYMin = Number.isFinite(Number(yMin));
@@ -338,8 +343,8 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     const tooltip = (
         <Tooltip
             contentStyle={CHART_TOOLTIP_STYLE}
-            formatter={(v) => fmt(v)}
-            labelFormatter={isTime ? (v) => timeLabelFormatter(v, appFormat) : undefined}
+            formatter={(v, name, item) => formats.tooltip(v, name, item)}
+            labelFormatter={isTime ? (v) => timeLabelFormatter(v, appFormat) : categories.title}
         />
     );
     const legend = showLegend ? <Legend wrapperStyle={{ fontSize: 11 }} /> : null;
@@ -362,7 +367,7 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
 
     const chart = chartPlot({
         chartType, horizontal, width, height, data, xKey: effectiveXKey, series: activeSeries, palette, animate, stacked,
-        clickable, chartClick, emitRow, fmt, valueDomain, barSize,
+        clickable, chartClick, emitRow, fmt, valueDomain, barSize, catLabel: categories.label,
         parts: { xAxis, yAxis, grid, references, tooltip, legend },
     });
 
@@ -389,6 +394,7 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
             >
                 {chart}
             </div>
+            <MeasureAsOf asOf={resolved.asOf} />
         </div>
     );
 }

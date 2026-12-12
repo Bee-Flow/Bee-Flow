@@ -66,17 +66,17 @@ describe('ComponentRibbon — always-visible strip', () => {
     it('shows only the active category, switching on tab click', () => {
         renderRibbon();
         // Default tab is "Start here" → Button shows, Divider (Layout) hidden.
-        expect(screen.getByTitle(/^Button — click to add/)).toBeInTheDocument();
-        expect(screen.queryByTitle(/^Divider — click to add/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Button' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Divider' })).toBeNull();
 
         act(() => { fireEvent.click(screen.getByRole('tab', { name: 'Layout' })); });
-        expect(screen.getByTitle(/^Divider — click to add/)).toBeInTheDocument();
-        expect(screen.queryByTitle(/^Button — click to add/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Divider' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Button' })).toBeNull();
     });
 
     it('click-adds a component, committing a new definition', () => {
         const { onCommit } = renderRibbon();
-        const card = screen.getByTitle(/^Button — click to add/);
+        const card = screen.getByRole('button', { name: 'Button' });
         act(() => { fireEvent.click(card); });
         expect(onCommit).toHaveBeenCalledTimes(1);
         expect(onCommit.mock.calls[0][0]).not.toBe(KITCHEN_SINK);
@@ -86,14 +86,14 @@ describe('ComponentRibbon — always-visible strip', () => {
         renderRibbon();
         // Searching leaves the tab filter behind and reaches every category.
         act(() => { fireEvent.change(screen.getByLabelText('Search components'), { target: { value: 'button' } }); });
-        expect(screen.getByTitle(/^Button — click to add/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Button' })).toBeInTheDocument();
         // A Layout-only component is not among the 'button' matches.
-        expect(screen.queryByTitle(/^Divider — click to add/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Divider' })).toBeNull();
     });
 
     it('does not add while the AI builder streams (streamLock)', () => {
         const { onCommit } = renderRibbon({ streamLock: true });
-        act(() => { fireEvent.click(screen.getByTitle(/^Button — click to add/)); });
+        act(() => { fireEvent.click(screen.getByRole('button', { name: 'Button' })); });
         expect(onCommit).not.toHaveBeenCalled();
     });
 
@@ -102,7 +102,7 @@ describe('ComponentRibbon — always-visible strip', () => {
         expect(screen.getByRole('tab', { name: 'Start here', selected: true })).toBeInTheDocument();
         for (const type of PALETTE_STARTERS) {
             const label = APP_COMPONENT_TYPES[type].label;
-            expect(screen.getByTitle(new RegExp(`^${label} — click to add`))).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
         }
         // It is a VIEW, not a re-homing: the categories still own their types.
         expect(APP_COMPONENT_TYPES.heading.category).toBe('Content');
@@ -112,21 +112,21 @@ describe('ComponentRibbon — always-visible strip', () => {
     it('keeps every category tab reachable next to the starter tab', () => {
         renderRibbon();
         act(() => { fireEvent.click(screen.getByRole('tab', { name: 'Basics' })); });
-        expect(screen.getByTitle(/^Button — click to add/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Button' })).toBeInTheDocument();
         // Heading lives under Content, so the Basics tab must not show it.
-        expect(screen.queryByTitle(/^Heading — click to add/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Heading' })).toBeNull();
     });
 
     it('searching lists each match once (the starter view never doubles it up)', () => {
         renderRibbon();
         act(() => { fireEvent.change(screen.getByLabelText('Search components'), { target: { value: 'heading' } }); });
-        expect(screen.getAllByTitle(/^Heading — click to add/)).toHaveLength(1);
+        expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1);
     });
 
     it('adds to the screen the user is LOOKING at, not the selection\'s screen (Bug 6)', () => {
         // Anchor selected on screen 2, canvas showing screen 1.
         const { onCommit } = renderRibbon({ selectedNodeId: 'cmp_head21', screenId: 'scr_dash01' });
-        act(() => { fireEvent.click(screen.getByTitle(/^Button — click to add/)); });
+        act(() => { fireEvent.click(screen.getByRole('button', { name: 'Button' })); });
 
         expect(onCommit).toHaveBeenCalledTimes(1);
         const def = onCommit.mock.calls[0][0];
@@ -140,7 +140,7 @@ describe('ComponentRibbon — always-visible strip', () => {
 
     it('still inserts right after the selection when it is on the visible screen', () => {
         const { onCommit } = renderRibbon({ selectedNodeId: 'cmp_headg1', screenId: 'scr_dash01' });
-        act(() => { fireEvent.click(screen.getByTitle(/^Button — click to add/)); });
+        act(() => { fireEvent.click(screen.getByRole('button', { name: 'Button' })); });
         const def = onCommit.mock.calls[0][0];
         const children = def.screens[0].sections[0].children;
         const anchorIdx = children.findIndex((c) => c.id === 'cmp_headg1');
@@ -151,35 +151,35 @@ describe('ComponentRibbon — always-visible strip', () => {
 describe('ComponentRibbon — collapse', () => {
     it('hides the strip when collapsed; picking a category tab reopens it', () => {
         renderRibbon();
-        expect(screen.getByTitle(/^Button — click to add/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Button' })).toBeInTheDocument();
 
         act(() => { fireEvent.click(screen.getByRole('button', { name: 'Hide the component strip' })); });
-        expect(screen.queryByTitle(/^Button — click to add/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Button' })).toBeNull();
         // The category tabs stay reachable while collapsed…
         expect(screen.getByRole('tab', { name: 'Layout' })).toBeInTheDocument();
 
         // …and picking one IS asking to see components again.
         act(() => { fireEvent.click(screen.getByRole('tab', { name: 'Layout' })); });
-        expect(screen.getByTitle(/^Divider — click to add/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Divider' })).toBeInTheDocument();
     });
 
     it('reopens a collapsed strip when a search begins', () => {
         renderRibbon();
         act(() => { fireEvent.click(screen.getByRole('button', { name: 'Hide the component strip' })); });
-        expect(screen.queryByTitle(/^Button — click to add/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Button' })).toBeNull();
 
         act(() => { fireEvent.change(screen.getByLabelText('Search components'), { target: { value: 'button' } }); });
-        expect(screen.getByTitle(/^Button — click to add/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Button' })).toBeInTheDocument();
     });
 
     it('can reopen from the toggle itself', () => {
         renderRibbon();
         const toggle = screen.getByRole('button', { name: 'Hide the component strip' });
         act(() => { fireEvent.click(toggle); });
-        expect(screen.queryByTitle(/^Button — click to add/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Button' })).toBeNull();
 
         act(() => { fireEvent.click(screen.getByRole('button', { name: 'Show the component strip' })); });
-        expect(screen.getByTitle(/^Button — click to add/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Button' })).toBeInTheDocument();
     });
 });
 

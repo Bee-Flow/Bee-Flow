@@ -1,5 +1,5 @@
 /**
- * app_list_table_jobs over the Studio MCP: the background jobs over the app's tables (today the
+ * app_list_table_jobs over the Studio MCP (the older name of app_list_data_runs): the background jobs over the app's tables (the
  * derive runs that fill derived fields over the rows a table holds), newest first per table, so a
  * builder can follow a run it started with app_run_derive. Read-only.
  *
@@ -11,6 +11,9 @@
 
 import { createRequire } from 'node:module';
 import { authorize } from './mcpRunLog.mts';
+import { roleOfApp } from './mcpOwnerOnly.mts';
+import type { RoleOf } from './mcpOwnerOnly.mts';
+import { problemSentence } from './warehouse/runProblem.mts';
 import type { TableJobStore } from '../stores/studioAppData/tableJobs.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -21,8 +24,12 @@ type App = { id: string; userId: string };
 export type TableJobsDeps = {
     getApp: (appId: string) => Promise<App | null>;
     canWrite: (app: App, userId: string) => boolean;
+    /** How the caller builds the app: a builder hears the owner-only sentence (./mcpOwnerOnly.mts). */
+    roleOf?: RoleOf;
     store: () => Pick<TableJobStore, 'recentJobs' | 'staleMarksOf'>;
     tableNames: (appId: string, ownerId: string) => Promise<Map<string, string>>;
+    /** The app's data runs (warehouse load runs), newest first; absent: none. */
+    dataRuns?: (appId: string, tableId: string | null) => Promise<Obj[]>;
 };
 
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -48,8 +55,13 @@ function defaultDeps(): TableJobsDeps {
     return {
         getApp: (appId) => nodeRequire('../stores/studioAppStore').getStudioApp(appId),
         canWrite: (app, userId) => nodeRequire('../stores/studioAppStore').canWriteStudioApp(app, userId),
+        roleOf: roleOfApp,
         store: () => (nodeRequire('../stores/studioAppData/tableJobs.mts') as typeof import('../stores/studioAppData/tableJobs.mts')).tableJobStore(),
         tableNames: namesOf,
+        dataRuns: async (appId, tableId) => {
+            const runs = await (nodeRequire('../stores/studioAppData/dataJobQueue.mts') as typeof import('../stores/studioAppData/dataJobQueue.mts')).dataJobQueue().listRuns(appId, { limit: 50 });
+            return runs.filter((r) => !tableId || r.tableId === tableId) as unknown as Obj[];
+        },
     };
 }
 
@@ -68,14 +80,8 @@ const durationOf = (start: string | null, end: string | null): number | null => 
     return Number.isFinite(ms) ? Math.max(0, ms) : null;
 };
 
-export async function listTableJobs(args: unknown, userId: string, deps: TableJobsDeps = defaultDeps()): Promise<Obj> {
-    const a = isObject(args) ? args : {};
-    const appId = typeof a.appId === 'string' ? a.appId.trim() : '';
-    if (!appId) return { error: 'app_list_table_jobs needs an appId.' };
-    const app = await authorize(deps, appId, userId);
-    if ('error' in app) return app;
-    const parsed = readArgs(a);
-    if ('error' in parsed) return parsed;
+/** The derive jobs of an app's tables, newest first per table, and the tables marked behind. */
+export async function tableJobsOf(app: App, parsed: { tableId: string | null; kind: string | null; perTable: number }, deps: TableJobsDeps = defaultDeps()): Promise<Obj> {
     const store = deps.store();
     const [jobs, marks, names] = await Promise.all([
         store.recentJobs(app.id, parsed), store.staleMarksOf(app.id), deps.tableNames(app.id, app.userId),
@@ -91,4 +97,23 @@ export async function listTableJobs(args: unknown, userId: string, deps: TableJo
         ...(behind.length ? { behind } : {}),
         ...(jobs.length ? {} : { note: 'No table jobs yet. app_run_derive { tableId, dryRun: false } starts a derive run over the rows a table holds.' }),
     };
+}
+
+/**
+ * app_list_table_jobs is the older name of app_list_data_runs (warehouse/sourceReadTools.mts): the
+ * derive jobs as before, with the app's data runs (load runs of its sources) beside them.
+ */
+export async function listTableJobs(args: unknown, userId: string, deps: TableJobsDeps = defaultDeps()): Promise<Obj> {
+    const a = isObject(args) ? args : {};
+    const appId = typeof a.appId === 'string' ? a.appId.trim() : '';
+    if (!appId) return { error: 'app_list_table_jobs needs an appId.' };
+    const app = await authorize(deps, appId, userId);
+    if ('error' in app) return app;
+    const parsed = readArgs(a);
+    if ('error' in parsed) return parsed;
+    const answer = await tableJobsOf(app, parsed, deps);
+    const found = deps.dataRuns ? await deps.dataRuns(app.id, parsed.tableId).catch(() => []) : [];
+    // Each run with what went wrong as the sentence the owner reads in the Sources tab, beside its code.
+    const runs = found.map((r) => { const problem = problemSentence(r); return problem ? { ...r, problem } : r; });
+    return { ...answer, ...(runs.length ? { runs } : {}), aliasOf: 'app_list_data_runs' };
 }

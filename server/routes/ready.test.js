@@ -132,3 +132,23 @@ test('/api/health/schema keeps caching a failure for its full 30 s', async (t) =
     assert.strictEqual(still.ok, false, 'its own callers do not get the short failure window of the readiness probe');
     assert.strictEqual(db.all.length, 1);
 });
+
+test('app data in a database of its own that does not answer: 503 "app_database", 200 again once it does', async () => {
+    const appData = require('../stores/appDataDb.mts');
+    let answers = false;
+    const pool = { query: async () => { if (!answers) throw new Error('connect ECONNREFUSED 10.0.0.6:5432'); return { rows: [{ ok: 1 }] }; }, connect: async () => { throw new Error('unused'); } };
+    appData._setAppDataPoolForTests(/** @type {any} */ (pool));
+    try {
+        booted();
+        const down = await api.call('GET', '/api/ready');
+        assert.strictEqual(down.status, 503);
+        assert.deepStrictEqual(down.body, { ready: false, reason: 'app_database' });
+        assert.ok(!down.text.includes('ECONNREFUSED'), down.text);
+
+        answers = true;
+        appData._setAppDataPoolForTests(/** @type {any} */ (pool)); // forget the cached failure
+        assert.strictEqual((await api.call('GET', '/api/ready')).status, 200);
+    } finally {
+        appData._setAppDataPoolForTests(null);
+    }
+});

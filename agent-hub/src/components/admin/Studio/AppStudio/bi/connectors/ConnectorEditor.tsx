@@ -13,6 +13,7 @@ import MailboxTestPanel from './MailboxTestPanel';
 import useTranslation from '@/hooks/useTranslation';
 import Disclosure from '@/components/shared/Disclosure';
 import ConnectorSyncPanelJs from '../ConnectorSyncPanel';
+import ConnectorLoad, { loadsIntoApp } from '../../warehouse/ConnectorLoad';
 import type { ModelTable } from '../../tables/tablesManagerModel';
 import type { OpenSplit } from '../../tables/derive/deriveModel';
 
@@ -38,6 +39,8 @@ export interface ConnectorEditorProps {
     catalog: IntegrationCatalog;
     /** The app's actions (definition.actions), for a mailbox's "when new mail arrives". */
     actions?: Record<string, HookAction> | null;
+    /** Opens the Sources tab: a connector that loads into the app's data links to its source there. */
+    onOpenSources?: (() => void) | null;
 }
 
 /** The three ways the editor writes a connector back. */
@@ -138,7 +141,31 @@ function PersonMailboxFields(props: Omit<MailboxFieldsProps, 'mailAccounts'>) {
     return <MailboxFields {...props} mailAccounts={useMailAccounts()} />;
 }
 
-export default function ConnectorEditor({ connector, onChange, disabled, appId, tables, onCreateTable, onCreateImportTable, onSplitColumn = null, saved, onSave, catalog, actions }: ConnectorEditorProps) {
+type DestinationProps = Pick<ConnectorEditorProps, 'connector' | 'tables' | 'appId' | 'onCreateTable' | 'disabled' | 'saved' | 'onSave' | 'onOpenSources'> & { patch: (p: Record<string, unknown>) => void };
+
+/**
+ * Where the connector's rows end up. A connector that loads into the app's data (a source) is
+ * filled by its loads: it shows its load and links to its source, and never offers "keep this in a
+ * table" (a connector has a load or a sync, not both).
+ */
+function RowsDestination({ connector, tables, appId, patch, onCreateTable, disabled, saved, onSave, onOpenSources }: DestinationProps) {
+    if (loadsIntoApp(connector)) return <ConnectorLoad connector={connector} tables={tables} appId={appId} onOpenSources={onOpenSources} saved={saved !== false} />;
+    return (
+        <ConnectorSyncPanel
+            connector={connector}
+            tables={tables}
+            appId={appId}
+            onChange={patch}
+            onCreateTable={(table, sync) => onCreateTable?.(connector.id, [table], sync)}
+            onCreateTables={(newTables, sync) => onCreateTable?.(connector.id, newTables, sync)}
+            disabled={disabled}
+            saved={saved}
+            onSave={onSave}
+        />
+    );
+}
+
+export default function ConnectorEditor({ connector, onChange, disabled, appId, tables, onCreateTable, onCreateImportTable, onSplitColumn = null, saved, onSave, catalog, actions, onOpenSources }: ConnectorEditorProps) {
     const { t } = useTranslation();
     const { set, setOpt, patch } = connectorWriters(connector, onChange);
 
@@ -176,17 +203,8 @@ export default function ConnectorEditor({ connector, onChange, disabled, appId, 
 
             {connector.kind === 'rest' ? <RestFields connector={connector} setOpt={setOpt} patch={patch} disabled={disabled} /> : null}
 
-            <ConnectorSyncPanel
-                connector={connector}
-                tables={tables}
-                appId={appId}
-                onChange={patch}
-                onCreateTable={(table, sync) => onCreateTable?.(connector.id, [table], sync)}
-                onCreateTables={(newTables, sync) => onCreateTable?.(connector.id, newTables, sync)}
-                disabled={disabled}
-                saved={saved}
-                onSave={onSave}
-            />
+            <RowsDestination connector={connector} tables={tables} appId={appId} patch={patch} onCreateTable={onCreateTable}
+                disabled={disabled} saved={saved} onSave={onSave} onOpenSources={onOpenSources} />
 
             {connector.kind === 'mailbox'
                 ? <MailboxTestPanel connector={connector} appId={appId} disabled={disabled} problem={problem} saved={saved} onSave={onSave} />

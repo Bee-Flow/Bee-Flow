@@ -8,7 +8,7 @@
 
 const log = require('../../telemetry/log');
 const studioAppDataStore = require('../../stores/studioAppDataStore');
-const queryCompiler = require('../../appStudio/queryCompiler');
+const { recordPages } = require('../../core/dataEngine/recordPages.mts');
 const rlsGateway = require('../../appStudio/rlsGateway');
 const dataReadRunner = require('../../appStudio/dataReadRunner');
 const datatableSource = require('../../appStudio/datatableSource');
@@ -106,24 +106,15 @@ async function exportData(req, res) {
             const plan = plans.get(table.key);
             const accessFilter = rlsGateway.compileAccessFilter(
                 plan.tableMeta, plan.role, plan.viewer, 'read', { dialect: plan.dialect });
-            /** @type {string | null | undefined} */
-            let cursor;
             let firstRow = true;
             // Keyset pages, not OFFSET: the compiler's own pagination, so a
             // concurrent insert can't make the export skip or repeat a row.
-            for (;;) {
-                const { sql, params, primaryField, limit } = queryCompiler.compileRecordList(
-                    plan.tableMeta, { cursor, limit: EXPORT_PAGE_ROWS, dialect: plan.dialect }, accessFilter,
-                );
-                const { rows } = await plan.query(sql, params);
-                const page = rows.length > limit ? rows.slice(0, limit) : rows;
+            // The walker mints each cursor (a raw table reads in load order, with a cursor of its own).
+            for await (const page of recordPages(plan.tableMeta, { pageRows: EXPORT_PAGE_ROWS, dialect: plan.dialect }, accessFilter, plan.query)) {
                 for (const row of page) {
                     res.write(`${firstRow ? '' : ','}${JSON.stringify(row)}`);
                     firstRow = false;
                 }
-                if (rows.length <= limit) break;
-                const last = page[page.length - 1];
-                cursor = queryCompiler.encodeCursor(last[primaryField], last.id);
             }
             res.write(']');
         }

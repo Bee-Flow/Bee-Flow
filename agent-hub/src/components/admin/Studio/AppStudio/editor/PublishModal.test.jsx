@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -107,7 +107,7 @@ describe('PublishModal', () => {
         render(<PublishModal open app={orgApp} onClose={vi.fn()} onPublished={onPublished} />);
 
         await user.click(screen.getByRole('radio', { name: /Private/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Make private' }));
 
         await waitFor(() => expect(studioAppsApi.publish).toHaveBeenCalledTimes(1));
         expect(studioAppsApi.publish).toHaveBeenCalledWith('app-1', { isPublished: false });
@@ -120,7 +120,7 @@ describe('PublishModal', () => {
         render(<PublishModal open app={privateApp} onClose={vi.fn()} onPublished={vi.fn()} />);
 
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
         await waitFor(() => expect(studioAppsApi.publish).toHaveBeenCalledTimes(1));
         expect(studioAppsApi.publish).toHaveBeenCalledWith('app-1', { isPublished: true, sharedGroups: [] });
@@ -134,21 +134,23 @@ describe('PublishModal', () => {
         await user.click(screen.getByRole('radio', { name: /Specific groups/i }));
         // Pick one group.
         await user.click(screen.getByRole('checkbox', { name: 'Sales' }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
         await waitFor(() => expect(studioAppsApi.publish).toHaveBeenCalledTimes(1));
         expect(studioAppsApi.publish).toHaveBeenCalledWith('app-1', { isPublished: true, sharedGroups: ['g1'] });
     });
 
-    it('disables Apply for "Specific groups" until at least one group is picked', async () => {
+    it('keeps Publish off for "Specific groups" until a group is picked, and says why', async () => {
         const user = userEvent.setup();
         render(<PublishModal open app={privateApp} onClose={vi.fn()} onPublished={vi.fn()} />);
 
         await user.click(screen.getByRole('radio', { name: /Specific groups/i }));
-        expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+        const publish = screen.getByRole('button', { name: 'Publish' });
+        expect(publish).toBeDisabled();
+        expect(publish).toHaveAccessibleDescription('Choose at least one group.');
 
         await user.click(screen.getByRole('checkbox', { name: 'Engineering' }));
-        expect(screen.getByRole('button', { name: 'Apply' })).not.toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Publish' })).not.toBeDisabled();
     });
 
     it('shows the current audience and a live link when already published', () => {
@@ -165,7 +167,7 @@ describe('PublishModal', () => {
         render(<PublishModal open app={privateApp} onClose={vi.fn()} onPublished={onPublished} />);
 
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
         await waitFor(() => expect(onPublished).toHaveBeenCalled());
         expect(onPublished.mock.calls[0][0]).toMatchObject({ publishedVersion: 7 });
@@ -182,7 +184,7 @@ describe('PublishModal — the Nextcloud app menu', () => {
         if (!app.isPublished) await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
         const box = screen.getByRole('checkbox', { name: NC_MENU });
         if (box.checked !== tick) await user.click(box);
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
         await waitFor(() => expect(onPublished).toHaveBeenCalled());
         return onPublished;
     }
@@ -230,7 +232,7 @@ describe('PublishModal — the Nextcloud app menu', () => {
         const onPublished = vi.fn();
         render(<PublishModal open app={{ ...orgApp, nextcloudMenu: true }} onClose={vi.fn()} onPublished={onPublished} />);
         await user.click(screen.getByRole('radio', { name: /Private/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Make private' }));
         await waitFor(() => expect(onPublished).toHaveBeenCalled());
         expect(studioAppsApi.setNextcloudMenu).not.toHaveBeenCalled();
     });
@@ -430,7 +432,7 @@ describe('PublishModal — a publish the server refuses', () => {
         render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={onClose} onPublished={vi.fn()} />);
 
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
         await screen.findByText('2 things to fix before publishing');
         expect(screen.getByText(ERR_BUTTON.message)).toBeInTheDocument();
@@ -442,13 +444,33 @@ describe('PublishModal — a publish the server refuses', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
+    it('a refusal of an app that is not live names no version readers still see, and keeps Publish off with the reason', async () => {
+        const user = userEvent.setup();
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        studioAppsApi.publish.mockRejectedValue(rejection({ errors: [ERR_NO_PATH] }));
+        render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
+
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+
+        await screen.findByText('Nothing was published: the app is not live, so nobody else can open it.');
+        // The list is brought to the person: it stands at the top, the button at the foot.
+        expect(scrolled).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText(/they still see the version you published last/)).toBeNull();
+        // The same draft would be refused again: the button says so where the person looks.
+        expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+        expect(screen.getByText('Publishing was refused for what is listed at the top (1): fix it in the app first.')).toBeInTheDocument();
+        expect(studioAppsApi.publish).toHaveBeenCalledTimes(1);
+    });
+
     it('counts in the singular for one blocker', async () => {
         const user = userEvent.setup();
         studioAppsApi.publish.mockRejectedValue(rejection({ errors: [ERR_NO_PATH] }));
         render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
 
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
         await screen.findByText('1 thing to fix before publishing');
     });
@@ -463,7 +485,7 @@ describe('PublishModal — a publish the server refuses', () => {
         render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
 
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
         await screen.findByText('1 thing to fix before publishing');
         expect(screen.getByText('1 thing worth a look')).toBeInTheDocument();
@@ -488,7 +510,7 @@ describe('PublishModal — a publish the server refuses', () => {
         );
 
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
         const showMe = await screen.findByRole('button', { name: 'Show me' });
         expect(screen.getByText('on “Overview”')).toBeInTheDocument();
@@ -504,7 +526,7 @@ describe('PublishModal — a publish the server refuses', () => {
             <PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} onRevealNode={vi.fn()} />,
         );
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
         await screen.findByText(ERR_NO_PATH.message);
         expect(screen.queryByRole('button', { name: 'Show me' })).toBeNull();
         unmount();
@@ -513,7 +535,7 @@ describe('PublishModal — a publish the server refuses', () => {
         studioAppsApi.publish.mockRejectedValue(rejection({ errors: [ERR_BUTTON] }));
         render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
         await screen.findByText(ERR_BUTTON.message);
         expect(screen.queryByRole('button', { name: 'Show me' })).toBeNull();
     });
@@ -532,7 +554,7 @@ describe('PublishModal — a publish the server refuses', () => {
             />,
         );
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
         await user.click(await screen.findByRole('button', { name: 'Show me' }));
         expect(onRevealNode).toHaveBeenCalledWith({ nodeId: 'cmp_inner', screenId: 'scr_home' });
     });
@@ -543,15 +565,16 @@ describe('PublishModal — a publish the server refuses', () => {
         render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
 
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
         await screen.findByText(ERR_NO_PATH.message);
 
         await user.click(screen.getByRole('radio', { name: /Private/i }));
         expect(screen.queryByText(ERR_NO_PATH.message)).toBeNull();
 
         // A retry that succeeds leaves nothing behind either.
-        studioAppsApi.publish.mockResolvedValue({ success: true, isPublished: false, sharedGroups: [] });
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        studioAppsApi.publish.mockResolvedValue({ success: true, isPublished: true, sharedGroups: [] });
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
         await waitFor(() => expect(toast.success).toHaveBeenCalled());
         expect(screen.queryByText(ERR_NO_PATH.message)).toBeNull();
     });
@@ -564,7 +587,7 @@ describe('PublishModal — a publish the server refuses', () => {
         render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
 
         await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
-        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Server unavailable'));
         expect(screen.queryByText(/to fix before publishing/)).toBeNull();
@@ -690,5 +713,132 @@ describe('PublishModal — checking the app before anyone else has to', () => {
         check();
         await waitFor(() => expect(studioAppsApi.checkApp).toHaveBeenCalled());
         expect(studioAppsApi.publish).not.toHaveBeenCalled();
+    });
+});
+
+describe('PublishModal — the check before publication', () => {
+    const goLiveView = {
+        outcome: 'needs_second_person', sentence: 'A second builder must acknowledge that Sales now reads every order.',
+        policy: { policy: 'block', source: 'app', defaultPolicy: 'warn', orgMinimum: null, appPolicy: 'block' },
+        exempt: false, fingerprint: 'fp', lines: [{ key: 'table_wider:sales:orders.read', code: 'table_wider', need: 'ack', text: 'Sales now reads every order.' }],
+        missingAcks: ['table_wider:sales:orders.read'], missingReasons: [], impact: { changes: [], typeChanges: [] }, round: null, tests: [],
+    };
+
+    it('a refusal shows the check in the same dialog; under block Publish is off, says why, and Publish anyway asks', async () => {
+        const user = userEvent.setup();
+        const err = Object.assign(new Error(goLiveView.sentence), { status: 409, body: { code: 'golive.needs_second_person', error: goLiveView.sentence, goLive: goLiveView } });
+        studioAppsApi.publish.mockRejectedValue(err);
+        render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+        expect(await screen.findByTestId('golive-sentence')).toHaveTextContent(goLiveView.sentence);
+        // No second tab to find it on: the check sits under the audience.
+        expect(screen.queryByRole('tab', { name: /check/i })).toBeNull();
+        const publish = screen.getByRole('button', { name: 'Publish' });
+        expect(publish).toBeDisabled();
+        expect(publish).toHaveAccessibleDescription(/A second person acknowledges the lines of the check first \(still open: 1\)/);
+        expect(screen.getByRole('button', { name: 'Publish anyway…' })).toBeInTheDocument();
+        expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('a refusal that asks an acknowledgement keeps Publish off until the line is acknowledged', async () => {
+        const user = userEvent.setup();
+        const view = { ...goLiveView, outcome: 'needs_ack', policy: { ...goLiveView.policy, policy: 'warn' } };
+        const err = Object.assign(new Error(view.sentence), { status: 409, body: { code: 'golive.needs_ack', error: view.sentence, goLive: view } });
+        studioAppsApi.publish.mockRejectedValueOnce(err);
+        render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+        await screen.findByTestId('golive-sentence');
+        expect(screen.getByRole('button', { name: 'Publish' })).toHaveAccessibleDescription('Acknowledge the lines of the check first. Still open: 1.');
+        await user.click(screen.getByRole('checkbox', { name: /Acknowledge/ }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+        await waitFor(() => expect(studioAppsApi.publish).toHaveBeenCalledTimes(2));
+        expect(studioAppsApi.publish).toHaveBeenLastCalledWith('app-1', { isPublished: true, sharedGroups: [], goLiveAcks: ['table_wider:sales:orders.read'] });
+    });
+
+    it('the primary button is Publish, and it is the last thing in the footer', () => {
+        render(<PublishModal open app={orgApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
+        const publish = screen.getByRole('button', { name: 'Publish' });
+        expect(publish.parentElement.lastElementChild).toBe(publish);
+        expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    });
+
+    it('a publication that waits for its check keeps the dialog on it: it runs, how far, and Close only', async () => {
+        const user = userEvent.setup();
+        studioAppsApi.publish.mockResolvedValue({ code: 'golive.pending', pending: true });
+        const onClose = vi.fn();
+        const onPublished = vi.fn();
+        const onPending = vi.fn();
+        const props = { open: true, app: privateApp, definition: DEFINITION, onClose, onPublished, onPending };
+        const { rerender } = render(<PublishModal {...props} />);
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+        await waitFor(() => expect(onPending).toHaveBeenCalledTimes(1));
+        expect(onPublished).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(studioAppsApi.publish).toHaveBeenCalledWith('app-1', { isPublished: true, sharedGroups: [] });
+
+        // The header follows it and hands its state back to the dialog.
+        rerender(<PublishModal {...props} pending={{ following: true, status: null, round: { running: true, done: 2, total: 5, startedAt: null } }} />);
+        expect(screen.getByTestId('publish-pending-panel')).toHaveTextContent('The check runs. The app is published by itself as soon as it is green.');
+        expect(screen.getByTestId('publish-pending-panel')).toHaveTextContent('2 of 5 tests done.');
+        expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+
+        // It ended: the dialog says how.
+        rerender(<PublishModal {...props} pending={{ following: false, status: { state: 'refused', since: '', endedAt: '', text: 'The app was not published. A test failed.', msg: { key: 'x.unknown', values: {} } }, round: null }} />);
+        expect(screen.getByTestId('publish-pending-end')).toHaveTextContent('The app was not published. A test failed.');
+    });
+
+    it('a publication that waits keeps the Nextcloud menu choice for when it goes live; an end seen is cleared on close and after a publish', async () => {
+        const user = userEvent.setup();
+        studioAppsApi.publish.mockResolvedValueOnce({ code: 'golive.pending', pending: true });
+        const onPending = vi.fn();
+        const onPendingSeen = vi.fn();
+        const ended = { following: false, status: { state: 'refused', since: '', endedAt: '', text: 'The app was not published. A test failed.', msg: { key: 'x.unknown' } }, round: null };
+        const { unmount } = render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} onPending={onPending} onPendingSeen={onPendingSeen} pending={ended} />);
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('checkbox', { name: /Show in the Nextcloud app menu/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+        await waitFor(() => expect(onPending).toHaveBeenCalledTimes(1));
+        expect(studioAppsApi.setNextcloudMenu).not.toHaveBeenCalled();
+        await onPending.mock.calls[0][0].onPublished();
+        expect(studioAppsApi.setNextcloudMenu).toHaveBeenCalledWith('app-1', true);
+        // The dialog showed how the earlier publication ended: closing it is having seen it.
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(onPendingSeen).toHaveBeenCalledTimes(1);
+        unmount();
+        // A publication that goes through clears it too.
+        render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} onPendingSeen={onPendingSeen} pending={ended} />);
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+        await waitFor(() => expect(onPendingSeen).toHaveBeenCalledTimes(2));
+    });
+
+    it('a refusal that carries its sentence as a key is said in the person\'s language, not the server\'s English', async () => {
+        const user = userEvent.setup();
+        // Not a refusal for the code (that one has its own sentence and button, PublishModal.codeRefusal.test.tsx).
+        const body = { code: 'app.refused', error: 'Server English.', msgs: [{ key: 'studio_golive.reason_fix' }] };
+        studioAppsApi.publish.mockRejectedValue(Object.assign(new Error(body.error), { status: 409, body }));
+        render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} />);
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Fix what the check names first.'));
+    });
+
+    it('a save before publishing that fails says it in the editor\'s sentence, with Try again', async () => {
+        const user = userEvent.setup();
+        const onFlush = vi.fn()
+            .mockResolvedValueOnce({ ok: false, error: 'HTTP 500: internal', kind: 'server' })
+            .mockResolvedValueOnce({ ok: true });
+        render(<PublishModal open app={privateApp} definition={DEFINITION} onClose={vi.fn()} onPublished={vi.fn()} onFlush={onFlush} />);
+        await user.click(screen.getByRole('radio', { name: /Entire organization/i }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
+        const line = await screen.findByTestId('publish-not-saved');
+        expect(line).not.toHaveTextContent('HTTP 500');
+        expect(studioAppsApi.publish).not.toHaveBeenCalled();
+        await user.click(within(line).getByRole('button', { name: 'Try again' }));
+        await waitFor(() => expect(studioAppsApi.publish).toHaveBeenCalledTimes(1));
     });
 });

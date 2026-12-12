@@ -1,0 +1,9 @@
+{
+  "translations": {
+    "app_studio.header.view_as_builder": "Bouwer",
+    "app_studio.inspector.kind_call_action": "Een andere actie uitvoeren",
+    "app_studio.builder.act.set_format": "Weergave van getallen en datums gewijzigd",
+    "app_studio.builder.act.set_details": "Beschrijving of pictogram van de app gewijzigd"
+  },
+  "sameAsEnglish": []
+}

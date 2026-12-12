@@ -2,6 +2,7 @@
 // it, a step's label. No React, no network.
 
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { stepMeta } from '../flow/stepCatalog';
 import type { RunActor, RunStep } from './runsApi';
 export { formatCost } from '@/utils/formatCost';
 
@@ -75,14 +76,52 @@ export function statusText(status: string, t: TranslateFn): string {
     }
 }
 
-/** "Step 3 · update_record", or "#4" when the server could not place the step. */
+/**
+ * Where a step sits, as a person counts: "steps[2]" is step 3, a step inside another
+ * ("steps[1].then[0]") is step 2.1, and "#3" (the server could not place it) is step 4.
+ */
+function stepPlace(path: string): string {
+    if (path.startsWith('#')) return String(Number(path.slice(1)) + 1);
+    const numbers = [...path.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]) + 1);
+    return numbers.length ? numbers.join('.') : path;
+}
+
+/** "Step 3 · Update a row", by the step's human name (flow/stepCatalog.ts), never its path or kind. */
 export function stepLabel(step: Pick<RunStep, 'path' | 'kind' | 'iteration'>, t: TranslateFn): string {
-    const where = step.path.startsWith('#')
-        ? t('studio_apps_runs.step.unplaced', 'Step {n}', { n: Number(step.path.slice(1)) + 1 })
-        : step.path;
+    const where = t('studio_apps_runs.step.unplaced', 'Step {n}', { n: stepPlace(step.path) });
     const loop = step.iteration !== null && step.iteration !== undefined
         ? ` · ${t('studio_apps_runs.step.iteration', 'item {n}', { n: step.iteration + 1 })}` : '';
-    return `${where} · ${step.kind}${loop}`;
+    return `${where} · ${stepMeta(step.kind, t).label}${loop}`;
+}
+
+/**
+ * What a step that was not really performed says, by the code of the skip the server gives
+ * (mcpRunActionPolicy.mts, mcpRunHost.mts). A run logged before the codes existed is read by the
+ * start of its English reason instead.
+ */
+const NOT_PERFORMED: Array<{ code: string; start: string; said: string; english: string }> = [
+    { code: 'skip_test_write', start: 'test: recorded in wouldWrite', said: 'studio_tests.not_performed_write', english: 'Not really performed in a test: would write rows.' },
+    { code: 'skip_test_send', start: 'test: recorded in sent', said: 'studio_tests.not_performed_send', english: 'Not really performed in a test: would send mail.' },
+    { code: 'skip_test_effect', start: 'test: recorded in effects', said: 'studio_tests.not_performed_effect', english: 'Not really performed in a test: would run “{step}”.' },
+    { code: 'skip_client_step', start: 'client step', said: 'studio_tests.not_performed_browser', english: 'Not really performed in a test: runs in the browser of whoever uses the app.' },
+    { code: 'skip_wait', start: 'wait:', said: 'studio_tests.not_performed_wait', english: 'Not really performed in a test: would wait here.' },
+    { code: 'skip_dry_run', start: 'dryRun:', said: 'studio_tests.not_performed_dry_run', english: 'Not really performed in a trial run: nothing is written or sent.' },
+    { code: 'skip_guard', start: 'guard:', said: 'studio_tests.not_performed_guard', english: 'Skipped: the condition of this step is false here.' },
+];
+
+/**
+ * The line under a step: why it was not really performed, in a sentence and in a neutral colour
+ * (a test records a write instead of doing it; that is how a test works, not a failure), or its
+ * error with the code, as an error.
+ */
+export function stepNote(step: Pick<RunStep, 'status' | 'kind' | 'error' | 'errorCode'>, t: TranslateFn): { text: string; tone: Tone } | null {
+    if (!step.error) return null;
+    if (step.status === 'skipped') {
+        const known = NOT_PERFORMED.find((n) => n.code === step.errorCode) ?? NOT_PERFORMED.find((n) => step.error?.startsWith(n.start));
+        const text = known ? t(known.said, known.english, { step: stepMeta(step.kind, t).label }) : step.error;
+        return { text, tone: 'neutral' };
+    }
+    return { text: step.errorCode ? `${step.error} (${step.errorCode})` : step.error, tone: statusTone(step.status) === 'warning' ? 'warning' : 'error' };
 }
 
 /** The origins shown by default: what people did. Tests and MCP runs come in with the toggle. */

@@ -361,12 +361,12 @@ app.use('/api/admin/licenses', require('./routes/adminLicense'));
 // Platform modules (instance-level import/remove of modular features) and the imported sanctions lists: super-admin only, the routers enforce it.
 app.use('/api/admin/modules', require('./routes/admin/modules'));
 app.use('/api/admin/sanctions-lists', require('./routes/admin/sanctionsLists.mts').sanctionsListsRouter);
+app.use('/api/admin/app-data-database', require('./routes/admin/appDataDatabase.mts').appDataDatabaseRouter); // where App Studio keeps app data; super-admin only, the router enforces it
 const { requireFeature: requireLicenseFeature } = require('./license/middleware');
-// Unified entitlement gate — folds tier + plan-grant + beta opt-in + org/group
-// grant into one decision (compound betas enforce license AND beta). Replaces
-// the requireLicenseFeature(+requireBetaFeature) pairs below where the route is a
-// compound beta or a user-facing core capability. Routes whose gate is a
-// community-licensed GA feature (automations/ai-tasks) keep
+// Unified entitlement gate — folds tier + plan-grant + beta opt-in + org/group grant into one
+// decision (compound betas enforce license AND beta). Replaces the requireLicenseFeature
+// (+requireBetaFeature) pairs below where the route is a compound beta or a user-facing core
+// capability. Routes whose gate is a community-licensed GA feature (automations/ai-tasks) keep
 // requireLicenseFeature to avoid over-gating.
 const { requireCapability } = require('./core/entitlements/entitlements');
 app.use('/api/documents', require('./routes/documents'));
@@ -531,14 +531,14 @@ useBuildGrant(requireCapability('app_studio')); // building an app: the person's
 // Both the published directory and Studio use this API. Each resource still checks its audience or owner.
 app.use('/api/studio-apps', requireAnyPermission('use_apps', 'manage_apps'));
 app.use('/api/studio-apps/builder', requireModule('apps'), requireCapability('app_studio'), requireManageApps, requireTraining('apps'), require('./routes/ai/appStudioBuilder'));
-// Usage aggregate (APPS-08): GET /usage-counts, read-only and org-scoped.
-// Mounted BEFORE the CRUD router for the same reason the builder router is —
-// otherwise studioApps.js's GET /:id captures /usage-counts.
+// Usage aggregate (APPS-08): GET /usage-counts, read-only and org-scoped. Mounted BEFORE the CRUD
+// router for the same reason the builder router is: otherwise studioApps.js's GET /:id captures it.
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppUsage'));
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, requireTraining('apps'), require('./routes/studioApps'));
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppsRun'));
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppData'));
-app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppConnectors'), require('./routes/studioAppMailImport.mts').studioAppMailImportRouter, require('./routes/studioAppDerive.mts').studioAppDeriveRouter);
+app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppConnectors'), require('./routes/studioAppMailImport.mts').studioAppMailImportRouter, require('./routes/studioAppDerive.mts').studioAppDeriveRouter, require('./routes/studioWarehouse.mts').studioWarehouseRouter);
+app.use('/api/studio-warehouse', requireModule('apps'), require('./routes/studioWarehouseOrg.mts').studioWarehouseOrgRouter); // an organisation's warehouse declaration; requireAuth and requireOrgAdmin on each route
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppFiles'), require('./routes/studioAppAssets.mts').studioAppAssetsRouter);
 // LARGE datasets (multi-GB genome files): multipart upload + status, on
 // /:id/large-datasets. Not /:id/datasets: that is studioAppData's BI datasets

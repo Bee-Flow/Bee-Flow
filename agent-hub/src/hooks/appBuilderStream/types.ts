@@ -18,12 +18,22 @@ export interface BuilderToolDraft {
     at?: number;
 }
 
+/** One change a confirmation card asks about, before and after, as the server wrote them. */
+export interface ReviewQuestionChange {
+    test: string;
+    path: string;
+    before: string;
+    after: string;
+}
+
 /** One question the builder asks before it plans (the shared QuestionsCard shape). */
 export interface ReviewQuestion {
     id: string;
     prompt: string;
     options: string[];
     header?: string;
+    /** A confirmation card of a test change: every change it applies, before and after. */
+    changes?: ReviewQuestionChange[];
 }
 
 /** What one turn finished with; the caller adopts the drafts and unlocks. */

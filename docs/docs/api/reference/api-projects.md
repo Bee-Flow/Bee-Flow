@@ -780,6 +780,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `save` | boolean |  |  |
+| `withTests` | boolean |  |  |
 
 ### `GET /api/projects/:id/package/installs`
 

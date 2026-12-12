@@ -61,7 +61,8 @@ const { applyGetAction } = require('./builderTools/getActionTool.mts');
 const { applyUpdateRecords } = require('./builderTools/updateRecordsTool.mts');
 const { boundPlanArtifact, applyProposePlan, applyMarkPhase, PLAN_LIMITS } = require('./builderTools/planTools');
 const { applyListTemplates, applyApplyTemplate, applySaveAsTemplate, isFreshDraft } = require('./builderTools/templateTools');
-const { applyFinalize, persistDraft } = require('./builderTools/persistence');
+const { applyFinalize, persistDraft: persistDraftOnce } = require('./builderTools/persistence');
+const definitionRebase = require('./builderTools/definitionRebase.mts');
 const { applyLinkDatatable } = require('./builderTools/linkTools');
 const { applySetMailboxHook } = require('./builderTools/mailboxHookTool');
 const { noteRepeatedRejection, isRepeat } = require('../core/llm/toolCallHygiene');
@@ -93,11 +94,36 @@ const DATA_MODEL_TOOLS = new Set([
 const ROWS_ONLY_TOOLS = new Set();
 
 // A registry tool (builderTools/tools/<name>.js) joins the sets by its own flags.
-const { registryTools, registryTool } = require('./builderTools/toolRegistry.mts');
+const { registryTools, registryTool, registryToolRebase } = require('./builderTools/toolRegistry.mts');
 for (const tool of registryTools()) {
     if (tool.mutating) MUTATING_TOOLS.add(tool.name);
     if (tool.dataModel) DATA_MODEL_TOOLS.add(tool.name);
     if (tool.rowsOnly) ROWS_ONLY_TOOLS.add(tool.name);
+}
+
+// The registry's rule for data tools (toolRegistry.mts REBASE_RULE), declared here for the base
+// menu: how each base tool that writes the data side keeps both sides' work when a save finds a
+// newer version. 'rebase': it passes a rebase to persistDataModel; otherwise the key of its
+// exemption in REBASE_EXEMPTIONS. builderTools/rebaseRule.test.js holds every data tool to it.
+/** @type {Readonly<Record<string, 'rebase' | import('./builderTools/toolRegistry.mts').RebaseExemption>>} */
+const BASE_DATA_TOOL_REBASE = Object.freeze({
+    app_upsert_table: 'rebase',
+    app_link_datatable: 'rebase',
+    app_remove_table: 'rebase',
+    app_set_roles: 'rebase',
+    app_set_mailbox_hook: 'rebase',
+    app_seed_records: 'rows',
+    app_update_records: 'rows',
+    app_upsert_dataset: 'datasets',
+});
+
+/**
+ * How the tool `name` keeps both sides' work when a save finds a newer version: 'rebase', the key
+ * of its exemption, or null when it declares neither.
+ * @param {string} name
+ */
+function dataToolRebase(name) {
+    return Object.hasOwn(BASE_DATA_TOOL_REBASE, name) ? BASE_DATA_TOOL_REBASE[name] : registryToolRebase(name);
 }
 
 /**
@@ -122,6 +148,10 @@ function savesDraftAfter(name) {
 // "fields must be a non-empty array" or "this table is linked", where the fix is
 // somewhere else (the automation builder dropped the same blanket stamp for the
 // same reason).
+// Mutating tools the frame-code guard leaves alone: app_edit_react_block refuses by itself, and
+// app_apply_template persists inside the call (its blocks are stored, not drawn, while code is off).
+const FRAME_CODE_GUARD_EXEMPT = new Set(['app_edit_react_block', 'app_apply_template']);
+
 const ID_LOOKUP_ERROR_RE = /\bunknown\b[^.]*\b(id|parentId|screenId|sectionId|actionId|nodeId|tableId|datasetId|automationId)\b|does not exist|did you mean/i;
 
 async function applyToolCall(name, args, draftWrap) {
@@ -143,12 +173,24 @@ async function applyToolCall(name, args, draftWrap) {
         const { args: patched, applied } = applyPatchOps(callArgs, prev.patch.ops);
         if (applied.length) { callArgs = patched; repaired = applied; }
     }
+    // Code in apps turned off: a call that writes React block code is refused and the draft put
+    // back (codePolicy.mts). A template keeps its blocks: they are stored, not drawn.
+    const codeGuard = MUTATING_TOOLS.has(name) && !FRAME_CODE_GUARD_EXEMPT.has(name) && draftWrap && typeof draftWrap === 'object'
+        ? await require('./codePolicy.mts').frameCodeWriteGuard(draftWrap) : null;
+    // A call that changes the definition is logged until the next save lands: a save that finds a
+    // newer version applies the logged calls again on it (builderTools/definitionRebase.mts).
+    const before = MUTATING_TOOLS.has(name) ? definitionRebase.definitionBefore(draftWrap) : null;
     let result;
     try {
         result = await _applyToolCallRaw(name, callArgs, draftWrap);
     } catch (e) {
         result = { error: e.message };
     }
+    if (codeGuard) result = codeGuard.settle(draftWrap, result);
+    // The rows of the measure query and of a dataset's preview reach the model through the one
+    // helper for app data (warehouse/aiDataPayload.mts); nothing goes out when it cannot run.
+    result = await require('./warehouse/aiDataPayload.mts').shapedForModel(name, callArgs, draftWrap, result);
+    if (before) definitionRebase.noteIfChanged(before, draftWrap, name, callArgs, result);
     if (repaired && result && typeof result === 'object' && !result.error) {
         result._autoRepaired = repaired;
         result._hints = [`Your resend was identical, so the fix the error named was applied: ${repaired.join('; ')}. It is built now — do NOT resend it; continue with the next step.`, ...(Array.isArray(result._hints) ? result._hints : [])];
@@ -191,7 +233,7 @@ async function _applyToolCallRaw(name, args, draftWrap) {
         case 'app_seed_records':      return applySeedRecords(draftWrap, args);
         case 'app_update_records':    return applyUpdateRecords(draftWrap, args);
         case 'app_upsert_dataset':    return applyUpsertDataset(draftWrap, args);
-        case 'app_get_data_model':    return applyGetDataModel(draftWrap);
+        case 'app_get_data_model':    return applyGetDataModel(draftWrap, args);
         case 'app_list_connectors':   return applyListConnectors(draftWrap);
         case 'app_list_documents':    return applyListDocuments(draftWrap);
         case 'app_list_assets':       return require('./builderTools/assetTools.mts').applyListAssets(draftWrap);
@@ -210,7 +252,7 @@ async function _applyToolCallRaw(name, args, draftWrap) {
         case 'app_list_templates':    return applyListTemplates(draftWrap);
         case 'app_apply_template':    return applyApplyTemplate(draftWrap, args);
         case 'app_save_as_template':  return applySaveAsTemplate(draftWrap, args);
-        case 'app_finalize':          return applyFinalize(draftWrap);
+        case 'app_finalize':          return applyFinalize(draftWrap, { rebase: turnRebase(draftWrap) });
         // Route-handled (the builder route keeps the list and emits the plan
         // event); a direct caller gets a plain answer rather than "unknown tool".
         case 'app_set_plan':          return { error: 'app_set_plan is handled by the builder chat — it records your checklist there and does not change the app.' };
@@ -222,10 +264,32 @@ async function _applyToolCallRaw(name, args, draftWrap) {
     }
 }
 
+/**
+ * The turn's rebase of the definition: the calls it has not saved yet, run again on the newer
+ * definition a save found (builderTools/definitionRebase.mts).
+ * @param {BuilderDraft} draftWrap
+ * @returns {import('./builderTools/persistence').PersistRebase}
+ */
+function turnRebase(draftWrap) {
+    return (newerDef) => definitionRebase.replayUnsavedOps(newerDef, draftWrap, _applyToolCallRaw);
+}
+
+/**
+ * Save the draft (builderTools/persistence.js persistDraft) with the turn's rebase: a save that
+ * finds a newer version applies the turn's unsaved calls again on it, so neither side loses
+ * work, or stops and says so. Every caller that saves after a tool call goes through here.
+ * @param {BuilderDraft} draftWrap
+ * @param {Parameters<typeof persistDraftOnce>[1]} [opts]
+ */
+function persistDraft(draftWrap, opts = {}) {
+    return persistDraftOnce(draftWrap, { ...opts, rebase: opts.rebase || turnRebase(draftWrap) });
+}
+
 module.exports = {
     TOOL_SCHEMAS,
     MUTATING_TOOLS,
     DATA_MODEL_TOOLS,
+    dataToolRebase,
     savesDraftAfter,
     applyToolCall,
     persistDraft,
@@ -266,8 +330,23 @@ module.exports = {
  *   _lastAddedScreenId?: string, _lastTouchedScreenId?: string, _syncedMetaKey?: string,
  *   _addedBatches?: Map<string, import('./builderTools/definitionTools/addComponents').BatchRecord>,
  *   _lastRejected?: { sig?: string, patch?: { ops?: Parameters<typeof import('../core/llm/suggestedPatch').applyPatchOps>[1] } }|null,
+ *   buildRole?: 'owner'|'builder', actorId?: string, partSaves?: BuilderPartSaves,
+ *   _heldForOwner?: Array<{ changeId: string, part: string, reasons: string[], reasonMsgs: unknown[] }>,
  * }} BuilderDraft
  *   `rowCounts`: keyed by TABLE ID; `_screenConstraint`: the person's screen-count rule for this turn.
+ *   A turn a builder of the app runs (not its owner): `userId` is the owner (the stores read the
+ *   owner's app, as the builder's hand routes do), `actorId` the builder, `buildRole` 'builder', and
+ *   `partSaves` the writers that save part by part as that builder (builderTools/builderTurnRights.mts
+ *   says which tools such a turn runs).
+ */
+
+/**
+ * The writers of a builder's turn (usecases/ai/appStudioBuilder/builderSaves.mts), in the shape of
+ * the owner's whole saves.
+ * @typedef {{
+ *   saveDefinition: (draft: BuilderDraft, def: unknown, expectedVersion: number|null) => Promise<{ ok?: boolean, version?: number, definition?: unknown, conflict?: boolean, currentVersion?: number, notFound?: boolean, refused?: { status: number, error: string, code?: string } }>,
+ *   saveModel: (draft: BuilderDraft, model: unknown, expectedVersion: number|null, opts?: { onUnconvertible?: unknown }) => Promise<Record<string, any>>,
+ * }} BuilderPartSaves
  */
 
 /**

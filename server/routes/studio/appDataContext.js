@@ -22,11 +22,10 @@ const rlsGateway = require('../../appStudio/rlsGateway');
 const dataReadRunner = require('../../appStudio/dataReadRunner');
 const datatableSource = require('../../appStudio/datatableSource');
 const { resolveAudienceContext } = require('../../auth/audience');
-const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { sessionUser } = require('../../core/http/sessionUser');
 const { withViewerAttributes } = require('../../appStudio/viewerAttributes.mts');
 const { parseListQuery, optionalListQuery } = require('./appListQuery');
-const { envInt } = require('../../utils/envNumber.mts');
+const { designerRead, modelFor } = require('./appDataBuildRole');
 
 /**
  * @typedef {import('../../appStudio/builderTools/dataTools').DataTable} DataTable
@@ -35,38 +34,8 @@ const { envInt } = require('../../utils/envNumber.mts');
  * @typedef {{ app: StudioApp, ownerScope: string, viewerId: string, model: DataModel, role: Awaited<ReturnType<typeof rlsGateway.resolveViewerRole>>, viewer: ReturnType<typeof buildViewer>, table?: DataTable }} DataContext
  */
 
-// ── Rate limits (per viewer + app) ──────────────────────────────────
-// Reads are cheaper than writes; both keyed userId:appId so one noisy viewer
-// can't drain another's budget for the same app (mirrors appStudio/rateLimits).
-const DATA_READ_RPM = envInt('STUDIO_APP_DATA_READ_RPM', 60, { min: 1 });
-const DATA_WRITE_RPM = envInt('STUDIO_APP_DATA_WRITE_RPM', 20, { min: 1 });
-/** @param {import('express').Request<{ id: string }>} req */
-function dataKey(req) {
-    return `${req.session?.user?.id || 'anon'}:${req.params?.id || 'unknown'}`;
-}
-// Named → Redis-backed when available: the ceiling holds fleet-wide instead
-// of multiplying per replica (falls back to per-replica memory without Redis).
-const readLimiter = perUserRateLimit({ windowMs: 60_000, max: DATA_READ_RPM, keyFn: dataKey, name: 'studio-data-read' });
-const writeLimiter = perUserRateLimit({ windowMs: 60_000, max: DATA_WRITE_RPM, keyFn: dataKey, name: 'studio-data-write' });
-
-// ── Batch budget (see POST /:id/data/batch) ─────────────────────────
-// A request budget stops counting work the moment one request may carry many
-// reads: 60 batches of 25 is 1500 queries a minute against the 60 a viewer
-// could previously reach. So a batch is charged TWICE — once as a request
-// (readLimiter) and once per descriptor. The descriptor ceiling is deliberately
-// well above the request one: a screen with 19 bindings opened repeatedly is
-// normal use, while 300 reads a minute is not a UI any more.
-const MAX_BATCH_READS = 25;
-const DATA_READ_DESCRIPTOR_RPM = envInt('STUDIO_APP_DATA_READ_DESCRIPTOR_RPM', 300, { min: 1 });
-const readDescriptorLimiter = perUserRateLimit({
-    windowMs: 60_000,
-    max: DATA_READ_DESCRIPTOR_RPM,
-    keyFn: dataKey,
-    name: 'studio-data-read-descriptors',
-    // Runs AFTER the body parser, so `reads` is already an array here. An
-    // unparseable body costs 1 and is refused by the handler a moment later.
-    costFn: (/** @type {import('express').Request} */ req) => (Array.isArray(req.body && req.body.reads) ? req.body.reads.length : 1),
-});
+// The rate limits and the batch budget: ./appDataLimits.js.
+const { readLimiter, writeLimiter, readDescriptorLimiter, MAX_BATCH_READS } = require('./appDataLimits');
 
 // ── Body budget ─────────────────────────────────────────────────────
 const MAX_BODY_BYTES = 64 * 1024;
@@ -108,6 +77,9 @@ async function audienceFor(req) {
     return { orgIdArr: [...(memberOrgIds ?? orgIds ?? [])], userGroups: Array.isArray(userGroups) ? userGroups : [] };
 }
 
+// The app-builder role and the decision table, read at call time (routes/studioApps/access.js).
+const buildAccess = () => /** @type {{ buildAccessOf: (req: import('express').Request, app: { id: string, userId: string, organizationId?: string | null }) => Promise<'owner' | 'builder' | 'refused' | null>, ownerOnlyError: () => Error }} */ (require('../studioApps/access'));
+
 // ── App visibility gates (mirror studioAppsRun / studioApps) ────────
 // Owner always; else published + one audience that carries the viewer — org,
 // shared group, or a Studio Project the app is filed into
@@ -121,6 +93,13 @@ async function loadVisibleApp(req, res) {
     const userId = sessionUser(req).id;
     const app = await studioAppStore.getStudioApp(req.params.id);
     if (!app) { res.status(404).json({ error: 'App not found' }); return null; }
+    // A builder of the app reaches its data on the routes the decision table opens to builders
+    // (appStudio/buildRights.mts), published or not: the designer's reads as the owner, a row
+    // written in the preview as a person of the app (resolveDataContext).
+    if (app.userId !== userId && await buildAccess().buildAccessOf(req, app) === 'builder') {
+        if (res.locals) res.locals.buildRole = 'builder';
+        return app;
+    }
     if (app.userId !== userId) {
         const { orgIdArr, userGroups } = await audienceFor(req);
         if (!await studioAppStore.canReadStudioAppAsync(app, userId, userGroups, orgIdArr, req.session)) {
@@ -141,6 +120,11 @@ async function loadOwnedApp(req, res) {
     const app = await studioAppStore.getStudioApp(req.params.id);
     if (!app) { res.status(404).json({ error: 'App not found' }); return null; }
     if (!studioAppStore.canWriteStudioApp(app, userId)) {
+        // The decision table (appStudio/buildRights.mts): a builder reads what building needs, and
+        // hears that the rest is the owner's.
+        const access = await buildAccess().buildAccessOf(req, app);
+        if (access === 'builder') { if (res.locals) res.locals.buildRole = 'builder'; return app; }
+        if (access === 'refused') throw buildAccess().ownerOnlyError();
         const { orgIdArr, userGroups } = await audienceFor(req);
         if (studioAppStore.canReadStudioApp(app, userId, userGroups, orgIdArr)) {
             res.status(403).json({ error: 'Only the app owner can do that' });
@@ -188,12 +172,12 @@ function handleErr(res, err, _where) {
             used: err.used,
         });
     }
+    // Only an HttpError may carry its own message and status (owner_only keeps its sentence by
+    // key); anything else is a refusal below or a generic 500 (the terminal handler logs the cause).
+    if (err instanceof HttpError) throw err;
     if (status === 422 || status === 400 || status === 403) {
         throw new HttpError(status, err.code || 'data_request_refused', err.message, fieldErrorDetails(err));
     }
-    // Only an HttpError may carry its own message and status; anything else is
-    // a generic 500 (the terminal handler logs the cause), as before the move.
-    if (err instanceof HttpError) throw err;
     throw Object.assign(new Error('Data request failed'), { cause: err });
 }
 
@@ -211,14 +195,17 @@ async function resolveDataContext(req, res, { tableId } = {}) {
     const viewerId = sessionUser(req).id;
 
     const meta = await studioAppDataStore.getDataModel(app.id, app.userId);
-    const model = /** @type {DataModel | null} */ (meta && meta.model && typeof meta.model === 'object' ? meta.model : null);
-    if (!model || !Array.isArray(model.tables)) {
+    const stored = /** @type {DataModel | null} */ (meta && meta.model && typeof meta.model === 'object' ? meta.model : null);
+    if (!stored || !Array.isArray(stored.tables)) {
         res.status(404).json({ error: 'App has no data model' });
         return null;
     }
+    const model = modelFor(res, stored, tableId);
 
     const { userGroups } = await audienceFor(req);
-    const role = await rlsGateway.resolveViewerRole(app, viewerId, model, { userGroups });
+    // A builder reads the rows in the designer as the owner does; everything else (writing a row in
+    // the preview) they do as a person of the app, by their own app role and its row rules.
+    const role = designerRead(req, res) ? 'owner' : await rlsGateway.resolveViewerRole(app, viewerId, model, { userGroups });
     // email / groups / orgId, from the user's own row, and only for a model whose row rules read them.
     const viewer = await withViewerAttributes(buildViewer(sessionUser(req), role), model);
 
@@ -266,6 +253,7 @@ function publicTable(t, role) {
         key: t.key,
         name: t.name,
         icon: t.icon ?? null,
+        ...(/** @type {{ layer?: unknown }} */ (t).layer === 'raw' ? { layer: 'raw' } : {}), // the editor never offers a raw table to a code component
         fields: (Array.isArray(t.fields) ? t.fields : []).filter((f) => rlsGateway.canReadField(t, role, f.key)).map((f) => ({
             id: f.id,
             key: f.key,

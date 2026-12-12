@@ -22,8 +22,8 @@ test('createPgAppEngine returns exactly the facade key set', () => {
     });
     assert.deepStrictEqual(Object.keys(engine).sort(), [
         '_normalizeParams', '_ownershipCache', '_sizeCache',
-        'applyMigration', 'batch', 'closeAll', 'exec', 'flush', 'getSchemaStamp',
-        'invalidate', 'query', 'reset', 'schema', 'sizeBytes',
+        'applyMigration', 'batch', 'closeAll', 'exec', 'flush', 'forgetTimeZone', 'getSchemaStamp',
+        'invalidate', 'query', 'reset', 'schema', 'sizeBytes', 'transaction',
     ]);
     for (const [k, v] of Object.entries(engine)) {
         if (!k.startsWith('_sizeCache') && !k.startsWith('_ownershipCache')) assert.strictEqual(typeof v, 'function', k);

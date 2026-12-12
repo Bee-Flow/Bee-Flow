@@ -54,6 +54,19 @@ describe('who may package', () => {
     });
 });
 
+describe('the saved tests of the apps', () => {
+    it('stay home unless the owner ticks the box that says they can hold values from the data', async () => {
+        const { getByRole, getByLabelText, findByText } = renderTab();
+        getByRole('button', { name: 'Package this Solution' }).click();
+        await findByText('Download');
+        expect(JSON.parse(globalThis.__authFetch.mock.calls[0][1].body)).toEqual({ save: false, withTests: false });
+        getByLabelText(/saved tests of its apps.*values from the apps' data/).click();
+        getByRole('button', { name: 'Package this Solution' }).click();
+        await vi.waitFor(() => expect(globalThis.__authFetch).toHaveBeenCalledTimes(2));
+        expect(JSON.parse(globalThis.__authFetch.mock.calls[1][1].body)).toEqual({ save: false, withTests: true });
+    });
+});
+
 describe('refusals are rendered, not hidden', () => {
     it('names the plan a locked feature needs', async () => {
         mockFetch(403, { error: 'feature_locked', required: 'enterprise', current: 'team' });

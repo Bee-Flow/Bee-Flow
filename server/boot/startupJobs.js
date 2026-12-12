@@ -236,13 +236,15 @@ function startRunnersAndFeeds() {
 
 /**
  * The App Studio jobs that work on the rows of apps: the connector sync, the sweep of background
- * actions, the wake of runs on hold and the server triggers. They start once the move of apps to
+ * actions, the wake of runs on hold, the server triggers, the derive catch-up and the watch after a
+ * go-live. They start once the move of apps to
  * Postgres at start has ended (boot/startupStudioEngine.mts), at once when there is none: a job
  * that met an app still on its way would count a failure against it, and the mailbox file import
  * turns repeated failures into a skipped file. Answers the promise of the start, for a test.
  * @param {{ settled?: () => Promise<unknown>, connectorSync?: Startable, actionRuns?: Startable,
  *   runWake?: { start: (o: { wake: () => unknown }) => unknown }, triggers?: { start: (o: { pass: () => unknown }) => unknown },
- *   deriveStale?: { start: (o: { pass: () => unknown }) => unknown } }} [deps]
+ *   deriveStale?: { start: (o: { pass: () => unknown }) => unknown }, dataJobs?: { start: (o: { pass: () => any }) => unknown },
+ *   goLiveWatch?: { start: (o: { pass: () => Promise<Record<string, number>> }) => unknown } }} [deps]
  */
 function startStudioAppJobs(deps = {}) {
     const settled = deps.settled || require('../utils/studioEngineMigrationState.mts').whenStudioEngineSettled;
@@ -262,6 +264,10 @@ function startStudioAppJobs(deps = {}) {
             (deps.triggers || require('../jobs/studioAppTriggers')).start({ pass: () => require('../appStudio/triggers/recordDrain.mts').triggerAndRecordPass() });
             // Derive rules: tables a write could not derive (marked stale) get their rules run again.
             (deps.deriveStale || require('../jobs/studioAppDeriveStale')).start({ pass: () => require('../appStudio/derive/deriveStalePass.mts').staleDerivePass() });
+            // The data job queue: load runs into raw tables (appStudio/warehouse/dataJobs.mts decides what runs).
+            (deps.dataJobs || require('../jobs/studioAppDataJobs.mts')).start({ pass: () => require('../appStudio/warehouse/dataJobs.mts').makeDataJobsPass() });
+            // The watch after a go-live: a live version that does worse (its actions, its code components) than the one it replaced tells its owner; then expired restore points go.
+            (deps.goLiveWatch || require('../jobs/studioAppGoLiveWatch.mts')).start({ pass: require('../appStudio/code/watchSignal.mts').watchPassWithCodeErrors });
         } catch (err) {
             log.warn('[Server] Studio app jobs load failed:', /** @type {Error} */ (err).message);
         }

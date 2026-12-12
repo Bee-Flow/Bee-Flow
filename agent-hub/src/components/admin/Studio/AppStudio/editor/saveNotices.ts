@@ -7,6 +7,9 @@
  * become two answers to the same question, so it lives here and both import it.
  */
 
+import { isMsg } from '../tests/sayMsg';
+import type { Msg } from '../tests/sayMsg';
+
 // Sentinel role keys and other internal markers (e.g. the "hidden from
 // everyone" key) are implementation detail — an entry whose text leaks one is
 // dropped rather than shown, since it means nothing to the person reading it.
@@ -18,6 +21,7 @@ interface RawNotice {
     hint?: unknown;
     path?: unknown;
     code?: unknown;
+    msg?: unknown;
 }
 
 /** One reply: errors and warnings from a refused save, warnings and repairs from a kept one. */
@@ -33,6 +37,8 @@ export interface SaveNotice {
     hint: string;
     path: string;
     code: string;
+    /** The sentence as a key with values (server: a finding a person reads), said in their language. */
+    msg?: Msg;
 }
 
 /**
@@ -58,6 +64,7 @@ export function toSaveNotices(payload: SavePayload | null | undefined): SaveNoti
                 // which row (component.control_inert on a button, form.no_submit_action on a form), so a text match
                 // would be the only other way — and that breaks as soon as someone rewrites the sentence.
                 code: typeof entry.code === 'string' ? entry.code : '',
+                ...(isMsg(entry.msg) ? { msg: entry.msg } : {}),
             });
         }
     };

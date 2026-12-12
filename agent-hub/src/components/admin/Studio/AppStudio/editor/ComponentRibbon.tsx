@@ -3,11 +3,13 @@ import {
     ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, LayoutPanelTop, Search, Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEventHandler } from 'react';
-import { PALETTE_PREFIX, buildNode } from './dnd';
-import { useCatalogComponents } from '../inspector/panels/SpecPanel';
+import CodePaletteGroup from './CodePaletteGroup';
+import { NAMED_ONLY_TYPES, PALETTE_PREFIX } from './dnd';
+import { codePaletteDescription } from '../code/paletteText';
+import { useAddByClick } from './useAddByClick';
+import { componentTypeDescription, componentTypeLabel } from './componentTypeText';
 import { APP_COMPONENT_TYPES, PALETTE_CATEGORIES, PALETTE_STARTERS } from '../runtime/componentRegistry';
 import { useAppEditor } from '../state/AppEditorContext';
-import { findNode, findScreen, insertNode } from '../state/definitionOps';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { kindColorVar } from '@/components/shared/kindColors';
 import RibbonCluster from '@/components/shared/ribbon/RibbonCluster';
@@ -16,8 +18,7 @@ import Tabs from '@/components/shared/Tabs';
 import useTranslation from '@/hooks/useTranslation';
 import scopedStorage from '@/utils/scopedStorage';
 import type { RegistryEntry } from '../runtime/componentRegistry.types';
-import type { TranslateParams } from '@/hooks/useTranslation';
-import type { AppDefinition } from '../inspector/appDefinition';
+import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 import type { ComponentRibbonProps, CompactComponentBarProps, PaletteSearchProps, RibbonScrollEdgeProps, PaletteCardProps, PaletteChipProps, CategoryChipProps } from './ComponentRibbon.types';
 
 const RIBBON_TAB_KEY = 'appStudioRibbonTab';
@@ -83,11 +84,10 @@ export default function ComponentRibbon({
     const { t } = useTranslation();
     const { streamLock } = useAppEditor();
     const addByClick = useAddByClick(onCommit);
-    // componentSpecs has carried a one-line description per component all
-    // along, /catalog serves it, the inspector caches it for the session — and
-    // the palette rendered a bare label. "Pane" tells a first-time author
-    // nothing; the description is the only place that explains what it is for.
-    const catalog = useCatalogComponents();
+    // "Pane" tells a first-time author nothing: every card carries one plain
+    // sentence about what the component is for (./componentTypeText), in the
+    // person's language. The catalog's own descriptions are written for the AI
+    // builder, not for a person.
     const [ownQuery, setOwnQuery] = useState('');
     const query = controlledQuery ?? ownQuery;
     const [tab, setTab] = useState(() => scopedStorage.getItem(RIBBON_TAB_KEY) || STARTER_TAB);
@@ -138,7 +138,12 @@ export default function ComponentRibbon({
     useEffect(() => { scopedStorage.setItem(RIBBON_TAB_KEY, activeTab); }, [activeTab]);
 
     const searching = query.trim().length > 0;
-    const groups = useMemo(() => filterGroups(query), [query]);
+    const groups = useMemo(() => filterGroups(query, t), [query, t]);
+    const noMatch = (
+        <div className="flex items-center px-3 text-xs italic text-[var(--text-tertiary)]">
+            {t('app_studio.palette.no_match', 'No components match “{query}”', { query })}
+        </div>
+    );
 
     // While searching, show every matching category (the starter view is left
     // out so a match never appears twice); otherwise just the active tab.
@@ -221,24 +226,24 @@ export default function ComponentRibbon({
                         onScroll={syncOverflow}
                         className="flex flex-nowrap items-stretch gap-1.5 overflow-x-auto px-3 py-1.5 custom-scrollbar"
                     >
-                        {visibleGroups.length === 0 ? (
-                            <div className="flex items-center px-3 text-xs italic text-[var(--text-tertiary)]">
-                                {t('app_studio.palette.no_match', 'No components match “{query}”', { query })}
-                            </div>
-                        ) : visibleGroups.map(({ category, entries }) => (
+                        {visibleGroups.map(({ category, entries }) => (
                             <RibbonCluster key={category} caption={groupLabel(t, category)}>
                                 {entries.map(({ type, entry }) => (
                                     <PaletteCard
                                         key={type}
                                         type={type}
                                         entry={entry}
-                                        description={catalog?.[type]?.description || null}
+                                        description={codePaletteDescription(type, t) ?? componentTypeDescription(type, t)}
                                         disabled={streamLock}
                                         onAdd={addByClick}
                                     />
                                 ))}
                             </RibbonCluster>
                         ))}
+                        {/* The code group shows the "no match" line itself when it shows nothing, so the line never stands beside it. */}
+                        {searching || activeTab === STARTER_TAB || activeTab === ALL_TAB
+                            ? <CodePaletteGroup disabled={streamLock} query={query} onAdd={addByClick} orElse={visibleGroups.length === 0 ? noMatch : null} />
+                            : (visibleGroups.length === 0 ? noMatch : null)}
                     </div>
                     {/* Both chevrons mount whenever EITHER direction has more,
                         so reaching a scroll extreme never unmounts the control
@@ -274,7 +279,6 @@ export function CompactComponentBar({ onCommit }: CompactComponentBarProps) {
     const { t } = useTranslation();
     const { streamLock } = useAppEditor();
     const addByClick = useAddByClick(onCommit);
-    const catalog = useCatalogComponents();
     const [query, setQuery] = useState('');
     const [expanded, setExpanded] = useState(() => scopedStorage.getItem(RIBBON_EXPANDED_KEY) === '1');
     const toggleExpanded = () => {
@@ -310,7 +314,7 @@ export function CompactComponentBar({ onCommit }: CompactComponentBarProps) {
                         entry={entry}
                         label={t(chip.labelKey, chip.label)}
                         iconColor={chip.tint ? kindColorVar(chip.tint) : undefined}
-                        description={catalog?.[chip.type]?.description || null}
+                        description={componentTypeDescription(chip.type, t)}
                         disabled={streamLock}
                         onAdd={addByClick}
                     />
@@ -337,7 +341,7 @@ export function CompactComponentBar({ onCommit }: CompactComponentBarProps) {
                     label={t('app_studio.palette.ai_block', 'AI block')}
                     icon={Sparkles}
                     accent
-                    description={catalog?.[aiType]?.description || null}
+                    description={componentTypeDescription(aiType, t)}
                     disabled={streamLock}
                     onAdd={addByClick}
                 />
@@ -364,61 +368,26 @@ export function CompactComponentBar({ onCommit }: CompactComponentBarProps) {
     );
 }
 
-/** The catalog's entries of one category, in registry order. */
+/** The catalog's entries of one category, in registry order; a type placed only by name has its own group. */
 function entriesOf(category: string) {
     return Object.entries(APP_COMPONENT_TYPES)
-        .filter(([, entry]) => entry?.category === category)
+        .filter(([type, entry]) => entry?.category === category && !NAMED_ONLY_TYPES.has(type))
         .map(([type, entry]) => ({ type, entry }));
 }
 
-/** Every category with the entries that match `query` (all of them when empty). */
-function filterGroups(query: string) {
+/** Every category with the entries that match `query` (all of them when empty): by the name on screen, the English name or the type. */
+function filterGroups(query: string, t: TranslateFn) {
     const q = query.trim().toLowerCase();
     return PALETTE_CATEGORIES.map((category) => ({
         category,
         entries: Object.entries(APP_COMPONENT_TYPES)
-            .filter(([, entry]) => entry?.category === category)
+            .filter(([type, entry]) => entry?.category === category && !NAMED_ONLY_TYPES.has(type))
             .filter(([type, entry]) => !q
+                || componentTypeLabel(type, t).toLowerCase().includes(q)
                 || entry?.label.toLowerCase().includes(q)
                 || type.toLowerCase().includes(q))
             .map(([type, entry]) => ({ type, entry })),
     })).filter((group) => group.entries.length > 0);
-}
-
-/**
- * Click-to-add, shared by the full ribbon and the compact bar. After the
- * selected node inside ITS parent (section or container) — but only while
- * that node is on the screen being looked at, otherwise the component would
- * land out of sight on the previous screen. With nothing usable selected,
- * append to the current screen's last section.
- */
-function useAddByClick(onCommit: ((def: AppDefinition) => void) | undefined) {
-    const { definition, screenId, selectedNodeId, streamLock, dispatch } = useAppEditor();
-    return useCallback((type: string) => {
-        if (streamLock) return;
-        const node = buildNode(type);
-        if (!node) return;
-
-        let parentId: string | null = null;
-        let index: number | undefined;
-        const selected = selectedNodeId ? findNode(definition, selectedNodeId) : null;
-        const found = selected && selected.screen.id === screenId ? selected : null;
-        if (found) {
-            parentId = found.parent.id;
-            index = found.index + 1;
-        } else {
-            const screen = findScreen(definition, screenId) || definition?.screens?.[0];
-            const sections = screen?.sections || [];
-            parentId = sections[sections.length - 1]?.id || null;
-        }
-        if (!parentId) return;
-
-        const { def, nodeId } = insertNode(definition, { parentId, index, node });
-        if (!nodeId) return;
-        onCommit?.(def);
-        dispatch({ type: 'select_node', nodeId });
-        dispatch({ type: 'set_recent_ids', ids: [nodeId] });
-    }, [definition, screenId, selectedNodeId, streamLock, dispatch, onCommit]);
 }
 
 function PaletteSearch({ value, onChange, wide = false }: PaletteSearchProps) {
@@ -477,11 +446,12 @@ function PaletteCard({ type, entry, description, disabled, onAdd }: PaletteCardP
         disabled,
     });
 
+    const label = componentTypeLabel(type, t);
     return (
         <CmdButton
             icon={entry?.icon}
-            label={entry?.label}
-            title={t('app_studio.palette.card_title', '{label} — click to add, or drag onto the canvas', { label: entry?.label })}
+            label={label}
+            title={t('app_studio.palette.card_title', '{label} — click to add, or drag onto the canvas', { label })}
             desc={description}
             tipFooter={t('app_studio.palette.card_tip', 'Click to add — or drag it onto the canvas')}
             onClick={() => onAdd(type)}
@@ -511,7 +481,7 @@ function PaletteChip({ type, entry, label, icon = null, iconColor, accent = fals
             onClick={() => onAdd(type)}
             onPointerDown={listeners?.onPointerDown as PointerEventHandler<HTMLButtonElement> | undefined}
             disabled={disabled}
-            title={description || t('app_studio.palette.card_title', '{label} — click to add, or drag onto the canvas', { label: entry?.label })}
+            title={description || t('app_studio.palette.card_title', '{label} — click to add, or drag onto the canvas', { label: componentTypeLabel(type, t) })}
             data-palette-chip={type}
             className={`inline-flex h-7 shrink-0 cursor-grab items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50 ${accent ? 'font-semibold' : 'border font-medium hover:bg-[var(--bg-tertiary)]'} ${isDragging ? 'opacity-50' : ''}`}
             style={accent
@@ -565,7 +535,7 @@ function CategoryChip({ icon, label, entries, disabled, onAdd }: CategoryChipPro
                             className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
                         >
                             {EntryIcon ? <EntryIcon className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" /> : null}
-                            {entry?.label}
+                            {componentTypeLabel(type, t)}
                         </button>
                     );
                 })}

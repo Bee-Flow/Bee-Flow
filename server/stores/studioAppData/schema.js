@@ -11,6 +11,8 @@ const { runDdl } = require('../lib/_ddl');
 const { deps } = require('./cycleDeps');
 const log = require('../../telemetry/log');
 const { bestEffort } = require('../../utils/bestEffort');
+const { TABLE_STATS_DDL, TABLE_STATS_MOVE } = require('./tableStatsSchema.mts');
+const { CONNECTOR_SYNC_DDL, CONNECTOR_SYNC_COLUMNS } = require('./connectorSyncSchema.mts');
 
 const initDB = makeStoreInit('StudioAppDataStore', _initDB);
 
@@ -33,6 +35,11 @@ async function _initDB() {
         );
         CREATE INDEX IF NOT EXISTS idx_studio_app_data_meta_owner ON studio_app_data_meta(owner_user_id);
     `);
+
+    // Per table of an app: its data version (the cache-invalidation token) and its row count, one
+    // row each (./rowCounts.js). Not on the model row: a write, a sync or an import bumps these
+    // all the time, and a lock on the model row would make a model save wait for every one of them.
+    await exec(TABLE_STATS_DDL);
 
     await exec(`
         CREATE TABLE IF NOT EXISTS studio_app_datasets (
@@ -97,30 +104,8 @@ async function _initDB() {
         CREATE INDEX IF NOT EXISTS idx_studio_app_attachments_record ON studio_app_attachments(app_id, record_id);
     `);
 
-    // Connector → table sync state. Deliberately NOT part of the data model
-    // JSONB: writing last_run_at/watermark there on every refresh would churn
-    // model_version under an editor that has the model open, and make every
-    // background sync a potential save conflict.
-    await exec(`
-        CREATE TABLE IF NOT EXISTS studio_app_connector_sync (
-            app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
-            connector_id TEXT NOT NULL,
-            owner_user_id TEXT NOT NULL,
-            table_key TEXT,
-            status TEXT NOT NULL DEFAULT 'idle',
-            last_run_at TIMESTAMPTZ,
-            next_run_at TIMESTAMPTZ,
-            started_at TIMESTAMPTZ,
-            watermark TEXT,
-            rows_written INTEGER NOT NULL DEFAULT 0,
-            last_error TEXT,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            PRIMARY KEY (app_id, connector_id)
-        );
-        CREATE INDEX IF NOT EXISTS idx_studio_app_connector_sync_due
-            ON studio_app_connector_sync(next_run_at) WHERE next_run_at IS NOT NULL;
-    `);
+    // Connector → table sync state (./connectorSyncSchema.mts says why it is not on the model row).
+    await exec(CONNECTOR_SYNC_DDL);
 
     // The files a mailbox connector's file import handled, one row per file: what arrived and
     // what was skipped and why (appStudio/mailboxFileImportRun.mts). Bounded per connector by
@@ -177,13 +162,8 @@ async function _initDB() {
         `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS scanned BOOLEAN NOT NULL DEFAULT FALSE`,
         `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS quarantined BOOLEAN NOT NULL DEFAULT FALSE`,
         `ALTER TABLE studio_app_attachments ADD COLUMN IF NOT EXISTS uploaded_by_visitor TEXT`,
-        // Drives the exponential back-off in connectorSync. Without a streak
-        // counter, a failing connector reschedules at its normal cadence
-        // forever — which for a 2-minute mailbox means hammering a provider
-        // that is already throttling us.
-        `ALTER TABLE studio_app_connector_sync ADD COLUMN IF NOT EXISTS consecutive_errors INTEGER NOT NULL DEFAULT 0`,
-        // Whose claim a running sync is: only the holder of the current token keeps it alive (connectorSync.js touchSync).
-        `ALTER TABLE studio_app_connector_sync ADD COLUMN IF NOT EXISTS claim_token TEXT`,
+        // The sync state's later columns: the error streak, the claim token, truncated, the error code.
+        ...CONNECTOR_SYNC_COLUMNS,
         ...PAUSED_RUN_DDL,
         ...TRIGGER_RUN_DDL,
         // The import log's attachment reference, counts and progress, and the import's row ledger.
@@ -192,8 +172,14 @@ async function _initDB() {
         ...require('./tableJobsSchema.mts').TABLE_JOBS_DDL,
         // The cached column profiles of app tables (what an AI table lookup describes a table with).
         ...require('./tableProfilesSchema.mts').TABLE_PROFILES_DDL,
+        // Every save of an app's data model, to look back and put an earlier one back.
+        ...require('./dataModelHistorySchema.mts').DATA_MODEL_HISTORY_DDL,
         // An AI step's tool-loop trace in the run log (appStudio/runLog/runTrace.mts): rounds, lookups, counts, notes.
         `ALTER TABLE studio_app_action_run_steps ADD COLUMN IF NOT EXISTS trace JSONB`,
+        // The data versions and row counts that were on the model row move to their own table, once.
+        TABLE_STATS_MOVE,
+        // The restore points of removed columns and tables, and the change route of a field.
+        ...require('./restorePointsSchema.mts').RESTORE_POINTS_DDL,
         // The next addition to the run table or beside it goes here, after the columns it builds on.
     ]);
     await initTriggers();

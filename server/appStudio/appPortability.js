@@ -262,6 +262,8 @@ function sanitizeAppImport(envelope) {
         datasets: Array.isArray(incoming.datasets) ? incoming.datasets : [],
         // The app's uploaded files (pictures, logo, fonts), decided again from their bytes.
         ...(incoming.assets !== undefined ? { assets: Array.isArray(incoming.assets) ? incoming.assets : [] } : {}),
+        // The app parts of the register (appParts.mts: the tests), decided again inside the gate.
+        parts: require('./appParts.mts').pickParts(rawTemplate),
         meta: { title, description: appMeta.description, icon: appMeta.icon, version: 1 },
     });
     if (gate.ok === false) return refuse(...gate.errors);

@@ -21,7 +21,9 @@
  * (deriveCompile.mts) and the AI proposal (derivePropose.mts). This file is what they share.
  */
 
-export const DERIVE_KINDS = ['regex', 'keywords', 'split', 'map', 'expr', 'code', 'link', 'formula'] as const;
+import { createHash } from 'node:crypto';
+
+export const DERIVE_KINDS =['regex', 'keywords', 'split', 'map', 'expr', 'code', 'link', 'formula'] as const;
 export type DeriveKind = typeof DERIVE_KINDS[number];
 
 export const WHEN_OPS = ['matches', 'eq', 'neq', 'in', 'isNull', 'isNotNull'] as const;
@@ -84,7 +86,31 @@ export type MapRule = RuleBase & {
     kind: 'map'; target: string; from: string; values: Record<string, Scalar>;
     splitBy?: string; join?: string; otherwise?: Scalar;
 };
-export type ExprRule = RuleBase & { kind: 'expr'; target: string; expr: string };
+/**
+ * `onlyOnWrite`: a rule that copies one field (`expr` is that field's key) and runs only for a write
+ * that names that field, never in a run over the whole table. The change route of a field sets it at
+ * its switch (goLive/fieldChangeRoute.mts): the new version writes the target itself from then on,
+ * while the version still live writes the source.
+ */
+export type ExprRule = RuleBase & { kind: 'expr'; target: string; expr: string; onlyOnWrite?: boolean };
+
+/** Whether a rule runs only for a write that names its source (see ExprRule). */
+export const isOnlyOnWrite = (rule: unknown): boolean => isObject(rule) && rule.kind === 'expr' && rule.onlyOnWrite === true;
+
+/** The table without its onlyOnWrite rules: what a run over the whole table runs. */
+export function tableForRun<T extends { derive?: unknown }>(table: T): T {
+    return Array.isArray(table.derive) && table.derive.some(isOnlyOnWrite) ? { ...table, derive: table.derive.filter((r) => !isOnlyOnWrite(r)) } : table;
+}
+
+/**
+ * A hash of the table's rules: what a job ran, so a later look can tell the rules changed since.
+ * Without the onlyOnWrite flag: the switch of a field change that sets it changes no stored value.
+ */
+export function rulesHashOf(table: { derive?: unknown; deriveDetails?: unknown }): string {
+    const strip = (r: unknown) => (isOnlyOnWrite(r) ? (({ onlyOnWrite: _flag, ...rest }) => rest)(r as Record<string, unknown>) : r);
+    const derive = Array.isArray(table.derive) ? table.derive.map(strip) : (table.derive ?? null);
+    return createHash('sha256').update(JSON.stringify([derive, table.deriveDetails ?? null])).digest('hex').slice(0, 24);
+}
 export type CodeRule = RuleBase & { kind: 'code'; code: string; targets: string[] };
 export type LinkRule = RuleBase & { kind: 'link'; target: string; from: string; table: string; matchField: string; create?: boolean };
 /** Several fields from one formula over the text of `from` (`value`) and the row (`row`). */

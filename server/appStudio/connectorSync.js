@@ -32,10 +32,24 @@
  * ── IDEMPOTENCE ─────────────────────────────────────────────────────
  * 'upsert' mode matches incoming rows to existing ones on the connector's key
  * column (unique-indexed by the table proposal), so re-running a sync updates
- * rather than duplicates. 'replace' is for sources with no stable identity: the
- * table is emptied and refilled in one pass. A run that fails part-way leaves
- * the batch unwritten (writeRecordBatch is one transaction) and records the
+ * rather than duplicates: actionExecutor/upsertByKey.mts, set-based, in chunks,
+ * every changed row however many. 'replace' is for sources with no stable
+ * identity: the table is emptied and refilled in ONE transaction, so a refill
+ * that fails leaves the old rows in place. A run that fails part-way records the
  * error on the sync state.
+ *
+ * ── ONE RUN, ONE CLAIM ──────────────────────────────────────────────
+ * A run holds the sync's claim (claim_token) and beats it before every chunk it
+ * writes. A run that lost its claim (it ran past SYNC_STALE_MS and another took
+ * over) stops at its next beat and finishes nothing: only the claim's holder
+ * moves the watermark. The run asks first whether the owner may still sync
+ * (connectorSyncOwner.mts): a deactivated owner's connectors do not run.
+ *
+ * ── AT MOST MAX_SYNC_ROWS A RUN ─────────────────────────────────────
+ * A source with more rows than one run writes gives `truncated` (on the run and
+ * on the sync state) instead of a silent cut, and the watermark never passes a
+ * row that was not written (connectorSyncSteps.js capRun): the rest come with
+ * the next run.
  */
 
 'use strict';
@@ -52,10 +66,6 @@ const log = require('../telemetry/log');
 // runtime already caps at MAX_CONNECTOR_ROWS; this is the second half of the
 // promise that a background tick has a bounded cost.
 const MAX_SYNC_ROWS = connectors._MAX_CONNECTOR_ROWS;
-// Rows are updated one statement at a time (compileUpdate is keyed by record
-// id), so a pathological "everything changed" run is bounded separately from
-// the insert batch.
-const MAX_SYNC_UPDATES = 500;
 // Fallback cadence when a sync block carries no schedule: often enough to feel
 // live, rare enough that an idle app costs nothing.
 const DEFAULT_SYNC_MINUTES = 60;
@@ -86,8 +96,8 @@ function syncError(status, message, code) {
  */
 const { nextRunFor: coreNextRunFor } = require('../core/scheduling/nextRun');
 const { bestEffort, fallback } = require('../utils/bestEffort');
-const { existingKeyMap, OWNER_FILTER } = require('./connectorSyncKeys');
-const { sinceParams, systemArgsFor, grainsOf, primaryRowsOf, newerRowsOnly, failureState, syncSummary } = require('./connectorSyncSteps');
+const { sinceParams, systemArgsFor, grainsOf, primaryRowsOf, capRun, syncOrderFor, newerRowsOnly, failureState, syncSummary } = require('./connectorSyncSteps');
+const { replaceGrain, upsertGrain } = require('./connectorSyncWrite.mts');
 
 /**
  * The cadence floor for a connector kind. A mailbox may poll every 2 minutes;
@@ -217,6 +227,8 @@ function defaultDeps() {
         runConnector: (/** @type {Parameters<typeof import('./connectors').runConnector>} */ ...a) => require('./connectors').runConnector(...a),
         writeRecord: (/** @type {Parameters<typeof import('./actionExecutor').writeRecord>} */ ...a) => require('./actionExecutor').writeRecord(...a),
         writeRecordBatch: (/** @type {Parameters<typeof import('./actionExecutor').writeRecordBatch>} */ ...a) => require('./actionExecutor').writeRecordBatch(...a),
+        upsertRows: (/** @type {Parameters<typeof import('./actionExecutor/upsertByKey.mts').upsertRowsByKey>} */ ...a) => require('./actionExecutor/upsertByKey.mts').upsertRowsByKey(...a),
+        ownerRefusal: (/** @type {Parameters<typeof import('./connectorSyncOwner.mts').ownerRefusal>} */ ...a) => require('./connectorSyncOwner.mts').ownerRefusal(...a),
         compileKeyIndex: (/** @type {Parameters<typeof import('./queryCompiler').compileKeyIndex>} */ ...a) => require('./queryCompiler').compileKeyIndex(...a),
         compileDeleteAll: (/** @type {Parameters<typeof import('./queryCompiler').compileDeleteAll>} */ ...a) => require('./queryCompiler').compileDeleteAll(...a),
         compileDeleteOlderThan: (/** @type {Parameters<typeof import('./queryCompiler').compileDeleteOlderThan>} */ ...a) => require('./queryCompiler').compileDeleteOlderThan(...a),
@@ -262,14 +274,12 @@ function ownerViewer(app) {
  * hoping the expanded element didn't shadow it.
  *
  * `newRecords` are the rows this call INSERTED ({ id, values }); the mailbox hook acts on them.
+ * `beat` keeps the run's claim and throws when it was lost; called before every write.
  *
  * @returns {Promise<{ inserted, updated, recordIdByRowIndex: (string|null)[], newRecords: { id: string, values: object }[] }>}
  */
-async function writeGrain(app, model, table, rows, { mode, keyField: keyPath, viewer, deps, relation = null } = {}) {
+async function writeGrain(app, model, table, rows, { mode, keyField: keyPath, viewer, deps, relation = null, beat = async () => {} } = {}) {
     const effectiveMode = mode === 'replace' ? 'replace' : (keyPath ? 'upsert' : 'replace');
-    const recordIdByRowIndex = new Array(rows.length).fill(null);
-    let inserted = 0;
-    let updated = 0;
 
     // Map a source row onto columns, adding the parent link when this is a child.
     const toValues = (row) => {
@@ -283,79 +293,12 @@ async function writeGrain(app, model, table, rows, { mode, keyField: keyPath, vi
         return values;
     };
 
-    if (effectiveMode === 'replace') {
-        // Only wipe when there is something to put back: a transient upstream
-        // hiccup returning zero rows must not empty a working table.
-        if (rows.length) {
-            const del = deps.compileDeleteAll(table, OWNER_FILTER);
-            await deps.exec(app.userId, app.id, del.sql, del.params);
-            const ids = await deps.writeRecordBatch(app, model, table, rows.map(toValues), { viewer });
-            inserted = ids.length;
-            ids.forEach((id, i) => { recordIdByRowIndex[i] = id; });
-            await deps.setRowCount(app.id, table.key, inserted, app.userId).catch((e) => bestEffort('appStudio/connectorSync:writeGrain', e));
-        }
-        return { inserted, updated, recordIdByRowIndex, newRecords: [] };
-    }
+    if (effectiveMode === 'replace') return replaceGrain(app, model, table, rows.map(toValues), { viewer, deps, beat });
 
     const keyField = table.fields.find((f) => f.sourcePath === keyPath)
         || table.fields.find((f) => f.key === connectorSchema.slugifyKey(keyPath));
     if (!keyField) throw syncError(409, 'the column this connector matches rows on is gone', 'key_missing');
-
-    // Dedupe WITHIN the batch first. A chained connector can legitimately emit
-    // the same key twice (two attachments of one message folded back onto the
-    // message), and inserting both would breach the key column's unique index.
-    // First occurrence wins — upstream lists are newest-first far more often
-    // than not. `rowIndex` is kept so the child link survives the dedupe.
-    const mapped = [];
-    const seenInBatch = new Map();
-    for (const [rowIndex, row] of rows.entries()) {
-        const values = toValues(row);
-        const k = values[keyField.key];
-        const key = (k === null || k === undefined) ? null : String(k);
-        if (key !== null) {
-            if (seenInBatch.has(key)) { recordIdByRowIndex[rowIndex] = seenInBatch.get(key); continue; }
-            seenInBatch.set(key, null);
-        }
-        mapped.push({ values, key, rowIndex });
-    }
-
-    const existing = await existingKeyMap(app, table, keyField.key, [...seenInBatch.keys()], deps);
-    const toInsert = [];
-    const toUpdate = [];
-    /** @type {{ id: string, values: object }[]} */
-    const newRecords = [];
-    for (const entry of mapped) {
-        const recordId = entry.key === null ? null : existing.get(entry.key);
-        if (recordId) toUpdate.push({ ...entry, recordId });
-        else toInsert.push(entry);
-    }
-    for (const u of toUpdate.slice(0, MAX_SYNC_UPDATES)) {
-        const res = await deps.writeRecord(app, model, table, u.values, { viewer, recordId: u.recordId });
-        if (res?.changes) updated += 1;
-        recordIdByRowIndex[u.rowIndex] = u.recordId;
-    }
-    if (toInsert.length) {
-        const ids = await deps.writeRecordBatch(app, model, table, toInsert.map((e) => e.values), { viewer });
-        inserted = ids.length;
-        toInsert.forEach((e, i) => {
-            if (!ids[i]) return;
-            recordIdByRowIndex[e.rowIndex] = ids[i];
-            newRecords.push({ id: ids[i], values: e.values });
-        });
-    }
-    // A duplicate key inside the batch points at the row that actually got written.
-    for (const [rowIndex, id] of recordIdByRowIndex.entries()) {
-        if (id) continue;
-        const row = rows[rowIndex];
-        if (!row) continue;
-        const k = mapRowToColumns(row, table)[keyField.key];
-        if (k !== null && k !== undefined) {
-            const winner = mapped.find((m) => m.key === String(k));
-            if (winner) recordIdByRowIndex[rowIndex] = recordIdByRowIndex[winner.rowIndex];
-        }
-    }
-
-    return { inserted, updated, recordIdByRowIndex, newRecords };
+    return upsertGrain(app, model, table, rows.map(toValues), { keyColumn: keyField.key, viewer, deps, beat });
 }
 
 /** The retention purge of one sync. Returns how many rows it deleted. */
@@ -406,12 +349,16 @@ function syncTarget(model, connector) {
 }
 
 /**
- * Run the connector and pick the rows of its primary table.
+ * Run the connector and pick the rows of its primary table: at most MAX_SYNC_ROWS, with the
+ * watermark the run may move to and whether rows were left for the next run (capRun).
+ * The source is read past the viewer cap (`rowCap`), so the run knows which rows it leaves out.
  * @param {SyncRun} run
  * @param {{ incremental: SyncBlock['incremental'], priorWatermark: string | null, children: SyncChild[] }} tier
  */
 async function pullRows({ app, model, connector, deps }, { incremental, priorWatermark, children }) {
     const params = sinceParams(incremental, priorWatermark);
+    const hasChildren = children.length > 0;
+    const tier = { incremental, priorWatermark, hasChildren, kind: connector.kind };
     // `trace` when child tables are configured: a chain that expands ends with
     // one row per attachment, so the message-level rows only exist in the
     // per-grain view. Without it we could not fill the parent table at all.
@@ -420,7 +367,11 @@ async function pullRows({ app, model, connector, deps }, { incremental, priorWat
         viewerId: app.userId,          // a sync is the owner's own read
         params: {},
         systemArgs: systemArgsFor(connector.kind, params, priorWatermark),
-        trace: children.length > 0,
+        trace: hasChildren,
+        rowCap: Infinity,
+        // Where a runner still cuts (a chain's base rows, a REST connector's own limit): the oldest
+        // rows, and where the rest start, so the watermark below stays safe and still moves.
+        order: syncOrderFor(tier),
     });
     const grains = grainsOf(result);
     // A reply send_email recorded without a provider id gives its row to
@@ -429,10 +380,13 @@ async function pullRows({ app, model, connector, deps }, { incremental, priorWat
         await deps.adoptRecordedReplies(app, model, connector, grains, deps)
             .catch((e) => bestEffort('appStudio/connectorSync:adoptRecordedReplies', e));
     }
-    const { rows, skipped } = newerRowsOnly(primaryRowsOf(result, grains, MAX_SYNC_ROWS), {
-        incremental, priorWatermark, hasChildren: children.length > 0, kind: connector.kind,
+    const newer = newerRowsOnly(primaryRowsOf(result, grains), tier);
+    const capped = capRun(newer.rows, {
+        cap: MAX_SYNC_ROWS, field: incremental?.field || null, priorWatermark, hasChildren,
+        sourceTruncated: result?.truncated === true, sourceDroppedFrom: result?.droppedFrom,
     });
-    return { result, grains, rows, skipped };
+    const skipped = newer.skipped + (Number.isInteger(result?.skipped) ? /** @type {number} */ (result?.skipped) : 0);
+    return { result, grains, rows: capped.rows, skipped, truncated: capped.truncated, watermark: capped.watermark };
 }
 
 /**
@@ -451,14 +405,15 @@ async function pullRows({ app, model, connector, deps }, { incremental, priorWat
  * relates to grain 0. Deeper nesting is opt-in.
  *
  * Answers the run's totals so far, the record ids per level, a line per child
- * table and what was inserted, for the mailbox hook (mailboxNewRecordHook.mts):
- * conversations, messages.
+ * table, what was inserted, for the mailbox hook (mailboxNewRecordHook.mts):
+ * conversations, messages, and whether a child table had more rows than one run writes.
  * @param {SyncRun} run
- * @param {{ children: SyncChild[], grains: Array<{ rows?: SyncRow[] }> | null, primary: Awaited<ReturnType<typeof writeGrain>>, viewer: ReturnType<typeof ownerViewer> }} written
+ * @param {{ children: SyncChild[], grains: Array<{ rows?: SyncRow[] }> | null, primary: Awaited<ReturnType<typeof writeGrain>>, viewer: ReturnType<typeof ownerViewer>, beat: () => Promise<void> }} written
  */
-async function writeChildGrains({ app, model, connector, deps }, { children, grains, primary, viewer }) {
+async function writeChildGrains({ app, model, connector, deps }, { children, grains, primary, viewer, beat }) {
     let inserted = primary.inserted;
     let updated = primary.updated;
+    let truncated = false;
     const news = { thread: connector.groupIntoThreads ? primary.newRecords : [], message: connector.groupIntoThreads ? [] : primary.newRecords };
     const recordIdsByLevel = { 0: primary.recordIdByRowIndex };
     const childResults = [];
@@ -472,8 +427,10 @@ async function writeChildGrains({ app, model, connector, deps }, { children, gra
             log.warn(`[ConnectorSync] child ${child.tableId} wants level ${child.parentLevel} which was not written`);
             continue;
         }
-        const res = await writeGrain(app, model, childTable, (grain.rows || []).slice(0, MAX_SYNC_ROWS), {
-            mode: child.mode, keyField: child.keyField, viewer, deps,
+        const childRows = grain.rows || [];
+        if (childRows.length > MAX_SYNC_ROWS) truncated = true;
+        const res = await writeGrain(app, model, childTable, childRows.slice(0, MAX_SYNC_ROWS), {
+            mode: child.mode, keyField: child.keyField, viewer, deps, beat,
             relation: { field: child.relationField, parentIds },
         });
         recordIdsByLevel[child.level] = res.recordIdByRowIndex;
@@ -482,7 +439,7 @@ async function writeChildGrains({ app, model, connector, deps }, { children, gra
         updated += res.updated;
         childResults.push({ tableId: child.tableId, table: childTable.key, inserted: res.inserted, updated: res.updated });
     }
-    return { inserted, updated, news, recordIdsByLevel, childResults };
+    return { inserted, updated, news, recordIdsByLevel, childResults, truncated };
 }
 
 /**
@@ -499,6 +456,20 @@ async function newRecordHook({ app, model, connector, claim, deps }, news) {
 }
 
 /**
+ * The beat of a run's claim (touchSync): keeps it from lapsing while the run writes, and stops the
+ * run when another took the claim over, before it writes anything more.
+ * @param {SyncRun} run
+ */
+function claimBeat({ app, connector, claim, deps }) {
+    return async () => {
+        if (!claim?.claimToken) return;
+        if (!(await deps.touchSync(app.id, connector.id, claim.claimToken))) {
+            throw syncError(409, 'another run took this sync over; this one stopped', 'claim_lost');
+        }
+    };
+}
+
+/**
  * A claimed run, from the connector's rows to the finished sync state.
  * @param {SyncRun} run
  * @param {string} reason
@@ -506,76 +477,103 @@ async function newRecordHook({ app, model, connector, claim, deps }, news) {
  */
 async function runClaimedSync(run, reason, started) {
     const { app, model, connector, sync, table, claim, deps } = run;
+    // The owner first: a deactivated owner's connector reads nothing and writes nothing.
+    const refused = await deps.ownerRefusal(app);
+    if (refused) throw syncError(403, refused.message, refused.code);
     const incremental = isPlainObject(sync.incremental) ? sync.incremental : null;
     const priorWatermark = claim?.watermark || null;
     const children = Array.isArray(sync.children) ? sync.children : [];
-    const { result, grains, rows, skipped } = await pullRows(run, { incremental, priorWatermark, children });
+    const pulled = await pullRows(run, { incremental, priorWatermark, children });
+    const { result, grains, rows, skipped } = pulled;
     // Attached spreadsheets of NEW mail go in before the mail is written (mailboxFileImportRun.mts says why).
     const fileImport = connector.kind === 'mailbox' ? await deps.runFileImport(run, grains) : null;
 
     const viewer = ownerViewer(app);
+    const beat = claimBeat(run);
     const primary = await writeGrain(app, model, table, rows, {
-        mode: sync.mode, keyField: sync.keyField, viewer, deps,
+        mode: sync.mode, keyField: sync.keyField, viewer, deps, beat,
     });
-    const written = await writeChildGrains(run, { children, grains, primary, viewer });
+    const written = await writeChildGrains(run, { children, grains, primary, viewer, beat });
     const { inserted, childResults } = written;
     // A conversation's categories come from all its STORED messages, so after they are written.
     const updated = written.updated + await deps.refreshThreadLabels(app, model, connector, written.recordIdsByLevel[0], deps);
 
     const purged = await purgePastRetention(app, model, connector, deps);
-    const watermark = incremental?.field ? highWatermark(rows, incremental.field, priorWatermark) : null;
+    const watermark = incremental?.field ? pulled.watermark : null;
+    const truncated = pulled.truncated || written.truncated;
     // A successful run clears the error streak, so the cadence returns to
     // normal immediately rather than staying backed off.
     const nextRunAt = nextRunFor(sync, Date.now(), connector.kind);
-    await deps.finishSync(app.id, connector.id, {
+    const finished = await deps.finishSync(app.id, connector.id, {
         status: 'ok', watermark, rowsWritten: inserted + updated, nextRunAt, error: null, consecutiveErrors: 0,
+        truncated, claimToken: claim?.claimToken || null,
     });
+    // The claim lapsed and another run holds it now: it owns the watermark, and this run's writes
+    // were upserts it repeats. Said, not hidden.
+    if (!finished && claim?.claimToken) log.warn(`[ConnectorSync] ${app.id}/${connector.id}: the claim was taken over before this run finished; its watermark was not stored`);
     const hook = await newRecordHook(run, written.news);
 
     return syncSummary({
         inserted, updated, skipped, rowCount: rows.length, purged, hook, watermark, nextRunAt, reason,
-        durationMs: Date.now() - started, childResults, partial: result?.partial, fileImport,
+        durationMs: Date.now() - started, childResults, partial: result?.partial, fileImport, truncated,
     });
+}
+
+/**
+ * Record a failed run on its sync state. A failure still schedules the next attempt (a connector
+ * that is down for an hour must recover on its own), backed off as the streak grows and after a
+ * provider's Retry-After: rescheduling a throttled mailbox at its normal cadence is how a soft 429
+ * becomes a hard block. Only the claim's holder records it.
+ * @param {SyncApp} app
+ * @param {SyncConnector} connector
+ * @param {SyncRun['claim']} claim
+ * @param {unknown} err
+ * @param {SyncDeps} deps
+ */
+async function recordFailure(app, connector, claim, err, deps) {
+    const { consecutiveErrors, retryAfterMs, error, code } = failureState(claim, /** @type {Parameters<typeof failureState>[1]} */ (err));
+    await deps.finishSync(app.id, connector.id, {
+        status: 'error',
+        rowsWritten: 0,
+        nextRunAt: nextRunFor(connector.sync, Date.now(), connector.kind, { consecutiveErrors, retryAfterMs }),
+        error,
+        errorCode: code,
+        consecutiveErrors,
+        claimToken: claim?.claimToken || null,
+    }).catch((e) => bestEffort('appStudio/connectorSync:syncConnector', e));
 }
 
 /**
  * Run one connector and write its rows into its table.
  *
+ * `claim`: a claim the caller already holds (the scheduled job claims under its lock and runs
+ * after it, jobs/studioAppConnectorSync.js). Without one the sync claims itself, and answers
+ * `alreadyRunning` when another run holds the claim.
+ *
  * @param {SyncApp} app
  * @param {{ tables?: SyncTable[], connectors?: SyncConnector[] }} model  the app's data model (source of tables + connectors)
  * @param {SyncConnector} connector  the connector, from model.connectors
- * @param {{ reason?: string, force?: boolean, _deps?: Partial<SyncDeps> }} [opts]
- * @returns {Promise<{ inserted, updated, skipped, rows, watermark?, nextRunAt?, partial?, alreadyRunning?: boolean, reason?: string, rowsWritten?: number, error?: unknown }>}
+ * @param {{ reason?: string, claim?: SyncRun['claim'], _deps?: Partial<SyncDeps> }} [opts]
+ * @returns {Promise<{ inserted, updated, skipped, rows, watermark?, nextRunAt?, partial?, truncated?: boolean, alreadyRunning?: boolean, reason?: string, rowsWritten?: number, error?: unknown }>}
  */
-async function syncConnector(app, model, connector, { reason = 'manual', force = false, _deps } = {}) {
+async function syncConnector(app, model, connector, { reason = 'manual', claim: held = null, _deps } = {}) {
     const deps = { ...defaultDeps(), ...(_deps || {}) };
-    model = await deps.ensureLabelColumns(app, model, connector, deps);   // Outlook categories need a column; never throws
-    const { sync, table } = syncTarget(model, connector);
-
-    // Claim first: two replicas ticking the same second must not both run this.
-    const claim = await deps.claimSync(app.id, connector.id, app.userId, { tableKey: table.key });
-    if (!claim && !force) {
-        return { skipped: 0, inserted: 0, updated: 0, rows: 0, alreadyRunning: true, reason };
+    let claim = held;
+    if (!claim) {
+        model = await deps.ensureLabelColumns(app, model, connector, deps);   // Outlook categories need a column; never throws
+        const { table } = syncTarget(model, connector);
+        // Claim first: two replicas ticking the same second must not both run this.
+        claim = await deps.claimSync(app.id, connector.id, app.userId, { tableKey: table.key });
+        if (!claim) return { skipped: 0, inserted: 0, updated: 0, rows: 0, alreadyRunning: true, reason };
     }
 
     const started = Date.now();
     try {
+        if (held) model = await deps.ensureLabelColumns(app, model, connector, deps);
+        const { sync, table } = syncTarget(model, connector);
         return await runClaimedSync({ app, model, connector, sync, table, claim, deps }, reason, started);
     } catch (err) {
-        // A failure still schedules the next attempt — a connector that is down
-        // for an hour must recover on its own, not stay dead until someone
-        // notices. The message is kept so the editor can show WHY.
-        // …but back off as the streak grows, and honour a provider's Retry-After.
-        // Rescheduling a throttled mailbox at its normal 2-minute cadence is how
-        // a soft 429 becomes a hard block.
-        const { consecutiveErrors, retryAfterMs, error } = failureState(claim, err);
-        await deps.finishSync(app.id, connector.id, {
-            status: 'error',
-            rowsWritten: 0,
-            nextRunAt: nextRunFor(sync, Date.now(), connector.kind, { consecutiveErrors, retryAfterMs }),
-            error,
-            consecutiveErrors,
-        }).catch((e) => bestEffort('appStudio/connectorSync:syncConnector', e));
+        await recordFailure(app, connector, claim, err, deps);
         throw err;
     }
 }

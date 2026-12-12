@@ -16,6 +16,7 @@ const {
 const { canonDesign, canonNavShape, resolveNavScreens } = require('../appDesignSpec');
 const { migrateDefinition } = require('../migrate');
 const { requiredSchemaVersion, isSchemaNewer, SCHEMA_NEWER } = require('../schemaSince.mts');
+const { assignStepIds } = require('../stepIds.mts');
 const { definitionKeys } = require('../definitionKeyRegistry.mts');
 const { canonPublicAccess, resolvePublicScreens } = require('../publicAccess');
 const { isObject, truncate } = require('./shared');
@@ -304,6 +305,9 @@ function canonicalizeAppDefinition(input) {
     }
 
     canonRegisteredKeys(input, out, ids.renameMap, push);
+
+    // Every sequence step keeps or gets its stable id (stepIds.mts); silent, like the migration.
+    assignStepIds(out);
 
     // Lowest sufficient version: the base unless the canonical content uses
     // something the catalogue marks `since: 3` or higher.

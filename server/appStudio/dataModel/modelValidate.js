@@ -26,6 +26,12 @@ const { fieldAccessErrors, tableColumnRightsFindings } = require('../../core/dat
 const { linkedFieldErrors } = require('./linkedFieldsValidate');
 const { storedComputedErrors } = require('./storedComputedValidate.mts');
 const { fieldIndexErrors } = require('./fieldIndexValidate.mts');
+const { isDataModelNewer, dataModelNewerMessage, DATA_MODEL_VERSION } = require('../../core/dataEngine/dataModel/modelVersion.mts');
+const { warehouseModelErrors } = require('./warehouseValidate.mts');
+// A raw table counts against the warehouse limits (warehouseLimits.mts), not the app's own.
+const { isRawTable } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
+const { measureErrors } = require('./measureValidate.mts');
+const { measuresModelVersion } = require('./measureCanonical.mts');
 
 /**
  * The SHAPE of `table.source` — where the rows of this table live.
@@ -145,14 +151,21 @@ function validateDataModel(model) {
     if (!isPlainObject(model)) {
         return { errors: ['model must be an object'], warnings };
     }
-    if (model.modelVersion !== undefined && model.modelVersion !== 1) {
-        errors.push(`unsupported modelVersion ${model.modelVersion} (expected 1)`);
+    // A model a newer installation wrote is never stored here (dataModel/modelVersion.mts).
+    if (isDataModelNewer(model)) return { errors: [dataModelNewerMessage(model)], warnings };
+    // Any version this installation reads, at least the one the model's words need (measures: 2).
+    const needed = measuresModelVersion(model);
+    if (model.modelVersion !== undefined && !(Number.isInteger(model.modelVersion) && model.modelVersion >= needed && model.modelVersion <= DATA_MODEL_VERSION)) {
+        errors.push(`unsupported modelVersion ${model.modelVersion} (expected ${needed}${needed < DATA_MODEL_VERSION ? ` to ${DATA_MODEL_VERSION}` : ''})`);
     }
     if (!Array.isArray(model.tables)) {
         return { errors: [...errors, 'model.tables must be an array'], warnings };
     }
-    if (model.tables.length > DATA_LIMITS.MAX_TABLES_PER_APP) {
-        errors.push(`too many tables: ${model.tables.length} > ${DATA_LIMITS.MAX_TABLES_PER_APP}`);
+    // The warehouse words (layer, subjectFields, load): silent when absent.
+    errors.push(...warehouseModelErrors(model));
+    const appTables = model.tables.filter((t) => !isRawTable(t)).length;
+    if (appTables > DATA_LIMITS.MAX_TABLES_PER_APP) {
+        errors.push(`too many tables: ${appTables} > ${DATA_LIMITS.MAX_TABLES_PER_APP}`);
     }
 
     // Build the id/key catalog up front so relations can resolve targets.
@@ -195,7 +208,7 @@ function validateDataModel(model) {
         errors.push(...tableSourceErrors(table.source, where));
 
         if (!Array.isArray(table.fields)) { errors.push(`${where}.fields must be an array`); continue; }
-        if (table.fields.length > DATA_LIMITS.MAX_FIELDS_PER_TABLE) {
+        if (!isRawTable(table) && table.fields.length > DATA_LIMITS.MAX_FIELDS_PER_TABLE) {
             errors.push(`${where} has too many fields: ${table.fields.length} > ${DATA_LIMITS.MAX_FIELDS_PER_TABLE}`);
         }
 
@@ -270,6 +283,8 @@ function validateDataModel(model) {
 
     // Derive rules (`table.derive`): silent when absent.
     errors.push(...deriveErrors(model));
+    // Measures (`model.measures`): silent when absent.
+    errors.push(...measureErrors(model));
 
     // roles / roleMapping — shape checks only (RLS gateway enforces semantics).
     if (model.roles !== undefined) {

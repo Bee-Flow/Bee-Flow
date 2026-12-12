@@ -9,6 +9,8 @@ import { ALERT_WARNING } from '../mcpLibrary/ui';
 import { Button } from '@/ui/Button';
 import { cx } from '@/ui/cx';
 import { FIELD } from '@/ui/fields';
+import { formatDate } from '@/utils/dateFormatters';
+import type { TranslateFn } from '@/hooks/useTranslation';
 
 interface LicenceFacts {
     issuer?: string;
@@ -16,10 +18,12 @@ interface LicenceFacts {
     billingInterval?: string;
 }
 
-function fmtDate(s: string | null | undefined) {
-    if (!s) return '—';
-    try { return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
-    catch { return s; }
+/** The licence's billing period as a word in the interface's language; a period this screen does not know shows a dash. */
+export function billingPeriodLabel(t: TranslateFn, interval: string | undefined): string {
+    const iv = (interval || '').trim().toLowerCase();
+    if (iv === 'yearly' || iv === 'annual' || iv === 'year') return t('admin_server_licence.billing_yearly', 'Yearly');
+    if (iv === 'monthly' || iv === 'month') return t('admin_server_licence.billing_monthly', 'Monthly');
+    return '—';
 }
 
 function daysUntil(s: string | null | undefined) {
@@ -29,23 +33,33 @@ function daysUntil(s: string | null | undefined) {
     return Math.ceil(ms / 86400000);
 }
 
-const VALUE = 'text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text-muted)] md:text-right';
+/** The expiry date with the days still left, in the singular for one day and as "today" on the last day. */
+export function expiryText(t: TranslateFn, date: string, daysLeft: number | null): string {
+    if (daysLeft == null || daysLeft < 0) return date;
+    if (daysLeft === 0) return t('admin_server_licence.expires_today', '{date} · ends today', { date });
+    if (daysLeft === 1) return t('admin_server_licence.expires_in_one_day', '{date} · 1 day left', { date });
+    return t('admin_server_licence.expires_in_days', '{date} · {n} days left', { date, n: daysLeft });
+}
+
+const VALUE ='text-[length:var(--ui-text-md)] leading-[var(--ui-leading-md)] text-[var(--ui-text-muted)] md:text-right';
 
 /** Issuer, expiry and billing of the applied server-wide licence, one row each. */
 export function ServerLicenseFacts({ licence }: { licence: LicenceFacts }) {
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     const expiresAt = licence.expiresAt || null;
     const daysLeft = daysUntil(expiresAt);
+    // The date in the interface's language, as the organisation's licence page writes it (license/licenseShared.ts).
+    const expires = expiresAt ? formatDate(expiresAt, { locale: resolvedLocale || 'en' }) : '—';
     return (
         <>
             <SettingRow label={t('admin.server_license.issuer', 'Issuer')}>
                 <div className={`${VALUE} truncate font-mono`}>{licence.issuer || '—'}</div>
             </SettingRow>
             <SettingRow label={t('admin.server_license.expires', 'Expires')}>
-                <div className={VALUE}>{fmtDate(expiresAt)} {daysLeft != null && daysLeft >= 0 ? `· ${daysLeft}d` : ''}</div>
+                <div className={VALUE}>{expiresAt ? expiryText(t, expires, daysLeft) : expires}</div>
             </SettingRow>
             <SettingRow label={t('admin.server_license.billing', 'Billing')}>
-                <div className={VALUE}>{licence.billingInterval || '—'}</div>
+                <div className={VALUE}>{billingPeriodLabel(t, licence.billingInterval)}</div>
             </SettingRow>
         </>
     );

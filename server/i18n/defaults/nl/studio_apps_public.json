@@ -16,6 +16,7 @@
     "studio_apps_public.look.own_colour_aria": "{label}: een eigen kleur gebruiken",
     "studio_apps_public.look.same_as_app": "Zelfde als de app",
     "studio_apps_public.managed": "Een Solution-omgeving beheert deze app, dus de schermen en het uiterlijk veranderen alleen met een deploy. De links hieronder beheer je nog steeds zelf.",
+    "studio_apps_public.owner_only": "De eigenaar van de app beslist over de openbare pagina en de links ervan.",
     "studio_apps_public.private_warning": "De doelgroep staat op Privé. Als je dat toepast, wordt de app niet meer gepubliceerd en sluit ook de publieke pagina.",
     "studio_apps_public.reach.actions": "Wat de knoppen en formulieren op die schermen doen: {names}.",
     "studio_apps_public.reach.called": "Die voeren ook uit, als onderdeel daarvan: {names}.",

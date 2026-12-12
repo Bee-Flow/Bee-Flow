@@ -21,6 +21,12 @@
  *   rowsOnly     true when it writes rows (or nothing) and never the definition: it still counts
  *                as a change (discuss mode, MCP), but no draft is saved after it, so a long call
  *                never puts the definition it loaded back over a newer one. Implies mutating.
+ *   rebase       true: a data tool (dataModel: true) that passes a `rebase` to persistDataModel,
+ *                so a save that finds a newer data model applies its change again on it. Every
+ *                data tool declares this or `rebaseExempt` (REBASE_RULE below).
+ *   rebaseExempt a key of REBASE_EXEMPTIONS: why this writing tool has no rebase (it writes no
+ *                shared versioned document: rows, a dataset row, code files, tests). Never
+ *                together with `rebase`.
  *   core         false. The small-model band keeps its fixed menu (builderModelProfiles.js).
  *   mcp          true to offer it over the Studio MCP endpoint too, false for the in-product
  *                builder only
@@ -46,6 +52,22 @@ export const TOOLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 /** The longest tool name every provider takes. */
 const MAX_TOOL_NAME = 64;
 
+/**
+ * The data tools that have no rebase, by design, and why. A tool that writes the data model or
+ * the definition never belongs here: those documents are versioned, and a save that finds a newer
+ * version applies its change again (dataToolsShared.persistDataModel, persistence.persistDraft).
+ */
+export const REBASE_EXEMPTIONS = Object.freeze({
+    rows: 'It writes table rows (or starts a job over them) through the record write path; a row has no shared version to apply a change on again, and the data model is not written.',
+    datasets: 'It writes one saved dataset row, addressed by its id, in its own table; the data model is not written.',
+    codeFiles: 'It writes code files, and each file is saved with its own compare-and-swap.',
+    tests: 'It writes the app\'s tests, kept in their own table with revisions.',
+});
+export type RebaseExemption = keyof typeof REBASE_EXEMPTIONS;
+
+/** The rule a data tool is held to at load, and what it adds to follow it. */
+export const REBASE_RULE = `a data tool ("dataModel": true) declares how a save that finds a newer version keeps both sides' work: "rebase": true when it passes a rebase to persistDataModel (dataToolsShared.js: rebase(serverModel) applies its change again on the newer model), or "rebaseExempt": one of ${Object.keys(REBASE_EXEMPTIONS).join(', ')} when it writes no versioned document (REBASE_EXEMPTIONS in toolRegistry.mts says why each is exempt)`;
+
 export interface ToolVerb { key: string; en: string }
 export interface ToolParameters { type: 'object'; properties: Record<string, unknown>; required?: string[] }
 export interface RegistryTool {
@@ -57,6 +79,8 @@ export interface RegistryTool {
     mutating: boolean;
     dataModel?: boolean;
     rowsOnly?: boolean;
+    rebase?: true;
+    rebaseExempt?: RebaseExemption;
     core: false;
     mcp: boolean;
     verb: ToolVerb;
@@ -92,12 +116,27 @@ function mutatingFlagProblems(e: Loose, flag: 'dataModel' | 'rowsOnly'): string[
     return e[flag] === true && e.mutating !== true ? [`"${flag}": true needs "mutating": true`] : [];
 }
 
+/** What is wrong with the rebase declaration (REBASE_RULE), as sentences. */
+function rebaseProblems(e: Loose): string[] {
+    const hasRebase = e.rebase !== undefined;
+    const hasExempt = e.rebaseExempt !== undefined;
+    if (hasRebase && e.rebase !== true) return ['"rebase" is true when present'];
+    if (hasExempt && !(typeof e.rebaseExempt === 'string' && Object.hasOwn(REBASE_EXEMPTIONS, e.rebaseExempt))) {
+        return [`"rebaseExempt" is one of ${Object.keys(REBASE_EXEMPTIONS).join(', ')}`];
+    }
+    if (hasRebase && hasExempt) return ['"rebase" and "rebaseExempt" exclude each other: a data tool either rebases or says why it cannot'];
+    if (hasRebase && e.dataModel !== true) return ['"rebase": true is declared by a data tool ("dataModel": true); a definition tool is rebased by the dispatcher, which applies the call again'];
+    if (hasExempt && e.mutating !== true) return ['"rebaseExempt" is declared by a tool that writes ("mutating": true)'];
+    if (e.dataModel === true && !hasRebase && !hasExempt) return [REBASE_RULE];
+    return [];
+}
+
 /** What is wrong with the flags and the verb, as sentences. */
 function flagProblems(e: Loose): string[] {
     const out: string[] = [];
     if (typeof e.apply !== 'function') out.push('"apply" is a function (draftWrap, args) => result');
     if (typeof e.mutating !== 'boolean') out.push('"mutating" is true or false');
-    out.push(...mutatingFlagProblems(e, 'dataModel'), ...mutatingFlagProblems(e, 'rowsOnly'));
+    out.push(...mutatingFlagProblems(e, 'dataModel'), ...mutatingFlagProblems(e, 'rowsOnly'), ...rebaseProblems(e));
     if (e.core !== false) out.push('"core" is false: the small-model band keeps its fixed menu');
     if (typeof e.mcp !== 'boolean') out.push('"mcp" is true (also offered over MCP) or false');
     const verb = e.verb;
@@ -166,6 +205,17 @@ export function registryToolSchemas(reserved: Iterable<string>): ToolSchema[] {
 /** The names of the tools that are not offered over MCP (mcp: false). */
 export function mcpExcludedToolNames(): string[] {
     return registryTools().filter((tool) => !tool.mcp).map((tool) => tool.name);
+}
+
+/**
+ * How the registry tool `name` keeps both sides' work when a save finds a newer version:
+ * 'rebase', the key of its exemption, or null for a tool that writes no data (a definition tool
+ * is rebased by the dispatcher, a read tool writes nothing).
+ */
+export function registryToolRebase(name: unknown): 'rebase' | RebaseExemption | null {
+    const tool = registryTool(name);
+    if (!tool) return null;
+    return tool.rebase === true ? 'rebase' : tool.rebaseExempt ?? null;
 }
 
 /** tool name → its chat verb, for the web's generated list (scripts/gen-app-catalog.mjs --tools). */

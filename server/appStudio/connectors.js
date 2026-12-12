@@ -104,18 +104,24 @@ const { runIntegrationTool, runAutomationConnector, runRestConnector } = require
  * only), `params` the viewer-supplied params (sanitised in here), `systemArgs`
  * the SERVER-ORIGIN args (the sync's since-param: never settable from an HTTP
  * request body; ranked above viewer params but below author fixedArgs),
- * `_deps` test-only dependency overrides.
+ * `rowCap` the SERVER-ORIGIN row cap (a sync reads past the viewer cap and caps
+ * the rows itself, so it knows which rows it left out; a chain keeps the viewer
+ * cap), `order` the SERVER-ORIGIN sync order (`{ field, after }`: where a runner
+ * still cuts, it keeps the oldest rows by the sync's watermark field and says
+ * where the rest start, `droppedFrom`), `_deps` test-only dependency overrides.
+ * A result that left rows out says `truncated: true`.
  *
  * @param {import('./connectors/shared').Connector} connector  A connector object from model.connectors
  *   (NOT the public projection — carries fixedArgs/url/auth).
  * @param {Partial<{ app: import('./connectors/shared').ConnectorApp, viewerId?: string, params?: unknown, systemArgs?: unknown,
- *   trace?: boolean, _deps?: Partial<import('./connectors/session').ConnectorDeps> }>} [opts]
+ *   trace?: boolean, rowCap?: number, order?: { field: string, after?: string | null } | null, _deps?: Partial<import('./connectors/session').ConnectorDeps> }>} [opts]
+ * @returns {Promise<import('./connectors/shared').ConnectorRunResult>}
  */
-async function runConnector(connector, { app, viewerId, params, systemArgs, trace = false, _deps } = {}) {
+async function runConnector(connector, { app, viewerId, params, systemArgs, trace = false, rowCap, order, _deps } = {}) {
     if (!isValidConnector(connector)) throw connectorError(400, 'invalid connector', 'bad_connector');
     if (!app || typeof app.userId !== 'string') throw connectorError(400, 'connector run requires an owned app', 'bad_app');
     const deps = { ...defaultDeps(), ...(_deps || {}) };
-    const ctx = { app, viewerId, params, systemArgs, trace, deps };
+    const ctx = { app, viewerId, params, systemArgs, trace, rowCap, order, deps };
 
     switch (connector.kind) {
         case 'integration_tool': return runIntegrationTool(connector, ctx);

@@ -130,6 +130,9 @@ function doInsert(s, params) {
     const row = ROW_DEFAULTS[m[1]]();
     cols.forEach((c, i) => {
         const vm = vals[i].match(/^\$(\d+)/);
+        // A stamp the database computes (the version writer's strictly-later created_at) keeps the
+        // fake's own clock, which already moves forward on every row.
+        if (!vm && c === 'created_at') return;
         if (!vm) throw new Error(`fake db: non-placeholder INSERT value "${vals[i]}"`);
         row[c] = params[Number(vm[1]) - 1];
     });
@@ -167,9 +170,16 @@ function query(sql, params = []) {
     const s = String(sql).trim();
     if (/^(BEGIN|COMMIT|ROLLBACK)\b/i.test(s)) return { rows: [], rowCount: 0 };
     if (/^(CREATE|ALTER|DO)\b/i.test(s)) return { rows: [], rowCount: 0 };
+    // The schema init asks whether the tests table is new (stores/studioApp/schema.js): it is not.
+    if (/^SELECT to_regclass\(/i.test(s)) return { rows: [{ fresh: false }], rowCount: 1 };
+    // The start's one-time version stamp of old publications joins two tables: schema bookkeeping
+    // this stand-in does not model (stores/studioApp/republish.pg.test.js runs it on PGlite).
+    if (/^UPDATE studio_app_versions v SET published_version = a\.published_version\b/i.test(s)) return { rows: [], rowCount: 0 };
     if (/^INSERT\b/i.test(s)) return doInsert(s, params);
     if (/^UPDATE\b/i.test(s)) return doUpdate(s, params);
     if (/^DELETE\b/i.test(s)) return doDelete(s, params);
+    // The schema asks whether a table exists before its one-time copy: here it always does.
+    if (/^SELECT\s+to_regclass\(/i.test(s)) return { rows: [{ fresh: false }], rowCount: 1 };
     if (/^SELECT\b/i.test(s)) return doSelect(s, params);
     throw new Error(`fake db: unsupported SQL: ${s.slice(0, 100)}`);
 }
@@ -505,8 +515,12 @@ test('saveDefinition bumps the version and detects CAS conflicts', async () => {
     assert.deepStrictEqual((await store.getStudioApp(app.id)).definition, d2);
 });
 
-test('saveDefinition rejects definitions over MAX_DEFINITION_BYTES', async () => {
+test('saveDefinition rejects definitions over MAX_DEFINITION_BYTES', async (t) => {
     resetTables();
+    // The ceiling is every screen at its byte budget: small settings keep the test small.
+    process.env.STUDIO_APP_SCREEN_MAX_BYTES = '1024';
+    process.env.STUDIO_APP_MAX_SCREENS = '2';
+    t.after(() => { delete process.env.STUDIO_APP_SCREEN_MAX_BYTES; delete process.env.STUDIO_APP_MAX_SCREENS; });
     const app = await store.createStudioApp({ userId: 'alice', name: 'Big' });
     const oversized = { blob: 'x'.repeat(LIMITS.MAX_DEFINITION_BYTES) };
     await assert.rejects(
@@ -517,6 +531,17 @@ test('saveDefinition rejects definitions over MAX_DEFINITION_BYTES', async () =>
     await assert.rejects(
         () => store.createStudioApp({ userId: 'alice', name: 'Big2', definition: oversized }),
         err => err.code === 'definition_too_large'
+    );
+});
+
+test('createStudioApp refuses a screen over this installation\'s budget with the sentence that names the setting', async (t) => {
+    resetTables();
+    process.env.STUDIO_APP_SCREEN_MAX_NODES = '2';
+    t.after(() => { delete process.env.STUDIO_APP_SCREEN_MAX_NODES; });
+    const definition = { meta: { name: 'Wide' }, screens: [{ id: 'scr_wide1', name: 'Wide', sections: [{ id: 'sec_wide1', children: [{}, {}] }] }] };
+    await assert.rejects(
+        () => store.createStudioApp({ userId: 'alice', name: 'Wide', definition }),
+        (err) => err.status === 422 && /exceeds this installation's limit of 2 per screen \(STUDIO_APP_SCREEN_MAX_NODES\)/.test(err.message),
     );
 });
 
@@ -570,6 +595,7 @@ test('publish records which definition_version went live; the draft then moves o
     let row = await store.getStudioApp(app.id);
     assert.strictEqual(row.definitionVersion, 2);
     assert.strictEqual(row.publishedVersion, 2, 'the frozen draft is version 2');
+    assert.deepStrictEqual(tables.studio_app_versions.map((v) => v.published_version), [2], 'the publication carries its version, so it can be made live again');
 
     // Fifty more autosaves later the live copy is still version 2.
     await store.saveDefinition(app.id, 'alice', { rev: 'b' });
@@ -603,35 +629,41 @@ test('publish records the version the CALLER validated, not a racing newer draft
     assert.strictEqual(row.definitionVersion, 2);
 });
 
-test('publish prunes version history to the newest MAX_VERSIONS_PER_APP', async () => {
+/** A checkpoint cap of 20 for one test (STUDIO_APP_MAX_VERSIONS), so it stays quick. */
+function smallCheckpointCap(t) {
+    process.env.STUDIO_APP_MAX_VERSIONS = '20';
+    t.after(() => { delete process.env.STUDIO_APP_MAX_VERSIONS; });
+    return 20;
+}
+
+test('publications sit in their own lane: past the checkpoint cap they are all kept', async (t) => {
     resetTables();
     const app = await store.createStudioApp({ userId: 'alice', name: 'Pruned' });
-    const total = store.MAX_VERSIONS_PER_APP + 2;
+    const total = smallCheckpointCap(t) + 2;
     for (let i = 0; i < total; i++) {
         await store.saveDefinition(app.id, 'alice', { rev: i });
         await store.setStudioAppPublished(app.id, true, 'alice');
     }
     const versions = await store.listVersions(app.id, 'alice');
-    assert.strictEqual(versions.length, store.MAX_VERSIONS_PER_APP);
+    assert.strictEqual(versions.length, total, 'the published lane has its own cap (STUDIO_APP_PUBLISHED_VERSIONS)');
+    assert.ok(versions.every((v) => v.lane === 'published'));
     // Newest-first, and the newest snapshot is the latest publish.
     assert.ok(versions[0].createdAt >= versions[versions.length - 1].createdAt);
     const newest = await store.getVersion(app.id, versions[0].id, 'alice');
     assert.deepStrictEqual(newest.definition, { rev: total - 1 });
-    // The oldest snapshots fell off.
-    const kept = new Set(tables.studio_app_versions.map(r => JSON.parse(r.definition).rev));
-    assert.ok(!kept.has(0) && !kept.has(1), 'the two oldest snapshots are pruned');
 });
 
-test('createVersionSnapshot writes a checkpoint and prunes to the newest MAX_VERSIONS_PER_APP', async () => {
+test('createVersionSnapshot writes a checkpoint and prunes to the newest STUDIO_APP_MAX_VERSIONS', async (t) => {
     resetTables();
     const app = await store.createStudioApp({ userId: 'alice', name: 'Checkpointed' });
-    const total = store.MAX_VERSIONS_PER_APP + 2;
+    const cap = smallCheckpointCap(t);
+    const total = cap + 2;
     for (let i = 0; i < total; i++) {
         const vid = await store.createVersionSnapshot(app.id, 'alice', { rev: i }, `AI checkpoint — phase ${i}`);
         assert.ok(typeof vid === 'string' && vid, 'returns the new version id');
     }
     const versions = await store.listVersions(app.id, 'alice');
-    assert.strictEqual(versions.length, store.MAX_VERSIONS_PER_APP, 'shared 20-cap enforced');
+    assert.strictEqual(versions.length, cap, 'the checkpoint cap is enforced');
     assert.strictEqual(versions[0].summary, `AI checkpoint — phase ${total - 1}`, 'newest kept with its summary');
     // The two oldest checkpoints fell off; the newest snapshot round-trips.
     const kept = new Set(tables.studio_app_versions.map(r => JSON.parse(r.definition).rev));

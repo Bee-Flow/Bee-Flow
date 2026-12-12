@@ -9,7 +9,15 @@ toc_max_heading_level: 2
 
 # `/api/admin`
 
-36 routes, 24 with a request schema. Back to the [endpoint reference](../reference.md).
+37 routes, 24 with a request schema. Back to the [endpoint reference](../reference.md).
+
+## `app-data-database`
+
+### `GET /api/admin/app-data-database`
+
+**Access:** Platform admin
+
+No request schema.
 
 ## `guard`
 

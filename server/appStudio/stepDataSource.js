@@ -131,10 +131,11 @@ function resolveSearch(search, resolveValue) {
  * context is a worse answer, not a failed step, and the caller cannot usefully
  * distinguish "empty table" from "table gone" here.
  *
- * `maxRows` defaults to the prompt cap. generate_file passes a higher export
- * ceiling — an export legitimately wants every project line, where a prompt
- * wants a summary — but the query compiler's own MAX_RESULT_ROWS still
- * ceilings whatever is asked for, so no caller can escape the hard limit.
+ * `maxRows` defaults to the prompt cap. generate_file passes the export cap
+ * (STUDIO_APP_EXPORT_MAX_ROWS) — an export legitimately wants every project line,
+ * where a prompt wants a summary. A record list may read up to it; the query
+ * compiler's clampLimit still ceilings whatever is asked for at the larger of the
+ * screen and export caps, so no caller can escape them.
  *
  * @param {unknown} app           { id, userId, organizationId }
  * @param {{ tables: unknown; }} model         the app's data model
@@ -175,6 +176,8 @@ async function resolveDataBinding(app, model, binding, { viewer, role, resolveVa
                 limit: binding.kind === 'record'
                     ? 1
                     : Math.min(Number.isFinite(binding.limit) ? binding.limit : maxRows, maxRows),
+                // The caller's ceiling: an export reads past the screen cap, up to the export cap.
+                maxLimit: maxRows,
                 dialect: plan.dialect,
                 readTimeComputed: true,
             }), accessFilter, relationRead(datatableSource.isDatatableBacked(table) ? null : model, plan.tableMeta,

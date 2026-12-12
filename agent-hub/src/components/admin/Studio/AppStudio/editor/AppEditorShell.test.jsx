@@ -40,6 +40,7 @@ import { useEditorChrome } from './EditorChromeContext';
 import { useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
+import { waitingApi } from '../tests/goLiveApi';
 
 const app = {
     id: 'app-1',
@@ -90,6 +91,18 @@ describe('AppEditorShell', () => {
         // three items in the ⋯ menu.
         await user.click(screen.getByRole('button', { name: 'More' }));
         expect(screen.getByRole('menuitem', { name: 'Version history' })).toBeInTheDocument();
+    });
+
+    it('provides the rights of the person it opens for: a builder\'s editor does not ask about a publication only the owner makes', async () => {
+        const waiting = vi.spyOn(waitingApi, 'waiting').mockResolvedValue({ waiting: null, round: null });
+        const owner = render(<AppEditorShell app={app} onClose={vi.fn()} />);
+        await waitFor(() => expect(waiting).toHaveBeenCalledWith('app-1'));
+        owner.unmount();
+        waiting.mockClear();
+        render(<AppEditorShell app={{ ...app, buildRole: 'builder' }} onClose={vi.fn()} />);
+        await new Promise((r) => { setTimeout(r, 20); });
+        expect(waiting).not.toHaveBeenCalled();
+        waiting.mockRestore();
     });
 
     it('starts with undo and redo disabled', () => {
@@ -247,7 +260,7 @@ describe('AppEditorShell', () => {
         // The work is still on screen and the reason is shown — closing here
         // would have thrown the unsaved edit away without a word.
         expect(onClose).not.toHaveBeenCalled();
-        expect(await screen.findByText('Screen name is required')).toBeInTheDocument();
+        expect((await screen.findAllByText(/Not saved: something in the app needs fixing first\./)).length).toBeGreaterThan(0);
     });
 
     it('restore adopts the server definitionVersion as the next save base (Bug 3)', async () => {
@@ -266,7 +279,8 @@ describe('AppEditorShell', () => {
 
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(screen.getByRole('menuitem', { name: 'Version history' }));
-        await user.click(await screen.findByRole('button', { name: /Restore/ }));
+        await user.click(await screen.findByRole('button', { name: 'Restore' }));
+        await user.click(await screen.findByRole('button', { name: 'Restore this version' }));
         // The header's screen pills (the edit canvas's app navigation names the screen too).
         await waitFor(() => expect(within(screen.getByTestId('editor-tool-row')).getByText('Restored dashboard')).toBeInTheDocument());
 
@@ -372,7 +386,8 @@ describe('AppEditorShell', () => {
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
         await user.click(screen.getByRole('button', { name: 'Heading' }));
         await user.click(await screen.findByRole('button', { name: /Overwrite/i }, { timeout: 2500 }));
-        await waitFor(() => expect(toastError).toHaveBeenCalledWith('This app is managed by a Solution stage.'));
+        // In the person's words (editor/saveFailure.ts), not the save path's own text.
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith('Not saved: a Solution stage manages this app, so it cannot be changed here.'));
         toastError.mockRestore();
     });
 
@@ -490,8 +505,9 @@ describe('AppEditorShell', () => {
             render(<AppEditorShell app={app} onClose={vi.fn()} />);
             await addAHeading();
 
-            expect(await screen.findByText('Screen name is required', undefined, { timeout: 2500 })).toBeInTheDocument();
+            expect(await screen.findByText('Not saved: something in the app needs fixing first.', undefined, { timeout: 2500 })).toBeInTheDocument();
             await user.click(screen.getByRole('button', { name: 'All 2' }));
+            expect(screen.getByText('Screen name is required')).toBeInTheDocument();
             expect(screen.getByText('This button has no action.')).toBeInTheDocument();
             expect(screen.getByText('Pick what it should do.')).toBeInTheDocument();
         });

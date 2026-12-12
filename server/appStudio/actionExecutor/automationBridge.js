@@ -14,9 +14,8 @@ const log = require('../../telemetry/log');
 const { fallback } = require('../../utils/bestEffort');
 const { envInt } = require('../../utils/envNumber.mts');
 
-// Hygiene caps on viewer-supplied form values flowing into automation inputs
-// (shared with routes/studioAppsRun.js, which also uses them for its own
-// form/var bag sanitization).
+// Hygiene caps on viewer-supplied form values flowing into automation inputs (shared with
+// routes/studioAppsRun.js, which also uses them for its own form/var bag sanitization).
 const MAX_FIELD_KEY_LEN = 100;
 const MAX_INPUT_FIELDS = 100;
 const MAPPING_FORMULA = './mappingFormula.mts'; // input mappings of kind `formula`
@@ -330,6 +329,7 @@ async function deriveFinalOutput(run) {
 }
 
 async function runAutomationStep(app, step, ctx) {
+    require('../../utils/testWorld.mts').refuseInTestWorld('automation'); // a saved app test records it, never starts it
     const automationId = (typeof step.automationId === 'string' && step.automationId) ? step.automationId : null;
     if (!automationId) return { ok: false, error: 'Automation not found' };
 

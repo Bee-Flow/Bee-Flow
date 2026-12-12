@@ -38,12 +38,14 @@ const APPROVAL = { id: 'ap1', ownerId: 'u1', organizationId: 'org1', status: 'pe
 // The decide tests at the bottom give the approval a run and choose how its
 // lookup answers.
 let approvalRunId = null;
+// A test may make the approval a request for a second person before an app is published.
+let approvalExtra = {};
 let getRun = async () => null;
 
 mock(path.join(SERVER, 'stores/automationStore'), {
     listApprovals: async (p) => { touched.push({ what: 'listApprovals', args: [p] }); return { approvals: [], nextCursor: null }; },
     getApprovalFacets: async (p) => { touched.push({ what: 'getApprovalFacets', args: [p] }); return { status: {} }; },
-    getApproval: async (id) => { touched.push({ what: 'getApproval', args: [id] }); return { ...APPROVAL, id, runId: approvalRunId }; },
+    getApproval: async (id) => { touched.push({ what: 'getApproval', args: [id] }); return { ...APPROVAL, id, runId: approvalRunId, ...approvalExtra }; },
     getRun: (id) => getRun(id),
     listRunsForUser: async () => ({ runs: [] }),
     getApprovalForRunStep: async () => null,
@@ -93,7 +95,7 @@ function dispatch({ method, url, body }) {
     });
 }
 
-test.beforeEach(() => { touched.length = 0; approvalRunId = null; getRun = async () => null; });
+test.beforeEach(() => { touched.length = 0; approvalRunId = null; approvalExtra = {}; getRun = async () => null; });
 
 async function refuses(request, field) {
     const res = await dispatch(request);
@@ -213,4 +215,21 @@ test('a run that is found is handed over', async () => {
 test('a reminder takes no fields: one sent is refused by name', async () => {
     const res = await refuses({ method: 'POST', url: '/approvals/ap1/remind', body: { to: 'someone@example.org' } }, 'body');
     assert.match(res.body.error, /Reminding the approvers does not take "to"/);
+});
+
+test('a request for a second person is decided only by someone who holds the app\'s builder role now', async () => {
+    const secondPerson = require('../../appStudio/goLive/secondPerson.mts');
+    approvalExtra = { source: secondPerson.APPROVAL_SOURCE, studioAppId: 'app_1' };
+    try {
+        // u1 was asked, but no longer holds the role (left the organisation, or may not build apps).
+        secondPerson.setAppBuilderResolver(async () => ['u-owner']);
+        const refused = await dispatch({ method: 'POST', url: '/approvals/ap1/decide', body: { decision: 'approve' } });
+        assert.strictEqual(refused.statusCode, 403);
+        assert.ok(!touched.some((t) => t.what === 'decide'), 'nothing was decided');
+        secondPerson.setAppBuilderResolver(async () => ['u-owner', 'u1']);
+        const decided = await dispatch({ method: 'POST', url: '/approvals/ap1/decide', body: { decision: 'approve' } });
+        assert.strictEqual(decided.statusCode, 200);
+    } finally {
+        secondPerson.setAppBuilderResolver(null);
+    }
 });

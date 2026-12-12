@@ -15,10 +15,13 @@
 const { SYSTEM_COLUMNS, KEY_RE } = require('./dataModel/vocabulary');
 const { isColumnlessLinkField } = require('./dataModel/linkedFields');
 const { MAX_FILTER_CLAUSES } = require('../../shared/expr/filterGroups.mjs');
+const { resultRowCap, exportRowCap } = require('../../stores/lib/appEngineLimits.mts');
 
-// Hard ceiling on rows a single list/aggregate may return. The store applies
-// its own MAX_RESULT_ROWS too; this keeps the SQL LIMIT sane and predictable.
-const MAX_RESULT_ROWS = 1000;
+// Ceiling on rows a single list/aggregate may return: STUDIO_APP_MAX_RESULT_ROWS
+// (10000, 0 = unlimited), read fresh by clampLimit. This export is its value when
+// the module loaded, for callers that pass it on as their own `maxLimit`. The
+// engines cap a statement too (appEngineLimits.mts engineRowCap).
+const MAX_RESULT_ROWS = resultRowCap();
 
 const DEFAULT_LIMIT = 50;
 
@@ -220,12 +223,17 @@ function assertAccessFilter(accessFilter) {
  * that re-derived its own limit and then sliced by it returned `rows.slice(0,
  * -5)` (46 of 51 rows) while reporting hasMore, so the caller paged for ever.
  *
- * `max` lets a caller cap below MAX_RESULT_ROWS; it can never raise the ceiling.
+ * Without `max` the ceiling is the screen cap (STUDIO_APP_MAX_RESULT_ROWS). A
+ * caller's own `max` sets its ceiling, below the screen cap for the AI tools and
+ * the lookups, above it for an export (generate_file); no `max` reaches past the
+ * larger of the screen and export caps (STUDIO_APP_EXPORT_MAX_ROWS).
  * @param {unknown} limit
  * @param {number} [max]
  */
-function clampLimit(limit, max = MAX_RESULT_ROWS) {
-    const ceiling = Math.min(Number.isFinite(max) && max > 0 ? Math.floor(max) : MAX_RESULT_ROWS, MAX_RESULT_ROWS);
+function clampLimit(limit, max) {
+    const screen = resultRowCap();
+    const hard = Math.max(screen, exportRowCap());
+    const ceiling = typeof max === 'number' && max > 0 ? Math.min(Math.floor(max), hard) : screen;
     const n = parseInt(/** @type {string} */ (limit), 10);
     if (!Number.isFinite(n) || n <= 0) return Math.min(DEFAULT_LIMIT, ceiling);
     return Math.min(n, ceiling);

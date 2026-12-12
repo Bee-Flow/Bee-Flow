@@ -13,6 +13,8 @@ module.exports = {
     apply: (/** @type {Parameters<typeof import('../removeDatasetTool.mts').applyRemoveDataset>[0]} */ draftWrap, /** @type {unknown} */ args) => require('../removeDatasetTool.mts').applyRemoveDataset(draftWrap, args),
     mutating: true,
     dataModel: true,
+    // It deletes one dataset row by its id; the data model is not written.
+    rebaseExempt: 'datasets',
     core: false,
     mcp: true,
     verb: { key: 'studio_apps_tab.act_remove_dataset', en: 'Removed a dataset' },

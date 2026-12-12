@@ -10,6 +10,7 @@ import { AggregateBinding } from './AggregateBinding';
 import { TableBinding } from './TableBinding';
 import { ConnectorBinding } from './ConnectorBinding';
 import { DatasetBinding } from './DatasetBinding';
+import { MeasureBinding } from './MeasureBinding';
 import { SourceSummary } from './SourceSummary';
 export { datasetColumns } from './DatasetBinding';
 
@@ -153,15 +154,22 @@ export default function BindingField({
     // as a no-op leaves `value` untouched, which must not read as a switch.
     const [seen, setSeen] = useState<unknown>(value);
     const [mine, setMine] = useState<unknown>(null);
+    // Measures with none picked yet is no binding the app can save: it stays here until one is.
+    const [pending, setPending] = useState<BindingDraft | null>(null);
     if (value !== seen) {
         setSeen(value);
-        if (value !== mine) { setChoosing(false); setChosen(false); }
+        if (value !== mine) { setChoosing(false); setChosen(false); setPending(null); }
     }
-    const emit = (next: BindingDraft) => { setMine(next); onChange(next); };
+    const emit = (next: BindingDraft) => {
+        if (next.kind === 'measures' && !(Array.isArray(next.measures) && next.measures.length)) { setPending(next); return; }
+        setPending(null);
+        setMine(next);
+        onChange(next);
+    };
 
-    const binding: BindingDraft = value && typeof value === 'object' && (value as { kind?: unknown }).kind
+    const binding: BindingDraft = pending ?? (value && typeof value === 'object' && (value as { kind?: unknown }).kind
         ? value as BindingDraft
-        : { kind: 'static', value: value ?? null };
+        : { kind: 'static', value: value ?? null });
     const mode = modeOf(binding);
     const unset = isUnset(binding) && !chosen;
 
@@ -252,6 +260,10 @@ export default function BindingField({
                         definition={definition}
                         node={node}
                     />
+                ) : null}
+
+                {mode === 'measures' ? (
+                    <MeasureBinding binding={binding} onChange={emit} appId={appId} disabled={disabled} />
                 ) : null}
 
                 {mode === 'connector' ? (

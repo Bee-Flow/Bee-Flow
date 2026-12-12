@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { boolValue, cellText, dateInputValue, listValue, optionPairs } from './rowValues';
+import { boolValue, cellText, dateInputValue, dateText, listValue, optionPairs } from './rowValues';
 
 /**
  * Rows come back as SQLite holds them. These tests pin the three shapes that
@@ -32,5 +32,15 @@ describe('rowValues', () => {
         const field = { type: 'select', options: ['', { value: 'open', label: 'Open' }] };
         expect(optionPairs(field)).toEqual([{ value: 'open', label: 'Open' }]);
         expect(cellText('open', field)).toBe('Open');
+    });
+});
+
+describe('dateText', () => {
+    it('writes a day and a moment in the person\'s locale, a day on every clock the same', () => {
+        expect(dateText('2026-03-14', 'date', 'en')).toBe('14 Mar 2026');
+        expect(dateText('2026-03-14', 'date', 'nl')).toBe('14 mrt 2026');
+        expect(dateText('2026-03-14T09:30', 'datetime', 'en')).toBe('14 Mar 2026, 09:30');
+        expect(cellText('2026-03-14', { type: 'date' }, null, 'en')).toBe('14 Mar 2026');
+        expect(dateText('not a date', 'date', 'en')).toBe('not a date');
     });
 });

@@ -46,6 +46,8 @@ async function applyDryRun(draftWrap, args) {
             app,
             appId: draftWrap.appId || null,
             ownerId: draftWrap.userId,
+            // Reads are graded for the person the turn runs for (a builder: their own grade).
+            viewerId: require('./builderTurnRights.mts').readerOf(draftWrap),
         }, { screenId, asRole });
     } catch (e) {
         return dryRunFailure(e, draftWrap.appId);
@@ -132,14 +134,17 @@ async function applyAppScreenshot(draftWrap, args) {
     /** @type {import('../../services/appStudioRender.types').ScreenshotResult} */
     let shot;
     try {
+        // With code in apps turned off, the screenshot shows what a viewer gets: no React block drawn.
+        const { definitionForViewer } = require('../codePolicy.mts');
         shot = await renderAppScreenshot({
             app,
-            definition: draftWrap.def,
+            definition: await definitionForViewer(draftWrap.def, (app && app.organizationId) || draftWrap.orgId || null),
             model: draftWrap.dataModel ?? null,
             screenId,
             asRole,
             viewport,
             ...(view ? { view } : {}),
+            viewerId: require('./builderTurnRights.mts').readerOf(draftWrap),
         });
     } catch (e) {
         // The service contract is "never throws" — this is belt-and-braces.
@@ -167,7 +172,10 @@ async function applyAppScreenshot(draftWrap, args) {
     const consoleErrors = Array.isArray(shot.consoleErrors) ? shot.consoleErrors : [];
     if (pageErrors.length) parts.push(`Runtime errors (${pageErrors.length}):\n- ${pageErrors.join('\n- ')}`);
     if (consoleErrors.length) parts.push(`Console errors (${consoleErrors.length}):\n- ${consoleErrors.join('\n- ')}`);
-    if (!shot.mountError && !pageErrors.length && !consoleErrors.length) parts.push('No render errors detected.');
+    // What the React blocks' own code wrote to the console: framed as app data.
+    const frameConsole = require('../code/frameConsole.mts').frameConsoleText(shot.frameLog);
+    if (frameConsole) parts.push(frameConsole);
+    if (!shot.mountError && !pageErrors.length && !consoleErrors.length && !frameConsole) parts.push('No render errors detected.');
 
     return {
         content: parts.join('\n\n'),

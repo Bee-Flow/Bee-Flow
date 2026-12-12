@@ -2,12 +2,16 @@ import { ArrowLeft } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { lazy } from '@/utils/lazyWithReload';
+import CodeRebuildCue from '../code/CodeRebuildCue';
 import { useAdvancedMode } from './advancedMode';
 import { useEditorChrome } from './EditorChromeContext';
 import AppIdentity from './header/AppIdentity';
 import ConflictDialog from './header/ConflictDialog';
 import DeviceSwitch from './header/DeviceSwitch';
-import { PublishPill, SaveNoticesControl, ViewSegments } from './header/HeaderControls';
+import { mayDo } from '../collab/buildRights';
+import type { BuildRight } from '../collab/buildRights';
+import useWaitingCount from '../collab/useWaitingCount';
+import { OwnerPublishes, PendingPublicationBadge, PublishPill, SaveNoticesControl, ViewSegments } from './header/HeaderControls';
 import { PANEL_VIEWS, focusAiComposer, publishStateOf, resolvePathTarget } from './header/headerModel';
 import type { HeaderApp, HeaderView, PanelView, RevealTarget } from './header/headerModel';
 import { MoreMenu, ViewAsMenu } from './header/HeaderMenus';
@@ -17,13 +21,13 @@ import type { DefinitionRole } from './header/useCommandActions';
 import { useFlushGuards } from './header/useFlushGuards';
 import type { FlushResult } from './header/useFlushGuards';
 import { useHeaderView } from './header/useHeaderView';
-import VersionHistoryModal from './header/VersionHistoryModal';
+import { usePendingPublication } from './header/usePendingPublication';
 import CommandPalette from './CommandPalette';
 import { countWiredLogic } from './logicRows';
-import PublishModal from './PublishModal';
 import { toSaveNotices } from './saveNotices';
 import type { SavePayload } from './saveNotices';
 import { SaveStatusChip as SaveStatusChipJs } from './SaveStatusPill';
+import type { SaveFailureKind } from './saveFailure';
 import IconButton from '@/components/shared/IconButton';
 import { managedOf, managedRefusalOf } from '@/components/shared/managedPart';
 import type { ManagedBannerInfo } from '@/components/shared/managedPart';
@@ -31,24 +35,32 @@ import ManagedPartBanner from '@/components/shared/ManagedPartBanner';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { useAppEditorState } from '../state/appEditorState';
 import { listDefinitionRoles } from '../state/definitionOps';
-import useTranslation from '@/hooks/useTranslation';
+import TestsStatusDot from '../tests/TestsStatusDot';
+import { studioAppsApi } from '../studioAppsApi';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 
 export { PANEL_VIEWS };
 
 // SaveStatusPill is TypeScript now; the alias keeps the compiled text.
 const SaveStatusChip = SaveStatusChipJs;
 // The Logic view (the logic table and the run log) loads when it opens, not with the canvas.
+/** The commands of the palette that are an owner's part, by the right they need (collab/buildRights.ts). */
+const OWNER_COMMANDS: Record<string, BuildRight> = { 'cmd-publish': 'publish', 'cmd-versions': 'versions', 'cmd-runs': 'run_log', 'cmd-ai': 'ai_builder' };
 const LogicPane = lazy(() => import('./LogicPane'));
+// The publish dialog (with the check before publication) and the version history load when opened.
+const PublishModal = lazy(() => import('./PublishModal'));
+const VersionHistoryModal = lazy(() => import('./header/VersionHistoryModal'));
 
 /**
  * App Studio editor — the top bar (Studio artboard 1b, row 1), and the rows
  * it decides about:
  *
- *   ← · [app tile] name · "Saved · v12" · ‹Edit · Preview · Data · Logic n ·
- *   Roles› · "⚠ 1 to check" · "View as ▾" · [● LIVE | Publish] · ⋯
+ *   ← · [app tile] name · "Saved · v12" · ● · ‹Edit · Preview · Data · Logic n ·
+ *   Roles · Tests› · "⚠ 1 to check" · "View as ▾" · (check runs) · [● LIVE | Publish] · ⋯
  *
- * The five segments are one control: Edit and Preview are the canvas's two
- * MODES (AppEditorContext); Data, Logic and Roles are VIEWS that replace the
+ * The dot after the save status is the tests' state (tests/TestsStatusDot).
+ * The six segments are one control: Edit and Preview are the canvas's two
+ * MODES (AppEditorContext); Data, Logic, Roles and Tests are VIEWS that replace the
  * canvas (EditorViews). The header owns which one is open (header/
  * useHeaderView) and tells the shell through `onViewChange(view)` so it can
  * hide the canvas and the inspector; a mode change from elsewhere (⌘K
@@ -68,19 +80,29 @@ const LogicPane = lazy(() => import('./LogicPane'));
  *
  * The header lives in the CENTER column, whose width is whatever the chat
  * pane and inspector leave over — so it responds to its OWN width (a named
- * @container/edhead), not the viewport. Three fit stages:
+ * @container/edhead), not the viewport. The fit stages:
  *   wide      — every control with its text label
  *   <@6xl     — the five segments keep their icons and drop their words
- *               (sr-only, so their names survive), "View as" keeps only the
- *               role name; the publish pill folds its own words
- *               (StatusActionPill, containerName="edhead")
- *   <@4xl     — the View-as capsule folds into the ⋯ menu
- * flex-wrap is the safety net for anything narrower still: the row wraps
- * instead of painting over the inspector (which is what the old fixed row did
- * — a positioned header paints ABOVE later static siblings, so its overflow
- * landed on top of the panel's text). The artboard's fixed 48px is a
- * deliberate deviation for this header alone: the chat pane and the
- * inspector squeeze this column.
+ *               (sr-only, so their names survive) and the padding a word
+ *               needed; "View as" keeps only the role name; the publish pill
+ *               folds its own words (StatusActionPill, containerName="edhead")
+ *   <@4xl     — the View-as capsule folds into the ⋯ menu; "n to check" keeps
+ *               its icon and number (the sentence is its name and tooltip)
+ *   <@3xl     — the save chip keeps its icon (its words become the tooltip)
+ *   <44rem    — the kind tile leaves, the gaps narrow, and a failed save keeps
+ *               its icon and its action (the sentence is the tooltip)
+ *   <36rem    — the save chip shows only while a save is under way
+ * The tests dot stays at every width: it is the only place that says a test
+ * fails. The row never wraps: a wrapped header put the ⋯ button or the publish
+ * pill on a second line and moved everything below it. The tabs never shrink
+ * (they take the free space, so they sit centred); the app name and a failed
+ * save's sentence are what give way and truncate. Measured in a browser: one
+ * line without overlap from a 560px column in the editing view (a 1280px
+ * screen with the chat pane and inspector at their defaults leaves 620), and
+ * from 706px in the Preview, which has no inspector. The center column clips
+ * (AppEditorShell), so nothing can paint over the inspector (which is what
+ * the old fixed row did — a positioned header paints ABOVE later static
+ * siblings).
  */
 
 export interface EditorHeaderProps {
@@ -96,6 +118,8 @@ export interface EditorHeaderProps {
     onRedo?: () => void;
     saveStatus?: string;
     saveError?: string | null;
+    /** Why the last save failed (./saveFailure), said in plain words by the save capsule. */
+    saveErrorKind?: SaveFailureKind | null;
     saveNotices?: SavePayload | null;
     onFlush?: () => Promise<FlushResult> | FlushResult;
     conflict?: unknown;
@@ -132,8 +156,35 @@ function useManaged(app: HeaderApp, mode: string, dispatch: ReturnType<typeof us
     return { refusal, managedPart, isManaged, noteRefusal };
 }
 
+/**
+ * The numbers on the view segments: the wired logic on Logic, and on Roles how many builders'
+ * changes wait for the owner.
+ */
+function useSegmentCounts(definition: AppDefinition | null, appId: string | undefined) {
+    const logicCount = useMemo(() => countWiredLogic(definition), [definition]);
+    return { logicCount, waitingCount: useWaitingCount(appId) };
+}
+
+/** The version history dialog's open state. */
+function useVersionsDialog() {
+    const [versionsOpen, setVersionsOpen] = useState(false);
+    const openVersions = useCallback(() => setVersionsOpen(true), []);
+    return { versionsOpen, setVersionsOpen, openVersions };
+}
+
+/**
+ * A publication that waits for its check, followed here so its end is said with the dialog
+ * closed; once it is published the app row is read again for the header.
+ */
+function useHeaderPending(appId: string, t: TranslateFn, onAppUpdated: EditorHeaderProps['onAppUpdated']) {
+    const refreshApp = useCallback(() => {
+        studioAppsApi.getApp(appId).then((fresh: { app?: HeaderApp } & HeaderApp) => onAppUpdated?.(fresh?.app || fresh)).catch(() => {});
+    }, [appId, onAppUpdated]);
+    return usePendingPublication({ appId, t, onPublished: refreshApp });
+}
+
 export default function EditorHeader({
-    app, initialView = null, onAppUpdated, onClose, onCommit, canUndo, canRedo, onUndo, onRedo, saveStatus, saveError, saveNotices,
+    app, initialView = null, onAppUpdated, onClose, onCommit, canUndo, canRedo, onUndo, onRedo, saveStatus, saveError, saveErrorKind = null, saveNotices,
     onFlush, conflict, onConflictLoadLatest, onConflictOverwrite, onConflictDismiss, onServerDefinition,
     commandOpen = false, onCommandOpenChange, onViewChange = null, logicView = null,
 }: EditorHeaderProps) {
@@ -159,7 +210,7 @@ export default function EditorHeader({
     // tab adds six action surfaces: a data_grid with all its logic in
     // rowActions gave 0 — the segment dropped the number (the signal "nothing
     // to see here") above a table with four rows.
-    const logicCount = useMemo(() => countWiredLogic(definition), [definition]);
+    const { logicCount, waitingCount } = useSegmentCounts(definition, app?.id);
     const { view, dataOpen, logicRunsOnly, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange, initialView);
 
     // Advanced mode: the Logic segment exists only while it is on, so turning it off
@@ -192,8 +243,8 @@ export default function EditorHeader({
 
     const { publishState, pillStatus } = publishStateOf(app, version);
     const { handleClose, publishOpen, setPublishOpen, preparingPublish, openPublish, openPublishRef } = useFlushGuards({ t, isManaged, onFlush, onClose });
-    const [versionsOpen, setVersionsOpen] = useState(false);
-    const openVersions = useCallback(() => setVersionsOpen(true), []);
+    const { versionsOpen, setVersionsOpen, openVersions } = useVersionsDialog();
+    const pending = useHeaderPending(app.id, t, onAppUpdated);
 
     const commandActions = useCommandActions({ t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef, advanced, setAdvanced });
     const closeCommand = useCallback(() => onCommandOpenChange?.(false), [onCommandOpenChange]);
@@ -203,7 +254,7 @@ export default function EditorHeader({
     return (
         <>
         <header
-            className="@container/edhead relative flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2 shrink-0 border-[var(--border-default)] bg-[var(--bg-secondary)]"
+            className="@container/edhead relative flex flex-nowrap items-center gap-x-2 @max-[44rem]/edhead:gap-x-1.5 border-b px-3 py-2 shrink-0 border-[var(--border-default)] bg-[var(--bg-secondary)]"
             data-testid="app-editor-header"
         >
             {/* Back — flushes pending saves first (handleClose). */}
@@ -216,21 +267,34 @@ export default function EditorHeader({
                 <ArrowLeft />
             </IconButton>
 
-            <AppIdentity app={app} icon={(definition?.meta as { icon?: string } | undefined)?.icon} locked={streamLock} isManaged={isManaged} noteRefusal={noteRefusal} onAppUpdated={onAppUpdated} />
+            <AppIdentity app={app} icon={(definition?.meta as { icon?: string } | undefined)?.icon} locked={streamLock} isManaged={isManaged} ownerOnly={!mayDo(app, 'settings')} noteRefusal={noteRefusal} onAppUpdated={onAppUpdated} />
 
             <SaveStatusChip status={saveStatus} version={version} />
 
-            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} advanced={advanced} />
+            {/* Opens the Tests view, as its segment does (not while the AI streams). Kept at every width: it is
+                the only place that says a test fails. */}
+            <div className="flex shrink-0">
+                <TestsStatusDot appId={app.id} disabled={streamLock} onOpen={() => selectView('tests')} />
+            </div>
+
+            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} advanced={advanced} waitingCount={waitingCount} />
 
             {view === 'preview' ? <DeviceSwitch /> : null}
 
-            <SaveNoticesControl status={saveStatus} error={saveError} onRetry={onFlush} notices={notices} onShow={showNotice} />
+            <SaveNoticesControl status={saveStatus} error={saveError} errorKind={saveErrorKind} onRetry={onFlush} notices={notices} onShow={showNotice} />
 
-            <ViewAsMenu roles={roles} previewRole={previewRole} previewRoleName={previewRoleName} setPreviewRole={setPreviewRole} previewing={view === 'preview'} />
+            <ViewAsMenu roles={roles} previewRole={previewRole} previewRoleName={previewRoleName} setPreviewRole={setPreviewRole} previewing={view === 'preview'} builder={app.buildRole === 'builder'} />
 
-            <PublishPill publishState={publishState} pillStatus={pillStatus} isManaged={isManaged} disabled={streamLock || preparingPublish} onPublish={openPublish} />
+            {mayDo(app, 'code_write') ? <CodeRebuildCue appId={app.id} /> : null}
 
-            <MoreMenu streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={openVersions} advanced={advanced} onAdvancedChange={setAdvanced} onOpenRuns={openRuns} />
+            <PendingPublicationBadge pending={pending} onOpen={() => { void openPublish(); }} />
+
+            {!mayDo(app, 'publish')
+                ? <OwnerPublishes />
+                : <PublishPill publishState={publishState} pillStatus={pillStatus} isManaged={isManaged} disabled={streamLock || preparingPublish} onPublish={openPublish} />}
+
+            {/* The versions and the run log are the owner's (collab/buildRights.ts): a builder's menu leaves them out. */}
+            <MoreMenu streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={mayDo(app, 'versions') ? openVersions : undefined} advanced={advanced} onAdvancedChange={setAdvanced} onOpenRuns={mayDo(app, 'run_log') ? openRuns : undefined} />
 
             {/* ---- Publish modal ---- */}
             {/* Mounted only while open: PublishModal runs react-query
@@ -238,38 +302,50 @@ export default function EditorHeader({
                 tree until needed avoids requiring a QueryClient for the whole
                 editor chrome (same rationale as TablesManager in DataView). */}
             {publishOpen ? (
-                <PublishModal
-                    open={publishOpen}
-                    onClose={() => setPublishOpen(false)}
-                    app={app}
-                    managed={isManaged}
-                    onPublished={onAppUpdated}
-                    // The live draft, not app.definition — publish validates what
-                    // the canvas holds, so a blocker's path resolves against it.
-                    definition={definition}
-                    onRevealNode={reveal}
-                    // The public page tab edits the draft; Apply saves it first.
-                    onCommit={onCommit}
-                    onFlush={onFlush}
-                />
+                <Suspense fallback={null}>
+                    <PublishModal
+                        open={publishOpen}
+                        onClose={() => setPublishOpen(false)}
+                        app={app}
+                        managed={isManaged}
+                        onPublished={onAppUpdated}
+                        // The live draft, not app.definition — publish validates what
+                        // the canvas holds, so a blocker's path resolves against it.
+                        definition={definition}
+                        onRevealNode={reveal}
+                        // The public page tab edits the draft; Apply saves it first.
+                        onCommit={onCommit}
+                        onFlush={onFlush}
+                        // Publish told to wait: the header follows it (and the dialog shows it while open).
+                        pending={pending}
+                        onPending={pending.follow}
+                        onPendingSeen={pending.dismiss}
+                    />
+                </Suspense>
             ) : null}
 
-            <VersionHistoryModal
-                open={versionsOpen}
-                onClose={() => setVersionsOpen(false)}
-                app={app}
-                isManaged={isManaged}
-                noteRefusal={noteRefusal}
-                onServerDefinition={onServerDefinition}
-                onAppUpdated={onAppUpdated}
-            />
+            {versionsOpen ? (
+                <Suspense fallback={null}>
+                    <VersionHistoryModal
+                        open={versionsOpen}
+                        onClose={() => setVersionsOpen(false)}
+                        app={app}
+                        isManaged={isManaged}
+                        noteRefusal={noteRefusal}
+                        onServerDefinition={onServerDefinition}
+                        onAppUpdated={onAppUpdated}
+                        // The draft on screen is saved first, so the entry kept before the restore holds it.
+                        onFlush={onFlush}
+                    />
+                </Suspense>
+            ) : null}
 
             <ConflictDialog open={!!conflict} onLoadLatest={onConflictLoadLatest} onOverwrite={onConflictOverwrite} onDismiss={onConflictDismiss} />
 
             <LeaveRolesDialog open={pendingView != null} onConfirm={leaveRolesAnyway} onCancel={() => setPendingView(null)} />
 
             {/* ---- Command palette (⌘K) ---- */}
-            <CommandPalette open={!!commandOpen} onClose={closeCommand} actions={commandActions} />
+            <CommandPalette open={!!commandOpen} onClose={closeCommand} actions={commandActions.filter((c) => !Object.hasOwn(OWNER_COMMANDS, c.id) || mayDo(app, OWNER_COMMANDS[c.id]))} />
         </header>
 
         {/* A Solution stage manages this app: read-only, and where to change it. */}

@@ -45,9 +45,11 @@ const resource = createJsonResource('', {
 });
 const request = async (url: string, options: JsonResourceInit = {}) => (await resource(url, options)) || {};
 
-export async function listRecords(appId: string, tableId: string, { limit = PAGE_SIZE, cursor = null }: { limit?: number; cursor?: string | null } = {}) {
+/** `ids`: only these rows (a relation cell naming a row past the first page of its table). */
+export async function listRecords(appId: string, tableId: string, { limit = PAGE_SIZE, cursor = null, ids }: { limit?: number; cursor?: string | null; ids?: string[] } = {}) {
     const params = new URLSearchParams({ limit: String(limit) });
     if (cursor) params.set('cursor', cursor);
+    if (ids?.length) params.set('filter', JSON.stringify([{ field: 'id', op: 'in', value: ids }]));
     const body = await request(apiUrl('GET /api/studio-apps/{id}/data/tables/{tableId}/records', { params: { id: appId, tableId }, query: params }));
     return {
         records: Array.isArray(body.records) ? body.records : [],

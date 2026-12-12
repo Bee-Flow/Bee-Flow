@@ -413,8 +413,8 @@ function textToneStyle(col: CellColumn | null | undefined, row: unknown, value: 
 export default function CellValue({ value, format = 'text', col = null, row = null, now = null }: CellValueProps) {
     const { t } = useTranslation();
     const fmt = useCellFormatters(col);
-    // Schema 3: a template column writes a formula's text per row (cellTemplate.tsx).
-    const main = format === 'template' ? <TemplateCell col={col} row={row} value={value} /> : renderMainValue({ value, format, col, row, now, t, fmt });
+    // Schema 3: a template column writes a formula's text per row (cellTemplate.tsx); the split of a measure ("2026-08") reads as a period (periodCell.ts).
+    const main = format === 'template' ? <TemplateCell col={col} row={row} value={value} /> : (fmt.period(value, format) ?? renderMainValue({ value, format, col, row, now, t, fmt }));
 
     // Decorations (spec: columns[].flagFrom / subtextFrom). A column without
     // them returns the main content verbatim — the identity path.

@@ -52,6 +52,7 @@ import UserManagement from '@/components/admin/org/UserManagement';
 import OrganisationHub from '@/components/admin/organisation/OrganisationHub';
 import FeatureKillSwitches from '@/components/integrations/FeatureKillSwitches';
 import ServerMcpPanel from '@/components/mcpLibrary/server/ServerMcpPanel';
+import AppDataDatabaseNotice from '@/components/admin/Studio/AppStudio/warehouse/AppDataDatabaseNotice';
 import AdminPage, { type AdminPageWidth } from './AdminPage';
 
 export interface AdminTabContentProps {
@@ -117,9 +118,13 @@ function screenSection(sections: readonly string[], requested: string | undefine
     return requested && sections.includes(requested) ? requested : sections[0];
 }
 
-/** The licence row's page: the global feature switches (the frame names them: the list only), or the server licence. */
+/**
+ * The licence row's page: the global feature switches (the frame names them: the list only), or the
+ * server licence, with the notices about where App Studio keeps app data above it.
+ */
 function LicensePage({ section }: { section?: string }) {
-    return section === 'features' ? <FeatureKillSwitches bare /> : <ServerLicensePanel />;
+    if (section === 'features') return <FeatureKillSwitches bare />;
+    return <><AppDataDatabaseNotice /><ServerLicensePanel /></>;
 }
 
 /** The Roles & permissions page's tabs of the users screen (the tab's own address is the roles). */

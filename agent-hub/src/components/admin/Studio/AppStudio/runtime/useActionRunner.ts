@@ -202,12 +202,14 @@ export default function useActionRunner(
 
     const runAction = useCallback(async (actionId: ActionSlot, opts: RunOpts = {}) => {
         // The outcome callback is the caller's alone: it never travels with the run's options.
-        const { onSettled, ...runOpts } = opts;
+        const { onSettled, onResult: _ignored, ...runOpts } = opts;
         let ok = false;
+        // This call's own result: each run reports into its own box, never the action's shared state.
+        const box: { result?: unknown } = {};
         try {
-            ok = await runActionSlot(ctx, actionId, runOpts);
+            ok = await runActionSlot(ctx, actionId, onSettled ? { ...runOpts, onResult: (r) => { box.result = r; } } : runOpts);
         } finally {
-            onSettled?.(ok);
+            onSettled?.(ok, ok ? box.result : undefined);
         }
     }, [ctx]);
 

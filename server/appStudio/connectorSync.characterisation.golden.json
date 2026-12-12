@@ -109,6 +109,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -116,7 +120,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -196,7 +202,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -257,7 +265,7 @@
    ]
   ]
  },
- "claimTakenForced": {
+ "claimHeldByTheCaller": {
   "result": {
    "inserted": 3,
    "updated": 0,
@@ -266,7 +274,7 @@
    "rowsWritten": 3,
    "watermark": null,
    "nextRunAt": "2026-03-01T11:00:00.000Z",
-   "reason": "manual",
+   "reason": "schedule",
    "durationMs": 0
   },
   "calls": [
@@ -278,13 +286,8 @@
     "<deps>"
    ],
    [
-    "claimSync",
-    "app-1",
-    "conn_ab12cd",
-    "owner-1",
-    {
-     "tableKey": "emails"
-    }
+    "ownerRefusal",
+    "<app>"
    ],
    [
     "runConnector",
@@ -293,8 +296,12 @@
      "app": "<app>",
      "viewerId": "owner-1",
      "params": {},
-     "systemArgs": {},
-     "trace": false
+     "systemArgs": {
+      "since": "2026-02-10T00:00:00.000Z"
+     },
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -304,6 +311,12 @@
     "conn_ab12cd",
     null,
     "<deps>"
+   ],
+   [
+    "touchSync",
+    "app-1",
+    "conn_ab12cd",
+    "tok-1"
    ],
    [
     "compileKeyIndex",
@@ -382,7 +395,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": "tok-1"
     }
    ],
    [
@@ -427,6 +442,268 @@
    ]
   ]
  },
+ "claimLostMidRun": {
+  "threw": {
+   "message": "another run took this sync over; this one stopped",
+   "status": 409,
+   "code": "claim_lost"
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "claimSync",
+    "app-1",
+    "conn_ab12cd",
+    "owner-1",
+    {
+     "tableKey": "emails"
+    }
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "runConnector",
+    "conn_ab12cd",
+    {
+     "app": "<app>",
+     "viewerId": "owner-1",
+     "params": {},
+     "systemArgs": {},
+     "trace": false,
+     "rowCap": null,
+     "order": null
+    }
+   ],
+   [
+    "touchSync",
+    "app-1",
+    "conn_ab12cd",
+    "tok-1"
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "error",
+     "rowsWritten": 0,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": "another run took this sync over; this one stopped",
+     "errorCode": "claim_lost",
+     "consecutiveErrors": 1,
+     "claimToken": "tok-1"
+    }
+   ]
+  ]
+ },
+ "claimLostBeforeTheFinish": {
+  "result": {
+   "inserted": 1,
+   "updated": 0,
+   "skipped": 2,
+   "rows": 1,
+   "rowsWritten": 1,
+   "watermark": "2026-02-20T09:30:00.000Z",
+   "nextRunAt": "2026-03-01T11:00:00.000Z",
+   "reason": "manual",
+   "durationMs": 0
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "claimSync",
+    "app-1",
+    "conn_ab12cd",
+    "owner-1",
+    {
+     "tableKey": "emails"
+    }
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "runConnector",
+    "conn_ab12cd",
+    {
+     "app": "<app>",
+     "viewerId": "owner-1",
+     "params": {},
+     "systemArgs": {},
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": "2026-02-10T00:00:00.000Z"
+     }
+    }
+   ],
+   [
+    "touchSync",
+    "app-1",
+    "conn_ab12cd",
+    "tok-1"
+   ],
+   [
+    "compileKeyIndex",
+    "<table emails>",
+    "ext_id",
+    [
+     "m2"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS emails",
+    [
+     "m2"
+    ]
+   ],
+   [
+    "writeRecordBatch",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "<table emails>",
+    [
+     {
+      "ext_id": "m2",
+      "subject": "Yo",
+      "received": "2026-02-20T09:30:00.000Z",
+      "unread": false
+     }
+    ],
+    {
+     "viewer": {
+      "id": "owner-1",
+      "role": "owner"
+     }
+    }
+   ],
+   [
+    "refreshThreadLabels",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    [
+     "rec_0"
+    ],
+    "<deps>"
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "ok",
+     "watermark": "2026-02-20T09:30:00.000Z",
+     "rowsWritten": 1,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": null,
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": "tok-1"
+    }
+   ],
+   [
+    "console.warn",
+    "[ConnectorSync] app-1/conn_ab12cd: the claim was taken over before this run finished; its watermark was not stored"
+   ]
+  ]
+ },
+ "ownerInactive": {
+  "threw": {
+   "message": "The account that owns the app is not active, so its connectors do not sync.",
+   "status": 403,
+   "code": "owner_inactive"
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "claimSync",
+    "app-1",
+    "conn_ab12cd",
+    "owner-1",
+    {
+     "tableKey": "emails"
+    }
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "error",
+     "rowsWritten": 0,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": "The account that owns the app is not active, so its connectors do not sync.",
+     "errorCode": "owner_inactive",
+     "consecutiveErrors": 1,
+     "claimToken": null
+    }
+   ]
+  ]
+ },
+ "ownerWithoutAppStudio": {
+  "threw": {
+   "message": "App Studio is not available to the owner of this app right now, so its connectors do not sync.",
+   "status": 403,
+   "code": "capability_off"
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "error",
+     "rowsWritten": 0,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": "App Studio is not available to the owner of this app right now, so its connectors do not sync.",
+     "errorCode": "capability_off",
+     "consecutiveErrors": 1,
+     "claimToken": "tok-1"
+    }
+   ]
+  ]
+ },
  "upsertInsertsAndUpdates": {
   "result": {
    "inserted": 2,
@@ -457,6 +734,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -464,7 +745,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -557,7 +840,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -592,6 +877,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -599,7 +888,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -705,7 +996,9 @@
      "rowsWritten": 1,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -740,6 +1033,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -747,7 +1044,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -785,9 +1084,6 @@
       ]
      },
      {
-      "subject": "No key"
-     },
-     {
       "ext_id": "m2",
       "subject": "Yo",
       "received": "2026-02-20T09:30:00.000Z",
@@ -802,6 +1098,24 @@
     }
    ],
    [
+    "writeRecordBatch",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "<table emails>",
+    [
+     {
+      "subject": "No key"
+     }
+    ],
+    {
+     "viewer": {
+      "id": "owner-1",
+      "role": "owner"
+     },
+     "multiRow": true
+    }
+   ],
+   [
     "refreshThreadLabels",
     "<app>",
     "<model -,emails,messages,files>",
@@ -809,9 +1123,9 @@
     [
      "rec_0",
      "rec_0",
-     "rec_1",
      "rec_2",
-     "rec_2"
+     "rec_1",
+     "rec_1"
     ],
     "<deps>"
    ],
@@ -825,7 +1139,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -854,6 +1170,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -861,7 +1181,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -873,7 +1195,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "the column this connector matches rows on is gone",
-     "consecutiveErrors": 1
+     "errorCode": "key_missing",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -908,6 +1232,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -915,7 +1243,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -995,7 +1325,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1030,6 +1362,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1037,7 +1373,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1052,13 +1390,6 @@
       "readOnly": []
      }
     }
-   ],
-   [
-    "exec",
-    "owner-1",
-    "app-1",
-    "DELETE emails",
-    []
    ],
    [
     "writeRecordBatch",
@@ -1091,7 +1422,14 @@
      "viewer": {
       "id": "owner-1",
       "role": "owner"
-     }
+     },
+     "multiRow": true,
+     "before": [
+      {
+       "sql": "DELETE emails",
+       "params": []
+      }
+     ]
     }
    ],
    [
@@ -1123,7 +1461,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1158,6 +1498,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1165,7 +1509,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1186,7 +1532,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1221,6 +1569,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1228,7 +1580,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1243,13 +1597,6 @@
       "readOnly": []
      }
     }
-   ],
-   [
-    "exec",
-    "owner-1",
-    "app-1",
-    "DELETE emails",
-    []
    ],
    [
     "writeRecordBatch",
@@ -1282,7 +1629,14 @@
      "viewer": {
       "id": "owner-1",
       "role": "owner"
-     }
+     },
+     "multiRow": true,
+     "before": [
+      {
+       "sql": "DELETE emails",
+       "params": []
+      }
+     ]
     }
    ],
    [
@@ -1314,7 +1668,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1349,6 +1705,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1356,7 +1716,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1371,13 +1733,6 @@
       "readOnly": []
      }
     }
-   ],
-   [
-    "exec",
-    "owner-1",
-    "app-1",
-    "DELETE emails",
-    []
    ],
    [
     "writeRecordBatch",
@@ -1410,7 +1765,14 @@
      "viewer": {
       "id": "owner-1",
       "role": "owner"
-     }
+     },
+     "multiRow": true,
+     "before": [
+      {
+       "sql": "DELETE emails",
+       "params": []
+      }
+     ]
     }
    ],
    [
@@ -1442,7 +1804,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1477,6 +1841,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1484,7 +1852,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1499,13 +1869,6 @@
       "readOnly": []
      }
     }
-   ],
-   [
-    "exec",
-    "owner-1",
-    "app-1",
-    "DELETE emails",
-    []
    ],
    [
     "writeRecordBatch",
@@ -1538,7 +1901,14 @@
      "viewer": {
       "id": "owner-1",
       "role": "owner"
-     }
+     },
+     "multiRow": true,
+     "before": [
+      {
+       "sql": "DELETE emails",
+       "params": []
+      }
+     ]
     }
    ],
    [
@@ -1570,7 +1940,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1605,6 +1977,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1612,7 +1988,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1633,7 +2011,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1668,6 +2048,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1675,7 +2059,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1696,7 +2082,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1731,6 +2119,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1738,7 +2130,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1759,7 +2153,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1795,6 +2191,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1802,7 +2202,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -1882,7 +2284,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -1918,6 +2322,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -1925,7 +2333,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -2005,7 +2415,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -2040,6 +2452,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -2047,7 +2463,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -2127,7 +2545,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -2142,7 +2562,8 @@
    "watermark": null,
    "nextRunAt": "2026-03-01T11:00:00.000Z",
    "reason": "manual",
-   "durationMs": 0
+   "durationMs": 0,
+   "truncated": true
   },
   "calls": [
    [
@@ -2162,6 +2583,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -2169,7 +2594,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -2278,7 +2705,511 @@
      "rowsWritten": 500,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": true,
+     "claimToken": null
+    }
+   ]
+  ]
+ },
+ "rowCapOldestFirst": {
+  "result": {
+   "inserted": 500,
+   "updated": 0,
+   "skipped": 0,
+   "rows": 500,
+   "rowsWritten": 500,
+   "watermark": "2026-02-27T23:58:00.000Z",
+   "nextRunAt": "2026-03-01T11:00:00.000Z",
+   "reason": "manual",
+   "durationMs": 0,
+   "truncated": true
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "claimSync",
+    "app-1",
+    "conn_ab12cd",
+    "owner-1",
+    {
+     "tableKey": "emails"
+    }
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "runConnector",
+    "conn_ab12cd",
+    {
+     "app": "<app>",
+     "viewerId": "owner-1",
+     "params": {},
+     "systemArgs": {},
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": "2026-02-10T00:00:00.000Z"
+     }
+    }
+   ],
+   [
+    "compileKeyIndex",
+    "<table emails>",
+    "ext_id",
+    [
+     "<200 items>",
+     "r501",
+     "r500"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS emails",
+    [
+     "<200 items>",
+     "r501",
+     "r500"
+    ]
+   ],
+   [
+    "compileKeyIndex",
+    "<table emails>",
+    "ext_id",
+    [
+     "<200 items>",
+     "r301",
+     "r300"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS emails",
+    [
+     "<200 items>",
+     "r301",
+     "r300"
+    ]
+   ],
+   [
+    "compileKeyIndex",
+    "<table emails>",
+    "ext_id",
+    [
+     "<100 items>",
+     "r101",
+     "r100"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS emails",
+    [
+     "<100 items>",
+     "r101",
+     "r100"
+    ]
+   ],
+   [
+    "writeRecordBatch",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "<table emails>",
+    [
+     "<500 items>",
+     {
+      "ext_id": "r501",
+      "received": "2026-02-27T15:39:00.000Z"
+     },
+     {
+      "ext_id": "r500",
+      "received": "2026-02-27T15:40:00.000Z"
+     }
+    ],
+    {
+     "viewer": {
+      "id": "owner-1",
+      "role": "owner"
+     }
+    }
+   ],
+   [
+    "refreshThreadLabels",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    [
+     "<500 items>",
+     "rec_0",
+     "rec_1"
+    ],
+    "<deps>"
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "ok",
+     "watermark": "2026-02-27T23:58:00.000Z",
+     "rowsWritten": 500,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": null,
+     "consecutiveErrors": 0,
+     "truncated": true,
+     "claimToken": null
+    }
+   ]
+  ]
+ },
+ "rowCapWithChildrenKeepsTheWatermark": {
+  "result": {
+   "inserted": 503,
+   "updated": 0,
+   "skipped": 0,
+   "rows": 500,
+   "rowsWritten": 503,
+   "watermark": "2026-02-10T00:00:00.000Z",
+   "nextRunAt": "2026-03-01T11:00:00.000Z",
+   "reason": "manual",
+   "durationMs": 0,
+   "children": [
+    {
+     "tableId": "tbl_bbbbbb",
+     "table": "messages",
+     "inserted": 3,
+     "updated": 0
+    }
+   ],
+   "truncated": true
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "claimSync",
+    "app-1",
+    "conn_ab12cd",
+    "owner-1",
+    {
+     "tableKey": "emails"
+    }
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "runConnector",
+    "conn_ab12cd",
+    {
+     "app": "<app>",
+     "viewerId": "owner-1",
+     "params": {},
+     "systemArgs": {},
+     "trace": true,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
+    }
+   ],
+   [
+    "compileKeyIndex",
+    "<table emails>",
+    "ext_id",
+    [
+     "<200 items>",
+     "t0",
+     "t1"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS emails",
+    [
+     "<200 items>",
+     "t0",
+     "t1"
+    ]
+   ],
+   [
+    "compileKeyIndex",
+    "<table emails>",
+    "ext_id",
+    [
+     "<200 items>",
+     "t200",
+     "t201"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS emails",
+    [
+     "<200 items>",
+     "t200",
+     "t201"
+    ]
+   ],
+   [
+    "compileKeyIndex",
+    "<table emails>",
+    "ext_id",
+    [
+     "<100 items>",
+     "t400",
+     "t401"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS emails",
+    [
+     "<100 items>",
+     "t400",
+     "t401"
+    ]
+   ],
+   [
+    "writeRecordBatch",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "<table emails>",
+    [
+     "<500 items>",
+     {
+      "ext_id": "t0",
+      "received": "2026-02-27T00:00:00.000Z"
+     },
+     {
+      "ext_id": "t1",
+      "received": "2026-02-27T00:00:00.000Z"
+     }
+    ],
+    {
+     "viewer": {
+      "id": "owner-1",
+      "role": "owner"
+     }
+    }
+   ],
+   [
+    "compileKeyIndex",
+    "<table messages>",
+    "ext_id",
+    [
+     "m1",
+     "m2",
+     "m3"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS messages",
+    [
+     "m1",
+     "m2",
+     "m3"
+    ]
+   ],
+   [
+    "writeRecordBatch",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "<table messages>",
+    [
+     {
+      "ext_id": "m1",
+      "received_at": "2026-02-01T08:00:00.000Z",
+      "emails_ref": "rec_0"
+     },
+     {
+      "ext_id": "m2",
+      "received_at": "2026-02-02T08:00:00.000Z",
+      "emails_ref": "rec_1"
+     },
+     {
+      "ext_id": "m3",
+      "received_at": "2026-02-03T08:00:00.000Z",
+      "emails_ref": "rec_7"
+     }
+    ],
+    {
+     "viewer": {
+      "id": "owner-1",
+      "role": "owner"
+     }
+    }
+   ],
+   [
+    "refreshThreadLabels",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    [
+     "<500 items>",
+     "rec_0",
+     "rec_1"
+    ],
+    "<deps>"
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "ok",
+     "watermark": "2026-02-10T00:00:00.000Z",
+     "rowsWritten": 503,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": null,
+     "consecutiveErrors": 0,
+     "truncated": true,
+     "claimToken": null
+    }
+   ]
+  ]
+ },
+ "sourceSaysTruncated": {
+  "result": {
+   "inserted": 1,
+   "updated": 0,
+   "skipped": 2,
+   "rows": 1,
+   "rowsWritten": 1,
+   "watermark": "2026-02-10T00:00:00.000Z",
+   "nextRunAt": "2026-03-01T11:00:00.000Z",
+   "reason": "manual",
+   "durationMs": 0,
+   "truncated": true
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "claimSync",
+    "app-1",
+    "conn_ab12cd",
+    "owner-1",
+    {
+     "tableKey": "emails"
+    }
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "runConnector",
+    "conn_ab12cd",
+    {
+     "app": "<app>",
+     "viewerId": "owner-1",
+     "params": {},
+     "systemArgs": {},
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": "2026-02-10T00:00:00.000Z"
+     }
+    }
+   ],
+   [
+    "compileKeyIndex",
+    "<table emails>",
+    "ext_id",
+    [
+     "m2"
+    ]
+   ],
+   [
+    "query",
+    "owner-1",
+    "app-1",
+    "KEYS emails",
+    [
+     "m2"
+    ]
+   ],
+   [
+    "writeRecordBatch",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "<table emails>",
+    [
+     {
+      "ext_id": "m2",
+      "subject": "Yo",
+      "received": "2026-02-20T09:30:00.000Z",
+      "unread": false
+     }
+    ],
+    {
+     "viewer": {
+      "id": "owner-1",
+      "role": "owner"
+     }
+    }
+   ],
+   [
+    "refreshThreadLabels",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    [
+     "rec_0"
+    ],
+    "<deps>"
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "ok",
+     "watermark": "2026-02-10T00:00:00.000Z",
+     "rowsWritten": 1,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": null,
+     "consecutiveErrors": 0,
+     "truncated": true,
+     "claimToken": null
     }
    ]
   ]
@@ -2313,6 +3244,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -2322,7 +3257,12 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -2402,7 +3342,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -2437,6 +3379,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -2446,7 +3392,12 @@
      "systemArgs": {
       "after": 1770681600
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -2526,7 +3477,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -2561,6 +3514,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -2570,7 +3527,9 @@
      "systemArgs": {
       "from": "2026-02-10"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -2650,7 +3609,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -2685,6 +3646,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -2692,7 +3657,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -2772,7 +3742,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -2807,6 +3779,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -2814,7 +3790,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -2894,7 +3875,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -2929,6 +3912,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -2936,7 +3923,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": "2026-02-10T00:00:00.000Z"
+     }
     }
    ],
    [
@@ -3003,7 +3995,9 @@
      "rowsWritten": 2,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -3038,6 +4032,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -3045,7 +4043,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -3125,7 +4128,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -3160,6 +4165,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -3167,7 +4176,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": "2026-02-10T00:00:00.000Z"
+     }
     }
    ],
    [
@@ -3225,7 +4239,9 @@
      "rowsWritten": 1,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -3268,6 +4284,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -3275,7 +4295,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -3389,7 +4414,9 @@
      "rowsWritten": 5,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -3432,6 +4459,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -3439,7 +4470,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -3553,7 +4589,9 @@
      "rowsWritten": 5,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -3588,6 +4626,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -3597,7 +4639,12 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -3685,7 +4732,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -3720,6 +4769,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -3727,7 +4780,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -3807,7 +4862,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -3842,6 +4899,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -3851,7 +4912,12 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -3939,7 +5005,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -3974,6 +5042,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -3981,7 +5053,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -4069,7 +5143,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -4104,6 +5180,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -4114,7 +5194,12 @@
       "after": 1770681600,
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -4202,7 +5287,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -4237,6 +5324,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -4244,7 +5335,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -4332,7 +5425,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -4367,6 +5462,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -4374,7 +5473,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -4439,7 +5540,9 @@
      "rowsWritten": 2,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -4474,6 +5577,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -4481,7 +5588,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -4502,7 +5611,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -4537,6 +5648,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -4544,7 +5659,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -4565,7 +5682,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -4600,6 +5719,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -4607,7 +5730,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -4695,7 +5820,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -4744,6 +5871,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -4751,7 +5882,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -4921,7 +6054,9 @@
      "rowsWritten": 7,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -4964,6 +6099,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -4971,7 +6110,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -5078,7 +6219,9 @@
      "rowsWritten": 4,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -5113,6 +6256,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -5120,7 +6267,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -5189,7 +6338,9 @@
      "rowsWritten": 2,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -5232,6 +6383,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -5239,7 +6394,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -5353,7 +6510,9 @@
      "rowsWritten": 5,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -5388,6 +6547,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -5395,7 +6558,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -5460,7 +6625,9 @@
      "rowsWritten": 2,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -5503,6 +6670,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -5510,7 +6681,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -5568,13 +6741,6 @@
     }
    ],
    [
-    "exec",
-    "owner-1",
-    "app-1",
-    "DELETE messages",
-    []
-   ],
-   [
     "writeRecordBatch",
     "<app>",
     "<model -,emails,messages,files>",
@@ -5599,7 +6765,14 @@
      "viewer": {
       "id": "owner-1",
       "role": "owner"
-     }
+     },
+     "multiRow": true,
+     "before": [
+      {
+       "sql": "DELETE messages",
+       "params": []
+      }
+     ]
     }
    ],
    [
@@ -5630,7 +6803,9 @@
      "rowsWritten": 5,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -5673,6 +6848,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -5680,7 +6859,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -5745,7 +6926,9 @@
      "rowsWritten": 2,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -5780,6 +6963,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -5787,7 +6974,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -5852,7 +7041,9 @@
      "rowsWritten": 2,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -5887,6 +7078,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -5894,7 +7089,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -5974,7 +7171,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -6003,6 +7202,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -6010,7 +7213,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -6063,7 +7268,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "the column this connector matches rows on is gone",
-     "consecutiveErrors": 3
+     "errorCode": "key_missing",
+     "consecutiveErrors": 3,
+     "claimToken": null
     }
    ]
   ]
@@ -6115,6 +7322,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -6124,7 +7335,9 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -6289,7 +7502,9 @@
      "rowsWritten": 9,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ],
    [
@@ -6376,6 +7591,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -6385,7 +7604,9 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -6473,7 +7694,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ],
    [
@@ -6551,6 +7774,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -6560,7 +7787,9 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -6648,7 +7877,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ],
    [
@@ -6734,6 +7965,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -6743,7 +7978,9 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": true
+     "trace": true,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -6865,7 +8102,9 @@
      "rowsWritten": 5,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ],
    [
@@ -6925,6 +8164,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -6932,7 +8175,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -7020,7 +8265,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -7055,6 +8302,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -7062,7 +8313,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -7142,7 +8395,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -7177,6 +8432,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -7186,7 +8445,9 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -7274,7 +8535,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -7309,6 +8572,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -7318,7 +8585,9 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -7406,7 +8675,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ],
    [
@@ -7481,6 +8752,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -7490,7 +8765,9 @@
      "systemArgs": {
       "since": "2026-02-10T00:00:00.000Z"
      },
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -7578,7 +8855,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ],
    [
@@ -7653,6 +8932,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -7660,7 +8943,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -7740,7 +9025,9 @@
      "rowsWritten": 7,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -7776,6 +9063,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -7783,7 +9074,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -7916,7 +9212,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -7951,6 +9249,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -7958,7 +9260,12 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": {
+      "field": "receivedAt",
+      "after": null
+     }
     }
    ],
    [
@@ -8091,7 +9398,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -8126,6 +9435,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8133,7 +9446,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8217,7 +9532,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -8252,6 +9569,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8259,7 +9580,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8339,7 +9662,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T14:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -8374,6 +9699,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8381,7 +9710,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8461,7 +9792,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T10:15:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -8496,6 +9829,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8503,7 +9840,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8591,7 +9930,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T10:02:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -8626,6 +9967,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8633,7 +9978,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8713,7 +10060,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-02T05:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ]
   ]
@@ -8740,6 +10089,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8747,7 +10100,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8759,7 +10114,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "not connected",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -8786,6 +10143,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8793,7 +10154,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8805,7 +10168,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "upstream 500",
-     "consecutiveErrors": 3
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 3,
+     "claimToken": null
     }
    ]
   ]
@@ -8832,6 +10197,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8839,7 +10208,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8851,7 +10222,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T12:00:00.000Z",
      "error": "throttled",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -8878,6 +10251,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8885,7 +10262,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8897,7 +10276,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "down",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -8924,6 +10305,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8931,7 +10316,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8943,7 +10330,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T10:04:00.000Z",
      "error": "down",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -8970,6 +10359,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -8977,7 +10370,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -8989,7 +10384,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "plain text",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -9016,6 +10413,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -9023,7 +10424,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -9035,14 +10438,63 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "null",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
  },
- "runFailsForced": {
+ "runFailsOnAHeldClaim": {
   "threw": {
    "message": "down"
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "runConnector",
+    "conn_ab12cd",
+    {
+     "app": "<app>",
+     "viewerId": "owner-1",
+     "params": {},
+     "systemArgs": {},
+     "trace": false,
+     "rowCap": null,
+     "order": null
+    }
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "error",
+     "rowsWritten": 0,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": "down",
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 2,
+     "claimToken": "tok-1"
+    }
+   ]
+  ]
+ },
+ "runFailsRateLimited": {
+  "threw": {
+   "message": "connector fetch failed (429)",
+   "status": 429,
+   "code": "rate_limited"
   },
   "calls": [
    [
@@ -9062,6 +10514,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -9069,7 +10525,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -9080,8 +10538,65 @@
      "status": "error",
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
-     "error": "down",
-     "consecutiveErrors": 1
+     "error": "connector fetch failed (429)",
+     "errorCode": "rate_limited",
+     "consecutiveErrors": 1,
+     "claimToken": null
+    }
+   ]
+  ]
+ },
+ "runFailsWithAnOddCode": {
+  "threw": {
+   "message": "odd",
+   "code": "ECONNRESET"
+  },
+  "calls": [
+   [
+    "ensureLabelColumns",
+    "<app>",
+    "<model -,emails,messages,files>",
+    "conn_ab12cd",
+    "<deps>"
+   ],
+   [
+    "claimSync",
+    "app-1",
+    "conn_ab12cd",
+    "owner-1",
+    {
+     "tableKey": "emails"
+    }
+   ],
+   [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
+    "runConnector",
+    "conn_ab12cd",
+    {
+     "app": "<app>",
+     "viewerId": "owner-1",
+     "params": {},
+     "systemArgs": {},
+     "trace": false,
+     "rowCap": null,
+     "order": null
+    }
+   ],
+   [
+    "finishSync",
+    "app-1",
+    "conn_ab12cd",
+    {
+     "status": "error",
+     "rowsWritten": 0,
+     "nextRunAt": "2026-03-01T11:00:00.000Z",
+     "error": "odd",
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -9108,6 +10623,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -9115,7 +10634,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -9182,7 +10703,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "quota exceeded",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -9209,6 +10732,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -9216,7 +10743,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -9296,7 +10825,9 @@
      "rowsWritten": 3,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": null,
-     "consecutiveErrors": 0
+     "consecutiveErrors": 0,
+     "truncated": false,
+     "claimToken": null
     }
    ],
    [
@@ -9308,7 +10839,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "finish ok failed",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -9335,6 +10868,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -9342,7 +10879,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -9354,7 +10893,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "down",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]
@@ -9381,6 +10922,10 @@
     }
    ],
    [
+    "ownerRefusal",
+    "<app>"
+   ],
+   [
     "runConnector",
     "conn_ab12cd",
     {
@@ -9388,7 +10933,9 @@
      "viewerId": "owner-1",
      "params": {},
      "systemArgs": {},
-     "trace": false
+     "trace": false,
+     "rowCap": null,
+     "order": null
     }
    ],
    [
@@ -9467,7 +11014,9 @@
      "rowsWritten": 0,
      "nextRunAt": "2026-03-01T11:00:00.000Z",
      "error": "labels failed",
-     "consecutiveErrors": 1
+     "errorCode": "sync_failed",
+     "consecutiveErrors": 1,
+     "claimToken": null
     }
    ]
   ]

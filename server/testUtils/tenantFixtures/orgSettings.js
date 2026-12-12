@@ -100,6 +100,11 @@ const FIXTURES = [
         adminRoutes: ['PUT /api/org-rich-visuals/:orgId'],
         bodies: { 'PUT /api/org-rich-visuals/:orgId': { enabled: false } },
     }),
+    ...orgArea('orgAppGoLive', '/api/org-app-golive', () => require('../../routes/orgAppGoLive.mts').orgAppGoLiveRouter, {
+        memberReads: ['GET /api/org-app-golive/:orgId'],
+        adminRoutes: ['PUT /api/org-app-golive/:orgId'],
+        bodies: { 'PUT /api/org-app-golive/:orgId': { minimum: null } },
+    }),
     ...orgArea('orgIntegrationCache', '/api/org-integration-cache', () => require('../../routes/orgIntegrationCache'), {
         memberReads: ['GET /api/org-integration-cache/:orgId'],
         adminRoutes: ['PUT /api/org-integration-cache/:orgId', 'DELETE /api/org-integration-cache/:orgId/entries'],

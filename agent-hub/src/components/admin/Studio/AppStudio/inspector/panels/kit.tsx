@@ -8,6 +8,7 @@ import useAppTables, { fieldsForTable } from '../../bi/useAppTables';
 import { expandedColumnKeys } from '../../bi/relationRead';
 import { useEditorChrome } from '../../editor/EditorChromeContext';
 import { updateNodeProps } from '../../state/definitionOps';
+import MeasureColumnField from '../../measures/MeasureColumnField';
 import type { AppDefinition, AppNode } from '../appDefinition';
 
 interface FieldBaseProps {
@@ -336,6 +337,8 @@ export function FieldKeyField({
     const tableId = kind === 'record' || kind === 'records' ? ((source as FieldKeySource).tableId || null) : null;
     const localKeys = staticSourceKeys(source);
     const shared = { label, value, onChange, placeholder, hint, ariaLabel: ariaLabel ?? t('studio_apps_panels.kit.field', 'Field'), disabled };
+    // A measures source: the columns its read returns, by their names, never a typed guess.
+    if (kind === 'measures') return <MeasureColumnField appId={appId} source={source} label={label} hint={hint} ariaLabel={shared.ariaLabel} value={value} disabled={disabled} onChange={onChange} />;
     // useAppTables is a network hook: only mount it inside the editor shell,
     // which is exactly where an app id exists.
     if (appId && tableId) {

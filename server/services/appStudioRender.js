@@ -321,8 +321,8 @@ try {
  */
 async function captureDocument({ doc, assets, viewport, fulfil = null, target = null }) {
     const browserProvider = require('./browserProvider');
-    const consoleErrors = [];
-    const pageErrors = [];
+    const consoleErrors = [], pageErrors = [];
+    const frames = require('./appStudioRenderFrameLog.mts').frameConsoleCollector(); // the React block frames' console
 
     return browserProvider.withContext(
         { viewport, deviceScaleFactor: 1, javaScriptEnabled: true },
@@ -333,7 +333,7 @@ async function captureDocument({ doc, assets, viewport, fulfil = null, target = 
             page.on('console', (m) => {
                 try {
                     const t = m.type();
-                    if ((t === 'error' || t === 'warning') && consoleErrors.length < MAX_DIAG_MSGS) {
+                    if ((t === 'error' || t === 'warning') && !frames.take(t, m) && consoleErrors.length < MAX_DIAG_MSGS) {
                         consoleErrors.push(`[${t}] ${m.text()}`.slice(0, 300));
                     }
                 } catch (err) { fallback('services/appStudioRender:captureDocument', err); /* ignore */ }
@@ -369,7 +369,7 @@ async function captureDocument({ doc, assets, viewport, fulfil = null, target = 
 
             const mountError = await page.evaluate(() => window.__bfMountError || null).catch((e) => fallback('services/appStudioRender:captureDocument#3', e, null));
             const { png, note } = await shoot(page, target);
-            return { png, mountError, consoleErrors, pageErrors, cropNote: note };
+            return { png, mountError, consoleErrors, pageErrors, frameLog: await frames.read(page), cropNote: note };
         },
     );
 }
@@ -466,9 +466,9 @@ function unavailable(reason, code) {
  *   model?: (Omit<DataModel, 'roles'> & { roles?: unknown }) | null, screenId?: string | null, asRole?: string | null,
  *   viewport?: 'desktop' | 'tablet' | 'mobile' | string | { width: number, height: number },
  *   deps?: Partial<ReturnType<typeof defaultDeps>> & { files?: Parameters<typeof makeFileFulfil>[1] } | null,
- *   view?: Record<string, unknown> | null }} [input]
+ *   view?: Record<string, unknown> | null, viewerId?: string | null }} [input]
  */
-async function renderAppScreenshot({ app = null, definition = null, model = null, screenId = null, asRole = null, viewport = 'desktop', deps = null, view: rawView = null } = {}) {
+async function renderAppScreenshot({ app = null, definition = null, model = null, screenId = null, asRole = null, viewport = 'desktop', deps = null, view: rawView = null, viewerId = null } = {}) {
     try {
         const d = { ...defaultDeps(), ...(deps || {}) };
 
@@ -504,7 +504,7 @@ async function renderAppScreenshot({ app = null, definition = null, model = null
         const roleArg = asRole || 'owner';
         const currentUser = asRole
             ? { id: ROLE_PROBE_VIEWER_ID, name: (role && role.name) || asRole, email: null, roleKey: asRole }
-            : { id: app ? app.userId : null, name: 'App owner', email: null, roleKey: 'owner' };
+            : { id: viewerId || (app ? app.userId : null), name: 'App owner', email: null, roleKey: 'owner' }; // viewerId: who asks (a builder reads with their own grade)
         const viewer = { id: currentUser.id, role: roleArg };
 
         const dataState = await buildDataState({
@@ -553,7 +553,7 @@ async function renderAppScreenshot({ app = null, definition = null, model = null
             // Diagnostics the caller may relay to the model alongside the image.
             mountError: shot.mountError || null,
             consoleErrors: shot.consoleErrors || [],
-            pageErrors: shot.pageErrors || [],
+            pageErrors: shot.pageErrors || [], frameLog: Array.isArray(shot.frameLog) ? shot.frameLog : [],
             ...(shot.cropNote ? { cropNote: shot.cropNote } : {}),
         };
     } catch (e) {

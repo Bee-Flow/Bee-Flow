@@ -11,8 +11,10 @@ import { useRuntime } from '../RuntimeContext';
 import { roleTextColor, spaceSteps } from '../styleResolver';
 import { PRIMARY_TEXT, ROLE_COLORS } from '../styleResolver.constants';
 import { ErrorText, Skeleton, useStickyBinding } from '../uiBits';
-import { useFormatContext, type FormatContext } from '../appFormat';
+import { formatContext, useAppFormat, type FormatContext } from '../appFormat';
+import { measureStatOf, MeasureStatPeriod } from './measureStat';
 import { statDeltaText, statValueText } from './statFormat';
+import MeasureAsOf from './MeasureAsOf';
 import type { NodeProps } from './appNode.types';
 
 /**
@@ -112,7 +114,7 @@ interface StatProps {
 }
 
 export default function AppStat({ node }: NodeProps<StatProps>) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const { actionState, dataState, scope } = useRuntime();
     const {
         label = t('studio_apps_runtime.stat.metric', 'Metric'), caption = null, icon = null,
@@ -123,13 +125,26 @@ export default function AppStat({ node }: NodeProps<StatProps>) {
     // a half-filled inspector row cannot blank the whole line.
     const captionSegments = (Array.isArray(node.props?.captionSegments) ? node.props.captionSegments : [])
         .filter((s: { text: string; }) => s && typeof s.text === 'string' && s.text !== '');
-    const { value, isLoading, error, errorCode } = useStickyBinding(resolveBinding(node.props?.value, bag));
-    const { value: deltaVal } = resolveBinding(node.props?.delta, bag);
+    const resolved = resolveBinding(node.props?.value, bag);
+    const { value, isLoading, error, errorCode } = useStickyBinding(resolved);
+    const deltaResolved = resolveBinding(node.props?.delta, bag);
+    // A measure's change against the previous period in % is a fraction (measureBinding.ts gives it a
+    // percent format): the chip shows -0.125 as 12.5% down.
+    const deltaIsFraction = deltaResolved.measureFormat?.style === 'percent' && Number.isFinite(Number(deltaResolved.value));
+    const deltaVal = deltaIsFraction ? Number(deltaResolved.value) * 100 : deltaResolved.value;
     const { value: trendVal } = resolveBinding(node.props?.trend, bag);
     const size = node.style?.size || 'md';
     const look = node.props?.look;
     const lookStyle = STAT_LOOKS[look as string] || null; // 'plain' / unknown → identity
-    const fmt = useFormatContext(node.props?.formatOptions); // null = the legacy text (statFormat.ts)
+    // The tile's own formatOptions win; else a measure's own format (measureBinding.ts). A measure is
+    // one number, or the latest period of a split by date (measureStat.tsx), in the person's language.
+    const appFormat = useAppFormat();
+    const measure = measureStatOf(value, resolved.measureColumns, resolved.measureFormat, appFormat?.currency);
+    const options = node.props?.formatOptions ?? measure?.options;
+    const fmt = formatContext(measure ? { ...(appFormat ?? {}), language: locale } : appFormat, options); // null = the legacy text (statFormat.ts)
+    const shown = measure?.needsOne
+        ? t('studio_measures.stat_needs_one', 'This tile shows one number: split the measure by a date, or by nothing.')
+        : statValueText(measure ? measure.value : value, fmt);
 
     const hasDelta = deltaVal != null && deltaVal !== '';
     const sparkData = toSparkData(trendVal);
@@ -161,13 +176,13 @@ export default function AppStat({ node }: NodeProps<StatProps>) {
                         <div className="flex items-baseline gap-2 min-w-0">
                             <div
                                 className={`${VALUE_SIZES[size] || VALUE_SIZES.md} font-semibold leading-tight truncate bfa-stat__value`}
-                                {...hoverable(statValueText(value, fmt))}
+                                {...hoverable(shown)}
                                 // gradient: the value carries the primary — over a
                                 // soft (≤16%) wash it stays readable in both themes.
                                 style={look === 'gradient' ? { color: PRIMARY_TEXT } : undefined}
-                            >{statValueText(value, fmt)}</div>
+                            >{shown}</div>
                             {hasDelta ? (
-                                <DeltaChip delta={deltaVal} deltaFormat={deltaFormat} positiveIsGood={positiveIsGood} fmt={fmt} />
+                                <DeltaChip delta={deltaVal} deltaFormat={deltaIsFraction ? 'percent' : deltaFormat} positiveIsGood={positiveIsGood} fmt={fmt} />
                             ) : null}
                         </div>
                     )}
@@ -191,6 +206,8 @@ export default function AppStat({ node }: NodeProps<StatProps>) {
                         ))}
                     </div>
                 ) : caption ? <div className="text-xs text-[var(--text-muted)] bfa-stat__caption">{caption}</div> : null}
+                <MeasureStatPeriod period={measure?.period ?? null} />
+                <MeasureAsOf asOf={resolved.asOf} />
                 {sparkData.length >= 2 ? (
                     <div className="mt-1.5 bfa-stat__trend" data-app-stat-trend="true">
                         <LineChart width={96} height={28} data={sparkData}>

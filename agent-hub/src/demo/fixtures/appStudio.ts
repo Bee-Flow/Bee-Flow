@@ -586,6 +586,13 @@ export const ROUTES = {
         }
         return { success: true, isPublished: app.isPublished, sharedGroups: app.sharedGroups, publishedVersion: app.publishedVersion };
     },
+    // The demo app is built by its owner alone: no builders, nothing waits for the owner.
+    'GET /api/studio-apps/:id/builders': ({ state, params }: Ctx) => {
+        const app = findApp(state, params.id);
+        if (!app) return notFound();
+        return { role: 'owner', people: [{ userId: app.userId, role: 'owner', name: 'Demo user', email: null }] };
+    },
+    'GET /api/studio-apps/:id/pending-changes': () => ({ changes: [] }),
     'GET /api/studio-apps/:id/versions': ({ state, params }: Ctx) => ({
         versions: state.versions.filter(v => v.appId === params.id),
     }),
@@ -661,6 +668,10 @@ export const ROUTES = {
     },
     'GET /api/studio-apps/:id/members': () => ({ members: [] }),
     'GET /api/studio-apps/:id/data/connectors': () => ({ connectors: [] }),
+    // The Tests view and the dot beside the save status: a demo app has no saved tests.
+    'GET /api/studio-apps/:id/tests': () => ({ ok: true, tests: [], coverage: { actions: { covered: 0, total: 0, uncovered: [] } }, kinds: ['action'] }),
+    // The editor header asks whether a publication waits for its check: a demo app has none.
+    'GET /api/studio-apps/:id/golive/waiting': () => ({ waiting: null, round: null }),
 
     // ---- preview-mode actions ----
     'POST /api/studio-apps/:id/actions/:actionId/step': ({ state, params, body }: Ctx) => {

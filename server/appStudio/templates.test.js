@@ -723,7 +723,7 @@ test('app-support-desk stays inside the definition budget', () => {
     }
 
     assert.ok(def.screens.length <= LIMITS.MAX_SCREENS, 'screens');
-    assert.ok(nodes <= LIMITS.MAX_TOTAL_NODES, `nodes ${nodes} <= ${LIMITS.MAX_TOTAL_NODES}`);
+    assert.ok(nodes <= LIMITS.MAX_SCREEN_NODES, `nodes ${nodes} <= ${LIMITS.MAX_SCREEN_NODES} (the whole app inside one screen's budget)`);
     assert.ok(Object.keys(def.actions || {}).length <= LIMITS.MAX_ACTIONS, 'actions');
     // The split layout spends one of the five nesting levels; going over is the
     // most likely way a future edit breaks this template.

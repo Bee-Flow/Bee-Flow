@@ -10,6 +10,7 @@ import { STYLE_VALUE_CONTROLS, isBaseValueType } from './styleValueControls';
 import TokenColorField from './TokenColorField';
 import { colourTokensOf } from './colourTokens';
 import { earnedKnobGroups, type EarnedKnobGroup } from './extensionKnobGroups';
+import { layoutDrawsGroup, layoutTypeOf } from './LayoutSection';
 import type { AppDefinition, AppNode } from './appDefinition';
 import type { KnobSpec } from './styleKnobMeta.types';
 
@@ -88,7 +89,8 @@ function KnobControl({ group, knob, style, patch, definition, disabled }: GroupP
 function KnobGroup(props: GroupProps) {
     const { t } = useTranslation();
     const { group, style, patch, disabled } = props;
-    const title = group.handler?.title ? t(group.handler.title[0], group.handler.title[1]) : group.name;
+    // Never the group's id: a group without a title of its own is still a heading a person can read.
+    const title = group.handler?.title ? t(group.handler.title[0], group.handler.title[1]) : t('studio_editor.inspector.group_more', 'More style options');
     const anySet = group.knobs.some((k) => style[k] !== undefined && style[k] !== null);
     return (
         <Disclosure title={title}>
@@ -122,7 +124,8 @@ interface ExtensionKnobGroupsProps {
 }
 
 export default function ExtensionKnobGroups({ knobs, node, isSection, ...rest }: ExtensionKnobGroupsProps) {
-    const groups = earnedKnobGroups(knobs, isSection ? null : (node?.type ?? null));
+    const groups = earnedKnobGroups(knobs, isSection ? null : (node?.type ?? null))
+        .filter((group) => !layoutDrawsGroup(group.name, layoutTypeOf(isSection, node), knobs));
     if (!groups.length) return null;
     return <>{groups.map((group) => <KnobGroup key={group.name} group={group} {...rest} />)}</>;
 }

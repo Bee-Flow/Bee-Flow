@@ -10,6 +10,8 @@
 // raw keys should keep their own inline factory instead.
 
 /** Identity translator: returns the string fallback when given, else the key. */
+import type { TranslationValue } from '../hooks/useTranslation';
+
 export function tStub(key: string, fallbackOrParams?: unknown): string {
     return typeof fallbackOrParams === 'string' ? fallbackOrParams : key;
 }
@@ -34,4 +36,20 @@ export function tParams(key: string, fallbackOrParams?: unknown, params?: Record
         params ?? (fallbackOrParams && typeof fallbackOrParams === 'object' ? (fallbackOrParams as Record<string, unknown>) : undefined);
     for (const [k, v] of Object.entries(vars || {})) s = s.split(`{${k}}`).join(String(v));
     return s;
+}
+
+/**
+ * A TranslationContext value in another language, for a test that renders a component in a Dutch
+ * session without mocking the hook module:
+ *
+ *   <TranslationContext.Provider value={dictionaryTranslation({ 'x.y': 'Jaarlijks' }, 'nl')}>…
+ *
+ * A key missing from the dictionary falls back to the English given at the call site.
+ */
+export function dictionaryTranslation(dictionary: Record<string, string>, locale: string): TranslationValue {
+    const t = (key: string | undefined, fallbackOrParams?: unknown, params?: Record<string, unknown> | null) => {
+        const own = key != null ? dictionary[key] : undefined;
+        return tParams(key ?? '', own ?? fallbackOrParams, (params ?? (typeof fallbackOrParams === 'object' ? fallbackOrParams : undefined)) as Record<string, unknown> | undefined);
+    };
+    return { t, locale, resolvedLocale: locale, setLocale: () => {}, isLoading: false, strings: dictionary };
 }

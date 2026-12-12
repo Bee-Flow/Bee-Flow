@@ -76,6 +76,7 @@ function RunBody({
             previewRole={previewRole}
             vars={vars}
             setVar={setVar}
+            navigate={onNavigate}
             forms={forms}
             screenParams={screenParams}
             registerFormValue={registerFormValue}

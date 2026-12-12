@@ -13,17 +13,20 @@ const { STEP_RETRY, MAX_TRANSACTION_STEPS } = require('../../shared/appDefinitio
 const { MAX_PARALLEL_BRANCHES } = require('../../shared/appDefinition/parallelRules.mjs');
 // The client trigger bounds (schema 3) live with their shapes, for the same reason.
 const { CLIENT_TRIGGER_LIMITS } = require('../../shared/appDefinition/clientTriggers.mjs');
+// The budgets per screen and the screen count are settings of the installation (appBudgets.mts):
+// the numbers here are their defaults, for the catalogue the editor reads.
+const { BUDGET_DEFAULTS, appBudgets, definitionByteCeiling, assertWithinBudgets } = require('../appBudgets.mts');
 
 // ---------------------------------------------------------------------------
 // Hard ceilings (abuse guards; far above any real app)
 // ---------------------------------------------------------------------------
 
 const LIMITS = {
-    // 40 since App Design v2: nav groups + the sidebar/overflow shells make a
-    // many-screen app actually navigable — 20 was the flat-top-tabs ceiling.
-    MAX_SCREENS: 40,
+    // Screens in one app. The budgets hold per screen, so an app may be large.
+    MAX_SCREENS: BUDGET_DEFAULTS.screens,          // STUDIO_APP_MAX_SCREENS
     MAX_SECTIONS_PER_SCREEN: 40,
-    MAX_TOTAL_NODES: 500,        // sections + components across the whole app
+    MAX_SCREEN_NODES: BUDGET_DEFAULTS.screenNodes,  // sections + components on ONE screen (STUDIO_APP_SCREEN_MAX_NODES)
+    MAX_SCREEN_BYTES: BUDGET_DEFAULTS.screenBytes,  // one screen as stored JSON (STUDIO_APP_SCREEN_MAX_BYTES)
     MAX_ACTIONS: 200,            // was 60 (2026-11): per-document pipelines + helper actions
     // v3: section → container → container → container → container → leaf.
     // Raised from 5 because at 5 a `tab` could only hold LEAF components:
@@ -34,7 +37,8 @@ const LIMITS = {
     // 8 since 2026-11 (was 6): two wrapper levels over section→tabs→tab→modal→form→input.
     MAX_DEPTH: 8,
     MAX_STRING: 5000,            // any single string prop
-    MAX_DEFINITION_BYTES: 512 * 1024,
+    // The whole stored document (STUDIO_APP_MAX_DEFINITION_BYTES): it is still stored, checked and saved as one.
+    get MAX_DEFINITION_BYTES() { return definitionByteCeiling(appBudgets()); },
     MAX_SELECT_OPTIONS: 100,
     MAX_TABLE_COLUMNS: 12,
     MAX_KEYVALUE_FIELDS: 20,
@@ -136,4 +140,7 @@ const LIMITS = {
 
 module.exports = {
     LIMITS,
+    // The store refuses a definition over a budget with it (stores/studioApp/apps.js reads it here,
+    // through componentSpecs, the one appStudio module the store already depends on).
+    assertWithinBudgets,
 };

@@ -110,6 +110,7 @@ export type BuilderEvent =
     | { type: 'image'; data: string; mimeType: string; caption: string | null }
     | { type: 'validation_errors'; errors: ValidationIssue[]; warnings: ValidationIssue[] }
     | { type: 'usage'; inputTokens: number; outputTokens: number; iter: number | null }
+    | { type: 'test_report'; text: string; verdict: string | null; summary: OpenRecord | null }
     | { type: 'done'; appId: string | null; finalized: boolean }
     | { type: 'error'; message: string; code: string | null }
     | { type: 'unknown'; event: string; data: unknown };

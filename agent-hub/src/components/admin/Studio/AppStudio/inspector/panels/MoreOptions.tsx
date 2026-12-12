@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { ItemField } from './SpecListField';
 import { usePatch } from './kit';
 import { planMoreOptions, nestedPath } from './moreOptionsPlan';
-import { humanize, isClearedProp, itemTitle, setItemKey } from './specProps';
+import { isClearedProp, itemTitle, setItemKey } from './specProps';
+import { specPropLabel } from './specPropLabel';
 import useTranslation from '@/hooks/useTranslation';
 import Disclosure from '@/components/shared/Disclosure';
 import type { ListPlan } from './moreOptionsPlan';
@@ -86,7 +87,7 @@ function ItemBox({ title, children }: { title: string; children: ReactNode }) {
 function ListExtras({ plan, items, onChange, definition, node }: ExtrasProps) {
     const { t } = useTranslation();
     const shape = plan.fs.itemShape || {};
-    const list = humanize(plan.key);
+    const list = specPropLabel(plan.key, t);
     const replace = (i: number, next: ListItem) => onChange(items.map((it, j) => (j === i ? next : it)));
     return (
         <div className="flex flex-col gap-2" data-more-list={plan.key}>
@@ -104,7 +105,7 @@ function ListExtras({ plan, items, onChange, definition, node }: ExtrasProps) {
                         const subs = asItems(item[n.key]);
                         const replaceSub = (j: number, next: ListItem) => replace(i, { ...item, [n.key]: subs.map((s, k) => (k === j ? next : s)) });
                         return subs.map((sub, j) => (isItem(sub) ? (
-                            <ItemBox key={`${n.key}-${j}`} title={`${humanize(n.key)} · ${itemTitle(sub, subShape) || `#${j + 1}`}`}>
+                            <ItemBox key={`${n.key}-${j}`} title={`${specPropLabel(n.key, t)} · ${itemTitle(sub, subShape) || `#${j + 1}`}`}>
                                 <ItemExtras path={nestedPath(plan.key, n.key)} keys={n.extraKeys} shape={subShape} item={sub} update={(next) => replaceSub(j, next)} definition={definition} node={node} />
                             </ItemBox>
                         ) : null));

@@ -76,7 +76,7 @@
                             <div class="flex flex-col gap-1 text-left">
                               <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_qty0001-input">
                                 "Quantity"
-                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_qty0001-input" name="quantity" step="1" type="number" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" autocomplete="off" id="cmp_qty0001-input" inputmode="text" name="quantity" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
               <div class="pt-3" data-app-tabpanel="inactive" hidden="" role="tabpanel" style="display: none">
                 <div class="app-node app-span-12 min-w-0" data-app-type="tab" data-node-id="cmp_tabnote" style="grid-column: span 12 / span 12">
                   <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">

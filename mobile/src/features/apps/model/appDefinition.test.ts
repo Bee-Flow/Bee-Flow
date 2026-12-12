@@ -61,6 +61,38 @@ describe('modal', () => {
     });
 });
 
+describe('code_component', () => {
+    it('is named in the banner by default, left out when its component says hide, and gone when turned off', () => {
+        const withDecls = (phone: string | undefined, extra: Record<string, unknown> = {}) =>
+            planScreen({
+                ...app([node('code_component', { props: { component: 'Timeline', ...extra } })]),
+                codeComponents: { Timeline: phone ? { phone } : {} },
+            } as AppDefinition);
+        expect(withDecls(undefined).unsupported).toEqual(['code_component']);
+        expect(withDecls('notice').unsupported).toEqual(['code_component']);
+        expect(withDecls('hide').unsupported).toEqual([]);
+        expect(withDecls('notice', { enabled: false }).unsupported).toEqual([]);
+        expect(withDecls('hide').blocks).toEqual([]);
+    });
+
+    it('reads a schema 4 app with result shapes and queries without losing a word or a button', () => {
+        const definition = {
+            ...app([
+                node('button', { props: { label: 'Approve' }, onClick: 'act_approve' }),
+                node('code_component', { props: { component: 'Timeline', queries: { rows: { kind: 'records', tableId: 'tbl_orders' } } } }),
+            ]),
+            schemaVersion: 4,
+            actions: { act_approve: { kind: 'sequence', steps: [], resultShape: { fields: { approved: 'boolean' } } } },
+            codeComponents: { Timeline: { phone: 'notice', events: { approve: { returns: true } }, queries: { rows: { params: { q: 'string' } } } } },
+        } as AppDefinition;
+        const plan = planScreen(definition);
+        const button = plan.blocks.find((b) => b.kind === 'button');
+        expect(button).toMatchObject({ kind: 'button', action: { actionId: 'act_approve', runnable: false } });
+        expect(button && button.kind === 'button' ? button.action.action.resultShape : null).toEqual({ fields: { approved: 'boolean' } });
+        expect(plan.unsupported).toEqual(['code_component']);
+    });
+});
+
 describe('spacer', () => {
     it('is empty space, not a visible rule', () => {
         const plan = planScreen(app([node('spacer', { props: { steps: 2 } })]));

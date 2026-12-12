@@ -50,6 +50,6 @@ describe('structureOps — the editor half', () => {
 
     it('reads the server limits from the catalogue snapshot', () => {
         expect(MAX_SECTIONS_PER_SCREEN).toBe(40);
-        expect(MAX_SCREENS).toBe(40);
+        expect(MAX_SCREENS).toBe(300);
     });
 });

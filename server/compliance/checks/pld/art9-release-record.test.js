@@ -87,7 +87,9 @@ let clock;
 test.before(async () => { clock = await pinPgliteNow(pg, NOW); });
 test.after(async () => { unload(); await pg.close(); });
 
-const daysAgo = (n) => new Date(Date.now() - n * D);
+// One reading of the clock per row: two readings a millisecond apart would make the days between two
+// of its dates one less than asked.
+const daysAgo = (n, now = Date.now()) => new Date(now - n * D);
 
 let seq = 0;
 /** A solution of org1 with `releases` gallery releases, the newest `lastReleaseDaysAgo` back. */
@@ -124,21 +126,23 @@ function noPersonalData(r) {
 }
 
 function solutionRow(id, { releases = 1, lastReleaseDaysAgo = 30, updatedDaysAgo = 40, version = '1.2.0', name = `Solution ${id}` } = {}) {
+    const now = Date.now();
     return {
         id, name,
-        updated_at: daysAgo(updatedDaysAgo),
+        updated_at: daysAgo(updatedDaysAgo, now),
         release_count: releases,
-        last_release_at: releases ? daysAgo(lastReleaseDaysAgo) : null,
+        last_release_at: releases ? daysAgo(lastReleaseDaysAgo, now) : null,
         last_version: releases ? version : null,
     };
 }
 function webpageRow(id, { releases = 1, lastReleaseDaysAgo = 10, updatedDaysAgo = 12, name = `Page ${id}` } = {}) {
+    const now = Date.now();
     return {
         id, name,
-        updated_at: daysAgo(updatedDaysAgo),
+        updated_at: daysAgo(updatedDaysAgo, now),
         published_version_id: releases ? `v-${id}` : null,
         release_count: releases,
-        last_release_at: releases ? daysAgo(lastReleaseDaysAgo) : null,
+        last_release_at: releases ? daysAgo(lastReleaseDaysAgo, now) : null,
     };
 }
 

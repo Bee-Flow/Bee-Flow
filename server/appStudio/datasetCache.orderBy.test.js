@@ -1,7 +1,7 @@
 /**
  * `orderBy` in the two places a read is keyed: the dataset cache's params hash
- * and the server render's data cache key. A descriptor or binding without it
- * keeps exactly the key it had; one with it gets its own.
+ * and the server render's data cache key. A binding without it keeps exactly the
+ * render key it had; a descriptor or binding with it gets its own.
  *
  * Run: node --test appStudio/datasetCache.orderBy.test.js
  */
@@ -18,9 +18,9 @@ const { _test: render } = require('../services/appStudioRender');
 
 const DESCRIPTOR = { filters: [{ field: 'status', op: 'eq', value: 'open' }], groupBy: [{ field: 'owner' }], aggregates: [{ fn: 'count', as: 'n' }], sort: [{ field: 'n', dir: 'desc' }], limit: 10 };
 
-test('the params hash of a descriptor without orderBy is the hash it always was', () => {
-    const pinned = '{"aggregates":[{"as":"n","fn":"count"}],"filters":[{"field":"status","op":"eq","value":"open"}],"groupBy":[{"field":"owner"}],"limit":10,"sort":[{"dir":"desc","field":"n"}],"table":"tasks"}';
-    const expected = crypto.createHash('sha256').update(`params:v1:${pinned}`).digest('hex');
+test('the params hash is the hash of the whole descriptor; an orderBy of null is no orderBy', () => {
+    const pinned = '{"descriptor":{"aggregates":[{"as":"n","fn":"count"}],"filters":[{"field":"status","op":"eq","value":"open"}],"groupBy":[{"field":"owner"}],"limit":10,"sort":[{"dir":"desc","field":"n"}]},"table":"tasks"}';
+    const expected = crypto.createHash('sha256').update(`params:v2:${pinned}`).digest('hex');
     assert.strictEqual(computeParamsHash('tasks', DESCRIPTOR), expected);
     assert.strictEqual(computeParamsHash('tasks', { ...DESCRIPTOR, orderBy: null }), expected);
 });

@@ -666,7 +666,7 @@ test('the template stays inside the definition budget', () => {
         for (const section of screen.sections || []) { nodes += 1; walk(section.children, 2); }
     }
     assert.ok(def.screens.length <= LIMITS.MAX_SCREENS, 'screens');
-    assert.ok(nodes <= LIMITS.MAX_TOTAL_NODES, `nodes ${nodes} <= ${LIMITS.MAX_TOTAL_NODES}`);
+    assert.ok(nodes <= LIMITS.MAX_SCREEN_NODES, `nodes ${nodes} <= ${LIMITS.MAX_SCREEN_NODES} (the whole app inside one screen's budget)`);
     assert.ok(Object.keys(def.actions || {}).length <= LIMITS.MAX_ACTIONS, 'actions');
     assert.ok(maxDepth <= LIMITS.MAX_DEPTH, `depth ${maxDepth} <= ${LIMITS.MAX_DEPTH}`);
     assert.ok(definition.variables.length <= LIMITS.MAX_VARIABLES, 'variables');

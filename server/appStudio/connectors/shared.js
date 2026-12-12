@@ -90,18 +90,31 @@ function publicConnector(c) {
 }
 
 /**
- * The connectors declared in a data model, as a safe public projection. Reads
- * ONLY model.connectors — the FE never learns an owner's pinned args or creds.
+ * A source of the warehouse: a connector with a load block. Its rows are loaded into a raw table that
+ * the owner alone reads, so it is a connector only where the caller asks for sources (`sources`).
+ * @param {unknown} c
  */
-function listConnectors(model) {
-    const list = (model && Array.isArray(model.connectors)) ? model.connectors : [];
-    return list.filter(isValidConnector).map(publicConnector);
+function isSource(c) {
+    return isPlainObject(c) && isPlainObject(/** @type {{ load?: unknown }} */ (c).load);
 }
 
-/** Resolve a connector by id from the model (own-property, no proto walk). */
-function findConnector(model, connectorId) {
+/**
+ * The connectors declared in a data model, as a safe public projection. Reads
+ * ONLY model.connectors — the FE never learns an owner's pinned args or creds.
+ * The warehouse's sources are left out unless `sources` (the owner, the builder's own list).
+ */
+function listConnectors(model, { sources = false } = {}) {
+    const list = (model && Array.isArray(model.connectors)) ? model.connectors : [];
+    return list.filter((c) => isValidConnector(c) && (sources || !isSource(c))).map(publicConnector);
+}
+
+/**
+ * Resolve a connector by id from the model (own-property, no proto walk). A source of the warehouse
+ * is found only with `sources` (an owner's own route): no viewer and no step of an app runs one.
+ */
+function findConnector(model, connectorId, { sources = false } = {}) {
     if (!model || !Array.isArray(model.connectors) || typeof connectorId !== 'string') return null;
-    return model.connectors.find((c) => isValidConnector(c) && c.id === connectorId) || null;
+    return model.connectors.find((c) => isValidConnector(c) && c.id === connectorId && (sources || !isSource(c))) || null;
 }
 
 // ── Viewer-param sanitation ─────────────────────────────────────────
@@ -179,11 +192,11 @@ function unwrapListEnvelope(value) {
     return value;
 }
 
-// Coerce an external payload into a bounded row array.
 /**
+ * Coerce an external payload into a bounded row array, and say whether the cap left rows out.
  * @param {number} [cap]
  */
-function toRows(value, cap = MAX_CONNECTOR_ROWS) {
+function toRowsCapped(value, cap = MAX_CONNECTOR_ROWS) {
     let rows;
     if (Array.isArray(value)) rows = value;
     else if (value === null || value === undefined) rows = [];
@@ -191,7 +204,25 @@ function toRows(value, cap = MAX_CONNECTOR_ROWS) {
         const unwrapped = unwrapListEnvelope(value);
         rows = Array.isArray(unwrapped) ? unwrapped : [unwrapped];
     }
-    return rows.slice(0, Math.max(0, cap));
+    const limit = Math.max(0, cap);
+    return { rows: rows.slice(0, limit), truncated: rows.length > limit };
+}
+
+// Coerce an external payload into a bounded row array.
+/**
+ * @param {number} [cap]
+ */
+function toRows(value, cap = MAX_CONNECTOR_ROWS) {
+    return toRowsCapped(value, cap).rows;
+}
+
+/**
+ * The row cap of one run: a server-origin `rowCap` (a positive number, Infinity included), or the
+ * runtime cap. Only internal callers set it (runConnector's `rowCap`); a viewer request cannot.
+ * @param {unknown} rowCap
+ */
+function rowCapOf(rowCap) {
+    return typeof rowCap === 'number' && rowCap > 0 ? rowCap : MAX_CONNECTOR_ROWS;
 }
 
 // Walk a dot path ('data.items') defensively; own-props only.
@@ -255,6 +286,8 @@ module.exports = {
     filterDeclaredParams,
     unwrapListEnvelope,
     toRows,
+    toRowsCapped,
+    rowCapOf,
     getByPath,
     integrationIdsFor,
 };
@@ -266,4 +299,5 @@ module.exports = {
  * @typedef {{ id: string, kind: string, name?: string, params?: ConnectorParam[], integrationId?: string, runAs?: string, tool?: string, fixedArgs?: Record<string, unknown>, rowsPath?: string, chain?: ChainStep[], automationId?: string, url?: string, headers?: Record<string, unknown>, auth?: ConnectorAuth, maxRows?: number, nextPagePath?: string, method?: string, body?: unknown, sync?: import('../connectorSync').SyncBlock }} Connector  A connector as stored on model.connectors[].
  * @typedef {{ id: string, userId: string, organizationId?: string, name?: string }} ConnectorApp  The studio app a connector runs for.
  * @typedef {Record<string, unknown>} ConnectorRow
+ * @typedef {{ rows: any[], truncated?: boolean, droppedFrom?: string | null, skipped?: number, partial?: boolean, nextPage?: any, grains?: any[], meta?: Record<string, unknown> }} ConnectorRunResult  What a run answers, whichever kind ran: `truncated` when rows were left out at the row cap; under a sync's `order`, `droppedFrom` (where those rows start) and `skipped` (rows at or below the watermark left out before the cut).
  */

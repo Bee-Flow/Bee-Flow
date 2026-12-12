@@ -4,6 +4,7 @@ import FormulaField from './FormulaField';
 import { useCatalogComponents } from '../panels/SpecPanel';
 import IconButton from '@/components/shared/IconButton';
 import { INPUT_CLS } from '../panels/kit';
+import { specPropLabel } from '../panels/specPropLabel';
 import { getComponentEntry } from '../../runtime/componentRegistry';
 import useTranslation from '@/hooks/useTranslation';
 import type { AppDefinition, AppNode, FormulaValue } from '../appDefinition';
@@ -104,10 +105,10 @@ export default function ComputedPropsEditor({ node, value, onChange, definition 
                             disabled={disabled}
                             aria-label={t('studio_apps_insp.logic.computed_property', 'Computed property')}
                         >
-                            <option value={key}>{humanize(key)}</option>
-                            {available.map((k) => <option key={k} value={k}>{humanize(k)}</option>)}
+                            <option value={key}>{specPropLabel(key, t)}</option>
+                            {available.map((k) => <option key={k} value={k}>{specPropLabel(k, t)}</option>)}
                         </select>
-                        <IconButton ariaLabel={t('studio_apps_insp.logic.remove_computed', 'Remove computed {key}', { key })} onClick={() => removeKey(key)} disabled={disabled} variant="danger" size="sm">
+                        <IconButton ariaLabel={t('studio_apps_insp.logic.remove_computed', 'Remove computed {key}', { key: specPropLabel(key, t) })} onClick={() => removeKey(key)} disabled={disabled} variant="danger" size="sm">
                             <X />
                         </IconButton>
                     </div>
@@ -145,9 +146,4 @@ function inferProps(defaultProps: Record<string, unknown> | undefined): Record<s
         out[key] = { type: isBinding ? 'binding' : 'string' };
     }
     return out;
-}
-
-function humanize(key: string): string {
-    const words = String(key).replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
-    return words.charAt(0).toUpperCase() + words.slice(1);
 }

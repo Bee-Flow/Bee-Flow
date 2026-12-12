@@ -16,8 +16,10 @@ const OWNED_PREFIXES = ['app_studio.builder.'];
 const owned = (key) => OWNED_PREFIXES.some((p) => key.startsWith(p));
 
 test('every English app-builder key has a Dutch one (or is declared identical)', () => {
-    const same = new Set(SAME_AS_ENGLISH);
-    const untranslated = Object.keys(GUI_DEFAULTS).filter((k) => owned(k) && !(k in NL_TRANSLATIONS) && !same.has(k));
+    // A key added later has its Dutch in the namespace file (i18n/defaults/nl/app_studio.json).
+    const later = require('../i18n/defaults/nl/app_studio.json');
+    const same = new Set([...SAME_AS_ENGLISH, ...later.sameAsEnglish]);
+    const untranslated = Object.keys(GUI_DEFAULTS).filter((k) => owned(k) && !(k in NL_TRANSLATIONS) && !(k in later.translations) && !same.has(k));
     assert.deepStrictEqual(untranslated, []);
 });
 

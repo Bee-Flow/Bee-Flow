@@ -2049,7 +2049,6 @@
     "studio_apps_runtime.inputs.add_to": "Toevoegen aan {label}",
     "studio_apps_runtime.inputs.all_selected": "Alle opties zijn geselecteerd",
     "studio_apps_runtime.inputs.amount": "Bedrag",
-    "studio_apps_runtime.inputs.bad_number": "Vul een getal in — gebruik een punt als decimaalteken.",
     "studio_apps_runtime.inputs.choice": "Keuze",
     "studio_apps_runtime.inputs.choices": "Keuzes",
     "studio_apps_runtime.inputs.choose": "Kiezen…",

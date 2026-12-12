@@ -1,7 +1,7 @@
 {
   "translations": {
     "studio_apps_turn.images_total": "Met {name} komen de afbeeldingen samen boven {max} MB uit — verwijder er een of voeg een kleinere toe.",
-    "studio_apps_turn.save_failed": "Je wijzigingen konden niet worden opgeslagen, dus de AI is niet gestart: {error} Je bericht staat nog in het veld."
+    "studio_apps_turn.not_started": "{reason} Daarom is de AI niet gestart; je bericht staat nog in het veld."
   },
   "sameAsEnglish": []
 }

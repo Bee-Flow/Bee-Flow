@@ -55,13 +55,43 @@ test('every kind has an explicit, valid answer for every execution form', () => 
 });
 
 test('a kind nobody declared is refused in every execution form', () => {
+    // A saved test never runs an unknown kind: it records it, like a write it would make. Its egress counts as outbound.
+    const fallback = /** @type {Record<string, string>} */ ({ mcpDryRun: 'skip', test: 'capture', egress: 'outbound' });
     for (const form of Object.keys(POLICY_FORMS)) {
-        const expected = form === 'mcpDryRun' ? 'skip' : 'refuse';
+        const expected = fallback[form] ?? 'refuse';
         for (const kind of ['never_heard_of', 'constructor', '__proto__', '', null, undefined, 7]) {
             assert.equal(registry.stepPolicy(kind, /** @type {any} */ (form)), expected, `${String(kind)} / ${form}`);
         }
     }
     assert.equal(registry.stepMetaOf('toString'), null);
+});
+
+test('a saved test runs only what stays inside the run, and records or mocks the rest', () => {
+    const answer = (/** @type {string} */ kind) => registry.stepPolicy(kind, 'test');
+    for (const kind of ['condition', 'loop', 'switch', 'call_action', 'set_variable']) assert.equal(answer(kind), 'run', kind);
+    for (const kind of ['ai_extract', 'ai_generate', 'kb_query', 'kb_log_query', 'dataset_query', 'ai_browse']) assert.equal(answer(kind), 'mock', kind);
+    for (const kind of ['send_email', 'request_approval', 'run_automation', 'create_record', 'update_record', 'delete_record', 'fill_document', 'generate_file', 'copy_document']) {
+        assert.equal(answer(kind), 'capture', kind);
+    }
+    for (const kind of ['navigate', 'toast', 'open_modal', 'confirm', 'refresh']) assert.equal(answer(kind), 'skip', kind);
+    // Nothing that reaches out of Bee Flow runs in a test; the code sandbox has no network.
+    for (const [kind, meta] of Object.entries(registry.STEP_META)) {
+        if (kind === 'code') continue;
+        if (meta.side === 'server' && meta.policy.test === 'run') assert.fail(`${kind}: a server step in a test is mocked or recorded`);
+    }
+    assert.equal(answer('code'), 'run');
+});
+
+test('every step that can carry data out of Bee Flow says so, and nothing else does', () => {
+    const outbound = Object.keys(registry.STEP_META).filter((k) => registry.stepPolicy(k, 'egress') === 'outbound').sort();
+    assert.deepEqual(outbound, ['ai_browse', 'ai_extract', 'ai_generate', 'http_request', 'kb_query', 'open_url', 'redact_pdf', 'run_automation', 'send_email']);
+});
+
+test('a step kind without an egress answer fails the catalogue check', () => {
+    const good = fixtures[0];
+    const { egress: _drop, ...policy } = good.policy;
+    assert.match(registry.stepKindProblems({ ...good, policy }, 'zz_guarded').join('\n'), /policy\.egress must be one of outbound, internal/);
+    assert.match(registry.stepKindProblems({ ...good, policy: { ...good.policy, egress: 'maybe' } }, 'zz_guarded').join('\n'), /policy\.egress/);
 });
 
 test('a row without a form is refused for that form', () => {
@@ -193,7 +223,7 @@ test('a registry file joins the kind lists after the base kinds', () => {
 test('its policy rows put it in the derived lists, and nowhere it did not ask for', () => {
     const lists = registry.policyLists(fixtureTable);
     const holding = (/** @type {string} */ kind) => Object.keys(lists).filter((name) => lists[name].includes(kind)).sort();
-    assert.deepEqual(holding('zz_probe'), ['aiStepKinds', 'backgroundRefusedKinds', 'heavyStepKinds', 'hookStepKinds', 'mcpDryRunKinds', 'mcpLiveKinds', 'mcpMockableKinds', 'publicDeniedKinds', 'recordWriteKinds', 'retryUnsafeKinds']);
+    assert.deepEqual(holding('zz_probe'), ['aiStepKinds', 'backgroundRefusedKinds', 'heavyStepKinds', 'hookStepKinds', 'mcpDryRunKinds', 'mcpLiveKinds', 'mcpMockableKinds', 'publicDeniedKinds', 'recordWriteKinds', 'retryUnsafeKinds', 'testMockKinds']);
     assert.deepEqual(holding('zz_guarded'), ['hookControlKinds']);
 });
 
@@ -212,6 +242,9 @@ test('an incomplete registry file fails the load, with the reason', () => {
     assert.deepEqual(problems({}), []);
     assert.match(problems({ policy: undefined }).join('\n'), /policy/);
     assert.match(problems({ policy: { ...good.policy, unattended: undefined } }).join('\n'), /policy\.unattended/);
+    // A saved test must know what to do with the kind: run it, mock it, record it or leave it to the page.
+    assert.match(problems({ policy: { ...good.policy, test: undefined } }).join('\n'), /policy\.test/);
+    assert.match(problems({ policy: { ...good.policy, test: 'maybe' } }).join('\n'), /policy\.test/);
     assert.match(problems({ policy: { ...good.policy, mailboxHook: 'maybe' } }).join('\n'), /policy\.mailboxHook/);
     assert.match(problems({ policy: { ...good.policy, webhook: 'run' } }).join('\n'), /policy\.webhook is not an execution form/);
     assert.match(problems({ policy: { ...good.policy, click: 'browser' } }).join('\n'), /cannot run in the browser/);

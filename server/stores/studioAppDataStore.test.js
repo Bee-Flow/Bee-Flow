@@ -16,6 +16,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { withTransactionVia } = require('../testUtils/txFake');
+const { makeTableStatsFake } = require('../testUtils/tableStatsFake');
 
 process.env.NODE_ENV = 'test';
 
@@ -33,7 +34,16 @@ const tables = {
     studio_app_dataset_cache: [],
     studio_app_members: [],
     studio_app_attachments: [],
+    studio_app_table_stats: [],
+    // Read by a save that restructures a table (stores/studioAppData/tableBusy.mts): nothing runs here.
+    studio_app_table_jobs: [],
+    studio_app_connector_sync: [],
+    // Every save of a model is kept (stores/studioAppData/dataModelVersions.mts); nothing here reads it back.
+    studio_app_data_model_versions: [],
 };
+
+// The data versions and row counts (stores/studioAppData/rowCounts.js) on studio_app_table_stats.
+const statsFake = makeTableStatsFake(tables);
 
 function stripCast(tok) { return tok.replace(/::[a-z\[\]]+/gi, '').trim(); }
 
@@ -150,6 +160,8 @@ function dispatch(sql, params = []) {
         return { rows: [], rowCount: 0 };
     }
     if (/^(CREATE|ALTER|DROP|DO)\b/i.test(s)) return { rows: [], rowCount: 0 };
+    const stats = statsFake.answer(s, params);
+    if (stats) return stats;
     if (/^SELECT/i.test(s)) return doSelect(s, params);
     if (/^INSERT/i.test(s)) return doInsert(s, params);
     if (/^UPDATE/i.test(s)) return doUpdate(s, params);

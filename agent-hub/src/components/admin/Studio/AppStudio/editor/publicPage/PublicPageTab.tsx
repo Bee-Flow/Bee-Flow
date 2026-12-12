@@ -9,6 +9,8 @@ import type { PublicAccess } from './publicPageModel';
 import PublicPageReach from './PublicPageReach';
 import { EntryAndTitle, LookOverride, ScreenPicker } from './PublicPageSettings';
 import PublicPageUrls from './PublicPageUrls';
+import { useMayDo } from '../../collab/buildRights';
+import OwnerPart from '../../collab/OwnerPart';
 
 /**
  * The publish modal's "Public page" tab: a bounded part of the app that
@@ -58,6 +60,8 @@ function Intro({ t, on, disabled, onToggle }: { t: TranslateFn; on: boolean; dis
 
 export default function PublicPageTab({ appId, definition, onCommit, readOnly = false, audience }: PublicPageTabProps) {
     const { t } = useTranslation();
+    // Public pages and their links are the owner's (collab/buildRights.ts): a builder reads nothing here.
+    const mayPublic = useMayDo('public_pages');
     const pa = readPublicAccess(definition);
     const screens = definition?.screens || [];
     const disabled = readOnly || !onCommit || !definition;
@@ -67,6 +71,13 @@ export default function PublicPageTab({ appId, definition, onCommit, readOnly = 
         if (updated !== definition) onCommit(updated);
     };
     const settings = pa ? { t, pa, screens, disabled, onChange: commit } : null;
+    if (!mayPublic) {
+        return (
+            <div className="space-y-2" data-testid="public-page-tab">
+                <OwnerPart text={t('studio_apps_public.owner_only', 'The owner of the app decides about its public page and its links.')} />
+            </div>
+        );
+    }
     return (
         <div className="space-y-4" data-testid="public-page-tab">
             <Intro t={t} on={!!pa} disabled={disabled || screens.length === 0} onToggle={(on) => commit(on ? openPublicAccess(definition) : null)} />

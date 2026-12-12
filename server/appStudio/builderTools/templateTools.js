@@ -9,6 +9,7 @@
 
 const { canonicalizeAppDefinition } = require('../canonicalize');
 const { schemaNewerMessage } = require('../schemaSince.mts');
+const { definitionFromTemplate } = require('../templateDefinition.mts');
 const { capStr } = require('./shared');
 const { persistDraft } = require('./persistence');
 const { rowCountsById } = require('./dataTools');
@@ -39,10 +40,14 @@ function loadTemplateRegistry() {
     try { return require('../templateRegistry'); } catch (_) { return null; }
 }
 
-/** The visibility scope for captured templates — see templateRegistry.js. */
+/**
+ * The visibility scope for captured templates — see templateRegistry.js. The person who asks: on a
+ * builder's turn that is the builder (`actorId`), never the owner whose app it is (`userId`), so a
+ * builder sees the templates a builder sees and not the owner's private ones.
+ */
 function viewerScope(draftWrap) {
     return {
-        userId: draftWrap?.userId,
+        userId: draftWrap?.actorId || draftWrap?.userId,
         orgIds: draftWrap?.orgId ? [draftWrap.orgId] : [],
     };
 }
@@ -196,19 +201,20 @@ async function applyApplyTemplate(draftWrap, args) {
      * connector, and nothing to look at. The docstring above says "deep-clones
      * the definition"; the REST create-from-template path does exactly that,
      * which is why the product UI never shows the hole.
-     * Same three steps as routes/studioApps.js: deep-clone (the built-in
-     * TEMPLATES constant is shared and must never be mutated), keep the name the
-     * app already has, canonicalize.
+     * The same recipe as the REST create (appStudio/templateDefinition.mts): deep-clone
+     * (the built-in TEMPLATES constant is shared and must never be mutated), keep the
+     * name the app already has, canonicalize, and keep the zone the draft was given
+     * when it was made if the template names none.
      */
-    const copy = JSON.parse(JSON.stringify(template.definition || {}));
-    const keepName = draftWrap.def?.meta?.name;
-    copy.meta = { ...(copy.meta || {}), ...(keepName ? { name: keepName } : {}) };
-    const fromTemplate = canonicalizeAppDefinition(copy);
-    if (fromTemplate.refused) return { error: `Template "${templateId}" cannot be applied: ${schemaNewerMessage(copy)}` };
+    const fromTemplate = definitionFromTemplate(template.definition, {
+        name: draftWrap.def?.meta?.name, zone: draftWrap.def?.format?.timeZone,
+    });
+    if (fromTemplate.refused) return { error: `Template "${templateId}" cannot be applied: ${schemaNewerMessage(fromTemplate.copy)}` };
+    const zoned = fromTemplate.def;
     // The template's uploaded files go into this app; the draft refers to their ids here.
     const { carryTemplateAssets } = require('../portableAssetStore.mts');
     const carried = await carryTemplateAssets({
-        app: { id: draftWrap.appId, userId: draftWrap.userId }, definition: fromTemplate.def,
+        app: { id: draftWrap.appId, userId: draftWrap.userId }, definition: zoned,
         seed: /** @type {{ seed?: unknown }} */ (template).seed, assets: /** @type {{ assets?: unknown }} */ (template).assets,
     });
     draftWrap.def = carried.definition;
@@ -303,6 +309,7 @@ async function applySaveAsTemplate(draftWrap, args) {
             definition: draftWrap.def,
             dataModel: draftWrap.dataModel || null,
             seedTables,
+            withTests: args?.withTests === true,
             meta: {
                 title,
                 description: capStr(args?.description, 400),
@@ -344,6 +351,8 @@ async function applySaveAsTemplate(draftWrap, args) {
                 ...(template.seed ? { seed: template.seed } : {}),
                 ...(template.datasets ? { datasets: template.datasets } : {}),
                 ...(template.assets ? { assets: template.assets } : {}),
+                // The app parts (the tests), from the register: appParts.mts.
+                ...require('../appParts.mts').pickParts(template),
             },
         });
     } catch (e) {

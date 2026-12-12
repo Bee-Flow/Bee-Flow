@@ -22,7 +22,7 @@ const transcriptCrypto = require('../stores/transcriptCrypto');
 const transcriptionStore = require('../stores/transcriptionStore');
 const kbStore = require('../stores/knowledgeBases');
 const sourcesStore = require('../stores/kbSources');
-const { eraseTranscriptions, eraseOrgTranscriptions } = require('./accountContentErasure');
+const { eraseTranscriptions, eraseOrgTranscriptions, eraseStudioApps } = require('./accountContentErasure');
 
 const fileSwaps = makeSwaps();
 const testSwaps = makeSwaps();
@@ -69,6 +69,18 @@ test('the organisation cascade arms them too', async () => {
     await transcriptionStore.createTranscription({ userId: 'gone-member', organizationId: 'org-erase', title: 'C', tags: [tag] });
     assert.equal(await eraseOrgTranscriptions('org-erase'), 1);
     assert.ok(await dueOf(watching));
+});
+
+test('an app whose delete is refused keeps its row, the other apps still go, and the step fails', async () => {
+    await pg.exec(`CREATE TABLE IF NOT EXISTS studio_apps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL)`);
+    await pg.query(`INSERT INTO studio_apps (id, user_id) VALUES ('refused', 'leaver-3'), ('fine', 'leaver-3')`);
+    const studioAppStore = require('../stores/studioAppStore');
+    testSwaps.swap(studioAppStore, 'deleteStudioApp', async (id) => {
+        if (id === 'refused') throw Object.assign(new Error('app database down'), { status: 503 });
+        await pg.query('DELETE FROM studio_apps WHERE id = $1', [id]);
+    });
+    await assert.rejects(eraseStudioApps('leaver-3'), /app database down/);
+    assert.deepEqual((await pg.query(`SELECT id FROM studio_apps WHERE user_id = 'leaver-3'`)).rows, [{ id: 'refused' }]);
 });
 
 test('a failing arm never fails the erasure', async () => {

@@ -109,7 +109,7 @@ export default function useStepReferences(definition: AppDefinition | null | und
             // call_action: the other actions of this app (never the one being edited).
             action: actionRefOptions(definition?.actions, actionId),
             // focus, scroll_to, set_ui: every component; StepField narrows it per step (./nodeRefOptions.ts).
-            node: collectNodes(definition),
+            node: collectNodes(definition, t),
         };
         return {
             options,

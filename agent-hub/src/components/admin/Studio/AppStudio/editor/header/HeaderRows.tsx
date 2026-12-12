@@ -1,7 +1,7 @@
 /**
  * What the header decides about below itself: the view-as-role banner, row 2
  * (EditorToolRow, in EDIT view only) and the views that replace the canvas
- * (Data, Logic, Roles), and the leave-Roles confirmation. The shell hides the canvas and the inspector while
+ * (Data, Logic, Roles, Tests), and the leave-Roles confirmation. The shell hides the canvas and the inspector while
  * one is open (onViewChange).
  */
 import { Eye } from 'lucide-react';
@@ -25,6 +25,7 @@ import EditorToolRow from '../EditorToolRow';
 const loadViews = () => import('../EditorViews');
 const DataView = lazy(() => loadViews().then((m) => ({ default: m.DataView })));
 const RolesView = lazy(() => loadViews().then((m) => ({ default: m.RolesView })));
+const TestsView = lazy(() => loadViews().then((m) => ({ default: m.TestsView })));
 
 interface PreviewRoleBannerProps {
     previewRole: string;
@@ -129,6 +130,13 @@ export function HeaderViewRows({
         return (
             <Suspense fallback={null}>
                 <RolesView app={app} definition={definition} onCommit={onCommit} onDirtyChange={onRolesDirtyChange} />
+            </Suspense>
+        );
+    }
+    if (view === 'tests') {
+        return (
+            <Suspense fallback={null}>
+                <TestsView appId={app.id} actionIds={Object.keys(definition?.actions ?? {})} disabled={streamLock} />
             </Suspense>
         );
     }

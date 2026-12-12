@@ -1,0 +1,565 @@
+'use strict';
+
+/**
+ * The tests of an app end to end: the real walker, host, mocks, expectations, test world and the
+ * real store on PGlite; only the app lookup, the executor and the audit are injected.
+ *
+ * Run: cd server && node --test appStudio/appTests/runTests.test.js
+ */
+
+const { test, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { pgliteDb } = require('../../testUtils/pgliteDb');
+const { makeTestStore } = require('../../stores/studioApp/tests.mts');
+const { saveTest, upsertTest, listTests, runTests, confirmTest, removeTest, readTest, verdictOf, emptyNote } = require('./runTests.mts');
+const { resetRunWindows, takeRunBudget } = require('../mcpRunAction.mts');
+const { prepareProposal, applyProposal, proposeOverMcp } = require('./proposals.mts');
+
+const OWNER = 'user_owner';
+const EDITOR = 'user_editor';
+
+const { pg, db } = pgliteDb();
+const store = makeTestStore(db, { revisionsMax: () => 50 });
+
+let appRow;
+let executed;
+let audits;
+let budgetCalls;
+let limits;
+let executeStep;
+
+function deps() {
+    return {
+        run: {
+            getApp: async (id) => (id === appRow.id ? appRow : null),
+            canWrite: (_app, userId) => userId === OWNER || userId === EDITOR,
+            getDataModel: async () => ({ model: { tables: [] } }),
+            executeStep: async (app, model, step, ctx) => {
+                executed.push({ step, ctx });
+                return executeStep(app, model, step, ctx);
+            },
+            evaluate: (expr, scope) => require('../../shared/expr/index.mjs').tryEvaluate(expr, scope)?.value,
+            buildScope: (ctx) => require('../actionExecutor/shared').buildServerScope(ctx),
+            resolveBinding: (b, ctx, scope) => require('../actionExecutor/shared').resolveBinding(b, ctx, scope),
+            readData: async () => null,
+            takeBudget: (userId, now) => { budgetCalls += 1; return takeRunBudget(userId, now, 10); },
+            audit: async () => {},
+            log: { warn() {} },
+            now: () => Date.now(),
+            limits: () => limits,
+        },
+        store: () => store,
+        audit: async (event, entry) => { audits.push({ event, entry }); },
+    };
+}
+
+const EXTRACT_ACTION = (field = 'customer') => ({ kind: 'sequence', steps: [
+    { kind: 'ai_extract', source: { kind: 'field', name: 'file' }, schema: [{ name: field, type: 'string' }], resultVar: 'ex' },
+    { kind: 'set_variable', name: 'who', value: { kind: 'formula', expr: 'vars.ex.rows[0].customer' } },
+] });
+const CUSTOMER_TEST = {
+    actionId: 'act_intake', name: 'customer is read',
+    mock: { 'steps[0]': { rows: [{ customer: 'ACME' }] } },
+    expect: [{ path: 'vars.who', op: 'is', value: 'ACME' }],
+};
+
+const save = (args, userId = OWNER) => saveTest({ appId: 'app_1', ...args }, userId, deps());
+const upsert = (args, userId = OWNER, actor = 'ai') => upsertTest({ appId: 'app_1', ...args }, userId, deps(), actor);
+const runAll = (args = {}, userId = OWNER) => runTests({ appId: 'app_1', ...args }, userId, deps());
+const setActions = (actions) => { appRow.definition = { actions }; appRow.definitionVersion += 1; };
+
+/** A template literal of schema.js by its constant name. */
+function shipped(name) {
+    const source = fs.readFileSync(path.join(__dirname, '..', '..', 'stores', 'studioApp', 'schema.js'), 'utf8');
+    return new RegExp(`const ${name} = \`([\\s\\S]*?)\`;`).exec(source)[1];
+}
+
+before(async () => {
+    await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL)');
+    await pg.exec(shipped('APP_TESTS_DDL'));
+    await pg.query("INSERT INTO studio_apps (id, user_id) VALUES ('app_1', $1)", [OWNER]);
+});
+after(async () => { await pg.close(); });
+
+beforeEach(async () => {
+    await pg.query('DELETE FROM studio_app_tests');
+    appRow = { id: 'app_1', userId: OWNER, name: 'Desk', organizationId: 'org_1', definition: { actions: { act_intake: EXTRACT_ACTION() } }, definitionVersion: 1 };
+    executed = []; audits = []; budgetCalls = 0;
+    limits = { perMinute: 10, budgetMs: 60_000, maxExecuted: 500 };
+    executeStep = async () => ({ ok: true, result: { ran: true } });
+    resetRunWindows();
+});
+
+test('a saved test with a mock fails when a schema change empties the expected field', async () => {
+    const saved = await save(CUSTOMER_TEST);
+    assert.equal(saved.ok, true);
+    assert.equal(saved.saved, 'created');
+    assert.deepEqual(saved.test.mockPaths, ['steps[0]']);
+    assert.deepEqual(saved.hints, []);
+    assert.equal(saved.test.origin, 'ai');
+    assert.equal(saved.test.coverage, 'unconfirmed');
+
+    const green = await runAll();
+    assert.equal(green.ok, true);
+    assert.equal(green.verdict, 'passed');
+    assert.equal(green.tests[0].status, 'passed');
+    assert.equal(green.tests[0].free, true);
+    assert.equal(executed.length, 0, 'the mocked AI step never reached the executor');
+
+    setActions({ act_intake: EXTRACT_ACTION('client') });
+    const red = await runAll();
+    assert.equal(red.ok, false);
+    assert.equal(red.verdict, 'failed');
+    assert.equal(red.definitionVersion, 2);
+    const [t] = red.tests;
+    assert.equal(t.status, 'failed');
+    assert.equal(t.wasStatus, 'passed');
+    assert.deepEqual(t.failures, [{ path: 'vars.who', op: 'is', expected: 'ACME', actual: null, pass: false }]);
+    assert.ok(t.steps.some((s) => s.path === 'steps[0]' && s.mocked === true), 'a failing test carries its steps');
+    assert.match(red.failures[0].explain, /vars\.who is null; the test expects is "ACME"/);
+    assert.deepEqual(red.parts.action, { verdict: 'failed', total: 1, passed: 0, failed: 1, error: 0, infra: 0, notRun: 0 });
+});
+
+test('a prompt placeholder removed makes an expectation on the filled-in prompt fail', async () => {
+    const action = (prompt) => ({ kind: 'sequence', steps: [{ kind: 'ai_generate', prompt, resultVar: 'summary' }] });
+    setActions({ act_sum: action('Summarise {{vars.ticket}}') });
+    await save({
+        actionId: 'act_sum', name: 'prompt names the ticket', scope: { vars: { ticket: 'T-1' } },
+        mock: { 'steps[0]': 'A summary' },
+        expect: [{ path: 'steps[0].prompt', op: 'contains', value: 'T-1' }, { path: 'vars.summary.text', op: 'is', value: 'A summary' }],
+    });
+    assert.equal((await runAll()).tests[0].status, 'passed');
+    setActions({ act_sum: action('Summarise the ticket') });
+    const red = await runAll();
+    assert.equal(red.tests[0].status, 'failed');
+    assert.deepEqual(red.tests[0].failures.map((f) => [f.path, f.actual]), [['steps[0].prompt', 'Summarise the ticket']]);
+});
+
+test('save replaces by action and name with a new revision; the AI cannot remove a test', async () => {
+    assert.equal((await save(CUSTOMER_TEST)).saved, 'created');
+    const again = await save({ ...CUSTOMER_TEST, expect: [...CUSTOMER_TEST.expect, { path: 'vars.who', op: 'isNotEmpty' }] });
+    assert.equal(again.saved, 'updated');
+    assert.equal(again.total, 1);
+    assert.equal(again.test.revision, 2);
+    const removed = await save({ actionId: 'act_intake', name: 'customer is read', remove: true });
+    assert.match(removed.error, /removed by a person, in the Tests tab/);
+    assert.equal((await listTests({ appId: 'app_1' }, OWNER, deps())).tests.length, 1);
+});
+
+test('the AI may add expectations, never drop or change one; a person may', async () => {
+    const two = [...CUSTOMER_TEST.expect, { path: 'ok', op: 'is', value: true }];
+    await save({ ...CUSTOMER_TEST, expect: two });
+    const changed = await save({ ...CUSTOMER_TEST, expect: [{ path: 'vars.who', op: 'is', value: 'Other' }, two[1]] });
+    assert.match(changed.error, /drop or change 1 expectation\(s\) of the saved test "customer is read" \(vars\.who\)/);
+    assert.match(changed._fixHint, /app_propose_expectation/);
+    const dropped = await upsert({ kind: 'action', target: { actionId: 'act_intake' }, name: 'customer is read', mock: CUSTOMER_TEST.mock, expect: [two[1]] });
+    assert.match(dropped.error, /drop or change/);
+    const added = await save({ ...CUSTOMER_TEST, expect: [...two, { path: 'vars.who', op: 'isNotEmpty' }] });
+    assert.equal(added.saved, 'updated');
+    const byPerson = await upsert({ kind: 'action', target: { actionId: 'act_intake' }, name: 'customer is read', mock: CUSTOMER_TEST.mock, expect: [{ path: 'ok', op: 'is', value: true }] }, OWNER, 'person');
+    assert.equal(byPerson.ok, true);
+    assert.equal(byPerson.test.coverage, 'smoke', 'a test that only checks ok is a smoke test');
+});
+
+test('the AI cannot loosen a saved test through its scope, its mock answers or a confirmed intent; a person can', async () => {
+    const ASK = { kind: 'await_approval', prompt: { kind: 'static', value: 'OK?' }, resultVar: 'approval' };
+    setActions({ act_intake: { kind: 'sequence', steps: [...EXTRACT_ACTION().steps, ASK] } });
+    const base = { ...CUSTOMER_TEST, scope: { vars: { region: 'north' } } };
+    const first = await save(base);
+    assert.equal(first.ok, true, first.error);
+    const refused = async (args, part) => {
+        const out = await save(args);
+        assert.match(out.error ?? '', /would change what the saved test "customer is read" runs with/, JSON.stringify(out));
+        assert.match(out.error, part);
+        assert.match(out._fixHint, /Tests tab/);
+    };
+    await refused({ ...base, scope: { vars: { region: 'south' } } }, /scope/);
+    await refused({ ...base, scope: {} }, /scope/);
+    await refused({ ...base, mock: { 'steps[0]': { rows: [{ customer: 'Other' }] } } }, /mock steps\[0\] \(changed\)/);
+    await refused({ ...base, mock: { 'steps[2]': 'rejected' } }, /mock steps\[0\] \(dropped\)/);
+    await refused({ ...base, mock: { ...base.mock, 'steps[2]': 'rejected' } }, /mock steps\[2\] \(an approval's answer\)/);
+
+    const confirmed = await confirmTest('app_1', first.test.id, 'Reads the customer from the intake file.', OWNER, deps());
+    assert.equal(confirmed.test.confirmed, true);
+    await refused({ ...base, intent: 'Anything goes.' }, /the confirmed intent/);
+    let list = await listTests({ appId: 'app_1' }, OWNER, deps());
+    assert.equal(list.tests[0].confirmed, true, 'the confirmation stays');
+    assert.equal(list.tests[0].revision, 2, 'nothing was written');
+
+    const added = await save({ ...base, intent: 'Reads the customer from the intake file.', expect: [...base.expect, { path: 'ok', op: 'is', value: true }] });
+    assert.equal(added.saved, 'updated', 'the same intent and an added expectation are fine');
+    assert.equal(added.test.confirmed, true);
+
+    const byPerson = await upsert({ kind: 'action', target: { actionId: 'act_intake' }, name: 'customer is read', intent: 'Rejected requests stop.',
+        scope: {}, mock: { 'steps[0]': { rows: [{ customer: 'Other' }] }, 'steps[2]': 'rejected' }, expect: [{ path: 'ok', op: 'is', value: true }] }, OWNER, 'person');
+    assert.equal(byPerson.ok, true, byPerson.error);
+    list = await listTests({ appId: 'app_1' }, OWNER, deps());
+    assert.equal(list.tests[0].confirmed, false, 'a person\'s new sentence waits for a confirmation again');
+});
+
+test('the AI may add a mock of a step that had none', async () => {
+    setActions({ act_two: { kind: 'sequence', steps: [EXTRACT_ACTION().steps[0], { kind: 'ai_generate', prompt: 'Hi', resultVar: 'g' }] } });
+    const spec = { actionId: 'act_two', name: 'two steps', mock: { 'steps[0]': { rows: [] } }, expect: [{ path: 'ok', op: 'is', value: true }] };
+    assert.equal((await save(spec)).ok, true);
+    const more = await save({ ...spec, mock: { ...spec.mock, 'steps[1]': 'Hello' } });
+    assert.equal(more.saved, 'updated', JSON.stringify(more));
+});
+
+test('only a confirmed intent counts as coverage; a characterisation test says so', async () => {
+    const char = await upsert({ ...CUSTOMER_TEST, name: 'as it is today', characterise: true });
+    assert.equal(char.test.coverage, 'characterisation');
+    assert.match(char.test.coverageLabel, /current behaviour, not confirmed/);
+    const plain = await save(CUSTOMER_TEST);
+    let list = await listTests({ appId: 'app_1' }, OWNER, deps());
+    assert.deepEqual(list.coverage.actions.uncovered, ['act_intake']);
+    const confirmed = await confirmTest('app_1', plain.test.id, 'Reads the customer from the intake file.', OWNER, deps());
+    assert.equal(confirmed.ok, true);
+    assert.equal(confirmed.test.coverage, 'confirmed');
+    list = await listTests({ appId: 'app_1' }, OWNER, deps());
+    assert.deepEqual(list.coverage.actions.uncovered, []);
+    assert.match((await confirmTest('app_1', char.test.id, '', OWNER, deps())).error, /needs one sentence/);
+    const detail = await readTest('app_1', plain.test.id, OWNER, deps());
+    assert.equal(detail.revisions.length, 2, 'the confirmed sentence is a revision of its own');
+    assert.deepEqual(detail.test.spec.expect, CUSTOMER_TEST.expect);
+    assert.equal((await removeTest('app_1', plain.test.id, OWNER, deps())).removed, true);
+    assert.equal((await removeTest('app_1', plain.test.id, OWNER, deps())).status, 404);
+    assert.deepEqual(audits.map((a) => a.event), ['studio_app_test_saved', 'studio_app_test_saved', 'studio_app_test_confirmed', 'studio_app_test_removed']);
+});
+
+test('an editor may save a test but not run it; a stranger may do neither', async () => {
+    assert.equal((await save(CUSTOMER_TEST, EDITOR)).ok, true);
+    const run = await runAll({}, EDITOR);
+    assert.match(run.error, /app_run_tests runs as the app owner/);
+    assert.match((await save(CUSTOMER_TEST, 'stranger')).error, /not found, or this user cannot edit it/);
+    assert.match((await runAll({}, 'stranger')).error, /not found/);
+});
+
+test('a test of a deleted action, or with a stale mock path, reports error with a fix hint', async () => {
+    await save(CUSTOMER_TEST);
+    setActions({ act_intake: { kind: 'sequence', steps: [{ kind: 'toast' }, { kind: 'ai_extract', schema: [{ name: 'customer' }] }] } });
+    const stale = await runAll();
+    assert.equal(stale.tests[0].status, 'error');
+    assert.equal(stale.tests[0].code, 'stale');
+    assert.match(stale.tests[0].error, /no longer fits the app: .*not an AI or read step/);
+    assert.match(stale.tests[0]._fixHint, /steps\[1\] \(ai_extract\)/);
+    setActions({});
+    const gone = await runAll();
+    assert.equal(gone.tests[0].status, 'error');
+    assert.match(gone.tests[0].error, /no action "act_intake"/);
+    assert.equal(gone.tests[0].wasStatus, 'error', 'the error status was written back');
+    assert.equal(gone.summary.error, 1);
+    assert.equal(gone.failures[0].code, 'stale');
+});
+
+test('save refuses a test for an unknown action, a bad expectation, or a stale mock key', async () => {
+    assert.match((await save({ ...CUSTOMER_TEST, actionId: 'act_nope' })).error, /no action "act_nope"/);
+    assert.match((await save({ ...CUSTOMER_TEST, expect: [{ path: 'steps[5].status', op: 'is', value: 'ok' }] })).error, /starts with neither/);
+    assert.match((await save({ ...CUSTOMER_TEST, mock: { 'steps[1]': 'x' } })).error, /not an AI or read step/);
+    assert.match((await save({ ...CUSTOMER_TEST, actionId: '../x' })).error, /actionId/);
+});
+
+test('the tests-per-app cap is named; replacing an existing test is still allowed at the cap', async () => {
+    limits = { ...limits, testsPerApp: 1 };
+    await save(CUSTOMER_TEST);
+    const over = await save({ ...CUSTOMER_TEST, name: 'second' });
+    assert.match(over.error, /already has 1 tests.*STUDIO_APP_TESTS_MAX=1/);
+    assert.equal((await save({ ...CUSTOMER_TEST, expect: [...CUSTOMER_TEST.expect, { path: 'ok', op: 'is', value: true }] })).saved, 'updated');
+});
+
+test('an unmocked AI step is hinted at save and ends in error needs_mock: a test never calls a model', async () => {
+    await save(CUSTOMER_TEST);
+    await runAll();
+    assert.equal(budgetCalls, 0, 'fully mocked: free');
+    const unmocked = await save({ actionId: 'act_intake', name: 'real model', expect: [{ path: 'ok', op: 'is', value: true }] });
+    assert.match(unmocked.hints[0], /steps\[0\] \(ai_extract\) is not mocked/);
+    const run = await runAll({ only: ['real model'] });
+    assert.equal(run.tests.length, 1);
+    assert.equal(run.tests[0].status, 'error');
+    assert.equal(run.tests[0].code, 'needs_mock');
+    assert.match(run.tests[0].error, /steps\[0\] \(ai_extract\) needs a mocked answer/);
+    assert.equal(executed.length, 0, 'the executor was never reached');
+    assert.equal(budgetCalls, 0);
+});
+
+test('a GET http_request without a mock is error needs_mock; with a mock it answers', async () => {
+    setActions({ act_fetch: { kind: 'sequence', steps: [
+        { kind: 'http_request', method: 'GET', url: { kind: 'static', value: 'https://example.test/rates' }, resultVar: 'res' },
+    ] } });
+    await save({ actionId: 'act_fetch', name: 'reads the rates', expect: [{ path: 'vars.res.body.rate', op: 'is', value: 2 }] });
+    const red = await runAll();
+    assert.equal(red.tests[0].status, 'error');
+    assert.equal(red.tests[0].code, 'needs_mock');
+    assert.match(red.tests[0].error, /steps\[0\] \(http_request\)/);
+    await save({ actionId: 'act_fetch', name: 'reads the rates', mock: { 'steps[0]': { status: 200, body: { rate: 2 } } }, expect: [{ path: 'vars.res.body.rate', op: 'is', value: 2 }] });
+    const green = await runAll();
+    assert.equal(green.tests[0].status, 'passed', JSON.stringify(green.tests[0]));
+    assert.equal(executed.length, 0);
+});
+
+test('mail, record writes and automations are recorded in sent, wouldWrite and effects, never done', async () => {
+    setActions({ act_close: { kind: 'sequence', steps: [
+        { kind: 'send_email', to: { kind: 'static', value: 'desk@example.test' }, subject: { kind: 'static', value: 'Closed' }, body: { kind: 'static', value: 'Done' } },
+        { kind: 'create_record', tableId: 'tickets', values: { status: { kind: 'static', value: 'closed' } } },
+        { kind: 'run_automation', automationId: 'auto_1' },
+    ] } });
+    await save({
+        actionId: 'act_close', name: 'closing records its effects',
+        expect: [
+            { path: 'sent.count', op: 'is', value: 1 },
+            { path: 'sent.items[0].to', op: 'is', value: 'desk@example.test' },
+            { path: 'wouldWrite.items[0].tableId', op: 'is', value: 'tickets' },
+            { path: 'effects.items[0].automationId', op: 'is', value: 'auto_1' },
+        ],
+    });
+    const run = await runAll();
+    const [t] = run.tests;
+    assert.equal(t.status, 'passed', JSON.stringify(t));
+    assert.deepEqual(t.captured, { sent: 1, effects: 1, wouldWrite: 1 });
+    assert.deepEqual(t.touch.writes, ['tickets']);
+    assert.equal(t.touch.sent, 1);
+    assert.equal(executed.length, 0, 'nothing was sent, written or started');
+});
+
+test('a run cut short by a limit is infra, runs once more and names the variable; never a pass', async () => {
+    setActions({ act_calc: { kind: 'sequence', steps: [{ kind: 'code', source: 'return 1', resultVar: 'n' }] } });
+    await save({ actionId: 'act_calc', name: 'calculates', expect: [{ path: 'ok', op: 'is', value: true }] });
+    for (let i = 0; i < 10; i += 1) takeRunBudget(OWNER, Date.now(), 10);
+    const run = await runAll();
+    const [t] = run.tests;
+    assert.equal(t.status, 'infra');
+    assert.equal(t.retried, true);
+    assert.match(t.error, /STUDIO_MCP_RUN_ACTION_PER_MINUTE=10/);
+    assert.equal(run.verdict, 'infra');
+    assert.equal(run.ok, false);
+});
+
+test('a call that leaves Bee Flow is refused and the test is error outbound_refused, even when the step swallowed it', async () => {
+    setActions({ act_calc: { kind: 'sequence', steps: [{ kind: 'code', source: 'return 1', resultVar: 'n' }] } });
+    executeStep = async () => {
+        let answer = 'none';
+        try { await fetch('http://198.51.100.7:8080/'); answer = 'reached'; } catch { answer = 'failed'; }
+        return { ok: true, result: { answer } };
+    };
+    await save({ actionId: 'act_calc', name: 'stays inside', expect: [{ path: 'ok', op: 'is', value: true }] });
+    const [t] = (await runAll()).tests;
+    assert.equal(t.status, 'error');
+    assert.equal(t.code, 'outbound_refused');
+    assert.match(t.error, /198\.51\.100\.7/);
+});
+
+test('a step that reads a stored file from Bee Flow\'s own object store passes; it is no outbound call', async () => {
+    const http = require('node:http');
+    const store = http.createServer((_req, res) => { res.end('stored file'); });
+    await new Promise((resolve) => store.listen(0, '127.0.0.1', () => resolve(undefined)));
+    const { port } = store.address();
+    const before = process.env.RUSTFS_ENDPOINT;
+    process.env.RUSTFS_ENDPOINT = `http://127.0.0.1:${port}`;
+    try {
+        setActions({ act_calc: { kind: 'sequence', steps: [{ kind: 'code', source: 'return 1', resultVar: 'n' }] } });
+        executeStep = async () => {
+            const body = await new Promise((resolve, reject) => {
+                http.get({ host: '127.0.0.1', port, path: '/beeflow-media/a.txt', agent: false }, (res) => {
+                    let text = '';
+                    res.on('data', (c) => { text += c; });
+                    res.on('end', () => resolve(text));
+                }).on('error', reject);
+            });
+            return { ok: true, result: { body } };
+        };
+        await save({ actionId: 'act_calc', name: 'reads a file', expect: [{ path: 'vars.n.body', op: 'is', value: 'stored file' }] });
+        const [t] = (await runAll()).tests;
+        assert.equal(t.status, 'passed', JSON.stringify(t));
+    } finally {
+        if (before === undefined) delete process.env.RUSTFS_ENDPOINT; else process.env.RUSTFS_ENDPOINT = before;
+        store.closeAllConnections();
+        store.close();
+    }
+});
+
+test('beyond the per-call cap a test is not_run, naming the variable; filters narrow the run', async () => {
+    limits = { ...limits, testsPerCall: 1 };
+    await save(CUSTOMER_TEST);
+    await save({ ...CUSTOMER_TEST, name: 'z second' });
+    const run = await runAll();
+    assert.deepEqual(run.tests.map((t) => t.status), ['passed', 'not_run']);
+    assert.match(run.tests[1].error, /STUDIO_MCP_RUN_TESTS_MAX=1/);
+    assert.deepEqual(run.summary, { total: 2, passed: 1, failed: 0, error: 0, infra: 0, notRun: 1 });
+    // The full round (the check before publication) runs every test of the app, past the per-call count.
+    const full = await runAll({ tier: 'full' });
+    assert.deepEqual([full.tier, ...full.tests.map((t) => t.status)], ['full', 'passed', 'passed']);
+    const only = await runAll({ names: ['z second'] });
+    assert.deepEqual(only.tests.map((t) => [t.name, t.status]), [['z second', 'passed']]);
+    assert.match((await runAll({ names: 'x' })).error, /list of strings/);
+    assert.match((await runAll({ tier: 'slow' })).error, /tier must be one of fast/);
+    const none = await runAll({ actionIds: ['act_other'] });
+    assert.equal(none.tests.length, 0);
+    assert.equal(none.verdict, 'not_run');
+    assert.match(none.note, /No tests match/);
+});
+
+test('the time budget of the fast round is named by the variable actually set', async () => {
+    const before = { main: process.env.STUDIO_APP_GOLIVE_FAST_BUDGET_MS, alias: process.env.STUDIO_MCP_RUN_TESTS_BUDGET_MS };
+    try {
+        delete process.env.STUDIO_APP_GOLIVE_FAST_BUDGET_MS;
+        process.env.STUDIO_MCP_RUN_TESTS_BUDGET_MS = '1';
+        let clock = 1_000;
+        const d = deps();
+        d.run.now = () => { clock += 5; return clock; };
+        limits = { perMinute: 10, budgetMs: 60_000, maxExecuted: 500 };
+        await save(CUSTOMER_TEST);
+        await save({ ...CUSTOMER_TEST, name: 'z second' });
+        const run = await runTests({ appId: 'app_1' }, OWNER, d);
+        assert.equal(run.tests[1].status, 'not_run');
+        assert.match(run.tests[1].error, /STUDIO_MCP_RUN_TESTS_BUDGET_MS=1/);
+        process.env.STUDIO_APP_GOLIVE_FAST_BUDGET_MS = '2';
+        const again = await runTests({ appId: 'app_1' }, OWNER, d);
+        assert.match(again.tests[1].error, /STUDIO_APP_GOLIVE_FAST_BUDGET_MS=2/);
+    } finally {
+        for (const [k, v] of [['STUDIO_APP_GOLIVE_FAST_BUDGET_MS', before.main], ['STUDIO_MCP_RUN_TESTS_BUDGET_MS', before.alias]]) {
+            if (v === undefined) delete process.env[k]; else process.env[k] = v;
+        }
+    }
+});
+
+test('the verdict is the worst status', () => {
+    const t = (status) => ({ status });
+    assert.equal(verdictOf([t('passed'), t('infra')]), 'infra');
+    assert.equal(verdictOf([t('error'), t('failed')]), 'failed');
+    assert.equal(verdictOf([t('not_run'), t('passed')]), 'not_run');
+    assert.equal(verdictOf([]), 'passed');
+});
+
+test('a proposal shows every change before and after; only expectations that exist move; over MCP it is refused', async () => {
+    await save({ ...CUSTOMER_TEST, expect: [...CUSTOMER_TEST.expect, { path: 'ok', op: 'is', value: true }] });
+    const prepare = (args) => prepareProposal({ appId: 'app_1', ...args }, OWNER, deps());
+    const ready = await prepare({ cause: 'the intake reads the legal name', changes: [{ test: 'customer is read', path: 'vars.who', op: 'is', value: 'ACME Ltd' }] });
+    assert.equal(ready.ok, true, ready.error);
+    assert.deepEqual(ready.proposal.changes.map((c) => [c.path, c.before.value, c.after.value]), [['vars.who', 'ACME', 'ACME Ltd']]);
+    assert.match(ready.prompt, /^Change what 1 test\(s\) expect, because the intake reads the legal name: "customer is read" vars\.who: is "ACME" → is "ACME Ltd"\?$/);
+    assert.match((await prepare({ cause: 'x', changes: [{ test: 'customer is read', path: 'vars.other', op: 'is', value: 1 }] })).error, /add one with app_upsert_test/);
+    assert.match((await prepare({ cause: 'x', changes: [{ test: 'nope', path: 'vars.who', op: 'is', value: 1 }] })).error, /no test "nope"/);
+    assert.match((await prepare({ cause: '', changes: [] })).error, /cause/);
+    assert.match((await prepare({ cause: 'x', changes: [{ test: 'customer is read', path: 'vars.who', op: 'is', value: 'ACME' }] })).error, /already expects/);
+    assert.match((await prepare({ cause: 'x', changes: [{ test: 'customer is read', path: 'vars.who', op: 'bogus', value: 1 }] })).error, /would not be valid/);
+    assert.match((await proposeOverMcp()).error, /waits for a person: they confirm it in the App Studio editor/);
+    assert.equal((await listTests({ appId: 'app_1' }, OWNER, deps())).tests[0].revision, 1, 'a proposal changes nothing');
+});
+
+test('a confirmed proposal is applied as the person\'s save; a test changed in between is left alone', async () => {
+    await save({ ...CUSTOMER_TEST, expect: [...CUSTOMER_TEST.expect, { path: 'ok', op: 'is', value: true }] });
+    const ready = await prepareProposal({ appId: 'app_1', cause: 'legal name', changes: [
+        { test: 'customer is read', path: 'vars.who', op: 'is', value: 'ACME Ltd' },
+        { test: 'customer is read', path: 'ok', remove: true },
+    ] }, OWNER, deps());
+    const out = await applyProposal('app_1', ready.proposal, OWNER, deps());
+    assert.equal(out.ok, true, JSON.stringify(out));
+    const detail = await readTest('app_1', (await listTests({ appId: 'app_1' }, OWNER, deps())).tests[0].id, OWNER, deps());
+    assert.deepEqual(detail.test.spec.expect, [{ path: 'vars.who', op: 'is', value: 'ACME Ltd' }]);
+    assert.equal(detail.test.revision, 2);
+    assert.equal(audits.at(-1).entry.actor, 'person');
+    const again = await applyProposal('app_1', ready.proposal, OWNER, deps());
+    assert.equal(again.ok, false, 'the before no longer holds');
+    assert.equal(again.skipped.length, 2);
+});
+
+test('audit rows carry counts only, never the test\'s values', async () => {
+    await save(CUSTOMER_TEST);
+    await runAll();
+    assert.deepEqual(audits.map((a) => a.event), ['studio_app_test_saved', 'studio_app_tests_run']);
+    assert.equal(JSON.stringify(audits).includes('ACME'), false);
+    assert.deepEqual(audits[1].entry, { tier: 'fast', total: 1, passed: 1, failed: 0, error: 0, infra: 0, notRun: 0, free: 1 });
+});
+
+test('a fast round that no change touches says so, and does not invite new tests', () => {
+    assert.match(emptyNote(0), /Write one with app_upsert_test/);
+    const note = emptyNote(3);
+    assert.match(note, /No test touches a change since the last publication \(3 tests exist\)/);
+    assert.match(note, /tier "full"/);
+    assert.doesNotMatch(note, /Write one/);
+});
+
+test('a part of a test the format does not know is refused by name, never dropped: scope, spec and expectations', async () => {
+    const viaTool = await save({ ...CUSTOMER_TEST, scope: { vars: { region: 'north' }, values: 'ACME' } });
+    assert.match(viaTool.error ?? '', /scope\.values is not something a run can start with/);
+    assert.equal(viaTool.key, 'studio_tests.err_scope_key');
+    assert.deepEqual(viaTool.values, { key: 'values', known: 'vars, form, item, params, trigger, value' });
+    const { actionId: _a, name: _n, ...parts } = CUSTOMER_TEST;
+    const viaPanel = await upsert({ kind: 'action', target: { actionId: 'act_intake' }, name: 'n', spec: { ...parts, expects: [] } }, OWNER, 'person');
+    assert.match(viaPanel.error ?? '', /spec\.expects is not part of a test/);
+    assert.equal(viaPanel.values.key, 'spec.expects');
+    const viaExpect = await save({ ...CUSTOMER_TEST, expect: [{ path: 'vars.who', op: 'is', value: 'ACME', note: 'x' }] });
+    assert.match(viaExpect.error ?? '', /expect\[0\]\.note is not part of a test/);
+    assert.equal((await listTests({ appId: 'app_1' }, OWNER, deps())).tests.length, 0, 'nothing was stored');
+    const kept = await upsert({ kind: 'action', target: { actionId: 'act_intake' }, name: 'kept', spec: { scope: { vars: { region: 'north' }, form: { file: 'a.pdf' } }, mock: parts.mock, expect: parts.expect } }, OWNER, 'person');
+    assert.equal(kept.ok, true, kept.error);
+    assert.deepEqual((await readTest('app_1', kept.test.id, OWNER, deps())).test.spec.scope, { vars: { region: 'north' }, form: { file: 'a.pdf' } }, 'what is saved is what was sent');
+});
+
+test('the list names each test by a key with values and offers what the simple form needs per action', async () => {
+    setActions({ act_intake: { ...EXTRACT_ACTION(), name: 'Read the intake' }, act_plain: { kind: 'sequence', steps: [{ kind: 'set_variable', name: 'x', value: { kind: 'static', value: 1 } }] } });
+    await save(CUSTOMER_TEST);
+    const list = await listTests({ appId: 'app_1' }, OWNER, deps());
+    assert.equal(list.tests[0].labelKey, 'studio_tests.label_action_named');
+    assert.deepEqual(list.tests[0].labelValues, { name: 'Read the intake' });
+    assert.equal(list.tests[0].coverageKey, 'studio_tests.unconfirmed');
+    const intake = list.actions.find((a) => a.id === 'act_intake');
+    assert.equal(intake.name, 'Read the intake');
+    assert.deepEqual(intake.mockable, [{ path: 'steps[0]', kind: 'ai_extract', resultVar: 'ex' }]);
+    const plain = list.actions.find((a) => a.id === 'act_plain');
+    assert.equal(plain.name, null);
+    assert.deepEqual(plain.stepKinds, ['set_variable']);
+});
+
+test('an action without a name is offered by what runs it: its button, or its form with the fields to fill in', async () => {
+    const step = { kind: 'create_record', tableId: 'tbl_t', values: {} };
+    appRow.definition = {
+        screens: [
+            { id: 's_board', name: 'Board', sections: [{ id: 'x1', children: [{ id: 'b1', type: 'button', props: { label: 'Quick ticket' }, onClick: 'act_quick' }] }] },
+            { id: 's_new', name: 'New ticket', sections: [{ id: 'x2', children: [{
+                id: 'f1', type: 'form', props: { name: 'frm_f1', submitLabel: 'Create' }, onSubmit: 'act_form',
+                children: [{ id: 'i1', type: 'text_input', props: { name: 'subject', label: 'Subject' } }, { id: 'i2', type: 'select', props: { name: 'priority' } }],
+            }] }] },
+        ],
+        actions: { act_quick: { kind: 'sequence', steps: [step] }, act_form: { kind: 'sequence', steps: [step] } },
+    };
+    appRow.definitionVersion += 1;
+    const list = await listTests({ appId: 'app_1' }, OWNER, deps());
+    const quick = list.actions.find((a) => a.id === 'act_quick');
+    const form = list.actions.find((a) => a.id === 'act_form');
+    assert.equal(quick.button, 'Quick ticket');
+    assert.equal(quick.form, undefined);
+    assert.equal(form.form, 'New ticket');
+    assert.equal(form.button, undefined, 'a form is sent, its submit text is no button name');
+    assert.deepEqual(form.formFields, [{ name: 'subject', label: 'Subject' }, { name: 'priority', label: 'priority' }]);
+});
+
+test('a run answers the coverage as it stands, so the Tests tab shows it at once', async () => {
+    const saved = await save(CUSTOMER_TEST);
+    await confirmTest('app_1', saved.test.id, 'Reads the customer from the intake file.', OWNER, deps());
+    const run = await runAll({ tier: 'full' });
+    assert.deepEqual(run.coverage.actions, { total: 1, covered: 1, uncovered: [] });
+});
+
+test('a test carries the value a click hands its action (a card dropped on a column), and the action reads it', async () => {
+    setActions({ act_move: { kind: 'sequence', steps: [{ kind: 'set_variable', name: 'stage', value: { kind: 'formula', expr: 'value' } }] } });
+    const saved = await save({ actionId: 'act_move', name: 'dropped on won', scope: { value: 'won' }, expect: [{ path: 'vars.stage', op: 'is', value: 'won' }] });
+    assert.equal(saved.ok, true, saved.error);
+    const run = await runAll({ tier: 'full' });
+    assert.equal(run.verdict, 'passed', JSON.stringify(run.failures));
+});
+
+test('the flat shape refuses what it does not know too: a stray argument, a misspelt part, spec next to flat parts', async () => {
+    const stray = await save({ ...CUSTOMER_TEST, value: 'ACME', form: { file: 'a.pdf' } });
+    assert.equal(stray.key, 'studio_tests.err_unknown_key');
+    assert.equal(stray.values.key, 'value');
+    const misspelt = await save({ ...CUSTOMER_TEST, mocks: CUSTOMER_TEST.mock });
+    assert.equal(misspelt.values?.key, 'mocks');
+    const { actionId: _a, name: _n, ...parts } = CUSTOMER_TEST;
+    const both = await upsert({ kind: 'action', target: { actionId: 'act_intake' }, name: 'n', spec: parts, scope: { vars: { region: 'north' } } });
+    assert.equal(both.key, 'studio_tests.err_spec_and_flat');
+    assert.deepEqual(both.values, { parts: 'scope' });
+    assert.equal((await listTests({ appId: 'app_1' }, OWNER, deps())).tests.length, 0, 'nothing was stored');
+});

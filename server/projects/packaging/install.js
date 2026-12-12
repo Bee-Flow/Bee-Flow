@@ -103,7 +103,28 @@ const { resolveRefs, pinTemplateVersions, applyResolutionsTo } = require('./inst
 const { installHashOf, versionOf, makeInstallCtx, stampAll } = require('./install/context');
 const { provenanceOf, verifyClaimedBlueprint } = require('./install/provenance');
 const { installAutomations } = require('./install/parts/automations');
-const { installApps } = require('./install/parts/apps');
+const { installApps: installAppParts } = require('./install/parts/apps');
+const { buildAppParts } = require('../appDefinitionGate.mts');
+
+/**
+ * The apps of a Blueprint, with every React block built by this server before anything is
+ * written: a `compiled` that came in the file is never stored. Each part then holds the built
+ * copy, so the definition stored and the payload stamped are the same.
+ */
+async function installApps(entities, ctx, report) {
+    await buildAppParts(entities);
+    return installAppParts(entities, ctx, report);
+}
+
+/**
+ * A manifest's entities with every app part built the same way, before an upgrade writes
+ * anything: the parts it replaces as well as the ones it adds.
+ * @param {Record<string, any>} entities
+ */
+async function withBuiltApps(entities) {
+    await buildAppParts(entities.apps || []);
+    return entities;
+}
 const { installWebpages } = require('./install/parts/webpages');
 const { installDatatables, createRequestedTables, tablesForRebind } = require('./install/parts/datatables');
 const { installAgents } = require('./install/parts/agents');
@@ -314,7 +335,7 @@ module.exports = {
     // during an upgrade and creating one during an install are the same act,
     // and two implementations of it would drift on the details that matter
     // (inactive on arrival, one owner, filed into the project, stamped).
-    installAutomations, installApps, installWebpages, patchReferences, installHashOf,
+    installAutomations, installApps, installWebpages, patchReferences, installHashOf, withBuiltApps,
     installDatatables, installAgents, installKnowledgeBases, installSkills, installDocumentTemplates,
     // What a skill and a template are written with, and the pin of a fill_document step.
     skillFieldsOf, templateFieldsOf, pinTemplateVersions,

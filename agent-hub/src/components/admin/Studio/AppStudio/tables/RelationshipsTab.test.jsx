@@ -133,6 +133,18 @@ describe('RelationshipsTab', () => {
         expect(onChange.mock.calls[0][0].find((t) => t.id === 'tbl_att').fields).toHaveLength(1);
     });
 
+    it('a saved link goes with its values: asked first, as in the designer, and only removed on a yes', async () => {
+        const user = userEvent.setup();
+        const { onChange } = setup({ tables: LINKED, savedTables: LINKED });
+        await user.click(screen.getByTestId('edge'));
+        await user.click(screen.getByRole('button', { name: /remove this link/i }));
+        expect(onChange).not.toHaveBeenCalled();
+        expect(await screen.findByText(/goes from the table when you save, with its values/)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Remove field' }));
+        await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+        expect(onChange.mock.calls[0][0].find((t) => t.id === 'tbl_att').fields).toHaveLength(1);
+    });
+
     it('refuses to remove a link a connector fills, naming it', async () => {
         const user = userEvent.setup();
         // The model rejects a sync whose relation column is gone, so removing it

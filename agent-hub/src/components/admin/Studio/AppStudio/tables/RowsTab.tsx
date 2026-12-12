@@ -4,11 +4,13 @@ import PasteImportPanel from './PasteImportPanel';
 import { PAGE_SIZE, createRecord, deleteRecord, listRecords, updateRecord, type RowRecord } from './recordsApi';
 import {
     AddRowButton, DraftRow, NoColumnsNote, PasteRowsButton, RowsCell, RowsEmpty, RowsLoadError, RowsLoading, RowsTableView,
-    RowsToolbar, ShowMoreRows, UnsavedColumnsNote, reportCellSaveError, rowCountLabelFor, useRelationRowsLoader,
+    RowsToolbar, ShowMoreRows, UnsavedColumnsNote, relationChoicesOf, reportCellSaveError, rowCountLabelFor, useRelationRowsLoader,
 } from './RowsTabParts';
 import { importableFields } from './spreadsheetPaste';
+import { useMissingRelationRows } from './relationRows';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import toast from '@/components/shared/Toast';
+import { refusalText } from './fieldChangeText';
 import type { RowsField, RowsTabProps } from './RowsTab.types';
 
 export default function RowsTab({ appId, table, tables = [], fieldsUnsaved = false }: RowsTabProps) {
@@ -56,7 +58,9 @@ export default function RowsTab({ appId, table, tables = [], fieldsUnsaved = fal
         load();
     }, [load]);
 
-    useRelationRowsLoader(appId, fields, setRelationRows);
+    const completeTargets = useRelationRowsLoader(appId, fields, setRelationRows);
+    // A cell that points at a row past the first page of its table still shows that row's name.
+    useMissingRelationRows(appId, fields, rows, relationRows, setRelationRows);
 
     const saveCell = async (row: RowRecord, field: RowsField, value: unknown) => {
         setEditing(null);
@@ -86,7 +90,7 @@ export default function RowsTab({ appId, table, tables = [], fieldsUnsaved = fal
             else await load();
             setDraft(null);
         } catch (err) {
-            setDraftError((err as Error)?.message || t('studio_apps_tables.rows.add_failed', 'That row could not be added.'));
+            setDraftError(refusalText(t, err, t('studio_apps_tables.rows.add_failed', 'That row could not be added.')));
         } finally {
             setSavingDraft(false);
         }
@@ -100,7 +104,7 @@ export default function RowsTab({ appId, table, tables = [], fieldsUnsaved = fal
             await deleteRecord(appId, tableId as string, id);
             setRows((cur) => cur.filter((r) => r.id !== id));
         } catch (err) {
-            toast.error((err as Error)?.message || t('studio_apps_tables.rows.delete_failed', 'That row could not be deleted.'));
+            toast.error(refusalText(t, err, t('studio_apps_tables.rows.delete_failed', 'That row could not be deleted.')));
         }
     };
 
@@ -119,6 +123,8 @@ export default function RowsTab({ appId, table, tables = [], fieldsUnsaved = fal
     };
 
     const tableFor = (fieldRef: string) => (tables || []).find((t) => t.id === fieldRef || t.key === fieldRef) || null;
+    // A pasted relation names its row as this view shows it: the choices per relation field.
+    const relationChoices = () => relationChoicesOf(fields, relationRows, tableFor, completeTargets);
 
     const addButton = () => (
         <AddRowButton disabled={!!draft || columns.length === 0} onAdd={() => { setDraft({}); setDraftError(null); }} />
@@ -133,6 +139,7 @@ export default function RowsTab({ appId, table, tables = [], fieldsUnsaved = fal
                 onCreate={(values) => createRecord(appId, tableId as string, values)}
                 onImported={(created) => { if (created.length) setRows((cur) => [...cur, ...created]); }}
                 onClose={() => setPasting(false)}
+                relationChoices={relationChoices()}
             />
         );
     }
@@ -203,6 +210,7 @@ export default function RowsTab({ appId, table, tables = [], fieldsUnsaved = fal
                 title={t('studio_apps_tables.rows.delete_title', 'Delete this row?')}
                 description={t('studio_apps_tables.rows.delete_desc', 'The row is removed straight away. This can’t be undone.')}
                 confirmLabel={t('studio_apps_tables.rows.delete_confirm', 'Delete row')}
+                cancelLabel={t('studio_apps_tables.rows.cancel', 'Cancel')}
                 destructive
                 onConfirm={removeRow}
                 onCancel={() => setConfirmDeleteId(null)}

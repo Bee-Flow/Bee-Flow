@@ -140,13 +140,14 @@ async function trySave(ctx: Ctx, list: Restorable[], keep: boolean): Promise<Tri
 /** Every table whose rows the restore recomputed moves its data version on, so cached reads of it go. */
 async function bumpDataVersions(ctx: Ctx): Promise<void> {
     if (!ctx.bumped.size) return;
-    const res = await ctx.client.query('SELECT data_versions FROM studio_app_data_meta WHERE app_id = $1 AND owner_user_id = $2', [ctx.app.id, ctx.ownerId]);
-    const raw = res.rows[0] ? res.rows[0].data_versions : null;
-    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    const versions: Record<string, unknown> = parsed && typeof parsed === 'object' ? { ...parsed } : {};
-    for (const key of ctx.bumped) versions[key] = (parseInt(String(versions[key]), 10) || 0) + 1;
-    await ctx.client.query('UPDATE studio_app_data_meta SET data_versions = $1::jsonb WHERE app_id = $2 AND owner_user_id = $3',
-        [JSON.stringify(versions), ctx.app.id, ctx.ownerId]);
+    // One row per table in studio_app_table_stats (stores/studioAppData/rowCounts.js), owner-scoped.
+    await ctx.client.query(
+        `INSERT INTO studio_app_table_stats (app_id, table_key, data_version)
+         SELECT $1, k, 1 FROM unnest($2::text[]) AS u(k)
+          WHERE EXISTS (SELECT 1 FROM studio_app_data_meta WHERE app_id = $1 AND owner_user_id = $3)
+         ON CONFLICT (app_id, table_key) DO UPDATE
+            SET data_version = studio_app_table_stats.data_version + 1, updated_at = NOW()`,
+        [ctx.app.id, [...ctx.bumped], ctx.ownerId]);
 }
 
 const fieldOf = (r: Restorable, status: FieldOutcome['status'], reason?: string): FieldOutcome => ({

@@ -20,13 +20,15 @@ interface DrawerProps {
     children?: React.ReactNode;
     /** Pinned under the content: the actions of the drawer. */
     footer?: React.ReactNode;
+    /** In the head, after the title: the panel's own action (such as its one AI button). */
+    headerActions?: React.ReactNode;
     /** `wide`: 480 px at most, for a panel with lists. */
     size?: 'default' | 'wide';
     /** On a phone (where it fills the screen) the close is a back arrow with this name ("Back to the chat"). */
     backLabel?: string;
 }
 
-export function Drawer({ open, onClose, title, children, footer, size = 'default', backLabel }: DrawerProps) {
+export function Drawer({ open, onClose, title, children, footer, headerActions, size = 'default', backLabel }: DrawerProps) {
     const { t } = useTranslation();
     const titleId = useId();
     const back = usePhone() && !!backLabel;
@@ -36,6 +38,7 @@ export function Drawer({ open, onClose, title, children, footer, size = 'default
                 <header className={`flex h-[var(--ui-height-header)] shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] pr-2 ${back ? 'pl-2' : 'pl-4'}`}>
                     {back && <IconButton icon={ArrowLeft} label={backLabel as string} onClick={onClose} />}
                     <h2 id={titleId} className="min-w-0 flex-1 truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)]">{title}</h2>
+                    {headerActions}
                     {!back && <IconButton icon={X} label={t('ui_kit.close', 'Close')} onClick={onClose} />}
                 </header>
                 <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>

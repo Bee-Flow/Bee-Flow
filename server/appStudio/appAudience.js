@@ -90,7 +90,54 @@ async function firstPublishOrg(app, sharedGroups, userStore) {
  *   validateSharedGroupsForOrg: (orgId: string|null, groups: any) => Promise<string[]|undefined>,
  *   audit: { auditPublishChange: Function },
  *   notifyMenuChange?: (orgId: string, meta: object) => void,
+ *   codeGate?: (input: { appId: string, ownerId: string, def: unknown }) => Promise<{ status: number, body: Record<string, unknown> } | null>,
  * }} AudienceDeps
+ */
+
+/**
+ * Only a green, current build of the app's code components goes live (code/publishGate.mts),
+ * for an ordinary publish (its validated draft) and a stage's (its deployed release) alike.
+ * Null when nothing is published or the definition has no code.
+ *
+ * @param {{ id: string, userId: string, definition?: unknown, publishedDefinition?: unknown }} app
+ * @param {{ publishing: boolean, managed: boolean, validatedDef: unknown }} attempt
+ * @param {AudienceDeps} deps
+ */
+async function codeGateRefusal(app, { publishing, managed, validatedDef }, deps) {
+    if (!publishing) return null;
+    const def = managed ? app.publishedDefinition : (validatedDef ?? app.definition);
+    const gate = deps.codeGate || require('./code/publishGate.mts').codeBuildRefusal;
+    const out = await gate({ appId: app.id, ownerId: app.userId, def });
+    return out ? refuse(out.status, out.body) : null;
+}
+
+/**
+ * The check before publication (appStudio/goLive/gate.mts), on the validated bytes and with the
+ * organisation a first publication stamps, so that organisation's minimum holds too. Null where
+ * the caller brings no check.
+ *
+ * @param {((def: unknown, ctx: { organizationId: string | null }) => Promise<GoLiveVerdict>) | undefined} goLiveGate
+ * @param {unknown} validatedDef
+ * @param {string | null} organizationId
+ * @returns {Promise<GoLiveVerdict | null>}
+ */
+async function goLiveVerdict(goLiveGate, validatedDef, organizationId) {
+    if (typeof goLiveGate !== 'function') return null;
+    return goLiveGate(validatedDef, { organizationId });
+}
+
+/**
+ * The check's report, baseline, reasons and audit, once the publication is written (best-effort).
+ * @param {GoLiveVerdict} goLive
+ * @param {string} appId
+ */
+async function afterGoLive(goLive, appId) {
+    if (!goLive.ok || typeof goLive.after !== 'function') return;
+    try { await goLive.after(); } catch (e) { require('../telemetry/log').warn(`[golive] after publishing ${appId}: ${/** @type {Error} */ (e).message}`); }
+}
+
+/**
+ * @typedef {{ ok: boolean, status?: number, body?: Record<string, unknown>, after?: () => Promise<void> }} GoLiveVerdict
  */
 
 /**
@@ -109,12 +156,13 @@ async function firstPublishOrg(app, sharedGroups, userStore) {
  *   organizationId?: string|null,
  *   actorId: string,
  *   validateDraft?: () => Promise<{ ok: boolean, def?: any, errors?: any[], warnings?: any[] }>,
+ *   goLiveGate?: (def: unknown, ctx: { organizationId: string | null }) => Promise<{ ok: boolean, status?: number, body?: Record<string, unknown>, after?: () => Promise<void> }>,
  *   deps: AudienceDeps,
  * }} args
  * @returns {Promise<{ ok: boolean, status?: number, body?: object, isPublished?: boolean, sharedGroups?: string[],
  *   publishedVersion?: number|null, managed?: boolean }>}  a refusal (`status`, `body`) or the new audience
  */
-async function setAppAudience({ app, publishing, sharedGroups, organizationId, actorId, validateDraft, deps }) {
+async function setAppAudience({ app, publishing, sharedGroups, organizationId, actorId, validateDraft, goLiveGate, deps }) {
     const { store, userStore, validateSharedGroupsForOrg, audit } = deps;
     // A store without the lookup (a handler test's double) has no stages;
     // the real store's publish writer refuses a managed app on its own anyway.
@@ -134,6 +182,8 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
             code: 'app.not_deployed',
         });
     }
+    const blocked = await codeGateRefusal(app, { publishing, managed: !!managed, validatedDef }, deps);
+    if (blocked) return blocked;
 
     let stampOrg = organizationId;
     if (stampOrg === undefined && publishing && !app.organizationId) {
@@ -141,6 +191,8 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
         if ('refusal' in first) return first.refusal;
         stampOrg = first.organizationId;
     }
+    const goLive = publishing && !managed ? await goLiveVerdict(goLiveGate, validatedDef, app.organizationId || stampOrg || null) : null;
+    if (goLive && !goLive.ok) return refuse(/** @type {number} */ (goLive.status), /** @type {Record<string, unknown>} */ (goLive.body));
 
     // The groups are checked against the app's organisation (an existing one
     // sticks; a new one applies on a first publish). undefined keeps the stored list.
@@ -172,6 +224,7 @@ async function setAppAudience({ app, publishing, sharedGroups, organizationId, a
         publishedVersion = publishing ? app.definitionVersion : (app.publishedVersion ?? null);
     }
     if (!ok) return refuse(500, { error: 'Failed to update published status' });
+    if (goLive) await afterGoLive(goLive, app.id);
 
     // After the store write, so the trail never claims a publish that did not
     // take. Best-effort: it cannot fail the publish.

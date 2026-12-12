@@ -667,7 +667,7 @@
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_sut4-input">
                       "Order"
-                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_sut4-input" max="99" min="0" name="position" step="1" type="number" value="9" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-valuemax="99" aria-valuemin="0" aria-valuenow="9" autocomplete="off" id="cmp_sut4-input" inputmode="decimal" name="position" role="spinbutton" spellcheck="false" type="text" value="9" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                 <div class="app-node app-span-12 min-w-0" data-app-type="input_textarea" data-node-id="cmp_sut5" style="grid-column: span 12 / span 12">
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_sut5-input">
@@ -728,7 +728,7 @@
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_suc6-input">
                       "Order"
-                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_suc6-input" max="99" min="0" name="position" step="1" type="number" value="90" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-valuemax="99" aria-valuemin="0" aria-valuenow="90" autocomplete="off" id="cmp_suc6-input" inputmode="decimal" name="position" role="spinbutton" spellcheck="false" type="text" value="90" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                 <div class="app-node app-span-12 min-w-0" data-app-type="input_textarea" data-node-id="cmp_suc7" style="grid-column: span 12 / span 12">
                   <div class="flex flex-col gap-1 text-left">
                     <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_suc7-input">

@@ -1,5 +1,8 @@
 {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
+    "format": {
+        "timeZone": "Europe/Amsterdam"
+    },
     "meta": {
         "name": "Advanced calculator",
         "description": "A keypad calculator with a scientific row, plus loan and savings maths.",

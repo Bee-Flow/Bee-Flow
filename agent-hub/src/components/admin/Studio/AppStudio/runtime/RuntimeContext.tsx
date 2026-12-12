@@ -111,6 +111,12 @@ export interface RuntimeValue {
     appFormat?: unknown;
     /** definition.allowedLinkHosts (set by a person): the only hosts a bound image may load from. */
     linkHosts?: readonly string[] | null;
+    /** definition.code (schema 4): the pin on the code tree and its build; a code_component draws from it. */
+    appCode?: unknown;
+    /** definition.codeComponents (schema 4): the declared components; a code_component reads its defaults there. */
+    appCodeComponents?: unknown;
+    /** Opens a screen of the app (the live surface's navigation); absent where nothing navigates (editor, previews). */
+    navigate?: ((screenId: string, params?: unknown) => void) | null;
     scope: Partial<ExpressionScope>;
     /** Editor-only members (selection, preview role, …) that the canvas adds. */
     [key: string]: unknown;

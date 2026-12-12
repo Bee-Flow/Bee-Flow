@@ -104,3 +104,42 @@ test('a tick still in flight is not stacked', async () => {
     await tick();
     assert.strictEqual(ran, 2, 'the guard is released after the pass');
 });
+
+test('with work: run claims under the lock, work gets what it claimed after the unlock and the release', async () => {
+    const pool = fakePool();
+    const seenAtWork = [];
+    const tick = createLockedTick({
+        pool, lockKey: 11, job: 'j', label: 'J',
+        run: async () => ['a', 'b'],
+        work: async (claimed) => { seenAtWork.push({ claimed, unlocked: pool.state.sql.length, released: pool.state.released }); return true; },
+    });
+    await tick();
+    assert.deepStrictEqual(seenAtWork, [{ claimed: ['a', 'b'], unlocked: 2, released: 1 }], 'the lock and the connection are back before the work starts');
+    assert.strictEqual(runs.length, 1);
+    assert.strictEqual(runs[0].status, 'ok');
+});
+
+test('with work: work answering false or throwing records an error; a failed claim runs no work', async () => {
+    for (const work of [async () => false, async () => { throw new Error('boom'); }]) {
+        runs.length = 0;
+        await createLockedTick({ pool: fakePool(), lockKey: 12, job: 'j', label: 'J', run: async () => [], work })();
+        assert.strictEqual(runs[0].status, 'error');
+    }
+    runs.length = 0;
+    let worked = false;
+    await createLockedTick({ pool: fakePool(), lockKey: 13, job: 'j', label: 'J', run: async () => { throw new Error('claim failed'); }, work: async () => { worked = true; } })();
+    assert.strictEqual(worked, false);
+    assert.strictEqual(runs[0].status, 'error');
+});
+
+test('with work: the in-flight guard spans the work too', async () => {
+    let worked = 0; let release;
+    const gate = new Promise((r) => { release = r; });
+    const tick = createLockedTick({ pool: fakePool(), lockKey: 14, job: 'j', label: 'J', run: async () => [], work: async () => { worked++; await gate; } });
+    const first = tick();
+    await new Promise((r) => setImmediate(r));
+    await tick();
+    release();
+    await first;
+    assert.strictEqual(worked, 1);
+});

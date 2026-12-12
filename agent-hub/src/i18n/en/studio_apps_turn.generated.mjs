@@ -7,5 +7,5 @@
 
 export default {
     "studio_apps_turn.images_total": "{name} would take the images above {max} MB together — remove one or attach a smaller one.",
-    "studio_apps_turn.save_failed": "Your changes could not be saved, so the AI did not start: {error} Your message is still in the box.",
+    "studio_apps_turn.not_started": "{reason} So the AI did not start; your message is still in the box.",
 };

@@ -17,6 +17,9 @@
  *   appTableTarget(app, model, table, { viewer, role })   for an AI step's lookup_table:
  *       the step already runs as its viewer with a resolved role; the same read plan and
  *       access filter as the step's contextSources.
+ *   stepMeasures({ app, model, table, who, listed })   for that step: the app's measures over
+ *       the table that read only tables the step lists, as its reader may see them (the
+ *       `measures` option of lookup_table). A chat agent's target carries no measures.
  *
  * WHAT A TARGET KNOWS BEYOND ITS ROWS (an app table with its own storage only; a table
  * that reads a Studio datatable is read as before):
@@ -216,6 +219,40 @@ async function targetOf(ctx: TargetCtx, d: TargetDeps): Promise<LookupTarget> {
         trigram: () => d.trigramSchema(plan.query, plan.dialect),
         profile: profileSource(app, table, { columnsOf: appTableColumns, ...(d.profileDeps || {}) }),
     };
+}
+
+/** A measure query refused for a step: the same 422 the compiler answers. */
+function stepRefusal(message: string, code = 'measure_query'): Error {
+    return Object.assign(new Error(message), { status: 422, code });
+}
+
+/**
+ * For an AI step: the measures of `table` it may read, and their read as the step's reader. Only
+ * measures over this table whose every table is one the step lists (`listed`, ids or keys), and
+ * that the reader's role may see; a query that asks for another measure, or splits or filters
+ * through a table the step does not list, is refused. Nothing for a table without such measures.
+ */
+export function stepMeasures(o: { app: AppRow; model: Model; table: TableDef; who: { viewer: Obj; role: string | null }; listed: TableDef[] }): Pick<LookupTarget, 'measures'> {
+    const { app, model, table, who } = o;
+    if (!Array.isArray(model.measures) || model.measures.length === 0) return {};
+    if (table.source !== undefined && table.source !== null) return {};
+    const scope = nodeRequire('../core/dataEngine/measures/measureScope.mts') as typeof import('../core/dataEngine/measures/measureScope.mts');
+    const { hiddenMeasureKeys } = nodeRequire('../core/dataEngine/measures/measureAccess.mts') as { hiddenMeasureKeys(model: unknown, role: unknown): Set<string> };
+    const allowed = new Set([table, ...o.listed].map((t) => String(t.id ?? t.key)));
+    const hidden = hiddenMeasureKeys(model, who.role);
+    const keys = scope.measuresWithin(model, table, allowed).filter((k) => !hidden.has(k));
+    if (!keys.length) return {};
+    const { runMeasureRead } = nodeRequire('./measureRead.mts') as typeof import('./measureRead.mts');
+    const ctx = { model, role: who.role, viewer: who.viewer, app: { id: app.id, userId: app.userId }, ownerScope: app.userId, orgId: app.organizationId ?? null };
+    const read = async (query: Obj): Promise<Obj> => {
+        const asked = Array.isArray(query.measures) ? query.measures : [];
+        const other = asked.find((k) => typeof k !== 'string' || !keys.includes(k));
+        if (other !== undefined) throw stepRefusal(`unknown measure: ${String(other)}`, 'unknown_measure');
+        const outside = scope.queryOutside(model, table, query, allowed);
+        if (outside) throw stepRefusal(outside);
+        return { ...(await runMeasureRead(ctx, query)) };
+    };
+    return { measures: { keys, read } };
 }
 
 /** For an AI step: the table as the step's viewer and role read it. */

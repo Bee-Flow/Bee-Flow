@@ -97,7 +97,7 @@ function publicPageView(page, req) {
     };
 }
 
-router.get('/:id/public-pages', requireAuth, /** @param {import('express').Request<{ id: string }>} req */ async (req, res) => {
+router.get('/:id/public-pages', requireAuth, require('./access').gateBuilder, /** @param {import('express').Request<{ id: string }>} req */ async (req, res) => {
     const app = await loadOwnedAppForPublic(req, res);
     if (!app) return undefined;
     const pages = await studioAppStore.listPublicPages(app.id);

@@ -19,6 +19,6 @@ module.exports = {
     },
     childSlots: [{ field: 'body' }, { field: 'branches', each: 'steps' }],
     retrySafe: true,
-    policy: { click: 'browser', background: 'run', mailboxHook: 'run', unattended: 'refuse', mcpRun: 'run', mcpDryRun: 'run', public: 'browser' },
+    policy: { click: 'browser', background: 'run', mailboxHook: 'run', unattended: 'refuse', mcpRun: 'run', mcpDryRun: 'run', public: 'browser', test: 'run', egress: 'internal' },
     writesVars: [{ field: 'note' }],
 };

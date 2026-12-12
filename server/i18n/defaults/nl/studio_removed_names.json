@@ -1,0 +1,7 @@
+{
+  "translations": {
+    "studio_removed_names.field_change_stopped": "De wijzigingsroute van \"{from}\" is gestopt voor de overstap.",
+    "studio_removed_names.field_replaced": "Vervangen door \"{to}\" via de wijzigingsroute."
+  },
+  "sameAsEnglish": []
+}

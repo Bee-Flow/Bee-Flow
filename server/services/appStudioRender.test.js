@@ -443,3 +443,19 @@ test('resolveFilters: an any group resolves like the client, and skips on an unr
     const same = { kind: 'records', tableId: 't', filter: [{ any: [{ field: 'x', op: 'eq', value: 1 }] }] };
     assert.strictEqual(_test.resolveFilters(same, scope).binding, same, 'identity kept when nothing changed');
 });
+
+test('a screenshot asked by a builder reads a dataset as the builder, not as the owner', async () => {
+    const raw = {
+        meta: { name: 'Shot app' }, homeScreenId: 'scr_home01', theme: {},
+        screens: [{ id: 'scr_home01', name: 'Home', sections: [{ id: 'sec_main01', style: {}, children: [{ id: 'cmp_stat01', type: 'stat', props: { label: 'Count', value: { kind: 'dataset', datasetId: 'ds_count01' } } }] }] }],
+        actions: {},
+    };
+    const readers = [];
+    const deps = baseDeps({
+        getDataset: async (id) => ({ id, tableId: 'tbl_task01', descriptor: {} }),
+        runDataset: async (_app, _model, _ds, viewer) => { readers.push(viewer.id); return { rows: [] }; },
+    });
+    const r = await renderAppScreenshot({ app: APP, definition: canonicalizeAppDefinition(raw).def, model: tasksModel(), deps, viewerId: 'builder-1' });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.deepStrictEqual(readers, ['builder-1']);
+});

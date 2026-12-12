@@ -4,6 +4,10 @@ import type { CellFormatters } from './cellFormat';
 /** Formats whose natural home is the right edge of the column. */
 /** The column settings a cell reads. A grid column (or its spec) is passed as is; the rest of its keys are ignored here. */
 export interface CellColumn {
+    /** A measure's split column: the level of its periods (runtime/measureBinding.measurePeriodColumns), so its keys read as periods. */
+    periodLevel?: string;
+    /** A measure shown as a share or a change in %: its fractions read as a percentage, whatever the column's number format. */
+    measurePercent?: boolean;
     /** The column's key: a `relation` cell looks for the expanded related row next to it. */
     key?: string;
     align?: string;

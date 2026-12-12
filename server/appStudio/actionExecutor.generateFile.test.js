@@ -40,48 +40,8 @@ stub('../stores/studioAppDbStore', {
     sizeBytes: async () => 0,
 });
 
-const ledgerCalls = { addAttachment: [], setAttachmentScan: [] };
-let addAttachmentThrows = null;
-stub('../stores/studioAppDataStore', {
-    bumpDataVersion: async () => 1,
-    bumpRowCount: async () => ({}),
-    getRowCounts: async () => ({}),
-    getMemberRole: async () => null,
-    getAttachment: async () => null,
-    addAttachment: async (appId, ownerId, row) => {
-        if (addAttachmentThrows) throw addAttachmentThrows;
-        ledgerCalls.addAttachment.push({ appId, ownerId, row });
-        return { id: 'led-1' };
-    },
-    setAttachmentScan: async (id, appId, ownerId, patch) => { ledgerCalls.setAttachmentScan.push({ id, patch }); return { id }; },
-});
-
-// actionExecutor destructures assertRowQuota/assertDbByteQuota at load, so the
-// stub must carry ALL of the quota surface; only the attachment one is
-// controllable here (writeRecord's asserts are not under test).
-let attachmentQuotaThrows = null;
-stub('./studioAppQuota', {
-    assertRowQuota: async () => {},
-    assertDbByteQuota: async () => {},
-    assertAttachmentQuota: async () => { if (attachmentQuotaThrows) throw attachmentQuotaThrows; },
-});
-
-const uploads = [];
-const deletedBlobs = [];
-let storageAvailable = true;
-stub('../stores/storageStore', {
-    isAvailable: () => storageAvailable,
-    uploadFile: async (key, buffer, contentType) => { uploads.push({ key, buffer, contentType }); },
-    deleteFile: async (key) => { deletedBlobs.push(key); },
-    buildStudioAppAttachmentKey: (o, a, s) => `studio-apps/${o}/${a}/attachments/${s}`,
-});
-
-// generate_file only needs the byte-total assert; materializeAttachment rides
-// along so the stub stays shape-compatible with the real module.
-stub('./mailboxAttachments', {
-    assertAttachmentTotalBytes: async () => {},
-    materializeAttachment: async () => { throw new Error('not used in these tests'); },
-});
+const { installAttachmentPipeline } = require('../testUtils/attachmentPipeline.testkit');
+const { ledgerCalls, uploads, deletedBlobs, pipe } = installAttachmentPipeline();
 
 const actionExecutor = require('./actionExecutor');
 const { EICAR } = require('../middleware/uploadGuard'); // REAL scanBuffer's own test string
@@ -137,11 +97,11 @@ test.beforeEach(async () => {
     ]);
     ledgerCalls.addAttachment.length = 0;
     ledgerCalls.setAttachmentScan.length = 0;
-    addAttachmentThrows = null;
-    attachmentQuotaThrows = null;
+    pipe.addAttachmentThrows = null;
+    pipe.attachmentQuotaThrows = null;
     uploads.length = 0;
     deletedBlobs.length = 0;
-    storageAvailable = true;
+    pipe.storageAvailable = true;
 });
 
 // ── happy path ───────────────────────────────────────────────────────────────
@@ -179,6 +139,36 @@ test('generate_file: the rows binding really goes through stepDataSource (compil
     assert.strictEqual(queryCalls.length, 1, 'one bounded query for the rows binding');
 });
 
+/** Run `fn` with STUDIO_APP_EXPORT_MAX_ROWS set, then put the old value back. */
+async function withExportCap(value, fn) {
+    const old = process.env.STUDIO_APP_EXPORT_MAX_ROWS;
+    process.env.STUDIO_APP_EXPORT_MAX_ROWS = value;
+    try { return await fn(); } finally {
+        if (old === undefined) delete process.env.STUDIO_APP_EXPORT_MAX_ROWS; else process.env.STUDIO_APP_EXPORT_MAX_ROWS = old;
+    }
+}
+
+test('generate_file: the export reads up to STUDIO_APP_EXPORT_MAX_ROWS, past the screen cap; 0 is unlimited', async () => {
+    const limitOf = () => queryCalls[0].params[queryCalls[0].params.length - 1];
+    await withExportCap('', async () => {
+        await actionExecutor.executeDataStep(app, model, step(), ctx());
+        assert.strictEqual(limitOf(), 100_001, 'the default export cap of 100000, plus the probe row');
+    });
+    queryCalls.length = 0;
+    await withExportCap('1', async () => {
+        const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
+        assert.strictEqual(r.ok, true, r.error);
+        assert.strictEqual(r.result.rowCount, 1, 'a cap of one row writes one row');
+    });
+    queryCalls.length = 0;
+    await withExportCap('0', async () => {
+        const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
+        assert.strictEqual(r.ok, true, r.error);
+        assert.strictEqual(r.result.rowCount, 2);
+        assert.ok(limitOf() > 1e15, 'no row cap');
+    });
+});
+
 // ── refusals before any I/O ──────────────────────────────────────────────────
 
 test('generate_file: zero rows is a loud refusal, nothing uploaded', async () => {
@@ -191,7 +181,7 @@ test('generate_file: zero rows is a loud refusal, nothing uploaded', async () =>
 });
 
 test('generate_file: unavailable storage is a clear error before any upload', async () => {
-    storageAvailable = false;
+    pipe.storageAvailable = false;
     const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /storage/i);
@@ -199,7 +189,7 @@ test('generate_file: unavailable storage is a clear error before any upload', as
 });
 
 test('generate_file: an attachment-quota 409 surfaces as quota_exceeded and never costs an upload', async () => {
-    attachmentQuotaThrows = Object.assign(new Error('Attachment storage is full'), {
+    pipe.attachmentQuotaThrows = Object.assign(new Error('Attachment storage is full'), {
         status: 409, code: 'quota_exceeded', limit: 100, used: 100,
     });
     const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
@@ -248,7 +238,7 @@ test('generate_file: attachTo links the ledger row to the record+field; absent �
 });
 
 test('generate_file: a failed ledger write deletes the blob (no orphans) and fails with a reference, not the fault text', async () => {
-    addAttachmentThrows = new Error('ledger db down');
+    pipe.addAttachmentThrows = new Error('ledger db down');
     const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /^The generate file step could not finish because of an internal error \(reference [0-9a-f]{8}\)\.$/, 'an internal fault names the step and a reference, never its own text');

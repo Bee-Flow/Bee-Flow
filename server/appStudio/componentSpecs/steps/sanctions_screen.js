@@ -36,7 +36,8 @@ module.exports = {
     retrySafe: true,
     budget: 'light',
     handler: 'file',
-    policy: { click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'refuse' },
+    // A test mocks it: the stored lists change on their own schedule, so a test gives the candidates it expects.
+    policy: { click: 'step', background: 'run', mailboxHook: 'run', unattended: 'run', mcpRun: 'run', mcpDryRun: 'run', public: 'refuse', test: 'mock', egress: 'internal' },
     /** @param {Record<string, unknown>} s */
     summary: (s) => `sanctions_screen→${typeof s.resultVar === 'string' && s.resultVar ? s.resultVar : '?'}`,
     description: 'Screens a name against the sanctions lists and checks a PEP function. '

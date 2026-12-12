@@ -110,3 +110,9 @@ test('the legacy and connector keys stay in the list — they match no pattern e
     // the deleted org's key.
     assert.ok(keys.includes('connector_tenant_key_ORGID'));
 });
+
+test('the minimum check policy of an app goes with its organisation', () => {
+    const keys = require('./organizations').orgConfigKeys('ORGID');
+    const { orgKey } = require('../../appStudio/goLive/policy.mts');
+    assert.ok(keys.includes(orgKey('ORGID')), 'org_studio_golive_<orgId> must be torn down with the organisation');
+});

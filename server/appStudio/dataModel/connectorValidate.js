@@ -469,6 +469,7 @@ function validateConnectors(model, errors) {
             errors.push(`${where}.id "${c.id}" is duplicated`);
         } else { seenIds.add(c.id); }
 
+        if (c.kind === 'file') { errors.push(...require('../warehouse/fileSourceRules.mts').fileConnectorErrors(c, where, DATA_LIMITS.MAX_NAME_LEN, validateNoInlineSecrets)); continue; } // load block: warehouseValidate.mts
         if (!CONNECTOR_KINDS.includes(c.kind)) {
             errors.push(`${where}.kind "${c.kind}" is not a known connector kind`);
             continue;

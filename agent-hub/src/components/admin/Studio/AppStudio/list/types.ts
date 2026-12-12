@@ -16,6 +16,8 @@ export interface StudioApp {
     usage?: { dbRatio?: number };
     /** Computed server-side on GET /mine: a newer registry version for a pristine install. */
     templateUpgrade?: { available?: boolean; fromVersion?: number | string; toVersion?: number | string };
+    /** GET /mine: 'builder' on an app this person builds next to its owner. */
+    buildRole?: 'owner' | 'builder';
 }
 
 /** A card in the New-app modal's template gallery. */

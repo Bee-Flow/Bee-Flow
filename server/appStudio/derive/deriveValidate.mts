@@ -65,7 +65,7 @@ const KIND_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
     keywords: ['cases', 'flags', 'otherwise'],
     split: ['separator', 'position', 'trim'],
     map: ['values', 'splitBy', 'join', 'otherwise'],
-    expr: ['expr'],
+    expr: ['expr', 'onlyOnWrite'],
     code: ['code', 'targets'],
     link: ['table', 'matchField', 'create'],
     formula: ['formula', 'targets'],
@@ -225,7 +225,12 @@ function exprErrors(rule: Obj, ctx: Ctx): string[] {
     let refs: string[];
     try { parseExpr(rule.expr); refs = compileExpr(rule.expr).refs; } catch (e) { return [`expr: ${e instanceof Error ? e.message : String(e)}`]; }
     const computed = refs.find((r) => ctx.fields.get(r)?.type === 'computed');
-    return computed ? [`expr reads "${computed}", which is computed by the database after the write; read its inputs instead`] : [];
+    if (computed) return [`expr reads "${computed}", which is computed by the database after the write; read its inputs instead`];
+    // A rule kept current from writes of one field only (the change route of a field, deriveShape.mts ExprRule).
+    if (rule.onlyOnWrite !== undefined && (rule.onlyOnWrite !== true || !ctx.fields.has(rule.expr.trim()))) {
+        return ['onlyOnWrite is true, on a rule whose expr is the key of one field of the table'];
+    }
+    return [];
 }
 
 type Guard = { refusal: string | null; analysis: CodeAnalysisLike };

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,8 +16,13 @@ vi.mock('@/components/shared/Toast', () => {
 
 import { createRecord, deleteRecord, listRecords, updateRecord } from './recordsApi';
 import RowsTab from './RowsTab';
+import { relationChoicesOf, useRelationRowsLoader } from './RowsTabParts';
+import type { RowsField } from './RowsTab.types';
 import toast from '@/components/shared/Toast';
 import { asMock } from '@/test/mocks';
+import { RefusedError } from '@/api/mutate';
+import { TranslationContext } from '@/hooks/useTranslation';
+import { dictionaryTranslation } from '@/test/i18n';
 
 /**
  * RowsTab is the only place in the product where a table's records can be seen
@@ -154,4 +159,67 @@ describe('RowsTab', () => {
         expect(await screen.findByText(/Too many requests/)).toBeTruthy();
         expect(toast.error).not.toHaveBeenCalled();
     });
+
+    it('names the row a relation cell points at, also past the first page of its table', async () => {
+        const CLIENTS = { id: 'tbl_c', key: 'clients', name: 'Clients', fields: [{ id: 'c1', key: 'name', name: 'Name', type: 'text' }] };
+        const ORDERS = { id: 'tbl_o', key: 'orders', name: 'Orders', fields: [{ id: 'o1', key: 'client', name: 'Client', type: 'relation', relation: { table: 'tbl_c' } }] };
+        asMock(listRecords).mockImplementation(async (_app: string, tableId: string, opts: { ids?: string[] } = {}) => {
+            if (tableId === 'tbl_o') return { records: [{ id: 'o_1', client: 'c_150' }], nextCursor: null };
+            if (opts.ids) return { records: opts.ids.map((id) => ({ id, name: `Client ${id}` })), nextCursor: null };
+            return { records: [{ id: 'c_1', name: 'First client' }], nextCursor: 'next' };
+        });
+        render(<RowsTab appId="app1" table={ORDERS} tables={[ORDERS, CLIENTS]} />);
+        expect(await screen.findByText('Client c_150')).toBeTruthy();
+        expect(asMock(listRecords)).toHaveBeenCalledWith('app1', 'tbl_c', expect.objectContaining({ ids: ['c_150'] }));
+    });
+
+    it('in a Dutch session saves 12,5 as twelve and a half, and says a refusal and the delete confirm in Dutch', async () => {
+        const user = userEvent.setup();
+        const dutch = dictionaryTranslation({
+            'studio_apps_tables.rows.cancel': 'Annuleren',
+            'studio_apps_tables.write.whole_only': '“{field}” neemt alleen hele getallen aan, zonder decimalen.',
+        }, 'nl');
+        render(<TranslationContext.Provider value={dutch}><RowsTab appId="app1" table={TABLE} tables={[TABLE]} /></TranslationContext.Provider>);
+        await user.click(await screen.findByRole('button', { name: /^Amount — click to change$/ }));
+        const input = screen.getByLabelText('Amount');
+        await user.clear(input);
+        await user.type(input, '12,5');
+        fireEvent.blur(input);
+        await waitFor(() => expect(updateRecord).toHaveBeenCalledWith('app1', 'tbl_a', 'rec_1', { amount: 12.5 }, { expectedUpdatedAt: ROW.updated_at }));
+
+        // The server's refusal carries a key with values: the person reads it in their language.
+        const msg = { key: 'studio_apps_tables.write.whole_only', values: { field: 'Amount' } };
+        asMock(updateRecord).mockRejectedValueOnce(new RefusedError('“Amount” takes whole numbers only, without decimals.', {
+            status: 422, body: { error: '“Amount” takes whole numbers only, without decimals.', code: 'invalid_value', details: { msg } },
+        }));
+        await user.click(await screen.findByRole('button', { name: /^Amount — click to change$/ }));
+        await user.clear(screen.getByLabelText('Amount'));
+        await user.type(screen.getByLabelText('Amount'), '7');
+        fireEvent.blur(screen.getByLabelText('Amount'));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('“Amount” neemt alleen hele getallen aan, zonder decimalen.'));
+
+        await user.click(screen.getByRole('button', { name: 'Delete row 1' }));
+        expect(await screen.findByRole('button', { name: 'Annuleren' })).toBeTruthy();
+    });
 });
+
+describe('the rows a pasted relation may name', () => {
+    const rel = (target: string): RowsField => ({ key: target, name: target, type: 'relation', relation: { table: `tbl_${target}` } });
+    const FIELDS = [rel('small'), rel('big'), rel('broken')];
+
+    it('are known in full only for a target whose one page holds all its rows and could be read', async () => {
+        asMock(listRecords).mockImplementation(async (_app: string, target: string) => {
+            if (target === 'tbl_small') return { records: [{ id: 'r1', name: 'Globex' }], nextCursor: null };
+            if (target === 'tbl_big') return { records: [{ id: 'r2', name: 'Initech' }], nextCursor: 'c2' };
+            throw new Error('unreadable');
+        });
+        const setRows = vi.fn();
+        const { result } = renderHook(() => useRelationRowsLoader('app1', FIELDS, setRows));
+        await waitFor(() => expect(asMock(listRecords)).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect([...result.current]).toEqual(['tbl_small']));
+        const loaded = { tbl_small: [{ id: 'r1', name: 'Globex' }], tbl_big: [{ id: 'r2', name: 'Initech' }], tbl_broken: [] };
+        // The big and the unreadable target offer no list: their pasted text goes to the server.
+        expect(Object.keys(relationChoicesOf(FIELDS, loaded, () => null, result.current))).toEqual(['small']);
+    });
+});
+

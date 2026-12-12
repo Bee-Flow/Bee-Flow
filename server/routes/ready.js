@@ -8,6 +8,8 @@
  *   starting       the boot work (store schemas, migration ladders) has not ended
  *   database       the database did not answer
  *   schema         the database answers, the core tables are not there
+ *   app_database   app data has a database of its own (STUDIO_APP_DATABASE_URL,
+ *                  stores/appDataDb.mts) and it did not answer
  *   shutting_down  SIGTERM / SIGINT arrived and the process is draining
  *
  * /api/health stays the liveness answer (200 for as long as the process runs)
@@ -32,6 +34,7 @@
 const express = require('express');
 const { readiness } = require('../utils/runtimeState.mts');
 const { getSchemaHealth } = require('./healthSchema');
+const { appDatabaseReachable } = require('../stores/appDataDb.mts');
 
 const FAILURE_TTL_MS = 2000;
 
@@ -43,6 +46,8 @@ async function readinessAnswer() {
     const { ok, schemaReady } = await getSchemaHealth({ failureTtlMs: FAILURE_TTL_MS });
     if (!ok) return { ready: false, reason: 'database' };
     if (!schemaReady) return { ready: false, reason: 'schema' };
+    // Always true with app data in the core database; cached like the schema probe.
+    if (!(await appDatabaseReachable())) return { ready: false, reason: 'app_database' };
     return { ready: true };
 }
 

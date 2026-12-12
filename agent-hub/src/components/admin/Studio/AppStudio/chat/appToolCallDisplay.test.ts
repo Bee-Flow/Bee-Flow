@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VERBS, describeAppToolCall, appDetailPayload, landedTypeLabel, verbFor } from './appToolCallDisplay';
+import { dictionaryTranslation } from '@/test/i18n';
 import TOOL_SCHEMAS_NAMES from './appToolNames.generated.json';
 
 // Tools the server ships that have no verb yet: their row shows the humanised
@@ -34,6 +35,8 @@ describe('describeAppToolCall', () => {
         expect(describeAppToolCall({ name: 'app_something_new', ok: true }).title).toBe('something new');
         expect(landedTypeLabel('chart', null)).toBe('Chart');
         expect(landedTypeLabel('table', null)).toBe('Table');
+        // A component type in the person's language, as the palette names it.
+        expect(landedTypeLabel('chart', dictionaryTranslation({ 'studio_editor.components.chart.label': 'Grafiek' }, 'nl').t)).toBe('Grafiek');
     });
 
     it('every app_* tool the server ships has a verb, bar the listed ones', () => {
@@ -52,6 +55,21 @@ describe('describeAppToolCall', () => {
         expect(verbFor('app_zz_bad', { app_zz_bad: { key: 7, en: 'x' } as never })).toBeNull();
         expect(verbFor('constructor', {})).toBeNull();
         expect(describeAppToolCall({ name: 'app_inspect_catalog', ok: true }).title).toBe('Looked up the building blocks');
+    });
+
+    it('app_set_meta says what it changed: the name, the description, or how numbers and dates are shown', () => {
+        const named = describeAppToolCall({ name: 'app_set_meta', ok: true, arguments: '{"name":"Pipeline"}', summary: 'App is now "Pipeline"' });
+        expect(named.title).toBe('Named the app');
+        const format = describeAppToolCall({ name: 'app_set_meta', ok: true, arguments: '{"format":{"language":"nl-NL","dateFormat":"yyyy-MM-dd"}}', summary: 'App is now "CRM pipeline"' });
+        expect(format.title).toBe('Changed how numbers and dates are shown');
+        expect(format.verbLabel).toBe('Changed how numbers and dates are shown');
+        expect(format.detail).toBe('nl-NL · yyyy-MM-dd');
+        // The app's own name repeated next to a format is no renaming.
+        const both = describeAppToolCall({ name: 'app_set_meta', ok: true, arguments: '{"name":"CRM pipeline","format":{"language":"nl-NL"}}', summary: 'App is now "CRM pipeline"' });
+        expect(both.title).toBe('Changed how numbers and dates are shown');
+        const details = describeAppToolCall({ name: 'app_set_meta', ok: true, arguments: { description: 'Tracks deals.' } });
+        expect(details.title).toBe('Changed the app\'s description or icon');
+        expect(details.detail).toBe('Tracks deals.');
     });
 
     it('appDetailPayload parses the bounded JSON strings the server sends', () => {

@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { themeVariables } from '@shared/blockTemplate/index.mjs';
 import useTranslation from '@/hooks/useTranslation';
+import { frameLogSink } from '@/marketing/reactBlock/frameLog';
 import ReactFrame from '@/marketing/reactBlock/ReactFrame';
 import { useReactRuntime } from '@/marketing/reactBlock/loadRuntime';
 import { useAssetTransport } from '../../assets/assetTransport';
@@ -62,7 +63,7 @@ const NOTICE = 'flex min-h-24 w-full items-center justify-center gap-2 border bo
  * The `:root{…}` rule the frame gets: the app's look as `--bf-*`, plus the names the frame's base
  * stylesheet reads, then the app fonts' @font-face rules (data: only, ./frameFonts.ts).
  */
-function appFrameTheme(theme: BlockTheme, fontCss: string): string {
+export function appFrameTheme(theme: BlockTheme, fontCss: string): string {
     const scheme = theme.appearance === 'dark' ? 'dark' : 'light';
     return `:root{color-scheme:${scheme};${themeVariables(themeVariablesOf(theme))}--bf-font-body:var(--bf-font);--bf-text-secondary:var(--bf-text-muted);}${fontCss}`;
 }
@@ -73,7 +74,7 @@ function appFrameTheme(theme: BlockTheme, fontCss: string): string {
  * action ran to the end; false in the editor, for an event that is not wired or too large, and
  * for one over the rate or in-flight cap.
  */
-function useFrameEvents(wired: Record<string, string>, editing: boolean, runtime: RuntimeValue) {
+export function useFrameEvents(wired: Record<string, string>, editing: boolean, runtime: RuntimeValue) {
     const live = useRef<Live>({ wired, editing, runAction: runtime.runAction, item: runtime.scope.item, index: runtime.scope.index });
     useLayoutEffect(() => {
         live.current = { wired, editing, runAction: runtime.runAction, item: runtime.scope.item, index: runtime.scope.index };
@@ -119,6 +120,13 @@ export default function AppReactBlock({ node }: NodeProps<ReactBlockProps>) {
     const fontCss = useFrameFontCss(useMemo(() => [theme.font, theme.fontHeading], [theme.font, theme.fontHeading]), useAssetTransport());
 
     const onFrameEvent = useFrameEvents(wired, editing, runtime);
+    // Only the headless render listens to a frame's console (frameLog.ts); a browser never does.
+    const sink = frameLogSink();
+    const nodeId = typeof node.id === 'string' ? node.id : '';
+    const onFrameLog = useMemo(
+        () => (sink ? (line: { level: 'error' | 'warn'; text: string }) => sink({ nodeId, ...line }) : undefined),
+        [sink, nodeId],
+    );
 
     const boxed = isBoxed(node);
     const source = typeof block.source === 'string' ? block.source : '';
@@ -143,6 +151,7 @@ export default function AppReactBlock({ node }: NodeProps<ReactBlockProps>) {
                 lang={locale}
                 policy="sealed"
                 onFrameEvent={onFrameEvent}
+                onFrameLog={onFrameLog}
                 fill={boxed}
             />
             {editing ? <div className="absolute inset-0" data-react-block-shield="true" aria-hidden="true" /> : null}

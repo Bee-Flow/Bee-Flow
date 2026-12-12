@@ -23,7 +23,9 @@
  * clears the mark when no write marked the table after the job started (`clearStale`, by the
  * database's clock: the job row's started_at against last_marked_at).
  *
- * Only the newest KEEP jobs of a table are kept. The rows go with their app (the foreign key).
+ * Only the newest KEEP jobs of a kind over a table are kept here; the runs of the queue (load
+ * runs, ./dataJobQueue.mts) are kept STUDIO_WH_RUN_RETENTION_DAYS instead. The rows go with their
+ * app (the foreign key).
  */
 
 import { createRequire } from 'node:module';
@@ -41,7 +43,7 @@ export const STALE_SECONDS = 120;
 const KEEP = 20;
 const ERROR_MAX = 300;
 
-export type JobStatus = 'running' | 'done' | 'failed' | 'interrupted';
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'interrupted' | 'cancelled';
 export type JobProgress = { done: number; changed: number; errors: number };
 export type TableJob = {
     jobId: string;
@@ -57,7 +59,7 @@ export type TableJob = {
 
 const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() : (typeof v === 'string' && v ? v : null));
 const whole = (v: unknown): number => Math.max(0, Math.floor(Number(v)) || 0);
-const STATUSES: readonly string[] = ['running', 'done', 'failed', 'interrupted'];
+const STATUSES: readonly string[] = ['queued', 'running', 'done', 'failed', 'interrupted', 'cancelled'];
 
 function jobOf(r: Record<string, unknown>): TableJob {
     const status = STATUSES.includes(String(r.status)) ? (String(r.status) as JobStatus) : 'failed';
@@ -69,11 +71,16 @@ function jobOf(r: Record<string, unknown>): TableJob {
 }
 
 export function makeTableJobStore(db: Queryable, { ready = async () => {}, staleSeconds = STALE_SECONDS }: { ready?: () => Promise<unknown>; staleSeconds?: number } = {}) {
-    /** Running jobs of the table (null: of every table of the app) that have been silent too long are no longer running. */
+    /**
+     * Running jobs of the table (null: of every table of the app) that have been silent too long are
+     * no longer running. Only the jobs a process started itself (`start`, no claim token): a job the
+     * worker claimed from the queue is taken over by the worker instead (dataJobQueue.mts), and goes
+     * on from its checkpoint.
+     */
     async function interruptStale(appId: string, tableId: string | null): Promise<void> {
         await db.query(
             `UPDATE studio_app_table_jobs SET status = 'interrupted', ended_at = NOW()
-              WHERE app_id = $1 AND ($2::text IS NULL OR table_id = $2) AND status = 'running'
+              WHERE app_id = $1 AND ($2::text IS NULL OR table_id = $2) AND status = 'running' AND claim_token IS NULL
                 AND heartbeat_at < NOW() - ($3 || ' seconds')::interval`,
             [appId, tableId, String(Math.max(0, Math.floor(staleSeconds)))],
         );
@@ -88,15 +95,15 @@ export function makeTableJobStore(db: Queryable, { ready = async () => {}, stale
         await interruptStale(appId, tableId);
         const res = await db.query(
             `INSERT INTO studio_app_table_jobs (app_id, table_id, kind, status, rows, rules_hash) VALUES ($1, $2, $3, 'running', $4, $5)
-             ON CONFLICT (app_id, table_id) WHERE status = 'running' DO NOTHING RETURNING id`,
+             ON CONFLICT (app_id, table_id) WHERE status = 'running' AND lane = 'write' DO NOTHING RETURNING id`,
             [appId, tableId, kind, whole(rows), rulesHash],
         );
         const id = res.rows[0]?.id;
         if (id === undefined || id === null) return null;
         await db.query(
-            `DELETE FROM studio_app_table_jobs WHERE app_id = $1 AND table_id = $2 AND status <> 'running'
-                AND id NOT IN (SELECT id FROM studio_app_table_jobs WHERE app_id = $1 AND table_id = $2 ORDER BY id DESC LIMIT $3)`,
-            [appId, tableId, KEEP],
+            `DELETE FROM studio_app_table_jobs WHERE app_id = $1 AND table_id = $2 AND kind = $4 AND status NOT IN ('running', 'queued')
+                AND id NOT IN (SELECT id FROM studio_app_table_jobs WHERE app_id = $1 AND table_id = $2 AND kind = $4 ORDER BY id DESC LIMIT $3)`,
+            [appId, tableId, KEEP, kind],
         );
         return String(id);
     }

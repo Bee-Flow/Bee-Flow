@@ -116,6 +116,11 @@ function mapRow(row, { includePayload = true } = {}) {
         ...(payload.seed ? { seed: payload.seed } : {}),
         ...(payload.datasets ? { datasets: payload.datasets } : {}),
         ...(Array.isArray(payload.assets) && payload.assets.length ? { assets: payload.assets } : {}),
+        // The app parts of the register (appStudio/appParts.mts PART_KEYS; a store may not require a
+        // feature, so appParts.test.js holds this list against the register).
+        ...(Array.isArray(payload.tests) && payload.tests.length ? { tests: payload.tests } : {}),
+        ...(Array.isArray(payload.code) && payload.code.length ? { code: payload.code } : {}),
+        ...(Array.isArray(payload.warehouseSources) && payload.warehouseSources.length ? { warehouseSources: payload.warehouseSources } : {}),
     };
 }
 

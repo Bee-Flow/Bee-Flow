@@ -2,6 +2,7 @@
 const { KEY_RE: DATA_KEY_RE } = require('../dataModel');
 const { adoptCanonical } = require('./shared');
 const { pickClosestId, currentDataModel, tableIdHint, persistDataModel, dataModelPersistError } = require('./dataToolsShared');
+const { sourceTableRefusal } = require('./sourceTable.mts');
 
 const MAX_ROLES = 20;
 
@@ -30,6 +31,22 @@ function findTableRefs(def, tableId) {
     return [...refs];
 }
 
+/**
+ * Why `table` cannot be removed now: a source's raw table goes with its source (./sourceTable.mts),
+ * refused before anything is saved, on every path; a table the definition still names stays until
+ * those are re-bound. Null: it may go.
+ */
+function removeTableRefusal(draftWrap, model, table) {
+    const sourced = sourceTableRefusal(model, table.id, { offerRemoveSource: draftWrap?.buildRole !== 'builder' });
+    if (sourced) return sourced;
+    const refs = findTableRefs(draftWrap.def, table.id);
+    if (!refs.length) return null;
+    return {
+        error: `Cannot remove ${table.id} ("${table.name}") — the definition still references it: ${refs.slice(0, 8).join(', ')}${refs.length > 8 ? ` and ${refs.length - 8} more` : ''}.`,
+        _fixHint: 'Re-bind or remove those components/steps first, then remove the table.',
+    };
+}
+
 async function applyRemoveTable(draftWrap, args) {
     const model = currentDataModel(draftWrap);
     const tableId = typeof args?.tableId === 'string' ? args.tableId : null;
@@ -38,18 +55,20 @@ async function applyRemoveTable(draftWrap, args) {
         const suggestion = pickClosestId(tableId, (model.tables || []).map((t) => t.id));
         return { error: `Unknown tableId ${JSON.stringify(tableId)}.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`, _fixHint: tableIdHint(model) };
     }
-    const refs = findTableRefs(draftWrap.def, tableId);
-    if (refs.length) {
-        return {
-            error: `Cannot remove ${tableId} ("${table.name}") — the definition still references it: ${refs.slice(0, 8).join(', ')}${refs.length > 8 ? ` and ${refs.length - 8} more` : ''}.`,
-            _fixHint: 'Re-bind or remove those components/steps first, then remove the table.',
-        };
-    }
-    const rowCount = (draftWrap.rowCounts && draftWrap.rowCounts[tableId]) || 0;
+    const refused = removeTableRefusal(draftWrap, model, table);
+    if (refused) return refused;
+    const heldBefore = (draftWrap._heldForOwner || []).length;
     const op = (m) => ({ ...m, tables: (Array.isArray(m.tables) ? m.tables : []).filter((t) => t.id !== tableId) });
     const persisted = await persistDataModel(draftWrap, op(model), { rebase: op });
-    const failed = dataModelPersistError(persisted);
-    if (failed) return failed;
+    return dataModelPersistError(persisted) || removedAnswer(draftWrap, tableId, heldBefore);
+}
+
+/** What a stored removal answers. A builder's removal that waits for the owner removed nothing yet (usecases/ai/appStudioBuilder/builderSaves.mts). */
+function removedAnswer(draftWrap, tableId, heldBefore) {
+    if ((draftWrap._heldForOwner || []).length > heldBefore) {
+        return { tableId, modelVersion: draftWrap.dataModelVersion, note: 'The table and its rows stay until the owner of the app confirms removing it.' };
+    }
+    const rowCount = (draftWrap.rowCounts && draftWrap.rowCounts[tableId]) || 0;
     return {
         removed: tableId,
         modelVersion: draftWrap.dataModelVersion,

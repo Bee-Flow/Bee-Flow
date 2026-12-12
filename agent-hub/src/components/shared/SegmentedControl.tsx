@@ -31,6 +31,11 @@ export interface SegmentedOption<TValue> {
     icon?: React.ReactNode;
     disabled?: boolean;
     /**
+     * The tooltip, and the accessible name when the label is only for screen readers (an icon-only strip). Without it,
+     * a strip whose words fold away at narrow widths left a row of bare icons with nothing to hover for their meaning.
+     */
+    title?: string;
+    /**
      * A bare count (`3`) or `{ count, tone }`. Omitted, `null`, or a
      * `{ count: null }` still loading → no badge at all, not a "0".
      */
@@ -116,6 +121,9 @@ export default function SegmentedControl<TValue extends string | number>({
                         type="button"
                         role="radio"
                         aria-checked={active}
+                        title={opt.title}
+                        // A badge is part of the name ("Logic 3"), so the content keeps naming a segment that has one.
+                        aria-label={badge ? undefined : opt.title}
                         disabled={optDisabled}
                         onClick={() => onChange(opt.value)}
                         className={

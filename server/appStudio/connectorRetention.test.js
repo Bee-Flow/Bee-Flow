@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 
 const connectorSync = require('./connectorSync');
+const { withSyncFakes } = require('../testUtils/syncUpsertFake');
 const dataModel = require('./dataModel');
 const qc = require('./queryCompiler');
 const log = require('../telemetry/log');
@@ -93,6 +94,7 @@ function depsOver(db, extra = {}) {
         buildAttachmentKey: (o, a, sha) => `${o}/${a}/${sha}`,
         ...extra,
     };
+    withSyncFakes(deps);
     return { deps, batchCalls };
 }
 

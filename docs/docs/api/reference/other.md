@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-242 routes, 132 with a request schema. Back to the [endpoint reference](../reference.md).
+246 routes, 135 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -989,6 +989,24 @@ No request schema.
 | `recentWindow` | number |  |  |
 | `contextBudgetPercent` | number |  |  |
 
+## `api/org-app-golive`
+
+### `GET /api/org-app-golive/:orgId`
+
+**Access:** Signed-in user
+
+No request schema.
+
+### `PUT /api/org-app-golive/:orgId`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `minimum` | one of `"off"`, `"warn"`, `"block"` or null | yes |  |
+
 ## `api/org-automation-image-ai`
 
 ### `GET /api/org-automation-image-ai/:orgId`
@@ -1601,6 +1619,30 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `q` | string |  |  |
+
+## `api/studio-warehouse`
+
+### `GET /api/studio-warehouse/orgs/:orgId/declaration`
+
+**Access:** Signed-in user · Admin of the organisation in `:orgId`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string | yes | min length 1; max length 200 |
+
+### `POST /api/studio-warehouse/orgs/:orgId/declaration`
+
+**Access:** Signed-in user · Admin of the organisation in `:orgId`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string | yes | min length 1; max length 200 |
+
+**Body:** object (no other keys)
 
 ## `api/summary-templates`
 

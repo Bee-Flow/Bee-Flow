@@ -647,6 +647,10 @@ upgrade() {
     report_new_env_keys
     log "Reminder: back up first — pg_dump of beeflow_core, beeflow_tasks and monitoring_db,"
     log "plus the rustfs-data volume. Commands: ${DOCS_UPGRADES}"
+    if [ -n "$(env_get STUDIO_APP_DATABASE_URL)" ]; then
+        log "STUDIO_APP_DATABASE_URL is set: back up that app database too, in the same run as"
+        log "beeflow_core, and restore the two together (App Studio records live only there)."
+    fi
     persist_profiles
     ensure_analytics_secret
     ensure_browser_ws_path

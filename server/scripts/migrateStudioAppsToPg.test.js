@@ -29,6 +29,7 @@ process.env.STUDIO_APP_ENGINE = 'pg';
 const test = require('node:test');
 const assert = require('node:assert');
 const { pgliteQuery } = require('../testUtils/pglitePool');
+const { TABLE_STATS_DDL } = require('../stores/studioAppData/tableStatsSchema.mts');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -54,6 +55,15 @@ const tmpFile = (tag) => path.join(os.tmpdir(), `beeflow-migrate-${tag}-${proces
 const rawQuery = (sql, params) => pgliteQuery(pg)(sql, params);
 const client = { query: (sql, params) => rawQuery(sql, params), release() {} };
 
+/** The plain columns of the `lines` table, shared by the models below. */
+const LINE_FIELDS = [
+    { id: 'fld_pos111', key: 'pos', type: 'number', subtype: 'integer' },
+    { id: 'fld_name11', key: 'name', type: 'text' },
+    { id: 'fld_qty111', key: 'qty', type: 'number' },
+    { id: 'fld_done11', key: 'done', type: 'bool' },
+    { id: 'fld_when11', key: 'when_at', type: 'datetime' },
+];
+
 // ── The source app: two tables, mixed types, a stored computed column ──
 const MODEL = {
     modelVersion: 4,
@@ -61,11 +71,7 @@ const MODEL = {
         {
             id: 'tbl_lines1', key: 'lines',
             fields: [
-                { id: 'fld_pos111', key: 'pos', type: 'number', subtype: 'integer' },
-                { id: 'fld_name11', key: 'name', type: 'text' },
-                { id: 'fld_qty111', key: 'qty', type: 'number' },
-                { id: 'fld_done11', key: 'done', type: 'bool' },
-                { id: 'fld_when11', key: 'when_at', type: 'datetime' },
+                ...LINE_FIELDS,
                 {
                     id: 'fld_csv111', key: 'csv_line', type: 'computed',
                     // The template idiom: char() and the REAL-trimming rtrim pair.
@@ -171,6 +177,7 @@ test('(setup) boot pglite + build the SQLite source', async () => {
         CREATE TABLE studio_app_datasets (id TEXT PRIMARY KEY, app_id TEXT NOT NULL);
         CREATE TABLE studio_app_dataset_cache (id TEXT PRIMARY KEY, dataset_id TEXT NOT NULL, result JSONB NOT NULL DEFAULT '{}'::jsonb);
     `);
+    await pg.exec(TABLE_STATS_DDL);
     if (sqlitePath) sqliteSha = sha256File(sqlitePath);
     await addApp(APP, 'Migrate me', { sha: sqliteSha });
 });
@@ -264,11 +271,7 @@ test('a stored computed expression Postgres refuses fails the move, names the fi
         tables: [{
             id: 'tbl_lines1', key: 'lines',
             fields: [
-                { id: 'fld_pos111', key: 'pos', type: 'number', subtype: 'integer' },
-                { id: 'fld_name11', key: 'name', type: 'text' },
-                { id: 'fld_qty111', key: 'qty', type: 'number' },
-                { id: 'fld_done11', key: 'done', type: 'bool' },
-                { id: 'fld_when11', key: 'when_at', type: 'datetime' },
+                ...LINE_FIELDS,
                 {
                     id: 'fld_csv111', key: 'csv_line', type: 'computed',
                     computed: { type: 'text', stored: true, expr: 'no_such_function_in_postgres(pos)' },
@@ -711,8 +714,10 @@ test('the stored dataset results go and every table\'s data version moves on, in
     const CACHED = 'app-bbbb8888-cccc-9999-dddd-000000000002';
     const file = buildNotesFixture();
     await addApp(CACHED, 'Cached', { sha: sha256File(file) });
-    await pg.query(`INSERT INTO studio_app_data_meta (app_id, owner_user_id, model, model_version, data_versions, row_counts)
-        VALUES ($1,$2,$3::jsonb,1,'{"notes": 4, "gone": 2}'::jsonb,'{"notes": 99}'::jsonb)`, [CACHED, OWNER, JSON.stringify({ tables: NOTES_MODEL.tables })]);
+    await pg.query(`INSERT INTO studio_app_data_meta (app_id, owner_user_id, model, model_version)
+        VALUES ($1,$2,$3::jsonb,1)`, [CACHED, OWNER, JSON.stringify({ tables: NOTES_MODEL.tables })]);
+    await pg.query(`INSERT INTO studio_app_table_stats (app_id, table_key, data_version, row_count)
+        VALUES ($1, 'notes', 4, 99), ($1, 'gone', 2, NULL)`, [CACHED]);
     await pg.query(`INSERT INTO studio_app_datasets (id, app_id) VALUES ('ds_cached', $1), ('ds_other', 'another-app')`, [CACHED]);
     await pg.query(`INSERT INTO studio_app_dataset_cache (id, dataset_id) VALUES ('c1', 'ds_cached'), ('c2', 'ds_cached'), ('c3', 'ds_other')`);
 
@@ -722,9 +727,9 @@ test('the stored dataset results go and every table\'s data version moves on, in
     await client.query('COMMIT');
 
     assert.deepStrictEqual(inside.rows, [{ id: 'c3' }], 'results SQLite computed (week labels, 0/1 for yes/no) never outlive the switch; another app is left alone');
-    const meta = await pg.query(`SELECT data_versions, row_counts FROM studio_app_data_meta WHERE app_id = $1`, [CACHED]);
-    assert.deepStrictEqual(meta.rows[0].data_versions, { notes: 5, gone: 3 });
-    assert.deepStrictEqual(meta.rows[0].row_counts, { notes: 1 }, 'the row counts are the ones just counted');
+    const stats = await pg.query(`SELECT table_key, data_version, row_count FROM studio_app_table_stats WHERE app_id = $1 ORDER BY table_key`, [CACHED]);
+    assert.deepStrictEqual(stats.rows.map((r) => [r.table_key, Number(r.data_version), r.row_count === null ? null : Number(r.row_count)]),
+        [['gone', 3, null], ['notes', 5, 1]], 'every data version moves on; the row counts are the ones just counted');
 });
 
 // ── A value that fits nowhere ───────────────────────────────────────
