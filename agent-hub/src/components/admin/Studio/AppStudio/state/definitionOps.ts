@@ -49,6 +49,7 @@ export {
     updateNodeStyle,
     insertNode,
     moveNode,
+    applyAppPreset,
     updateTheme,
     updateMeta,
     updateDesign,

@@ -5,7 +5,7 @@ import { Select } from '@/ui/fields';
 import { useMayDo } from '../collab/buildRights';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { APP_DESIGN_PRESETS } from '../runtime/appDesignPresets';
-import { applyAppPreset } from '../state/appPreset';
+import { applyAppPreset } from '../state/definitionOps';
 import DesignPreview, { type Preset } from './DesignPreview';
 
 function AppStyle({ preset, choose }: { preset?: Preset; choose: (id: string) => void }) {

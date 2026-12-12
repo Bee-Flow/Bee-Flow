@@ -11,7 +11,7 @@ import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
 import Tabs from '@/components/shared/Tabs';
 import toast from '@/components/shared/Toast';
-import { studioAppsApi } from '../studioAppsApi';
+import { studioAppsApi, type NewAppBody } from '../studioAppsApi';
 import { messageOf } from '@/utils/caughtError';
 
 // ── New-app modal ───────────────────────────────────────────────────
@@ -133,7 +133,7 @@ function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps)
 
     // `openOptions` (optional) rides through onCreated → the editor open, so a
     // remix can ask the shell to focus the AI builder with a prefilled prompt.
-    const create = useCallback(async (body: Record<string, unknown>, setBusy: (busy: boolean) => void, openOptions?: OpenOptions) => {
+    const create = useCallback(async (body: NewAppBody, setBusy: (busy: boolean) => void, openOptions?: OpenOptions) => {
         setBusy(true);
         try {
             const res = await studioAppsApi.createApp(body);
@@ -258,7 +258,12 @@ function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps)
             </div>
 
             {open && <div hidden={tab !== 'brief'}>
-                <AppBrief busy={busy} onContinue={(prompt) => { if (!busy) void create(name.trim() ? { name: name.trim() } : {}, setCreating, { prompt }); }} />
+                <AppBrief busy={busy} onContinue={(prompt, preset) => {
+                    if (busy) return;
+                    const body: NewAppBody = name.trim() ? { name: name.trim() } : {};
+                    if (preset !== 'free') body.designPreset = preset;
+                    void create(body, setCreating, { prompt });
+                }} />
             </div>}
             {tab === 'brief' ? null : tab === 'import' ? (
                 <ImportPanel

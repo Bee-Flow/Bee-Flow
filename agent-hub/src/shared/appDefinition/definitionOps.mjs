@@ -197,6 +197,15 @@ export function updateNav(def, patch) {
     return { ...def, nav: { ...(def.nav || {}), ...patch } };
 }
 
+/** Materialise the chosen theme, navigation and design together. Keep the app's own logo. */
+export function applyAppPreset(def, preset) {
+    if (!preset) return def;
+    const logoUrl = def.design?.logoUrl;
+    const design = logoUrl ? { ...preset.design, logoUrl } : preset.design;
+    const themed = updateTheme(def, preset.theme);
+    return updateNav(updateDesign(themed, design), { style: preset.navStyle });
+}
+
 // ---------------------------------------------------------------------------
 // Screen / section ops
 // ---------------------------------------------------------------------------

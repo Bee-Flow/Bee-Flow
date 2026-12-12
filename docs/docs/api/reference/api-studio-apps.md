@@ -32,6 +32,7 @@ No request schema.
 | `icon` | string or null |  |  |
 | `accentColor` | string or null |  |  |
 | `templateId` | string or null |  |  |
+| `designPreset` | one of `"classic"`, `"cloud"`, `"atlas"`, `"midnight"`, `"field"`, `"paper"`, `"mono"`, `"grove"`, `"ember"`, `"signal"`, `"bloom"`, `"ledger"`, … (13 values) |  |  |
 
 ### `GET /api/studio-apps/:id`
 

@@ -137,9 +137,25 @@ describe('AppList', () => {
         expect(studioAppsApi.createApp).not.toHaveBeenCalled();
         await user.click(next);
         await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
-        expect(studioAppsApi.createApp).toHaveBeenCalledWith({ name: 'Fictional sales' });
+        expect(studioAppsApi.createApp).toHaveBeenCalledWith({ name: 'Fictional sales', designPreset: 'midnight' });
         expect(onOpen.mock.calls[0][1].prompt).toContain('CRM');
         expect(onOpen.mock.calls[0][1].prompt).toContain('midnight');
+    });
+
+    it('keeps a style from the full gallery when it folds back into the short list', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        await user.click(await screen.findByRole('button', { name: 'Build with AI' }));
+        const modal = within(await screen.findByRole('dialog'));
+        await user.click(modal.getByRole('button', { name: /All styles/ }));
+        await user.click(modal.getByRole('button', { name: 'Ledger' }));
+        await user.click(modal.getByRole('button', { name: 'Show fewer styles' }));
+        expect(modal.getByRole('button', { name: 'Ledger' })).toHaveAttribute('aria-pressed', 'true');
+        await user.click(modal.getByRole('button', { name: 'Sales' }));
+        await user.click(modal.getByRole('button', { name: 'Continue to builder' }));
+        expect(studioAppsApi.createApp).toHaveBeenCalledWith({ designPreset: 'ledger' });
+        expect(onOpen.mock.calls[0][1].prompt).toContain('ledger');
     });
 
     it('New app modal shows the template gallery and creates from a template', async () => {

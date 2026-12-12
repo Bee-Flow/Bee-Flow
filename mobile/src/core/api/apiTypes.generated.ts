@@ -5496,6 +5496,7 @@ export interface ApiOperations {
     'POST /api/studio-apps': Op<NoParams, UndeclaredQuery, {
         accentColor?: string | null;
         description?: string | null;
+        designPreset?: 'classic' | 'cloud' | 'atlas' | 'midnight' | 'field' | 'paper' | 'mono' | 'grove' | 'ember' | 'signal' | 'bloom' | 'ledger' | 'nocturne';
         icon?: string | null;
         name?: string | null;
         templateId?: string | null;

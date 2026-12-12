@@ -15,7 +15,9 @@
 .studio-brief-ideas button { color: var(--ui-text); font-weight: 550; border: 1px solid var(--ui-border); border-radius: 7px; padding: 5px 10px; }
 .studio-brief-styles { min-width: 0; margin-top: 6px; }
 .studio-brief-styles > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-top: 9px; }
-.studio-brief-styles button {
+.studio-brief-styles legend button { font-size: 13px; font-weight: 500; color: var(--brief-accent); }
+.studio-brief-styles legend button:hover { text-decoration: underline; }
+.studio-brief-styles [data-preset] {
     display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; padding: 5px;
     background: var(--ui-bg-surface); color: var(--ui-text); border: 1px solid var(--ui-border);
 }

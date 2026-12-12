@@ -47,8 +47,11 @@ direction and choose how to build. **Automatic** lets the assistant choose. **Vi
 asks for standard components you can edit directly. **Custom code** requests an interactive
 [code component](./apps-code.md) inside Bee Flow where your organisation allows this.
 
-**Continue to builder** creates a draft app and opens an editable message. Review the
-message before sending it. For a new screen in an existing app, open **Data → Tables**,
+Use **All styles** to see every preset, or leave **Let AI design it** selected to give the
+builder a free hand. **Continue to builder** creates a draft app with the selected colours,
+type and navigation. It opens an editable message. Review the message before sending it.
+
+For a new screen in an existing app, open **Data → Tables**,
 open the table's details and choose **Build a screen with AI**. The prepared message
 references the table by ID. It includes no sample records.
 

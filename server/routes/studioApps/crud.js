@@ -12,6 +12,8 @@ const express = require('express');
 const log = require('../../telemetry/log');
 const { validate } = require('../../core/http/validate');
 const studioAppStore = require('../../stores/studioAppStore');
+const { applyAppPreset } = require('../../shared/appDefinition/definitionOps.mjs');
+const { getAppDesignPreset } = require('../../appStudio/appDesignPresets');
 const { emptyDefinition, LIMITS } = require('../../appStudio/componentSpecs');
 const { withDefaultAppFormat } = require('../../appStudio/defaultAppFormat');
 const { definitionFromTemplate } = require('../../appStudio/templateDefinition.mts');
@@ -104,7 +106,7 @@ router.get('/usage', requireAuth, requirePrimaryOrgAdmin(), async (req, res) => 
 
 router.post('/', requireAuth, requireManageApps, validate({ body: CreateAppBody }), async (req, res) => {
     const userId = sessionUser(req).id;
-    const { name, description, icon, accentColor, templateId } = req.body || {};
+    const { name, description, icon, accentColor, templateId, designPreset } = req.body || {};
     const cleanName = (typeof name === 'string' && name.trim())
         ? name.trim().slice(0, LIMITS.MAX_NAME_LEN)
         : '';
@@ -131,7 +133,8 @@ router.post('/', requireAuth, requireManageApps, validate({ body: CreateAppBody 
         await buildReactBlocks(definition);
         findings = gateFindings(gateDefinition(definition));
     } else {
-        definition = await withDefaultAppFormat(emptyDefinition(cleanName || 'Untitled app'));
+        const blank = emptyDefinition(cleanName || 'Untitled app');
+        definition = await withDefaultAppFormat(applyAppPreset(blank, getAppDesignPreset(designPreset)));
     }
 
     const organizationId = await resolveOwnerOrgId(userId);

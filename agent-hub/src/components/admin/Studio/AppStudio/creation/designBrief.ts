@@ -1,3 +1,4 @@
+import type { NewAppBody } from '../studioAppsApi';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 export interface ScreenSource {
@@ -9,7 +10,7 @@ export interface ScreenSource {
 }
 
 export type BuildMethod = 'auto' | 'visual' | 'code';
-export type Direction = 'free' | 'cloud' | 'midnight' | 'paper';
+export type Direction = 'free' | NonNullable<NewAppBody['designPreset']>;
 
 export function directions(t: TranslateFn, screen: boolean) {
     return [
