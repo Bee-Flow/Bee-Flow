@@ -48,7 +48,7 @@ export function addDashboard(definition: AppDefinition, table: DashboardSource, 
         : addScreen(definition, { name });
     const screenId: string = target.screenId;
     const parentId = findScreen(target.def, screenId)?.sections?.[0]?.id;
-    let def: AppDefinition = updateScreen(target.def, screenId, { name: name.trim(), icon: 'ChartNoAxesCombined', maxWidth: 'wide' });
+    let def: AppDefinition = updateScreen(target.def, screenId, { name: name.trim(), kind: 'dashboard', icon: 'ChartNoAxesCombined', maxWidth: 'wide' });
     const ids = collectIds(def);
     for (const part of dashboardParts(table, spec, name)) {
         const node = makeNode(part.type, ids, part.props);

@@ -7,13 +7,28 @@
  * @typedef {{key: string, type: string, name?: string, computed?: unknown}} Column
  * @typedef {{id: string, name?: string, fields: Column[], layer?: string}} Table
  * @typedef {{count?: string, total?: string, average?: string, chart?: string, empty?: string}} Labels
- * @typedef {{value?: string, groupBy?: string, columns: string[], currency?: string, labels?: Labels}} Dashboard
+ * @typedef {'bars'|'columns'|'area'|'line'} Chart
+ * @typedef {'split'|'stacked'} Layout
+ * @typedef {'split'|'banner'|'spotlight'} Heading
+ * @typedef {{value?: string, groupBy?: string, columns: string[], currency?: string, labels?: Labels, chart?: Chart, layout?: Layout, heading?: Heading}} Dashboard
  * @typedef {{type: string, tempId: string, props: Record<string, unknown>, style: {span: number, height?: string}}} Part
  */
 
 export const DASHBOARD_COLUMNS = 12;
+/** @type {readonly Layout[]} */
+export const DASHBOARD_LAYOUTS = ['split', 'stacked'];
+/** @type {readonly Heading[]} */
+export const DASHBOARD_HEADINGS = ['split', 'banner', 'spotlight'];
+/** @type {readonly Chart[]} */
+export const DASHBOARD_CHARTS = ['bars', 'columns', 'area', 'line'];
 const DIMENSIONS = new Set(['text', 'select', 'date', 'datetime', 'bool']);
 const DATES = new Set(['date', 'datetime']);
+
+/** @param {Column | undefined} field @returns {Chart[]} */
+export function dashboardCharts(field) {
+    if (!field || !canGroup(field)) return [];
+    return DATES.has(field.type) ? ['area', 'line'] : ['bars', 'columns'];
+}
 
 /** @param {Column} field */
 export const canGroup = (field) => !field.computed && DIMENSIONS.has(field.type);
@@ -38,6 +53,15 @@ export function dashboardIssue(table, spec) {
     if (spec.value && !table.fields.some((f) => f.key === spec.value && canSum(f))) return 'value';
     if (spec.groupBy && !table.fields.some((f) => f.key === spec.groupBy && canGroup(f))) return 'groupBy';
     if (spec.currency && (!spec.value || typeof spec.currency !== 'string' || !/^[A-Z]{3}$/.test(spec.currency))) return 'currency';
+    return presentationIssue(table, spec);
+}
+
+/** @param {Table} table @param {Dashboard} spec */
+function presentationIssue(table, spec) {
+    if (spec.heading !== undefined && !DASHBOARD_HEADINGS.includes(spec.heading)) return 'heading';
+    if (spec.layout !== undefined && !DASHBOARD_LAYOUTS.includes(spec.layout)) return 'layout';
+    const group = table.fields.find((f) => f.key === spec.groupBy);
+    if (spec.chart !== undefined && !dashboardCharts(group).includes(spec.chart)) return 'chart';
     return null;
 }
 
@@ -83,6 +107,7 @@ function tile(table, spec, fn, label, icon) {
 /** @param {Table} table @param {Dashboard} spec @param {Column} group @param {string} label @returns {Part} */
 function chart(table, spec, group, label) {
     const byMonth = DATES.has(group.type);
+    const plot = spec.chart ?? dashboardCharts(group)[0];
     const heading = title(spec.labels?.chart, byMonth ? fieldName(group) : fieldName(group) + ' · Top 10', 120);
     const source = {
         kind: 'aggregate', tableId: table.id,
@@ -92,10 +117,11 @@ function chart(table, spec, group, label) {
         limit: byMonth ? 120 : 10,
     };
     return {
-        type: 'chart', tempId: 'breakdown', style: { span: 5, height: 'lg' },
+        type: 'chart', tempId: 'breakdown', style: { span: spec.layout === 'stacked' ? 12 : 5, height: 'lg' },
         props: {
             title: heading, source, xKey: 'category', series: [{ key: 'result', label }],
-            chartType: byMonth ? 'area' : 'bar', ...(byMonth ? { xType: 'time' } : { orientation: 'horizontal' }),
+            chartType: byMonth ? plot : 'bar', ...(byMonth && { xType: 'time' }),
+            ...(plot === 'bars' && { orientation: 'horizontal' }),
             showLegend: false, ...(spec.currency && { valueFormat: 'currency', ...numberFormat(spec) }),
         },
     };
@@ -112,10 +138,12 @@ function records(table, spec) {
     const fields = new Map(table.fields.map((f) => [f.key, f]));
     const columns = spec.columns.map((key) => {
         const field = fields.get(key) ?? { key, type: 'text' };
-        return { key, label: fieldName(field), format: COLUMN_FORMATS[field.type] ?? 'text', sortable: true, truncate: true };
+        const money = key === spec.value && spec.currency;
+        const display = money ? { format: 'currency', ...numberFormat(spec) } : { format: COLUMN_FORMATS[field.type] ?? 'text' };
+        return { key, label: fieldName(field), ...display, sortable: true, truncate: true };
     });
     return {
-        type: 'data_grid', tempId: 'records', style: { span: spec.groupBy ? 7 : 12 },
+        type: 'data_grid', tempId: 'records', style: { span: spec.groupBy && spec.layout !== 'stacked' ? 7 : 12 },
         props: {
             columns, source: { kind: 'records', tableId: table.id, limit: 50 },
             pagination: 'loadMore', pageSize: 10, density: 'compact', searchable: true, look: 'striped',
@@ -140,7 +168,7 @@ export function dashboardParts(table, spec, name) {
     /** @type {Part[]} */
     const parts = [{
         type: 'page_header', tempId: 'heading', style: { span: 12 },
-        props: { title: heading, look: 'split', showDivider: true, icon: 'ChartNoAxesCombined' },
+        props: { title: heading, look: spec.heading ?? 'split', showDivider: true, icon: 'ChartNoAxesCombined' },
     }];
     if (value) parts.push(tile(table, spec, 'sum', total, 'Sigma'));
     parts.push(tile(table, spec, 'count', count, 'Rows3'));

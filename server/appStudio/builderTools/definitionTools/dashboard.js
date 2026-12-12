@@ -17,6 +17,9 @@ const FIX = {
     value: 'Pick a stored number field for the sum and average, or omit value for a count.',
     groupBy: 'Group by a text, select, date, datetime or boolean field, or omit groupBy.',
     currency: 'For a monetary value use its three-letter uppercase currency code, otherwise omit currency.',
+    chart: 'Choose area or line with dates, bars or columns with other groups. Omit chart to use the default.',
+    heading: 'Use split, banner or spotlight for the heading.',
+    layout: 'Use split for a side-by-side layout or stacked for a full-width grid.',
 };
 
 /** @typedef {import('../../builderTools').BuilderDraft} BuilderDraft */

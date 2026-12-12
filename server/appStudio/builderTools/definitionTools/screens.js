@@ -60,6 +60,7 @@ function applyAddScreen(draftWrap, args) {
     if (typeof args?.icon === 'string') patch.icon = args.icon;
     if (typeof args?.showInNav === 'boolean') patch.showInNav = args.showInNav;
     if (args?.maxWidth !== undefined) patch.maxWidth = args.maxWidth;
+    if (args?.dashboard) patch.kind = 'dashboard';
     // Unlike applyUpdateScreen (which walks SCREEN_SPEC), this path is an
     // explicit allowlist — a new screen field has to be added here too or the
     // model can set it on update but not on create.

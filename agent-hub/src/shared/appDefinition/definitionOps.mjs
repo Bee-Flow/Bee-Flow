@@ -211,7 +211,7 @@ export function untouchedDefaultScreen(def) {
     const screens = Array.isArray(def?.screens) ? def.screens : [];
     if (screens.length !== 1) return null;
     const scr = screens[0];
-    if (!scr || String(scr.name || '').trim().toLowerCase() !== 'home') return null;
+    if (!scr || scr.kind === 'code' || String(scr.name || '').trim().toLowerCase() !== 'home') return null;
     const empty = (scr.sections || []).every((sec) => !sec || !Array.isArray(sec.children) || sec.children.length === 0);
     return empty ? scr : null;
 }

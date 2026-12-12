@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ChartNoAxesCombined, CircleAlert, Eye, ShieldCheck } from 'lucide-react';
+import { ChartNoAxesCombined, CircleAlert, Database, Eye, PanelsTopLeft, ShieldCheck } from 'lucide-react';
 import { DASHBOARD_COLUMNS, canDisplay, canGroup, canSum } from '@shared/appDefinition/dashboard.mjs';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Select, TextField } from '@/ui/fields';
 import Modal from '@/components/shared/Modal';
 import { COMMON_CURRENCIES } from '../tables/fieldDisplay';
@@ -11,6 +12,7 @@ import type { AppDefinition } from '../inspector/appDefinition';
 import AppDataScope from '../runtime/AppDataScope';
 import AppRenderer from '../runtime/AppRenderer';
 import { addDashboard, dashboardLabels, defaultDashboard, type DashboardSource, type DashboardSpec } from './dashboardModel';
+import { DashboardAppearance, type Choices } from './DashboardAppearance';
 import './dashboard.css';
 
 interface Props {
@@ -19,12 +21,6 @@ interface Props {
     definition: AppDefinition;
     onClose: () => void;
     onCreate: (def: AppDefinition, screenId: string) => void;
-}
-
-interface Choices {
-    table: DashboardSource;
-    spec: DashboardSpec;
-    patch: (change: Partial<DashboardSpec>) => void;
 }
 
 const currencies = [...new Set<string>([...COMMON_CURRENCIES, ...(typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('currency') : [])])];
@@ -48,7 +44,7 @@ function DataChoices({ table, spec, patch }: Choices) {
                 </Select>
             </label>}
             <label>{t('studio_workspace.dashboard_group', 'Break down by')}
-                <Select value={spec.groupBy || ''} onChange={(e) => patch({ groupBy: e.target.value })}>
+                <Select value={spec.groupBy || ''} onChange={(e) => patch({ groupBy: e.target.value, chart: undefined })}>
                     <option value="">{t('studio_workspace.dashboard_no_chart', 'Skip the chart')}</option>
                     {groups.map((f) => <option key={f.key} value={f.key}>{f.name || f.key}</option>)}
                 </Select>
@@ -118,6 +114,7 @@ export function useDashboardEditor({ appId, definition, disabled, onCreate }: Ed
 
 export default function DashboardModal({ appId, definition, table, onClose, onCreate }: Props) {
     const { t } = useTranslation();
+    const [page, changePage] = useState<'data' | 'display'>('data');
     const [name, rename] = useState(table.name.slice(0, 60));
     const [spec, setSpec] = useState(() => defaultDashboard(table));
     const choices = { table, spec, patch: (change: Partial<DashboardSpec>) => setSpec((old) => ({ ...old, ...change })) };
@@ -137,11 +134,19 @@ export default function DashboardModal({ appId, definition, table, onClose, onCr
             </div>}>
             <div className="studio-report-layout">
                 <div className="studio-report-controls">
-                    <label>{t('studio_workspace.dashboard_name', 'Screen name')}
-                        <TextField value={name} onChange={(e) => rename(e.target.value)} maxLength={60} />
-                    </label>
-                    <DataChoices {...choices} />
-                    <GridChoices {...choices} />
+                    <SegmentedControl label={t('studio_workspace.dashboard_settings', 'Dashboard settings')}
+                        value={page} onChange={changePage} className="w-full [&>button]:flex-1"
+                        options={[
+                            { id: 'data', label: t('studio_workspace.dashboard_data', 'Data'), icon: Database },
+                            { id: 'display', label: t('studio_workspace.dashboard_style', 'Appearance'), icon: PanelsTopLeft },
+                        ]} />
+                    {page === 'display' ? <DashboardAppearance {...choices} /> : <>
+                        <label>{t('studio_workspace.dashboard_name', 'Screen name')}
+                            <TextField value={name} onChange={(e) => rename(e.target.value)} maxLength={60} />
+                        </label>
+                        <DataChoices {...choices} />
+                        <GridChoices {...choices} />
+                    </>}
                 </div>
                 <section className="studio-report-right">
                     <h3><Eye size={16} aria-hidden />{t('studio_workspace.dashboard_preview', 'Preview with your data')}</h3>

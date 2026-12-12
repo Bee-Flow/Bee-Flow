@@ -30,6 +30,7 @@ const { buildFewShotMessages } = require('./builderPrompt/fewShots');
 const { computedBits, fieldRuleBits, tableOptionBits } = require('./builderPrompt/computedMarks');
 const { askTopic } = require('./builderPrompt/catalogDiet.mts');
 const { MEASURES_PROMPT_LINE } = require('./builderPrompt/measuresMenu.mts');
+const { DASHBOARD_GUIDE } = require('./builderTools/dashboardSchema.mts');
 const { measureDataLines, measureReadSummary } = require('./measureBuilderLines.mts');
 const { OWNER_CONTEXT_PREFIX, renderAutomationsText, renderDocumentsText, renderOwnerContextNote } = require('./builderPrompt/ownerContext');
 
@@ -425,6 +426,7 @@ ${documentsSection}
 TESTS guard the app's actions: before you change an app that has tests (app_list_tests), read the four rules of ${askTopic('testing')}.
 MEASURES define a total, count or ratio once in the data model so every stat, chart and answer gives the same number: read ${askTopic('measures')} before you define or bind one.
 ${MEASURES_PROMPT_LINE}
+${DASHBOARD_GUIDE}
 ${discovery}
 
 ${PITFALLS_SECTION}${diagnosisText(troubleshootTool, cleanIsNotRendered)}${APP_DATA_RULE}

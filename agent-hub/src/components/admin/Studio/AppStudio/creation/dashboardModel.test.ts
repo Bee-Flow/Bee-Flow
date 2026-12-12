@@ -20,10 +20,35 @@ describe('addDashboard', () => {
         expect(made?.def.screens).toHaveLength(1);
         const first = made?.def.screens?.[0];
         expect(first?.visibleToRoles).toEqual(['finance']);
+        expect(first?.kind).toBe('dashboard');
         expect(first?.sections?.[0].children?.map((node) => node.type)).toEqual(['page_header', 'stat', 'stat', 'stat', 'chart', 'data_grid']);
         expect(collectIds(made?.def).size).toBe(8);
         expect(start.sections[0].children).toEqual([]);
         expect(start.name).toBe('Home');
+    });
+
+    it('keeps the selected format across tiles, chart and rows and the heading local to the new screen', () => {
+        const theme = { primary: '#008877' };
+        const made = addDashboard({ theme, screens: [start] }, table, 'Forecast', {
+            ...defaultDashboard(table), heading: 'spotlight', layout: 'stacked', groupBy: 'date', chart: 'line', currency: 'GBP',
+        });
+        const children = made?.def.screens?.[0].sections?.[0].children;
+        const amount = { formatOptions: { currency: 'GBP', decimals: 2 } };
+        expect(made?.def.theme).toEqual(theme);
+        expect(children?.[0].props?.look).toBe('spotlight');
+        expect(children?.[1].props).toMatchObject(amount);
+        expect(children?.[2].props?.formatOptions).toBeUndefined();
+        expect(children?.[4]).toMatchObject({ style: { span: 12 }, props: { chartType: 'line', xType: 'time', ...amount } });
+        expect(children?.[5]).toMatchObject({ style: { span: 12 }, props: { columns: expect.arrayContaining([
+            expect.objectContaining({ key: 'amount', format: 'currency', ...amount }),
+        ]) } });
+    });
+
+    it('leaves a code screen called Home intact, even if it has no catalog components', () => {
+        const code = { ...start, kind: 'code' };
+        const made = addDashboard({ screens: [code] }, table, 'Rows', { columns: ['amount'] });
+        expect(made?.def.screens?.[0]).toBe(code);
+        expect(made?.def.screens).toHaveLength(2);
     });
 
     it('adds beside a named screen without touching that screen or adding a chart for ungrouped data', () => {
