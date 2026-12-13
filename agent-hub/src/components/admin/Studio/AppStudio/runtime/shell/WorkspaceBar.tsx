@@ -71,6 +71,22 @@ function folded(text: string) {
     return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 }
 
+function matchingScreens(options: Destination[], query: string) {
+    const term = folded(query.trim());
+    if (!term) return options;
+    const words = term.split(/\s+/);
+    const score = (row: Destination) => {
+        const label = folded(row.label);
+        if (label === term) return 0;
+        if (label.startsWith(term)) return 1;
+        if (words.every(word => label.includes(word))) return 2;
+        const target = folded([row.label, row.group, row.hint].join(' '));
+        return words.every(word => target.includes(word)) ? 3 : -1;
+    };
+    return options.map(row => ({ row, rank: score(row) })).filter(hit => hit.rank >= 0)
+        .sort((a, b) => a.rank - b.rank).map(hit => hit.row);
+}
+
 function Finder({ options, label, close, onNavigate }: {
     options: Destination[]; label: string; close: () => void; onNavigate: NavigateFn | null;
 }) {
@@ -79,11 +95,7 @@ function Finder({ options, label, close, onNavigate }: {
     const [index, setIndex] = useState(0);
     const input = useRef<HTMLInputElement>(null);
     const list = useId();
-    const words = folded(query.trim()).split(/\s+/);
-    const results = options.filter(row => {
-        const target = folded([row.label, row.group, row.hint].join(' '));
-        return words.every(word => target.includes(word));
-    });
+    const results = matchingScreens(options, query);
     const current = results[index];
     const pick = (row: Destination) => { close(); onNavigate?.(row.id); };
     const handle = (e: ReactKeyEvent<HTMLInputElement>) => {

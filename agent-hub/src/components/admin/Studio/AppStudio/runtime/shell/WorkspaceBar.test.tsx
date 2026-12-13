@@ -15,7 +15,7 @@ function desk(role: string, onNavigate = vi.fn()) {
     const definition = {
         nav,
         screens: [
-            { id: 'one', name: 'Plan' }, { id: 'two', name: 'Review', description: 'Check the résumé' },
+            { id: 'one', name: 'Plan', description: 'Review open work' }, { id: 'two', name: 'Review', description: 'Check the résumé' },
             { id: 'money', name: 'Budget', visibleToRoles: ['finance'] },
             { id: 'form', name: 'Task form', showInNav: false },
         ],
@@ -26,6 +26,16 @@ function desk(role: string, onNavigate = vi.fn()) {
 }
 
 describe('workspace navigation', () => {
+    it('opens the exact screen title before matches in the description', async () => {
+        const user = userEvent.setup();
+        const navigate = vi.fn();
+        render(desk('member', navigate));
+        await user.click(screen.getByRole('button', { name: 'Find a screen' }));
+        await user.type(await screen.findByRole('combobox'), 'review');
+        expect(screen.getAllByRole('option')).toHaveLength(2);
+        await user.keyboard('{Enter}');
+        expect(navigate).toHaveBeenLastCalledWith('two');
+    });
     it('can fold a group, search by description and follow the active result with the keyboard', async () => {
         const user = userEvent.setup();
         const navigate = vi.fn();

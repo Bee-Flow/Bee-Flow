@@ -1785,14 +1785,6 @@
       "count": 1
     }
   },
-  "src/components/admin/Studio/AppStudio/runtime/components/comboBox.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/admin/Studio/AppStudio/runtime/components/grid/GridBody.tsx": {
     "complexity": {
       "count": 2
