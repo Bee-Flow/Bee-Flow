@@ -118,7 +118,7 @@ function ConnectionForm(props: FormProps) {
 function ConnectionOptions({ engine, t, form, patch }: Pick<Props, 'engine' | 't'> & { form: NewDatabaseConnection; patch: Patch }) {
     if (engine === 'firebird') return (
         <Labeled label={t('studio_workspace.charset', 'Character set')}>{(id) => (
-            <TextField id={id} value={form.charset} placeholder="UTF8" onChange={(e) => patch({ charset: e.target.value })} />
+            <TextField id={id} value={form.charset} onChange={(e) => patch({ charset: e.target.value })} />
         )}</Labeled>
     );
     return (

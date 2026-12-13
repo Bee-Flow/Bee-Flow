@@ -22,7 +22,7 @@ function Recorder({ onText }: { onText: (text: string) => void }) {
                 <LoaderCircle aria-hidden size={14} className="motion-safe:animate-spin" />
                 {mic.requesting ? t('studio_operations.permission', 'Waiting for microphone permission') : t('studio_operations.transcribing', 'Transcribing audio…')}
             </span> : <button type="button" className={button} aria-pressed={recording} onClick={mic.toggle}>
-                {recording ? <><Square size={13} aria-hidden fill="currentColor" className="text-[var(--danger)]" />
+                {recording ? <><Square size={13} aria-hidden fill="currentColor" className="text-[var(--error-ink)]" />
                     {t('studio_operations.stop_recording', 'Stop and insert')} · {mic.seconds}s</> :
                     <><Mic size={14} aria-hidden />{t('studio_operations.dictate', 'Dictate')}</>}
             </button>}

@@ -2201,7 +2201,7 @@ test('app_list_connectors is a schema-declared paramless tool', () => {
 
 const {
     THEME_SPEC, DESIGN_SPEC, NAV_STYLES, STYLE_KNOBS, SCREEN_SPEC,
-    EVENT_NAMES, ACTION_KINDS, STEP_KINDS, VARIABLE_TYPES, LIMITS, COMPONENT_SPECS,
+    ACTION_KINDS, STEP_KINDS, VARIABLE_TYPES, LIMITS, COMPONENT_SPECS,
 } = require('./componentSpecs');
 const { APP_DESIGN_PRESETS } = require('./appDesignPresets');
 const { FIELD_TYPES, ACCESS_MODES } = require('./dataModel'), { BASE_FILTER_OPS: FILTER_OPS, BASE_AGG_FNS: AGG_FNS, BASE_DATE_BUCKETS: DATE_BUCKETS } = require('../core/dataEngine/dataModel/vocabularySince'); // enums take the whole list, descriptions the base words
@@ -2249,15 +2249,6 @@ test('schema enums are derived from the componentSpecs/appDesignPresets/dataMode
         'the look-pass backgrounds are emittable');
     assert.deepStrictEqual(style.height.enum, [...STYLE_KNOBS.height.values]);
     assert.ok(style.height.enum.includes('xl'), 'the document-viewer height is emittable');
-
-    // The full native vocabulary plus the names declared on custom React components.
-    const wire = toolProps('app_bind_action');
-    for (const event of [wire.event, wire.bindings.items.properties.event]) {
-        assert.equal(event.type, 'string');
-        assert.equal(event.enum, undefined, 'allow app-defined event names');
-        assert.ok(event.description.includes(EVENT_NAMES.join(', ')));
-        assert.match(event.description, /code_component/);
-    }
 
     // Data-side enums.
     assert.deepStrictEqual(toolProps('app_upsert_table').access.properties.default.enum, [...ACCESS_MODES]);

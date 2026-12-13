@@ -145,6 +145,41 @@ before a separate save action writes the proposal.
 | `STUDIO_APP_CODE_BYTES` | `16777216` | The most bytes the code files of one app may hold together. `0` = no limit. |
 | `STUDIO_APP_CODE_VENDORS_OFF` | (empty) | Vendor libraries this server does not offer to code components. |
 
+### Test what happens after a click
+
+In **Tests**, choose **New test** and **Code component**. Pick a window size,
+supply fictional values and add up to eight steps. Use the exact name of a
+button or tab, or a field's label or placeholder. A dropdown takes the visible
+option name. For repeated buttons, give each a unique accessible name such as
+**Review order 42**. A missing, disabled or ambiguous control stops the test.
+
+Tick the events you expect. For an event that returns a value, enter a sample
+answer and the text the screen should show. A test can then detect a component
+that requested a proposal but displayed only a success message. The component
+runs against simulated answers in its own frame. Check real permissions and
+record changes separately in a draft with test data.
+
+The builder can try the same steps with `app_code_render` and save them in
+`app_upsert_test`. An example of a component test specification follows.
+
+```json
+{
+  "viewport": "mobile",
+  "values": { "title": "Stock review" },
+  "mocks": { "events": { "suggest": "Order 25" } },
+  "journey": [
+    { "fill": "Find article", "value": "A12" },
+    { "click": "Review A12" },
+    { "waitFor": { "text": "Order 25" } }
+  ],
+  "expect": [
+    { "path": "calls", "op": "contains", "value": "emit:suggest" },
+    { "path": "text", "op": "contains", "value": "Order 25" },
+    { "path": "errors", "op": "isEmpty" }
+  ]
+}
+```
+
 ## Turning code in apps off
 
 Code in apps can be turned off for the whole server or for one organisation:

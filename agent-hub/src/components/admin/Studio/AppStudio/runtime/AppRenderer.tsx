@@ -12,7 +12,7 @@ import AppSection from './AppSection';
 import { actionResults } from './code/actionResult';
 import { APP_COMPONENT_TYPES } from './componentRegistry';
 import { FieldDisabledContext } from './formContext';
-import NodeErrorBoundary from './nodeError';
+import NodeErrorBoundary, { nodeSignature } from './nodeError';
 import { evalBoolFlag, evalVisibility } from './nodeVisibility';
 import { resolveBinding } from './resolveBinding';
 import { RuntimeProvider, ScopeProvider, DEFAULT_RUNTIME, buildScope, rowKey, useRuntime, type ExpressionScope, type RuntimeValue } from './RuntimeContext';
@@ -87,21 +87,6 @@ function UnknownType({ type }: UnknownTypeProps) {
             <span>{t('studio_apps_runtime.renderer.unknown_component', 'Unknown component: {type}', { type: String(type) })}</span>
         </div>
     );
-}
-
-/**
- * Cheap content signature for the error boundary: a node whose props/style
- * change gets a fresh signature so a boundary that previously caught a crash
- * resets and re-renders the corrected node. Children have their own boundaries,
- * so they don't need to factor in here. Uses the SOURCE node (not the
- * computed-props one) so the reset semantics match the authored definition.
- */
-function nodeSignature(node: AppNode) {
-    try {
-        return `${node.type} ${JSON.stringify(node.props)} ${JSON.stringify(node.style)}`;
-    } catch {
-        return String(node.id);
-    }
 }
 
 // ── Formula evaluation (never throws — tryEvaluate degrades) ────────────────

@@ -275,3 +275,15 @@ test('every _suggestedPatch op path the tools emit for the recorded traces resol
     // Two of the shapes the corpus is known to produce.
     assert.ok([...seen].some((s) => /^app_set_action: /.test(s)), `an action patch was checked: ${[...seen].join(' | ')}`);
 });
+
+test('app_bind_action allows declared component events and names all native events', () => {
+    for (const list of [TOOL_SCHEMAS, projectCoreToolSchemas(coreList())]) {
+        const wire = byName(list, 'app_bind_action').function.parameters.properties;
+        for (const event of [wire.event, wire.bindings?.items.properties.event].filter(Boolean)) {
+            assert.equal(event.type, 'string');
+            assert.equal(event.enum, undefined, 'allow app-defined event names');
+            assert.ok(event.description.includes(FULL.EVENT_NAMES.join(', ')));
+            assert.match(event.description, /code_component/);
+        }
+    }
+});

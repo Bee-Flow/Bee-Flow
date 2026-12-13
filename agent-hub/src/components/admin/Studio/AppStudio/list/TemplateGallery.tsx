@@ -135,7 +135,7 @@ function TemplateGallery({ templates, loading, error, creatingId, remixingId, de
                     return (
                         <div
                             key={tpl.id}
-                            className={`min-w-0 flex flex-col rounded-xl border overflow-hidden transition-shadow hover:shadow-md ${promoted ? 'sm:col-span-2 ring-1 ring-blue-500/25' : ''}`}
+                            className={`min-w-0 flex flex-col rounded-xl border overflow-hidden transition-shadow hover:shadow-md ${promoted ? 'sm:col-span-2 ring-1 ring-[color-mix(in_srgb,var(--ui-info)_28%,transparent)]' : ''}`}
                             style={CARD_STYLE}
                         >
                             {/* Primary action: use the template as-is (create + open). */}
@@ -144,12 +144,12 @@ function TemplateGallery({ templates, loading, error, creatingId, remixingId, de
                                 onClick={() => onPick(tpl)}
                                 disabled={anyBusy}
                                 aria-busy={picking}
-                                className={`group flex flex-1 items-start gap-4 w-full text-left hover:bg-[var(--bg-card-hover)] focus-visible:ring-inset focus-visible:ring-2 disabled:opacity-60 disabled:cursor-not-allowed ${promoted ? 'p-4 sm:items-center [background:linear-gradient(112deg,transparent,color-mix(in_srgb,#4177db_9%,transparent))]' : 'p-3'}`}
+                                className={`group flex flex-1 items-start gap-4 w-full text-left hover:bg-[var(--bg-card-hover)] focus-visible:ring-inset focus-visible:ring-2 disabled:opacity-60 disabled:cursor-not-allowed ${promoted ? 'p-4 sm:items-center [background:linear-gradient(112deg,transparent,color-mix(in_srgb,var(--ui-info)_9%,transparent))]' : 'p-3'}`}
                             >
                                 <div className="min-w-0 flex flex-1 items-start gap-2.5">
                                     <span
-                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0"
-                                        style={accentTile(promoted ? '#2867d8' : null)}
+                                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg shrink-0 ${promoted ? 'bg-[var(--ui-info-soft)] text-[var(--ui-info)]' : ''}`}
+                                        style={promoted ? undefined : accentTile()}
                                     >
                                         {picking
                                             ? <Loader2 className="w-4 h-4 animate-spin" />
@@ -187,7 +187,7 @@ function TemplateGallery({ templates, loading, error, creatingId, remixingId, de
                                         <div className={`text-xs break-words leading-relaxed text-[var(--text-secondary)] ${promoted ? '' : 'line-clamp-3'}`}>
                                             {text.description}
                                         </div>
-                                        {promoted && <span className="inline-flex items-center gap-2 mt-3 rounded-lg bg-[#205bca] px-3 py-1.5 font-semibold text-xs text-white group-hover:bg-[#1449ac]">
+                                        {promoted && <span className="inline-flex items-center gap-2 mt-3 rounded-lg bg-[var(--ui-info)] px-3 py-1.5 font-semibold text-xs text-[var(--bg-primary)] group-hover:underline">
                                             {t('studio_operations.templates_start', 'Use template')} <ArrowRight size={14} aria-hidden />
                                         </span>}
                                     </div>
