@@ -17,7 +17,7 @@
 import { createRequire } from 'node:module';
 import { componentDecl, isObject, schemaHash } from './codeComponents.mts';
 import { upsertCodeScreen } from './codeScreen.mts';
-import { widthOf, type ComponentWidth } from './componentWidth.mts';
+import { widthOf, type ComponentWidth } from '../../shared/appCode/componentWidth.mts';
 import { screenRenderer } from '../screenRenderer.mts';
 import type { ProbeStep } from '../../services/appStudioProbe.mts';
 import type { InteractionFailure } from '../../services/appStudioRenderJourney.mts';

@@ -29,7 +29,7 @@ import { createRequire } from 'node:module';
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { componentDecl, isComponentName } from '../../code/codeComponents.mts';
 import { pinnedBundle } from '../../code/componentImpact.mts';
-import { fitsWidth, type ComponentWidth } from '../../code/componentWidth.mts';
+import { fitsWidth, type ComponentWidth } from '../../../shared/appCode/componentWidth.mts';
 import { mockProblems, sampleColumns, valueProblems, type MockProblem, type ValueProblem } from '../../code/componentValues.mts';
 import { readTestName, unknownKeyProblem } from '../testSpec.mts';
 import { coverageOf } from '../coverage.mts';

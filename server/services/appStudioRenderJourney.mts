@@ -5,7 +5,7 @@
  */
 import type { FrameLocator, Page } from 'playwright';
 import type { ProbeStep } from './appStudioProbe.mts';
-import { widthOf } from '../appStudio/code/componentWidth.mts';
+import { widthOf } from '../shared/appCode/componentWidth.mts';
 
 export type InteractionFailure = { index: number; target: string };
 const STEP_TIMEOUT = 1800;

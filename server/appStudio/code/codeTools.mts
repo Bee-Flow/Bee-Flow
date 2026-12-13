@@ -24,7 +24,7 @@ import { buildRefusal } from './buildBudget.mts';
 import { upsertCodeScreen } from './codeScreen.mts';
 import { readJourney, VIEWPORTS } from '../testJourney.mts';
 import { renderCodeComponent } from './codeRender.mts';
-import { fitsWidth, type ComponentWidth } from './componentWidth.mts';
+import { fitsWidth, type ComponentWidth } from '../../shared/appCode/componentWidth.mts';
 import { takeTurnRender } from '../screenRenderer.mts';
 import { mockProblems, valueProblems } from './componentValues.mts';
 
