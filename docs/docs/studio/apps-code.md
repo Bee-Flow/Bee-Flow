@@ -159,8 +159,14 @@ that requested a proposal but displayed only a success message. The component
 runs against simulated answers in its own frame. Check real permissions and
 record changes separately in a draft with test data.
 
-The builder can try the same steps with `app_code_render` and save them in
-`app_upsert_test`. An example of a component test specification follows.
+The builder can try the same steps with `app_code_render`. When the builder
+saves a component test with `app_upsert_test`, Studio tries that revision in
+isolation and returns the failing step or check to the builder. The builder
+can repair the component and run the test again. If the renderer is unavailable
+or the turn has run out of renders, the test stays saved without a new pass.
+Open **Tests** to review and run it yourself.
+
+Here is a component test for the mobile layout.
 
 ```json
 {

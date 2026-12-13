@@ -42,6 +42,7 @@ const log = require('../../../telemetry/log');
  *   turnEffort: ReturnType<typeof import('../../../appStudio/builderModelProfiles').effortForIteration>,
  *   pendingVisionImages: string[],
  *   closingNudged?: boolean,
+ *   componentReview?: import('./componentReview.mts').ComponentReview,
  *   dataBudgetSaid?: boolean,
  * }} LoopState
  * @typedef {{

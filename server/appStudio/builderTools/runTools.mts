@@ -31,6 +31,7 @@ import { approveBaseline, proposeBaseline } from '../appTests/baselineApproval.m
 import { getRun, listRuns } from '../mcpRunLog.mts';
 import type { RunLogDeps } from '../mcpRunLog.mts';
 import { fitToolResult } from './resultFit.mts';
+import { takeTurnRender } from '../screenRenderer.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -189,13 +190,43 @@ export async function builderListTests(draftWrap: unknown, args: unknown, deps: 
     return fitToolResult(await listTests(mcpArgs(args, String(target.appId), ['kind', 'status']), String(target.userId), deps.tests));
 }
 
+/** Report just the checks, never the rendered text, sample rows or mock responses. */
+function componentFeedback(result: Obj, id: string): Obj {
+    const test = Array.isArray(result.tests) ? result.tests[0] : null;
+    if (!isObject(test)) return { status: 'not_run', hint: 'Saved. Verification was unavailable. Check access, limits and the latest revision before retrying.' };
+    if (test.status === 'passed') return { status: 'passed' };
+    const failed = Array.isArray(test.failures) ? test.failures.filter(isObject).map(({ path, op }) => ({ path, op })) : [];
+    const retry = `app_run_tests {only:[${JSON.stringify(id)}]}`;
+    const hint = test.status === 'failed'
+        ? `Check the failed interaction or expectation. Repair the component with app_code_edit and rerun ${retry}. Keep the original checks.`
+        : `Saved without a passing result. Check renderer availability and build status, then retry ${retry}.`;
+    return { status: test.status, ...(test.code ? { code: test.code } : {}), failed, hint };
+}
+
+/** One isolated component test on save, within both the current turn and test runner budgets. */
+async function checkSavedComponent(saved: Obj, wrap: Obj, deps: TestDeps): Promise<Obj> {
+    const t = saved.test;
+    if (!isObject(t) || t.kind !== 'component' || typeof t.id !== 'string' || typeof t.revision !== 'number') return saved;
+    const spent = takeTurnRender(wrap);
+    if (spent) return { ...saved, verification: { status: 'not_run', hint: spent } };
+    try {
+        const result = await runTests({ appId: wrap.appId, tier: 'full', only: [t.id] }, String(wrap.userId), deps, { id: t.id, revision: t.revision });
+        const verification = componentFeedback(result, t.id);
+        return { ...saved, test: { ...t, status: verification.status }, verification };
+    } catch {
+        // A renderer or store failure after the write must not send the model into a second save.
+        return { ...saved, verification: { status: 'not_run', hint: 'Saved. Verification failed to finish. Retry with app_run_tests.' } };
+    }
+}
+
 /** app_upsert_test in the builder: written by the AI, so it adds to a saved test and never takes away. */
 export async function builderUpsertTest(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
     const target = draftTarget(draftWrap);
     if ('error' in target) return target;
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_upsert_test');
     if (denied) return denied;
-    return fitToolResult(await upsertTest(writeArgs(args, String(target.appId)), String(target.userId), deps.tests, 'ai'));
+    const saved = await upsertTest(writeArgs(args, String(target.appId)), String(target.userId), deps.tests, 'ai');
+    return fitToolResult(saved.ok && isObject(draftWrap) ? await checkSavedComponent(saved, draftWrap, deps.tests) : saved);
 }
 
 /**

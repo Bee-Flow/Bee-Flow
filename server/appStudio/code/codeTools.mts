@@ -264,6 +264,11 @@ export const codeScreen = guarded(async (wrap, a) => {
 
 // ── app_code_render ────────────────────────────────────────────────────────────────────────
 
+function renderStatus(errors: string[], stopped: boolean): string {
+    if (errors.length) return `Errors while drawing (${errors.length}):\n- ${errors.slice(0, 10).join('\n- ')}`;
+    return stopped ? 'The interaction check failed.' : 'No errors while drawing.';
+}
+
 /** One component drawn on its own with values and mocks (./codeRender.mts), as an image with what it showed and called. */
 export const renderComponent = guarded(async (wrap, a) => {
     const name = str(a.component);
@@ -285,7 +290,7 @@ export const renderComponent = guarded(async (wrap, a) => {
         `${name} drawn on its own (${shot.width}x${shot.height}), with the given values and the fake broker; nothing was read or sent.`,
         ...(shot.interaction ? [`Step ${shot.interaction.index + 1} could not use "${shot.interaction.target}". Check that the label is visible, unique and enabled. The rest of the steps did not run.`] : []),
         `Calls it made: ${calls.length ? calls.slice(0, 20).join(', ') : 'none'}.`,
-        shot.errors.length ? `Errors while drawing (${shot.errors.length}):\n- ${shot.errors.slice(0, 10).join('\n- ')}` : 'No errors while drawing.',
+        renderStatus(shot.errors, !!shot.interaction),
     ];
     return { content: parts.join('\n\n'), ...(shot.interaction ? { failedStep: shot.interaction.index + 1 } : {}), text: shot.text.slice(0, 1000), calls, _screenshotDataUrl: shot.dataUrl, _screenshotCaption: `Code component · ${name}` };
 });

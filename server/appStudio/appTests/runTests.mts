@@ -270,10 +270,8 @@ export async function readTest(appId: string, testId: string, userId: string, de
 
 const TIERS = ['fast', 'full'];
 
-/**
- * app_run_tests: the round `tier` (fast or full, roundTier.mts), narrowed by `only` (test ids
- * or names), or by the older actionIds / names. Owner only.
- */
+// A builder auto-check is pinned to one revision. User-supplied names cannot broaden it.
+type ComponentRevision = Pick<TestRow, 'id' | 'revision'>;
 type RunArgs = { appId: string; tier: string; only?: string[]; actionIds?: string[]; names?: string[] };
 
 /** The arguments of a round, checked before the app is read. */
@@ -295,11 +293,12 @@ function readRunArgs(a: Obj): RunArgs | { error: string } {
  * The tests a round runs: narrowed in the query by actions and names, then by `only` (ids or
  * names); the fast round runs those a change touches. `untouched`: the tests it left out for that.
  */
-async function testsOfRound(store: TestStore, app: App, r: RunArgs): Promise<{ list: TestRow[]; untouched: number }> {
+async function testsOfRound(store: TestStore, app: App, r: RunArgs, component?: ComponentRevision): Promise<{ list: TestRow[]; untouched: number }> {
     const all = await store.listTests(app.id, {
         ...(r.actionIds ? { kinds: ['action'], targetKeys: r.actionIds } : {}),
         ...(r.names ? { names: r.names } : {}),
     });
+    if (component) return { list: all.filter(t => t.kind === 'component' && t.id === component.id && t.revision === component.revision), untouched: 0 };
     const wanted = r.only ? new Set(r.only) : null;
     if (wanted) return { list: all.filter((t) => wanted.has(t.id) || wanted.has(t.name)), untouched: 0 };
     if (r.tier !== 'fast' || r.actionIds || r.names) return { list: all, untouched: 0 };
@@ -322,7 +321,7 @@ async function loadTestTarget(deps: TestDeps, appId: string, userId: string): Pr
     return { app, def: defOf(app), model };
 }
 
-export async function runTests(args: unknown, userId: string, deps: TestDeps = defaultTestDeps()): Promise<Obj> {
+export async function runTests(args: unknown, userId: string, deps: TestDeps = defaultTestDeps(), component?: ComponentRevision): Promise<Obj> {
     const r = readRunArgs(isObject(args) ? args : {});
     if ('error' in r) return r;
     const { tier } = r;
@@ -333,7 +332,7 @@ export async function runTests(args: unknown, userId: string, deps: TestDeps = d
     if (refused) return refused;
 
     const store = deps.store();
-    const { list, untouched } = await testsOfRound(store, target.app, r);
+    const { list, untouched } = await testsOfRound(store, target.app, r, component);
     // A round of only code component tests reads nothing of the app: no twin, and anyone who may edit runs it.
     const inTwin = needsTwin(list);
     const twin = await twinOfRound(deps, target, inTwin);

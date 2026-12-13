@@ -21,6 +21,8 @@ const { makeTestStore } = require('../../../stores/studioApp/tests.mts');
 require('../../../stores/studioApp/deps').install({ db: { exec: async () => {} }, log: { warn() {}, info() {}, error() {} } });
 const { APP_TESTS_DDL } = require('../../../stores/studioApp/schema.js');
 const { upsertTest, runTests, listTests } = require('../runTests.mts');
+const { builderUpsertTest } = require('../../builderTools/runTools.mts');
+const { MAX_RENDERS_PER_TURN } = require('../../screenRenderer.mts');
 const { TEST_KIND_NAMES } = require('../kinds.mts');
 const { resetRunWindows } = require('../../mcpRunAction.mts');
 const { _setComponentRenderer, judgeDrawn } = require('./component.mts');
@@ -70,6 +72,54 @@ beforeEach(async () => {
         return { ok: true, png: Buffer.from(''), dataUrl: '', width: 1, height: 1, text: `${input.values.title} (${(input.values.orders || []).length})`, calls: [], frameLog: [], errors: [] };
     });
     resetRunWindows();
+});
+
+const builderSave = (wrap, input = TITLE_TEST, tests = deps()) => builderUpsertTest(wrap, input, { run: tests.run, tests });
+
+test('a builder save verifies only the exact component revision, even if a different test is named after its id', async () => {
+    const wrap = { appId: appRow.id, userId: OWNER };
+    const first = await upsert(TITLE_TEST);
+    await upsert({ ...TITLE_TEST, name: first.test.id });
+    const out = await builderSave(wrap);
+    assert.equal(out.ok, true);
+    assert.equal(out.verification.status, 'passed');
+    assert.equal(out.test.status, 'passed');
+    assert.equal(wrap._screenshotsThisTurn, 1);
+    assert.equal(drawn.length, 1);
+    const written = await store.listTests(appRow.id);
+    assert.equal(written.find(t => t.id === first.test.id).lastStatus, 'passed');
+    assert.notEqual(written.find(t => t.name === first.test.id).lastStatus, 'passed');
+    const stale = await runTests({ appId: appRow.id, tier: 'full' }, OWNER, deps(), { id: out.test.id, revision: out.test.revision + 1 });
+    assert.equal(stale.verdict, 'not_run');
+    assert.equal(drawn.length, 1);
+});
+
+test('a broken interaction returns actionable feedback to the builder without leaking the rendered text or reply', async () => {
+    const wrap = { appId: appRow.id, userId: OWNER };
+    _setComponentRenderer(async () => ({ ok: true, text: 'sample result', interaction: { index: 0, target: 'Open orders' } }));
+    const out = await builderSave(wrap, { ...TITLE_TEST, spec: { ...TITLE_TEST.spec, journey: [{ click: 'Open orders' }] } });
+    assert.equal(out.ok, true);
+    assert.equal(out.verification.status, 'failed');
+    assert.deepEqual(out.verification.failed, [{ path: 'journey[0]', op: 'fits' }]);
+    assert.match(out.verification.hint, /app_code_edit.*app_run_tests/);
+    assert.doesNotMatch(JSON.stringify(out.verification), /sample result|Open orders/);
+});
+
+test('saving still works without a render budget and a lost check never reports success', async () => {
+    const wrap = { appId: appRow.id, userId: OWNER };
+    const spent = await builderSave({ ...wrap, _screenshotsThisTurn: MAX_RENDERS_PER_TURN });
+    assert.equal(spent.ok, true);
+    assert.equal(spent.verification.status, 'not_run');
+    assert.equal(drawn.length, 0);
+    const failed = await builderSave(wrap, TITLE_TEST, { ...deps(), store: () => ({
+        ...store, recordTestStatuses: async () => { throw new Error('test store unavailable'); },
+    }) });
+    assert.equal(failed.ok, true);
+    assert.equal(failed.verification.status, 'not_run');
+    assert.equal(drawn.length, 1);
+    const denied = await builderSave({ ...wrap, userId: 'other' });
+    assert.ok(denied.error);
+    assert.equal(drawn.length, 1);
 });
 
 test('the catalogue of test kinds knows component, and the list offers it', async () => {

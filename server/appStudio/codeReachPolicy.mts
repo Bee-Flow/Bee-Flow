@@ -70,7 +70,7 @@ export function outboundStepsOf(def: unknown, actionId: string): string[] {
 }
 
 /** Every code_component node of every screen (containers, tabs and modals included), with its screen. */
-function placedComponents(def: unknown): Array<{ screenId: string; node: Obj; props: Obj }> {
+export function placedComponents(def: unknown): Array<{ screenId: string; node: Obj; props: Obj }> {
     const out: Array<{ screenId: string; node: Obj; props: Obj }> = [];
     const seen = new Set<unknown>();
     for (const screen of listOf(isObject(def) ? def.screens : undefined)) {
