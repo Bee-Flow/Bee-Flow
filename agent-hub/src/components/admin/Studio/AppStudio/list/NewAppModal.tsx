@@ -258,11 +258,11 @@ function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps)
             </div>
 
             {open && <div hidden={tab !== 'brief'}>
-                <AppBrief busy={busy} onContinue={(prompt, preset) => {
+                <AppBrief busy={busy} onContinue={(prompt, preset, brief) => {
                     if (busy) return;
                     const body: NewAppBody = name.trim() ? { name: name.trim() } : {};
                     if (preset !== 'free') body.designPreset = preset;
-                    void create(body, setCreating, { prompt });
+                    void create(body, setCreating, { prompt, brief });
                 }} />
             </div>}
             {tab === 'brief' ? null : tab === 'import' ? (

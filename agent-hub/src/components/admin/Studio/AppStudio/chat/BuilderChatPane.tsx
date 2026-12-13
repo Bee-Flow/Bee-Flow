@@ -1,6 +1,8 @@
 import { Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppAssistantWelcome from './AppAssistantWelcome';
+import BuildRequestReview from './BuildRequestReview';
+import { briefText, type PreparedBrief } from '../creation/designBrief';
 import type { WelcomePickKind } from './AppAssistantWelcome';
 import { planModeFor, useAppWorkModePrefs } from './appWorkModes';
 import BuilderComposer from './BuilderComposer';
@@ -42,6 +44,7 @@ export interface BuilderChatPaneProps {
     appId: string;
     /** Seeds the composer once (prefill; the user sends). */
     initialPrompt?: string;
+    initialBrief?: PreparedBrief;
     /**
      * A brief this pane SENDS itself, once at mount, with planMode 'never' —
      * the hook a page that drives the builder (Studio Playbooks) needs;
@@ -86,7 +89,7 @@ function useOpenDraft(prompt: string, focus?: () => void) {
     }, [prompt, focus]);
 }
 
-export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = null, forcedTier = null, onTurnEnd = null, onAppUpdated = null }: BuilderChatPaneProps) {
+export default function BuilderChatPane({ appId, initialPrompt = '', initialBrief, autoSend = null, forcedTier = null, onTurnEnd = null, onAppUpdated = null }: BuilderChatPaneProps) {
     const { t } = useTranslation();
     const { definition, screenId, selectedNodeId, selectedNodeIds, streamLock, dispatch } = useAppEditorState();
     const chrome = useEditorChrome() as EditorChrome | null;
@@ -200,6 +203,9 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
     const { tables, isLoading: tablesLoading, isError: tablesFailed } = useAppTables(appId);
     const tableCount = tablesLoading || tablesFailed ? null : tables.length;
     const showWelcome = messages.length === 0 && !running && !pendingPlan && !reviewQuestions?.length;
+    const [pendingBrief, setPendingBrief] = useState(initialBrief);
+    const [include, setInclude] = useState(true);
+    const review = showWelcome && !chrome?.aiDraft ? pendingBrief : undefined;
     const onPickWelcome = useCallback((text: string, kind: WelcomePickKind) => {
         startTurn(text, undefined, kind === 'idea' ? smallAsk : undefined);
     }, [startTurn, smallAsk]);
@@ -224,7 +230,8 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
 
             {/* Messages */}
             <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 custom-scrollbar">
-                {showWelcome && (
+                {review && <BuildRequestReview brief={review} mode={workMode} planLarge={alwaysPlanLarge} include={include} toggle={setInclude} />}
+                {showWelcome && !review && (
                     <AppAssistantWelcome
                         definition={definition}
                         selectedNodeId={selectedNodeId}
@@ -259,10 +266,16 @@ export default function BuilderChatPane({ appId, initialPrompt = '', autoSend = 
             />
 
             <BuilderComposer
-                initialPrompt={initialPrompt}
+                initialPrompt={initialBrief?.request ?? initialPrompt}
+                prepared={!!review}
                 busy={busy}
                 composerRef={composerRef}
-                onSend={(text, attached) => startTurn(text, draftContextFor(chrome?.aiDraft, text), sendOptionsFor(attached))}
+                onSend={async (text, attached) => {
+                    const message = review && include && text ? briefText(review, text) : text;
+                    const sent = await startTurn(message, draftContextFor(chrome?.aiDraft, text), sendOptionsFor(attached));
+                    if (sent && pendingBrief) setPendingBrief(undefined);
+                    return sent;
+                }}
                 onStop={onStop}
                 modelTiers={modelTiers}
                 tier={tierForSend}

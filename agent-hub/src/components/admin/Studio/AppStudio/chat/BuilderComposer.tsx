@@ -25,6 +25,7 @@ import type { ComposerDraft } from './useComposerDraft';
 
 interface BuilderComposerProps {
     initialPrompt: string;
+    prepared?: boolean;
     busy: boolean;
     composerRef: RefObject<HTMLTextAreaElement | null>;
     /**
@@ -180,7 +181,7 @@ function useRefocusAfterTurn(busy: boolean, composerRef: RefObject<HTMLTextAreaE
 }
 
 export default function BuilderComposer({
-    initialPrompt, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
+    initialPrompt, prepared = false, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
     workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null, teamOption = null,
 }: BuilderComposerProps) {
     const { t } = useTranslation();
@@ -281,7 +282,7 @@ export default function BuilderComposer({
                             >
                                 <Square size={16} fill="currentColor" aria-hidden="true" />
                             </button>
-                        ) : (
+                        ) : prepared ? null : (
                             <button
                                 type="submit"
                                 data-submit-turn=""
@@ -295,6 +296,14 @@ export default function BuilderComposer({
                         )}
                     </div>
                 </div>
+                {prepared && !busy && (
+                    <div className="px-2 pb-2">
+                        <button type="submit" data-submit-turn="" disabled={nothingToSend}
+                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--text-primary)] px-3 py-2 text-[13px] font-medium text-[var(--bg-card)] active:scale-[.99] disabled:opacity-50">
+                            {t('studio_workspace.send_request', 'Send request')} <ArrowUp size={15} aria-hidden />
+                        </button>
+                    </div>
+                )}
             </ComposerShell>
         </form>
     );

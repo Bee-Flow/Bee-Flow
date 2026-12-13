@@ -38,6 +38,7 @@ export interface OpenOptions {
     remix?: boolean;
     templateId?: string;
     prompt: string;
+    brief?: import('../creation/designBrief').PreparedBrief;
 }
 
 /** What a picked template file or app archive says about itself (importExport.filePreview). */

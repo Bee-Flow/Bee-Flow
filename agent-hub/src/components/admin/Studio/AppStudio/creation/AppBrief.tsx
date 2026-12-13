@@ -5,7 +5,7 @@ import { Button } from '@/ui/Button';
 import useTranslation from '@/hooks/useTranslation';
 import { presetDescription } from '../inspector/designPresetText';
 import { APP_DESIGN_PRESETS } from '../runtime/appDesignPresets';
-import { briefText, directions, starterIdeas, type BuildMethod, type Direction, type ScreenSource } from './designBrief';
+import { briefText, directions, prepareBrief, starterIdeas, type BuildMethod, type Direction, type PreparedBrief, type ScreenSource } from './designBrief';
 import DesignPreview from './DesignPreview';
 import './appBrief.css';
 
@@ -13,7 +13,7 @@ interface Props {
     source?: ScreenSource;
     canCode?: boolean;
     busy?: boolean;
-    onContinue: (prompt: string, look: Direction) => void;
+    onContinue: (prompt: string, look: Direction, brief: PreparedBrief) => void;
 }
 
 function DesignChoices({ selected, onSelect, screen, busy }: { selected: Direction; onSelect: (key: Direction) => void; screen: boolean; busy: boolean }) {
@@ -86,7 +86,7 @@ export default function AppBrief({ source, busy = false, canCode = !source, onCo
     const [request, setRequest] = useState(source ? ideas[0][1] : '');
     const isCustom = !!request.trim() && !ideas.some(([, idea]) => request === idea);
     const example = (text: string) => isCustom ? request.trimEnd() + '\n' + text : text;
-    const prompt = briefText(t, request, look, source, { method, canCode });
+    const brief = prepareBrief(t, request, look, source, { method, canCode });
     const ready = !!request.trim() && !busy;
     return (
         <div className="studio-app-brief">
@@ -108,7 +108,7 @@ export default function AppBrief({ source, busy = false, canCode = !source, onCo
                         ? t('studio_workspace.screen_send', 'Review the draft in the assistant. The builder starts when you send it.')
                         : t('studio_workspace.new_send', 'Creates a draft app. Review the message in the assistant before you send it.')}
                 </p>
-                <Button variant="primary" icon={ArrowRight} disabled={!ready} busy={busy} onClick={() => { if (ready) onContinue(prompt, look); }}>
+                <Button variant="primary" icon={ArrowRight} disabled={!ready} busy={busy} onClick={() => { if (ready) onContinue(briefText(brief), look, brief); }}>
                     {t('studio_workspace.to_builder', 'Continue to builder')}
                 </Button>
             </div>

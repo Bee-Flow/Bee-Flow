@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AppList from './AppList';
+import type { OpenOptions } from './list/types';
 import BuilderChatPane from './chat/BuilderChatPane';
 import type { AppMetaUpdate } from './chat/useBuilderTurn';
 import AppEditorShell from './editor/AppEditorShell';
@@ -90,7 +91,7 @@ export default function AppStudioSection({
     const [openApp, setOpenApp] = useState<HeaderApp | null>(null);
     const [opening, setOpening] = useState(false);
     // What the editor opens with: a "Remix with AI" prompt, and the view and Data subtab a link or a reload names.
-    const [openWith, setOpenWith] = useState<{ prompt: string; view: PanelView | null; tab: string | null }>({ prompt: '', view: null, tab: null });
+    const [openWith, setOpenWith] = useState<OpenOptions & { view: PanelView | null; tab: string | null }>({ prompt: '', view: null, tab: null });
     const didAutoOpen = useRef(false);
 
     // Refs for the callbacks so an unstable identity from the parent never
@@ -110,13 +111,13 @@ export default function AppStudioSection({
     }, [editing]);
 
     const { value: placeValue, begin, forget } = useAppAddress(onNavigateRef, openWith.tab); // where in the open app the person is: the address follows it
-    const openById = useCallback(async (id: string, { prompt = '', view = null, tab = null }: { prompt?: string; view?: PanelView | null; tab?: string | null } = {}) => {
+    const openById = useCallback(async (id: string, { prompt = '', brief, view = null, tab = null }: Partial<OpenOptions> & { view?: PanelView | null; tab?: string | null } = {}) => {
         setOpening(true);
         try {
             const out = await openingOf(id, t);
             if (out && 'goTo' in out) onNavigateRef.current?.(out.goTo);
             else if (out) {
-                setOpenWith({ prompt: prompt || '', view, tab });
+                setOpenWith({ prompt: prompt || '', brief, view, tab });
                 setOpenApp(out.edit);
                 onNavigateRef.current?.(begin(out.edit.id, { view: view ?? 'edit', tab }));
             }
@@ -135,8 +136,8 @@ export default function AppStudioSection({
         openById(initialAppId, placeFromRoute(initialAppView, initialAppTab));
     }, [initialAppId, initialAppView, initialAppTab, openById]);
 
-    const handleOpenFromList = useCallback((app: { id?: string } | null | undefined, openOptions: { remix?: boolean; prompt?: string } = {}) => {
-        if (app?.id) openById(app.id, { prompt: openOptions?.prompt ?? '' });
+    const handleOpenFromList = useCallback((app: { id?: string } | null | undefined, openOptions: Partial<OpenOptions> = {}) => {
+        if (app?.id) openById(app.id, openOptions);
     }, [openById]);
 
     const handleClose = useCallback(() => {
@@ -160,7 +161,7 @@ export default function AppStudioSection({
                 onClose={handleClose} onAppUpdated={handleAppUpdated}
                 onOpenAsViewer={() => { const id = openApp.id; forget(); setOpenApp(null); onNavigateRef.current?.(`apps/${id}`); }}
                 // The AI builder is the owner's (server: appStudio/buildRights.mts ai_builder): a builder gets no pane.
-                chatSlot={mayDo(openApp, 'ai_builder') ? <BuilderChatPane appId={openApp.id} initialPrompt={openWith.prompt} onAppUpdated={handleAppUpdated} /> : undefined}
+                chatSlot={mayDo(openApp, 'ai_builder') ? <BuilderChatPane appId={openApp.id} initialPrompt={openWith.prompt} initialBrief={openWith.brief} onAppUpdated={handleAppUpdated} /> : undefined}
             /></AppPlaceContext.Provider>
         );
     }

@@ -141,6 +141,7 @@ describe('AppList', () => {
         expect(onOpen.mock.calls[0][1].prompt).toContain('CRM');
         expect(onOpen.mock.calls[0][1].prompt).toContain('midnight');
         expect(onOpen.mock.calls[0][1].prompt).toContain('entire screens');
+        expect(onOpen.mock.calls[0][1].brief).toMatchObject({ direction: 'midnight', method: 'auto', request: expect.stringContaining('CRM') });
     });
 
     it('can ask AI to author an entire app from scratch and review the brief before sending it', async () => {
@@ -155,6 +156,7 @@ describe('AppList', () => {
         await user.click(modal.getByRole('button', { name: 'Continue to builder' }));
         await waitFor(() => expect(onOpen).toHaveBeenCalledOnce());
         const prompt = onOpen.mock.calls[0][1].prompt;
+        expect(onOpen.mock.calls[0][1].brief.method).toBe('code');
         for (const piece of ['service desk', 'complete app', 'React screens', 'reusable components', 'role checks', 'fix errors']) {
             expect(prompt).toContain(piece);
         }

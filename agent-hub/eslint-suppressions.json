@@ -865,11 +865,6 @@
       "count": 1
     }
   },
-  "src/components/admin/Studio/AppStudio/chat/BuilderChatPane.test.jsx": {
-    "import/order": {
-      "count": 1
-    }
-  },
   "src/components/admin/Studio/AppStudio/chat/BuilderChatPane.tsx": {
     "complexity": {
       "count": 1

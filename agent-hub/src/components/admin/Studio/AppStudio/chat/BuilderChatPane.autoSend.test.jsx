@@ -33,12 +33,8 @@ import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
 
-const enc = new TextEncoder();
-const sse = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-function sseResponse(events) {
-    const stream = new ReadableStream({ start(c) { c.enqueue(enc.encode(events.join(''))); c.close(); } });
-    return { ok: true, status: 200, body: stream };
-}
+import { gatedStream, sse, sseResponse } from './builderStream.testkit';
+
 const streamCalls = () => authFetch.mock.calls.filter(([u]) => String(u).includes('/builder/stream'));
 const streamBody = (i) => JSON.parse(streamCalls()[i][1].body);
 
@@ -144,21 +140,6 @@ describe('BuilderChatPane — autoSend / forcedTier / onTurnEnd', () => {
         expect(streamBody(0)).not.toHaveProperty('planMode');
     });
 });
-
-/** SSE body that emits `first`, waits for release(), then emits `second`. */
-function gatedStream(first, second) {
-    let release;
-    const gate = new Promise((r) => { release = r; });
-    const stream = new ReadableStream({
-        async start(controller) {
-            controller.enqueue(enc.encode(first.join('')));
-            await gate;
-            controller.enqueue(enc.encode(second.join('')));
-            controller.close();
-        },
-    });
-    return { stream, release: () => release() };
-}
 
 // The pane fetches /ai/config/tiers-for-user on mount (model tier selector),
 // so order-based once-mocks would be consumed by the tier fetch. Route by URL
