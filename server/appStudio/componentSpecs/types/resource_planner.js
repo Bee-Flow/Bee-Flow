@@ -19,7 +19,7 @@ module.exports = {
         resourceKey: field('id'), nameKey: field('name'), subtitleKey: field('subtitle'),
         capacityKey: field(null), availabilityKey: field(null),
         startDate: { type: 'string', maxLen: 10, default: null },
-        days: { type: 'enum', values: ['1', '5', '7'], default: '5' },
+        days: { type: 'enum', values: ['1', '5', '7', 'month'], default: '5' },
     },
     styleKnobs: ['span', 'height'],
     defaultStyle: { span: 12 },

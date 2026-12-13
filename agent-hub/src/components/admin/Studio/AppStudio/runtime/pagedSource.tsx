@@ -69,9 +69,9 @@ export interface PagedSource {
  * The component with its page loaders and the pager bar beside it. Without
  * paging the element comes back as it is: the same tree, nothing around it.
  */
-export function withPager(paged: PagedSource, element: ReactElement): ReactElement {
+export function withPager(paged: PagedSource, element: ReactElement, label?: string): ReactElement {
     if (!paged.loaders) return element;
-    return <>{paged.loaders}{element}<PagerBar paging={paged.paging} /></>;
+    return <>{paged.loaders}{element}<PagerBar paging={paged.paging} label={label} /></>;
 }
 
 /** One page of a `records` read, through the batch where the server has it, else GET …/records. */

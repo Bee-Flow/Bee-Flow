@@ -1,8 +1,9 @@
 import { ListSearch } from './ListSearch';
-import { AlertCircle, ArrowLeftRight, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { addDays, dateLabel, dayInZone, dayNumber, initials, useOperations, type Text } from './shared';
-import { calendarDays, plan, overBudget } from './plannerModel';
+import { AlertCircle, ArrowLeftRight, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { dateLabel, dayNumber, initials, useOperations, type Text } from './shared';
+import { PeriodChooser, usePeriod } from './PlannerPeriod';
+import { plan, overBudget } from './plannerModel';
 import type { Assignment, Booking, DayLoad, Load, Resource, ResourcePlannerProps } from './plannerModel';
 
 interface Context {
@@ -129,11 +130,6 @@ function MoveBooking({ item, resources, ctx, apply, cancel }: MoveProps) {
     );
 }
 
-interface Period {
-    count: number;
-    anchor: string;
-}
-
 function usePlannerActions(props: ResourcePlannerProps) {
     const [moving, setMoving] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
@@ -184,40 +180,16 @@ function Summary({ model, ctx, partial, filtered }: { model: ReturnType<typeof p
     );
 }
 
-function PeriodChooser({ days, locale, today, t, change }: {
-    days: string[]; locale: string; today: string; t: Text; change: (range: Period) => void;
-}) {
-    const count = days.length;
-    const jump = (direction: number) => change({ count, anchor: addDays(days[0], direction * (count === 1 ? 1 : 7)) });
-    const first = dateLabel(days[0], locale, { day: 'numeric', month: 'short', ...(count === 1 ? { year: 'numeric' } : {}) });
-    const last = dateLabel(days[count - 1], locale, { day: 'numeric', month: 'short', year: 'numeric' });
-    return (
-        <div className="bfo-period">
-            <button type="button" aria-label={t('studio_operations.previous', 'Previous period')} onClick={() => jump(-1)}><ChevronLeft size={17} aria-hidden /></button>
-            <strong aria-live="polite">{count > 1 ? first + ' – ' + last : first}</strong>
-            <button type="button" aria-label={t('studio_operations.next', 'Next period')} onClick={() => jump(1)}><ChevronRight size={17} aria-hidden /></button>
-            <button type="button" className="bfo-btn" onClick={() => change({ anchor: today, count })}>{t('studio_operations.today', 'Today')}</button>
-            <select aria-label={t('studio_operations.period', 'Period')} value={count} onChange={e => change({ anchor: days[0], count: Number(e.target.value) })}>
-                <option value="1">{t('studio_operations.day', 'Day')}</option>
-                <option value="5">{t('studio_operations.workweek', 'Work week')}</option>
-                <option value="7">{t('studio_operations.week', 'Full week')}</option>
-            </select>
-        </div>
-    );
-}
-
-function usePeriod(props: ResourcePlannerProps) {
-    const today = dayInZone(new Date(), props.timeZone);
-    const start = props.startDate && dayNumber(props.startDate) !== null ? props.startDate : today;
-    const [range, setRange] = useState<Period | null>(null);
-    const { anchor, count } = range || { anchor: start, count: props.days || 5 };
-    const days = useMemo(() => calendarDays(anchor, count), [anchor, count]);
-    const change = (next: Period) => {
-        setRange(next);
-        const dates = calendarDays(next.anchor, next.count);
-        props.onRangeChange?.(dates[0], dates[dates.length - 1]);
-    };
-    return { today, days, change };
+function DayCell({ day, name, ctx, drill }: { day: DayLoad; name: string; ctx: Context; drill: (day: string) => void }) {
+    const over = overBudget(day);
+    const label = [name, day.date, loadText(day, ctx)];
+    if (over) label.push(ctx.t('studio_operations.over', 'Over capacity'));
+    const used = day.unknown ? '—' : ctx.format(day.used);
+    return <td data-over={over} data-closed={day.capacity === 0} data-filled={day.bookings.length > 0}>
+        <button type="button" aria-label={label.join(' · ')} title={label.join(' · ')} onClick={() => drill(day.date)}>
+            {day.bookings.length > 0 ? used : ''}{over && <strong aria-hidden>!</strong>}
+        </button>
+    </td>;
 }
 
 function filterResources(resources: readonly Resource[], search: string) {
@@ -225,15 +197,17 @@ function filterResources(resources: readonly Resource[], search: string) {
     return resources.filter(resource => [resource.name, resource.subtitle].join(' ').toLocaleLowerCase().includes(term));
 }
 
-export function ResourcePlanner(props: ResourcePlannerProps) {
+export function ResourcePlanner(props: ResourcePlannerProps & { notice?: ReactNode }) {
     const { t, locale } = useOperations(props);
     const [search, setSearch] = useState('');
     const actions = usePlannerActions(props);
-    const { today, days, change } = usePeriod(props);
+    const { today, days, change, count } = usePeriod(props);
     const numeric = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
     const ctx: Context = { ...actions, t, format: numeric.format, open: props.onOpen, create: props.onCreate };
     const model = useMemo(() => plan(props.resources, props.bookings, days), [props.resources, props.bookings, days]);
     const shown = new Set(filterResources(props.resources, search).map(r => r.id));
+    const month = count === 'month';
+    const drill = (date: string) => change({ anchor: date, count: 1 });
     const find = t('studio_operations.search_resources', 'Find a resource');
     return (
         <section className="bfo bfo-planner bfa-resource_planner__root" aria-label={t('studio_operations.planner', 'Resource planner')} aria-busy={actions.busy}>
@@ -241,27 +215,37 @@ export function ResourcePlanner(props: ResourcePlannerProps) {
                 <PeriodChooser days={days} today={today} locale={locale} t={t} change={change} />
                 <ListSearch t={t} label={find} value={search} set={setSearch} />
             </div>
+            {props.notice || <>
             <Summary filtered={shown.size < props.resources.length} model={model} ctx={ctx} partial={props.partial} />
             {actions.move && actions.selected && <MoveBooking key={actions.selected.id} item={actions.selected} resources={props.resources}
                 ctx={ctx} apply={actions.apply} cancel={actions.cancel} />}
             {actions.failed && <p className="bfo-alert" role="alert">{t('studio_operations.move_failed', 'Could not move this booking. Review the current schedule and try again.')}</p>}
             {shown.size ? <div className="bfo-scroll" role="region" aria-label={t('studio_operations.schedule', 'Schedule')}>
-                <table data-days={days.length}>
+                <table data-days={count}>
                     <thead><tr>
                         <th scope="col">{t('studio_operations.resource', 'Resource')}</th>
                         {days.map((day, i) => <th scope="col" key={day} aria-current={day === today ? 'date' : undefined}>
-                            {dateLabel(day, locale, { weekday: 'short', day: 'numeric', month: 'short' })}
-                            <small>{loadText(model.totals[i], ctx)}</small>
+                            {month ? <button type="button" onClick={() => drill(day)}
+                                aria-label={dateLabel(day, locale, { dateStyle: 'full' })} title={loadText(model.totals[i], ctx)}>
+                                {dateLabel(day, locale, { weekday: 'narrow' })}<small>{Number(day.slice(-2))}</small>
+                            </button> : <>
+                                {dateLabel(day, locale, { weekday: 'short', day: 'numeric', month: 'short' })}
+                                <small>{loadText(model.totals[i], ctx)}</small>
+                            </>}
                         </th>)}
                     </tr></thead>
                     <tbody>{model.rows.filter(row => shown.has(row.resource.id)).map(row => (
                         <tr key={row.resource.id}>
                             <Person row={row} ctx={ctx} />
-                            {row.days.map(day => <Cell key={day.date} day={day} ctx={ctx} resource={row.resource} />)}
+                            {row.days.map(day => month
+                                ? <DayCell key={day.date} day={day} ctx={ctx} name={row.resource.name} drill={drill} />
+                                : <Cell key={day.date} day={day} ctx={ctx} resource={row.resource} />)}
                         </tr>
                     ))}</tbody>
                 </table>
             </div> : <p className="bfo-empty">{t('studio_operations.no_resource', 'No resources found.')}</p>}
+            {month && <p className="bfo-month-hint">{t('studio_operations.month_hint', 'Scheduled hours per day. Select a day to see the bookings.')}</p>}
+            </>}
         </section>
     );
 }

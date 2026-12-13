@@ -64,12 +64,12 @@ export function IdentifierWarning({ invalid }: { invalid: boolean }) {
     </p> : null;
 }
 
-export function useOperationSource<P extends SourceProps>(node: NodeProps<P>['node']) {
+export function useOperationSource<P extends SourceProps>(node: NodeProps<P>['node'], source = node.props?.source) {
     const { mode, runAction, actionState } = useRuntime();
     const format = useAppFormat();
     const { t, locale } = useTranslation();
     const props = node.props;
-    const paged = usePagedSource(node.type, props?.source, props?.pagination);
+    const paged = usePagedSource(node.type, source, props?.pagination);
     const { rows, invalid } = records(paged.result.value, props?.idKey);
     const busy = [node.onRowClick, node.onChange, node.onCardMove, node.onClick].some(id => !!id && actionState?.[id]?.status === 'running');
     const active = mode === 'run' && !node.disabled;

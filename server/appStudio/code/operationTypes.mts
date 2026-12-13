@@ -21,7 +21,7 @@ export const OPERATION_TYPES = `
     export interface Assignment extends Slot { id: string }
     export interface ResourcePlannerProps extends OperationProps {
         resources: readonly Resource[]; bookings: readonly Booking[];
-        startDate?: string; timeZone?: string; days?: 1 | 5 | 7;
+        startDate?: string; timeZone?: string; days?: 1 | 5 | 7 | 'month';
         onMove?: (change: Assignment) => Completion;
         onCreate?: (slot: Slot) => void;
         onRangeChange?: (from: string, to: string) => void;

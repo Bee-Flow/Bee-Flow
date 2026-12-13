@@ -69,6 +69,7 @@ function OperationInspector({ node, definition, onCommit, disabled = false }: In
                         { value: '1', label: t('studio_operations.day', 'Day') },
                         { value: '5', label: t('studio_operations.workweek', 'Work week') },
                         { value: '7', label: t('studio_operations.week', 'Full week') },
+                        { value: 'month', label: t('studio_operations.month', 'Month') },
                     ]} />
             </>}
             {type === 'work_queue' && <>

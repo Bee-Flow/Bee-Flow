@@ -272,3 +272,19 @@ button.bfo-booking-content:hover strong { text-decoration: underline; }
     .bfo-queue .bfo-filters { gap: 3px; }
     .bfo-filters button { padding-inline: 5px; }
 }
+
+.bfo .bfo-date { display: flex; align-items: center; gap: 5px; }
+.bfo-planner table[data-days=month] { min-width: 1330px; }
+.bfo-planner table[data-days=month] :is(th,td):not(:first-child) { padding: 2px; vertical-align: middle; text-align: center; }
+.bfo-planner table[data-days=month] tr > :not(:first-child) button {
+    display: block; min-width: 100%; width: 100%; min-height: 46px; padding: 4px 1px;
+    text-align: center; font-size: 11.5px; overflow-wrap: anywhere; font-weight: 580;
+}
+.bfo-planner table[data-days=month] [data-closed=true] button { background: var(--op-line); }
+.bfo-planner table[data-days=month] [data-filled=true] button { color: var(--op-action); background: var(--op-tint); }
+.bfo-planner table[data-days=month] [data-over=true] button {
+    color: var(--op-danger); background: color-mix(in srgb, var(--op-red) 12%, var(--op-paper));
+    box-shadow: inset 0 3px var(--op-red);
+}
+.bfo-planner table[data-days=month] button:hover { box-shadow: inset 0 0 0 2px var(--op-action); }
+.bfo .bfo-month-hint { font-size: 12px; color: var(--op-ink); padding: 12px 16px; }

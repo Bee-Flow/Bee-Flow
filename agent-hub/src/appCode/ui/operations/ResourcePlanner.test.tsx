@@ -13,6 +13,18 @@ const props = {
 };
 
 describe('ResourcePlanner', () => {
+    it('navigates months and opens the chosen day with the matching booking', async () => {
+        expect(calendarDays('2028-02-20', 'month')).toHaveLength(29);
+        const user = userEvent.setup();
+        const onRangeChange = vi.fn();
+        render(<ResourcePlanner {...props} days="month" onRangeChange={onRangeChange} />);
+        await user.click(screen.getByRole('button', { name: 'Previous period' }));
+        expect(onRangeChange).toHaveBeenLastCalledWith('2026-02-01', '2026-02-28');
+        await user.click(screen.getByRole('button', { name: 'Next period' }));
+        await user.click(screen.getByRole('button', { name: /Max · 2026-03-27 · 6,5/ }));
+        expect(onRangeChange).toHaveBeenLastCalledWith(date, date);
+        expect(screen.getByText('Revisie')).toBeVisible();
+    });
     it('counts overloads per day, honours exceptions and handles a daylight saving boundary', () => {
         expect(dayInZone(new Date('2026-03-29T22:30:00Z'), 'Europe/Amsterdam')).toBe('2026-03-30');
         expect(dayNumber('2026-02-29')).toBeNull();

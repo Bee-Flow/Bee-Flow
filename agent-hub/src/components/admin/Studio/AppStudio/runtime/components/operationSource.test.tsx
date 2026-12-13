@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { runtimeValue } from '@/test/appRuntime';
@@ -7,7 +7,8 @@ import { RuntimeProvider } from '../RuntimeContext';
 import { collectDataBindings } from '../AppDataScope';
 import AppEstimateSheet from './AppEstimateSheet';
 import AppWorkQueue from './AppWorkQueue';
-import AppResourcePlanner from './AppResourcePlanner';
+import AppResourcePlanner, { bookingsForDates } from './AppResourcePlanner';
+import { resolveBindingFilters } from '../resolveBinding';
 import { records } from './operationSource';
 
 const item = { id: 'a', name: 'Montage', resource: 'mes', date: '2026-12-01', duration: 3, state: 'Open' };
@@ -23,6 +24,17 @@ const planner = {
 };
 
 describe('operational views in the native runtime', () => {
+    it('filters a paged plan to the visible dates without widening an authored OR or discarding a required project', () => {
+        const required = { field: 'project', op: 'eq', value: { kind: 'formula', expr: 'vars.active' }, required: true };
+        const other = { field: 'priority', op: 'eq', value: 'urgent' };
+        const source = { kind: 'records' as const, tableId: 'tasks', match: 'any' as const, filter: [required, other], limit: 30 };
+        const dated = bookingsForDates(source, 'planned', [item.date]);
+        expect(dated).toEqual({ ...source, match: 'all', filter: [{ any: source.filter }, { field: 'planned', op: 'in', value: [item.date] }] });
+        assert(dated && typeof dated === 'object');
+        expect(resolveBindingFilters(dated, { vars: {} })).toBeNull();
+        const full = { ...source, filter: Array(50).fill(other) };
+        expect(bookingsForDates(full, 'planned', [item.date])).toBe(full);
+    });
     it('omits ambiguous identifiers instead of sending an action for a different row', () => {
         const result = records([item, { ...item, name: 'New' }, null, {}, { id: 'good' }]);
         expect(result.invalid).toBe(true);

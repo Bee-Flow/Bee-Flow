@@ -21,12 +21,13 @@ export interface Booking {
 }
 export interface Slot { resourceId: string; date: string }
 export interface Assignment extends Slot { id: string }
+export type PeriodSize = 1 | 5 | 7 | 'month';
 export interface ResourcePlannerProps extends OperationProps {
     resources: readonly Resource[];
     bookings: readonly Booking[];
     startDate?: string;
     timeZone?: string;
-    days?: 1 | 5 | 7;
+    days?: PeriodSize;
     onMove?: (change: Assignment) => Completion;
     onCreate?: (slot: Slot) => void;
     onOpen?: (id: string) => void;
@@ -44,10 +45,29 @@ export interface DayLoad extends Load {
     bookings: Booking[];
 }
 
-export function calendarDays(anchor: string, count: number) {
+export function calendarDays(anchor: string, count: number | 'month') {
+    if (count === 'month') {
+        const first = anchor.slice(0, 7) + '-01';
+        const end = new Date(dayNumber(first) ?? 0);
+        end.setUTCMonth(end.getUTCMonth() + 1, 0);
+        return Array.from({ length: end.getUTCDate() }, (_, i) => addDays(first, i));
+    }
     const day = new Date(dayNumber(anchor) ?? 0).getUTCDay();
     const first = count === 1 ? anchor : addDays(anchor, -((day + 6) % 7));
     return Array.from({ length: count }, (_, i) => addDays(first, i));
+}
+
+export function periodSize(count: string | number | undefined): PeriodSize {
+    if (count === 'month' || Number(count) >= 28) return 'month';
+    if (Number(count) === 1) return 1;
+    return Number(count) === 7 ? 7 : 5;
+}
+
+export function adjacentPeriod(first: string, count: PeriodSize, direction: number) {
+    if (count !== 'month') return addDays(first, direction * (count === 1 ? 1 : 7));
+    const date = new Date(dayNumber(first) ?? 0);
+    date.setUTCMonth(date.getUTCMonth() + direction, 1);
+    return date.toISOString().slice(0, 10);
 }
 
 function forDay(date: string, resource: Resource): DayLoad {
