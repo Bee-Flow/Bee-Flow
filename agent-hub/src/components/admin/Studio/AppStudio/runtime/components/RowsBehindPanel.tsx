@@ -1,8 +1,9 @@
-import { X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import Modal from '@/components/shared/Modal';
 import { SearchField } from '@/ui/fields';
 import useTranslation from '@/hooks/useTranslation';
+import { stableStringify } from '../resolveBinding.helpers';
 import AppPortalScope from '../AppPortalScope';
 import { useReportRead, type RowColumn, type RowsAnswer, type RowsRead } from '../reportReads';
 
@@ -24,16 +25,25 @@ export function humanize(label: string): string {
 
 type Say = (key: string, fallback: string) => string;
 
+function localTime(at: Date, locale?: string, timeZone?: string) {
+    try {
+        return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(at);
+    } catch {
+        // A server can support an IANA zone the browser does not yet know.
+        return at.toISOString();
+    }
+}
+
 /** One cell in the person's language. */
-export function cellText(column: RowColumn, value: unknown, locale: string | undefined, say: Say): string {
+export function cellText(column: RowColumn, value: unknown, locale: string | undefined, say: Say, timeZone?: string): string {
     if (value === null || value === undefined || value === '') return '–';
     if (column.type === 'number') return Number.isFinite(Number(value)) ? new Intl.NumberFormat(locale).format(Number(value)) : String(value);
     if (column.type === 'bool') return value === true || value === 'true' ? say('studio_reports.rows.yes', 'Yes') : say('studio_reports.rows.no', 'No');
     if (column.type === 'date' && typeof value === 'string') {
         const day = DAY.exec(value);
-        if (day) return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))));
+        if (day && !column.withTime) return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))));
         const at = new Date(value);
-        return Number.isNaN(at.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(at);
+        return Number.isNaN(at.getTime()) ? value : localTime(at, locale, timeZone);
     }
     return String(value);
 }
@@ -47,7 +57,7 @@ function RowsTable({ data, locale, say }: { data: RowsAnswer; locale: string | u
             <tbody>
                 {data.rows.map((row, i) => (
                     <tr key={i} className="border-b border-[var(--border-default)] even:bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)]">
-                        {data.columns.map((c) => <td key={c.key} className={`px-3 py-1.5 text-[var(--text-primary)] ${c.type === 'number' ? 'text-right tabular-nums' : ''}`}>{cellText(c, row[c.key], locale, say)}</td>)}
+                        {data.columns.map((c) => <td key={c.key} className={`px-3 py-1.5 text-[var(--text-primary)] ${c.type === 'number' ? 'text-right tabular-nums' : ''}`}>{cellText(c, row[c.key], locale, say, data.timeZone)}</td>)}
                     </tr>
                 ))}
             </tbody>
@@ -59,7 +69,7 @@ function matchingRows(data: RowsAnswer, query: string, locale: string | undefine
     const term = query.trim().toLocaleLowerCase(locale);
     if (!term) return data;
     const rows = data.rows.filter((row) => data.columns.some((column) =>
-        cellText(column, row[column.key], locale, say).toLocaleLowerCase(locale).includes(term)));
+        cellText(column, row[column.key], locale, say, data.timeZone).toLocaleLowerCase(locale).includes(term)));
     return { ...data, rows };
 }
 
@@ -86,15 +96,47 @@ function RowResults({ data }: { data: RowsAnswer }) {
     );
 }
 
-function Panel({ read, title, onClose }: { read: RowsRead; title: string; onClose: () => void }) {
-    const { t, locale } = useTranslation();
-    const heading = useId();
-    const answer = useReportRead<RowsAnswer>(read);
+const PAGE_SIZE = 100;
+
+function useRowPage(read: RowsRead) {
+    const [page, go] = useState({ offset: 0, size: PAGE_SIZE });
+    const answer = useReportRead<RowsAnswer>({ ...read, pageSize: PAGE_SIZE, ...(page.offset ? { offset: page.offset } : {}) });
     const data = answer.data;
+    const size = data?.rows.length ?? 0;
+    const next = () => go({ offset: page.offset + size, size });
+    const previous = () => go({ offset: Math.max(0, page.offset - page.size), size: page.size });
+    return { answer, data, offset: page.offset, next, previous };
+}
+
+function Pages({ data, offset, previous, next }: ReturnType<typeof useRowPage>) {
+    const { t } = useTranslation();
+    if (!offset && !data?.truncated) return null;
+    const cls = 'inline-flex items-center gap-1 rounded-md border border-[var(--border-default)] px-2.5 py-2 hover:bg-[var(--bg-secondary)] disabled:opacity-50';
+    return <footer className="flex items-center justify-between gap-2 border-t border-[var(--border-default)] p-3 text-xs">
+        <button type="button" className={cls} disabled={!offset} onClick={previous}>
+            <ChevronLeft size={14} aria-hidden />{t('studio_apps_runtime.grid.previous_page', 'Previous page')}
+        </button>
+        <button type="button" className={cls} disabled={!data?.truncated || !data.rows.length} onClick={next}>
+            {t('studio_apps_runtime.grid.next_page', 'Next page')}<ChevronRight size={14} aria-hidden />
+        </button>
+    </footer>;
+}
+
+function RowSummary({ data, offset }: { data: RowsAnswer; offset: number }) {
+    const { t, locale } = useTranslation();
     const count = (n: number) => new Intl.NumberFormat(locale || undefined).format(n);
-    const summary = !data ? null
+    const summary = offset && data.rows.length ? t('studio_apps_runtime.grid.range', '{from}–{to} of {total}',
+        { from: count(offset + 1), to: count(offset + data.rows.length), total: count(data.total) })
         : data.truncated ? t('studio_reports.rows.shown_of', 'The first {shown} of {total} rows', { shown: count(data.rows.length), total: count(data.total) })
             : t('studio_reports.rows.count', '{count} rows', { count: count(data.total) });
+    return <p className="text-xs tabular-nums text-[var(--text-secondary)]" role="status" data-app-rows-count={data.total}>{summary}</p>;
+}
+
+function Panel({ read, title, onClose }: { read: RowsRead; title: string; onClose: () => void }) {
+    const { t } = useTranslation();
+    const heading = useId();
+    const page = useRowPage(read);
+    const { answer, data } = page;
     const note = answer.isLoading ? t('studio_reports.rows.loading', 'Loading the rows…')
         : answer.isError ? t('studio_reports.rows.failed', 'The rows could not be loaded.')
             : data && data.rows.length === 0 ? t('studio_reports.rows.empty', 'There are no rows behind this number.') : null;
@@ -105,12 +147,16 @@ function Panel({ read, title, onClose }: { read: RowsRead; title: string; onClos
                     <div className="min-w-0">
                         <h2 id={heading} className="text-sm font-semibold text-[var(--text-primary)]">{t('studio_reports.rows.title', 'Rows behind this number')}</h2>
                         <p className="truncate text-xs text-[var(--text-muted)]">{title}</p>
-                        {summary ? <p className="text-xs text-[var(--text-secondary)]" data-app-rows-count={data?.total}>{summary}</p> : null}
+                        {data && <RowSummary data={data} offset={page.offset} />}
                     </div>
                     <button type="button" className="rounded p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]" aria-label={t('studio_reports.rows.close', 'Close')} onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></button>
                 </header>
                 {note ? <p className="p-4 text-sm text-[var(--text-muted)]" role="status">{note}</p> : null}
-                {data && <RowResults data={data} />}
+                {answer.isError && <button type="button" className="self-start px-4 py-2 text-sm text-[var(--app-primary)]" onClick={() => void answer.refetch()}>
+                    {t('studio_workspace.retry_browse', 'Try again')}
+                </button>}
+                {data && <RowResults key={page.offset} data={data} />}
+                <Pages {...page} />
             </aside>
         </Modal>
     );
@@ -120,7 +166,7 @@ function Panel({ read, title, onClose }: { read: RowsRead; title: string; onClos
 export default function RowsBehindPanel({ read, title, onClose }: { read: RowsRead | null; title: string; onClose: () => void }) {
     return (
         <AppPortalScope open={!!read}>
-            {read ? <Panel read={read} title={title} onClose={onClose} /> : null}
+            {read ? <Panel key={stableStringify(read)} read={read} title={title} onClose={onClose} /> : null}
         </AppPortalScope>
     );
 }

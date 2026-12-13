@@ -231,7 +231,7 @@ test('screen filters use only native expressions and reach totals, chart and pag
         const { filter } = n.props.value ?? n.props.source;
         assert.deepEqual(filter.map((f) => [f.field, f.op, f.value.expr]), [
             ['stage', 'eq', stage], ['name', 'contains', name], ['closed', 'gte', closed + '.from'],
-            ['closed', 'lt', 'dateAdd(' + closed + '.to, 1, "day")'],
+            ['closed', 'lt', closed + '.to ? formatDate(dateAdd(' + closed + '.to, 1, "day"), "YYYY-MM-DD") : null'],
         ]);
     }
     const verdict = validateAppDefinition(wrap.def, { dataModel: wrap.dataModel });

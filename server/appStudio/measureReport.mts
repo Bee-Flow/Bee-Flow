@@ -52,24 +52,26 @@ export async function runMeasureValues(ctx: MeasureReadCtx, read: Record<string,
     if (typeof read.measure !== 'string' || !read.measure) fail('a list of values names the measure whose table it reads');
     if (typeof read.path !== 'string' || !read.path) fail('a list of values names a field or a path');
     const cap = measureLimit('filterValues');
+    // Narrow the dimension before LIMIT so the viewer can find a value past the first page.
+    const search = typeof read.search === 'string' ? read.search.trim() : '';
     const answer = await runMeasureRead(ctx, {
         kind: 'measures', measures: [read.measure], by: [{ path: read.path, as: 'value' }], sort: [{ by: 'value' }],
+        ...(search ? { filters: [{ path: read.path, op: 'contains', value: search }] } : {}),
         limit: cap === Infinity ? 1_000_000_000 : cap, ...(read.context !== undefined ? { context: read.context } : {}),
     }, { deps: opts.deps });
-    const search = typeof read.search === 'string' ? read.search.trim().toLowerCase() : '';
     const seen = new Set<unknown>();
     const values = answer.rows.map((r) => r.value).filter((v) => {
         if (v === null || v === undefined || v === '' || seen.has(v)) return false;
         seen.add(v);
-        return !search || String(v).toLowerCase().includes(search);
+        return true;
     });
     return { values, truncated: answer.truncated, asOf: answer.asOf };
 }
 
 // ── Rows behind a number ─────────────────────────────────────────────────────
 
-export type RowColumn = { key: string; type: 'number' | 'date' | 'bool' | 'text'; label: string };
-export type RowsAnswer = { columns: RowColumn[]; rows: Record<string, unknown>[]; total: number; truncated: boolean; asOf: string; contextSkipped: string[]; offset?: number };
+export type RowColumn = { key: string; type: 'number' | 'date' | 'bool' | 'text'; label: string; withTime?: true };
+export type RowsAnswer = { columns: RowColumn[]; rows: Record<string, unknown>[]; total: number; truncated: boolean; asOf: string; contextSkipped: string[]; offset?: number; timeZone?: string };
 
 const emptyRows = (asOf: string): RowsAnswer => ({ columns: [], rows: [], total: 0, truncated: false, asOf, contextSkipped: [] });
 
@@ -134,7 +136,7 @@ const typeOf = (field: Field): RowColumn['type'] => {
     return 'text';
 };
 
-type Shown = { key: string; label: string; type: RowColumn['type']; sql: string };
+type Shown = RowColumn & { sql: string };
 
 const nameOfField = (field: Field, key: string): string => (typeof (field as { name?: unknown }).name === 'string' && (field as { name: string }).name ? (field as { name: string }).name : key);
 
@@ -143,7 +145,7 @@ function columnOf(model: Model, joins: PathJoins, field: Field): Shown | null {
     const key = typeof field.key === 'string' ? field.key : '';
     if (!key) return null;
     const label = nameOfField(field, key);
-    if (field.type !== 'relation') return { key, label, type: typeOf(field), sql: guarded(() => joins.fieldSql(key)) };
+    if (field.type !== 'relation') return { key, label, type: typeOf(field), ...(field.type === 'datetime' ? { withTime: true } : {}), sql: guarded(() => joins.fieldSql(key)) };
     const target = findTable(model, field.relation?.table);
     const name = target && (Array.isArray(target.fields) ? target.fields : []).find((f) => f.key === 'name' || f.type === 'text');
     return name ? { key, label, type: 'text', sql: guarded(() => joins.columnSql(`${key}.${String(name.key)}`)) } : null;
@@ -164,8 +166,8 @@ function shownColumns(model: Model, joins: PathJoins): Shown[] {
 }
 
 /** The statement that lists the rows, and the columns it answers. */
-function rowsStatement(model: Model, fact: Table, who: { role: unknown; viewer: unknown }, bases: Measure[], pick: { clauses: unknown[]; offset: number }): { sql: string; params: unknown[]; columns: RowColumn[]; limit: number } {
-    const { clauses, offset } = pick;
+function rowsStatement(model: Model, fact: Table, who: { role: unknown; viewer: unknown }, bases: Measure[], pick: { clauses: unknown[]; offset: number; limit: number }): { sql: string; params: unknown[]; columns: RowColumn[]; limit: number } {
+    const { clauses, offset, limit } = pick;
     const factFilter = access.compileAccessFilter(fact, who.role, who.viewer, 'read', { dialect: 'pg' });
     const joins = guarded(() => new PathJoins(model, fact, factFilter, who, measureLimit('pathHops')));
     const shown = shownColumns(model, joins);
@@ -182,13 +184,11 @@ function rowsStatement(model: Model, fact: Table, who: { role: unknown; viewer: 
     if (joins.crossesBridge) fail('the rows are not listed across a table in between; filter by a column of this table or a linked one');
     const dateField = dateFieldOf(bases);
     const order = dateField ? `${guarded(() => joins.columnSql(dateField))} DESC NULLS LAST, ` : '';
-    const cap = measureLimit('drillRows');
-    const limit = cap === Infinity ? 2_000_000_000 : cap;
     const select = [...shown.map((c, i) => `${c.sql} AS ${qi(`c${i}`)}`), 'COUNT(*) OVER () AS "__total"'].join(', ');
     const sql = `SELECT ${select} FROM ${qi(String(fact.key))}${join.sql ? ` ${join.sql}` : ''} WHERE ${parts.map((p) => `(${p.sql})`).join(' AND ')} ORDER BY ${order}${qi(String(fact.key))}.${qi('id')} ASC LIMIT ? OFFSET ?`;
     return {
         sql, params: [...join.params, ...parts.flatMap((p) => p.params), limit + 1, offset],
-        columns: shown.map((c) => ({ key: c.key, type: c.type, label: c.label })), limit,
+        columns: shown.map((c) => ({ key: c.key, type: c.type, label: c.label, ...(c.withTime ? { withTime: true as const } : {}) })), limit,
     };
 }
 
@@ -210,6 +210,14 @@ function rowClauses(ctx: MeasureReadCtx, read: Record<string, unknown>, bases: M
         clauses.push({ path: dateField, op: 'gte', value: range.from }, { path: dateField, op: 'lt', value: dayAfter(range.to) });
     }
     return { clauses, skipped };
+}
+
+/** Request a smaller page for interactive use without changing the configured ceiling or export defaults. */
+function pageLimit(size: unknown): number {
+    const cap = Math.min(2_000_000_000, measureLimit('drillRows'));
+    if (size === undefined) return cap;
+    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 1) return fail('pageSize must be a positive whole number of rows');
+    return Math.min(cap, size);
 }
 
 /**
@@ -244,13 +252,13 @@ export async function runMeasureRows(ctx: MeasureReadCtx, read: Record<string, u
     const zone = await deps.timeZone(ctx.app);
     const { clauses, skipped } = rowClauses(ctx, read, bases, who, { zone, today: todayIn(zone ?? calendarOf(model)?.timeZone, deps.now()) });
     const offset = pageOffset(read.offset);
-    const statement = rowsStatement(model, fact, who, bases, { clauses, offset });
+    const statement = rowsStatement(model, fact, who, bases, { clauses, offset, limit: pageLimit(read.pageSize) });
     const { rows } = await deps.query(ctx.ownerScope, ctx.app.id, statement.sql, statement.params, { kind: 'measure' });
-    return rowsAnswer(statement, rows as Record<string, unknown>[], { offset, asOf, skipped });
+    return rowsAnswer(statement, rows as Record<string, unknown>[], { offset, asOf, skipped, zone });
 }
 
 /** One page of rows as the read answers it: the columns by key, `truncated` when another page follows. */
-function rowsAnswer(statement: { columns: RowColumn[]; limit: number }, rows: Record<string, unknown>[], page: { offset: number; asOf: string; skipped: string[] }): RowsAnswer {
+function rowsAnswer(statement: { columns: RowColumn[]; limit: number }, rows: Record<string, unknown>[], page: { offset: number; asOf: string; skipped: string[]; zone: string | null }): RowsAnswer {
     const truncated = rows.length > statement.limit;
     const kept = truncated ? rows.slice(0, statement.limit) : rows;
     return {
@@ -258,6 +266,7 @@ function rowsAnswer(statement: { columns: RowColumn[]; limit: number }, rows: Re
         rows: kept.map((r) => Object.fromEntries(statement.columns.map((c, i) => [c.key, r[`c${i}`] ?? null]))),
         total: kept.length ? Number(kept[0].__total) || page.offset + kept.length : 0, truncated, asOf: page.asOf, contextSkipped: page.skipped,
         ...(page.offset ? { offset: page.offset } : {}),
+        ...(page.zone ? { timeZone: page.zone } : {}),
     };
 }
 

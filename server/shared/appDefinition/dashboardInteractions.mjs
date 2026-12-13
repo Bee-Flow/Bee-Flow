@@ -100,8 +100,11 @@ function rulesFor(field, input) {
     /** @param {string} op @param {string} expr */
     const rule = (op, expr) => ({ field: field.key, op, value: { kind: 'formula', expr } });
     if (input.type !== 'dateRange') return [rule(input.type === 'search' ? 'contains' : 'eq', ref)];
-    // Use the exclusive next midnight on timestamps, so the end date includes the whole day.
-    const end = field.type === 'datetime' ? rule('lt', 'dateAdd(' + ref + '.to, 1, "day")') : rule('lte', ref + '.to');
+    // Send a calendar date, so the database resolves the exclusive midnight
+    // in the app's time zone. dateAdd alone would send midnight in UTC.
+    const end = field.type === 'datetime'
+        ? rule('lt', ref + '.to ? formatDate(dateAdd(' + ref + '.to, 1, "day"), "YYYY-MM-DD") : null')
+        : rule('lte', ref + '.to');
     return [rule('gte', ref + '.from'), end];
 }
 

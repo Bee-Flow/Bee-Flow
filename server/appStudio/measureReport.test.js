@@ -121,6 +121,12 @@ test('the number of values listed is a setting; 0 lifts it', async () => {
         process.env.STUDIO_REPORT_MAX_FILTER_VALUES = '1';
         const out = await valuesOf(MANAGER, { measure: 'revenue', path: 'status' });
         assert.deepEqual([out.values, out.truncated], [['open'], true]);
+        const search = (text) => valuesOf(MANAGER, { measure: 'revenue', path: 'status', search: text });
+        assert.deepEqual((await search('Ai')).values, ['paid']);
+        assert.deepEqual((await search('%')).values, []);
+        assert.deepEqual((await search('_')).values, []);
+        assert.deepEqual((await valuesOf(MEMBER, { measure: 'revenue', path: 'customer.region', search: 'south' })).values, []);
+        await assert.rejects(search('x'.repeat(1001)), /1000/);
         process.env.STUDIO_REPORT_MAX_FILTER_VALUES = '0';
         assert.equal((await valuesOf(MANAGER, { measure: 'revenue', path: 'status' })).truncated, false);
     } finally { if (was === undefined) delete process.env.STUDIO_REPORT_MAX_FILTER_VALUES; else process.env.STUDIO_REPORT_MAX_FILTER_VALUES = was; }
@@ -158,6 +164,17 @@ test('rows behind a number show the readable columns only, and the related row b
     assert.equal(JSON.stringify(staff.rows).includes('4000'), false);
     const orders = await rowsOf(MANAGER, { measure: 'revenue' });
     assert.deepEqual(orders.rows.map((r) => r.customer).sort(), ['Alpha', 'Alpha', 'Bravo', 'Bravo']);
+});
+
+test('interactive pages retain the same order, count and app time zone', async () => {
+    const read = { measure: 'revenue', pageSize: 3 };
+    const first = await rowsOf(MANAGER, read);
+    const second = await rowsOf(MANAGER, { ...read, offset: first.rows.length });
+    assert.deepEqual([first.total, first.rows.length, first.truncated], [4, 3, true]);
+    assert.deepEqual([second.total, second.rows.length, second.truncated], [4, 1, false]);
+    assert.equal(first.timeZone, 'Europe/Amsterdam');
+    assert.deepEqual([...first.rows, ...second.rows], (await rowsOf(MANAGER, { measure: 'revenue' })).rows);
+    await assert.rejects(rowsOf(MANAGER, { ...read, pageSize: -1 }), /pageSize/);
 });
 
 test('a viewer with row rules gets only the rows the rules allow, in the list and in the total', async () => {
@@ -209,7 +226,7 @@ test('rows behind a number come in pages of the setting\'s size, under the role\
     try {
         process.env.STUDIO_REPORT_DRILL_MAX_ROWS = '1';
         const first = await rowsOf(MEMBER, { measure: 'staff_count' }, w);
-        const second = await rowsOf(MEMBER, { measure: 'staff_count', offset: 1 }, w);
+        const second = await rowsOf(MEMBER, { measure: 'staff_count', offset: 1, pageSize: 500 }, w);
         const past = await rowsOf(MEMBER, { measure: 'staff_count', offset: 2 }, w);
         assert.deepEqual([first.rows, first.total, first.truncated], [[{ name: 'Ann' }], 2, true]);
         assert.deepEqual([second.rows, second.total, second.truncated, second.offset], [[{ name: 'Cas' }], 2, false, 1]);

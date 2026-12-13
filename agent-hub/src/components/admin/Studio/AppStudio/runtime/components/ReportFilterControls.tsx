@@ -45,6 +45,7 @@ function RelativeDateControl({ id, label, value, onChange, disabled, size }: Com
 }
 
 const SEARCH_DELAY_MS = 250;
+const POPOVER = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function' ? 'manual' : undefined;
 
 /** The panel of a dimension filter: the field's values from the server, narrowed by what was typed. */
 function ValuePanel({ measure, path, others, chosen, onChange }: { measure: string; path: string; others: ContextClause[]; chosen: unknown[]; onChange: (v: unknown[]) => void }) {
@@ -68,11 +69,11 @@ function ValuePanel({ measure, path, others, chosen, onChange }: { measure: stri
     return (
         <div className="flex flex-col">
             <div className="p-2 border-b border-[var(--border-default)]">
-                <input type="text" className={`${INPUT_CLASS} text-xs`} style={inputStyle()} value={typed} placeholder={t('studio_reports.filter.search_values', 'Search values')} aria-label={t('studio_reports.filter.search_values', 'Search values')} onChange={(e) => setTyped(e.target.value)} />
+                <input type="text" maxLength={1000} className={`${INPUT_CLASS} text-xs`} style={inputStyle()} value={typed} placeholder={t('studio_reports.filter.search_values', 'Search values')} aria-label={t('studio_reports.filter.search_values', 'Search values')} onChange={(e) => setTyped(e.target.value)} />
             </div>
-            <ul role="listbox" aria-multiselectable="true" className="max-h-56 overflow-auto py-1" aria-label={t('studio_reports.filter.search_values', 'Search values')}>
+            <ul role="group" className="max-h-56 overflow-auto py-1" aria-label={t('studio_reports.filter.search_values', 'Search values')}>
                 {shown.map((v) => (
-                    <li key={typeof v + String(v)} role="option" aria-selected={isChosen(v)}>
+                    <li key={typeof v + String(v)}>
                         <label className="flex items-center gap-2 px-3 py-1 text-sm cursor-pointer hover:bg-[var(--bg-tertiary)]">
                             <input type="checkbox" className="accent-[var(--app-primary)]" checked={isChosen(v)} onChange={() => toggle(v)} />
                             <span className="truncate text-[var(--text-primary)]">{String(v)}</span>
@@ -109,7 +110,9 @@ function DimensionControl({ id, label, measure, path, others, value, onChange, d
                 <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
             </button>
             {open && measure && path && (
-                <div ref={popup} popover="manual" role="dialog" id={id + '-values'} aria-label={label} data-app-value-picker=""
+                /* Keep focus inside when pressing the label or the space around a checkbox.
+                   Otherwise a focusable ancestor of the preview gets focus before the click. */
+                <div ref={popup} tabIndex={-1} popover={POPOVER} role="dialog" id={id + '-values'} aria-label={label} data-app-value-picker=""
                     className="fixed inset-auto z-50 m-0 w-68 max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[var(--app-radius)] border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-lg">
                     <ValuePanel measure={measure} path={path} others={others} chosen={chosen} onChange={onChange} />
                 </div>

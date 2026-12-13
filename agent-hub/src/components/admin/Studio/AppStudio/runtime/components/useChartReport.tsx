@@ -120,7 +120,7 @@ function nextLevelWord(ctx: Ctx): string {
 function menuItemsOf(ctx: Ctx, p: ChartPoint, showRows: (read: RowsRead, title: string) => void): VisualMenuItem[] {
     const items: VisualMenuItem[] = [];
     const held = ctx.ui.getUiSnapshot().filters[ctx.screenId]?.[filterKeyOf(ctx)];
-    const here = ctx.by.length ? ctx.label(p.row[byAlias(ctx.by[0])]) : '';
+    const here = ctx.by.length ? valueOf(ctx, p.row) : '';
     const stands = samePoint(held, clausesOf(ctx, p.row));
     if (ctx.by.length && ctx.screenId) {
         items.push(stands
@@ -176,7 +176,7 @@ function ChartHeader({ ctx }: { ctx: Ctx }) {
 /** The menu of the clicked bar and the panel with the rows behind its number. */
 function ChartOverlay({ ctx, point, onClose }: { ctx: Ctx; point: ChartPoint | null; onClose: () => void }) {
     const [rows, setRows] = useState<{ read: RowsRead; title: string } | null>(null);
-    const title = point && ctx.by.length ? ctx.label(point.row[byAlias(ctx.by[0])]) : '';
+    const title = point && ctx.by.length ? valueOf(ctx, point.row) : '';
     return (
         <>
             {point ? <VisualMenu title={title} items={menuItemsOf(ctx, point, (read, label) => setRows({ read, title: label }))} x={point.x} y={point.y} onClose={onClose} /> : null}

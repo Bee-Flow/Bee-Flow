@@ -25,7 +25,9 @@ const t = (_k: string, fallback: string) => fallback;
 /** The panel over a query client that already holds the answer of its read (as the batch road leaves it). */
 function renderPanel(onClose: () => void, read: RowsRead | null = READ) {
     const client = new QueryClient();
-    client.setQueryData(['studio-app-data', 'app-1', 'report', stableStringify(READ)], answer);
+    const cacheKey = (offset = 0) => ['studio-app-data', 'app-1', 'report', stableStringify({ ...READ, pageSize: 100, ...(offset ? { offset } : {}) })];
+    client.setQueryData(cacheKey(), answer);
+    client.setQueryData(cacheKey(2), { ...answer, rows: [{ number: 'O-1007' }], truncated: false, offset: 2 });
     return render(
         <QueryClientProvider client={client}>
             <DataProvider appId="app-1">
@@ -50,6 +52,29 @@ describe('the rows behind a number', () => {
         expect(cellText(day, '2026-03-21T00:00:00.000Z', 'en', t)).toBe('Mar 21, 2026');
         expect(cellText(paid, true, 'nl', t)).toBe('Yes');
         expect(cellText(amount, null, 'nl', t)).toBe('–');
+    });
+
+    it('uses the app day for timestamps, even at UTC midnight', () => {
+        const col = { ...answer.columns[2], withTime: true };
+        expect(cellText(col, '2026-04-30T22:04:00.000Z', 'nl', t, 'Europe/Amsterdam')).toContain('1 mei 2026');
+        expect(cellText(col, '2026-04-01T00:00:00.000Z', 'nl', t, 'America/Los_Angeles')).toContain('31 mrt 2026');
+        expect(cellText(col, '2026-04-01T00:00:00.000Z', 'nl', t, 'unknown/zone')).toBe('2026-04-01T00:00:00.000Z');
+    });
+
+    it('pages by the actual server limit and goes back without carrying a local search across pages', async () => {
+        const user = userEvent.setup();
+        renderPanel(() => {});
+        const prev = () => screen.getByRole('button', { name: 'Previous page' });
+        const next = () => screen.getByRole('button', { name: 'Next page' });
+        expect(prev()).toBeDisabled();
+        await user.type(screen.getByRole('searchbox'), '1006');
+        await user.click(next());
+        expect(screen.getByText('O-1007')).toBeInTheDocument();
+        expect(screen.getByText('3–3 of 3')).toBeInTheDocument();
+        expect(next()).toBeDisabled();
+        await user.click(prev());
+        expect(screen.getByText('O-1005')).toBeInTheDocument();
+        expect(screen.getByRole('searchbox')).toHaveValue('');
     });
 
     it('opens as a dialog with the count, says when the list is cut, and closes on Escape', () => {
