@@ -12,7 +12,7 @@
 
 import { applySourceEdits, SourceEditFailure, sourceEditsProblem, type SourceEdit } from '../../utils/sourceEdits.mts';
 import { codeComponentsRefusal, draftOrgId } from '../codePolicy.mts';
-import { adoptCanonical, ops } from '../builderTools/blockToolShared.mts';
+import { adoptCanonical, ops, unknownAction, UNKNOWN_ACTION_HINT } from '../builderTools/blockToolShared.mts';
 import { buildAndPin, captureCodePart, codeFileProblem, defaultCodeStore, writeCodeFile, type CodeCtx } from './codeTree.mts';
 import { packTree, unpackTree } from './treeArchive.mts';
 import { replaceTree } from './treeReplace.mts';
@@ -147,12 +147,36 @@ function withRenamedProp(def: Obj, name: string, rename: unknown): { def: Obj } 
     return { def: renameCodeProp(def, name, rename.from, rename.to) as Obj };
 }
 
+/**
+ * Create-only shortcut for an AI writing the whole TSX file. The contract still goes through
+ * the ordinary canonicalizer and the resulting component has no capabilities until placed.
+ * Sending an entry in the same call avoids compiling an intentionally missing file first.
+ */
+async function newComponent(wrap: CodeToolWrap, next: Obj, name: string, a: Obj): Promise<Obj> {
+    const all = isObject(next.codeComponents) ? next.codeComponents : {};
+    if (Object.hasOwn(all, name)) return fail(`${name} is already declared.`, 'Use app_code_read and app_code_edit for the existing file. Omit source to edit the schema.');
+    if (a.remove || a.renameProp || a.entry || a.public) return fail('Use source only to create a new internal component with its default entry. Make any other change separately.');
+    if (typeof a.source !== 'string' || !a.source.trim()) return fail('source is the full TSX entry with a default export.');
+    const { decl, hints } = cleanDecl(name, a);
+    if (!decl || hints.length) return fail(`Check the schema of ${name}. ${hints.join(' ')}`);
+    const path = String(decl.entry);
+    const over = await buildRefusal(wrap.userId);
+    if (over) return fail(over);
+    const written = await writeCodeFile(ctxOf(wrap), path, a.source, { origin: 'ai', expectedVersion: 0 });
+    if (!written.ok) return 'error' in written ? fail(written.error)
+        : fail(`${path} already exists. Nothing was changed.`, 'Read it first. To keep it, declare the component without source.');
+    next.codeComponents = { ...all, [name]: decl };
+    wrap.def = next;
+    return rebuilt(wrap, { component: name, path, version: written.fileVersion, schema: decl }, true);
+}
+
 export const declareComponent = guarded(async (wrap, a) => {
     const name = str(a.name);
     if (!isComponentName(name)) return fail('name is a PascalCase component name, such as OrderTimeline.');
     const renamed = withRenamedProp(wrap.def, name, a.renameProp);
     if ('error' in renamed) return renamed;
     const next = structuredClone(renamed.def);
+    if (a.source !== undefined) return newComponent(wrap, next, name, a);
     const all: Obj = isObject(next.codeComponents) ? next.codeComponents : {};
     if (a.remove === true) {
         delete all[name];
@@ -230,6 +254,8 @@ export const promoteBlock = guarded(async (wrap, a) => {
 
 /** Make a code screen (a whole screen written as one code component) or change one: ./codeScreen.mts. */
 export const codeScreen = guarded(async (wrap, a) => {
+    const issue = unknownAction(a.events, wrap.def);
+    if (issue) return fail(issue, UNKNOWN_ACTION_HINT);
     const made = upsertCodeScreen(wrap.def, a);
     if ('error' in made) return made;
     return adoptCanonical(wrap, made.def, { screenId: made.screenId, nodeId: made.nodeId, created: made.created });

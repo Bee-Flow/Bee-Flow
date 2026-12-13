@@ -21,11 +21,21 @@ module.exports = {
             "entry": {
                 "type": "string"
             },
+            "source": {
+                "type": "string",
+                "description": "On CREATE: the full React TSX entry. Export default function Name(props: NameProps). The name determines the generated props type. One call declares, writes and builds. Inspect build.status, then use app_code_edit with the returned path and version for repairs. Existing files are never replaced."
+            },
             "props": {
-                "type": "object"
+                "type": "object",
+                "description": "Named settings. Example: { rows: { type: 'binding', bindingKinds: ['records'], shape: { table: 'tbl_…' } } }. This gives props.rows the table row type, as an array or null."
             },
             "events": {
-                "type": "object"
+                "type": "object",
+                "description": "Named events, e.g. { save: {}, suggest: { returns: true } }. Wire their action ids when placing the component. The action sees the payload as value."
+            },
+            "queries": {
+                "type": "object",
+                "description": "Named queries, e.g. { search: { params: { q: 'string', cursor: 'cursor' }, shape: { table: 'tbl_…' } } }. Wire the actual filtered bindings on each instance."
             },
             "vars": {
                 "type": "object"

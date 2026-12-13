@@ -70,13 +70,18 @@ test('a small owner model can finish, render and test a code screen and inspect 
         const menu = codeToolMenu(base, TOOL_SCHEMAS, state, 'core');
         const owner = new Set(namesOf(menu));
         const note = renderCodeComponentsNote(state);
-        for (const name of ['app_set_shell', 'app_set_nav_groups', 'app_get_action', 'app_update_step', 'app_find_nodes', 'app_get_node', 'app_set_variables', 'app_upsert_dataset']) {
+        for (const name of ['app_set_shell', 'app_set_nav_groups', 'app_get_action', 'app_update_step', 'app_find_nodes', 'app_get_node', 'app_set_variables', 'app_upsert_dataset', 'app_update_screen', 'app_dry_run', 'app_get_data_model']) {
             assert.ok(owner.has(name), name);
         }
-        for (const name of ['app_code_render', 'app_code_screen', 'app_code_list', 'app_upsert_test']) assert.equal(owner.has(name), state.on, name);
+        for (const name of ['app_code_render', 'app_code_screen', 'app_code_list', 'app_upsert_test', 'app_run_tests']) assert.equal(owner.has(name), state.on, name);
         for (const name of note.match(/app_[a-z_]+/g) || []) assert.ok(owner.has(name), 'every suggested tool is on the menu: ' + name);
         const step = menu.find(t => t.function.name === 'app_set_action').function.parameters.properties.action.properties.steps.items;
-        for (const name of ['purpose', 'code', 'language', 'inputs', 'resultVar', 'guard', 'expr', 'then', 'else']) assert.ok(step.properties[name], name);
+        if (state.on) {
+            const component = menu.find(t => t.function.name === 'app_code_component').function.parameters.properties;
+            assert.equal(component.source.type, 'string');
+            assert.equal(component.queries.type, 'object');
+        }
+        for (const name of ['prompt', 'promptContext', 'output', 'schema', 'value', 'purpose', 'code', 'language', 'inputs', 'resultVar', 'guard', 'expr', 'then', 'else']) assert.ok(step.properties[name], name);
         const restricted = new Set(namesOf(builderTurnMenu(menu)));
         const restrictedNote = renderCodeComponentsNote(state, true);
         for (const name of restrictedNote.match(/app_[a-z_]+/g) || []) assert.ok(restricted.has(name), name);

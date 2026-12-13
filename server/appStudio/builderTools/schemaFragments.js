@@ -152,6 +152,16 @@ const ACTION_STEP_PROPS = {
     expr: { type: 'string', description: 'condition, while or switch formula.' },
     then: { type: 'array', items: { type: 'object' }, description: 'Steps if the condition holds.' },
     else: { type: 'array', items: { type: 'object' }, description: 'Steps otherwise.' },
+    value: { type: 'object', description: 'return or set_variable: a binding, e.g. {kind:"formula",expr:"vars.suggestion.text"}.' },
+    name: { type: 'string', description: 'set_variable: the variable name.' },
+    prompt: { type: 'string', description: 'ai_generate: instructions. Pass the input as promptContext.' },
+    promptContext: { type: 'object', description: 'A binding for the minimum data the model needs, e.g. {kind:"formula",expr:"value.message"} from a code event.' },
+    output: { type: 'string', description: 'ai_generate: text or structured.' },
+    schema: { type: 'array', items: { type: 'object' }, description: 'ai_extract or structured ai_generate: [{name,type,description,required}].' },
+    source: { type: 'object', description: 'ai_extract: file binding.' },
+    query: { type: 'object', description: 'kb_query: question binding.' },
+    knowledgeBaseIds: { type: 'array', items: { type: 'string' }, description: 'Only explicitly chosen, permitted knowledge bases.' },
+    expectedUpdatedAt: { type: 'object', description: 'update_record: bind to the row version being edited.' },
     guard: { type: 'string', description: 'Server-checked formula on a server step. An unmet guard skips that step.' },
     tableId: { type: 'string', description: 'tbl_… id (record steps, refresh).' },
     recordId: { type: 'object', description: 'update/delete_record: a binding for ONE row, e.g. {kind:"formula",expr:"form.item.id"}. Leave it out when you use filter.' },
@@ -172,6 +182,7 @@ const ACTION_STEP_PROPS = {
 
 const ACTION_OBJECT_PROPS = {
     kind: { type: 'string', enum: [...ACTION_KINDS] },
+    resultShape: { type: 'object', description: 'For a sequence wired to a code event with returns:true, declare {type:"string"} or {fields:{title:"string",amount:"number"}}. Return exactly that value.' },
     steps: {
         type: 'array',
         description: 'sequence only: the steps, in order.',

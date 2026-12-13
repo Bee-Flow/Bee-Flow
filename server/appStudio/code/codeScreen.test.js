@@ -104,3 +104,26 @@ test('app_update_screen never turns a screen into a code screen: that is app_cod
     assert.match(out.error, /made with app_code_screen/);
     assert.equal(wrap.def.screens[0].kind, undefined);
 });
+
+test('a custom first page keeps the entry point, section and role restrictions of the blank screen', () => {
+    const base = timelineApp([], { roles: ROLES.roles });
+    const home = base.screens[0];
+    home.visibleToRoles = ['admin'];
+    const section = home.sections[0].id;
+    const args = { name: 'Workspace', screenId: home.id, component: 'OrderTimeline', events: { approve: 'act_approve1' } };
+    const made = upsertCodeScreen(base, args);
+    assert.equal(made.created, false);
+    assert.equal(made.screenId, base.homeScreenId);
+    assert.equal(base.screens[0].sections[0].children.length, 0);
+    const { def } = canonicalizeAppDefinition(made.def);
+    assert.equal(def.screens.length, 1);
+    assert.equal(def.screens[0].sections[0].id, section);
+    assert.equal(codeScreenNode(def.screens[0]).props.component, 'OrderTimeline');
+    assert.equal(actionRoleAccess(def, 'act_approve1', 'reader').allowed, false);
+    assert.deepEqual(errorsOf(def), []);
+    const publicPage = { ...base, publicAccess: { enabled: true, entryScreenId: home.id } };
+    assert.match(upsertCodeScreen(publicPage, args).error, /signed-in/);
+    home.sections[0].children.push({ type: 'text', props: { text: 'Keep' } });
+    assert.match(upsertCodeScreen(base, args).error, /empty page/);
+    assert.equal(home.sections[0].children[0].props.text, 'Keep');
+});

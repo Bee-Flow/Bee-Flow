@@ -42,9 +42,9 @@ export const CORE_CODE_TOOL_NAMES: readonly string[] = Object.freeze([
 // Keep the base schema projection stable. The rights filter runs after this menu is assembled.
 const CORE_APP_HELPERS = new Set([
     'app_get_action', 'app_update_step', 'app_get_node', 'app_find_nodes', 'app_set_variables',
-    'app_set_nav_groups', 'app_set_shell', 'app_upsert_dataset',
+    'app_set_nav_groups', 'app_set_shell', 'app_upsert_dataset', 'app_update_screen', 'app_get_data_model', 'app_dry_run',
 ]);
-const COMPONENT_TOOLS = new Set([...CORE_CODE_TOOL_NAMES, 'app_upsert_test']);
+const COMPONENT_TOOLS = new Set([...CORE_CODE_TOOL_NAMES, 'app_upsert_test', 'app_run_tests']);
 
 export const CODE_NOTE_PREFIX = '[CODE COMPONENTS — machine-generated]';
 
@@ -91,7 +91,7 @@ export function codeToolMenu<T>(menu: readonly T[], all: readonly T[], state: Co
     return frozen;
 }
 
-const OPERATION_NOTE = 'For business apps use work_queue (deadlines and completion), resource_planner (capacity, assignment and moves) and estimate_sheet (editable grouped costs) with real records. Read app_inspect_catalog for their field mappings and action payloads.';
+const OPERATION_NOTE = 'For data use app_get_data_model, app_set_variables for shared state, app_update_screen for an existing page, app_dry_run to verify live bindings. Optional work_queue, resource_planner and estimate_sheet controls are available through app_inspect_catalog.';
 
 const ACTION_NOTE = [
     OPERATION_NOTE,
@@ -104,10 +104,12 @@ const ACTION_NOTE = [
 const ON_NOTE = [
     'Code components are ON for this app: you CAN write custom code here, and you never tell the user that this builder cannot.',
     'A code component is a part of a screen written in React (TSX): declared once with its settings, then placed like any other component, as often as needed.',
-    'Write one when the user asks for a code component or for custom code, and when no catalogue component fits what they ask (a planner, a timeline, a custom chart, an interactive card grid). Keep standard forms and grids native. For a bespoke workspace, compose a custom screen with WorkQueue, ResourcePlanner and EstimateSheet from @beeflow/ui or your own layout. Respect field permissions in the host.',
-    'The order: app_code_component { name, props, events } (the schema) -> app_code_types { component } -> app_code_write components/<Name>/index.tsx -> fix what the build reports with app_code_edit until build.status is "ok" -> app_add_components { type: "code_component", props: { component: "<Name>" } }.',
+    'Choose the architecture yourself. Design and build whole bespoke screens, forms, tables, reusable controls and interactions when the workflow or visual direction benefits. Write TSX when the user asks for a code component, a custom app or when no catalogue component fits. A person need not name a programming language. For an explicit visual-only request keep it native.',
+    'For a new component, app_code_component {name:"OrderDesk", props:{rows:{type:"binding",shape:{table:"<real table id>"}}}, events:{save:{}}, source:"export default function OrderDesk({rows,emit}:OrderDeskProps){...}"} declares, writes and builds in one call. Fields may be null. Use rows ?? []. The source is actual TSX. Use CSS inside your frame and responsive layouts.',
+    'Create actions before wiring. await emit("save",{id,amount}) calls the mapped action with formula roots value.id and value.amount. Use real Bee Flow record steps and refresh the table. Use a user-triggered ai_generate or ai_extract step for AI, with a review state before writes. Do not fetch, implement auth or store private data in the frame.',
+    'For multiple files: app_code_component { name, props, events } (the schema) -> app_code_types { component } -> app_code_write components/<Name>/index.tsx -> fix what the build reports with app_code_edit until build.status is "ok" -> app_add_components { type: "code_component", props: { component: "<Name>" } }.',
     'For every new code component, keep a component test: check it drawn on its own with app_code_render, then save what it must show with app_upsert_test { kind: "component", target: { component }, spec: { values, expect } }.',
-    'A whole page the catalogue cannot build (a planner, a board of its own) is a code screen: app_code_screen { name, component }. It is never on a public page.',
+    'For a FULL PAGE call app_code_screen { name, component } plus values:{rows:{kind:"records",tableId}} and events:{save:"<real action id>"}. Pass screenId of the blank Home for the first page. Omit it for subsequent pages. Place every new component and fix every failed build before finishing. No public page.',
     'Give every screen working data, primary actions, pending, empty and error states. Declare reads, variables and navigation at the instance. Wire named events to real actions. Never fetch data, credentials or identity yourself.',
     'Before the first one, read app_inspect_catalog {components:["topic:code_components"]}.',
     'Talk to the user in the language they write in, in everyday words: no tool names, file paths or TypeScript in your reply.',

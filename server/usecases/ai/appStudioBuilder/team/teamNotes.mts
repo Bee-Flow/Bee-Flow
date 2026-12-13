@@ -49,8 +49,8 @@ export function coordinatorNote({ maxAgents, builderRun, approval = false, asks 
 
 const KIND_LINES: Readonly<Record<Exclude<AgentKind, 'coordinator'>, string>> = Object.freeze({
     data: 'You build the DATA MODEL: the tables, their fields and relations, and a few sample rows. Every other agent starts when you are finished and builds on exactly what you made, so make every table and field the contract and the parts below name, with those names.',
-    code: 'You write the CODE COMPONENTS of the app: declare each one, write its files and get its build to "ok". The agents that place them start when you are finished.',
-    build: 'You build SCREENS: their sections and components, and the actions those screens use. The data model is finished: read it (app_get_data_model) and use its tables and field keys exactly as they are.',
+    code: 'You write the CODE COMPONENTS of the app: declare each one, write its files and get its build to "ok". For new components you can include the TSX source with the declaration. Describe each prop, query and event payload for the agents placing them, who start when you are finished.',
+    build: 'You build SCREENS: their sections and components, and the actions those screens use. For a full React page use app_code_screen with the id of your assigned empty page, the declared component, its values and action ids when that tool is enabled. The data model is finished: read it (app_get_data_model) and use its tables and field keys exactly as they are.',
     tests: 'You write and run the TESTS of the app. Everything you test is finished and saved: read it before you write a test.',
 });
 
