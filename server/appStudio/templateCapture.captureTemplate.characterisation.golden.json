@@ -4417,7 +4417,7 @@
         "tbl_pdnotes": 1
       },
       "seededRows": 28,
-      "bytes": 58335,
+      "bytes": 58369,
       "requires": [],
       "warnings": []
     },
@@ -4434,7 +4434,7 @@
       "seed"
     ],
     "title": "Project desk",
-    "sha": "7d953b3a50259818c0a48246b5f34f31f7ef0328076feb8570295957f3dec74d"
+    "sha": "bdf27e5f135dd320dfe7ef8e811181614147f4ff725f771aef02f4f88e0ddff5"
   },
   "app-project-desk/rows": {
     "ok": true,
@@ -4450,7 +4450,7 @@
         "tbl_pdnotes": 1
       },
       "seededRows": 28,
-      "bytes": 57991,
+      "bytes": 58025,
       "requires": [],
       "warnings": []
     },
@@ -4467,7 +4467,7 @@
       "seed"
     ],
     "title": "Project desk",
-    "sha": "a2f1437dc756762799a9103721cc62d0a18dace41941ef3bde97f90d79cbdcf3"
+    "sha": "33a80c2838e34fbb5cca746198c139b020d744ed0db9453052c49bd2c54a58b7"
   },
   "app-project-desk/oneRow": {
     "ok": true,
@@ -4483,7 +4483,7 @@
         "tbl_pdnotes": 1
       },
       "seededRows": 5,
-      "bytes": 53954,
+      "bytes": 53988,
       "requires": [],
       "warnings": [
         "23 seed row(s) dropped (not an object, or over the 1-row per-table ceiling).",
@@ -4503,7 +4503,7 @@
       "seed"
     ],
     "title": "Project desk",
-    "sha": "6923c562d6e6d65d1ad58ddb495127b109441e26f25a437794f18654f0573581"
+    "sha": "79e62ea3a5f229abee11be8afb01fa3f42c3cd525eb2854305110a4eb821c5e0"
   },
   "app-project-desk/noModel": {
     "ok": true,
@@ -4513,7 +4513,7 @@
       "tables": 0,
       "seededTables": {},
       "seededRows": 0,
-      "bytes": 46442,
+      "bytes": 46476,
       "requires": [],
       "warnings": [
         "28 example row(s) dropped: the file carries rows but no data model to put them in.",
@@ -4541,7 +4541,7 @@
       "definition"
     ],
     "title": "Project desk",
-    "sha": "bab552da35d27b4ed39024b148666c4943031f2f2adc1591f9e9750049747c06"
+    "sha": "f85396cd9a7d8e1e35ac4f177b733ede763e88d97d3f1b48c0c728960f30d307"
   },
   "app-project-desk/fullMeta": {
     "ok": true,
@@ -4557,7 +4557,7 @@
         "tbl_pdnotes": 1
       },
       "seededRows": 28,
-      "bytes": 58458,
+      "bytes": 58492,
       "requires": [],
       "warnings": [
         "1 seed table(s) dropped: the file seeds tables this template's data model does not contain."
@@ -4577,7 +4577,7 @@
       "datasets"
     ],
     "title": "Project desk copy",
-    "sha": "ce98a2e32f4ab2cdc9c2d6718fa388edd4e4d91f833e20e877155e84c69d20b0"
+    "sha": "1ee1269b210aa9b4a5f4059c8ffad837f021d4902b2e114c2434d54258a9f74a"
   },
   "noTitle": {
     "ok": false,

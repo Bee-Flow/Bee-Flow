@@ -12,6 +12,7 @@
     "studio_spec_props.startKey": "Begintijd",
     "studio_spec_props.detailKey": "Toelichting",
     "studio_spec_props.toneKey": "Kleurcategorie",
+    "studio_spec_props.dictation": "Lokaal dicteren",
     "studio_spec_props.resourceKey": "ID van middel of medewerker",
     "studio_spec_props.nameKey": "Naam van middel of medewerker",
     "studio_spec_props.capacityKey": "Uren per werkdag",

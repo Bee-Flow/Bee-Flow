@@ -16,6 +16,7 @@ module.exports = {
     "studio_spec_props.startKey": "Start time",
     "studio_spec_props.detailKey": "Secondary text",
     "studio_spec_props.toneKey": "Colour category",
+    "studio_spec_props.dictation": "Local dictation",
     "studio_spec_props.resourceKey": "Resource ID",
     "studio_spec_props.nameKey": "Resource name",
     "studio_spec_props.capacityKey": "Hours per working day",

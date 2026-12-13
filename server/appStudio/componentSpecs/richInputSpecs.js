@@ -136,7 +136,7 @@ const RICH_INPUT_SPECS = {
             label: { type: 'string', required: true, maxLen: 120, default: 'Related' },
             tableId: { type: 'string', maxLen: 60, default: null },
             displayField: { type: 'string', maxLen: 120, default: null },
-            valueFrom: { ...VALUE_FROM, since: 5 },
+            valueFrom: { ...VALUE_FROM, since: 5, description: 'Prefill with a related record ID, as in screen.params.project. The picker resolves the visible label with the viewer’s access.' },
             multiple: { type: 'boolean', default: false },
             required: { type: 'boolean', default: false },
             filter: { type: 'formula', default: null },

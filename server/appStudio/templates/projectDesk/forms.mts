@@ -19,7 +19,7 @@ const addJob = page({ id: 'addjob', name: 'Nieuwe werkbon', icon: 'Plus', descri
         input('when', 'date', 'planned', 'Werkdag', { defaultValue: 'today', valueFrom: formula('screen.params.date') }),
         input('start', 'text', 'start_time', 'Aanvang', { required: false, placeholder: '08:00' }),
         input('duration', 'number', 'duration', 'Geplande uren', { defaultValue: 1, step: 0.25, min: 0.25, max: 24 }),
-        input('descr', 'textarea', 'description', 'Toelichting', { span: 12, required: false, rows: 4, valueFrom: formula('screen.params.description') }),
+        input('descr', 'textarea', 'description', 'Toelichting', { span: 12, required: false, rows: 4, dictation: true, valueFrom: formula('screen.params.description') }),
     ])]),
 ], hidden);
 
@@ -52,7 +52,7 @@ const addLine = page({ id: 'addcost', name: 'Nieuwe regel', icon: 'Plus', descri
 const intake = page({ id: 'intake', name: 'AI-intake', icon: 'Sparkles', description: 'Maak een controleerbaar voorstel uit een melding of document.' }, [
     header('assist', 'Van melding naar werkbon', 'AI stelt werkzaamheden en prioriteit voor. Je controleert het voorstel en kiest zelf het project en de medewerker.'),
     card('intake', 'Melding', [form('intake', 'intake', 'Concept maken met AI', [
-        input('message', 'textarea', 'message', 'Melding of toelichting', { span: 12, rows: 6, placeholder: 'Plak de aanvraag of beschrijf het werk.' }),
+        input('message', 'textarea', 'message', 'Melding of toelichting', { span: 12, rows: 6, dictation: true, placeholder: 'Plak de aanvraag of beschrijf het werk.' }),
         input('document', 'file', 'document', 'Bijlage (optioneel)', { span: 12, required: false, multiple: false, accept: '.pdf,.jpg,.jpeg,.png' }),
         block('hint', 'text', { muted: true, text: 'De ingevoerde melding en bijlage gaan naar het AI-model van je organisatie. Je maakt pas een werkbon aan als je het concept inplant.' }),
     ])]),

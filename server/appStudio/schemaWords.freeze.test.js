@@ -66,6 +66,7 @@ const VERSION_5 = Object.freeze([
     'props.data_grid.framed',
     'props.filter_bar.target',
     'props.input_relation.valueFrom',
+    'props.input_textarea.dictation',
     'props.pivot.exportable',
     'props.pivot.matrixColumns',
     'props.pivot.matrixMeasures',
