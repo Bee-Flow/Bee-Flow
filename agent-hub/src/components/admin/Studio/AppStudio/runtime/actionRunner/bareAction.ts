@@ -58,10 +58,10 @@ function runInlineAction(ctx: RunnerContext, action: RunnableAction, opts: RunOp
             return true;
         }
         case 'open_modal':
-            if (action.modalId) openAppModal(action.modalId);
+            if (action.modalId) openAppModal(action.modalId, ctx.ui);
             return true;
         case 'close_modal':
-            if (action.modalId) closeAppModal(action.modalId);
+            if (action.modalId) closeAppModal(action.modalId, ctx.ui);
             return true;
         default:
             return false;

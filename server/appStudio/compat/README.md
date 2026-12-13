@@ -67,8 +67,8 @@ sorted classes, attributes and the inline style declarations. The text is compar
 normaliser (`agent-hub/src/test/appLookRegression.ts`) drops class tokens starting with `bfa-` or
 `u-` (part classes are an addition, not a change), numbers React's generated ids, masks dates and
 times, fixes the clock and the default locale, and leaves out what is inside an `<svg>`. A node
-whose error boundary catches a crash fails the test, except the types in `KNOWN_HEADLESS_CRASHES`
-(`input_dataset` today: the headless entry mounts no QueryClient). The apps are split over
+whose error boundary catches a crash fails the test. The headless entry provides a query client
+with fetching disabled, including for dataset inputs. The apps are split over
 `lookRegression.shard*.test.ts`; the snapshot is per app, so the split can change.
 
 **Phone planner** (jest):

@@ -10,7 +10,7 @@ import type {
 import type { DataState } from './DataContext';
 import useAppVariables from './variables/useAppVariables';
 import { createScreenTrail } from './actionRunner/screenTrail';
-import { definitionReadsUi, getUiSnapshot } from './uiState';
+import { definitionReadsUi, useUiStore } from './uiState';
 import useTranslation from '@/hooks/useTranslation';
 
 export { SERVER_STEP_KINDS } from './actionRunner/core';
@@ -127,6 +127,7 @@ export default function useActionRunner(
     }: ActionRunnerOptions = {},
 ): ActionRunner {
     const { t } = useTranslation();
+    const ui = useUiStore();
     // A stable translate function: the callbacks below keep their identity (and
     // never read a stale catalogue) however often the catalogue loads.
     const tRef = useRef(t);
@@ -149,7 +150,7 @@ export default function useActionRunner(
         actionState, vars, definition, onNavigate: appVars.onNavigate, onBrowseEvent, confirm, onRefresh,
         currentUser, dataState, forms, screen, beforeServerStep,
         // Only a definition that reads `ui` gets the root in its step scope: every other app's scope keeps today's shape.
-        readUi: definitionReadsUi(definition) ? getUiSnapshot : null, screenTrail,
+        readUi: definitionReadsUi(definition) ? ui.getUiSnapshot : null, screenTrail,
         deriveVars: appVars.deriveVars,
     };
     const live = useRef<LiveInputs>(liveInputs);
@@ -188,16 +189,17 @@ export default function useActionRunner(
 
     const applyEffects = useCallback((effects: EffectObject | null | undefined, ctx: EffectContext = {}) => applyEffectObject(effects, ctx, {
         tr,
+        channel: ui.channel.bind(ui),
         screens: () => live.current.definition?.screens,
         navigate: () => live.current.onNavigate,
         refresh: () => live.current.onRefresh,
-    }), [tr]);
+    }), [tr, ui]);
 
     // The background jobs this surface follows; kept across re-renders so a job is polled once.
     const [jobs] = useState<Set<string>>(() => new Set());
     const ctx = useMemo<RunnerContext>(
-        () => ({ appId, draft, tr, live, alive, setEntry, setVar, applyEffects, jobs }),
-        [appId, draft, tr, setEntry, setVar, applyEffects, jobs],
+        () => ({ appId, ui, draft, tr, live, alive, setEntry, setVar, applyEffects, jobs }),
+        [appId, ui, draft, tr, setEntry, setVar, applyEffects, jobs],
     );
 
     const runAction = useCallback(async (actionId: ActionSlot, opts: RunOpts = {}) => {

@@ -212,15 +212,6 @@ export async function renderScreen(definition: CorpusDefinition, screen: CorpusS
 }
 
 
-/**
- * Component types that crash in the headless entry TODAY, with the reason. The crash
- * shows in the snapshot (the error card is part of the DOM); any other crash fails.
- * The list may only shrink.
- */
-export const KNOWN_HEADLESS_CRASHES: Readonly<Record<string, string>> = {
-    input_dataset: 'useStudioLargeDatasets calls useQuery, and the headless entry mounts no QueryClientProvider',
-};
-
 /** The node types whose error boundary caught a crash, in document order. */
 export function crashedNodes(root: Element): string[] {
     return Array.from(root.querySelectorAll('[data-app-node-error]')).map((el) => el.getAttribute('data-app-node-error') || 'unknown');
@@ -292,8 +283,7 @@ export function defineLookShard(index: number, count: number) {
         for (const name of names) {
             it(name, async () => {
                 const { text, crashed } = await describeApp(name);
-                const unexpected = crashed.filter((c) => !Object.hasOwn(KNOWN_HEADLESS_CRASHES, c.slice(c.indexOf(': ') + 2)));
-                expect(unexpected, `${name}: a node's error boundary caught a crash`).toEqual([]);
+                expect(crashed, `${name}: a node's error boundary caught a crash`).toEqual([]);
                 await expect(text).toMatchFileSnapshot(snapshotPath(name));
             });
         }

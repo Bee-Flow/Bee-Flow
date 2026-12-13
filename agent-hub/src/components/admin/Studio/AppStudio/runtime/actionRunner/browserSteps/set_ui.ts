@@ -16,10 +16,10 @@ const entry: BrowserStepModule = {
         if (!nodeId) return;
         const value = await readActionBinding(env, step.value, st);
         if (step.state === 'open') {
-            if (value === true || value === 'true') openAppModal(nodeId);
-            else closeAppModal(nodeId);
+            if (value === true || value === 'true') openAppModal(nodeId, env.ctx.ui);
+            else closeAppModal(nodeId, env.ctx.ui);
         } else if (step.state === 'activeTab' || step.state === 'selection') {
-            setUiState(nodeId, step.state, value);
+            (env.ctx.ui?.setUiState ?? setUiState)(nodeId, step.state, value);
         }
     },
 };

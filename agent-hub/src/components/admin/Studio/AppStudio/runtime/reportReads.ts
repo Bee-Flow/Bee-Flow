@@ -1,3 +1,4 @@
+import { useUiQueryScope } from './uiState';
 import { useQuery } from '@tanstack/react-query';
 import { NOT_BATCHED, queueRead, unwrapReadResult } from '@/api/dataBatchClient';
 import { useDataContext } from './DataContext';
@@ -49,9 +50,10 @@ export type RowsRead = {
 /** One read of the report, cached like the screen's own reads; null while `read` is null. */
 export function useReportRead<T>(read: ValuesRead | RowsRead | MatrixRead | null) {
     const { appId } = useDataContext();
+    const visit = useUiQueryScope();
     const key = read ? stableStringify(read) : null;
     return useQuery<T, Error>({
-        queryKey: ['studio-app-data', appId, 'report', key],
+        queryKey: ['studio-app-data', appId, 'report', key, ...visit],
         enabled: !!read && !!appId,
         staleTime: 30_000,
         queryFn: async () => {

@@ -47,6 +47,7 @@ export interface EffectContext {
 
 /** The live host callbacks applyEffects reads at call time (the hook passes its refs). */
 export interface EffectHost {
+    channel?: (name: string) => string;
     tr: Translate;
     screens: () => unknown;
     navigate: () => ((screenId: string, params?: unknown) => void) | null | undefined;
@@ -138,7 +139,7 @@ async function applyRefresh(effects: EffectObject, ctx: EffectContext, host: Eff
         const formKey = (typeof ctx.formName === 'string' && ctx.formName)
             ? ctx.formName
             : ((typeof ctx.formId === 'string' && ctx.formId) ? ctx.formId : null);
-        if (formKey) resetAppForm(formKey);
+        if (formKey) resetAppForm(host.channel?.(formKey) ?? formKey);
         else failures.push(tr('studio_apps_runtime.actions.failure_no_form', 'there is no form here to clear'));
     } else if (effects.refresh) {
         failures.push(tr('studio_apps_runtime.actions.failure_refresh_unknown', 'this app does not know how to refresh “{target}”', { target: String(effects.refresh) }));

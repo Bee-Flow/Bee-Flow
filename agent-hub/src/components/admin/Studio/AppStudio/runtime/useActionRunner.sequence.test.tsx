@@ -18,6 +18,7 @@ vi.mock('@/components/shared/Toast', () => {
 });
 vi.mock('./components/AppModal', () => ({ openAppModal: vi.fn(), closeAppModal: vi.fn() }));
 
+import { standaloneUi } from './uiState';
 import { openAppModal } from './components/AppModal';
 import useActionRunner from './useActionRunner';
 import { authFetch } from '@/utils/helpers';
@@ -193,7 +194,7 @@ describe('useActionRunner — v2 sequence coordinator', () => {
 
         await act(async () => { await result.current.runAction('seq'); });
 
-        expect(openAppModal).toHaveBeenCalledWith('mod_1');
+        expect(openAppModal).toHaveBeenCalledWith('mod_1', standaloneUi);
         expect(authFetch).not.toHaveBeenCalled();
         expect(result.current.actionState.seq).toBeUndefined(); // no running state for pure-client work
     });
@@ -210,7 +211,7 @@ describe('useActionRunner — v2 sequence coordinator', () => {
         expect(onNavigate).toHaveBeenCalledWith('scr_2', {});
 
         await act(async () => { await result.current.runAction('bareModal'); });
-        expect(openAppModal).toHaveBeenCalledWith('mod_bare');
+        expect(openAppModal).toHaveBeenCalledWith('mod_bare', standaloneUi);
     });
 
     // ── v1 back-compat: the legacy /run bridge is untouched ─────────────────────

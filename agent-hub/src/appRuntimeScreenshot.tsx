@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import SurfaceUi from './components/admin/Studio/AppStudio/runtime/SurfaceUi';
 import AppShell from './components/admin/Studio/AppStudio/runtime/AppShell';
 import { AssetTransportProvider } from './components/admin/Studio/AppStudio/runtime/assets/assetTransport';
 import type { InitialUi } from './components/admin/Studio/AppStudio/runtime/RuntimeContext';
@@ -10,8 +11,8 @@ import { headlessCode } from './components/admin/Studio/AppStudio/runtime/code/h
 /**
  * Screenshot mode of the headless runtime (appRuntimeHeadless.tsx): what the server-side
  * render (server/services/appStudioRender.js, the builder's app_screenshot) adds around the
- * screen when it sends a `screenshot` object in the mount payload. Without that object the
- * headless entry renders exactly as before; the compat DOM gate mounts it that way.
+ * screen when it sends a `screenshot` object in the mount payload. Both rendering modes
+ * share the inert query providers, including the compatibility tests.
  *
  *   - a QueryClient, so a component that reads one (input_dataset's existing-datasets list)
  *     renders instead of crashing. Every component that fetches also needs the data scope's
@@ -61,9 +62,13 @@ function stillQueryClient() {
     return client;
 }
 
+export function FrozenReads({ children }: { children: ReactNode }) {
+    const [client] = useState(stillQueryClient);
+    return <SurfaceUi><QueryClientProvider client={client}>{children}</QueryClientProvider></SurfaceUi>;
+}
+
 /** The providers of screenshot mode, and the shell when `chrome` is asked for. */
 export function ScreenshotFrame({ view, definition, screenId, viewer, previewRole = null, children }: FrameProps) {
-    const [client] = useState(stillQueryClient);
     const body = view.chrome ? (
         // A grid row stretches to the viewport and still grows with a tall screen, so the
         // shell's full-height layout has a definite box without clipping the capture.
@@ -74,9 +79,9 @@ export function ScreenshotFrame({ view, definition, screenId, viewer, previewRol
         </div>
     ) : children;
     return (
-        <QueryClientProvider client={client}>
+        <FrozenReads>
             <AssetTransportProvider publicToken={SCREENSHOT_ASSET_TOKEN}>{body}</AssetTransportProvider>
-        </QueryClientProvider>
+        </FrozenReads>
     );
 }
 

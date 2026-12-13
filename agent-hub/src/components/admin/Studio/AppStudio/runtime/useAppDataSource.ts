@@ -1,3 +1,4 @@
+import { useUiQueryScope } from './uiState';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { reportAppVersion } from './appVersionSignal';
@@ -320,6 +321,7 @@ export const RATE_LIMIT_RETRY = {
 
 export default function useAppDataSource(binding: unknown, { appId: appIdOverride, sample = false, refreshMs = 0 }: { appId?: string | null; sample?: boolean; refreshMs?: number } = {}) {
     const ctx = useDataContext();
+    const visit = useUiQueryScope();
     const appId = appIdOverride ?? ctx.appId;
     const key = dataCacheKey(binding as FetchBinding | null | undefined);
     const enabled = !!key && !!appId && DATA_KINDS.has((binding as FetchBinding | null | undefined)?.kind);
@@ -331,7 +333,7 @@ export default function useAppDataSource(binding: unknown, { appId: appIdOverrid
     const query = useQuery<unknown, DataError>({
         // Sampled and live share nothing: cache them under distinct keys so an
         // edit-mode sample never masquerades as the full published result.
-        queryKey: ['studio-app-data', appId, sample ? 'sample' : 'live', key],
+        queryKey: ['studio-app-data', appId, sample ? 'sample' : 'live', key, ...visit],
         queryFn: () => fetchBinding(appId, binding as FetchBinding, { sample, cacheKey: key }),
         enabled,
         // A polled query must go stale BEFORE its own tick, or refetchInterval

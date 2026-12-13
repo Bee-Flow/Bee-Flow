@@ -1,3 +1,4 @@
+import { useUiQueryScope } from './uiState';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
@@ -119,8 +120,9 @@ interface PageLoaderProps {
 function PageLoader({ appId, binding, sourceKey, cursor, sample }: PageLoaderProps): null {
     const { setEntry, retainEntry, releaseEntry } = useDataContext();
     const pageKey = pageKeyOf(sourceKey, cursor);
+    const visit = useUiQueryScope();
     const query = useQuery<PageBody, DataError>({
-        queryKey: ['studio-app-data', appId, sample ? 'sample' : 'live', sourceKey, 'page', cursor ?? ''],
+        queryKey: ['studio-app-data', appId, sample ? 'sample' : 'live', sourceKey, 'page', cursor ?? '', ...visit],
         queryFn: () => fetchRecordsPage(appId, binding, { cursor, sample, pageKey }),
         staleTime: 30_000,
         refetchIntervalInBackground: false,
