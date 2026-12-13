@@ -17,7 +17,7 @@ import { FONT_ROLE_FAMILIES } from '../../fonts/fontRoles';
  *     and the transport fonts/AppFontFaces.tsx already uses for this viewer, nothing wider.
  * Only the faces that cover Latin are taken (another script falls back per glyph), the upright
  * ones first. A file above FONT_FILE_MAX_BYTES is skipped, and the rules stop before their bytes
- * pass FONT_TOTAL_MAX_BYTES, because every block on the screen carries them in its document.
+ * pass FONT_TOTAL_MAX_BYTES. The sealed relay allows for the base64 encoding and rule headers.
  *
  * Every file is read once per page (a module cache shared by all blocks, one request in flight
  * per address) and the result of a set of faces is kept (and the query of a set of stacks), so a

@@ -61,11 +61,11 @@ const NOTICE = 'flex min-h-24 w-full items-center justify-center gap-2 border bo
 
 /**
  * The `:root{…}` rule the frame gets: the app's look as `--bf-*`, plus the names the frame's base
- * stylesheet reads, then the app fonts' @font-face rules (data: only, ./frameFonts.ts).
+ * stylesheet reads. The host sends font faces separately so they can load during a session.
  */
-export function appFrameTheme(theme: BlockTheme, fontCss: string): string {
+export function appFrameTheme(theme: BlockTheme): string {
     const scheme = theme.appearance === 'dark' ? 'dark' : 'light';
-    return `:root{color-scheme:${scheme};${themeVariables(themeVariablesOf(theme))}--bf-font-body:var(--bf-font);--bf-text-secondary:var(--bf-text-muted);}${fontCss}`;
+    return `:root{color-scheme:${scheme};${themeVariables(themeVariablesOf(theme))}--bf-font-body:var(--bf-font);--bf-text-secondary:var(--bf-text-muted);}`;
 }
 
 /**
@@ -143,7 +143,8 @@ export default function AppReactBlock({ node }: NodeProps<ReactBlockProps>) {
                 runtime={frameRuntime}
                 compiled={compiled}
                 css={css}
-                theme={appFrameTheme(theme, fontCss)}
+                theme={appFrameTheme(theme)}
+                fontCss={fontCss}
                 props={scope.values}
                 mode={editing ? 'editor' : 'public'}
                 minHeight={24}

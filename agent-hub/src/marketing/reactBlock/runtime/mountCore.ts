@@ -224,6 +224,21 @@ function asProps(value: unknown): Props {
 
 type AppEmit = (event: string, value?: unknown) => Promise<{ ok: boolean }>;
 
+/** Only the sealed parent sends these rules, produced by frameFonts.ts from local font bytes. */
+function frameFonts() {
+    let style: HTMLStyleElement | undefined;
+    return (css: unknown) => {
+        if (typeof css !== 'string' || style?.textContent === css) return;
+        if (!css) {
+            style?.remove();
+            style = undefined;
+            return;
+        }
+        style ??= document.head.appendChild(document.createElement('style'));
+        style.textContent = css;
+    };
+}
+
 /** The app runtime supplies a brokered emit. Site frames and standalone React blocks keep their own emitter. */
 export function makeMount(resolve: ResolveModule, appEmit?: AppEmit): Mount {
     return (factory, initialProps, opts) => mount(resolve, factory, initialProps, opts || {}, appEmit);
@@ -239,6 +254,7 @@ function mount(resolve: ResolveModule, factory: Factory, initialProps: unknown, 
     if (sealed && opts && opts.log === true) forwardConsole();
     listenForErrors(mode);
     const measure = watchHeight();
+    const updateFonts = frameFonts();
     let Component: React.ElementType;
     try {
         Component = loadComponent(factory, (name) => resolve(name, emit));
@@ -263,8 +279,9 @@ function mount(resolve: ResolveModule, factory: Factory, initialProps: unknown, 
     };
     window.addEventListener('message', (e: MessageEvent) => {
         if (e.source !== window.parent) return;
-        const data = e.data as { type?: unknown; props?: unknown; id?: unknown; ok?: unknown } | null;
+        const data = e.data as { type?: unknown; css?: unknown; props?: unknown; id?: unknown; ok?: unknown } | null;
         if (!data) return;
+        if (sealed && data.type === 'bf-react-fonts') return updateFonts(data.css);
         if (sealed && data.type === 'bf-react-result') {
             settle(data);
             return;

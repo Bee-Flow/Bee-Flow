@@ -125,7 +125,8 @@ function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
                     runtime={frameRuntime.data ?? null}
                     compiled={compiled}
                     css=""
-                    theme={appFrameTheme(theme, fontCss)}
+                    theme={appFrameTheme(theme)}
+                    fontCss={fontCss}
                     props={scope.values}
                     // The frame never shows a stack: a failed draw is the sentence above (`onFrameDraw`).
                     mode="public"

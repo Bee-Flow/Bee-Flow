@@ -111,6 +111,43 @@ describe('ReactFrame', () => {
         expect(second.getAttribute('srcdoc')).toContain('--bf-primary:#000;');
     });
 
+    it('sealed: late font faces arrive in the same frame and get replayed on its next load', () => {
+        const { frame, rerender, container } = setup({ policy: 'sealed' });
+        const doc = frame.srcdoc;
+        const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        const css = '@font-face{font-family:"Head";src:url(data:font/woff2;base64,d09GMg==)}';
+        const type = 'bf-react-fonts';
+        rerender(<ReactFrame {...BASE} policy="sealed" fontCss={css} />);
+        expect(container.querySelector('iframe')).toBe(frame);
+        expect(frame.srcdoc).toBe(doc);
+        expect(spy).toHaveBeenCalledWith({ type, css }, '*');
+        spy.mockClear();
+        act(() => { frame.dispatchEvent(new Event('load')); });
+        expect(spy).toHaveBeenCalledWith({ type, css }, '*');
+        rerender(<ReactFrame {...BASE} policy="sealed" fontCss="" />);
+        expect(spy).toHaveBeenCalledWith({ type, css: '' }, '*');
+        expect(container.querySelector('iframe')).toBe(frame);
+    });
+
+    it('delivers an outstanding action result even when a font loads before the reply', async () => {
+        let finish: (ok: boolean) => void = () => undefined;
+        const onFrameEvent = () => new Promise<boolean>((resolve) => { finish = resolve; });
+        const { frame, rerender } = setup({ policy: 'sealed', onFrameEvent });
+        const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        post({ type: 'bf-react-event', event: 'save', id: 8 }, frame.contentWindow);
+        rerender(<ReactFrame {...BASE} policy="sealed" onFrameEvent={onFrameEvent} fontCss="@font-face{}" />);
+        await act(async () => { finish(true); });
+        expect(answersOf(spy)).toEqual([[{ type: 'bf-react-result', id: 8, ok: true }, '*']]);
+    });
+
+    it('never sends app fonts to a site block', () => {
+        const { frame, rerender } = setup();
+        const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        rerender(<ReactFrame {...BASE} fontCss="@font-face{}" />);
+        act(() => { frame.dispatchEvent(new Event('load')); });
+        expect(spy).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'bf-react-fonts' }), '*');
+    });
+
     it('sealed: answers an event that carries an id with one boolean, to its own frame only', async () => {
         const answers: Array<() => Promise<boolean>> = [async () => true, async () => false, async () => { throw new Error('x'); }];
         const onFrameEvent = vi.fn(() => (answers.shift() as () => Promise<boolean>)());
