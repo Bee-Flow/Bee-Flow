@@ -29,7 +29,6 @@ import { findNode, findScreen } from '../state/definitionOps';
 import type { ToolDraft } from '../editor/ghostCellDraft';
 
 export { canAutoSendApp } from './builderPaneModel';
-export { groupIssues } from './ValidationNotice';
 
 /**
  * App Studio — the AI builder chat pane (the editor shell's left `chatSlot`).
@@ -87,6 +86,19 @@ function useOpenDraft(prompt: string, focus?: () => void) {
         opened.current = true;
         focus();
     }, [prompt, focus]);
+}
+
+function useBuildScroll(running: boolean) {
+    // Follow the build — a new tool-call row, the plan card, markdown that
+    // lands a beat late — but only while the reader is at the bottom. The old
+    // hard `scrollTop = scrollHeight` on [messages, running] did neither: it
+    // fired before the content was laid out, and it yanked anyone who had
+    // scrolled up to re-read (owner, 2026-09-16).
+    const listRef = useRef<HTMLDivElement>(null);
+    const listBodyRef = useRef<HTMLDivElement>(null);
+    const { onScroll, forceStick } = useStickToBottom({ containerRef: listRef, contentRef: listBodyRef });
+    useEffect(() => { if (running) forceStick(); }, [running, forceStick]);
+    return { listRef, listBodyRef, onScroll };
 }
 
 export default function BuilderChatPane({ appId, initialPrompt = '', initialBrief, autoSend = null, forcedTier = null, onTurnEnd = null, onAppUpdated = null }: BuilderChatPaneProps) {
@@ -190,16 +202,7 @@ export default function BuilderChatPane({ appId, initialPrompt = '', initialBrie
         toast.info(t('studio_apps_edit.chat.revert_hint', 'Open “Version history” in the editor header to restore a checkpoint.'));
     }, [t]);
 
-    // Follow the build — a new tool-call row, the plan card, markdown that
-    // lands a beat late — but only while the reader is at the bottom. The old
-    // hard `scrollTop = scrollHeight` on [messages, running] did neither: it
-    // fired before the content was laid out, and it yanked anyone who had
-    // scrolled up to re-read (owner, 2026-09-16).
-    const listRef = useRef<HTMLDivElement>(null);
-    const listBodyRef = useRef<HTMLDivElement>(null);
-    const { onScroll, forceStick } = useStickToBottom({ containerRef: listRef, contentRef: listBodyRef });
-    useEffect(() => { if (running) forceStick(); }, [running, forceStick]);
-
+    const { listRef, listBodyRef, onScroll } = useBuildScroll(running);
     const { tables, isLoading: tablesLoading, isError: tablesFailed } = useAppTables(appId);
     const tableCount = tablesLoading || tablesFailed ? null : tables.length;
     const showWelcome = messages.length === 0 && !running && !pendingPlan && !reviewQuestions?.length;

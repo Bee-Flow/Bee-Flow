@@ -120,6 +120,8 @@ export default function AppStudioSection({
             const out = await openingOf(id, t);
             if (out && 'goTo' in out) onNavigateRef.current?.(out.goTo);
             else if (out) {
+                // A gallery open also updates the URL. Its echo must not replace the request with an empty deep link.
+                didAutoOpen.current = true;
                 setOpenWith({ prompt: prompt || '', brief, view, tab });
                 setOpenApp(out.edit);
                 onNavigateRef.current?.(begin(out.edit.id, { view: view ?? 'edit', tab }));
@@ -161,7 +163,7 @@ export default function AppStudioSection({
             <AppPlaceContext.Provider value={placeValue}><AppEditorShell
                 app={openApp}
                 initialView={openWith.view}
-                startWithChat={Boolean(openWith.prompt)}
+                startWithChat={Boolean(openWith.prompt || openWith.brief)}
                 onClose={handleClose} onAppUpdated={handleAppUpdated}
                 onOpenAsViewer={() => { const id = openApp.id; forget(); setOpenApp(null); onNavigateRef.current?.(`apps/${id}`); }}
                 // The AI builder is the owner's (server: appStudio/buildRights.mts ai_builder): a builder gets no pane.

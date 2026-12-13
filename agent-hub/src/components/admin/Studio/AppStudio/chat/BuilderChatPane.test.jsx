@@ -40,7 +40,7 @@ import { EditorChromeContext } from '../editor/EditorChromeContext';
 import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
-import BuilderChatPane, { groupIssues } from './BuilderChatPane';
+import BuilderChatPane from './BuilderChatPane';
 import { gatedStream, sse, sseResponse } from './builderStream.testkit';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -984,20 +984,5 @@ describe('BuilderChatPane', () => {
 
         expect(screen.getByRole('alert')).toHaveTextContent(/upgrade your plan/i);
         expect(screen.queryByText('Try again')).not.toBeInTheDocument();
-    });
-});
-
-// ── The validation notice groups what it says (2026-09-13) ──────────────────
-describe('groupIssues', () => {
-    it('collapses records with the same hint and detail into one line with a count; the first record is the one to fix', () => {
-        const same = (nodeId) => ({ code: 'node.unknown_table', nodeId, message: `input_relation references table "tbl_suppliers_01" which does not exist in the app's data model.`, hint: 'The app has no data tables yet — create the table first.' });
-        const groups = groupIssues([same('cmp_1'), same('cmp_2'), { message: 'Button missing label' }, same('cmp_3'), same('cmp_4')]);
-        expect(groups.map((g) => [g.text, g.count])).toEqual([
-            ['The app has no data tables yet — create the table first.', 4],
-            ['Button missing label', 1],
-        ]);
-        expect(groups[0].rec.nodeId).toBe('cmp_1');
-        expect(groups[0].detail).toMatch(/input_relation references table/);
-        expect(groupIssues(null)).toEqual([]);
     });
 });
