@@ -205,8 +205,7 @@ describe('AppEditorShell', () => {
 
     it('opens Data / Logic / Roles from the segments, and keeps ⋯ a pure menu', async () => {
         const user = userEvent.setup();
-        // Logic is a segment only in Advanced mode.
-        setAdvancedMode(true);
+        setAdvancedMode(false);
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
 
         // Data, Logic and Roles are three of the five segments now — not tools

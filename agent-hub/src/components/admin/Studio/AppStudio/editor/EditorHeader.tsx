@@ -220,14 +220,9 @@ export default function EditorHeader({
     const { logicCount, waitingCount } = useSegmentCounts(definition, app?.id);
     const { view, dataOpen, logicRunsOnly, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange, initialView);
 
-    // Advanced mode: the Logic segment exists only while it is on, so turning it off
-    // while Logic is open goes back to the canvas. The run log alone (Run history) stays.
     const [advanced, setAdvanced] = useAdvancedMode();
-    useEffect(() => {
-        if (!advanced && view === 'logic' && !logicRunsOnly) applyView('edit');
-    }, [advanced, view, logicRunsOnly, applyView]);
     const openRuns = useCallback(() => selectView('logic', { tab: 'runs' }), [selectView]);
-    const openLogicFromRuns = useCallback(() => { setAdvanced(true); applyView('logic'); }, [setAdvanced, applyView]);
+    const openLogicFromRuns = useCallback(() => applyView('logic'), [applyView]);
 
     // ---- what the last save reported ---------------------------------------
     // Each entry keeps the node it points at so "Show me" can jump there; a
@@ -285,7 +280,7 @@ export default function EditorHeader({
                 <TestsStatusDot appId={app.id} disabled={streamLock} onOpen={() => selectView('tests')} />
             </div>
 
-            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} advanced={advanced} waitingCount={waitingCount} />
+            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} waitingCount={waitingCount} />
 
             {view === 'preview' ? <DeviceSwitch /> : null}
 

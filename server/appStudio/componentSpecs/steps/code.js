@@ -23,6 +23,7 @@ module.exports = {
     since: 3,
     side: 'server',
     fields: {
+        purpose: { type: 'string', maxLen: 220, since: 5, description: 'One short plain-language sentence explaining how the calculation helps the user. No source, identifiers or input values.' },
         code: { type: 'code', required: true, maxLen: LIMITS.MAX_CODE_STEP_CHARS },
         language: { type: 'enum', values: ['js', 'ts'], default: 'js', since: 5, description: 'js (the default) or ts: with ts the code is TypeScript, type-checked by the server with the same TypeScript 7 as the app code builds and compiled to JavaScript before it runs in the same sandbox. A type error stops the step with its TS code and line.' },
         inputs: { type: 'recordValues' },
@@ -45,6 +46,7 @@ module.exports = {
     },
     summary: (/** @type {Record<string, unknown>} */ step) => `code→${typeof step.resultVar === 'string' && step.resultVar ? step.resultVar : '?'}`,
     description: 'Runs a small JavaScript or TypeScript function over named inputs. '
+        + 'Write purpose in the app language, for example "Totals the lines after the customer discount and rounds the tax to cents." '
         + 'It runs on the server in a sandbox. Write `function main(inputs, ctx) { ... }` and return a JSON value: it lands in vars.<resultVar> for the steps after it. '
         + 'With language "ts" the code is TypeScript: the server type-checks it first and a type error stops the step with its TS code and line (write `function main(inputs: any, ctx: StepContext)`; ctx has only log). '
         + '`inputs` maps a name to a binding ({ "lines": { "kind": "records", "tableId": "tbl_lines", "filter": [...] }, "rate": { "kind": "static", "value": 21 } }); '

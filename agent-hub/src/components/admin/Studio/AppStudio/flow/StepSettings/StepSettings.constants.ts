@@ -49,6 +49,7 @@ export const FIELD_LABELS: Record<string, string[]> = {
     retry: ['studio_apps_edit.step_settings.field_retry', 'If it fails, try again'],
     onError: ['studio_apps_edit.step_settings.field_on_error', 'If it still fails'],
     failFast: ['studio_apps_flow_parallel.settings.fail_fast', 'Stop the other branches when one fails'],
+    purpose: ['studio_logic.intent', 'Purpose'],
     timeoutMs: ['studio_apps_step_code.field.timeout_label', 'Time limit (ms)'],
     nodeId: ['studio_apps_ui_steps.fields.node', 'Component'],
     messageExpr: ['studio_apps_dynamic_text.field_message_expr', 'Message (formula)'],

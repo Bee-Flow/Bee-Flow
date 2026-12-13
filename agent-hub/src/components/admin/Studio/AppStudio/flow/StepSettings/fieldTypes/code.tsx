@@ -23,22 +23,30 @@ function CodeControl({ label, value, onChange, step, fs, disabled }: StepFieldCo
     const names = inputNames(step?.inputs);
     const over = source.length > max;
     return (
-        <FormField
-            label={label}
-            description={t('studio_apps_step_code.field.contract', 'Write function main(inputs, ctx) and return a value: it lands in vars.<result variable>. ctx.log(…) notes a line. There is no network, no database and no integrations; write with a step after this one.')}
-            hint={over
-                ? t('studio_apps_step_code.field.too_long', '{count} of at most {max} characters: shorten the code.', { count: source.length, max })
-                : t('studio_apps_step_code.field.length', '{count} of {max} characters.', { count: source.length, max })}
-        >
-            <div data-step-control="code" className={disabled ? 'pointer-events-none opacity-60' : undefined}>
-                <CodeEditorField value={source} onChange={(next) => onChange(next === '' ? undefined : next)} />
-            </div>
-            <p className="mt-1.5 text-[11px] text-[var(--text-secondary)]" data-step-control="code.inputs">
-                {names.length
-                    ? t('studio_apps_step_code.field.inputs', 'Your code reads: {names}', { names: names.map((n) => `inputs.${n}`).join(', ') })
-                    : t('studio_apps_step_code.field.no_inputs', 'No inputs yet: add them under Inputs, each a value, a formula or rows of a table.')}
+        <div>
+            <p className="mb-2 text-xs text-[var(--text-secondary)]">
+                {t('studio_logic.code_access', 'Only the inputs below go to the calculation. Saving or sending data requires a separate action.')}
             </p>
-        </FormField>
+            <details className="rounded-lg border border-[var(--border-default)] px-3 py-2">
+                <summary className="cursor-pointer text-sm font-medium">{t('studio_logic.show_code', 'View code')}</summary>
+                <FormField
+                    label={label}
+                    description={t('studio_apps_step_code.field.contract', 'Write function main(inputs, ctx) and return a value: it lands in vars.<result variable>. ctx.log(…) notes a line. There is no network, no database and no integrations; write with a step after this one.')}
+                    hint={over
+                        ? t('studio_apps_step_code.field.too_long', '{count} of at most {max} characters: shorten the code.', { count: source.length, max })
+                        : t('studio_apps_step_code.field.length', '{count} of {max} characters.', { count: source.length, max })}
+                >
+                    <div data-step-control="code" className={disabled ? 'pointer-events-none opacity-60' : undefined}>
+                        <CodeEditorField value={source} onChange={(next) => onChange(next === '' ? undefined : next)} />
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-[var(--text-secondary)]" data-step-control="code.inputs">
+                        {names.length
+                            ? t('studio_apps_step_code.field.inputs', 'Your code reads: {names}', { names: names.map((n) => `inputs.${n}`).join(', ') })
+                            : t('studio_apps_step_code.field.no_inputs', 'No inputs yet: add them under Inputs, each a value, a formula or rows of a table.')}
+                    </p>
+                </FormField>
+            </details>
+        </div>
     );
 }
 

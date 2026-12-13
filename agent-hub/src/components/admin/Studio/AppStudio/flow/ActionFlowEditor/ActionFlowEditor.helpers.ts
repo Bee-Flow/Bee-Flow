@@ -76,6 +76,10 @@ export function summarise(step: FlowStep | null, options: Record<string, RefOpti
     const plain = (text: string) => ({ text: text || '', missing: false });
 
     switch (step.kind) {
+        case 'code':
+            if (typeof step.purpose === 'string' && step.purpose.trim()) return plain(step.purpose);
+            return plain(step.resultVar ? t('studio_logic.script_result', 'Calculates {result}', { result: step.resultVar })
+                : t('studio_logic.custom_calculation', 'Custom calculation'));
         case 'navigate': {
             const r = ref('screen', step.screenId, t('studio_apps_edit.action_flow.no_screen', 'No screen picked yet'));
             return { ...r, text: step.screenId ? `→ ${r.text}` : r.text };

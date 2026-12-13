@@ -5066,6 +5066,12 @@
             "code": {
                 "mutatesData": true,
                 "fields": {
+                    "purpose": {
+                        "type": "string",
+                        "maxLen": 220,
+                        "since": 5,
+                        "description": "One short plain-language sentence explaining how the calculation helps the user. No source, identifiers or input values."
+                    },
                     "code": {
                         "type": "code",
                         "required": true,
