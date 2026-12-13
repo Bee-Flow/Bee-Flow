@@ -83,12 +83,22 @@ function RelationFields({ api, appId, state, set, setDb, t }: Props & { setDb: (
                 </Select>
             )}</Labeled>
             {!!match && !filtered.length && <span className={NOTE} role="status">{t('studio_workspace.no_relation', 'No matching tables or views.')}</span>}
-            {relations.isError ? <p className={NOTE} role="alert">{refusalText(relations.error, t)}</p> : null}
+            {relations.isError && <BrowseFailure query={relations} />}
             {relations.isSuccess && !list.length ? <p className={NOTE} role="status">{t('studio_warehouse.db.no_relations', 'This connection shows no tables or views it may read.')}</p> : null}
             {at >= 0 && list.length > 1 && <DatabaseTables list={list} state={state} set={set} />}
             {at >= 0 ? <ColumnFields key={JSON.stringify([db.engine, db.connection, db.schema, db.relation])} api={api} appId={appId} db={db} setDb={setDb} t={t} /> : null}
         </>
     );
+}
+
+function BrowseFailure({ query }: { query: ReturnType<typeof useDatabaseBrowse> }) {
+    const { t } = useTranslation();
+    return <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ui-border)] p-3" role="alert">
+        <p className={NOTE}>{refusalText(query.error, t)}</p>
+        <Button size="sm" busy={query.isFetching} onClick={() => { void query.refetch(); }}>
+            {t('studio_workspace.retry_browse', 'Try again')}
+        </Button>
+    </div>;
 }
 
 /** The columns of the chosen table or view: all kept at first, the owner unticks what is not needed. */
@@ -123,8 +133,9 @@ function ColumnFields({ api, appId, db, setDb, t }: { api: WarehouseApi; appId: 
         setDb({ columns: names.filter((name) => next.has(name)) });
     };
     const choose = (checked: boolean) => toggle(visible.map((c) => c.name), checked);
-    if (columns.isError) return <p className={NOTE} role="alert">{refusalText(columns.error, t)}</p>;
-    if (!all.length) return null;
+    if (columns.isError) return <BrowseFailure query={columns} />;
+    if (columns.isPending) return <p className={NOTE} role="status">{t('studio_workspace.read_columns', 'Reading columns…')}</p>;
+    if (!all.length) return <p className={NOTE} role="status">{t('studio_workspace.no_columns', 'No columns are visible. Check your read permissions or choose another table.')}</p>;
     return (
         <fieldset className="studio-database-columns">
             <legend className="mb-1 text-xs font-medium text-[var(--text-primary)]">{t('studio_warehouse.db.columns', 'Columns to read')}</legend>

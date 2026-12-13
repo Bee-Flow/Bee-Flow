@@ -112,6 +112,19 @@ describe('SourceWizard: a database and a source that is sent rows', () => {
         expect(document.body.textContent).not.toContain('sekret-pw-123');
     });
 
+    it('can retry a throttled column list without re-entering the source or selecting another relation', async () => {
+        const { user, api, wizard } = openWizard();
+        await user.click(wizard.getByRole('radio', { name: 'Database' }));
+        await user.selectOptions(await wizard.findByLabelText('Saved connection'), 'Orders database');
+        await wizard.findByRole('option', { name: 'public.orders' });
+        api.browseDatabase.mockRejectedValueOnce({ status: 429 });
+        await user.selectOptions(wizard.getByLabelText('Table or view'), 'public.orders');
+        expect(await wizard.findByText(/Too many requests/)).toBeInTheDocument();
+        await user.click(wizard.getByRole('button', { name: 'Try again' }));
+        expect(await wizard.findByRole('checkbox', { name: /OrderId/ })).toBeChecked();
+        expect(wizard.getByLabelText('Table or view')).toHaveDisplayValue('public.orders');
+    });
+
     it('checks a Firebird account without saving, invalidates the check on edits and refuses an unreachable address', async () => {
         const { user, api, wizard } = openWizard();
         await user.click(wizard.getByRole('radio', { name: 'Database' }));
