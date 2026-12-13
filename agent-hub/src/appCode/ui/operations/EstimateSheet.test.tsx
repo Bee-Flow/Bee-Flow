@@ -44,6 +44,8 @@ describe('EstimateSheet', () => {
         expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
         await user.type(quantity, '1,5');
         expect(within(screen.getByRole('row', { name: /Frame/ })).getByText(/24,01/)).toBeVisible();
+        expect(screen.getAllByText(/56,02/)).toHaveLength(3);
+        expect(screen.getByRole('status')).toHaveTextContent('unsaved changes');
         expect(onChange).not.toHaveBeenCalled();
         await user.keyboard('{Enter}');
         expect(onChange).toHaveBeenCalledWith({ id: 'b', quantity: 1.5, unitCost: 1.005, hoursPerUnit: 0.25, hourlyRate: 60 });

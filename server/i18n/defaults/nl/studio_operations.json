@@ -14,6 +14,7 @@
         "studio_operations.date": "Datum",
         "studio_operations.day": "Dag",
         "studio_operations.done": "Afgerond",
+        "studio_operations.draft": "Dit voorbeeld bevat je nog niet opgeslagen wijzigingen.",
         "studio_operations.due": "Uiterste datum",
         "studio_operations.edit": "Bewerken",
         "studio_operations.estimate": "Calculatie",

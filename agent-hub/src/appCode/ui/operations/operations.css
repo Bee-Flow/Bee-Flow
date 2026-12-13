@@ -288,3 +288,65 @@ button.bfo-booking-content:hover strong { text-decoration: underline; }
 }
 .bfo-planner table[data-days=month] button:hover { box-shadow: inset 0 0 0 2px var(--op-action); }
 .bfo .bfo-month-hint { font-size: 12px; color: var(--op-ink); padding: 12px 16px; }
+
+.bfo .bfo-proposal {
+    padding: 8px 14px; color: var(--op-action); font-size: 12px; font-weight: 550;
+    background: var(--op-tint); border-top: 1px solid var(--op-line);
+}
+.bfo-day-strip { display: none; }
+@container operations (max-width: 720px) {
+    .bfo-day-strip { display: flex; padding: 6px; gap: 2px; }
+    .bfo-day-strip button { flex: 1; padding: 5px 1px; min-height: 44px; flex-direction: column; gap: 0; }
+    .bfo-day-strip button[aria-pressed=true] { background-color: var(--op-accent); color: var(--app-primary-contrast, white); }
+    .bfo-day-strip button[aria-pressed=true] small { color: inherit; }
+    .bfo-day-strip button:not([aria-pressed=true]):hover { background-color: var(--op-tint); }
+    .bfo-planner table[data-days]:not([data-days=month]) { min-width: 0; }
+    .bfo-planner [data-off-day=true] { display: none; }
+    .bfo-planner th[scope=row], .bfo-planner thead th:first-child { width: min(39%, 172px); padding-inline: 10px; }
+    .bfo-planner .bfo-load { flex-wrap: wrap; }
+    .bfo-planner .bfo-load meter { min-width: 38px; }
+    .bfo-planner .bfo-slot-head button { width: 34px; height: 34px; }
+    .bfo-planner .bfo-reassign { width: 32px; height: 32px; top: 0; right: 0; }
+    .bfo-planner .bfo-booking-time { padding-inline-end: 22px; white-space: normal; }
+    .bfo-planner .bfo-summary { column-gap: 12px; }
+    .bfo-estimate :is(table, tbody), .bfo-queue :is(table, tbody, thead) { display: block; width: 100%; }
+    .bfo-queue thead tr { display: flex; flex-wrap: wrap; padding: 5px 10px; background: var(--op-muted); }
+    .bfo-queue thead th:has(button) { padding: 3px 6px; border: 0; }
+    .bfo-queue thead th:empty { display: none; }
+    .bfo-queue thead button { min-height: 28px; font-size: 11.5px; }
+    .bfo-queue tbody tr {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px;
+        padding: 12px 14px; border-top: 1px solid var(--op-line);
+    }
+    .bfo-queue tbody tr > :is(th,td) {
+        min-width: 0; max-width: 100%; border: none; padding: 0;
+        white-space: normal; overflow-wrap: anywhere;
+    }
+    .bfo-queue tbody tr > .bfo-task { flex-basis: 100%; }
+    .bfo-queue .bfo-task button { min-height: 32px; }
+    .bfo-queue .bfo-task .bfo-link { min-height: 24px; font-size: 14px; }
+    .bfo-queue tr td:has(.bfo-who) { order: 2; }
+    .bfo-queue td:has(time) { margin-inline-start: auto; }
+    .bfo-queue .bfo-do { order: 3; margin-inline-start: auto; }
+    .bfo-queue .bfo-do:empty { display: none; }
+    .bfo-queue tbody tr:has(.bfo-description) { background: var(--op-muted); }
+    .bfo-estimate thead { display: none; }
+    .bfo-estimate .bfo-line, .bfo-estimate .bfo-group {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px;
+        padding: 12px 14px; align-items: center; border-top: 1px solid var(--op-line);
+    }
+    .bfo-estimate .bfo-group { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding-block: 6px; }
+    .bfo-estimate tbody :is(.bfo-line, .bfo-group) > :is(td, th) { min-width: 0; padding: 0; border: none; }
+    .bfo-estimate .bfo-group td:empty { display: none; }
+    .bfo-estimate .bfo-group button { min-height: 33px; overflow-wrap: anywhere; }
+    .bfo-estimate .bfo-group[data-level="2"] { padding-inline-start: 24px; }
+    .bfo-estimate .bfo-line th { grid-column: 1/-1; font-weight: 620; font-size: 14px; }
+    .bfo-estimate .bfo-line th small { display: inline; padding-left: 6px; }
+    .bfo-estimate .bfo-line .bfo-number { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+    .bfo-estimate .bfo-line .bfo-number:before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--op-ink); font-size: 11px; }
+    .bfo-estimate .bfo-line .bfo-number strong { color: var(--op-action); font-size: 15px; }
+    .bfo-estimate .bfo-line input { width: 100%; text-align: start; font-size: 16px; }
+    .bfo-estimate .bfo-actions { width: auto; justify-self: end; }
+    .bfo-estimate .bfo-actions button { min-height: 38px; min-width: 38px; }
+    .bfo-estimate .bfo-line:not(.bfo-editing) .bfo-actions button { color: var(--op-action); background: var(--op-tint); }
+}

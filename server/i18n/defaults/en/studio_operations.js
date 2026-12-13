@@ -16,6 +16,7 @@ module.exports = {
     "studio_operations.day": "Day",
     "studio_operations.details": "Details",
     "studio_operations.done": "Completed",
+    "studio_operations.draft": "Preview includes your unsaved changes.",
     "studio_operations.due": "Due date",
     "studio_operations.edit": "Edit",
     "studio_operations.estimate": "Estimate",

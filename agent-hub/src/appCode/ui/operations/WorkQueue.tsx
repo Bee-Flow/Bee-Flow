@@ -60,7 +60,7 @@ function Task({ item, ctx }: { item: WorkItem; ctx: Context }) {
     const Icon = expanded ? ChevronDown : ChevronRight;
     const { t } = ctx;
     return (
-        <th scope="row" className="bfo-task" data-tone={item.tone || 'blue'}>
+        <th scope="row" className="bfo-task" data-tone={item.done ? 'teal' : item.tone || 'blue'}>
             <div>
                 {item.description && <button type="button" aria-expanded={expanded} onClick={() => ctx.toggle(item.id)}
                     aria-label={t('studio_operations.details', 'Details') + ' · ' + item.title}><Icon size={16} aria-hidden /></button>}
@@ -84,8 +84,8 @@ function QueueCell({ item, when, field, ctx }: { item: WorkItem; when: QueueFilt
         return <td className={when === 'late' ? 'bfo-alert' : ''}><time dateTime={value}>{label}</time></td>;
     }
     if (field === 'assignee') return <td><span className="bfo-who"><span aria-hidden className="bfo-avatar">{initials(value)}</span>{value}</span></td>;
-    if (field === 'status') return <td><span className="bfo-badge" data-tone={item.tone || (item.done ? 'teal' : 'blue')}>{value}</span></td>;
-    return <td>{value}</td>;
+    if (field === 'status') return <td><span className="bfo-badge" data-tone={item.done ? 'teal' : item.tone || 'blue'}>{value}</span></td>;
+    return <td data-field="priority">{value}</td>;
 }
 
 function QueueRow({ entry, ctx, fields }: {
@@ -93,7 +93,7 @@ function QueueRow({ entry, ctx, fields }: {
 }) {
     const { item } = entry;
     return <>
-        <tr>
+        <tr className="bfo-queue-item">
             {fields.map(([field]) => <QueueCell key={field} field={field} ctx={ctx} {...entry} />)}
             {ctx.apply && <td className="bfo-do">
                 {!item.done && <button type="button" className="bfo-btn" disabled={ctx.busy} onClick={() => ctx.apply?.(item.id)}

@@ -16,6 +16,7 @@ interface View {
     labour: boolean;
     busy: boolean;
     editing: string | null;
+    preview: (values: EstimateValues) => void;
     edit?: (item: EstimateLine) => void;
     open?: (id: string) => void;
     cancel: () => void;
@@ -35,10 +36,15 @@ function LineEditor({ item, view }: { item: EstimateLine; view: View }) {
     const { t, format, labels, locale, busy } = view;
     const [draft, setDraft] = useState(() => draftOf(item, locale));
     const [failed, setFailed] = useState(false);
-    const get = (field: Field) => parseNumber(draft[field], locale);
-    const values: EstimateValues = {
-        quantity: get('quantity'), unitCost: get('unitCost'),
-        ...(view.labour ? { hoursPerUnit: get('hoursPerUnit'), hourlyRate: get('hourlyRate') } : {}),
+    const read = (next: Draft): EstimateValues => ({
+        quantity: parseNumber(next.quantity, locale), unitCost: parseNumber(next.unitCost, locale),
+        ...(view.labour ? { hoursPerUnit: parseNumber(next.hoursPerUnit, locale), hourlyRate: parseNumber(next.hourlyRate, locale) } : {}),
+    });
+    const values = read(draft);
+    const preview = (next: Draft) => {
+        setFailed(false);
+        setDraft(next);
+        view.preview(read(next));
     };
     const total = lineTotals(values, format.digits).total;
     const blocked = busy || total === null;
@@ -54,18 +60,18 @@ function LineEditor({ item, view }: { item: EstimateLine; view: View }) {
         else void save();
     };
     const input = (field: Field) => (
-        <td className="bfo-number">
+        <td className="bfo-number" data-label={labels[field]}>
             <input type="text" inputMode="decimal" aria-label={labels[field] + ' · ' + item.title}
                 aria-invalid={values[field] === null} value={draft[field]} disabled={busy} onKeyDown={key}
-                onChange={e => setDraft({ ...draft, [field]: e.target.value })} />
+                onChange={e => preview({ ...draft, [field]: e.target.value })} />
         </td>
     );
     return <>
-        <tr className="bfo-editing">
+        <tr className="bfo-line bfo-editing">
             <th scope="row">{item.title}<small>{item.unit}</small></th>
             {input('quantity')}{input('unitCost')}
             {view.labour && <>{input('hoursPerUnit')}{input('hourlyRate')}</>}
-            <td className="bfo-number"><strong>{format.money(total)}</strong></td>
+            <td className="bfo-number" data-label={t('studio_operations.total', 'Total')}><strong>{format.money(total)}</strong></td>
             <td className="bfo-actions">
                 <button type="button" className="bfo-primary" disabled={blocked} aria-label={t('studio_operations.save', 'Save')} onClick={save}><Check size={16} aria-hidden /></button>
                 <button type="button" disabled={busy} aria-label={t('studio_operations.cancel', 'Cancel')} onClick={view.cancel}><X size={16} aria-hidden /></button>
@@ -83,15 +89,15 @@ function Line({ item, totals, view }: { item: EstimateLine; totals: Totals; view
     if (view.editing === item.id && view.edit) return <LineEditor item={item} view={view} />;
     const title = view.open ? <button className="bfo-link" disabled={busy} type="button" onClick={() => view.open?.(item.id)}>{item.title}</button> : item.title;
     return (
-        <tr>
+        <tr className="bfo-line">
             <th scope="row">{title}<small>{item.unit}</small></th>
-            <td className="bfo-number">{format.units(item.quantity)}</td>
-            <td className="bfo-number">{format.price(item.unitCost)}</td>
+            <td className="bfo-number" data-label={view.labels.quantity}>{format.units(item.quantity)}</td>
+            <td className="bfo-number" data-label={view.labels.unitCost}>{format.price(item.unitCost)}</td>
             {view.labour && <>
-                <td className="bfo-number">{format.units(item.hoursPerUnit ?? null)}</td>
-                <td className="bfo-number">{format.price(item.hourlyRate ?? null)}</td>
+                <td className="bfo-number" data-label={view.labels.hoursPerUnit}>{format.units(item.hoursPerUnit ?? null)}</td>
+                <td className="bfo-number" data-label={view.labels.hourlyRate}>{format.price(item.hourlyRate ?? null)}</td>
             </>}
-            <td className="bfo-number"><strong>{format.money(totals.total)}</strong></td>
+            <td className="bfo-number" data-label={t('studio_operations.total', 'Total')}><strong>{format.money(totals.total)}</strong></td>
             {view.edit && <td className="bfo-actions">
                 {totals.total !== null && <button type="button" disabled={busy || !!view.editing} aria-label={t('studio_operations.edit', 'Edit') + ' · ' + item.title}
                     onClick={() => view.edit?.(item)}><Pencil size={14} aria-hidden /></button>}
@@ -139,6 +145,8 @@ function TotalsBar({ totals, view, partial }: { totals: Totals; view: View; part
 
 function useLineEdit({ lines, onChange, busy }: EstimateSheetProps) {
     const [selected, setSelected] = useState<EstimateLine | null>(null);
+    const [proposal, preview] = useState<EstimateValues | null>(null);
+    const choose = (item: EstimateLine | null) => { setSelected(item); preview(null); };
     const [saving, setSaving] = useState(false);
     const lock = useRef(false);
     const current = selected && lines.find(item => item.id === selected.id);
@@ -150,7 +158,7 @@ function useLineEdit({ lines, onChange, busy }: EstimateSheetProps) {
         setSaving(true);
         try {
             if (await onChange({ id: item.id, ...values }) === false) return false;
-            setSelected(null);
+            choose(null);
             return true;
         } catch {
             return false;
@@ -161,7 +169,8 @@ function useLineEdit({ lines, onChange, busy }: EstimateSheetProps) {
     };
     return {
         busy: !!busy || saving, editing: changed ? null : selected?.id ?? null,
-        edit: onChange ? setSelected : undefined, apply, changed, cancel: () => setSelected(null),
+        edit: onChange ? choose : undefined, apply, changed, cancel: () => choose(null), preview,
+        proposal: onChange && !changed ? proposal : null,
     };
 }
 
@@ -179,18 +188,23 @@ function useGroups() {
 export function EstimateSheet(props: EstimateSheetProps) {
     const { t, locale } = useOperations(props);
     const format = useMemo(() => estimateFormat(locale, props.currency), [locale, props.currency]);
-    const model = useMemo(() => estimate(props.lines, format.digits), [props.lines, format.digits]);
+    const edit = useLineEdit(props);
+    const { editing, proposal } = edit;
+    const model = useMemo(() => {
+        const preview = editing && proposal ? props.lines.map(row => row.id === editing ? { ...row, ...proposal } : row) : props.lines;
+        return estimate(preview, format.digits);
+    }, [props.lines, format.digits, editing, proposal]);
     const labour = props.lines.some(row => row.hoursPerUnit !== undefined || row.hourlyRate !== undefined);
     const labels = {
         quantity: t('studio_operations.quantity', 'Quantity'), unitCost: t('studio_operations.unit_cost', 'Unit cost'),
         hoursPerUnit: t('studio_operations.hours_unit', 'Hours / unit'), hourlyRate: t('studio_operations.rate', 'Rate / hour'),
     };
-    const edit = useLineEdit(props);
     const view: View = { ...useGroups(), ...edit, locale, t, format, labour, labels, open: props.onOpen };
     const title = t('studio_operations.estimate', 'Estimate');
     return (
         <section className="bfo bfo-estimate bfa-estimate_sheet__root" aria-label={title} aria-busy={view.busy}>
             <TotalsBar totals={model.totals} view={view} partial={props.partial} />
+            {proposal && <p className="bfo-proposal" role="status">{t('studio_operations.draft', 'Preview includes your unsaved changes.')}</p>}
             {edit.changed && !edit.busy && <p role="alert" className="bfo-alert">{t('studio_operations.changed', 'The line has changed. Open it again to edit the latest version.')}</p>}
             {model.count > 0 ? <div className="bfo-scroll">
                 <table aria-label={title}>

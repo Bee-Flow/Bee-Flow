@@ -7,6 +7,7 @@ import { plan, overBudget } from './plannerModel';
 import type { Assignment, Booking, DayLoad, Load, Resource, ResourcePlannerProps } from './plannerModel';
 
 interface Context {
+    mobileDay: string;
     t: Text;
     format: (n: number) => string;
     busy: boolean;
@@ -77,7 +78,7 @@ function Cell({ resource, day, ctx }: { resource: Resource; day: DayLoad; ctx: C
         setActive(true);
     }
     return (
-        <td className="bfo-slot" data-over={overBudget(day)} data-closed={day.capacity === 0} data-target={active}
+        <td className="bfo-slot" data-over={overBudget(day)} data-closed={day.capacity === 0} data-target={active} data-off-day={day.date !== ctx.mobileDay}
             onDragOver={dragOver} onDragLeave={() => setActive(false)}
             onDrop={e => { e.preventDefault(); setActive(false); ctx.drop(resource.id, day.date); }}>
             <div className="bfo-slot-head">
@@ -197,13 +198,25 @@ function filterResources(resources: readonly Resource[], search: string) {
     return resources.filter(resource => [resource.name, resource.subtitle].join(' ').toLocaleLowerCase().includes(term));
 }
 
+function DayStrip({ days, locale, active, onDay }: { days: string[]; locale: string; active: string; onDay: (day: string) => void }) {
+    return <div className="bfo-day-strip">
+        {days.map(day => <button key={day} type="button" aria-pressed={day === active}
+            aria-label={dateLabel(day, locale, { dateStyle: 'full' })} onClick={() => onDay(day)}>
+            <small>{dateLabel(day, locale, { weekday: 'short' })}</small>
+            <strong>{Number(day.slice(-2))}</strong>
+        </button>)}
+    </div>;
+}
+
 export function ResourcePlanner(props: ResourcePlannerProps & { notice?: ReactNode }) {
     const { t, locale } = useOperations(props);
     const [search, setSearch] = useState('');
     const actions = usePlannerActions(props);
     const { today, days, change, count } = usePeriod(props);
     const numeric = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-    const ctx: Context = { ...actions, t, format: numeric.format, open: props.onOpen, create: props.onCreate };
+    const [day, selectDay] = useState('');
+    const mobileDay = [day, today].find(date => days.includes(date)) || days[0];
+    const ctx: Context = { ...actions, mobileDay, t, format: numeric.format, open: props.onOpen, create: props.onCreate };
     const model = useMemo(() => plan(props.resources, props.bookings, days), [props.resources, props.bookings, days]);
     const shown = new Set(filterResources(props.resources, search).map(r => r.id));
     const month = count === 'month';
@@ -217,6 +230,7 @@ export function ResourcePlanner(props: ResourcePlannerProps & { notice?: ReactNo
             </div>
             {props.notice || <>
             <Summary filtered={shown.size < props.resources.length} model={model} ctx={ctx} partial={props.partial} />
+            {!month && count !== 1 && <DayStrip days={days} locale={locale} active={mobileDay} onDay={selectDay} />}
             {actions.move && actions.selected && <MoveBooking key={actions.selected.id} item={actions.selected} resources={props.resources}
                 ctx={ctx} apply={actions.apply} cancel={actions.cancel} />}
             {actions.failed && <p className="bfo-alert" role="alert">{t('studio_operations.move_failed', 'Could not move this booking. Review the current schedule and try again.')}</p>}
@@ -224,7 +238,7 @@ export function ResourcePlanner(props: ResourcePlannerProps & { notice?: ReactNo
                 <table data-days={count}>
                     <thead><tr>
                         <th scope="col">{t('studio_operations.resource', 'Resource')}</th>
-                        {days.map((day, i) => <th scope="col" key={day} aria-current={day === today ? 'date' : undefined}>
+                        {days.map((day, i) => <th scope="col" key={day} data-off-day={!month && day !== mobileDay} aria-current={day === today ? 'date' : undefined}>
                             {month ? <button type="button" onClick={() => drill(day)}
                                 aria-label={dateLabel(day, locale, { dateStyle: 'full' })} title={loadText(model.totals[i], ctx)}>
                                 {dateLabel(day, locale, { weekday: 'narrow' })}<small>{Number(day.slice(-2))}</small>
