@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import useValuePicker from './useValuePicker';
 import { INPUT_CLASS, inputStyle } from '../uiBits';
 import { RELATIVE_PERIODS, type ContextClause } from '../reportClauses';
 import { useReportRead, type ValuesAnswer } from '../reportReads';
@@ -65,13 +66,13 @@ function ValuePanel({ measure, path, others, chosen, onChange }: { measure: stri
             : shown.length === 0 ? t('studio_reports.filter.no_values', 'There are no values to choose from.')
                 : read.data?.truncated ? t('studio_reports.filter.values_cut', 'The list is cut short; type to narrow it.') : null;
     return (
-        <div className="absolute z-30 mt-1 w-64 rounded-[var(--app-radius)] border border-[var(--border-default)] bg-[var(--bg-primary)] shadow-lg">
+        <div className="flex flex-col">
             <div className="p-2 border-b border-[var(--border-default)]">
                 <input type="text" className={`${INPUT_CLASS} text-xs`} style={inputStyle()} value={typed} placeholder={t('studio_reports.filter.search_values', 'Search values')} aria-label={t('studio_reports.filter.search_values', 'Search values')} onChange={(e) => setTyped(e.target.value)} />
             </div>
-            <ul role="listbox" aria-multiselectable="true" className="max-h-56 overflow-auto py-1">
+            <ul role="listbox" aria-multiselectable="true" className="max-h-56 overflow-auto py-1" aria-label={t('studio_reports.filter.search_values', 'Search values')}>
                 {shown.map((v) => (
-                    <li key={String(v)} role="option" aria-selected={isChosen(v)}>
+                    <li key={typeof v + String(v)} role="option" aria-selected={isChosen(v)}>
                         <label className="flex items-center gap-2 px-3 py-1 text-sm cursor-pointer hover:bg-[var(--bg-tertiary)]">
                             <input type="checkbox" className="accent-[var(--app-primary)]" checked={isChosen(v)} onChange={() => toggle(v)} />
                             <span className="truncate text-[var(--text-primary)]">{String(v)}</span>
@@ -98,23 +99,21 @@ function DimensionControl({ id, label, measure, path, others, value, onChange, d
     measure: string; path: string; others: ContextClause[]; value: unknown[] | undefined; onChange: (v: unknown[]) => void;
 }) {
     const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    const box = useRef<HTMLDivElement>(null);
+    const { anchor, popup, open, setOpen } = useValuePicker();
     const chosen = Array.isArray(value) ? value : [];
-    useEffect(() => {
-        if (!open) return undefined;
-        const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
-        document.addEventListener('mousedown', close);
-        return () => document.removeEventListener('mousedown', close);
-    }, [open]);
     const summary = chosen.length === 0 ? t('studio_reports.filter.all', 'All') : chosen.length === 1 ? String(chosen[0]) : t('studio_reports.filter.selected', '{count} selected', { count: chosen.length });
     return (
-        <div ref={box} className="relative" data-app-dimension-filter={path}>
-            <button type="button" id={id} className={`${INPUT_CLASS} ${size === 'sm' ? 'text-xs px-2 py-1' : ''} bfa-filter_bar__control flex items-center justify-between gap-2 text-left`} style={inputStyle()} disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}>
+        <div className="relative" data-app-dimension-filter={path}>
+            <button ref={anchor} type="button" id={id} className={`${INPUT_CLASS} ${size === 'sm' ? 'text-xs px-2 py-1' : ''} bfa-filter_bar__control flex items-center justify-between gap-2 text-left`} style={inputStyle()} disabled={disabled} aria-haspopup="dialog" aria-controls={open ? id + '-values' : undefined} aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}>
                 <span className="truncate">{summary}</span>
                 <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
             </button>
-            {open && measure && path ? <ValuePanel measure={measure} path={path} others={others} chosen={chosen} onChange={onChange} /> : null}
+            {open && measure && path && (
+                <div ref={popup} popover="manual" role="dialog" id={id + '-values'} aria-label={label} data-app-value-picker=""
+                    className="fixed inset-auto z-50 m-0 w-68 max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[var(--app-radius)] border border-[var(--border-default)] bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-lg">
+                    <ValuePanel measure={measure} path={path} others={others} chosen={chosen} onChange={onChange} />
+                </div>
+            )}
         </div>
     );
 }

@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
-import { ChartNoAxesCombined, CircleAlert, Database, Eye, PanelsTopLeft, ShieldCheck } from 'lucide-react';
+import { ChartNoAxesCombined, CircleAlert, Eye, ShieldCheck } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import Modal from '@/components/shared/Modal';
 import type { AppDefinition } from '../inspector/appDefinition';
+import SurfaceUi from '../runtime/SurfaceUi';
 import AppDataScope from '../runtime/AppDataScope';
 import AppRenderer from '../runtime/AppRenderer';
-import { addDashboard, dashboardLabels, defaultDashboard, type DashboardSource, type DashboardSpec } from './dashboardModel';
+import { addDashboard, changeDashboard, dashboardLabels, defaultDashboard, type DashboardSource, type DashboardSpec } from './dashboardModel';
+import DashboardInteractions from './DashboardInteractions';
 import { DashboardData } from './DashboardData';
 import { useFirstScreenDesign } from './FirstScreenDesign';
 import { DashboardAppearance } from './DashboardAppearance';
@@ -32,9 +34,9 @@ function ScreenSample({ appId, result, report }: { appId: string; result: Genera
     const { def, screenId } = result;
     return (
         <div className="studio-report-sample">
-            <AppDataScope appId={appId} definition={def} screenId={screenId} sample draft>
+            <SurfaceUi key={appId}><AppDataScope appId={appId} definition={def} screenId={screenId} sample draft>
                 {(dataState) => <AppRenderer definition={def} screenId={screenId} dataState={dataState} mode="edit" />}
-            </AppDataScope>
+            </AppDataScope></SurfaceUi>
         </div>
     );
 }
@@ -58,10 +60,10 @@ export function useDashboardEditor({ appId, definition, disabled, onCreate }: Ed
 
 function DashboardModal({ appId, definition, table, onClose, onCreate }: Props) {
     const { t } = useTranslation();
-    const [page, changePage] = useState<'data' | 'display'>('data');
+    const [page, changePage] = useState<'data' | 'filters' | 'display'>('data');
     const [name, rename] = useState(table.name.slice(0, 60));
     const [spec, setSpec] = useState(() => defaultDashboard(table));
-    const choices = { table, spec, patch: (change: Partial<DashboardSpec>) => setSpec((old) => ({ ...old, ...change })) };
+    const choices = { table, spec, patch: (change: Partial<DashboardSpec>) => setSpec((old) => changeDashboard(table, old, change)) };
     const { preview, picker } = useFirstScreenDesign(definition);
     const result = useMemo(() => addDashboard(preview, table, name, {
         ...spec, labels: dashboardLabels(table, spec, t),
@@ -80,12 +82,15 @@ function DashboardModal({ appId, definition, table, onClose, onCreate }: Props) 
             <div className="studio-report-layout">
                 <div className="studio-report-controls">
                     <SegmentedControl label={t('studio_workspace.dashboard_settings', 'Dashboard settings')}
-                        value={page} onChange={changePage} className="w-full [&>button]:flex-1"
+                        value={page} onChange={changePage} className="w-full [&>button]:grow [&>button]:px-2 [&>button]:text-xs"
                         options={[
-                            { id: 'data', label: t('studio_workspace.dashboard_data', 'Data'), icon: Database },
-                            { id: 'display', label: t('studio_workspace.dashboard_style', 'Appearance'), icon: PanelsTopLeft },
+                            { id: 'data', label: t('studio_workspace.dashboard_data', 'Data') },
+                            { id: 'filters', label: t('studio_workspace.dashboard_filters', 'Filters') },
+                            { id: 'display', label: t('studio_workspace.dashboard_style', 'Appearance') },
                         ]} />
-                    {page === 'display' ? <>{picker}<DashboardAppearance {...choices} /></> : <DashboardData {...choices} name={name} rename={rename} />}
+                    {page === 'data' && <DashboardData {...choices} name={name} rename={rename} />}
+                    {page === 'filters' && <DashboardInteractions {...choices} />}
+                    {page === 'display' && <>{picker}<DashboardAppearance {...choices} /></>}
                 </div>
                 <section className="studio-report-right">
                     <h3><Eye size={16} aria-hidden />{t('studio_workspace.dashboard_preview', 'Preview with your data')}</h3>

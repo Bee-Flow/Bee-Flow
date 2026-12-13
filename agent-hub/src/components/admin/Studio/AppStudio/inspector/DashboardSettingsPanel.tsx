@@ -1,7 +1,10 @@
-import { Link2 } from 'lucide-react';
+import { Link2, ListFilter } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import useTranslation from '@/hooks/useTranslation';
 import useAppTables from '../bi/useAppTables';
+import DashboardInteractions from '../creation/DashboardInteractions';
+import useMeasureModel from '../measures/useMeasureModel';
+import { editableFilters, filterLayout, updateDashboardFilters } from './dashboardFilters';
 import { DashboardStyles } from '../creation/DashboardAppearance';
 import '../creation/dashboard.css';
 import { updateNodeProps } from '../state/definitionOps';
@@ -27,10 +30,28 @@ function DisplayNames({ grid, appId, definition, onCommit }: Pick<PanelProps, 'a
     );
 }
 
+function FilterOptions({ appId, definition, onCommit, disabled, layout }: PanelProps & { layout: NonNullable<ReturnType<typeof filterLayout>> }) {
+    const { t } = useTranslation();
+    const { tables } = useAppTables(appId);
+    const model = useMeasureModel(layout.measures ? appId : null);
+    const state = editableFilters(layout, tables, model.data?.measures);
+    if (!state) return null;
+    return (
+        <details className="studio-report-edit">
+            <summary><ListFilter size={15} aria-hidden />{t('studio_workspace.dashboard_filters', 'Filters')}</summary>
+            <fieldset disabled={disabled} className="studio-report-controls studio-report-inspector">
+                <DashboardInteractions table={state.table} spec={state.spec} patch={(change) => onCommit(updateDashboardFilters(definition, state, change))} />
+            </fieldset>
+        </details>
+    );
+}
+
 export function DashboardSettingsPanel({ screen, appId, definition, onCommit, disabled }: PanelProps) {
     const { t } = useTranslation();
     const settings = dashboardSettings(screen);
-    if (!settings) return null;
+    const layout = filterLayout(screen);
+    const controls = appId && layout ? <FilterOptions {...{ appId, screen, definition, onCommit, disabled, layout }} /> : null;
+    if (!settings) return controls;
     const { charts, parts, spec } = settings;
     return (
         <section>
@@ -40,6 +61,7 @@ export function DashboardSettingsPanel({ screen, appId, definition, onCommit, di
                 {appId && relationColumns(parts.grid).length > 0 &&
                     <DisplayNames grid={parts.grid} appId={appId} definition={definition} onCommit={onCommit} />}
             </fieldset>
+            {controls}
         </section>
     );
 }

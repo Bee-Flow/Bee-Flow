@@ -83,10 +83,8 @@ export function drillDepth(levels: readonly DrillLevel[], steps: readonly unknow
     return Math.min(Array.isArray(steps) ? steps.length : 0, Math.max(0, levels.length - 1));
 }
 
-/** What a drilled chart reads: its split is the level it stands on, and the values it passed filter it. */
-export function drilledBinding<B extends Record<string, unknown>>(binding: B, levels: readonly DrillLevel[], steps: readonly unknown[] | undefined, labels: readonly string[] = []): B {
-    const top = levels[0];
-    if (levels.length < 2 || !top) return binding;
+/** The choices already made on the way to a point, without unrelated screen filters. */
+export function drillContext(levels: readonly DrillLevel[], steps: readonly unknown[] | undefined, labels: readonly string[] = []): ContextClause[] {
     const depth = drillDepth(levels, steps);
     const context: ContextClause[] = [];
     for (let i = 0; i < depth; i += 1) {
@@ -95,6 +93,15 @@ export function drilledBinding<B extends Record<string, unknown>>(binding: B, le
         const clause = clauseForBy(levelEntry(level), (steps as unknown[])[i], labels[i] ?? String(level.path ?? level.date));
         if (clause) context.push(clause);
     }
+    return context;
+}
+
+/** What a drilled chart reads: its split is the level it stands on, and the values it passed filter it. */
+export function drilledBinding<B extends Record<string, unknown>>(binding: B, levels: readonly DrillLevel[], steps: readonly unknown[] | undefined, labels: readonly string[] = []): B {
+    const top = levels[0];
+    if (levels.length < 2 || !top) return binding;
+    const depth = drillDepth(levels, steps);
+    const context = drillContext(levels, steps, labels);
     const own = Array.isArray(binding.context) ? binding.context as ContextClause[] : [];
     // The column keeps the name of the chart's own split, so its x axis keeps reading it on every level.
     const first = Array.isArray(binding.by) ? binding.by[0] : null;

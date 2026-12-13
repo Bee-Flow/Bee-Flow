@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi } from 'vitest';
@@ -61,6 +62,20 @@ describe('the rows behind a number', () => {
         expect(dialog.textContent).not.toMatch(/ordered_on/);
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(onClose).toHaveBeenCalled();
+    });
+
+    it('searches only the loaded rows and keeps the original count visible', async () => {
+        const user = userEvent.setup();
+        renderPanel(() => {});
+        const search = screen.getByRole('searchbox', { name: 'Search the loaded rows' });
+        await user.type(search, 'o-1006');
+        expect(screen.getByText('O-1006')).toBeInTheDocument();
+        expect(screen.queryByText('O-1005')).toBeNull();
+        expect(screen.getByText('The first 2 of 3 rows')).toBeInTheDocument();
+        await user.type(search, '0');
+        expect(screen.getByText(/No matching rows/)).toBeInTheDocument();
+        await user.clear(search);
+        expect(screen.getByText('O-1005')).toBeInTheDocument();
     });
 
     it('renders nothing while no read is asked for', () => {

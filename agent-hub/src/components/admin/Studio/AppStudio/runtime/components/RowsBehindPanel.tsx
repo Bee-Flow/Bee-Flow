@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
-import { useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { usePortalRoot } from '@/components/shared/portalRoot';
+import { useId, useState } from 'react';
+import Modal from '@/components/shared/Modal';
+import { SearchField } from '@/ui/fields';
 import useTranslation from '@/hooks/useTranslation';
 import AppPortalScope from '../AppPortalScope';
 import { useReportRead, type RowColumn, type RowsAnswer, type RowsRead } from '../reportReads';
@@ -46,7 +46,7 @@ function RowsTable({ data, locale, say }: { data: RowsAnswer; locale: string | u
             </thead>
             <tbody>
                 {data.rows.map((row, i) => (
-                    <tr key={i} className="border-b border-[var(--border-default)]">
+                    <tr key={i} className="border-b border-[var(--border-default)] even:bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)]">
                         {data.columns.map((c) => <td key={c.key} className={`px-3 py-1.5 text-[var(--text-primary)] ${c.type === 'number' ? 'text-right tabular-nums' : ''}`}>{cellText(c, row[c.key], locale, say)}</td>)}
                     </tr>
                 ))}
@@ -55,16 +55,41 @@ function RowsTable({ data, locale, say }: { data: RowsAnswer; locale: string | u
     );
 }
 
+function matchingRows(data: RowsAnswer, query: string, locale: string | undefined, say: Say) {
+    const term = query.trim().toLocaleLowerCase(locale);
+    if (!term) return data;
+    const rows = data.rows.filter((row) => data.columns.some((column) =>
+        cellText(column, row[column.key], locale, say).toLocaleLowerCase(locale).includes(term)));
+    return { ...data, rows };
+}
+
+function RowResults({ data }: { data: RowsAnswer }) {
+    const { t, locale } = useTranslation();
+    const [query, search] = useState('');
+    const say: Say = (key, fallback) => t(key, fallback);
+    const shown = matchingRows(data, query, locale || undefined, say);
+    const skipped = data.contextSkipped ?? [];
+    return (
+        <>
+            {data.rows.length > 1 && <div className="flex items-center gap-3 p-3">
+                <SearchField value={query} onChange={search} wrapperClassName="grow" label={t('studio_workspace.rows_search', 'Search the loaded rows')} />
+                {query && <span role="status" className="text-xs tabular-nums text-[var(--text-secondary)]">{shown.rows.length} / {data.rows.length}</span>}
+            </div>}
+            {skipped.length > 0 && <p className="px-4 py-2 text-xs text-[var(--text-secondary)]" role="status">
+                {t('studio_workspace.rows_skipped', 'These filters do not apply here — {names}', { names: skipped.join(', ') })}</p>}
+            <div className="min-h-0 flex-1 overflow-auto">
+                {query && !shown.rows.length && <p role="status" className="p-4 text-sm text-[var(--text-secondary)]">
+                    {t('studio_workspace.rows_no_results', 'No matching rows. Try another search.')}</p>}
+                {shown.rows.length > 0 && <RowsTable data={shown} locale={locale || undefined} say={say} />}
+            </div>
+        </>
+    );
+}
+
 function Panel({ read, title, onClose }: { read: RowsRead; title: string; onClose: () => void }) {
     const { t, locale } = useTranslation();
-    const portalRoot = usePortalRoot();
+    const heading = useId();
     const answer = useReportRead<RowsAnswer>(read);
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, [onClose]);
-    const say: Say = (key, fallback) => t(key, fallback);
     const data = answer.data;
     const count = (n: number) => new Intl.NumberFormat(locale || undefined).format(n);
     const summary = !data ? null
@@ -73,23 +98,22 @@ function Panel({ read, title, onClose }: { read: RowsRead; title: string; onClos
     const note = answer.isLoading ? t('studio_reports.rows.loading', 'Loading the rows…')
         : answer.isError ? t('studio_reports.rows.failed', 'The rows could not be loaded.')
             : data && data.rows.length === 0 ? t('studio_reports.rows.empty', 'There are no rows behind this number.') : null;
-    const panel = (
-        <aside role="dialog" aria-label={t('studio_reports.rows.title', 'Rows behind this number')} data-app-rows-panel="" className="fixed top-0 right-0 bottom-0 z-[60] flex w-[min(520px,100vw)] flex-col border-l border-[var(--border-default)] bg-[var(--bg-primary)] shadow-xl">
-            <header className="flex items-start justify-between gap-3 border-b border-[var(--border-default)] px-4 py-3">
-                <div className="min-w-0">
-                    <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('studio_reports.rows.title', 'Rows behind this number')}</h2>
-                    <p className="truncate text-xs text-[var(--text-muted)]">{title}</p>
-                    {summary ? <p className="text-xs text-[var(--text-secondary)]" data-app-rows-count={data?.total}>{summary}</p> : null}
-                </div>
-                <button type="button" className="rounded p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]" aria-label={t('studio_reports.rows.close', 'Close')} onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></button>
-            </header>
-            <div className="min-h-0 flex-1 overflow-auto">
-                {note ? <p className="p-4 text-sm text-[var(--text-muted)]">{note}</p> : null}
-                {data && data.rows.length > 0 ? <RowsTable data={data} locale={locale || undefined} say={say} /> : null}
-            </div>
-        </aside>
+    return (
+        <Modal open onClose={onClose} placement="right" variant="bare" size="auto" labelledBy={heading} className="max-w-[min(860px,100vw)]">
+            <aside data-app-rows-panel="" className="flex h-full flex-col border-l border-[var(--border-default)] bg-[var(--bg-primary)]">
+                <header className="flex items-start justify-between gap-3 border-b border-[var(--border-default)] px-4 py-3">
+                    <div className="min-w-0">
+                        <h2 id={heading} className="text-sm font-semibold text-[var(--text-primary)]">{t('studio_reports.rows.title', 'Rows behind this number')}</h2>
+                        <p className="truncate text-xs text-[var(--text-muted)]">{title}</p>
+                        {summary ? <p className="text-xs text-[var(--text-secondary)]" data-app-rows-count={data?.total}>{summary}</p> : null}
+                    </div>
+                    <button type="button" className="rounded p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]" aria-label={t('studio_reports.rows.close', 'Close')} onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></button>
+                </header>
+                {note ? <p className="p-4 text-sm text-[var(--text-muted)]" role="status">{note}</p> : null}
+                {data && <RowResults data={data} />}
+            </aside>
+        </Modal>
     );
-    return portalRoot ? createPortal(panel, portalRoot) : panel;
 }
 
 /** The panel, open while `read` is set. */

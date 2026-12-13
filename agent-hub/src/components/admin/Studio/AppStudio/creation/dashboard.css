@@ -49,3 +49,26 @@
     .studio-report-controls:has(.studio-report-styles) fieldset { grid-column: auto; }
     .studio-report-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); max-height: 126px; }
 }
+
+.studio-report-choices { display: grid; gap: 8px; }
+.studio-report-choices small, .studio-report-drill small {
+    color: var(--ui-text-muted); font-weight: 420; font-size: 12px; line-height: 1.55; display: block;
+}
+.studio-report-choices .studio-report-fields:has(> small) { padding: 10px 12px; }
+.studio-report-choices .studio-report-fields label:has(input:checked) { background: color-mix(in srgb, var(--accent-primary) 6%, transparent); }
+.studio-report-choices .studio-report-fields label:has(:disabled:not(:checked)) { cursor: default; opacity: .65; }
+.studio-report-choices > button { justify-self: end; color: var(--ui-text-muted); font-size: 12px; cursor: pointer; }
+.studio-report-choices > button:hover { color: var(--ui-text); text-decoration: underline; }
+.studio-report-drill { border-top: 1px solid var(--ui-border); padding-top: 12px; display: grid; gap: 7px; }
+.studio-report-drill label { display: grid; gap: 5px; font-size: 13px; font-weight: 560; }
+.studio-report-drill p { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.studio-report-drill p span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.studio-report-drill p svg { flex-shrink: 0; color: var(--ui-text-muted); }
+
+.studio-report-edit { padding-block: 10px 6px; }
+.studio-report-edit summary {
+    display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 13px;
+    font-weight: 560; padding-block: 8px; border-top: 1px solid var(--ui-border);
+}
+.studio-report-edit summary::after { content: '+'; margin-inline-start: auto; }
+.studio-report-edit[open] summary::after { content: '−'; }

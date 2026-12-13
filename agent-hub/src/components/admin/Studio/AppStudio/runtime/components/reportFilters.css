@@ -1,0 +1,23 @@
+[data-report-fields] {
+    container: report-filters / inline-size;
+    padding: 12px 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-default);
+    border-radius: var(--app-radius);
+}
+[data-report-fields] [data-app-filter] { flex: 1 1 148px; }
+[data-report-fields] [data-report-control=dateRange] { flex-basis: 290px; }
+[data-report-fields] [data-report-control=dateRange] input { flex: 1; min-width: 0; }
+[data-report-fields] [data-app-filter] > label { color: var(--text-secondary); font-weight: 560; }
+[data-report-fields] > button {
+    min-height: 34px; font-weight: 550; color: var(--app-primary);
+    background-color: var(--app-primary-soft); border-radius: var(--app-radius); padding-inline: 10px;
+}
+[data-app-value-picker] label:has(input:checked) { background: var(--app-primary-soft); }
+[data-app-value-picker] label { min-height: 34px; }
+[data-app-value-picker] input[type=checkbox] { height: 15px; width: 15px; }
+@container report-filters (max-width: 310px) {
+    [data-report-fields] [data-report-control=dateRange] > [role=group] { flex-direction: column; align-items: stretch; }
+    [data-report-fields] [data-report-control=dateRange] > [role=group] span { display: none; }
+    [data-report-fields] [data-app-filter] { flex-basis: 100%; }
+}

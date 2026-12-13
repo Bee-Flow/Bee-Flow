@@ -1,3 +1,4 @@
+import { drillFields, isDateColumn } from '@shared/appDefinition/dashboardInteractions.mjs';
 import { DASHBOARD_MEASURES, canDisplay, canGroup, canSplitReport, canSum, dashboardIssue, dashboardParts, type Metric } from '@shared/appDefinition/dashboard.mjs';
 import { untouchedDefaultScreen } from '@shared/appDefinition/definitionOps.mjs';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -19,6 +20,14 @@ export function dashboardGroups(table: DashboardSource, measures?: string[]) {
 export function chooseMetrics(table: DashboardSource, spec: DashboardSpec, measures: string[]): Partial<DashboardSpec> {
     if (!spec.groupBy || dashboardGroups(table, measures).some((f) => f.key === spec.groupBy)) return { measures };
     return { measures, groupBy: undefined, chart: undefined };
+}
+
+/** Drop only settings that no longer make sense after changing fields, measures or the chart. */
+export function changeDashboard(table: DashboardSource, spec: DashboardSpec, change: Partial<DashboardSpec>): DashboardSpec {
+    const next = { ...spec, ...change };
+    if (next.drillBy && !drillFields(table, next).some((f) => f.key === next.drillBy)) delete next.drillBy;
+    if (next.relativePeriod && !table.fields.some((f) => next.filters?.includes(f.key) && isDateColumn(f))) delete next.relativePeriod;
+    return next;
 }
 
 export function defaultDashboard(table: DashboardSource): DashboardSpec {
@@ -68,7 +77,7 @@ export function addDashboard(definition: AppDefinition, table: DashboardSource, 
     const parentId = findScreen(target.def, screenId)?.sections?.[0]?.id;
     let def: AppDefinition = updateScreen(target.def, screenId, { name: name.trim(), kind: 'dashboard', icon: 'ChartNoAxesCombined', maxWidth: 'wide' });
     const ids = collectIds(def);
-    for (const part of dashboardParts(table, spec, name)) {
+    for (const part of dashboardParts(table, spec, name, screenId)) {
         const node = makeNode(part.type, ids, part.props);
         if (!node) return null;
         node.style = { ...node.style, ...part.style };

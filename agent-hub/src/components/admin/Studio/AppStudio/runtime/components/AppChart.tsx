@@ -16,6 +16,7 @@ import { EmptyText, ErrorText, SkeletonLines, useStickyBinding } from '../uiBits
 import { categoryKey, chartPlot, chartReferences, type ValueDomain } from './AppChartPlots';
 import type { NodeProps } from './appNode.types';
 import MeasureAsOf from './MeasureAsOf';
+import ReportChartTitle, { drillPlot } from './ReportChartTitle';
 import useChartReport from './useChartReport';
 import { chartHit } from './chartClick';
 import { usableReferenceBands, usableReferenceLines } from './chartReferenceLists';
@@ -187,7 +188,7 @@ function isNumericColumn(rows: ChartRow[], key: string) {
 export default function AppChart({ node }: NodeProps<ChartProps>) {
     const { mode, runAction, actionState, dataState, scope, appDesign, appFormat } = useRuntime();
     const { t } = useTranslation();
-    const props = node.props || {};
+    const props = drillPlot(node.props || {}, scope, node.id);
     const {
         chartType = 'bar', title = null, xKey = 'label', series = [],
         stacked = false, showLegend = true, showGrid = true, valueFormat,
@@ -224,7 +225,7 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
     // A chart on measures writes its numbers in the person's language (measureChartFormat.ts); period
     // categories ("2026-10", "2026-Q4") read in it on every plot (useCategoryLabels.ts).
     const chartFormat = useChartAppFormat(appFormat, resolved.measureColumns);
-    const categories = useCategoryLabels(data.map((row) => row[effectiveXKey]), chartFormat);
+    const categories = useCategoryLabels(data.map((row) => row[baseXKey]), chartFormat);
     // A chart of a report: the menu of a clicked bar, the drill path, the rows behind a number (useChartReport.tsx).
     const report = useChartReport({ node, source: props.source, label: categories.title, columns: resolved.measureColumns });
     const activeSeries = useMemo<SeriesSpec[]>(() => {
@@ -362,9 +363,8 @@ export default function AppChart({ node }: NodeProps<ChartProps>) {
             data-app-chart-xtype={isTime ? 'time' : 'category'}
         >
             {report.header}
-            {title ? (
-                <div className={`text-sm font-semibold mb-2${fitted ? ' shrink-0' : ''} text-[var(--text-primary)] bfa-chart__title`}>{title}</div>
-            ) : null}
+            <ReportChartTitle title={title} fitted={!!fitted} rows={data} series={activeSeries} xKey={baseXKey}
+                label={categories.title} onPoint={menu ? report.onPoint : undefined} />
             {/* overflow-hidden, not auto: when the plot is momentarily larger
                 than the room left (the frame before the first measurement) it
                 gets clipped, never a scrollbar. The measurement that follows

@@ -26,7 +26,7 @@ function dashboardParts(nodes: AppNode[]): Parts | null {
     const chart = rest.at(-2);
     const grid = rest.at(-1);
     if (header?.type !== 'page_header' || chart?.type !== 'chart' || grid?.type !== 'data_grid') return null;
-    if (rest.slice(0, -2).some((n) => n.type !== 'stat')) return null;
+    if (rest.slice(0, -2).some((n, i) => n.type !== 'stat' && (i !== 0 || n.type !== 'filter_bar'))) return null;
     return { header, chart, grid };
 }
 
