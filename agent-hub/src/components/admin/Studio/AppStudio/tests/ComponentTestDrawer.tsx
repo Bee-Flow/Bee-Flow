@@ -61,6 +61,7 @@ function useWrite() {
     const { t } = useTranslation();
     return (spec: Record<string, unknown>, component: ComponentInfo | undefined, form: ComponentForm): { spec: Record<string, unknown> } | { error: string } => {
         const out = withForm(spec, component, form);
+        if ('missing' in out) return { error: t('studio_tests.journey_incomplete', 'Every step needs the part of the screen it acts on (or the text it waits for).') };
         return 'badProp' in out ? { error: t('studio_tests.component_value_invalid', 'The value of "{prop}" is not valid.', { prop: out.badProp }) } : out;
     };
 }
@@ -72,6 +73,11 @@ interface NewProps {
     kindField?: ReactNode;
 }
 
+function changedForm(form: ComponentForm) {
+    return !!form.shows || Object.values(form.values).some(Boolean) || !!form.journey.length
+        || !!form.calls.length || Object.values(form.replies).some(Boolean) || form.viewport !== 'desktop';
+}
+
 export function NewComponentTestDrawer({ api, appId, components, disabled, onClose, onCreated, kindField }: NewProps) {
     const { t } = useTranslation();
     const save = useSaveTest(api, appId);
@@ -79,7 +85,7 @@ export function NewComponentTestDrawer({ api, appId, components, disabled, onClo
     const [component, setComponent] = useState(components[0]?.name ?? '');
     const [name, setName] = useState('');
     const [intent, setIntent] = useState('');
-    const [form, setForm] = useState<ComponentForm>({ values: {}, shows: '' });
+    const [form, setForm] = useState<ComponentForm>(() => formOf({}));
     const [error, setError] = useState<string | null>(null);
     const info = components.find((c) => c.name === component);
     const submit = () => {
@@ -92,7 +98,7 @@ export function NewComponentTestDrawer({ api, appId, components, disabled, onClo
             onError: (e) => setError(testErrorText(e, t, t('studio_tests.save_failed', 'The test could not be saved.'))),
         });
     };
-    const guard = useGuardedClose(!!name.trim() || !!intent.trim() || !!form.shows || Object.values(form.values).some(Boolean), onClose);
+    const guard = useGuardedClose(!!name.trim() || !!intent.trim() || changedForm(form), onClose);
     return (
         <Drawer
             open
@@ -106,7 +112,7 @@ export function NewComponentTestDrawer({ api, appId, components, disabled, onClo
                 <p className="text-xs text-[var(--ui-text-muted)]">
                     {t('studio_tests.what_a_component_test_covers', 'A component test draws one code component on its own, with the values you give it. Nothing is read from the app and nothing is sent: whatever the component asks for gets the answers of the test.')}
                 </p>
-                <ComponentField value={component} components={components} disabled={disabled} onChange={(v) => { setComponent(v); setForm({ values: {}, shows: form.shows }); }} />
+                <ComponentField value={component} components={components} disabled={disabled} onChange={(v) => { setComponent(v); setForm({ ...formOf({}), shows: form.shows, viewport: form.viewport }); }} />
                 <NameField value={name} disabled={disabled} onChange={setName} />
                 <IntentField value={intent} disabled={disabled} onChange={setIntent} />
                 <ComponentSpecFields form={form} component={info} disabled={disabled} onChange={setForm} />

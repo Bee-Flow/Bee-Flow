@@ -1,0 +1,65 @@
+/**
+ * Component tests operate only in the inner sandbox on the one-component preview page.
+ * Labels are literal, strict Playwright matches. A duplicate target fails the test instead
+ * of clicking an arbitrary row. The frame still has only the simulated broker.
+ */
+import type { FrameLocator, Page } from 'playwright';
+import type { ProbeStep } from './appStudioProbe.mts';
+
+export type InteractionFailure = { index: number; target: string };
+const STEP_TIMEOUT = 1800;
+
+function clickable(frame: FrameLocator, name: string) {
+    const options = { name, exact: true };
+    return frame.getByRole('button', options)
+        .or(frame.getByRole('tab', options))
+        .or(frame.getByRole('radio', options))
+        .or(frame.getByRole('checkbox', options))
+        .or(frame.getByRole('switch', options))
+        .or(frame.getByRole('menuitem', options));
+}
+
+function field(frame: FrameLocator, name: string) {
+    return frame.getByLabel(name, { exact: true }).or(frame.getByPlaceholder(name, { exact: true }));
+}
+
+function targetOf(step: ProbeStep): string {
+    if ('click' in step) return step.click;
+    if ('fill' in step) return step.fill;
+    return step.waitFor.node || step.waitFor.text || '';
+}
+
+async function interact(frame: FrameLocator, step: ProbeStep) {
+    const timeout = STEP_TIMEOUT;
+    if ('click' in step) return clickable(frame, step.click).click({ timeout });
+    if ('fill' in step) {
+        const input = field(frame, step.fill);
+        if (await input.evaluate(el => el.tagName === 'SELECT', undefined, { timeout })) {
+            await input.selectOption({ label: step.value }, { timeout });
+        } else await input.fill(step.value, { timeout });
+        return;
+    }
+    const { node, text } = step.waitFor;
+    if (node) await clickable(frame, node).or(field(frame, node)).waitFor({ state: 'visible', timeout });
+    if (text) await frame.getByText(text).first().waitFor({ state: 'visible', timeout });
+}
+
+/** No steps run on a normal screenshot, a failed mount or a page without the fake broker. */
+export async function playComponentJourney(page: Page, journey: readonly ProbeStep[]): Promise<InteractionFailure | null> {
+    if (!journey.length) return null;
+    const ready = await page.evaluate(() => {
+        const view = globalThis as { __bfCodeDraw?: { ok?: boolean }; __bfCodeCalls?: unknown };
+        return view.__bfCodeDraw?.ok === true && Array.isArray(view.__bfCodeCalls);
+    });
+    if (!ready) return { index: 0, target: targetOf(journey[0]) };
+    const frame = page.frameLocator('[data-app-code-component="drawn"] iframe').frameLocator('iframe');
+    for (const [index, step] of journey.entries()) {
+        try {
+            await interact(frame, step);
+        } catch {
+            // A locator diagnostic can contain text from the page. Return only the declared test label.
+            return { index, target: targetOf(step) };
+        }
+    }
+    return null;
+}

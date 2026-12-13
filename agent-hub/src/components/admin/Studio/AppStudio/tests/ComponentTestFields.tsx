@@ -6,7 +6,9 @@
  */
 import { useId } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { Select, TextField } from '@/ui/fields';
+import TestViewport from './TestViewport';
+import JourneyEditor from './JourneyEditor';
+import { Checkbox, Select, TextField } from '@/ui/fields';
 import { cx, FOCUS_RING, TEXT_XS } from '@/ui/cx';
 import type { ComponentInfo } from './testsApi';
 import type { ComponentForm } from './componentSpec';
@@ -74,6 +76,34 @@ export interface ComponentSpecFieldsProps {
     onChange: (form: ComponentForm) => void;
 }
 
+function EventFields({ form, component, disabled, onChange }: ComponentSpecFieldsProps) {
+    const { t } = useTranslation();
+    const events = component?.events ?? [];
+    if (!events.length) return null;
+    return (
+        <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className={LABEL}>{t('studio_tests.component_events', 'Actions to check')}</legend>
+            <p className={HELP}>{t('studio_tests.component_simulated', 'Tick the actions the screen should request. Your sample answers stay in this test. No action runs.')}</p>
+            {events.map(({ label, name, returns }) => (
+                <div key={name} className="flex flex-col gap-1">
+                    <label className="flex items-center gap-2 text-sm text-[var(--ui-text)]">
+                        <Checkbox checked={form.calls.includes(name)} disabled={disabled} onChange={(e) => {
+                            const calls = e.target.checked ? [...form.calls, name] : form.calls.filter(n => n !== name);
+                            onChange({ ...form, calls });
+                        }} />
+                        {label}
+                    </label>
+                    {returns && <label className={LABEL}>
+                        {t('studio_tests.component_reply', 'Sample answer for {label}', { label })}
+                        <TextField value={form.replies[name] ?? ''} disabled={disabled}
+                            onChange={e => onChange({ ...form, replies: { ...form.replies, [name]: e.target.value } })} />
+                    </label>}
+                </div>
+            ))}
+        </fieldset>
+    );
+}
+
 /** A value per prop and the text it must show; the boxes keep what a person types until the save. */
 export function ComponentSpecFields({ form, component, disabled, onChange }: ComponentSpecFieldsProps) {
     const { t } = useTranslation();
@@ -81,11 +111,14 @@ export function ComponentSpecFields({ form, component, disabled, onChange }: Com
     const props = component?.props ?? [];
     return (
         <div className="flex flex-col gap-3" data-testid="component-test-fields">
+            <TestViewport value={form.viewport} disabled={disabled} onChange={viewport => onChange({ ...form, viewport })} />
             <p className={LABEL}>{t('studio_tests.component_values', 'Values')}</p>
             {props.length ? props.map((prop) => (
                 <PropField key={prop.name} prop={prop} value={form.values[prop.name] ?? ''} disabled={disabled}
                     onChange={(v) => onChange({ ...form, values: { ...form.values, [prop.name]: v } })} />
             )) : <p className={HELP}>{t('studio_tests.component_no_props', 'This component has no props.')}</p>}
+            <JourneyEditor steps={form.journey} disabled={disabled} onChange={journey => onChange({ ...form, journey })} />
+            <EventFields form={form} component={component} disabled={disabled} onChange={onChange} />
             <div className="flex flex-col gap-1">
                 <label htmlFor={showsId} className={LABEL}>{t('studio_tests.component_shows', 'Text it shows')}</label>
                 <TextField id={showsId} value={form.shows} disabled={disabled} onChange={(e) => onChange({ ...form, shows: e.target.value })} />

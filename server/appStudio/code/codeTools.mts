@@ -22,6 +22,7 @@ import { codeComponentEnvTypes } from './envTypes.mts';
 import { frameModules } from './vendorPackage.mts';
 import { buildRefusal } from './buildBudget.mts';
 import { upsertCodeScreen } from './codeScreen.mts';
+import { readJourney, VIEWPORTS } from '../testJourney.mts';
 import { renderCodeComponent } from './codeRender.mts';
 import { takeTurnRender } from '../screenRenderer.mts';
 import { mockProblems, valueProblems } from './componentValues.mts';
@@ -263,8 +264,6 @@ export const codeScreen = guarded(async (wrap, a) => {
 
 // ── app_code_render ────────────────────────────────────────────────────────────────────────
 
-const VIEWPORTS = new Set(['desktop', 'tablet', 'mobile']);
-
 /** One component drawn on its own with values and mocks (./codeRender.mts), as an image with what it showed and called. */
 export const renderComponent = guarded(async (wrap, a) => {
     const name = str(a.component);
@@ -273,19 +272,22 @@ export const renderComponent = guarded(async (wrap, a) => {
     const values = isObject(a.values) ? a.values : {};
     const wrong = [...valueProblems(decl, values, wrap.dataModel), ...mockProblems(decl, a.mocks)].map((p) => p.message);
     if (wrong.length) return fail(wrong.join(' '), 'Give each prop a value of its declared type (a binding prop a list of rows); mocks is { queries, events, vars } by declared name.');
+    const journey = readJourney(a.journey, 'component');
+    if ('error' in journey) return fail(journey.error, 'Name controls by their unique accessible label and fields by their label or placeholder.');
     // The same headless browser as app_screenshot, and the same renders per turn (screenRenderer.mts).
     const spent = takeTurnRender(wrap as CodeToolWrap & { _screenshotsThisTurn?: number });
     if (spent) return { content: spent };
     const app = { id: wrap.appId as string, userId: String(wrap.userId ?? ''), organizationId: wrap.orgId ?? null };
-    const shot = await renderCodeComponent({ app, def: wrap.def, component: name, values, mocks: isObject(a.mocks) ? a.mocks : {}, viewport: VIEWPORTS.has(str(a.viewport)) ? str(a.viewport) : 'desktop' });
+    const shot = await renderCodeComponent({ app, def: wrap.def, component: name, values, mocks: isObject(a.mocks) ? a.mocks : {}, journey, viewport: VIEWPORTS.includes(str(a.viewport)) ? str(a.viewport) : 'desktop' });
     if (!shot.ok) return { content: `Not drawn: ${shot.reason}` };
     const calls = shot.calls.map((c) => `${c.op}:${c.name}`);
     const parts = [
         `${name} drawn on its own (${shot.width}x${shot.height}), with the given values and the fake broker; nothing was read or sent.`,
+        ...(shot.interaction ? [`Step ${shot.interaction.index + 1} could not use "${shot.interaction.target}". Check that the label is visible, unique and enabled. The rest of the steps did not run.`] : []),
         `Calls it made: ${calls.length ? calls.slice(0, 20).join(', ') : 'none'}.`,
         shot.errors.length ? `Errors while drawing (${shot.errors.length}):\n- ${shot.errors.slice(0, 10).join('\n- ')}` : 'No errors while drawing.',
     ];
-    return { content: parts.join('\n\n'), text: shot.text.slice(0, 1000), calls, _screenshotDataUrl: shot.dataUrl, _screenshotCaption: `Code component · ${name}` };
+    return { content: parts.join('\n\n'), ...(shot.interaction ? { failedStep: shot.interaction.index + 1 } : {}), text: shot.text.slice(0, 1000), calls, _screenshotDataUrl: shot.dataUrl, _screenshotCaption: `Code component · ${name}` };
 });
 
 // ── app_code_export / app_code_import ────────────────────────────────────────────────────────

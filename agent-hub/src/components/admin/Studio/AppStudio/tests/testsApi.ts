@@ -73,6 +73,7 @@ export interface TriggerFinding {
 
 /** One code component a component test can draw: its name, its label and its props with their types. */
 export interface ComponentInfo {
+    events?: Array<{ name: string; label: string; returns: boolean }>;
     name: string;
     label: string;
     props: Array<{ name: string; type: string; required: boolean; values?: unknown[] }>;

@@ -9,6 +9,7 @@ import { walkNodes } from '../../goLive/defWalk.mts';
 import { readGiven, readTestName, unknownKeyProblem } from '../testSpec.mts';
 import { expectationOps, isUnaryOp, pathProblem } from '../expectations.mts';
 import type { Expectation } from '../expectations.mts';
+import { NODE_RE, readJourney, VIEWPORTS } from '../../testJourney.mts';
 import type { ProbeStep } from '../../../services/appStudioProbe.mts';
 import type { CheckedSpec, Obj, SpecProblem } from '../testTypes.mts';
 
@@ -16,10 +17,8 @@ export const SCREEN_SPEC_KEYS: readonly string[] = Object.freeze(['as', 'viewpor
 /** A public page is looked at by a visitor: no persona, no role to compare. */
 export const PAGE_SPEC_KEYS: readonly string[] = Object.freeze(['viewport', 'journey', 'mock', 'expect', 'given', 'baseline']);
 
-const MAX_STEPS = 50;
 const MAX_EXPECT = 50;
-const VIEWPORTS: readonly string[] = Object.freeze(['desktop', 'tablet', 'mobile']);
-export const NODE_RE = /^[A-Za-z0-9_-]{1,80}$/;
+export { NODE_RE };
 const AS_RE = /^persona:[A-Za-z0-9_-]{1,40}$/;
 export const DOM_PATH_RE = /^dom\.node\.([A-Za-z0-9_-]{1,80})\.(exists|text|count)$/;
 
@@ -39,42 +38,6 @@ function nodeIdsOf(def: Obj, screenId: string): Set<string> {
 }
 
 const bad = (error: string, key: string, values: Record<string, string | number> = {}): SpecProblem => ({ error, key, values });
-
-const onlyKeys = (o: Obj, n: number): boolean => Object.keys(o).length === n;
-const isNodeId = (v: unknown): v is string => typeof v === 'string' && NODE_RE.test(v);
-
-/** { waitFor: { node } } or { waitFor: { text } } (either, or both). */
-function readWait(w: Obj): ProbeStep | null {
-    const { node, text } = w;
-    const okNode = node === undefined || isNodeId(node);
-    const okText = text === undefined || (typeof text === 'string' && text.length > 0 && text.length <= 200);
-    const named = [node, text].filter((x) => x !== undefined).length;
-    if (!okNode || !okText || named === 0 || !onlyKeys(w, named)) return null;
-    return { waitFor: { ...(node !== undefined ? { node: node as string } : {}), ...(text !== undefined ? { text: text as string } : {}) } };
-}
-
-function stepOf(raw: Obj): ProbeStep | null {
-    if (typeof raw.click === 'string') return isNodeId(raw.click) && onlyKeys(raw, 1) ? { click: raw.click } : null;
-    if (typeof raw.fill === 'string') return isNodeId(raw.fill) && typeof raw.value === 'string' && raw.value.length <= 500 && onlyKeys(raw, 2) ? { fill: raw.fill, value: raw.value } : null;
-    return isObject(raw.waitFor) && onlyKeys(raw, 1) ? readWait(raw.waitFor) : null;
-}
-
-function readStep(raw: unknown, i: number): ProbeStep | SpecProblem {
-    const step = isObject(raw) ? stepOf(raw) : null;
-    return step ?? bad(`journey[${i}] is { click: <node> }, { fill: <node>, value } or { waitFor: { node?, text? } }.`, 'studio_tests.err_journey_step', { n: i + 1 });
-}
-
-function readJourney(raw: unknown): ProbeStep[] | SpecProblem {
-    if (raw === undefined || raw === null) return [];
-    if (!Array.isArray(raw) || raw.length > MAX_STEPS) return bad(`journey is a list of at most ${MAX_STEPS} steps.`, 'studio_tests.err_journey', { max: MAX_STEPS });
-    const out: ProbeStep[] = [];
-    for (const [i, s] of raw.entries()) {
-        const step = readStep(s, i);
-        if ('error' in step) return step;
-        out.push(step);
-    }
-    return out;
-}
 
 const READS_HINT = 'Read dom.text, dom.node.<id>.exists|text|count, screen.shown, rows.<table>, sent, effects, fired or vars.';
 

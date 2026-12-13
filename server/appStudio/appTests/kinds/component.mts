@@ -22,6 +22,8 @@
  *   passed / failed         the expectations against what was drawn
  */
 
+import { isDeepStrictEqual } from 'node:util';
+import { readJourney, VIEWPORTS } from '../../testJourney.mts';
 import { createRequire } from 'node:module';
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { componentDecl, isComponentName } from '../../code/codeComponents.mts';
@@ -36,7 +38,7 @@ import type { CodeRenderOutcome } from '../../code/codeRender.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
-export const COMPONENT_SPEC_KEYS: readonly string[] = Object.freeze(['values', 'mocks', 'expect']);
+export const COMPONENT_SPEC_KEYS: readonly string[] = Object.freeze(['values', 'mocks', 'journey', 'viewport', 'expect']);
 const EXPECT_KEYS: readonly string[] = Object.freeze(['path', 'op', 'value']);
 const MAX_EXPECT = 20;
 
@@ -68,6 +70,10 @@ function readExpect(raw: unknown): Array<{ path: string; op: string; value?: unk
     return out;
 }
 
+function validViewport(value: unknown): boolean {
+    return typeof value === 'string' && VIEWPORTS.includes(value);
+}
+
 function check(def: Obj, target: Obj, args: Obj): CheckedSpec | SpecProblem {
     const named = readTestName(args.name);
     if ('error' in named) return named;
@@ -82,9 +88,16 @@ function check(def: Obj, target: Obj, args: Obj): CheckedSpec | SpecProblem {
     if (wrong.length) return { error: wrong.map((p) => p.message).join(' '), _fixHint: 'Give each declared prop a value of its type; a binding prop takes its rows as a list of objects.' };
     const mocked = mockProblems(decl, args.mocks);
     if (mocked.length) return { error: mocked.map((m) => m.message).join(' ') };
+    const journey = readJourney(args.journey, 'component');
+    if ('error' in journey) return journey;
+    if (args.viewport !== undefined && !validViewport(args.viewport)) {
+        return { error: `viewport is one of ${VIEWPORTS.join(', ')}.`, key: 'studio_tests.err_viewport', values: { list: VIEWPORTS.join(', ') } };
+    }
     const expect = readExpect(args.expect);
     if ('error' in expect) return expect;
     const spec: Obj = { values, ...(isObject(args.mocks) ? { mocks: args.mocks } : {}), expect };
+    if (journey.length) spec.journey = journey;
+    if (args.viewport) spec.viewport = args.viewport;
     return { name: named.name, spec, mockPaths: [], hints: [] };
 }
 
@@ -152,12 +165,26 @@ async function runTest(c: RunCtx, t: TestRow): Promise<TestReport> {
     const app = c.target.app as unknown as { id: string; userId: string; organizationId?: string | null };
     const off = await switchedOff(app.organizationId);
     if (off) return done({ status: 'error', code: 'switched_off', error: off });
-    const drawn = await renderFn({ app, def, component: componentOf(t.target), values: isObject(t.spec.values) ? t.spec.values : {}, mocks: isObject(t.spec.mocks) ? t.spec.mocks : {} });
+    const journey = readJourney(t.spec.journey, 'component');
+    if ('error' in journey) return done({ status: 'error', code: 'stale', error: journey.error });
+    const drawn = await renderFn({
+        app, def, component: componentOf(t.target), values: isObject(t.spec.values) ? t.spec.values : {},
+        mocks: isObject(t.spec.mocks) ? t.spec.mocks : {}, ...(journey.length ? { journey } : {}),
+        ...(typeof t.spec.viewport === 'string' ? { viewport: t.spec.viewport } : {}),
+    });
     if (!drawn.ok) {
         return drawn.code === 'unavailable'
             // no_renderer: this server cannot draw at all (the check before publication names it), not a hiccup.
             ? done({ status: 'infra', code: drawn.missing ? 'no_renderer' : 'infra', error: drawn.reason })
             : done({ status: 'error', code: drawn.code, error: drawn.reason });
+    }
+    if (drawn.interaction) {
+        const { target, index } = drawn.interaction;
+        return done({ status: 'failed', failures: [{
+            path: `journey[${index}]`, op: 'fits', expected: target, actual: null, pass: false,
+            reason: `Step ${index + 1} could not use “${target}”. Check the label and whether the control is visible, unique and enabled.`,
+            reasonMsg: { key: 'studio_tests.component_step_failed', values: { n: index + 1, target } },
+        }] });
     }
     const verdict = judgeDrawn({ text: drawn.text, calls: drawn.calls.map((x) => `${x.op}:${x.name}`), errors: drawn.errors }, t.spec.expect);
     // The bundle it passed on: the fast round runs it again when another bundle is pinned (componentImpact.mts).
@@ -174,7 +201,11 @@ export function componentsForForm(def: Obj): Obj[] {
             const spec = p as Obj;
             return { name: prop, type: String(spec.type), required: spec.required === true, ...(Array.isArray(spec.values) ? { values: spec.values } : {}) };
         });
-        return { name, label: typeof decl.label === 'string' && decl.label ? decl.label : name, props };
+        const events = Object.entries(isObject(decl.events) ? decl.events : {}).filter(([, event]) => isObject(event)).map(([key, event]) => {
+            const spec = event as Obj;
+            return { name: key, label: typeof spec.label === 'string' && spec.label ? spec.label : key, returns: spec.returns === true };
+        });
+        return { name, label: typeof decl.label === 'string' && decl.label ? decl.label : name, props, ...(events.length ? { events } : {}) };
     });
 }
 
@@ -195,10 +226,12 @@ export const componentTestKind: TestKind = {
     isSmoke: (spec) => (Array.isArray(spec.expect) ? spec.expect : []).every((e) => isObject(e) && e.path === 'errors'),
     expectations: (spec) => (Array.isArray(spec.expect) ? spec.expect.filter(isObject).map((e) => ({ path: String(e.path), op: String(e.op), ...(Object.hasOwn(e, 'value') ? { value: e.value } : {}) })) : []),
     changedParts(_def, _target, saved, next) {
-        const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+        const same = (a: unknown, b: unknown): boolean => isDeepStrictEqual(a ?? null, b ?? null);
         return [
             ...(same(saved.values, next.values) ? [] : ['values']),
             ...(same(saved.mocks, next.mocks) ? [] : ['mocks']),
+            ...(same(saved.journey ?? [], next.journey ?? []) ? [] : ['journey']),
+            ...(same(saved.viewport ?? 'desktop', next.viewport ?? 'desktop') ? [] : ['viewport']),
         ];
     },
     // Drawn against the fake broker with the values the test gives: nothing of the app is read or

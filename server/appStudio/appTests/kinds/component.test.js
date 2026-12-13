@@ -257,3 +257,33 @@ test('a server without a renderer: the test is infra with the code no_renderer, 
         assert.match(pending.text, /no headless screen renderer/);
     }
 });
+
+test('a saved interaction runs in its own viewport and fails on a missing target even if the text matches', async () => {
+    const journey = [{ fill: 'Find item', value: 'A' }, { click: 'Save A' }, { waitFor: { text: 'Open orders' } }];
+    const spec = { ...TITLE_TEST.spec, journey, viewport: 'mobile' };
+    const saved = await upsert({ ...TITLE_TEST, spec });
+    assert.equal(saved.ok, true);
+    assert.equal((await runAll()).verdict, 'passed');
+    assert.deepEqual(drawn[0].journey, journey);
+    assert.equal(drawn[0].viewport, 'mobile');
+    for (const patch of [{ journey: [] }, { viewport: 'desktop' }]) {
+        const refused = await upsert({ ...TITLE_TEST, spec: { ...spec, ...patch } });
+        assert.match(refused.error, /would change/);
+    }
+    _setComponentRenderer(async () => ({
+        ok: true, text: 'Open orders (1)', calls: [], errors: [], interaction: { index: 1, target: 'Save A' },
+    }));
+    const [report] = (await runAll({ tier: 'full' })).tests;
+    assert.equal(report.status, 'failed');
+    assert.deepEqual(report.failures[0].reasonMsg, { key: 'studio_tests.component_step_failed', values: { n: 2, target: 'Save A' } });
+});
+
+test('component steps accept bounded labels and values only', async () => {
+    for (const journey of [[{ click: ' ' }], [{ click: 'Save', value: 'extra' }], [{ fill: 'Search', value: 'x'.repeat(501) }],
+        [{ waitFor: {} }], [{ click: 'a'.repeat(161) }], Array(9).fill({ click: 'A' })]) {
+        const result = await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, journey } });
+        assert.ok(result.error);
+    }
+    assert.ok((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, viewport: 'big' } })).error);
+    assert.equal(drawn.length, 0);
+});

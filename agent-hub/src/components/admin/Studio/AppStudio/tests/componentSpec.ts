@@ -1,3 +1,4 @@
+import { stepOf, stepReady, stepSpec, type JourneyStep } from './screenSpec';
 import type { ComponentInfo } from './testsApi';
 
 /**
@@ -10,7 +11,18 @@ import type { ComponentInfo } from './testsApi';
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-export interface ComponentForm { values: Record<string, string>; shows: string }
+export interface ComponentForm {
+    values: Record<string, string>;
+    shows: string;
+    journey: JourneyStep[];
+    viewport: string;
+    replies: Record<string, string>;
+    calls: string[];
+}
+
+function emitted(e: unknown): e is { value: string } {
+    return isObj(e) && e.path === 'calls' && e.op === 'contains' && typeof e.value === 'string' && e.value.startsWith('emit:');
+}
 
 const SHOWS_OP = 'contains';
 const isShows = (e: unknown): boolean => isObj(e) && e.path === 'text' && e.op === SHOWS_OP;
@@ -23,8 +35,14 @@ function asText(v: unknown): string {
 
 export function formOf(spec: Obj): ComponentForm {
     const values = isObj(spec.values) ? spec.values : {};
-    const shows = (Array.isArray(spec.expect) ? spec.expect : []).find(isShows) as Obj | undefined;
+    const expect = Array.isArray(spec.expect) ? spec.expect : [];
+    const shows = expect.find(isShows) as Obj | undefined;
+    const replies = isObj(spec.mocks) && isObj(spec.mocks.events) ? spec.mocks.events : {};
     return {
+        journey: (Array.isArray(spec.journey) ? spec.journey : []).map(stepOf).filter((s): s is JourneyStep => s !== null),
+        viewport: typeof spec.viewport === 'string' ? spec.viewport : 'desktop',
+        replies: Object.fromEntries(Object.entries(replies).map(([k, v]) => [k, asText(v)])),
+        calls: expect.filter(emitted).map(e => e.value.slice('emit:'.length)),
         values: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, asText(v)])),
         shows: typeof shows?.value === 'string' ? shows.value : '',
     };
@@ -50,15 +68,45 @@ export function valueOf(type: string, text: string): { value?: unknown; bad?: tr
     return { value: text };
 }
 
-/** The spec with the form written into it, or the first prop whose box holds no value of its type. */
-export function withForm(spec: Obj, component: ComponentInfo | undefined, form: ComponentForm): { spec: Obj } | { badProp: string } {
+function expectations(spec: Obj, form: ComponentForm) {
+    // Only the first text check is shown in this form. Preserve additional assertions from the builder.
+    const all = Array.isArray(spec.expect) ? spec.expect : [];
+    const primary = all.findIndex(isShows);
+    const others = all.filter((e, i) => i !== primary && !emitted(e));
+    const shows = form.shows.trim();
+    const expect = [
+        ...(shows ? [{ path: 'text', op: SHOWS_OP, value: shows }] : []),
+        ...form.calls.map(name => ({ path: 'calls', op: 'contains', value: 'emit:' + name })),
+        ...others,
+    ];
+    return expect.length ? expect : [{ path: 'errors', op: 'isEmpty' }];
+}
+
+function withReplies(spec: Obj, form: ComponentForm): Obj {
+    const mocks = isObj(spec.mocks) ? spec.mocks : {};
+    const events = isObj(mocks.events) ? { ...mocks.events } : {};
+    for (const [name, reply] of Object.entries(form.replies)) {
+        if (asText(events[name]) === reply) continue;
+        if (reply) events[name] = reply;
+        else delete events[name];
+    }
+    if (!Object.keys(events).length && !mocks.events) return {};
+    return { mocks: { ...mocks, events } };
+}
+
+/** The saved spec retains typed mock answers, additional assertions and query data. */
+export function withForm(spec: Obj, component: ComponentInfo | undefined, form: ComponentForm): { spec: Obj } | { badProp: string } | { missing: 'journey' } {
+    if (form.journey.some(step => !stepReady(step))) return { missing: 'journey' };
     const values: Obj = {};
     for (const prop of component?.props ?? []) {
         const read = valueOf(prop.type, form.values[prop.name] ?? '');
         if (read.bad) return { badProp: prop.name };
         if (read.value !== undefined) values[prop.name] = read.value;
     }
-    const others = (Array.isArray(spec.expect) ? spec.expect : []).filter((e) => !isShows(e));
-    const expect = form.shows.trim() ? [{ path: 'text', op: SHOWS_OP, value: form.shows.trim() }, ...others] : others;
-    return { spec: { ...spec, values, expect: expect.length ? expect : [{ path: 'errors', op: 'isEmpty' }] } };
+    const { journey: _j, viewport: _v, ...rest } = spec;
+    return { spec: {
+        ...rest, values, ...withReplies(spec, form), expect: expectations(spec, form),
+        ...(form.viewport !== 'desktop' ? { viewport: form.viewport } : {}),
+        ...(form.journey.length ? { journey: form.journey.map(stepSpec) } : {}),
+    } };
 }

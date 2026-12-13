@@ -10,8 +10,7 @@ import type { ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
 import useConfirm from '@/components/shared/useConfirm';
-import FormField from '@/components/shared/FormField';
-import SegmentedControl from '@/components/shared/SegmentedControl';
+import TestViewport from './TestViewport';
 import { Button } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
 import { Checkbox, Select, TextField } from '@/ui/fields';
@@ -20,7 +19,7 @@ import { useBaseline, useBaselineAnswer, useSaveTest } from './testsApi';
 import { FormError, IntentField, NameField } from './TestFields';
 import JourneyEditor from './JourneyEditor';
 import SnapshotDiff, { readableWords } from './SnapshotDiff';
-import { screenFormOf, VIEWPORTS, withScreenForm } from './screenSpec';
+import { screenFormOf, withScreenForm } from './screenSpec';
 import type { PersonaInfo, ScreenForm, ScreenInfo } from './screenSpec';
 import { testErrorText } from './actionWords';
 import { readSpec, specText } from './testsModel';
@@ -28,12 +27,6 @@ import { noticeOfSave, useGuardedClose } from './testDrawerParts';
 
 const LABEL = 'text-xs font-medium text-[var(--ui-text-muted)]';
 const HELP = 'text-xs text-[var(--ui-text-subtle)]';
-
-const VIEWPORT_WORDS: Record<string, [string, string]> = {
-    desktop: ['studio_tests.viewport_desktop', 'Desktop'],
-    tablet: ['studio_tests.viewport_tablet', 'Tablet'],
-    mobile: ['studio_tests.viewport_mobile', 'Phone'],
-};
 
 function useWrite() {
     const { t } = useTranslation();
@@ -70,14 +63,7 @@ function ScreenSpecFields({ form, screens, personas, disabled, withScreen, onCha
                     {personas.map((who) => <option key={who.key} value={`persona:${who.key}`}>{who.label}{who.role ? ` (${who.role})` : ''}</option>)}
                 </Select>
             </div>
-            <FormField label={t('studio_tests.field_viewport', 'Window size')}>
-                <SegmentedControl
-                    value={form.viewport}
-                    onChange={(v: string) => onChange({ ...form, viewport: v })}
-                    options={VIEWPORTS.map((v) => ({ value: v, label: t(VIEWPORT_WORDS[v][0], VIEWPORT_WORDS[v][1]) }))}
-                    size="sm" disabled={disabled} ariaLabel={t('studio_tests.field_viewport', 'Window size')}
-                />
-            </FormField>
+            <TestViewport value={form.viewport} disabled={disabled} onChange={(viewport) => onChange({ ...form, viewport })} />
             <JourneyEditor steps={form.journey} nodes={nodes} disabled={disabled} onChange={(journey) => onChange({ ...form, journey })} />
             <div className="flex flex-col gap-1">
                 <label htmlFor={ids.shows} className={LABEL}>{t('studio_tests.screen_shows', 'Text the page must show')}</label>
