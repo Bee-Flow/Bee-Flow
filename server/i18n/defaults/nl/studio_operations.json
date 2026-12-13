@@ -9,6 +9,7 @@
         "studio_operations.cancel": "Annuleren",
         "studio_operations.changed": "De regel is gewijzigd. Open de regel opnieuw om de laatste versie te bewerken.",
         "studio_operations.clear": "Zoeken wissen",
+        "studio_operations.close_search": "Zoeken sluiten",
         "studio_operations.data": "Regels",
         "studio_operations.date": "Datum",
         "studio_operations.day": "Dag",
@@ -19,6 +20,7 @@
         "studio_operations.estimate_desc": "Groepeer regels, bewerk aantallen en bereken kosten.",
         "studio_operations.estimate_help": "Kies het aantal en de stukprijs. Kies voor arbeidskosten ook de uren per stuk en het uurtarief.",
         "studio_operations.extras": "Extra velden",
+        "studio_operations.find_screen": "Scherm zoeken",
         "studio_operations.finish": "Afronden",
         "studio_operations.hour_short": "u",
         "studio_operations.hours": "Uren",
@@ -35,6 +37,7 @@
         "studio_operations.move_failed": "Verplaatsen is mislukt. Controleer de huidige planning en probeer het opnieuw.",
         "studio_operations.next": "Volgende periode",
         "studio_operations.no_lines": "Nog geen calculatieregels.",
+        "studio_operations.no_page": "Geen schermen gevonden. Probeer een andere naam.",
         "studio_operations.no_resource": "Geen medewerkers of middelen gevonden.",
         "studio_operations.no_work": "Geen taken in deze weergave.",
         "studio_operations.over": "Overbezet",
@@ -50,6 +53,7 @@
         "studio_operations.queue": "Werklijst",
         "studio_operations.queue_desc": "Zoek, bekijk en voltooi taken op datum en status.",
         "studio_operations.queue_help": "Koppel het statusveld en geef aan welke waarde een afgeronde taak heeft. Koppel de taakactie onder Acties.",
+        "studio_operations.quick": "Snelkoppeling",
         "studio_operations.rate": "Uurtarief",
         "studio_operations.resource": "Medewerker of middel",
         "studio_operations.save": "Opslaan",
@@ -71,11 +75,14 @@
         "studio_operations.when_line": "Bij het opslaan van een regel",
         "studio_operations.when_move": "Bij het verplaatsen van een afspraak",
         "studio_operations.when_slot": "Bij het inplannen van een afspraak",
+        "studio_operations.workspace": "Werkruimte",
+        "studio_operations.workspace_hint": "Groepeer schermen in de zijbalk en zoek ze met Ctrl+K. De eerste drie schermkoppelingen verschijnen bovenaan.",
         "studio_operations.workweek": "Werkweek"
     },
     "sameAsEnglish": [
         "studio_operations.details",
         "studio_operations.open",
+        "studio_operations.shortcut",
         "studio_operations.status"
     ]
 }

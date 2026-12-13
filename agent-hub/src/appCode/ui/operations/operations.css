@@ -71,7 +71,7 @@
 }
 .bfo .bfo-primary {
     font-weight: 600;
-    color: var(--app-on-primary, #fff);
+    color: var(--app-primary-contrast, #fff);
     background-color: var(--op-accent);
     border-color: var(--op-accent);
 }

@@ -164,7 +164,7 @@ const DESIGN_SPEC = Object.freeze(/** @satisfies {Record<string, DesignSpecEntry
 //             For dense tool-shaped apps where the screen is the workspace.
 //   none    — (schema 3, navShell.mts) no navigation chrome at all: a single-screen or
 //             embedded app. The viewer keeps a small corner menu.
-const NAV_STYLES = Object.freeze(['tabs', 'sidebar', 'mega', 'rail', 'none']);
+const NAV_STYLES = Object.freeze(['tabs', 'sidebar', 'mega', 'rail', 'none', 'workspace']);
 const NAV_DEFAULT_STYLE = 'tabs';
 const MAX_NAV_GROUPS = 10;
 const MAX_NAV_GROUP_LABEL = 40;

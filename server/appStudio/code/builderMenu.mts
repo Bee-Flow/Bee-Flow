@@ -98,7 +98,7 @@ const ACTION_NOTE = [
     'For app behavior, read the existing action with app_get_action before editing. Patch a step by path with app_update_step. Check all callers before changing a shared action. An explanation request is read-only.',
     'Use a formula for simple math. For allocation, parsing or multi-row decisions write a code step in an app_set_action sequence yourself. Include purpose (one short sentence in the app language), inputs (named bindings), code (function main(inputs, ctx) returning JSON) and resultVar. A records input is bounded (50 by default, 200 max). Never present partial sums as totals.',
     'Keep writes, AI and approvals in separate Bee Flow steps. Explain effects and failure paths in everyday words. Never ask the user to draw a flow or write code.',
-    'For a multi-module app, set up real screens and group them by task with app_set_nav_groups. Use app_set_shell to match the navigation to the work.',
+    'For a multi-module app, set up real screens and group them by task with app_set_nav_groups. Use app_set_shell { style: "workspace", items: [{ label, screenId, icon }] } for a grouped sidebar with search and quick creation links.',
 ].join(' ');
 
 const ON_NOTE = [

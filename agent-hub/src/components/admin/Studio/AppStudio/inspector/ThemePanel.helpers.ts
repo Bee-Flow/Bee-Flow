@@ -41,6 +41,7 @@ export const widthLabels = (t: (key: string | undefined, fallbackOrParams?: stri
 export const refreshLabels = (t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string): Record<number, string> => ({ 0: t('studio_apps_insp.theme.refresh_off', 'Off'), 15: '15s', 30: '30s', 60: '1m', 300: '5m' });
 
 export const navStyleLabels = (t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string): Record<string, string> => ({
+    workspace: t('studio_operations.workspace', 'Workspace'),
     tabs: t('studio_apps_insp.theme.nav_tabs', 'Tabs'),
     sidebar: t('studio_apps_insp.theme.nav_sidebar', 'Sidebar'),
     mega: t('studio_apps_insp.theme.nav_mega', 'Mega'),

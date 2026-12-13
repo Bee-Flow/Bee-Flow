@@ -258,11 +258,12 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
                 <div className="flex flex-col gap-4">
                     <FormField
                         label={t('studio_apps_insp.theme.nav_style', 'Style')}
-                        hint={t('studio_apps_insp.theme.nav_style_hint', "Tabs along the top, a sidebar or an icon rail on the left, or Mega — a top bar whose groups open a panel with a description per screen. Group screens via the screen strip's menu; Mega needs at least one group.")}
+                        hint={nav?.style === 'workspace' ? t('studio_operations.workspace_hint', 'Group screens in a sidebar and use Ctrl+K to find them. The first three screen links appear in the top bar.') : t('studio_apps_insp.theme.nav_style_hint', "Tabs along the top, a sidebar or an icon rail on the left, or Mega — a top bar whose groups open a panel with a description per screen. Group screens via the screen strip's menu; Mega needs at least one group.")}
                     >
                         <SegmentedControl
                             value={nav?.style && NAV_STYLES.includes(nav.style) ? nav.style : NAV_DEFAULT_STYLE}
                             onChange={(v) => commitNav({ style: v })}
+                            className="grid! grid-cols-3"
                             options={(NAV_STYLES as string[]).map((v) => ({ value: v, label: navStyleLabels(t)[v] || v }))}
                             size="sm"
                             fullWidth

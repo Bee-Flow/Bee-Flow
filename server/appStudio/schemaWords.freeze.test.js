@@ -75,6 +75,7 @@ const VERSION_5 = Object.freeze([
     'stepFields.code.purpose',
     'stepFields.send_view.guard',
     'stepKinds.send_view',
+    'values.nav.style.workspace',
     'values.screen.kind.code',
 ]);
 
