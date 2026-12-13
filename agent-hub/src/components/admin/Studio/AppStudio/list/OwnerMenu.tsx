@@ -1,8 +1,8 @@
 import { Download, FolderOpen, Loader2, MoreVertical, Pencil, Trash2, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { StudioApp } from './types';
 import useTranslation from '@/hooks/useTranslation';
-import IconButton from '@/components/shared/IconButton';
+import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import toast from '@/components/shared/Toast';
 import { errorBodyRecord, messageOf } from '@/utils/caughtError';
 import { studioAppsApi } from '../studioAppsApi';
@@ -21,16 +21,8 @@ function OwnerMenu({ app, onOpen, onRename, onDelete }: OwnerMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [exporting, setExporting] = useState(false);
-    const rootRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        if (!open) return undefined;
-        const onDocMouseDown = (e: MouseEvent) => {
-            if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-        };
-        document.addEventListener('mousedown', onDocMouseDown);
-        return () => document.removeEventListener('mousedown', onDocMouseDown);
-    }, [open]);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const close = useCallback(() => setOpen(false), []);
 
     const downloadApp = async () => {
         setExporting(true);
@@ -65,33 +57,22 @@ function OwnerMenu({ app, onOpen, onRename, onDelete }: OwnerMenuProps) {
     );
 
     return (
-        <div
-            ref={rootRef}
-            className="absolute top-2 right-2"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-        >
-            <IconButton
-                ariaLabel={t('studio_apps_bi.list.actions_for', 'Actions for {name}', { name: app.name })}
+        <>
+            <button type="button" ref={trigger}
+                className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]"
+                aria-label={t('studio_apps_bi.list.actions_for', 'Actions for {name}', { name: app.name })}
                 title={t('studio_apps_bi.list.app_actions', 'App actions')}
-                size="sm"
-                onClick={() => setOpen((v) => !v)}
-                className={open || exporting ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity'}
-            >
-                {exporting ? <Loader2 className="animate-spin" /> : <MoreVertical />}
-            </IconButton>
-            {open && (
-                <div
-                    role="menu"
-                    className="absolute right-0 mt-1 w-max min-w-36 py-1 rounded-lg border shadow-lg z-20 [border-color:var(--border-subtle)] [background:var(--bg-secondary)]"
-                >
-                    {item(t('studio_apps_bi.list.open', 'Open'), FolderOpen, onOpen)}
-                    {item(t('studio_apps_bi.list.rename', 'Rename'), Pencil, onRename)}
-                    {!exporting && item(t('studio_app_transfer.export', 'Export without table data'), Download, downloadApp)}
-                    {item(t('studio_apps_bi.list.delete', 'Delete'), Trash2, onDelete, true)}
-                </div>
-            )}
-        </div>
+                aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(v => !v)}>
+                {exporting ? <Loader2 size={16} aria-hidden className="animate-spin" /> : <MoreVertical size={16} aria-hidden />}
+            </button>
+            <AnchoredMenu open={open} anchorRef={trigger} align="right" width={240} role="menu" onClose={close}
+                aria-label={t('studio_apps_bi.list.actions_for', 'Actions for {name}', { name: app.name })}>
+                {item(t('studio_apps_bi.list.open', 'Open'), FolderOpen, onOpen)}
+                {item(t('studio_apps_bi.list.rename', 'Rename'), Pencil, onRename)}
+                {!exporting && item(t('studio_app_transfer.export', 'Export without table data'), Download, downloadApp)}
+                {item(t('studio_apps_bi.list.delete', 'Delete'), Trash2, onDelete, true)}
+            </AnchoredMenu>
+        </>
     );
 }
 

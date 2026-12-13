@@ -1315,11 +1315,6 @@
       "count": 1
     }
   },
-  "src/components/admin/Studio/AppStudio/list/OwnerMenu.tsx": {
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
   "src/components/admin/Studio/AppStudio/list/TemplateGallery.tsx": {
     "max-lines-per-function": {
       "count": 1

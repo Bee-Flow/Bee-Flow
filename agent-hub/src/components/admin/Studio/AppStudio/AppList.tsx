@@ -314,10 +314,9 @@ function AppListSection({ loading, failed, startBrief, apps, editableIds, onOpen
                             style={CARD_STYLE}
                         >
                             <CardBody app={app} />
-                            <span
-                                className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity text-[var(--text-secondary)]"
-                            >
-                                {t('studio_apps_bi.list.open', 'Open')} <ExternalLink className="w-3 h-3" />
+                            <span className="absolute right-3 top-3 text-[var(--text-secondary)]">
+                                <ExternalLink size={15} aria-hidden />
+                                <span className="sr-only">{t('studio_workspace.gallery_shared', 'Shared with me')}</span>
                             </span>
                         </a>
                     );
@@ -325,27 +324,18 @@ function AppListSection({ loading, failed, startBrief, apps, editableIds, onOpen
                 return (
                     <div
                         key={app.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => onOpen?.(app)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                onOpen?.(app);
-                            }
-                        } }
-                        className={`${CARD_CLASSES} flex min-w-0 cursor-pointer flex-col focus-visible:ring-2`}
+                        className={`${CARD_CLASSES} flex min-w-0 cursor-pointer flex-col`}
                         style={CARD_STYLE}
                     >
                         {/* An app this person builds next to its owner opens in the editor; renaming and deleting stay with the owner. */}
                         {app.buildRole === 'builder' ? (
                             <>
-                                <CardBody app={app} />
+                                <CardBody app={app} onOpen={() => onOpen(app)} />
                                 <span className="mt-1 text-[11px] font-medium text-[var(--text-secondary)]">{t('studio_builders.role_builder', 'Builder')}</span>
                             </>
                         ) : (
                             <>
-                                <CardBody app={app} onUpgrade={setUpgradeTarget} />
+                                <CardBody app={app} onOpen={() => onOpen(app)} onUpgrade={setUpgradeTarget} />
                                 <OwnerMenu
                                     app={app}
                                     onOpen={() => onOpen?.(app)}

@@ -126,6 +126,24 @@ describe('AppList', () => {
         expect(studioAppsApi.listMine).toHaveBeenCalledOnce();
     });
 
+    it('keeps the card action menu separate from opening an app, including from the keyboard', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        const menu = await screen.findByRole('button', { name: 'Actions for My tracker' });
+        menu.focus();
+        await user.keyboard('{Enter}');
+        expect(await screen.findByRole('menuitem', { name: 'Open' })).toHaveFocus();
+        await user.keyboard('{ArrowDown}');
+        expect(screen.getByRole('menuitem', { name: 'Rename' })).toHaveFocus();
+        await user.keyboard('{Escape}');
+        expect(menu).toHaveFocus();
+        expect(onOpen).not.toHaveBeenCalled();
+        screen.getByRole('button', { name: 'My tracker' }).focus();
+        await user.keyboard('{Enter}');
+        expect(onOpen).toHaveBeenCalledOnce();
+    });
+
     it('calls onOpen with the app when an owned card is clicked', async () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();

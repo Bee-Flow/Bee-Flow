@@ -55,6 +55,7 @@ function StoragePill({ ratio }: { ratio?: number }) {
 interface CardBodyProps {
     app: StudioApp;
     onUpgrade?: (app: StudioApp) => void;
+    onOpen?: () => void;
 }
 
 function TemplateUpdatePill({ app, onUpgrade }: CardBodyProps) {
@@ -66,7 +67,7 @@ function TemplateUpdatePill({ app, onUpgrade }: CardBodyProps) {
             type="button"
             onClick={(e) => { e.stopPropagation(); onUpgrade(app); }}
             onKeyDown={(e) => e.stopPropagation()}
-            className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold transition-opacity hover:opacity-80 [background:rgba(59,130,246,0.12)] [color:#2563eb]!"
+            className="relative inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold transition-opacity hover:opacity-80 [background:rgba(59,130,246,0.12)] [color:#2563eb]!"
             title={t('studio_apps_bi.list.update_title', 'New template version available (v{from} → v{to})', { from: fromVersion, to: toVersion })}
         >
             {t('studio_apps_bi.list.update_available', 'Update available')}
@@ -74,7 +75,7 @@ function TemplateUpdatePill({ app, onUpgrade }: CardBodyProps) {
     );
 }
 
-function CardBody({ app, onUpgrade }: CardBodyProps) {
+function CardBody({ app, onUpgrade, onOpen }: CardBodyProps) {
     const { t } = useTranslation();
     return (
         <>
@@ -87,7 +88,12 @@ function CardBody({ app, onUpgrade }: CardBodyProps) {
                 </span>
                 <div className="flex-1 min-w-0 pt-0.5">
                     <div className="truncate text-sm font-semibold text-[var(--text-primary)]" title={app.name}>
-                        {app.name}
+                        {onOpen ? (
+                            <button type="button" className="block w-full truncate text-left after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2"
+                                onClick={onOpen}>
+                                {app.name}
+                            </button>
+                        ) : app.name}
                     </div>
                     {app.description ? (
                         <div className="text-xs mt-0.5 line-clamp-2 text-[var(--text-secondary)]">

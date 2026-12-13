@@ -45,9 +45,9 @@ export default function AppCollection({ apps, editableIds, children }: Props) {
     const reset = () => { setQuery(''); setAccess('all'); setStatus('any'); };
     const filtering = query || access !== 'all' || status !== 'any';
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="@container flex min-h-0 flex-1 flex-col">
             <div className="flex flex-wrap items-center gap-2 px-4 pt-4">
-                <label className="relative min-w-0 max-w-[32rem] flex-[1_1_18rem]">
+                <label className="relative min-w-0 flex-[1_1_100%] @min-[54rem]:max-w-[32rem] @min-[54rem]:flex-[1_1_16rem]">
                     <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-2.5 text-[var(--text-tertiary)]" />
                     <input type="search" className={CHOICE + ' w-full pl-9'} value={query} onChange={e => setQuery(e.target.value)}
                         aria-label={t('studio_workspace.gallery_find', 'Search apps')}
