@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_RUNTIME, type RuntimeValue } from '../RuntimeContext';
+import { actionResults } from './actionResult';
 import { frameVars, limitsOf, readMeasuresVia, readRecordsVia, runtimePorts } from './useCodeBroker';
 
 const DECL = { vars: { filter: { type: 'string', write: true }, seen: { type: 'number' } } };
@@ -30,13 +31,15 @@ describe('useCodeBroker helpers', () => {
     });
 
     it('runs an action with the instance item and answers that run\'s own result', async () => {
-        const runAction = vi.fn((_id: string, opts?: { onSettled?: (ok: boolean, result?: unknown) => void }) => { opts?.onSettled?.(true, { approved: true }); });
+        const runAction = vi.fn((_id: string, opts?: { onSettled?: (ok: boolean, result?: unknown) => void }) => { opts?.onSettled?.(true, { approved: true, internal: 'private' }); });
         const setVar = vi.fn();
         const navigate = vi.fn();
-        const rt: RuntimeValue = { ...DEFAULT_RUNTIME, runAction, setVar, navigate, scope: { ...DEFAULT_RUNTIME.scope, item: { id: 'row' }, index: 2 } };
+        const contracts = actionResults({ act1: { kind: 'sequence', resultShape: { fields: { approved: 'boolean' } } } });
+        const rt: RuntimeValue = { ...DEFAULT_RUNTIME, runAction, setVar, navigate, actionResults: contracts, scope: { ...DEFAULT_RUNTIME.scope, item: { id: 'row' }, index: 2 } };
         const ports = runtimePorts('app1', () => rt);
         await expect(ports.runAction('act1', 5)).resolves.toEqual({ ok: true, result: { approved: true } });
         expect(runAction).toHaveBeenCalledWith('act1', expect.objectContaining({ value: 5, item: { id: 'row' }, index: 2 }));
+        await expect(ports.runAction('other', 5)).resolves.toEqual({ ok: true, result: null });
         ports.setVar('appFilter', 'x');
         ports.navigate('scr1', { id: 4 });
         expect(setVar).toHaveBeenCalledWith('appFilter', 'x');
