@@ -62,31 +62,83 @@ A check that is stopped is not retried in another way: there is no older compile
 
 ## Code components
 
-A code component is a typed TSX component of several files that the AI builder writes for one app
-and the owner places like any other part. It is off by default: `STUDIO_APP_CODE_COMPONENTS_ENABLED=1`
-turns it on, and it works only while `STUDIO_APP_CODE_ENABLED` is on. An app with code components is
-a version 4 definition.
+Choose **Custom with AI** when you want the builder to design an entire workflow.
+The same component can fill a screen or appear in several places with different settings.
+To add it to an existing app, ask for a new screen and name the tables, roles and actions
+the screen needs. A blank home page can become the first custom screen. Existing controls
+on a page prevent that conversion.
 
-- **The code** lives in the app's code tree (`components/<Name>/…`, `lib/…`), stored by content
-  hash. The builder writes it with the `app_code_*` tools (list, read, write, edit, delete,
-  component, build, types, promote_block) and declares each component with `app_code_component`:
-  its props (a value, or a `records` binding of a declared shape), its events, variables and
-  targets. A component's props never reach a raw table.
-- **The build** runs on the server: TypeScript 7 checks the tree against the app's data model and
-  esbuild bundles it. A component may import React 19, `@beeflow/app` (`emit`, `useTheme`),
-  `@beeflow/ui` (a virtualised table, form fields, buttons), the vendor libraries this server offers
-  (see `STUDIO_APP_CODE_VENDORS_OFF`) and its own files; any other import fails the build. A
-  green build is pinned in the definition (`code`), and a build a saved version pins is kept, so
-  restoring that version draws again without a rebuild.
-- **In the editor** the palette has a group with the app's declared components, plus "Open
-  code" and "All files", which show the files and the build state read only in a panel on the
-  right. The inspector of an instance turns that instance on or off, sets a fixed value for each
-  simple prop, and shows the component's code.
-- **In the browser** an instance is drawn from the pinned bundle in the same sealed frame as a React
-  block, with the frame runtime of code components. An instance turned off draws nothing; without a
-  green build, or with code components off, a viewer sees nothing and the editor says why.
-- **Publishing** an app with code components needs a green build made for the current schemas and
-  data model; a red, stale or missing build is refused under every review policy.
+The server setting `STUDIO_APP_CODE_COMPONENTS_ENABLED=1` enables this option when
+`STUDIO_APP_CODE_ENABLED` and the organisation's policy allow it. Code components
+require schema version 4 or later. A code screen requires sign-in. It can run in a
+desktop or phone browser. Open it on the web when using the native mobile client.
+
+### Connect a custom screen
+
+A screen's interface stays in an isolated frame. Bind records to props for small lists
+or declare a query with parameters for larger lists. Use app tables or models that
+the viewer can read. A raw warehouse table cannot be a component's data source.
+
+For example, declare a component called `Stock` with a `find` query, a table row
+shape and the parameters `term` (string) and `cursor` (cursor). On the instance,
+set the query to read the articles table with a filter on its name using
+`{ "param": "term" }`. The generated row type is `Stock_find_Row`.
+
+```tsx
+import { useState } from 'react'
+import { useQuery } from '@beeflow/app'
+
+export default function Stock() {
+    const [term, setTerm] = useState('')
+    const page = useQuery<Stock_find_Row>('find', { term })
+    return <main>
+        <label>Article <input value={term} onChange={e => setTerm(e.target.value)} /></label>
+        {page.loading && <p role="status">Loading…</p>}
+        {page.error && <button onClick={page.refresh}>Try again</button>}
+        <ul>{page.rows.map(row => <li key={row.id}>{row.name}</li>)}</ul>
+        {page.hasMore && <button disabled={page.loadingMore} onClick={page.loadMore}>More</button>}
+    </main>
+}
+```
+
+Changing the search text starts a new read. A delayed result for the previous search
+cannot replace the current one. Use the returned `total` or a measure for totals.
+Pass `null` as the query name to pause a read. Use `query` for one-off reads.
+
+Wire a named event to an app action and pass a value such as `{ id, quantity }` to
+`await emit('receive', value)`. The action can read `value.id` and `value.quantity`.
+Check `ok` before showing success. On success refresh the table or call
+`page.refresh()` for a query. An update of one record can pass its `updated_at`
+stamp to `expectedUpdatedAt` to detect competing changes.
+
+**Logic** lists every event declared by a custom component. Filter by **Not linked**
+to find the missing actions. As the app owner, choose an existing action and
+press **Link**, or use **Set up with AI** to describe the behaviour. The builder
+can link local actions while a separate request for an outbound action awaits
+your decision. Check the destination and the data the action needs before you agree.
+
+A computation or AI action can return a result for the user to review. Declare the
+event with `returns: true`, set a `resultShape` on its sequence and use a **Return**
+step. With `{ "fields": { "title": "string" } }`, only `title` is handed back.
+An absent or mistyped field becomes null. A JSON field can contain a whole object,
+so prefer named fields when you know what the screen needs. Ask for explicit confirmation
+before a separate save action writes the proposal.
+
+### Build, review and publish
+
+- The builder can declare, write and build a new TSX component in one
+  `app_code_component` call. It can also split files across `components/<Name>/` and
+  `lib/`. `app_code_screen` connects a page to the navigation and role rules.
+- TypeScript checks the code against the app's model. Imports include React,
+  `@beeflow/app`, `@beeflow/ui`, the enabled vendor libraries and the app's own files.
+  App variables, navigation and actions use declared names. Bee Flow resolves them for
+  the particular instance and viewer.
+- Review the files and build status in **Open code**. Use **Logic** to see events and
+  their actions without reading source. Ask the builder to test components with
+  fictional inputs and mocked actions. Try both a wide and narrow screen in **Preview**.
+- A successful build pins a bundle to the draft version. Existing saved versions retain
+  their bundles. Publishing requires a successful build against the current schemas and
+  data model even when a review policy is disabled.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|

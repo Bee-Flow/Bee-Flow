@@ -185,11 +185,14 @@ column mapping and transformations stay in place.
 
 ## A database as a source
 
-A table or view of a PostgreSQL or Firebird database can be a source (`kind: "database"`). In the
-wizard choose **Database**, then your saved connection (a PostgreSQL database is connected right
-there with **Connect a database**; its password is stored sealed with your other connections and
-is never shown again; a Firebird database uses the connection of Settings → Connections), the
-table or view and the columns to read.
+Open **Data → Sources** and add a **Database** source. Choose PostgreSQL or
+Firebird and select a saved connection or create one here. Give each database a
+recognisable name. Use an account with read access to the tables or views you need.
+
+**Test connection** makes a read-only check with the settings on screen. It does
+not save a connection or import any rows. Saving checks the connection too. A
+failed check leaves the form open so you can correct it. An existing Firebird
+connection from Settings can still be selected.
 
 You can search by schema and name and queue additional tables or views from the same
 connection. Check the columns, key and load settings separately for each. Adding one draft
@@ -240,6 +243,20 @@ other system posts JSON (one row, a list, or `{ "events": [...] }`) to the addre
   that is off all answer the same 404. The limits are `STUDIO_WH_INBOX_*`.
 - The waiting rows are a copy of data: they are erased with a person like the raw table, and dropped
   after `STUDIO_WH_INBOX_DAYS`.
+
+## Refresh a source
+
+In the source settings choose **Manual**, **Every 15 min**, **Hourly**,
+**Every 24 hours** or enter a custom interval in minutes. The organisation's
+minimum interval applies. Save your changes and confirm the source when requested.
+An interval is measured from the preceding load. Use **Load now** for an immediate
+refresh. Check the load history for the number of rows inserted or updated.
+
+For example, load sales and stock separately. In **Transform**, group stock by
+article before joining it to sales by article. This avoids repeating a sale for
+every warehouse location. Check the preview and totals, then publish the model.
+After a refresh compare the totals again, including a changed row and a new row.
+If a database read fails, correct access to the source before retrying.
 
 ## How fresh a table is
 

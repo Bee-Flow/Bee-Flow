@@ -53,8 +53,18 @@ says so.
 Choose **Create report** in a table's measure group for a screen with one to three saved,
 parameter-free base measures on that table. Select a breakdown and the first measure for
 the chart. The cards show totals. The chart and grid show up to ten categories or the most
-recent 120 months. Select a group in the chart in Preview to filter the report and clear
-the selection to restore the totals. A measure report uses aggregated values throughout.
+recent 120 months.
+
+In **Filter the whole screen**, select up to four text, choice, date or yes/no fields.
+These filters apply to the totals, chart and table together. A date column lets you
+set a start and end date. For a measure report you can also offer relative periods
+such as last month.
+
+Use **Drill down in the chart** to choose a second level. For example, group revenue
+by region, then by month. In **Preview**, filter to booked orders, select a region
+and choose its monthly breakdown. Open the underlying rows to check a number or
+search for a particular order. The viewer's permissions still apply. Clear the
+selection and filters to return to the original totals.
 
 In the inspector of a stat, a chart or a table, choose **Measures** as the source (under
 **Something else**). Pick one or more measures, and what to split them by: nothing (one total) or

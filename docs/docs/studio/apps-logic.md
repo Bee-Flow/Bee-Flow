@@ -9,9 +9,23 @@ opening. This page covers the steps and settings added to the ones in [App Studi
 control flow, running a little code, calling a web service, steps that work on the page,
 variables, and the triggers that start actions inside the app. Everything here is optional.
 
-Steps are in the action flow editor, which is part of Advanced mode (**⋯** menu in the header; see
-[App Studio](./apps.md#advanced-mode)). With Advanced mode off, the Behaviour tab describes each action in one sentence and **Change with AI** drafts the change for the builder chat. The AI builder can add and change them too, one step at a
-time (`app_update_step`), without sending the whole action again.
+## Find what a button does
+
+Open **Logic** in the header. Search for a screen, button or table. Filter the list to
+find actions that read or change data, request approval, call AI or send a message.
+Open an action to see what starts it, where else it runs and the steps in order.
+An event in a custom screen is listed alongside ordinary buttons. Changes to a shared
+action affect every place that calls it.
+
+You can ask the assistant to change the behaviour in plain language. Review the draft
+message before sending it. The builder can update one step at a time (`app_update_step`).
+To make a change by hand, open the step and edit its settings. Conditions, loops and
+failure paths keep their nested steps. A code step can carry a short description of
+its purpose. Expand the code only when you need to inspect or edit it.
+
+For a new AI feature, start with a button that asks for a proposal. Show that proposal
+next to its source. Use a second action to save the user's confirmed changes. Keep
+permission checks, writes and calls to external systems in Bee Flow actions.
 
 ## Control flow
 
@@ -166,7 +180,7 @@ new, set per variable:
   that read each other are an error. A server step works it out again on the server and never
   takes the value the browser sends.
 
-A variable can be only one of the three. Set them in the Logic view (Advanced mode), or ask the builder
+A variable can be only one of the three. Set them in the Logic view, or ask the builder
 (`app_set_variables`).
 
 **Server steps and the page.** Formulas in a server step see `form`, `vars`, `item`, `index`,
@@ -191,7 +205,7 @@ editor or in a screenshot.
   changes. The first value is only remembered. `debounceMs` (0 to 10,000) waits for that much
   quiet first, which suits a value someone is still typing. A watcher that runs more than 10
   times in a minute is switched off for the rest of the visit, so never let the action change
-  the value it watches. Add watchers in the Logic view (Advanced mode); the builder has no tool for them yet.
+  the value it watches. Add watchers in the Logic view; the builder has no tool for them yet.
 
 To start an action on the server by itself, with nobody at the page, see
 [Server runs and triggers](./apps-server-runs.md).
