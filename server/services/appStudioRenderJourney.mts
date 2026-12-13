@@ -41,7 +41,7 @@ async function interact(frame: FrameLocator, step: ProbeStep) {
     }
     const { node, text } = step.waitFor;
     if (node) await clickable(frame, node).or(field(frame, node)).waitFor({ state: 'visible', timeout });
-    if (text) await frame.getByText(text).first().waitFor({ state: 'visible', timeout });
+    if (text) await frame.getByText(text).filter({ visible: true }).first().waitFor({ state: 'visible', timeout });
 }
 
 /** No steps run on a normal screenshot, a failed mount or a page without the fake broker. */

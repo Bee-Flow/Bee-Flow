@@ -103,11 +103,14 @@ function check(def: Obj, target: Obj, args: Obj): CheckedSpec | SpecProblem {
 
 type Drawn = { text: string; calls: string[]; errors: string[] };
 
+// Currency and unit formatting in the browser can insert non-breaking spaces.
+const visibleWords = (text: string) => text.replaceAll('\u00a0', ' ').replaceAll('\u202f', ' ').toLowerCase();
+
 function passes(drawn: Drawn, e: { path: string; op: string; value?: unknown }): boolean {
     const want = typeof e.value === 'string' ? e.value : '';
     if (e.path === 'text') {
         if (e.op === 'is') return drawn.text.trim() === want.trim();
-        const has = drawn.text.toLowerCase().includes(want.toLowerCase());
+        const has = visibleWords(drawn.text).includes(visibleWords(want));
         return e.op === 'contains' ? has : !has;
     }
     const list = e.path === 'calls' ? drawn.calls : drawn.errors;

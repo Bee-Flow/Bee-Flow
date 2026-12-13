@@ -12,6 +12,7 @@ function browser({ ready = true, missing } = {}) {
         };
         return {
             or() { return this; },
+            filter(options) { assert.deepEqual(options, { visible: true }); return this; },
             first() { return this; },
             click: () => run('click'),
             fill: (value) => run('fill', value),

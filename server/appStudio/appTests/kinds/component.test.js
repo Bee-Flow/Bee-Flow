@@ -296,3 +296,12 @@ test('the sample grid gets declared columns and labels but no data or raw table 
     assert.equal(sampleColumns(prop, { tables: [{ ...table, layer: 'raw' }] }), undefined);
     assert.deepEqual(sampleColumns({ type: 'binding', shape: { fields: { value: 'number' } } }), [{ key: 'value', name: 'value', type: 'number' }]);
 });
+
+test('contains matches a formatted currency label with either kind of non-breaking space', () => {
+    const { judgeDrawn } = require('./component.mts');
+    const rendered = { text: 'West €\u00a015.150 / Zuid €\u202f22.100', errors: [], calls: [] };
+    const check = value => judgeDrawn(rendered, [{ path: 'text', op: 'contains', value }]).pass;
+    assert.equal(check('west € 15.150'), true);
+    assert.equal(check('Zuid € 22.100'), true);
+    assert.equal(check('Zuid € 22.101'), false);
+});
