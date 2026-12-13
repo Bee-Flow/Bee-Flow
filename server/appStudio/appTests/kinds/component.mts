@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { isObject } from '../../mcpRunActionPolicy.mts';
 import { componentDecl, isComponentName } from '../../code/codeComponents.mts';
 import { pinnedBundle } from '../../code/componentImpact.mts';
-import { mockProblems, valueProblems, type MockProblem, type ValueProblem } from '../../code/componentValues.mts';
+import { mockProblems, sampleColumns, valueProblems, type MockProblem, type ValueProblem } from '../../code/componentValues.mts';
 import { readTestName, unknownKeyProblem } from '../testSpec.mts';
 import { coverageOf } from '../coverage.mts';
 import type { ExpectationResult } from '../expectations.mts';
@@ -193,13 +193,18 @@ async function runTest(c: RunCtx, t: TestRow): Promise<TestReport> {
 }
 
 /** The declared components as the form of the Tests tab shows them: name, label, and each prop with its type. */
-export function componentsForForm(def: Obj): Obj[] {
+export function componentsForForm(def: Obj, model?: unknown): Obj[] {
     const all = isObject(def.codeComponents) ? def.codeComponents : {};
     return Object.entries(all).filter(([, d]) => isObject(d)).map(([name, d]) => {
         const decl = d as Obj;
         const props = Object.entries(isObject(decl.props) ? decl.props : {}).filter(([, p]) => isObject(p)).map(([prop, p]) => {
             const spec = p as Obj;
-            return { name: prop, type: String(spec.type), required: spec.required === true, ...(Array.isArray(spec.values) ? { values: spec.values } : {}) };
+            const columns = sampleColumns(spec, model);
+            return {
+                name: prop, type: String(spec.type), required: spec.required === true,
+                ...(typeof spec.label === 'string' ? { label: spec.label } : {}),
+                ...(Array.isArray(spec.values) ? { values: spec.values } : {}), ...(columns?.length ? { columns } : {}),
+            };
         });
         const events = Object.entries(isObject(decl.events) ? decl.events : {}).filter(([, event]) => isObject(event)).map(([key, event]) => {
             const spec = event as Obj;

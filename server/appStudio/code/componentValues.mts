@@ -14,6 +14,7 @@
  */
 
 import { isObject } from './codeComponents.mts';
+import { ownerOnlyTable } from '../layerReadRole.mts';
 import { SHAPE_OF_FIELD } from '../validate/codeComponentChecks.mts';
 
 type Obj = Record<string, unknown>;
@@ -51,15 +52,37 @@ const FIELD_OF: Readonly<Record<string, (v: unknown) => boolean>> = Object.freez
     json: () => true,
 });
 
+function tableOf(shape: Obj, model: unknown) {
+    if (typeof shape.table !== 'string') return undefined;
+    const tables = isObject(model) && Array.isArray(model.tables) ? model.tables.filter(isObject) : [];
+    return tables.find(t => t.id === shape.table || t.key === shape.table);
+}
+
 /** The fields of a binding prop's shape: declared `fields`, or the fields of its `table` in `model`. */
 function shapeFields(d: Obj, model: unknown): Record<string, string> | null {
     const shape = isObject(d.shape) ? d.shape : {};
     if (isObject(shape.fields)) return Object.fromEntries(Object.entries(shape.fields).map(([k, v]) => [k, String(v)]));
-    const tables = isObject(model) && Array.isArray(model.tables) ? model.tables.filter(isObject) : [];
-    const table = tables.find((t) => t.id === shape.table || t.key === shape.table);
+    const table = tableOf(shape, model);
     if (!table) return null;
     const fields = (Array.isArray(table.fields) ? table.fields : []).filter(isObject).filter((f) => typeof f.key === 'string');
     return Object.fromEntries(fields.map((f) => [String(f.key), SHAPE_OF_FIELD[String(f.type)] || 'json']));
+}
+
+/**
+ * The columns of the sample row editor. Expose field labels and types only. Raw tables
+ * cannot be app code inputs and never contribute columns, even for an invalid draft.
+ */
+export function sampleColumns(prop: Obj, model: unknown) {
+    if (prop.type !== 'binding' || !isObject(prop.shape)) return undefined;
+    const table = tableOf(prop.shape, model);
+    if (ownerOnlyTable(table)) return undefined;
+    const fields = shapeFields(prop, model);
+    if (!fields) return undefined;
+    const labels = new Map<string, string>();
+    for (const field of Array.isArray(table?.fields) ? table.fields : []) {
+        if (isObject(field) && typeof field.key === 'string' && typeof field.name === 'string') labels.set(field.key, field.name);
+    }
+    return Object.entries(fields).map(([key, type]) => ({ key, type, name: labels.get(key) || key }));
 }
 
 /** The first row field that does not fit the shape, as a sentence; null when every row fits. */

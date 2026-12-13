@@ -23,6 +23,20 @@ interface GridProps {
     testId: string;
 }
 
+function GridCell({ column, row, value, disabled, onChange }: { column: Column; row: number; value: string; disabled?: boolean; onChange: (value: string) => void }) {
+    const { t } = useTranslation();
+    const label = `${column.name} ${row + 1}`;
+    if (column.type === 'boolean') return (
+        <Select aria-label={label} wrapperClassName="w-full min-w-[6rem]" value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
+            <option value="">{t('studio_tests.data_empty', '(empty)')}</option>
+            <option value="true">{t('studio_tests.sample_true', 'Yes')}</option>
+            <option value="false">{t('studio_tests.sample_false', 'No')}</option>
+        </Select>
+    );
+    return <TextField aria-label={label} className="w-full min-w-[6rem]" value={value} disabled={disabled}
+        inputMode={column.type === 'number' ? 'decimal' : undefined} onChange={e => onChange(e.target.value)} />;
+}
+
 /** Rows of text boxes under their column names, with a way to add and remove a row. */
 export function RowsGrid({ label, help, columns, rows, disabled, onChange, testId }: GridProps) {
     const { t } = useTranslation();
@@ -46,10 +60,7 @@ export function RowsGrid({ label, help, columns, rows, disabled, onChange, testI
                                 <tr key={r}>
                                     {columns.map((c, i) => (
                                         <td key={c.key} className="p-0.5">
-                                            <TextField
-                                                aria-label={`${c.name} ${r + 1}`} className="w-full min-w-[6rem]" value={row[i] ?? ''} disabled={disabled}
-                                                onChange={(e) => set(r, i, e.target.value)}
-                                            />
+                                            <GridCell column={c} row={r} value={row[i] ?? ''} disabled={disabled} onChange={value => set(r, i, value)} />
                                         </td>
                                     ))}
                                     <td className="p-0.5">

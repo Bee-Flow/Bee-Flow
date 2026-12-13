@@ -287,3 +287,12 @@ test('component steps accept bounded labels and values only', async () => {
     assert.ok((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, viewport: 'big' } })).error);
     assert.equal(drawn.length, 0);
 });
+
+test('the sample grid gets declared columns and labels but no data or raw table schema', () => {
+    const { sampleColumns } = require('../../code/componentValues.mts');
+    const prop = { type: 'binding', shape: { table: 'items' } };
+    const table = { key: 'items', fields: [{ key: 'quantity', name: 'In stock', type: 'number', default: 300 }] };
+    assert.deepEqual(sampleColumns(prop, { tables: [table] }), [{ key: 'quantity', name: 'In stock', type: 'number' }]);
+    assert.equal(sampleColumns(prop, { tables: [{ ...table, layer: 'raw' }] }), undefined);
+    assert.deepEqual(sampleColumns({ type: 'binding', shape: { fields: { value: 'number' } } }), [{ key: 'value', name: 'value', type: 'number' }]);
+});

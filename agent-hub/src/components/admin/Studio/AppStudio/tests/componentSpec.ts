@@ -1,3 +1,4 @@
+import { typedRows } from './componentRows';
 import { stepOf, stepReady, stepSpec, type JourneyStep } from './screenSpec';
 import type { ComponentInfo } from './testsApi';
 
@@ -99,7 +100,8 @@ export function withForm(spec: Obj, component: ComponentInfo | undefined, form: 
     if (form.journey.some(step => !stepReady(step))) return { missing: 'journey' };
     const values: Obj = {};
     for (const prop of component?.props ?? []) {
-        const read = valueOf(prop.type, form.values[prop.name] ?? '');
+        const text = form.values[prop.name] ?? '';
+        const read = prop.type === 'binding' && prop.columns ? typedRows(text, prop.columns) : valueOf(prop.type, text);
         if (read.bad) return { badProp: prop.name };
         if (read.value !== undefined) values[prop.name] = read.value;
     }

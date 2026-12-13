@@ -74,7 +74,7 @@ export function appFrameTheme(theme: BlockTheme, fontCss: string): string {
  * action ran to the end; false in the editor, for an event that is not wired or too large, and
  * for one over the rate or in-flight cap.
  */
-export function useFrameEvents(wired: Record<string, string>, editing: boolean, runtime: RuntimeValue) {
+function useFrameEvents(wired: Record<string, string>, editing: boolean, runtime: RuntimeValue) {
     const live = useRef<Live>({ wired, editing, runAction: runtime.runAction, item: runtime.scope.item, index: runtime.scope.index });
     useLayoutEffect(() => {
         live.current = { wired, editing, runAction: runtime.runAction, item: runtime.scope.item, index: runtime.scope.index };

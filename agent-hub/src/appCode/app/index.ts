@@ -20,7 +20,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import type { Bridge } from './bridge';
 import { useBoundQuery } from './useQuery';
 
-export type Emit = (event: string, value?: unknown) => Promise<{ ok: boolean; result?: unknown }>;
+type Emit = (event: string, value?: unknown) => Promise<{ ok: boolean; result?: unknown }>;
 type Theme = Record<string, string>;
 export type QueryAnswer = { rows: Array<Record<string, unknown>>; cursor?: string; total?: number; asOf?: string };
 

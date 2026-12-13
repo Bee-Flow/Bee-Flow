@@ -109,7 +109,7 @@ export async function listTests(args: unknown, userId: string, deps: TestDeps = 
     const tests = rows.map((t) => testSummary(t, def));
     // `actions`: what the form offers per action; `components`: the code components a component test can draw.
     return {
-        ok: true, tests, coverage: { actions: actionCoverageOf(def, all), data: dataCoverageOf(model, all, app, userId) }, kinds: TEST_KIND_NAMES, actions: actionsForForm(def), components: componentsForForm(def),
+        ok: true, tests, coverage: { actions: actionCoverageOf(def, all), data: dataCoverageOf(model, all, app, userId) }, kinds: TEST_KIND_NAMES, actions: actionsForForm(def), components: componentsForForm(def, model),
         // What a data test can be about (./kinds/dataForm.mts); what a screen test's form offers (screens with their nodes, personas).
         data: dataForForm(model, app, userId), screens: screensForForm(def), personas: await personasForForm(app.id),
         // What the draft's record triggers say about each other (triggers/triggerFindings.mts); how the last refresh of each table with checks ended (a line of its own).

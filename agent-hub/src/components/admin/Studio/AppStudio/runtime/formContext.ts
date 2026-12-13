@@ -88,7 +88,7 @@ const resetters = new Map<string, Set<() => void>>();
  * @param {() => void} fn
  * @returns {() => void}
  */
-export function registerFormReset(name: string, fn: () => void) {
+function registerFormReset(name: string, fn: () => void) {
     if (!name || typeof fn !== 'function') return () => {};
     let set = resetters.get(name);
     if (!set) { set = new Set(); resetters.set(name, set); }

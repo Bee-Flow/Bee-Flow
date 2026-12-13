@@ -25,7 +25,7 @@ export interface WorkQueueProps extends OperationProps {
 export type QueueFilter = 'all' | 'open' | 'late' | 'today' | 'upcoming' | 'done';
 export type Order = 'title' | 'status' | 'assignee' | 'due' | 'priority';
 
-export function whenDue(item: WorkItem, today: string): QueueFilter {
+function whenDue(item: WorkItem, today: string): QueueFilter {
     if (item.done) return 'done';
     if (!item.due || dayNumber(item.due) === null) return 'open';
     if (item.due === today) return 'today';

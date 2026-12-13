@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
+import { sampleGrid, typedRows } from './componentRows';
 import { formOf, withForm } from './componentSpec';
 import TestsView from './TestsView';
 import type { TestsApi, TestSummary, TestWrite } from './testsApi';
@@ -91,4 +92,21 @@ it('preserves typed answers and other assertions when editing a saved component 
         expect: [{ path: 'text', op: 'contains', value: 'Title' }, { path: 'text', op: 'contains', value: 'Count' }],
     };
     expect(withForm(spec, PLANNER, formOf(spec))).toEqual({ spec });
+});
+
+const columns = [
+    { key: 'name', name: 'Item', type: 'string' }, { key: 'amount', name: 'Amount', type: 'number' },
+    { key: 'ready', name: 'Ready', type: 'boolean' },
+];
+
+it('gives a shaped sample grid new ids and saves empty fields and decimal commas without changing other rows', () => {
+    const rows = [{ id: 'keep', name: 'item', amount: 0, ready: true, extra: { note: 'test' } }];
+    const grid = sampleGrid(JSON.stringify(rows), columns, 'ID')!;
+    const added = sampleGrid(grid.changed([...grid.cells, []]), columns, 'ID')!;
+    const input = added.changed([added.cells[0], ['', '12,50', 'false', 'row_2']]);
+    expect(typedRows(input, columns)).toEqual({ value: [...rows, { id: 'row_2', amount: 12.5, ready: false, name: null }] });
+    const final = sampleGrid(input, columns, 'ID')!;
+    expect(typedRows(final.changed([final.cells[0]]), columns)).toEqual({ value: rows });
+    expect(typedRows('[{"name":"new","amount":"no"}]', columns)).toEqual({ bad: true });
+    expect(sampleGrid('not a list', columns, 'ID')).toBeNull();
 });

@@ -4,7 +4,9 @@
  * them into the test (./componentSpec.ts withForm): what the form does not show (mocks, other
  * checks) stays as it is.
  */
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import { RowsGrid } from './DataTestFields';
+import { sampleGrid } from './componentRows';
 import useTranslation from '@/hooks/useTranslation';
 import TestViewport from './TestViewport';
 import JourneyEditor from './JourneyEditor';
@@ -35,20 +37,46 @@ export function ComponentField({ value, components, onChange, disabled }: { valu
     );
 }
 
-function PropField({ prop, value, disabled, onChange }: { prop: ComponentInfo['props'][number]; value: string; disabled?: boolean; onChange: (v: string) => void }) {
+interface PropFieldProps {
+    prop: ComponentInfo['props'][number];
+    value: string;
+    disabled?: boolean;
+    onChange: (v: string) => void;
+}
+
+function SampleRows({ label, prop, value, disabled, onChange }: PropFieldProps & { label: string }) {
+    const { t } = useTranslation();
+    const [raw, setRaw] = useState(false);
+    const id = useId();
+    const grid = sampleGrid(value, prop.columns ?? [], t('studio_tests.sample_id', 'Row ID'));
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            {grid && !raw ? (
+                <RowsGrid label={label} columns={grid.columns} rows={grid.cells} disabled={disabled} testId="component-sample-rows"
+                    help={t('studio_tests.sample_data', 'Enter fictional rows. These values are used only during this test.')}
+                    onChange={cells => onChange(grid.changed(cells))} />
+            ) : (
+                <>
+                    <label htmlFor={id} className={LABEL}>{label}</label>
+                    <textarea id={id} className={AREA} rows={4} spellCheck={false} value={value} disabled={disabled}
+                        aria-describedby={id + '-help'} onChange={e => onChange(e.target.value)} />
+                    <p id={id + '-help'} className={HELP}>{t('studio_tests.component_rows_help', 'A list of rows, as JSON: [{ "name": "…" }].')}</p>
+                </>
+            )}
+            {grid && <button type="button" className={cx(HELP, FOCUS_RING, 'self-start underline underline-offset-2')} onClick={() => setRaw(!raw)}>
+                {raw ? t('studio_tests.sample_grid', 'Edit as table') : t('studio_tests.sample_json', 'View JSON')}
+            </button>}
+        </div>
+    );
+}
+
+function PropField({ prop, value, disabled, onChange }: PropFieldProps) {
     const { t } = useTranslation();
     const id = useId();
-    const helpId = useId();
-    const label = `${prop.name}${prop.required ? ` (${t('studio_tests.component_required', 'required')})` : ''}`;
-    if (prop.type === 'binding') {
-        return (
-            <div className="flex flex-col gap-1">
-                <label htmlFor={id} className={LABEL}>{label}</label>
-                <textarea id={id} className={AREA} rows={4} spellCheck={false} value={value} disabled={disabled} aria-describedby={helpId} onChange={(e) => onChange(e.target.value)} />
-                <p id={helpId} className={HELP}>{t('studio_tests.component_rows_help', 'A list of rows, as JSON: [{ "name": "…" }].')}</p>
-            </div>
-        );
-    }
+    const label = `${prop.label || prop.name}${prop.required ? ` (${t('studio_tests.component_required', 'required')})` : ''}`;
+    if (prop.type === 'binding') return (
+        <SampleRows label={label} prop={prop} value={value} onChange={onChange} disabled={disabled} />
+    );
     if (prop.type === 'enum' && Array.isArray(prop.values)) {
         return (
             <div className="flex flex-col gap-1">

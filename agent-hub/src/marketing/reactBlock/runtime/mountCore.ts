@@ -19,7 +19,7 @@ type ModuleRecord = { exports: Record<string, unknown> };
 type Factory = (module: ModuleRecord, exports: Record<string, unknown>, require: (name: string) => unknown) => void;
 
 type Require = (name: string) => unknown;
-export type Emit = ReturnType<typeof createEmitter>['emit'];
+type Emit = ReturnType<typeof createEmitter>['emit'];
 /** The modules a frame provides: called once per mount with that mount's emit, then asked per name. */
 export type ResolveModule = (name: string, emit: Emit) => unknown;
 export type Mount = (factory: Factory, props: unknown, opts?: MountOptions) => void;

@@ -6,7 +6,7 @@ export type TFn = (key: string | undefined, fallbackOrParams?: string | Translat
 
 /** One line of the table, as far as this tab reads it. */
 export type LogicTableRow = import('./logicImpact').ActionRow;
-export type InspectRow = (row: LogicTableRow) => void;
+type InspectRow = (row: LogicTableRow) => void;
 
 export interface RowStatus {
     state: string;
