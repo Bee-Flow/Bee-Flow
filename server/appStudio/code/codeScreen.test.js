@@ -127,3 +127,32 @@ test('a custom first page keeps the entry point, section and role restrictions o
     assert.match(upsertCodeScreen(base, args).error, /empty page/);
     assert.equal(home.sections[0].children[0].props.text, 'Keep');
 });
+
+test('a single custom component can fill its page without changing ids, roles or the behaviour of its controls', () => {
+    const base = timelineApp([
+        { id: 'cmp_a0000001', values: { orders: { kind: 'records', tableId: 'tbl_orders', limit: 50 }, title: 'Priority' }, events: { approve: 'act_approve1' } },
+    ], { roles: ROLES.roles });
+    const page = base.screens[0];
+    page.visibleToRoles = ['admin'];
+    const section = page.sections[0];
+    const original = section.children[0];
+    const args = { screenId: page.id, component: 'OrderTimeline' };
+    const made = upsertCodeScreen(base, args);
+    const { def } = canonicalizeAppDefinition(made.def);
+    const node = codeScreenNode(def.screens[0]);
+    assert.equal(made.nodeId, original.id);
+    assert.deepEqual(node.props, original.props);
+    assert.equal(node.style.height, 'fill');
+    assert.equal(def.screens[0].maxWidth, 'full');
+    assert.equal(def.screens[0].sections[0].id, section.id);
+    assert.deepEqual(def.screens[0].visibleToRoles, ['admin']);
+    assert.equal(actionRoleAccess(def, 'act_approve1', 'reader').allowed, false);
+    assert.deepEqual(errorsOf(def), []);
+    assert.equal(page.kind, undefined);
+    const other = { ...base, codeComponents: { ...base.codeComponents, Other: {} } };
+    assert.match(upsertCodeScreen(other, { ...args, component: 'Other' }).error, /only this code component/);
+    const shared = { ...base, publicAccess: { screenIds: [page.id] } };
+    assert.match(upsertCodeScreen(shared, args).error, /signed-in/);
+    section.children.push({ type: 'text', props: { text: 'Keep me' } });
+    assert.match(upsertCodeScreen(base, args).error, /only this code component/);
+});

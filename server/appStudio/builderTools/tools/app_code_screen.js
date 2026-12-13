@@ -8,7 +8,7 @@ module.exports = {
     schema: {
         "type": "object",
         "properties": {
-            "screenId": { "type": "string", "description": "An existing code screen or an empty single-section page (for the first screen pass the blank homeScreenId). Omit to add a page." },
+            "screenId": { "type": "string", "description": "An existing code screen, an empty single-section page (for the first screen pass the blank homeScreenId), or a page containing only the named component to let it fill the page and keep all bindings. Omit to add a page." },
             "name": { "type": "string", "description": "The screen name in the navigation." },
             "component": { "type": "string", "description": "A component declared with app_code_component." },
             "icon": { "type": "string" },

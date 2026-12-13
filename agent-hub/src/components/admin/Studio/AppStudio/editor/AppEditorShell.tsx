@@ -23,6 +23,7 @@ import useEditorHotkeysJs from './useEditorHotkeys';
 import CanvasPlanPanelJs from '@/components/automation/Builder/CanvasPlanPanel';
 import InspectorPanelJs from '../inspector/InspectorPanel';
 import { readPresenter, writePresenter } from '@/components/shared/builder/presenterFlag';
+import { pageAfterLayoutEdit } from '../state/codeLayout';
 import useDraftHistory from '@/hooks/useDraftHistory';
 import type { UseDraftHistoryReturn } from '@/hooks/useDraftHistory';
 import useTranslation from '@/hooks/useTranslation';
@@ -92,6 +93,15 @@ export default function AppEditorShell({ app, initialView = null, onClose, onApp
     );
 }
 
+function useLayoutCommit(
+    commit: (next: AppDefinition | null) => void,
+    before: { current: AppDefinition | null },
+) {
+    return useCallback((next: AppDefinition | null) => {
+        commit(next && pageAfterLayoutEdit(before.current, next));
+    }, [commit, before]);
+}
+
 function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot, startWithChat, onOpenAsViewer }: AppEditorShellProps) {
     const { definition, version, screenId, mode, streamLock, dispatch } = useAppEditorState();
     const { t } = useTranslation();
@@ -111,7 +121,7 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
         [dispatch],
     );
     const history = useDraftHistory({ currentDraft: definition, apply });
-    const commitDefinition = history.commit;
+    const commitDefinition = useLayoutCommit(history.commit, definitionRef);
 
     // Set for the whole duration of a drag (it also drives the DragOverlay chip
     // below); declared up here because autosave has to see it.
