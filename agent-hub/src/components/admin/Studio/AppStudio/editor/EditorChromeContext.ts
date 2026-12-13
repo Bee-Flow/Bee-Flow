@@ -5,6 +5,8 @@ import type { EditorChrome } from '../chat/builderPaneModel';
 export interface EditorChromeValue extends EditorChrome {
     appId?: string | null;
     openTables?: (() => void) | null;
+    openTests?: () => void;
+    registerOpenTests?: (open: () => void) => () => void;
 }
 
 /**

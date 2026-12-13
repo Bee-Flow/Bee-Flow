@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import AppBuilderActivity from './AppBuilderActivity';
 import PlanCard from './PlanCard';
 import ReceiptLine from './ReceiptLine';
+import CheckOutcomeLine from './CheckOutcomeLine';
 import TeamRunCard from './TeamRunCard';
 import { ErrorItem, ScreenshotItem } from './TranscriptItems';
 import type { TranscriptImage } from './TranscriptItems';
@@ -88,7 +89,12 @@ function TranscriptItem({ item, isLatest, running, busy, onRetry, plan }: { item
                             onStartPlan={plan.onStartTeamPlan} onChangePlan={plan.onChangeTeamPlan}
                         />
                     ) : null}
-                    {live ? null : <ReceiptLine receipt={item.receipt} />}
+                    {live ? null : (
+                        <>
+                            <CheckOutcomeLine value={item.testOutcome} disabled={busy} />
+                            <ReceiptLine receipt={item.receipt} />
+                        </>
+                    )}
                 </>
             ) : null}
         />

@@ -68,9 +68,15 @@ export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adopt
     const dataArea = useCallback(() => dataAreaRef.current, []);
 
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
+    const openTestsRef = useRef<(() => void) | null>(null);
+    const registerOpenTests = useCallback((open: () => void) => {
+        openTestsRef.current = open;
+        return () => { openTestsRef.current = null; };
+    }, []);
+    const openTests = useCallback(() => openTestsRef.current?.(), []);
     const chrome = useMemo(
-        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus }),
-        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus],
+        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests }),
+        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests],
     );
     return { chrome, buildCue };
 }
