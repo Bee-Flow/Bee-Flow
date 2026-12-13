@@ -73,9 +73,9 @@ beforeEach(() => {
 });
 
 /** "New app" is its own chunk, loaded when it is first opened: open it and wait for its dialog. */
-async function openNewApp(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: /New app/ }));
-    await screen.findByRole('dialog', {}, { timeout: 5000 });
+async function openNewApp(user: ReturnType<typeof userEvent.setup>, name: string | RegExp = /New app/) {
+    await user.click(await screen.findByRole('button', { name }));
+    return within(await screen.findByRole('dialog', {}, { timeout: 5000 }));
 }
 
 describe('AppList', () => {
@@ -172,8 +172,7 @@ describe('AppList', () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();
         render(<AppList onOpen={onOpen} />);
-        await user.click(await screen.findByRole('button', { name: 'Build with AI' }));
-        const modal = within(await screen.findByRole('dialog'));
+        const modal = await openNewApp(user, 'Build with AI');
         const next = modal.getByRole('button', { name: 'Continue to builder' });
         expect(next).toBeDisabled();
         await user.type(modal.getByLabelText('Name'), 'Fictional sales');
@@ -193,8 +192,7 @@ describe('AppList', () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();
         render(<AppList onOpen={onOpen} />);
-        await user.click(await screen.findByRole('button', { name: 'Build with AI' }));
-        const modal = within(await screen.findByRole('dialog'));
+        const modal = await openNewApp(user, 'Build with AI');
         await user.click(modal.getByRole('button', { name: 'Service desk' }));
         await user.click(modal.getByRole('radio', { name: 'Custom with AI' }));
         expect(onOpen).not.toHaveBeenCalled();
@@ -211,8 +209,7 @@ describe('AppList', () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();
         render(<AppList onOpen={onOpen} />);
-        await user.click(await screen.findByRole('button', { name: 'Build with AI' }));
-        const modal = within(await screen.findByRole('dialog'));
+        const modal = await openNewApp(user, 'Build with AI');
         await user.click(modal.getByRole('button', { name: /All styles/ }));
         await user.click(modal.getByRole('button', { name: 'Ledger' }));
         await user.click(modal.getByRole('button', { name: 'Show fewer styles' }));

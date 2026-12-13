@@ -13,27 +13,30 @@ import { CardBody, SkeletonGrid } from './list/AppCard';
 import { CARD_CLASSES, CARD_STYLE } from './list/cardStyle';
 import OwnerMenu from './list/OwnerMenu';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
-import { lazy } from '@/utils/lazyWithReload';
+import { preloadableLazy } from '@/utils/lazyWithReload';
 import { studioAppsApi } from './studioAppsApi';
 import useTranslation from '@/hooks/useTranslation';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import EmptyState from '@/components/shared/EmptyState';
 import Modal from '@/components/shared/Modal';
+import Spinner from '@/components/shared/Spinner';
 import toast from '@/components/shared/Toast';
 import type { StudioApp, OpenOptions } from './list/types';
 
-// "New app" (blank, the template gallery, a template file) is its own chunk, loaded when it is first opened.
-const NewAppModal = lazy(() => import('./list/NewAppModal'));
+// Warm the shared creation dialog on keyboard or pointer intent. Opening it still works on touch.
+const NewAppModal = preloadableLazy(() => import('./list/NewAppModal'));
+const prepareDialog = () => { void NewAppModal.preload(); };
 
 type NewAppSlotProps = ComponentProps<typeof NewAppModal>;
 
 /** The New app modal, mounted from its first opening on, so it keeps its templates between openings. */
 function NewAppSlot(props: NewAppSlotProps) {
+    const { t } = useTranslation();
     const [mounted, setMounted] = useState(false);
     useAdjustOnChange([props.open], () => { if (props.open) setMounted(true); });
     if (!mounted) return null;
     return (
-        <Suspense fallback={null}>
+        <Suspense fallback={props.open ? <Spinner className="pointer-events-none fixed inset-0 z-50 justify-center" label={t('studio_apps_bi.list.loading', 'Loading…')} /> : null}>
             <NewAppModal {...props} />
         </Suspense>
     );
@@ -169,6 +172,7 @@ export default function AppList({ onOpen }: AppListProps) {
         <div className="flex flex-col h-full [background:var(--bg-primary)]">
             {/* Toolbar */}
             <div
+                onPointerEnter={prepareDialog} onFocus={prepareDialog}
                 className="shrink-0 px-4 py-3 border-b flex flex-wrap items-center gap-3 [border-color:var(--border-subtle)]!"
             >
                 <div className="flex-1 flex items-center gap-2 min-w-fit">

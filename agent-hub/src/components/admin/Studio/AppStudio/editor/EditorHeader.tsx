@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { lazy } from '@/utils/lazyWithReload';
+import Spinner from '@/components/shared/Spinner';
 import CodeRebuildCue from '../code/CodeRebuildCue';
 import { useAdvancedMode } from './advancedMode';
 import { useEditorChrome } from './EditorChromeContext';
@@ -328,7 +329,7 @@ export default function EditorHeader({
             ) : null}
 
             {versionsOpen ? (
-                <Suspense fallback={null}>
+                <Suspense fallback={<Spinner className="pointer-events-none fixed inset-0 z-50 justify-center" label={t('app_studio.header.versions_loading', 'Loading versions…')} />}>
                     <VersionHistoryModal
                         open={versionsOpen}
                         onClose={() => setVersionsOpen(false)}

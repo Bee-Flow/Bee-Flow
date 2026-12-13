@@ -278,7 +278,8 @@ describe('AppEditorShell', () => {
 
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(screen.getByRole('menuitem', { name: 'Version history' }));
-        await user.click(await screen.findByRole('button', { name: 'Restore' }));
+        // The first open imports the history dialog, then loads the selected app's versions.
+        await user.click(await screen.findByRole('button', { name: 'Restore' }, { timeout: 5000 }));
         await user.click(await screen.findByRole('button', { name: 'Restore this version' }));
         // The header's screen pills (the edit canvas's app navigation names the screen too).
         await waitFor(() => expect(within(screen.getByTestId('editor-tool-row')).getByText('Restored dashboard')).toBeInTheDocument());
