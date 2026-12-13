@@ -67,7 +67,9 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
 // A leading zero is a code or a phone number ("0612345678", "0123"), not a number: only "0" itself.
 const NUMBER_RE = /^-?(0|[1-9]\d*)(\.\d+)?$/;
-const CURSOR_HINT_RE = /(updated|modified|changed|gewijzigd|mutat|timestamp|_at$|_on$|datum|date)/i;
+const CHANGE_HINT_RE = /(updated|modified|changed|gewijzigd|aangepast|mutat|versie|version|revision|timestamp)/i;
+const CURSOR_HINT_RE = /(_at$|_on$|datum|date)/i;
+const cursorPriority = (name: string): number => CHANGE_HINT_RE.test(name) ? 2 : Number(CURSOR_HINT_RE.test(name));
 
 const cellText = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
@@ -187,7 +189,7 @@ export async function inspectRead(read: SourceReader, scan: Scan | null, max = i
     for (const c of columns) if (kinds.has(c.key)) c.personal = kinds.get(c.key);
     const singles = columns.filter((c) => c.keyCandidate).map((c) => [c.key]);
     const cursors = columns.filter((c) => c.cursorCandidate).map((c) => c.key);
-    cursors.sort((a, b) => Number(CURSOR_HINT_RE.test(b)) - Number(CURSOR_HINT_RE.test(a)));
+    cursors.sort((a, b) => cursorPriority(b) - cursorPriority(a));
     const unscanned = classification.filter((c) => c.by === UNSCANNED).map((c) => c.key);
     return {
         read: rows.length, more: page.next !== null || all.length > rows.length, columns,

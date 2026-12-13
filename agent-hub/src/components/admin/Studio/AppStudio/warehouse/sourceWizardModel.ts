@@ -132,7 +132,9 @@ export function connectionOf(s: WizardState): Record<string, unknown> {
     if (s.kind === 'push') return {};
     if (s.kind === 'database') {
         const { engine, connection, server, schema, relation, columns } = s.database;
-        return clean({ engine, ...(engine === 'postgres' ? { connection, ...(server ? { server } : {}), ...(schema.trim() ? { schema: schema.trim() } : {}) } : {}), relation, columns });
+        const named = connection && connection !== 'firebird' ? { connection, ...(server ? { server } : {}) } : {};
+        const namespace = engine === 'postgres' && schema.trim() ? { schema: schema.trim() } : {};
+        return clean({ engine, ...named, ...namespace, relation, columns });
     }
     const { sheet, ...file } = s.file;
     const bySheet = sheet.trim() ? (/^\d+$/.test(sheet.trim()) ? Number(sheet.trim()) : sheet.trim()) : undefined;
@@ -323,7 +325,7 @@ function loadOf(s: WizardState): SourceLoad {
     const formats = formatsOf(s.fields);
     const freshness = freshnessOf(s);
     if (s.kind === 'push') return pushLoadOf(s, freshness, formats);
-    const zone = s.kind === 'database' && s.database.timezone.trim() ? { timezone: s.database.timezone.trim() } : {};
+    const zone = s.kind === 'database' && cursorKindOf(cursorType) === 'timestamp' && s.database.timezone.trim() ? { timezone: s.database.timezone.trim() } : {};
     return {
         strategy: s.strategy, key: [...s.key],
         ...(s.strategy === 'incremental' && s.cursor ? { cursor: { field: s.cursor, kind: cursorKindOf(cursorType), ...zone } } : {}),

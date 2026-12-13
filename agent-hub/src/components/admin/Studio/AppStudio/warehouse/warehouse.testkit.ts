@@ -84,7 +84,8 @@ export function fakeApi(view: WarehouseView, runs: DataRun[] = [RUN(), RUN({ job
         remove: vi.fn(async (_a: string, sourceId: string, _reason?: string) => ({ removed: true as const, sourceId, tableId: 'tbl_raw001', cancelledRuns: 0 })),
         erase: vi.fn(async (_a: string, _table: string, _subject: string) => ({ keys: 1, rows: 2 })),
         databaseConnections: vi.fn(async (_a: string) => ({ connections: [{ id: DB_CONNECTION, label: 'Orders database', engine: 'postgres' as const, server: 'db.example.com', database: 'orders' }] })),
-        saveDatabaseConnection: vi.fn(async (_a: string, c: NewDatabaseConnection) => ({ id: DB_CONNECTION, label: c.label || 'New', engine: 'postgres' as const, server: c.host, database: c.database })),
+        testDatabaseConnection: vi.fn(async (_a: string, _c: NewDatabaseConnection) => ({ relations: 3, limited: false })),
+        saveDatabaseConnection: vi.fn(async (_a: string, c: NewDatabaseConnection) => ({ id: DB_CONNECTION, label: c.label || 'New', engine: c.engine ?? 'postgres' as const, server: c.host, database: c.database })),
         browseDatabase: vi.fn(async (_a: string, i: { relation?: string }) => (i.relation
             ? { columns: [{ name: 'OrderId', type: 'integer' }, { name: 'Email', type: 'text' }, { name: 'ChangedOn', type: 'timestamp' }] }
             : { relations: [{ schema: 'public', name: 'orders', view: false }, { schema: 'public', name: 'open_orders', view: true }] })),

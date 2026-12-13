@@ -10,8 +10,8 @@
  *                 owner's saved connection (databasePin.mts; both engines); what a client sends is
  *                 replaced. It is part of what the owner confirms: the confirmation keeps it per source
  *                 (sourceState.mts), and a load stops when the connection now points at another host
- *     connection  the id of the owner's saved database connection (postgres); a Firebird source reads
- *                 with the owner's Firebird connection of Settings → Connections and names none
+ *     connection  the id of the owner's saved connection. A Firebird source without an id reads
+ *                 with the owner's existing connection from Settings → Connections.
  *     schema      a schema of the database (postgres), optional
  *     relation    the table or view to read
  *     columns     the columns to read, 1 to MAX_DATABASE_COLUMNS
@@ -63,8 +63,8 @@ const MAX_SERVER_LENGTH = 253;
 /** The engine's own rules for the saved connection and the schema. */
 function connectionErrors(d: Obj, where: string): string[] {
     const out: string[] = [];
-    if (d.engine === 'postgres' && !(typeof d.connection === 'string' && CONNECTION_ID_RE.test(d.connection))) out.push(`${where}.connection must be the id of one of the owner's saved database connections`);
-    if (d.engine === 'firebird' && d.connection !== undefined) out.push(`${where}.connection is not used by a firebird source: it reads with the owner's Firebird connection`);
+    const needsId = d.engine === 'postgres' || d.connection !== undefined;
+    if (needsId && !(typeof d.connection === 'string' && CONNECTION_ID_RE.test(d.connection))) out.push(`${where}.connection must be the id of one of the owner's saved database connections`);
     if (d.server !== undefined && (typeof d.server !== 'string' || !d.server || d.server.length > MAX_SERVER_LENGTH || /[\u0000-\u001f\u007f]/.test(d.server))) out.push(`${where}.server is the host the saved connection points at, filled in by the server: the source stops when the connection points elsewhere`);
     if (d.schema !== undefined && (d.engine !== 'postgres' || !isIdentifier(d.schema))) out.push(`${where}.schema is the name of a schema (postgres only)`);
     return out;

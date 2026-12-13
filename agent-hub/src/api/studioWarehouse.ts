@@ -119,16 +119,9 @@ interface DatabaseConnection {
     database: string | null;
 }
 
-/** What a person types to connect a PostgreSQL database; the password is sealed on the server and never read back. */
-export interface NewDatabaseConnection {
-    label?: string;
-    host: string;
-    port?: number;
-    database: string;
-    user: string;
-    password: string;
-    sslmode?: 'disable' | 'require' | 'verify-full';
-}
+/** Only the transient sign-in form carries these values. The saved response contains public metadata. */
+export type NewDatabaseConnection = ApiBody<'POST /api/studio-apps/{id}/warehouse/databases/connections'>;
+export interface DatabaseCheck { relations: number; limited: boolean }
 
 /** A table or view of a database, and a column of one. */
 export interface DatabaseRelation { schema: string | null; name: string; view: boolean }
@@ -279,6 +272,7 @@ export interface WarehouseApi {
     /** The owner's saved database connections (never a secret). */
     databaseConnections(appId: string): Promise<{ connections: DatabaseConnection[] }>;
     /** Connect a PostgreSQL database: its password is sealed in the owner's vault. */
+    testDatabaseConnection(appId: string, connection: NewDatabaseConnection): Promise<DatabaseCheck>;
     saveDatabaseConnection(appId: string, connection: NewDatabaseConnection): Promise<DatabaseConnection>;
     /** The tables and views a connection can read, or (with a relation) the columns of one. */
     browseDatabase(appId: string, input: { engine: 'postgres' | 'firebird'; connection?: string; schema?: string; relation?: string }): Promise<{ relations?: DatabaseRelation[]; columns?: DatabaseColumn[] }>;
@@ -355,9 +349,10 @@ export const warehouseApi: WarehouseApi = {
         );
         return { id: res.attachment.id };
     },
-    databaseConnections: (appId) => getJson(appPath(appId, '/databases/connections')),
-    saveDatabaseConnection: (appId, connection) => postJson(appPath(appId, '/databases/connections'), connection),
-    browseDatabase: (appId, input) => postJson(appPath(appId, '/databases/browse'), input),
+    databaseConnections: (appId) => apiJson('GET /api/studio-apps/{id}/warehouse/databases/connections', { params: { id: appId } }),
+    testDatabaseConnection: (appId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/databases/test', { params: { id: appId }, body }),
+    saveDatabaseConnection: (appId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/databases/connections', { params: { id: appId }, body }),
+    browseDatabase: (appId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/databases/browse', { params: { id: appId }, body }),
     makeInbox: (appId, sourceId) => postJson(appPath(appId, `/sources/${encodeURIComponent(sourceId)}/inbox`), {}),
     remove: (appId, sourceId, reason) => postJson(appPath(appId, `/sources/${encodeURIComponent(sourceId)}/remove`), reason ? { reason } : {}),
     erase: (appId, tableId, subject) => apiJson('POST /api/studio-apps/{id}/warehouse/tables/{tableId}/erase', { params: { id: appId, tableId }, body: { subject } }),

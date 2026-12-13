@@ -62,9 +62,10 @@ export const SettingsBody = bodyOf({
     subjectFields: idList(SUBJECT_FIELDS_TEXT, 20).optional(),
     notPersonal: idList(NOT_PERSONAL_TEXT, 200).optional(),
 }, 'The settings of a source');
-const CONN_TEXT = 'A database connection is { label?, host, port?, database, user, password, sslmode? }, each a short text.';
+const CONN_TEXT = 'A database connection is { engine?, label?, host, port?, database, user, password, sslmode?, charset? }, each a short text.';
 const connText = (max: number) => worded(CONN_TEXT).max(max, CONN_TEXT);
 export const ConnectionBody = bodyOf({
+    engine: z.enum(['postgres', 'firebird'], { error: CONN_TEXT }).optional(), charset: connText(31).optional(),
     label: connText(100).optional(), host: connText(253).min(1, CONN_TEXT), port: wholeNumber('port is a number from 1 to 65535.', { min: 1, max: 65535 }).optional(),
     database: connText(128).min(1, CONN_TEXT), user: connText(128).min(1, CONN_TEXT), password: z.string({ error: CONN_TEXT }).min(1, CONN_TEXT).max(255, CONN_TEXT),
     sslmode: z.enum(['disable', 'require', 'verify-full'], { error: 'sslmode is disable, require or verify-full.' }).optional(),

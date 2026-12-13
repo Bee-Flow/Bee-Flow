@@ -23,7 +23,7 @@ export interface PinDeps {
     /** The host of the owner's saved PostgreSQL connection, or null. */
     postgresHost(ownerId: string, connectionId: string): Promise<string | null>;
     /** The host of the owner's Firebird connection, or null. */
-    firebirdHost(ownerId: string): Promise<string | null>;
+    firebirdHost(ownerId: string, connectionId?: string): Promise<string | null>;
 }
 
 let override: PinDeps | null = null;
@@ -37,7 +37,7 @@ export function realPinDeps(): PinDeps {
     if (override) return override;
     return {
         postgresHost: async (ownerId, connectionId) => (await (nodeRequire('./databaseConnections.mts') as typeof import('./databaseConnections.mts')).postgresCredsOf(ownerId, connectionId))?.host ?? null,
-        firebirdHost: async (ownerId) => (await (nodeRequire('../../core/sourceDatabases/firebirdPort.mts') as typeof import('../../core/sourceDatabases/firebirdPort.mts')).firebirdPort().credsOf(ownerId))?.host ?? null,
+        firebirdHost: async (ownerId, connectionId) => (await (nodeRequire('./databaseConnections.mts') as typeof import('./databaseConnections.mts')).firebirdCredsOf(ownerId, connectionId))?.host ?? null,
     };
 }
 
@@ -49,7 +49,7 @@ export function sameHost(a: unknown, b: unknown): boolean {
 
 /** The host the saved connection of a database block points at now, or null. */
 async function hostOf(d: Obj, ownerId: string, deps: PinDeps): Promise<string | null> {
-    if (d.engine === 'firebird') return deps.firebirdHost(ownerId);
+    if (d.engine === 'firebird') return deps.firebirdHost(ownerId, typeof d.connection === 'string' ? d.connection : undefined);
     return typeof d.connection === 'string' && d.connection ? deps.postgresHost(ownerId, d.connection) : null;
 }
 

@@ -87,7 +87,11 @@ describe('SourceWizard: a database and a source that is sent rows', () => {
         await user.selectOptions(await wizard.findByLabelText('Saved connection'), 'Orders database');
         expect(await wizard.findByRole('option', { name: 'public.open_orders (view)' })).toBeInTheDocument();
         await user.selectOptions(wizard.getByLabelText('Kind of database'), 'Firebird');
-        expect(await wizard.findByText('Add your Firebird database in Settings → Connections, then come back here.')).toBeInTheDocument();
+        await user.click(wizard.getByRole('button', { name: 'Connect a database' }));
+        const form = within(await screen.findByRole('dialog', { name: 'Connect to Firebird' }));
+        expect(form.getByLabelText('Port')).toHaveValue(3050);
+        expect(form.getByLabelText('Character set')).toHaveValue('UTF8');
+        expect(form.queryByLabelText('Connection security')).toBeNull();
     });
 
     it('a PostgreSQL database is connected right in the wizard: the password is sent once and shown nowhere', async () => {
@@ -106,6 +110,55 @@ describe('SourceWizard: a database and a source that is sent rows', () => {
         await waitFor(() => expect(api.saveDatabaseConnection).toHaveBeenCalledWith('app-1', expect.objectContaining({ host: 'db.example.com', database: 'orders', user: 'reader', password: 'sekret-pw-123', sslmode: 'require' })));
         await waitFor(() => expect(wizard.queryByLabelText('Password')).not.toBeInTheDocument());
         expect(document.body.textContent).not.toContain('sekret-pw-123');
+    });
+
+    it('checks a Firebird account without saving, invalidates the check on edits and refuses an unreachable address', async () => {
+        const { user, api, wizard } = openWizard();
+        await user.click(wizard.getByRole('radio', { name: 'Database' }));
+        await user.selectOptions(await wizard.findByLabelText('Kind of database'), 'Firebird');
+        await user.click(wizard.getByRole('button', { name: 'Connect a database' }));
+        const form = within(await screen.findByRole('dialog', { name: 'Connect to Firebird' }));
+        await user.type(form.getByLabelText('Server'), 'warehouse.example.test');
+        await user.type(form.getByRole('textbox', { name: 'Database' }), 'stock');
+        await user.type(form.getByLabelText('User name'), 'reader');
+        await user.type(form.getByLabelText('Password'), crypto.randomUUID());
+        const save = form.getByRole('button', { name: 'Save connection' });
+        await user.click(form.getByRole('button', { name: 'Test connection' }));
+        expect(await form.findByText(/Tables and views found/)).toBeInTheDocument();
+        expect(api.saveDatabaseConnection).not.toHaveBeenCalled();
+        await user.type(form.getByLabelText('Server'), 'x');
+        expect(form.queryByText(/Tables and views found/)).toBeNull();
+        api.testDatabaseConnection.mockRejectedValueOnce(new Error('Unavailable'));
+        await user.click(save);
+        expect(await form.findByRole('alert')).toHaveTextContent('Unavailable');
+        expect(api.saveDatabaseConnection).not.toHaveBeenCalled();
+        await user.click(save);
+        expect(api.testDatabaseConnection).toHaveBeenCalledTimes(3);
+        expect(api.saveDatabaseConnection).toHaveBeenCalledTimes(1);
+        const { engine, charset, sslmode, port } = api.saveDatabaseConnection.mock.calls[0][1];
+        expect({ engine, charset, sslmode, port }).toEqual({ engine: 'firebird', charset: 'UTF8', sslmode: undefined, port: 3050 });
+    });
+
+    it('keeps unsuggested change columns available and drops the time zone on a numeric cursor', async () => {
+        const { user, api, wizard, next } = openWizard(({ answers }) => {
+            const extra = ['jan', 'feb', 'mar', 'apr', 'versie'].map((key) => ({ key, type: 'number', filled: 3, distinct: 2, keyCandidate: false, cursorCandidate: true }));
+            answers.inspect = { ...answers.inspect, columns: [...answers.inspect.columns, ...extra], cursorCandidates: ['updated_at', 'jan', 'feb', 'mar', 'apr'] };
+        });
+        await user.click(wizard.getByRole('radio', { name: 'Database' }));
+        await user.selectOptions(await wizard.findByLabelText('Saved connection'), 'Orders database');
+        await user.selectOptions(await wizard.findByLabelText('Table or view'), 'public.orders');
+        await wizard.findByRole('checkbox', { name: /OrderId/ });
+        await user.click(next());
+        await user.click(await wizard.findByText('Only what changed'));
+        const choice = wizard.getByLabelText('Change column');
+        await user.selectOptions(choice, 'updated_at');
+        await user.type(wizard.getByPlaceholderText('Europe/Amsterdam'), 'Europe/Amsterdam');
+        await user.selectOptions(choice, 'versie');
+        expect(wizard.queryByPlaceholderText('Europe/Amsterdam')).toBeNull();
+        await user.click(next());
+        await user.click(next());
+        await waitFor(() => expect(api.planSpy).toHaveBeenCalledTimes(2));
+        expect(planned(api)[1][2].load?.cursor).toEqual({ field: 'versie', kind: 'number' });
     });
 
     it('a source that is sent rows is made from an example row: no read, a version column, no schedule, and a goal for how far behind it may be', async () => {

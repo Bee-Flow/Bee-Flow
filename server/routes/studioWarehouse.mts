@@ -35,8 +35,9 @@
  *   POST /:id/warehouse/sources/:sourceId/settings { name?, everyMinutes?, fields?, formats?, subjectFields?, notPersonal? }
  *        200 the saved source: what the owner changes by hand in the source panel (wizard.mts wizardSettings)
  *   GET  /:id/warehouse/databases/connections   200 { connections }: the owner's saved database connections (id, label, engine, server, database; never a secret)
- *   POST /:id/warehouse/databases/connections   { label?, host, port?, database, user, password, sslmode? }  201 the saved connection
- *        (a PostgreSQL connection, sealed in the owner's connection vault; 422 connection_invalid)
+ *   POST /:id/warehouse/databases/test          Check catalogue access without saving. 200 { relations, limited }
+ *   POST /:id/warehouse/databases/connections   { engine?, label?, host, port?, database, user, password, sslmode?, charset? }  201 the saved connection
+ *        (a PostgreSQL or Firebird connection, sealed in the owner's connection vault; 422 connection_invalid)
  *   POST /:id/warehouse/databases/browse        { engine, connection?, schema?, relation? }  200 { relations } or, with a relation, { columns }:
  *        what a database source can read; the host is checked by the outbound guard; 422 source_read_failed
  *   POST /:id/warehouse/sources/:sourceId/inbox 200 { path, secret }: the address of a push source's inbox and a new secret,
@@ -104,9 +105,11 @@ const { validate } = nodeRequire('../core/http/validate.js') as { validate: (sch
 
 export { idOf, AppParams, NoBody, EraseBody, ModelParams, steps } from './studioWarehouseSchemas.mts';
 
-export type LimiterName = 'read' | 'run' | 'change' | 'erase' | 'declaration' | 'view_as';
+export type LimiterName = 'read' | 'catalog' | 'run' | 'change' | 'erase' | 'declaration' | 'view_as';
 const LIMITS: Record<LimiterName, { env: string; fallback: number; name: string }> = {
     read: { env: 'STUDIO_WH_READ_RPM', fallback: 120, name: 'studio-wh-read' },
+    // Browsing relations must not consume the six loads available in the same minute.
+    catalog: { env: 'STUDIO_WH_DB_CATALOG_RPM', fallback: 6, name: 'studio-wh-catalog' },
     run: { env: 'STUDIO_WH_RUN_RPM', fallback: 6, name: 'studio-wh-run' },
     change: { env: 'STUDIO_WH_CHANGE_RPM', fallback: 30, name: 'studio-wh-change' },
     erase: { env: 'STUDIO_WH_ERASE_RPM', fallback: 10, name: 'studio-wh-erase' },
@@ -212,9 +215,11 @@ function wizardRoutes(app: import('express').Router, deps: WarehouseRouteDeps, g
         owned(deps, async (a, req, res) => { res.json(await w.wizardRemove(a, String(req.params.sourceId), (req.body as { reason?: string }).reason, wd)); }));
     app.get('/:id/warehouse/databases/connections', ...gated('read'), validate({ params: schema.AppParams }),
         owned(deps, async (a, _req, res) => { res.json(await db.databaseConnections(a, dbd)); }));
+    app.post('/:id/warehouse/databases/test', ...gated('catalog'), json, validate({ params: schema.AppParams, body: schema.ConnectionBody }),
+        owned(deps, async (a, req, res) => { res.json(await db.checkDatabaseConnection(a, req.body, dbd)); }));
     app.post('/:id/warehouse/databases/connections', ...gated('change'), json, validate({ params: schema.AppParams, body: schema.ConnectionBody }),
-        owned(deps, async (a, req, res) => { res.status(201).json(await db.saveDatabaseConnection(a, req.body as Record<string, unknown>, dbd)); }));
-    app.post('/:id/warehouse/databases/browse', ...gated('run'), json, validate({ params: schema.AppParams, body: schema.BrowseBody }),
+        owned(deps, async (a, req, res) => { res.status(201).json(await db.saveDatabaseConnection(a, req.body, dbd)); }));
+    app.post('/:id/warehouse/databases/browse', ...gated('catalog'), json, validate({ params: schema.AppParams, body: schema.BrowseBody }),
         owned(deps, async (a, req, res) => { res.json(await db.browseSource(a, req.body as import('../appStudio/warehouse/databaseConnections.mts').BrowseInput, dbd)); }));
     app.post('/:id/warehouse/sources/:sourceId/inbox', ...gated('change'), json, validate({ params: schema.SourceParams, body: schema.NoBody }),
         owned(deps, async (a, req, res) => { res.json(await db.makeInbox(a, String(req.params.sourceId), dbd)); }));

@@ -13,6 +13,7 @@
 
 export type FirebirdCreds = { host: string; port: number; database: string; user: string; password: string; charset: string };
 export type FirebirdPort = {
+    validate(raw: Record<string, unknown>): FirebirdCreds;
     credsOf(userId: string): Promise<FirebirdCreds | null>;
     read(creds: FirebirdCreds, sql: string, values: unknown[], o: { limit: number; timeoutMs: number }): Promise<{ rows: Array<Record<string, unknown>>; truncated: boolean }>;
 };

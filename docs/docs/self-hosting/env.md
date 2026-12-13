@@ -378,7 +378,8 @@ Optional; empty means the default.
 | `STUDIO_WH_REFRESH_WORK_MEM_MB` | `256` | Memory, in MB, one sort or grouping of a model table's refresh (whole, in parts or a period) may use before it works on disk (Postgres `work_mem`, for that transaction only). `0` = the database's own setting. |
 | `STUDIO_WH_REFRESH_PARALLEL_WORKERS` | `2` | Parallel workers one statement of a model table's refresh may use (Postgres `max_parallel_workers_per_gather`, for that transaction only). How many refreshes of one app run at once is `STUDIO_WH_JOBS_PER_APP`. `0` = the database's own setting. |
 | `STUDIO_WH_READ_RPM` | `120` | Reads of the **Sources** tab (sources, runs) and of the model tables (their list, the preview of their steps) per person and app per minute. `0` = no limit. |
-| `STUDIO_WH_RUN_RPM` | `6` | **Run now** on a source, and **Refresh** of a model table, per person and app per minute. `0` = no limit. |
+| `STUDIO_WH_RUN_RPM` | `6` | Source inspection, trial, planning, loading and model refresh requests per person and app per minute. Set to `0` for no limit. |
+| `STUDIO_WH_DB_CATALOG_RPM` | `6` | Connection checks and database catalogue requests per person and app per minute. Set to `0` for no limit. |
 | `STUDIO_WH_CHANGE_RPM` | `30` | Confirmations and pauses of sources, and rebuilds of a period of a model table, per person and app per minute. `0` = no limit. |
 | `STUDIO_WH_ERASE_RPM` | `10` | Requests to erase rows from a raw table (by key or by person) per person and app per minute. `0` = no limit. |
 | `STUDIO_WH_DECLARATION_RPM` | `20` | Reads and acceptances of the warehouse declaration per person and organisation per minute. `0` = no limit. |

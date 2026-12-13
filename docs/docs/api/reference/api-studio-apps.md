@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-228 routes, 193 with a request schema. Back to the [endpoint reference](../reference.md).
+229 routes, 194 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -2091,6 +2091,32 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `engine` | one of `"postgres"`, `"firebird"` |  |  |
+| `charset` | string |  | max length 31 |
+| `label` | string |  | max length 100 |
+| `host` | string | yes | min length 1; max length 253 |
+| `port` | integer |  | min 1; max 65535 |
+| `database` | string | yes | min length 1; max length 128 |
+| `user` | string | yes | min length 1; max length 128 |
+| `password` | string | yes | min length 1; max length 255 |
+| `sslmode` | one of `"disable"`, `"require"`, `"verify-full"` |  |  |
+
+### `POST /api/studio-apps/:id/warehouse/databases/test`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Permission `manage_apps` · Capability `app_studio` · middleware `trainingGate`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `engine` | one of `"postgres"`, `"firebird"` |  |  |
+| `charset` | string |  | max length 31 |
 | `label` | string |  | max length 100 |
 | `host` | string | yes | min length 1; max length 253 |
 | `port` | integer |  | min 1; max 65535 |

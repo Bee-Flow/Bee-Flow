@@ -1,9 +1,8 @@
 /**
  * The first step of "Add a source" for a database and for a source that is pushed to. A database:
- * the engine, the owner's saved connection (a PostgreSQL one is connected right here; its password
- * is sealed on the server and never shown again; Firebird uses the connection of Settings →
- * Connections), the table or view, and the columns to read. There is no query to type: the server
- * builds it, read only. A pushed source: an example of what the other system sends; the columns of
+ * the engine and an account sealed on the server. Older Firebird accounts from Settings are
+ * also available. The picker only reads the tables and columns chosen by the owner.
+ * A pushed source: an example of what the other system sends; the columns of
  * the table follow from it.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -32,7 +31,7 @@ type Db = WizardState['database'];
 export function DatabaseFields({ api, appId, state: s, set, t }: Props) {
     const conns = useDatabaseConnections(api, appId, true);
     const mine = (conns.data?.connections ?? []).filter((c) => c.engine === s.database.engine);
-    const ready = s.database.engine === 'firebird' ? mine.length > 0 : !!s.database.connection;
+    const ready = mine.some((c) => c.id === s.database.connection);
     const setDb = (patch: Partial<Db>) => set((x) => updateDatabase(x, patch));
     const engines: Array<[DatabaseEngine, string]> = [['postgres', t('studio_warehouse.db.engine.postgres', 'PostgreSQL')], ['firebird', t('studio_warehouse.db.engine.firebird', 'Firebird')]];
     return (
@@ -42,21 +41,15 @@ export function DatabaseFields({ api, appId, state: s, set, t }: Props) {
                     {engines.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </Select>
             )}</Labeled>
-            {s.database.engine === 'postgres' ? (
-                <>
-                    <Labeled label={t('studio_warehouse.db.connection', 'Saved connection')}>{(id) => (
-                        <Select id={id} value={s.database.connection} onChange={(e) => setDb({ connection: e.target.value, server: mine.find((c) => c.id === e.target.value)?.server ?? '', schema: '', relation: '', columns: [] })}>
-                            <option value="">{t('studio_warehouse.wizard.choose', 'Choose…')}</option>
-                            {mine.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                        </Select>
-                    )}</Labeled>
-                    <ConnectDatabase api={api} appId={appId} t={t} onSaved={(c) => setDb({ connection: c.id, server: c.server ?? '', schema: '', relation: '', columns: [] })} />
-                </>
-            ) : null}
+            <Labeled label={t('studio_warehouse.db.connection', 'Saved connection')}>{(id) => (
+                <Select id={id} value={s.database.connection} onChange={(e) => setDb({ connection: e.target.value, server: mine.find((c) => c.id === e.target.value)?.server ?? '', schema: '', relation: '', columns: [] })}>
+                    <option value="">{t('studio_warehouse.wizard.choose', 'Choose…')}</option>
+                    {mine.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </Select>
+            )}</Labeled>
+            <ConnectDatabase engine={s.database.engine} api={api} appId={appId} t={t} onSaved={(c) => setDb({ connection: c.id, server: c.server ?? '', schema: '', relation: '', columns: [] })} />
             {s.database.engine === 'firebird' && <ManageConnections query={conns} />}
             {conns.isError && <p className={NOTE} role="alert">{refusalText(conns.error, t)}</p>}
-            {s.database.engine === 'firebird' && conns.isSuccess && !mine.length
-                ? <p className={NOTE} role="status">{t('studio_warehouse.db.firebird_missing', 'Add your Firebird database in Settings → Connections, then come back here.')}</p> : null}
             {ready ? <RelationFields key={s.database.engine + s.database.connection} api={api} appId={appId} state={s} set={set} setDb={setDb} t={t} /> : null}
             <p className={MUTED}>{t('studio_warehouse.db.read_only_note', 'The source only reads. Bee Flow builds the query itself from the table and columns you choose, and cannot change anything in your database.')}</p>
         </>
@@ -64,7 +57,7 @@ export function DatabaseFields({ api, appId, state: s, set, t }: Props) {
 }
 
 /** What of the engine and the connection a browse needs. */
-const browseOf = (db: Db): { engine: DatabaseEngine; connection?: string } => ({ engine: db.engine, ...(db.engine === 'postgres' ? { connection: db.connection } : {}) });
+const browseOf = (db: Db): { engine: DatabaseEngine; connection?: string } => ({ engine: db.engine, ...(db.connection === 'firebird' ? {} : { connection: db.connection }) });
 
 /** The table or view, then its columns. */
 function RelationFields({ api, appId, state, set, setDb, t }: Props & { setDb: (p: Partial<Db>) => void }) {

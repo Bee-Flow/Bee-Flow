@@ -64,20 +64,38 @@ export function PreviewStep({ inspection: insp, state: s, set, t }: { inspection
                     <p className={MUTED}>{strategyNoteText(s.strategy, t)}</p>
                 </>
             )}
-            {s.kind === 'database' && s.strategy === 'incremental' ? (
+            {s.strategy === 'incremental' && <CursorChoice state={s} set={set} candidates={insp.cursorCandidates} t={t} />}
+        </>
+    );
+}
+
+/** Suggestions are a short list. A wide source can have many valid change columns. */
+function CursorChoice({ state: s, set, candidates, t }: { state: WizardState; set: Set; candidates: string[]; t: T }) {
+    const fields = s.fields.filter((f) => f.include && ['number', 'date', 'datetime', 'text'].includes(f.type));
+    const suggested = candidates.filter((key) => fields.some((f) => f.key === key));
+    const others = fields.filter((f) => !suggested.includes(f.key));
+    const selected = fields.find((f) => f.key === s.cursor);
+    return (
+        <div className="space-y-2">
+            <Labeled label={t('studio_workspace.change_column', 'Change column')}>{(id) => (
+                <Select id={id} value={s.cursor} onChange={(e) => { const cursor = e.target.value; set((x) => ({ ...x, cursor })); }}>
+                    <option value="">{t('studio_warehouse.wizard.choose', 'Choose…')}</option>
+                    {suggested.length > 0 && <optgroup label={t('studio_workspace.recommended_keys', 'Suggested from this sample')}>
+                        {suggested.map((key) => <option key={key} value={key}>{key}</option>)}
+                    </optgroup>}
+                    {others.length > 0 && <optgroup label={t('studio_workspace.other_columns', 'Other columns')}>
+                        {others.map((f) => <option key={f.key} value={f.key}>{f.key}</option>)}
+                    </optgroup>}
+                </Select>
+            )}</Labeled>
+            <p className={NOTE}>{t('studio_workspace.change_note', 'Use a version number or modification date that increases with every update. Rows with the same value are checked again.')}</p>
+            {selected && s.key.includes(selected.key) && <p className={NOTE} role="status">{t('studio_workspace.key_as_change', 'A fixed row ID can miss updates to existing rows. Choose a value that also changes when you edit a row.')}</p>}
+            {s.kind === 'database' && (selected?.type === 'datetime' || selected?.type === 'date') && (
                 <Labeled label={t('studio_warehouse.db.timezone', 'Time zone of the source, for its change column (empty: UTC)')}>{(id) => (
                     <TextField id={id} value={s.database.timezone} placeholder="Europe/Amsterdam" onChange={(e) => { const timezone = e.target.value; set((x) => ({ ...x, database: { ...x.database, timezone } })); }} />
                 )}</Labeled>
-            ) : null}
-            {s.strategy === 'incremental' ? (
-                <Labeled label={t('studio_warehouse.wizard.cursor', 'Change column: a column whose value goes up with every change (for example "changed on")')}>{(id) => (
-                    <Select id={id} value={s.cursor} onChange={(e) => { const cursor = e.target.value; set((x) => ({ ...x, cursor })); }}>
-                        <option value="" />
-                        {(insp.cursorCandidates.length ? insp.cursorCandidates : s.fields.map((f) => f.key)).map((k) => <option key={k} value={k}>{k}</option>)}
-                    </Select>
-                )}</Labeled>
-            ) : null}
-        </>
+            )}
+        </div>
     );
 }
 

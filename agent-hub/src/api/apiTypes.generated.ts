@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2241 operations. */
+/** 2242 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -6143,7 +6143,20 @@ export interface ApiOperations {
     }>;
     'GET /api/studio-apps/{id}/warehouse/databases/connections': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/warehouse/databases/connections': Op<{ id: string | number }, UndeclaredQuery, {
+        charset?: string;
         database: string;
+        engine?: 'postgres' | 'firebird';
+        host: string;
+        label?: string;
+        password: string;
+        port?: number;
+        sslmode?: 'disable' | 'require' | 'verify-full';
+        user: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/databases/test': Op<{ id: string | number }, UndeclaredQuery, {
+        charset?: string;
+        database: string;
+        engine?: 'postgres' | 'firebird';
         host: string;
         label?: string;
         password: string;

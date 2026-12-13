@@ -32,6 +32,7 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/warehouse/sources/:sourceId/file',
             'GET /api/studio-apps/:id/warehouse/integrations', 'POST /api/studio-apps/:id/warehouse/sources/:sourceId/settings',
             'GET /api/studio-apps/:id/warehouse/databases/connections', 'POST /api/studio-apps/:id/warehouse/databases/connections',
+            'POST /api/studio-apps/:id/warehouse/databases/test',
             'POST /api/studio-apps/:id/warehouse/databases/browse', 'POST /api/studio-apps/:id/warehouse/sources/:sourceId/inbox',
             // Model tables (appStudio/warehouse/modelTables.mts, modelAccess.mts): the owner's too.
             'GET /api/studio-apps/:id/warehouse/models', 'POST /api/studio-apps/:id/warehouse/models',
@@ -48,7 +49,8 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/warehouse/sources/:sourceId/file': { action: 'review', attachmentId: 'att_matrix', fileName: 'matrix.csv', format: 'csv' },
             'POST /api/studio-apps/:id/warehouse/sources/:sourceId/settings': { name: 'Matrix source' },
             'POST /api/studio-apps/:id/warehouse/ai-values': { objectId: 'tbl_matrix', enabled: true },
-            'POST /api/studio-apps/:id/warehouse/databases/connections': { host: 'db.example.test', database: 'matrix', user: 'reader', password: 'matrix-password' },
+            'POST /api/studio-apps/:id/warehouse/databases/test': { host: 'db.example.test', database: 'matrix', user: 'reader', password: require('node:crypto').randomUUID() },
+            'POST /api/studio-apps/:id/warehouse/databases/connections': { host: 'db.example.test', database: 'matrix', user: 'reader', password: require('node:crypto').randomUUID() },
             'POST /api/studio-apps/:id/warehouse/databases/browse': { engine: 'postgres', connection: 'conn-matrix' },
             'POST /api/studio-apps/:id/warehouse/sources/:sourceId/pause': { paused: true },
             'POST /api/studio-apps/:id/warehouse/tables/:tableId/erase': { keys: ['k-matrix'] },
