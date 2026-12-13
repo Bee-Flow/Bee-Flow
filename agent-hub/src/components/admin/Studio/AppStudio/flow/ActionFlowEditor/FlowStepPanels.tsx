@@ -56,7 +56,7 @@ export function SelectedStepPanel({
         <div className="flex flex-col gap-3">
             <header className="flex items-center gap-2">
                 <h3 className="flex-1 text-sm font-semibold text-[var(--text-primary)]">
-                    {stepMeta(selected.kind, t).label}
+                    {selected.kind === 'code' ? t('studio_logic.script', 'Calculation') : stepMeta(selected.kind, t).label}
                 </h3>
                 <IconButton
                     ariaLabel={t('studio_apps_edit.action_flow.move_earlier', 'Move this step earlier')}

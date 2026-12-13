@@ -1,3 +1,4 @@
+import { conditionText } from './conditionText';
 import { parseId, SEP, stripStepIds, type FlowStep, type GraphEdge, type GraphNode, type StepNode } from '../stepGraph';
 import { isDanglingRef, labelForRef, type RefOption } from '../stepReferences';
 import type { TranslateParams } from '@/hooks/useTranslation';
@@ -91,7 +92,7 @@ export function summarise(step: FlowStep | null, options: Record<string, RefOpti
         case 'set_variable': return plain(step.name ? `vars.${step.name}` : t('studio_apps_edit.action_flow.no_variable', 'No variable picked yet'));
         case 'condition':
         case 'while':
-        case 'switch': return plain(step.expr || t('studio_apps_edit.action_flow.no_condition', 'No condition yet'));
+        case 'switch': return plain(step.expr ? conditionText(step.expr, t) : t('studio_apps_edit.action_flow.no_condition', 'No condition yet'));
         case 'loop': return plain(step.itemVar ? t('studio_apps_edit.action_flow.each_item', 'each {item}', { item: step.itemVar }) : t('studio_apps_edit.action_flow.every_row', 'For every row'));
         case 'create_record':
         case 'update_record':

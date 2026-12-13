@@ -89,6 +89,15 @@ export type ActionRow = LogicRow & {
     purposes: string[];
 };
 
+function actionSummary(row: LogicRow, definition: AppDefinition, lookups: EffectLookups, t: TranslateFn) {
+    if (!row.actionId || row.actionKind !== 'sequence') return row.what;
+    const first = ownAction(definition.actions, row.actionId)?.steps?.[0];
+    if (isObject(first) && first.kind === 'code' && typeof first.purpose === 'string' && first.purpose.trim()) {
+        return first.purpose.trim();
+    }
+    return describeEffect(row.actionId, definition, { ...lookups, t }).text;
+}
+
 function visibleEffects(row: LogicRow, found: Effects | null | undefined, lookups: EffectLookups) {
     const tables = found?.tables ?? new Set(row.tableIds);
     const impacts = found ? [...found.effects] : [];
@@ -108,13 +117,12 @@ export function describeRows(rows: LogicRow[], definition: AppDefinition, lookup
         const id = row.actionId;
         if (id && !cache.has(id)) cache.set(id, actionEffects(id, definition));
         const found = id ? cache.get(id) : null;
-        const summary = id && row.actionKind === 'sequence' ? describeEffect(id, definition, { ...lookups, t }) : null;
         return {
             ...row,
             when: row.parentActionId
                 ? t('studio_logic.called_from', 'Another action · {action}', { action: describeEffect(row.parentActionId, definition, { ...lookups, t }).text })
                 : row.when,
-            what: summary?.text ?? row.what,
+            what: actionSummary(row, definition, lookups, t),
             ...visibleEffects(row, found, lookups),
         };
     });

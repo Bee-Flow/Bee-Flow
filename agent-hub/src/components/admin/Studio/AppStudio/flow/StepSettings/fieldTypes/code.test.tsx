@@ -72,6 +72,20 @@ describe('the code step in the step editor', () => {
         expect(canon(step)).toMatchObject({ purpose: step.purpose });
     });
 
+    it('edits TypeScript with the language setting inside the optional source', async () => {
+        const onChange = vi.fn();
+        const user = userEvent.setup();
+        wrap(<StepSettings step={{ ...CODE_STEP, language: 'ts' }} onChange={onChange} definition={APP.definition} />);
+        const summary = await screen.findByText('View code');
+        const language = screen.getByLabelText('Programming language');
+        expect(language).not.toBeVisible();
+        await user.click(summary);
+        expect(language).toHaveValue('ts');
+        expect(screen.getByLabelText('TypeScript code')).toBeVisible();
+        await user.selectOptions(language, 'js');
+        expect(onChange).toHaveBeenLastCalledWith({ ...CODE_STEP, language: 'js' });
+    });
+
     it('loads the corpus step: the code box, the inputs, the time limit, and no text box over structured data', async () => {
         const onChange = vi.fn();
         const { container } = wrap(<StepSettings step={CODE_STEP} onChange={onChange} definition={APP.definition} />);

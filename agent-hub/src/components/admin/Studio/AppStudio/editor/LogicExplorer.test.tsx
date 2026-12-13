@@ -71,7 +71,7 @@ describe('Action explorer', () => {
         expect(screen.queryByText('Save')).toBeNull();
         await user.click(within(screen.getByText('Reprice').closest('tr')!).getByRole('button'));
         const dialog = within(screen.getByRole('dialog'));
-        expect(dialog.getByText('Compute service hours')).toBeVisible();
+        expect(dialog.getAllByText('Compute service hours')[0]).toBeVisible();
         expect(dialog.getByText('Changes affect 2 places')).toBeVisible();
         expect(dialog.queryByText(/function main/)).toBeNull();
         expect(askAi).not.toHaveBeenCalled();
