@@ -21,7 +21,7 @@ export function text(row: Row, key?: string | null) {
     return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 }
 
-const tones: Tone[] = ['blue', 'red', 'teal', 'amber', 'violet', 'neutral'];
+const tones: Tone[] = ['blue', 'red', 'teal', 'amber', 'green', 'neutral'];
 export function tone(row: Row, key?: string): Tone | undefined {
     const value = text(row, key);
     return tones.find(t => t === value);

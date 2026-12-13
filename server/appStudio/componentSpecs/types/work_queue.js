@@ -9,7 +9,7 @@ module.exports = {
     parts: ['root'],
     label: 'Work queue', category: 'Data',
     description: 'Find, inspect and complete tasks by due date and status. '
-        + 'Use source for tasks. Optional dueKey holds YYYY-MM-DD. A task is complete when statusKey equals doneValue. toneKey can hold blue, teal, amber, red, violet or neutral. onRowClick opens a row. Bind onChange to show an action for each open task, using form.item (the row) and form.value (doneValue), then refresh.',
+        + 'Use source for tasks. Optional dueKey holds YYYY-MM-DD. A task is complete when statusKey equals doneValue. toneKey can hold blue, teal, amber, red, green or neutral. onRowClick opens a row. Bind onChange to show an action for each open task, using form.item (the row) and form.value (doneValue), then refresh.',
     events: ['onRowClick', 'onChange'],
     props: {
         ...fields(),

@@ -13,7 +13,7 @@
     --op-teal: #008872;
     --op-amber: #d38604;
     --op-red: #d9474a;
-    --op-violet: #7956cf;
+    --op-green: #43833a;
     --op-neutral: #758398;
     container: operations / inline-size;
     background: var(--op-paper);
@@ -35,7 +35,7 @@
 .bfo [data-tone=blue] { --op-tone: var(--op-blue); }
 .bfo [data-tone=amber] { --op-tone: var(--op-amber); }
 .bfo [data-tone=red] { --op-tone: var(--op-red); }
-.bfo [data-tone=violet] { --op-tone: var(--op-violet); }
+.bfo [data-tone=green] { --op-tone: var(--op-green); }
 .bfo [data-tone=neutral] { --op-tone: var(--op-neutral); }
 .bfo :where(button, select, input) {
     display: inline-flex;

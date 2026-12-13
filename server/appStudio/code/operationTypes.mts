@@ -1,6 +1,6 @@
 /** Public UI contract inside a code component. Only intent callbacks cross back to app code. */
 export const OPERATION_TYPES = `
-    export type Tone = 'blue' | 'teal' | 'amber' | 'red' | 'violet' | 'neutral';
+    export type Tone = 'blue' | 'teal' | 'amber' | 'red' | 'green' | 'neutral';
     export type Completion = void | boolean | Promise<void | boolean>;
     export interface OperationProps {
         locale?: string;

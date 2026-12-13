@@ -12,7 +12,7 @@ export interface OperationProps {
 
 export type Text = (key: string, english: string) => string;
 export type Completion = void | boolean | Promise<void | boolean>;
-export type Tone = 'blue' | 'teal' | 'amber' | 'red' | 'violet' | 'neutral';
+export type Tone = 'blue' | 'teal' | 'amber' | 'red' | 'green' | 'neutral';
 
 const STYLE_ID = 'bf-operation-styles';
 function installStyles() {
