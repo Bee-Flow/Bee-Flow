@@ -38,3 +38,16 @@ test('a malformed id cannot close the data boundary or include the component sou
     assert.equal(note.split('</app-data>').length, 2);
     assert.doesNotMatch(note, /Local row content/);
 });
+
+test('adding a control to an existing screen reviews just the new event even when tools mutate the declaration in place', () => {
+    const draft = definition([['orders', { events: { select: 'act_pick' } }]]);
+    const review = startComponentReview(draft);
+    draft.codeComponents.TaskView.events.assign = { label: 'Assign' };
+    const note = componentReviewNote(review, draft);
+    assert.match(note, /"nodeId":"orders","component":"TaskView","event":"assign"/);
+    assert.doesNotMatch(note, /"expand"|"select"/);
+    const next = startComponentReview(draft);
+    draft.codeComponents.TaskView.events.complete = { label: 'Complete' };
+    draft.screens[0].sections[0].children[0].props.events.complete = 'act_done';
+    assert.equal(componentReviewNote(next, draft), null);
+});

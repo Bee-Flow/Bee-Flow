@@ -61,7 +61,16 @@ actions in Preview can change the app's records.
 
 Use **All styles** to see every preset, or leave **Let AI design it** selected to give the
 builder a free hand. **Continue to builder** creates a draft app with the selected colours,
-type and navigation. It opens an editable message. Review the message before sending it.
+type and navigation. Your own request stays editable. Select **View instructions** to
+read the extra design and testing instructions. Clear **Include these instructions with
+my request** to send only your own words. Select **Send request** when ready. With **Just advise**,
+the assistant answers questions and leaves the draft unchanged. If you ask for a plan, review it before starting
+the build.
+
+When you come back to **Studio → Apps**, search by name or description. Use the
+access filter to separate your apps, apps you co-edit and apps you can run. You can
+also filter by publication status or sort by name. A shared app opens for use. A
+card you can edit opens the builder.
 
 For a new screen in an existing app, open **Data → Tables**,
 open the table's details and choose **Build a screen with AI**. The prepared message

@@ -1,6 +1,6 @@
 /**
- * One opportunity to repair a new screen before the builder closes the turn. Keep the
- * review about newly placed instances. Other screens can deliberately omit optional events.
+ * One opportunity to repair a custom screen before the builder closes the turn.
+ * Review new instances and new event declarations. Existing optional events can stay unbound.
  * The normal call gates still decide which changes the builder can make.
  */
 import { placedComponents } from '../../../appStudio/codeReachPolicy.mts';
@@ -9,32 +9,39 @@ import { isObj } from './heldCard.mts';
 import type { TurnTestRun } from './testReport.mts';
 
 type Placement = ReturnType<typeof placedComponents>[number];
-export type ComponentReview = { before: Set<string>; used: boolean };
+export type ComponentReview = { before: Set<string>; events: Map<string, Set<string>>; used: boolean };
 
 function identity({ node, props }: Placement): string {
     return JSON.stringify([node.id, props.component]);
 }
 
 export function startComponentReview(def: unknown): ComponentReview {
-    return { before: new Set(placedComponents(def).map(identity)), used: false };
+    return { before: new Set(placedComponents(def).map(identity)), events: eventNames(def), used: false };
 }
 
-function declarations(def: unknown) {
-    return isObj(def) && isObj(def.codeComponents) ? def.codeComponents : {};
+function eventNames(def: unknown) {
+    const declarations = isObj(def) && isObj(def.codeComponents) ? def.codeComponents : {};
+    const events = new Map<string, Set<string>>();
+    for (const [component, decl] of Object.entries(declarations)) {
+        if (isObj(decl) && isObj(decl.events)) events.set(component, new Set(Object.keys(decl.events)));
+    }
+    return events;
 }
 
 function missingLinks(review: ComponentReview, def: unknown) {
-    const decls = declarations(def);
+    const decls = eventNames(def);
     const missing: Array<{ nodeId: string; component: string; event: string }> = [];
     for (const placed of placedComponents(def)) {
         const { node, props } = placed;
-        if (review.before.has(identity(placed)) || props.enabled === false || typeof node.id !== 'string') continue;
+        if (props.enabled === false || typeof node.id !== 'string') continue;
         const component = props.component;
-        if (typeof component !== 'string' || !Object.hasOwn(decls, component)) continue;
-        const decl = decls[component];
-        if (!isObj(decl) || !isObj(decl.events)) continue;
+        if (typeof component !== 'string') continue;
+        const events = decls.get(component);
+        if (!events) continue;
         const links = isObj(props.events) ? props.events : {};
-        for (const event of Object.keys(decl.events)) {
+        const previous = review.before.has(identity(placed)) ? review.events.get(component) : undefined;
+        for (const event of events) {
+            if (previous?.has(event)) continue;
             if (Object.hasOwn(links, event) && links[event]) continue;
             missing.push({ nodeId: node.id, component, event });
             if (missing.length === 8) return missing;

@@ -65,8 +65,13 @@ A check that is stopped is not retried in another way: there is no older compile
 Choose **Custom with AI** when you want the builder to design an entire workflow.
 The same component can fill a screen or appear in several places with different settings.
 To add it to an existing app, ask for a new screen and name the tables, roles and actions
-the screen needs. A blank home page can become the first custom screen. Existing controls
-on a page prevent that conversion.
+the screen needs. A blank home page can become the first custom screen.
+
+If a page contains just one custom component in a single section, choose **Fill screen**.
+**Use in a page** brings back the component bar so you can put content above or below it.
+The component keeps its actions, data and access rules. For a page with several controls,
+create a separate screen or move the other controls first. Choose **Change with AI** to
+prepare an edit for that component. You can read its implementation under **Open code**.
 
 The server setting `STUDIO_APP_CODE_COMPONENTS_ENABLED=1` enables this option when
 `STUDIO_APP_CODE_ENABLED` and the organisation's policy allow it. Code components
@@ -124,6 +129,25 @@ An absent or mistyped field becomes null. A JSON field can contain a whole objec
 so prefer named fields when you know what the screen needs. Ask for explicit confirmation
 before a separate save action writes the proposal.
 
+### Choose the AI technique
+
+Describe the decision a person needs to make and the information they may use.
+A single app can use several techniques.
+
+| Task | What to request | What to check |
+| --- | --- | --- |
+| Sort requests | Return a category, summary and a short quote from the message using structured output. | Restrict categories to the allowed list and compare the quote with the input. |
+| Read an attachment | Extract rows into an editable preview, with quantities and units in separate fields. | Flag an incomplete extraction and let someone review it before writing rows. |
+| Answer a question | Search a selected knowledge base as the viewer and show sources beside the answer. | Try a question with no matching source and a user without access. |
+| Look up products | Let the AI step search selected app tables under the viewer's access rules. | Use the returned ids to look up current prices. Calculate totals with a formula or a code step. |
+| Record a field note | Add dictation to a multiline input when local transcription is enabled. | Let the user correct or discard the text before submission. |
+
+Keep read, suggest and save actions separate. Review an AI connection when Studio
+asks for permission. A component test can simulate a reply while the real connection
+still awaits approval. For a classification, an allowed-values check with zero repair
+rounds rejects an unexpected category immediately. Additional rounds can use the
+model again and incur costs.
+
 ### Build, review and publish
 
 - The builder can declare, write and build a new TSX component in one
@@ -164,7 +188,8 @@ saves a component test with `app_upsert_test`, Studio tries that revision in
 isolation and returns the failing step or check to the builder. The builder
 can repair the component and run the test again. If the renderer is unavailable
 or the turn has run out of renders, the test stays saved without a new pass.
-Open **Tests** to review and run it yourself.
+The assistant shows the outcome below the response. Use **Open tests** to review
+the steps and run them again after changes.
 
 Here is a component test for the mobile layout.
 
