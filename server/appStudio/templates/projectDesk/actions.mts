@@ -37,14 +37,16 @@ const draft = {
 // Classification and extraction propose data. A second, explicit form submission writes it.
 const prepare = {
     kind: 'code', purpose: 'Controleert de prioriteit en begrenst de tekst van het concept.',
-    inputs: { result: formula('vars.analysis') }, resultVar: 'proposal',
+    inputs: { result: formula('vars.analysis'), message: field('message') }, resultVar: 'proposal',
     code: [
         'function main(inputs) {',
         '  const a = inputs.result || {};',
         '  const clean = (text, max) => typeof text === "string" ? text.trim().slice(0, max) : "";',
         '  const priority = ["Normaal", "Hoog", "Spoed"].find(p => p === a.priority);',
+        '  const fragment = clean(a.evidence, 300);',
+        '  const found = fragment.length >= 5 && String(inputs.message || "").includes(fragment);',
         '  return { title: clean(a.title, 140), description: clean(a.description, 4000),',
-        '    priority: priority || "", evidence: clean(a.evidence, 300) };',
+        '    priority: priority || "", evidence: found ? fragment : "" };',
         '}',
     ].join('\n'),
 };
@@ -81,9 +83,8 @@ export const actions = {
         kind: 'update_record', tableId: TASKS, recordId: formula('vars.jobId'),
         expectedUpdatedAt: formula('vars.version'), values: { status: field('status') },
     }, refresh(TASKS), saved('Status bijgewerkt.'), go('jobs')),
-    act_pdintake: sequence(draft, prepare, go('addjob', { title: formula('vars.proposal.title'),
-        description: formula('vars.proposal.description'), priority: formula('vars.proposal.priority'),
-        evidence: formula('vars.proposal.evidence'), review: literal('yes') })),
+    // Keep both the source and the draft out of screen links and browser history.
+    act_pdintake: sequence(draft, prepare, go('addjob', { review: literal('yes') })),
 };
 
 export const variables = [

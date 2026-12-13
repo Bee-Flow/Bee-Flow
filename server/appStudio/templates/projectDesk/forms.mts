@@ -5,21 +5,28 @@ import { block, button, card, form, header, input, onlyPlanner, page } from './u
 const hidden = { ...onlyPlanner, showInNav: false, maxWidth: 'medium' };
 const project = { tableId: PROJECTS, displayField: 'name', valueFrom: formula('screen.params.project') };
 const decimal = { min: 0, step: 0.01 };
+const review = "screen.params.review == 'yes'";
+const proposed = (key: string) => formula(review + ' ? vars.proposal.' + key + ' : null');
 const addJob = page({ id: 'addjob', name: 'Nieuwe werkbon', icon: 'Plus', description: 'Koppel een opdracht aan een project, medewerker en werkdag.' }, [
     header('addjob', 'Werkbon inplannen', 'Controleer de opdracht en kies de inzet.', [button('canceljob', 'Terug', 'jobs', 'ArrowLeft', false)]),
-    block('proof', 'callout', { title: 'AI-concept · controleer de bron', text: 'Controleer alle velden voordat je de werkbon inplant.', tone: 'info' }, {
-        visibleWhen: formula("screen.params.review == 'yes'"),
-        computed: { text: formula("screen.params.evidence ?? 'Controleer alle velden.'") },
-    }),
+    block('proof', 'callout', {
+        title: 'AI-concept · controleer de bron',
+        text: 'Controleer alle velden voordat je de werkbon inplant.',
+        tone: 'info',
+    }, { visibleWhen: formula(review + ' && vars.proposal.evidence'),
+        computed: { title: formula("'In de melding gevonden · “' + vars.proposal.evidence + '”'") } }),
+    block('check', 'callout', { title: 'AI-concept · controleer de bron', tone: 'warning',
+        text: 'Geen letterlijk fragment in de melding gevonden. Vergelijk het concept met de melding en eventuele bijlage voordat je inplant.',
+    }, { visibleWhen: formula(review + ' && !vars.proposal.evidence') }),
     card('newjob', 'Opdracht', [form('job', 'addjob', 'Werkbon inplannen', [
-        input('title', 'text', 'title', 'Werkzaamheden', { span: 12, valueFrom: formula('screen.params.title') }),
+        input('title', 'text', 'title', 'Werkzaamheden', { span: 12, valueFrom: proposed('title') }),
         input('projectid', 'relation', 'project', 'Project', project),
-        input('priority', 'select', 'priority', 'Prioriteit', { options: priorities, defaultValue: 'Normaal', valueFrom: formula('screen.params.priority') }),
+        input('priority', 'select', 'priority', 'Prioriteit', { options: priorities, defaultValue: 'Normaal', valueFrom: proposed('priority') }),
         input('person', 'relation', 'resource', 'Medewerker', { tableId: PEOPLE, displayField: 'name', valueFrom: formula('screen.params.person') }),
         input('when', 'date', 'planned', 'Werkdag', { defaultValue: 'today', valueFrom: formula('screen.params.date') }),
         input('start', 'text', 'start_time', 'Aanvang', { required: false, placeholder: '08:00' }),
         input('duration', 'number', 'duration', 'Geplande uren', { defaultValue: 1, step: 0.25, min: 0.25, max: 24 }),
-        input('descr', 'textarea', 'description', 'Toelichting', { span: 12, required: false, rows: 4, dictation: true, valueFrom: formula('screen.params.description') }),
+        input('descr', 'textarea', 'description', 'Toelichting', { span: 12, required: false, rows: 4, dictation: true, valueFrom: proposed('description') }),
     ])]),
 ], hidden);
 
