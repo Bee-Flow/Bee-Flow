@@ -19,6 +19,9 @@ const FIX = {
     groupBy: 'Group by a text, select, date, datetime or boolean field, or omit groupBy. For records you may also use a single local relation with a display field.',
     currency: 'For a monetary value use its three-letter uppercase currency code, otherwise omit currency.',
     chart: 'Choose area or line with dates, bars or columns with other groups. Omit chart to use the default.',
+    filters: 'Use up to 4 distinct text, select, date, datetime or boolean field keys from this table. Omit computed fields.',
+    relativePeriod: 'Use true only with measures and a date or datetime field in filters.',
+    drillBy: 'For measures with groupBy, choose another category or date field. Repeat a monthly date field to drill to days only when all measures support days.',
     framing: 'Use panels or plain for the chart and grid.',
     heading: 'Use split, banner or spotlight for the heading.',
     layout: 'Use split for a side-by-side layout or stacked for a full-width grid.',
@@ -48,7 +51,7 @@ function applyScreenWithLayout(draftWrap, args) {
     const local = { ...draftWrap, _addedBatches: new Map(draftWrap._addedBatches) };
     const screen = applyAddScreen(local, { icon: 'ChartNoAxesCombined', maxWidth: 'wide', ...args });
     if (screen.error) return screen;
-    const components = dashboardParts(table, spec, args.name);
+    const components = dashboardParts(table, spec, args.name, screen.screenId);
     const batch = applyAddComponents(local, { parentId: screen.sectionId, components });
     if (batch.error || batch.failed?.length || batch.added?.length !== components.length) {
         return { error: 'Could not build this dashboard. No screen added.', _fixHint: batch.error || 'Build a custom screen using smaller groups of components.' };

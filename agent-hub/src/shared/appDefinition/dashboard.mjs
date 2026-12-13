@@ -4,7 +4,7 @@
  * cross the boundary. The runtime reads the rows and grouped totals as the signed-in viewer.
  * Every component remains editable, and changing the recipe never alters a saved screen.
  *
- * @typedef {{key: string, type: string, name?: string, computed?: unknown, labelKey?: string}} Column
+ * @typedef {{key: string, type: string, name?: string, computed?: unknown, labelKey?: string, options?: unknown[]}} Column
  * @typedef {{key?: string, type?: string, relation?: unknown, computed?: unknown}} ModelField
  * @typedef {{id?: string, source?: unknown, layer?: unknown, fields?: ModelField[]}} ModelTable
  * @typedef {{key: string, name?: string, grain?: string}} Metric
@@ -14,9 +14,11 @@
  * @typedef {'split'|'stacked'} Layout
  * @typedef {'split'|'banner'|'spotlight'} Heading
  * @typedef {'panels'|'plain'} Framing
- * @typedef {{value?: string, groupBy?: string, columns?: string[], measures?: string[], currency?: string, labels?: Labels, chart?: Chart, layout?: Layout, heading?: Heading, framing?: Framing}} Dashboard
+ * @typedef {{value?: string, groupBy?: string, columns?: string[], measures?: string[], filters?: string[], relativePeriod?: boolean, drillBy?: string, currency?: string, labels?: Labels, chart?: Chart, layout?: Layout, heading?: Heading, framing?: Framing}} Dashboard
  * @typedef {{type: string, tempId: string, props: Record<string, unknown>, style: {span: number, height?: string}}} Part
  */
+
+import { interactionIssue, withInteractions } from './dashboardInteractions.mjs';
 
 export const DASHBOARD_COLUMNS = 12;
 export const DASHBOARD_MEASURES = 3;
@@ -151,7 +153,7 @@ function presentationIssue(table, spec) {
     if (spec.layout !== undefined && !DASHBOARD_LAYOUTS.includes(spec.layout)) return 'layout';
     const group = table.fields.find((f) => f.key === spec.groupBy);
     if (spec.chart !== undefined && !dashboardCharts(group).includes(spec.chart)) return 'chart';
-    return null;
+    return interactionIssue(table, spec);
 }
 
 /** @param {unknown} label @param {string} fallback @param {number} [max] */
@@ -254,9 +256,9 @@ function records(table, spec) {
  * Pass only a spec accepted by dashboardIssue. No supplied binding, formula, URL, event or
  * arbitrary component property is copied. Aggregates describe the whole table, independent
  * of the text the viewer types into the separate records grid.
- * @param {Table} table @param {Dashboard} spec @param {string} name @returns {Part[]}
+ * @param {Table} table @param {Dashboard} spec @param {string} name @param {string} [screenId] @returns {Part[]}
  */
-export function dashboardParts(table, spec, name) {
+export function dashboardParts(table, spec, name, screenId = table.id) {
     const value = table.fields.find((f) => f.key === spec.value);
     const group = table.fields.find((f) => f.key === spec.groupBy);
     const count = title(spec.labels?.count, 'Records');
@@ -268,13 +270,13 @@ export function dashboardParts(table, spec, name) {
         type: 'page_header', tempId: 'heading', style: { span: 12 },
         props: { title: heading, look: spec.heading ?? 'split', showDivider: true, icon: 'ChartNoAxesCombined' },
     }];
-    if (spec.measures) return [...parts, ...reportParts(table, spec, group)];
+    if (spec.measures) return withInteractions([...parts, ...reportParts(table, spec, group)], table, spec, screenId);
     if (value) parts.push(tile(table, spec, 'sum', total, 'Sigma'));
     parts.push(tile(table, spec, 'count', count, 'Rows3'));
     if (value) parts.push(tile(table, spec, 'avg', average, 'ChartNoAxesColumn'));
     if (group) parts.push(chart(spec, group, value ? total : count, { source: chartRead(table, spec, group), xKey: 'category', yKey: 'result' }));
     parts.push(records(table, spec));
-    return parts;
+    return withInteractions(parts, table, spec, screenId);
 }
 
 /** @param {Metric} m */

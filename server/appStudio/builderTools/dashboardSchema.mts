@@ -1,6 +1,7 @@
+import { DASHBOARD_FILTERS } from '../../shared/appDefinition/dashboardInteractions.mjs';
 import { DASHBOARD_CHARTS, DASHBOARD_COLUMNS, DASHBOARD_FRAMES, DASHBOARD_HEADINGS, DASHBOARD_LAYOUTS, DASHBOARD_MEASURES } from '../../shared/appDefinition/dashboard.mjs';
 
-export const DASHBOARD_GUIDE = 'For one existing table, app_add_screen {name,dashboard:{tableId,columns,value,groupBy,currency,labels}} adds live totals, chart and grid. Or use {tableId,measures,groupBy} for an interactive report. Use real keys, localise labels and refine by id. For custom layouts compose directly.';
+export const DASHBOARD_GUIDE = 'For one existing table, app_add_screen {name,dashboard:{tableId,columns,value,groupBy,currency,filters,labels}} adds live totals, chart and grid. Or use {tableId,measures,groupBy,filters,drillBy} for a report. Use real keys, localise labels and refine by id. For custom layouts compose directly.';
 
 /** The optional layout in app_add_screen. Display strings are plain component labels. */
 export const dashboard = {
@@ -14,6 +15,10 @@ export const dashboard = {
         value: { type: 'string', description: 'Number field.' },
         groupBy: { type: 'string' },
         currency: { type: 'string' },
+        filters: { type: 'array', maxItems: DASHBOARD_FILTERS, items: { type: 'string' },
+            description: 'Screen-wide filters by stored text, select, boolean, date or datetime field keys. Dates include both days.' },
+        relativePeriod: { type: 'boolean', description: 'With measures, use preset periods for date filters.' },
+        drillBy: { type: 'string', description: 'With measures, drill from groupBy to another category or date field. Repeat a monthly date field for day detail if the measures support it.' },
         framing: { type: 'string', enum: [...DASHBOARD_FRAMES], description: 'Panels around the chart and grid by default. Choose plain to let the page show through.' },
         heading: { type: 'string', enum: [...DASHBOARD_HEADINGS] },
         layout: { type: 'string', enum: [...DASHBOARD_LAYOUTS], description: 'Chart beside the grid or above it.' },

@@ -214,3 +214,65 @@ test('reports reject mixed sources, unknown keys, parameters and invalid time le
         assert.deepEqual(wrap, before);
     }
 });
+
+test('screen filters use only native expressions and reach totals, chart and paged records', () => {
+    const wrap = draft();
+    const choices = { ...dashboard, filters: ['stage', 'name', 'closed'] };
+    const made = applyAddScreen(wrap, { name: 'Funnel', dashboard: choices });
+    assert.ok(!made.error, made.error);
+    const nodes = wrap.def.screens[0].sections[0].children;
+    const bar = nodes[1];
+    assert.equal(bar.type, 'filter_bar');
+    assert.equal(bar.props.target, 'variables');
+    assert.deepEqual(bar.props.fields.map((f) => f.type), ['select', 'search', 'dateRange']);
+    assert.deepEqual(bar.props.fields[0].options.map((opt) => opt.value), ['open', 'won']);
+    const [stage, name, closed] = bar.props.fields.map((f) => 'vars.filters.' + f.name);
+    for (const n of nodes.slice(2)) {
+        const { filter } = n.props.value ?? n.props.source;
+        assert.deepEqual(filter.map((f) => [f.field, f.op, f.value.expr]), [
+            ['stage', 'eq', stage], ['name', 'contains', name], ['closed', 'gte', closed + '.from'],
+            ['closed', 'lt', 'dateAdd(' + closed + '.to, 1, "day")'],
+        ]);
+    }
+    const verdict = validateAppDefinition(wrap.def, { dataModel: wrap.dataModel });
+    assert.equal(verdict.ok, true, JSON.stringify(verdict.errors));
+    const other = applyAddScreen(wrap, { name: 'More', dashboard: choices });
+    assert.ok(!other.error, other.error);
+    const second = wrap.def.screens[1].sections[0].children[1].props;
+    assert.notEqual(second.fields[0].name, bar.props.fields[0].name);
+});
+
+test('a report lists viewer-readable values only, with period filters and a valid drill path', () => {
+    const wrap = measuredDraft();
+    const spec = { ...report, filters: ['name', 'closed'], relativePeriod: true, drillBy: 'closed' };
+    const made = applyAddScreen(wrap, { name: 'Analysis', dashboard: spec });
+    assert.ok(!made.error, made.error);
+    const nodes = wrap.def.screens[0].sections[0].children;
+    const { target, fields } = nodes[1].props;
+    assert.equal(target, 'screen');
+    assert.equal(fields[0].type, 'dimension');
+    assert.equal(fields[0].path, 'name');
+    assert.equal(fields[0].measure, 'turnover');
+    assert.equal(fields[0].options?.length ?? 0, 0);
+    assert.equal(fields[1].type, 'relativeDate');
+    assert.deepEqual(nodes.at(-2).props.drill, [{ path: 'stage' }, { date: 'closed', level: 'month' }]);
+    assert.ok(!nodes.at(-1).props.drill);
+    const verdict = validateAppDefinition(wrap.def, { dataModel: wrap.dataModel });
+    assert.equal(verdict.ok, true, JSON.stringify(verdict.errors));
+});
+
+test('invalid filter and drill choices cannot silently change the meaning of a report', () => {
+    for (const change of [
+        { filters: ['name', 'name'] }, { filters: ['name', 'closed', 'stage', 'amount', 'contract'] },
+        { filters: ['invoiced'] }, { filters: ['absent'] }, { filters: ['contract'] }, { filters: 'stage' },
+        { filters: [{ field: 'name' }] }, { drillBy: 'stage' }, { drillBy: 'amount' }, { drillBy: 'name', groupBy: undefined },
+        { drillBy: 'closed', groupBy: 'closed' }, { relativePeriod: true, filters: ['stage'] }, { relativePeriod: 'no' },
+    ]) {
+        const wrap = measuredDraft();
+        wrap.dataModel.measures[1].grain = 'month';
+        const before = structuredClone(wrap.def);
+        const out = applyAddScreen(wrap, { name: 'Review', dashboard: { ...report, ...change } });
+        assert.match(out.error, /Invalid dashboard\.(filters|drillBy|relativePeriod)/);
+        assert.deepEqual(wrap.def, before);
+    }
+});
