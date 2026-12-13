@@ -177,6 +177,13 @@ button or tab, or a field's label or placeholder. A dropdown takes the visible
 option name. For repeated buttons, give each a unique accessible name such as
 **Review order 42**. A missing, disabled or ambiguous control stops the test.
 
+Select **Phone** and **Check that the page fits without horizontal scrolling**
+to check the width after the last step. Studio compares the content with the space
+inside the component. A table with its own horizontal scrollbar can still fit.
+If the page is wider, the test reports both widths in pixels. The builder gets
+the same measurements from `app_code_render` and can save the check with
+`{ "path": "layout", "op": "fits" }` in `expect`.
+
 Tick the events you expect. For an event that returns a value, enter a sample
 answer and the text the screen should show. A test can then detect a component
 that requested a proposal but displayed only a success message. The component

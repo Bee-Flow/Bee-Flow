@@ -74,7 +74,7 @@ interface NewProps {
 }
 
 function changedForm(form: ComponentForm) {
-    return !!form.shows || Object.values(form.values).some(Boolean) || !!form.journey.length
+    return form.fits || !!form.shows || Object.values(form.values).some(Boolean) || !!form.journey.length
         || !!form.calls.length || Object.values(form.replies).some(Boolean) || form.viewport !== 'desktop';
 }
 

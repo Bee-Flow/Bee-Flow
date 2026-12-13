@@ -140,6 +140,10 @@ export function ComponentSpecFields({ form, component, disabled, onChange }: Com
     return (
         <div className="flex flex-col gap-3" data-testid="component-test-fields">
             <TestViewport value={form.viewport} disabled={disabled} onChange={viewport => onChange({ ...form, viewport })} />
+            <label className="flex items-center gap-2 text-sm text-[var(--ui-text)]">
+                <Checkbox checked={form.fits} disabled={disabled} onChange={e => onChange({ ...form, fits: e.target.checked })} />
+                {t('studio_tests.component_fits', 'Check that the page fits without horizontal scrolling')}
+            </label>
             <p className={LABEL}>{t('studio_tests.component_values', 'Values')}</p>
             {props.length ? props.map((prop) => (
                 <PropField key={prop.name} prop={prop} value={form.values[prop.name] ?? ''} disabled={disabled}

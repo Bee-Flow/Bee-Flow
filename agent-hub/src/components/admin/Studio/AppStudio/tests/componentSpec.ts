@@ -17,6 +17,7 @@ export interface ComponentForm {
     shows: string;
     journey: JourneyStep[];
     viewport: string;
+    fits: boolean;
     replies: Record<string, string>;
     calls: string[];
 }
@@ -27,6 +28,7 @@ function emitted(e: unknown): e is { value: string } {
 
 const SHOWS_OP = 'contains';
 const isShows = (e: unknown): boolean => isObj(e) && e.path === 'text' && e.op === SHOWS_OP;
+const isFit = (e: unknown): boolean => isObj(e) && e.path === 'layout' && e.op === 'fits';
 
 /** A value as the text in its box: text as it is, anything else as JSON. */
 function asText(v: unknown): string {
@@ -42,6 +44,7 @@ export function formOf(spec: Obj): ComponentForm {
     return {
         journey: (Array.isArray(spec.journey) ? spec.journey : []).map(stepOf).filter((s): s is JourneyStep => s !== null),
         viewport: typeof spec.viewport === 'string' ? spec.viewport : 'desktop',
+        fits: expect.some(isFit),
         replies: Object.fromEntries(Object.entries(replies).map(([k, v]) => [k, asText(v)])),
         calls: expect.filter(emitted).map(e => e.value.slice('emit:'.length)),
         values: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, asText(v)])),
@@ -73,14 +76,16 @@ function expectations(spec: Obj, form: ComponentForm) {
     // Only the first text check is shown in this form. Preserve additional assertions from the builder.
     const all = Array.isArray(spec.expect) ? spec.expect : [];
     const primary = all.findIndex(isShows);
-    const others = all.filter((e, i) => i !== primary && !emitted(e));
+    const others = all.filter((e, i) => i !== primary && !emitted(e) && !isFit(e));
     const shows = form.shows.trim();
     const expect = [
         ...(shows ? [{ path: 'text', op: SHOWS_OP, value: shows }] : []),
         ...form.calls.map(name => ({ path: 'calls', op: 'contains', value: 'emit:' + name })),
         ...others,
     ];
-    return expect.length ? expect : [{ path: 'errors', op: 'isEmpty' }];
+    if (!expect.length) expect.push({ path: 'errors', op: 'isEmpty' });
+    if (form.fits) expect.push({ path: 'layout', op: 'fits' });
+    return expect;
 }
 
 function withReplies(spec: Obj, form: ComponentForm): Obj {

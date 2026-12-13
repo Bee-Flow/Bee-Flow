@@ -5,9 +5,21 @@
  */
 import type { FrameLocator, Page } from 'playwright';
 import type { ProbeStep } from './appStudioProbe.mts';
+import { widthOf } from '../appStudio/code/componentWidth.mts';
 
 export type InteractionFailure = { index: number; target: string };
 const STEP_TIMEOUT = 1800;
+
+const componentFrame = (page: Pick<Page, 'frameLocator'>) =>
+    page.frameLocator('[data-app-code-component="drawn"] iframe').frameLocator('iframe');
+
+/** Measure the document in the component itself. Scrolling inside a table or a timeline is fine. */
+export async function componentWidth(page: Pick<Page, 'frameLocator'>) {
+    const root = componentFrame(page).locator('html');
+    const size = await root.evaluate(el => ({ available: el.clientWidth, content: el.scrollWidth }), undefined, { timeout: STEP_TIMEOUT })
+        .catch(() => null);
+    return widthOf(size);
+}
 
 function clickable(frame: FrameLocator, name: string) {
     const options = { name, exact: true };
@@ -52,7 +64,7 @@ export async function playComponentJourney(page: Page, journey: readonly ProbeSt
         return view.__bfCodeDraw?.ok === true && Array.isArray(view.__bfCodeCalls);
     });
     if (!ready) return { index: 0, target: targetOf(journey[0]) };
-    const frame = page.frameLocator('[data-app-code-component="drawn"] iframe').frameLocator('iframe');
+    const frame = componentFrame(page);
     for (const [index, step] of journey.entries()) {
         try {
             await interact(frame, step);

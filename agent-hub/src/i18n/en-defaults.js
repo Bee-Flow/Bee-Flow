@@ -49557,6 +49557,8 @@ const EN_DEFAULTS = {
     "studio_tests.component_prop_type": "The value of \"{prop}\" is not of the type the component asks for now.",
     "studio_tests.component_required": "required",
     "studio_tests.component_rows_help": "A list of rows, as JSON: [{ \"name\": \"…\" }].",
+    "studio_tests.component_too_wide": "The content needs {content}px but only {available}px is available.",
+    "studio_tests.component_fits": "Check that the page fits without horizontal scrolling",
     "studio_tests.component_shows": "Text it shows",
     "studio_tests.component_shows_help": "The test passes when the component shows this text.",
     "studio_tests.component_value_invalid": "The value of \"{prop}\" is not valid.",

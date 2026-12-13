@@ -17,6 +17,7 @@
 import { createRequire } from 'node:module';
 import { componentDecl, isObject, schemaHash } from './codeComponents.mts';
 import { upsertCodeScreen } from './codeScreen.mts';
+import { widthOf, type ComponentWidth } from './componentWidth.mts';
 import { screenRenderer } from '../screenRenderer.mts';
 import type { ProbeStep } from '../../services/appStudioProbe.mts';
 import type { InteractionFailure } from '../../services/appStudioRenderJourney.mts';
@@ -38,6 +39,7 @@ export type CodeRenderOk = {
     /** Errors of the page and the frame: a component that throws while drawing. */
     errors: string[];
     interaction?: InteractionFailure;
+    layout?: ComponentWidth;
 };
 /** `missing`: this server has no renderer that draws a component on its own (not a passing hiccup). */
 export type CodeRenderFail = { ok: false; reason: string; code: 'unknown_component' | 'no_build' | 'unavailable'; missing?: true };
@@ -85,7 +87,6 @@ async function bundleOf(app: RenderApp, def: Obj, store: CodeStore): Promise<{ r
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
-/** What the render service answered, as the outcome of a drawn component. */
 /**
  * What the render service answered, as the outcome of a drawn component. A page that says nothing
  * of the component (no outcome), or whose frame never said it drew, is not a drawing: unavailable,
@@ -104,6 +105,7 @@ function outcomeOf(shot: Obj): CodeRenderOutcome {
         text: typeof code.text === 'string' ? code.text : '',
         calls: Array.isArray(code.calls) ? code.calls.filter(isObject).map((c) => ({ op: String(c.op), name: String(c.name), ...(c.args !== undefined ? { args: c.args } : {}) })) : [],
         ...(interaction ? { interaction } : {}),
+        layout: widthOf(code.layout),
         frameLog,
         errors: [...failedDraw, ...strings(shot.pageErrors), ...(shot.mountError ? [String(shot.mountError)] : []), ...frameLog.filter((l) => l.level === 'error').map((l) => l.text)],
     };

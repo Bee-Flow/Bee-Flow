@@ -197,7 +197,26 @@ test('a write is checked against the component: an unknown component, a wrong va
     assert.match((await upsert({ ...TITLE_TEST, target: { component: 'Nope' } })).error, /no code component "Nope"/);
     assert.match((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, values: { title: 3 } } })).error, /takes a string|"title"/);
     assert.match((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, mocks: { events: { reject: true } } } })).error, /no event "reject"/);
-    assert.match((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, expect: [{ path: 'vars', op: 'is', value: 1 }] } })).error, /text, calls or errors/);
+    assert.match((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, expect: [{ path: 'vars', op: 'is', value: 1 }] } })).error, /text, calls, errors or layout/);
+});
+
+test('the fit check uses the inner document after interaction and never passes without a measurement', async () => {
+    const widthTest = { ...TITLE_TEST, spec: { ...TITLE_TEST.spec, viewport: 'mobile', expect: [{ path: 'layout', op: 'fits' }] } };
+    assert.ok((await upsert(widthTest)).test);
+    const check = async layout => {
+        _setComponentRenderer(async input => {
+            assert.equal(input.viewport, 'mobile');
+            return { ok: true, width: 390, height: 844, text: '', errors: [], calls: [], layout };
+        });
+        return (await runAll({ tier: 'full' })).tests[0];
+    };
+    assert.equal((await check()).status, 'infra');
+    const tooWide = await check({ available: 358, content: 380 });
+    assert.equal(tooWide.status, 'failed');
+    assert.equal(tooWide.failures[0].path, 'layout');
+    assert.equal(tooWide.failures[0].expected, 358);
+    assert.equal(tooWide.failures[0].actual, 380);
+    assert.equal((await check({ available: 358, content: 359 })).status, 'passed');
 });
 
 test('the AI cannot loosen a saved component test: its values and mocks stay', async () => {

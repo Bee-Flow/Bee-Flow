@@ -106,5 +106,11 @@ test('app_code_render spends the renders of the turn that app_screenshot spends'
         assert.equal(wrap._screenshotsThisTurn, MAX_RENDERS_PER_TURN);
         assert.match((await tools.renderComponent(wrap, { component: 'OrderTimeline', values: { title: 'x' } })).content, /screenshots for this turn/);
         assert.equal(drawn, 1);
+        _setRenderer(async () => ({
+            ok: true, png: Buffer.from('png'), dataUrl: 'image', width: 390, height: 844,
+            code: { drawn: { ok: true }, layout: { available: 366, content: 503 } },
+        }));
+        const mobile = await tools.renderComponent({ ...wrap, _screenshotsThisTurn: 0 }, { component: 'OrderTimeline', values: { title: 'x' }, viewport: 'mobile' });
+        assert.match(mobile.content, /503px of content in 366px/);
     } finally { _setOrgStore(); _setCodeStore(null); delete process.env.STUDIO_APP_CODE_COMPONENTS_ENABLED; }
 });

@@ -80,6 +80,8 @@
     "studio_tests.component_prop_type": "De waarde van \"{prop}\" heeft niet het type dat de component nu vraagt.",
     "studio_tests.component_required": "verplicht",
     "studio_tests.component_rows_help": "Een lijst met rijen, als JSON: [{ \"name\": \"…\" }].",
+    "studio_tests.component_too_wide": "De inhoud is {content} pixels breed. Er is ruimte voor {available} pixels.",
+    "studio_tests.component_fits": "Controleer of de pagina past zonder zijwaarts te scrollen",
     "studio_tests.component_shows": "Tekst die hij toont",
     "studio_tests.component_shows_help": "De test slaagt als de component deze tekst toont.",
     "studio_tests.component_value_invalid": "De waarde van \"{prop}\" is niet geldig.",

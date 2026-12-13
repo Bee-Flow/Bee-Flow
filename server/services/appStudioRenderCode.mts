@@ -8,6 +8,9 @@
  * handle, never by loosening the frame's policy.
  */
 
+import { componentWidth } from './appStudioRenderJourney.mts';
+import type { Page } from 'playwright';
+
 type Obj = Record<string, unknown>;
 type FrameLike = { url(): string; evaluate<T>(fn: () => T): Promise<T> };
 type PageLike = { evaluate<T>(fn: () => T): Promise<T>; frames(): FrameLike[]; waitForTimeout(ms: number): Promise<void>; waitForFunction(fn: () => unknown, arg?: unknown, opts?: { timeout?: number; polling?: number }): Promise<unknown> };
@@ -44,9 +47,10 @@ export async function settle(page: PageLike, settleMs: number, maxMs: number): P
  * What the component did: its text, its calls, and whether its frame said it drew (`drawn` null when
  * it never said so). Null for a page that drew no code component on its own.
  */
-export async function readCodeOutcome(page: PageLike): Promise<{ text: string; calls: Obj[]; drawn: Drawn } | null> {
+export async function readCodeOutcome(page: PageLike & Pick<Page, 'frameLocator'>) {
     const calls = await page.evaluate(() => (globalThis as { __bfCodeCalls?: unknown }).__bfCodeCalls ?? null).catch(() => null);
     if (!Array.isArray(calls)) return null;
     const drawn = await page.evaluate(() => (globalThis as { __bfCodeDraw?: Drawn }).__bfCodeDraw ?? null).catch(() => null);
-    return { text: await frameText(page), calls: (calls as Obj[]).slice(0, CODE_CALLS_MAX), drawn: drawn ?? null };
+    const layout = drawn?.ok ? await componentWidth(page) : null;
+    return { text: await frameText(page), calls: (calls as Obj[]).slice(0, CODE_CALLS_MAX), drawn: drawn ?? null, ...(layout ? { layout } : {}) };
 }

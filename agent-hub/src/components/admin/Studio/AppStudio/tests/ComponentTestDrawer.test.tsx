@@ -68,6 +68,7 @@ it('saves an isolated phone interaction with an expected event and simulated ans
     await user.type(form.getByLabelText('Name'), 'review');
     await user.type(form.getByLabelText('title (required)'), 'Week 12');
     await user.click(form.getByRole('radio', { name: 'Phone' }));
+    await user.click(form.getByRole('checkbox', { name: /fits without horizontal scrolling/ }));
     await user.click(form.getByRole('button', { name: 'Add a step' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(api.create).not.toHaveBeenCalled();
@@ -80,7 +81,7 @@ it('saves an isolated phone interaction with an expected event and simulated ans
         spec: {
             values: { title: 'Week 12' }, viewport: 'mobile', journey: [{ click: 'Review' }],
             mocks: { events: { advice: 'Plan tomorrow' } },
-            expect: [{ path: 'text', op: 'contains', value: 'Plan tomorrow' }, { path: 'calls', op: 'contains', value: 'emit:advice' }],
+            expect: [{ path: 'text', op: 'contains', value: 'Plan tomorrow' }, { path: 'calls', op: 'contains', value: 'emit:advice' }, { path: 'layout', op: 'fits' }],
         },
     })));
 });

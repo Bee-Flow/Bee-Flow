@@ -11,11 +11,21 @@ const assert = require('node:assert/strict');
 const { readCodeOutcome, CODE_TEXT_MAX } = require('./appStudioRenderCode.mts');
 
 const frame = (url, text) => ({ url: () => url, evaluate: async () => text });
-const page = (calls, frames, drawn = { ok: true }) => {
+const page = (calls, frames, drawn = { ok: true }, size) => {
     let n = 0;
+    const root = { evaluate: async fn => fn(size) };
+    const inner = { locator: selector => { assert.equal(selector, 'html'); return root; } };
     // The first evaluate reads the calls, the second the draw signal.
-    return { evaluate: async () => (n++ === 0 ? calls : drawn), frames: () => frames };
+    return { evaluate: async () => (n++ === 0 ? calls : drawn), frames: () => frames, frameLocator: () => ({ frameLocator: () => inner }) };
 };
+
+test('only the inner document widths are reported, and a missing measurement stays unknown', async () => {
+    const measure = size => readCodeOutcome(page([], [], { ok: true }, size)).then(x => x.layout);
+    assert.deepEqual(await measure({ clientWidth: 358, scrollWidth: 489, title: 'Private row' }), { available: 358, content: 489 });
+    assert.equal(await measure({ clientWidth: 0, scrollWidth: 0 }), undefined);
+    assert.equal(await measure({ clientWidth: 340, scrollWidth: NaN }), undefined);
+    assert.equal(await measure(undefined), undefined);
+});
 
 test('the calls and the text of the srcdoc frames come back; other frames are not read', async () => {
     const out = await readCodeOutcome(page([{ op: 'emit', name: 'go' }], [frame('https://appstudio-preview.beeflow.local/', 'the page'), frame('about:srcdoc', 'Week 12'), frame('about:srcdoc', 'second')]));
