@@ -8,13 +8,14 @@ import {
     Upload,
 } from 'lucide-react';
 import React, { Suspense, useCallback, useEffect, useState, type ComponentProps } from 'react';
+import AppCollection from './list/AppCollection';
 import { CardBody, SkeletonGrid } from './list/AppCard';
 import { CARD_CLASSES, CARD_STYLE } from './list/cardStyle';
 import OwnerMenu from './list/OwnerMenu';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { lazy } from '@/utils/lazyWithReload';
 import { studioAppsApi } from './studioAppsApi';
-import useTranslation, { TranslateParams } from '@/hooks/useTranslation';
+import useTranslation from '@/hooks/useTranslation';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import EmptyState from '@/components/shared/EmptyState';
 import Modal from '@/components/shared/Modal';
@@ -41,7 +42,7 @@ function NewAppSlot(props: NewAppSlotProps) {
 /**
  * App Studio — the Apps gallery (Studio section landing view).
  *
- * Merges listAccessible() + listMine() (deduped by id, owned first). Owner
+ * Merges listAccessible() + listMine() (deduped by id, newest first). Owner
  * cards open the editor via onOpen(app) and carry actions for that app.
  * Shared cards are plain anchors to the end-user run
  * view at /app/apps/<id>. "New app" opens a dialog: start blank, prepare an AI request, pick
@@ -61,18 +62,18 @@ function NewAppSlot(props: NewAppSlotProps) {
 // ── The gallery ─────────────────────────────────────────────────────
 
 interface AppListProps {
-    onOpen: (app: { id?: string; } | null | undefined, openOptions?: { remix?: boolean; prompt?: string; }) => void;
+    onOpen: (app: { id?: string; } | null | undefined, openOptions?: OpenOptions) => void;
 }
 
 export default function AppList({ onOpen }: AppListProps) {
     const { t } = useTranslation();
     const [apps, setApps] = useState<StudioApp[]>([]);
-    const [ownedIds, setOwnedIds] = useState(() => new Set<string>());
+    const [editableIds, setEditableIds] = useState(() => new Set<string>());
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     const [newAppTab, setNewAppTab] = useState<'blank' | 'brief' | 'import' | null>(null);
-    const showCreate = () => setNewAppTab('blank');
+    const startBrief = () => setNewAppTab('brief');
     const [renameTarget, setRenameTarget] = useState<StudioApp | null>(null);
     const [renameValue, setRenameValue] = useState('');
     const [renameBusy, setRenameBusy] = useState(false);
@@ -91,8 +92,8 @@ export default function AppList({ onOpen }: AppListProps) {
             const owned = new Set<string>(mineApps.map((a: StudioApp) => a.id));
             const byUpdated = (a: StudioApp, b: StudioApp) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
             const shared = (accessible?.apps || []).filter((a: StudioApp) => !owned.has(a.id));
-            setApps([...[...mineApps].sort(byUpdated), ...shared.sort(byUpdated)]);
-            setOwnedIds(owned);
+            setApps([...mineApps, ...shared].sort(byUpdated));
+            setEditableIds(owned);
         } catch (err) {
             setError((err as Error)?.message || t('studio_apps_bi.list.load_failed', 'Could not load your apps.'));
         } finally {
@@ -163,7 +164,6 @@ export default function AppList({ onOpen }: AppListProps) {
         else onOpen?.(app);
     };
 
-    const isEmpty = !loading && !error && apps.length === 0;
 
     return (
         <div className="flex flex-col h-full [background:var(--bg-primary)]">
@@ -171,7 +171,7 @@ export default function AppList({ onOpen }: AppListProps) {
             <div
                 className="shrink-0 px-4 py-3 border-b flex flex-wrap items-center gap-3 [border-color:var(--border-subtle)]!"
             >
-                <div className="flex-1 flex items-center gap-2 min-w-0">
+                <div className="flex-1 flex items-center gap-2 min-w-fit">
                     <LayoutGrid className="w-5 h-5 shrink-0 text-[var(--accent-primary)]" />
                     <h2 className="text-lg font-semibold truncate text-[var(--text-primary)]">{t('studio_apps_bi.list.apps', 'Apps')}</h2>
                 </div>
@@ -183,18 +183,15 @@ export default function AppList({ onOpen }: AppListProps) {
                     <Upload className="w-3.5 h-3.5" />
                     {t('studio_app_transfer.import', 'Import app')}
                 </button>
-                <button type="button" onClick={() => setNewAppTab('brief')}
-                    className="flex items-center gap-1.5 rounded-lg border border-[var(--ui-border)] px-3 py-2 text-sm font-medium hover:bg-[var(--bg-card-hover)]">
-                    <Sparkles size={15} className="text-[var(--type-ai)]" aria-hidden />
-                    {t('studio_workspace.with_ai', 'Build with AI')}
-                </button>
-                <button
-                    type="button"
-                    onClick={showCreate}
-                    className="px-3 py-2 rounded-lg text-sm font-medium text-white flex items-center gap-1.5 [background:var(--accent-primary)]"
-                >
-                    <Plus className="w-3.5 h-3.5" />
+                <button type="button" onClick={() => setNewAppTab('blank')}
+                    className="flex items-center gap-1.5 rounded-lg border border-[var(--border-default)] px-3 py-2 text-sm font-medium hover:bg-[var(--bg-card-hover)]">
+                    <Plus size={15} aria-hidden />
                     {t('studio_apps_bi.list.new_app', 'New app')}
+                </button>
+                <button type="button" onClick={startBrief}
+                    className="flex items-center gap-1.5 rounded-lg bg-[var(--text-primary)] px-3 py-2 text-sm font-medium text-[var(--bg-primary)] hover:opacity-90">
+                    <Sparkles size={15} aria-hidden />
+                    {t('studio_workspace.with_ai', 'Build with AI')}
                 </button>
             </div>
 
@@ -208,7 +205,7 @@ export default function AppList({ onOpen }: AppListProps) {
                 </div>
             )}
 
-            <AppListSection loading={loading} isEmpty={isEmpty} t={t} showCreate={showCreate} apps={apps} ownedIds={ownedIds} onOpen={onOpen} setUpgradeTarget={setUpgradeTarget} startRename={startRename} setDeleteTarget={setDeleteTarget} />
+            <AppListSection loading={loading} failed={!!error} startBrief={startBrief} apps={apps} editableIds={editableIds} onOpen={onOpen} setUpgradeTarget={setUpgradeTarget} startRename={startRename} setDeleteTarget={setDeleteTarget} />
 
             <NewAppSlot open={newAppTab !== null} initialTab={newAppTab ?? 'blank'} onClose={() => setNewAppTab(null)} onCreated={handleCreated} />
 
@@ -274,78 +271,91 @@ export default function AppList({ onOpen }: AppListProps) {
     );
 }
 
-function AppListSection({ loading, isEmpty, t, showCreate, apps, ownedIds, onOpen, setUpgradeTarget, startRename, setDeleteTarget }: { loading: boolean; isEmpty: boolean; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; showCreate: () => void; apps: StudioApp[]; ownedIds: Set<string>; onOpen: AppListProps['onOpen']; setUpgradeTarget: React.Dispatch<React.SetStateAction<StudioApp | null>>; startRename: (app: StudioApp) => void; setDeleteTarget: React.Dispatch<React.SetStateAction<StudioApp | null>>; }) {
-    return <div className="flex-1 overflow-y-auto custom-scrollbar p-4">
-        {loading ? (
-            <SkeletonGrid />
-        ) : isEmpty ? (
+interface SectionProps extends AppListProps {
+    loading: boolean;
+    failed: boolean;
+    startBrief: () => void;
+    apps: StudioApp[];
+    editableIds: Set<string>;
+    setUpgradeTarget: (app: StudioApp) => void;
+    startRename: (app: StudioApp) => void;
+    setDeleteTarget: (app: StudioApp) => void;
+}
+
+function AppListSection({ loading, failed, startBrief, apps, editableIds, onOpen, setUpgradeTarget, startRename, setDeleteTarget }: SectionProps) {
+    const { t } = useTranslation();
+    if (loading) return <div className="flex-1 overflow-y-auto p-4"><SkeletonGrid /></div>;
+    if (!apps.length && failed) return null;
+    if (!apps.length) return (
+        <div className="flex-1 overflow-y-auto p-4">
             <EmptyState
-                icon={<LayoutGrid className="w-12 h-12" />}
+                icon={<Sparkles className="h-10 w-10 text-[var(--type-ai)]" aria-hidden />}
                 title={t('studio_apps_bi.list.empty_title', 'Build your first app')}
-                description={t('studio_apps_bi.list.empty_desc', 'Turn an automation into a small internal tool — a form, a dashboard, a tracker — without writing code. Describe what you need and the AI can build it for you.')}
+                description={t('studio_workspace.gallery_empty', 'Describe the work, who does it and which data they need. AI can build it for you, including custom screens, actions and a data model in Bee Flow.')}
                 action={{
-                    label: t('studio_apps_bi.list.new_app', 'New app'),
-                    onClick: showCreate,
-                    icon: <Plus className="w-4 h-4" />,
+                    label: t('studio_workspace.gallery_start', 'Start with a request'),
+                    onClick: startBrief,
+                    icon: <Sparkles className="h-4 w-4" aria-hidden />,
                 }} />
-        ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                {apps.map((app) => {
-                    const owned = ownedIds.has(app.id);
-                    if (!owned) {
-                        // Shared with me — open the end-user run view
-                        // at /app/apps/:id (AppRunPage).
-                        return (
-                            <a
-                                key={app.id}
-                                href={`/app/apps/${app.id}`}
-                                className={`${CARD_CLASSES} block no-underline`}
-                                style={CARD_STYLE}
-                            >
-                                <CardBody app={app} />
-                                <span
-                                    className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity text-[var(--text-secondary)]"
-                                >
-                                    {t('studio_apps_bi.list.open', 'Open')} <ExternalLink className="w-3 h-3" />
-                                </span>
-                            </a>
-                        );
-                    }
+        </div>
+    );
+    return (
+        <AppCollection apps={apps} editableIds={editableIds}>
+            {(app) => {
+                const editable = editableIds.has(app.id);
+                if (!editable) {
+                    // Shared with me — open the end-user run view
+                    // at /app/apps/:id (AppRunPage).
                     return (
-                        <div
+                        <a
                             key={app.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => onOpen?.(app)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    onOpen?.(app);
-                                }
-                            } }
-                            className={`${CARD_CLASSES} cursor-pointer`}
+                            href={`/app/apps/${app.id}`}
+                            className={`${CARD_CLASSES} flex min-w-0 flex-col no-underline focus-visible:ring-2`}
                             style={CARD_STYLE}
                         >
-                            {/* An app this person builds next to its owner opens in the editor; renaming and deleting stay with the owner. */}
-                            {app.buildRole === 'builder' ? (
-                                <>
-                                    <CardBody app={app} />
-                                    <span className="absolute top-2 right-2 text-[10px] font-medium text-[var(--text-secondary)]">{t('studio_builders.role_builder', 'Builder')}</span>
-                                </>
-                            ) : (
-                                <>
-                                    <CardBody app={app} onUpgrade={setUpgradeTarget} />
-                                    <OwnerMenu
-                                        app={app}
-                                        onOpen={() => onOpen?.(app)}
-                                        onRename={() => startRename(app)}
-                                        onDelete={() => setDeleteTarget(app)} />
-                                </>
-                            )}
-                        </div>
+                            <CardBody app={app} />
+                            <span
+                                className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity text-[var(--text-secondary)]"
+                            >
+                                {t('studio_apps_bi.list.open', 'Open')} <ExternalLink className="w-3 h-3" />
+                            </span>
+                        </a>
                     );
-                })}
-            </div>
-        )}
-    </div>;
+                }
+                return (
+                    <div
+                        key={app.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => onOpen?.(app)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onOpen?.(app);
+                            }
+                        } }
+                        className={`${CARD_CLASSES} flex min-w-0 cursor-pointer flex-col focus-visible:ring-2`}
+                        style={CARD_STYLE}
+                    >
+                        {/* An app this person builds next to its owner opens in the editor; renaming and deleting stay with the owner. */}
+                        {app.buildRole === 'builder' ? (
+                            <>
+                                <CardBody app={app} />
+                                <span className="mt-1 text-[11px] font-medium text-[var(--text-secondary)]">{t('studio_builders.role_builder', 'Builder')}</span>
+                            </>
+                        ) : (
+                            <>
+                                <CardBody app={app} onUpgrade={setUpgradeTarget} />
+                                <OwnerMenu
+                                    app={app}
+                                    onOpen={() => onOpen?.(app)}
+                                    onRename={() => startRename(app)}
+                                    onDelete={() => setDeleteTarget(app)} />
+                            </>
+                        )}
+                    </div>
+                );
+            }}
+        </AppCollection>
+    );
 }

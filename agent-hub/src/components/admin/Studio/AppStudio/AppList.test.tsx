@@ -99,6 +99,33 @@ describe('AppList', () => {
         expect(sharedCard!.getAttribute('href')).toBe('/app/apps/app-shared');
     });
 
+    it('searches names and descriptions and keeps owner, builder and shared actions separate', async () => {
+        const co = { ...SHARED_APP, id: 'app-collab', name: 'Café orders', description: 'Week overview', buildRole: 'builder', isPublished: false };
+        asMock(studioAppsApi.listMine).mockResolvedValue({ apps: [OWNED_APP, co] });
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        const query = await screen.findByRole('searchbox', { name: 'Search apps' });
+        await user.type(query, 'weEK cafe');
+        expect(screen.getByText('Café orders')).toBeVisible();
+        expect(screen.queryByText('Team portal')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Actions for Café orders' })).toBeNull();
+        await user.selectOptions(screen.getByLabelText('Filter apps by access'), 'Co-editing');
+        await user.selectOptions(screen.getByLabelText('Publication status'), 'Published apps');
+        expect(screen.getByText('No matching apps')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+        expect(query).toHaveValue('');
+        await user.selectOptions(screen.getByLabelText('Sort apps'), 'Name A–Z');
+        expect(screen.getByText('Café orders').compareDocumentPosition(screen.getByText('My tracker')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        await user.selectOptions(screen.getByLabelText('Filter apps by access'), 'Shared with me');
+        expect(screen.getByText('Team portal').closest('a')).toHaveAttribute('href', '/app/apps/app-shared');
+        expect(screen.queryByText('Café orders')).toBeNull();
+        await user.selectOptions(screen.getByLabelText('Filter apps by access'), 'My apps');
+        expect(screen.getByRole('button', { name: 'Actions for My tracker' })).toBeVisible();
+        expect(onOpen).not.toHaveBeenCalled();
+        expect(studioAppsApi.listMine).toHaveBeenCalledOnce();
+    });
+
     it('calls onOpen with the app when an owned card is clicked', async () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();
@@ -488,6 +515,9 @@ describe('AppList', () => {
 
         expect(await screen.findByText('Build your first app')).toBeInTheDocument();
         expect(screen.getByText(/AI can build it for you/i)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Start with a request' }));
+        expect(await screen.findByRole('dialog')).toBeVisible();
+        expect(screen.getByText('How to build')).toBeInTheDocument();
     });
 
     // Importing a file (a template or an app archive) and exporting a gallery

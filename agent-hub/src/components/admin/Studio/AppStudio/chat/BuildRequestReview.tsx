@@ -46,7 +46,7 @@ export default function BuildRequestReview({ brief, mode, planLarge, include, to
                         <div className="flex items-center gap-1.5 text-[13px] font-semibold">
                             <Icon size={15} aria-hidden className="shrink-0 text-[var(--type-ai)]" />{label}
                         </div>
-                        <div className="mt-1 text-xs text-[var(--text-secondary)]">{look}</div>
+                        {look && <div className="mt-1 text-xs text-[var(--text-secondary)]">{t('studio_workspace.brief_style', 'Style · {style}', { style: look })}</div>}
                     </div>
                 </div>
                 <label className="flex cursor-pointer items-start gap-2 border-t border-[var(--border-default)] px-3 py-2.5 text-xs leading-5">
