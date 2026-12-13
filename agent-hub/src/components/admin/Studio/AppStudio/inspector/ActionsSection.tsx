@@ -12,6 +12,7 @@ import {
 import { INPUT_CLS } from './panels/kit';
 import RunAutomationEditor from './RunAutomationEditor';
 import ThenAlsoRun from './ThenAlsoRun';
+import { operationEvent } from './operationEvents';
 import { TYPE_EVENT_LISTS } from './styleKnobMeta';
 import useEventWiring, { NEW_ACTION } from './useEventWiring';
 import useAutomationApi from '@/hooks/useAutomationApi';
@@ -158,7 +159,7 @@ function EventWiring({ event, node, definition, onCommit, onTestActionResult, di
 
     return (
         <div className="flex flex-col gap-3">
-            <EventWiringFormField t={t} event={event} actionId={actionId} onSelectAction={onSelectAction} disabled={disabled} choices={choices} action={action} requestDelete={requestDelete} />
+            <EventWiringFormField title={operationEvent(t, node?.type, event)} t={t} event={event} actionId={actionId} onSelectAction={onSelectAction} disabled={disabled} choices={choices} action={action} requestDelete={requestDelete} />
 
             {action ? (
                 <div className="flex flex-col gap-3">
@@ -286,8 +287,8 @@ function EventWiringModal({ flowFor, setFlowFor, t, action, commitAction, defini
     </Modal>;
 }
 
-function EventWiringFormField({ t, event, actionId, onSelectAction, disabled, choices, action, requestDelete }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; event: string; actionId: string | null; onSelectAction: (value: string | null) => void; disabled: boolean; choices: { id: string; label: string; }[]; action: AppAction | null; requestDelete: () => void; }) {
-    return <FormField label={eventLabel(t, event)}>
+function EventWiringFormField({ title, t, event, actionId, onSelectAction, disabled, choices, action, requestDelete }: { title: string | null; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; event: string; actionId: string | null; onSelectAction: (value: string | null) => void; disabled: boolean; choices: { id: string; label: string; }[]; action: AppAction | null; requestDelete: () => void; }) {
+    return <FormField label={title || eventLabel(t, event)}>
         <div className="flex items-center gap-2">
             <select
                 className={INPUT_CLS}

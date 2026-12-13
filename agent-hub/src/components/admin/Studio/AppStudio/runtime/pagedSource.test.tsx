@@ -33,11 +33,12 @@ const ROWS = [{ id: 'r1', title: 'One' }, { id: 'r2', title: 'Two' }, { id: 'r3'
 
 describe('pagination: the pure part', () => {
     it('offers exactly the modes the spec declares, per type', () => {
-        for (const [type, spec] of Object.entries(COMPONENT_SPECS as Record<string, { props: Record<string, { values?: unknown[]; since?: number }> }>)) {
+        for (const [type, spec] of Object.entries(COMPONENT_SPECS as Record<string, { since?: number; props: Record<string, { values?: unknown[]; since?: number }> }>)) {
             const prop = spec.props.pagination;
             if (!prop) { expect(PAGINATION_MODES[type]).toBeUndefined(); continue; }
             expect(PAGINATION_MODES[type]).toEqual(prop.values);
-            expect(prop.since).toBe(3);
+            // On new component types, pagination ships and defaults with the type.
+            expect(prop.since ?? spec.since).toBe(['table', 'list', 'data_grid'].includes(type) ? 3 : 5);
         }
     });
 

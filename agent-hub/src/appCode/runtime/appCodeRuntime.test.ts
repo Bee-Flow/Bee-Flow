@@ -47,3 +47,22 @@ describe('app code runtime (built bundle in jsdom)', () => {
         expect(posted.find((m) => m.type === 'bf-react-error')?.message).toContain('"lodash" is not available to a code component');
     });
 });
+
+it('renders all operational views inside the sealed frame from local modules', async () => {
+    const source = `
+        var jsx = require('react/jsx-runtime');
+        var ui = require('@beeflow/ui');
+        module.exports.Desk = function () {
+            return jsx.jsxs('div', { children: [
+                jsx.jsx(ui.WorkQueue, { items: [{ id: 'a', title: 'Inspect' }] }),
+                jsx.jsx(ui.ResourcePlanner, { resources: [{ id: 'r', name: 'Team' }], bookings: [] }),
+                jsx.jsx(ui.EstimateSheet, { lines: [{ id: 'm', title: 'Cable', unitCost: 1, quantity: 2 }] })
+            ] });
+        };`;
+    const { dom, posted } = runFrame({ runtime, compiled: instanceModule(source, 'Desk'), props: {} });
+    const doc = dom.window.document;
+    await until(() => doc.querySelectorAll('section.bfo').length === 3);
+    for (const label of ['Inspect', 'Team', 'Cable']) expect(doc.body.textContent).toContain(label);
+    expect(doc.querySelectorAll('#bf-operation-styles')).toHaveLength(1);
+    expect(posted.some(m => m.type === 'bf-react-error')).toBe(false);
+});

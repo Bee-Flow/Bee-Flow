@@ -91,7 +91,10 @@ export function codeToolMenu<T>(menu: readonly T[], all: readonly T[], state: Co
     return frozen;
 }
 
+const OPERATION_NOTE = 'For business apps use work_queue (deadlines and completion), resource_planner (capacity, assignment and moves) and estimate_sheet (editable grouped costs) with real records. Read app_inspect_catalog for their field mappings and action payloads.';
+
 const ACTION_NOTE = [
+    OPERATION_NOTE,
     'For app behavior, read the existing action with app_get_action before editing. Patch a step by path with app_update_step. Check all callers before changing a shared action. An explanation request is read-only.',
     'Use a formula for simple math. For allocation, parsing or multi-row decisions write a code step in an app_set_action sequence yourself. Include purpose (one short sentence in the app language), inputs (named bindings), code (function main(inputs, ctx) returning JSON) and resultVar. A records input is bounded (50 by default, 200 max). Never present partial sums as totals.',
     'Keep writes, AI and approvals in separate Bee Flow steps. Explain effects and failure paths in everyday words. Never ask the user to draw a flow or write code.',
@@ -101,7 +104,7 @@ const ACTION_NOTE = [
 const ON_NOTE = [
     'Code components are ON for this app: you CAN write custom code here, and you never tell the user that this builder cannot.',
     'A code component is a part of a screen written in React (TSX): declared once with its settings, then placed like any other component, as often as needed.',
-    'Write one when the user asks for a code component or for custom code, and when no catalogue component fits what they ask (a planner, a timeline, a custom chart, an interactive card grid). Keep standard forms and grids native. For a dense worklist, grouped editable costs, a resource week or a multi-pane detail view, compose a custom screen. Respect field permissions in the host.',
+    'Write one when the user asks for a code component or for custom code, and when no catalogue component fits what they ask (a planner, a timeline, a custom chart, an interactive card grid). Keep standard forms and grids native. For a bespoke workspace, compose a custom screen with WorkQueue, ResourcePlanner and EstimateSheet from @beeflow/ui or your own layout. Respect field permissions in the host.',
     'The order: app_code_component { name, props, events } (the schema) -> app_code_types { component } -> app_code_write components/<Name>/index.tsx -> fix what the build reports with app_code_edit until build.status is "ok" -> app_add_components { type: "code_component", props: { component: "<Name>" } }.',
     'For every new code component, keep a component test: check it drawn on its own with app_code_render, then save what it must show with app_upsert_test { kind: "component", target: { component }, spec: { values, expect } }.',
     'A whole page the catalogue cannot build (a planner, a board of its own) is a code screen: app_code_screen { name, component }. It is never on a public page.',
@@ -114,6 +117,7 @@ const ON_NOTE = [
 export function renderCodeComponentsNote(state: CodeTurnState, builderTurn = false): string {
     if (builderTurn) return [
         CODE_NOTE_PREFIX,
+        OPERATION_NOTE,
         'Only the owner can change code components or save their tests. Preserve existing components and use the permitted tools for this turn.',
         'For a change to an action, read app_get_action and patch the relevant step with app_update_step. Explain the effect without editing if the person just asks what it does.',
     ].join('\n');

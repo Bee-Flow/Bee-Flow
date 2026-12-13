@@ -26,6 +26,7 @@
  * row type; a table the model does not have gives BfJson rows.
  */
 
+import { OPERATION_TYPES } from './operationTypes.mts';
 import { measuresInputType } from './measureEnvTypes.mts';
 
 type Json = Record<string, unknown>;
@@ -174,7 +175,7 @@ declare module '@beeflow/ui' {
     export function Button(props: { children?: ReactNode; onClick?: () => void; variant?: 'primary' | 'ghost'; disabled?: boolean }): ReactElement;
     export function TextField(props: { label?: string; value: string; onChange: (value: string) => void; placeholder?: string }): ReactElement;
     export function SelectField(props: { label?: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }): ReactElement;
-    export function CheckboxField(props: { label?: string; checked: boolean; onChange: (checked: boolean) => void }): ReactElement;
+    export function CheckboxField(props: { label?: string; checked: boolean; onChange: (checked: boolean) => void }): ReactElement;${OPERATION_TYPES}
 }
 `;
 

@@ -1745,7 +1745,7 @@
                 "framed": {
                     "type": "boolean",
                     "default": false,
-                    "since": 3,
+                    "since": 5,
                     "description": "Show a panel with theme colours, corners and a subtle shadow."
                 },
                 "showViewOptions": {
@@ -2188,7 +2188,7 @@
                 "framed": {
                     "type": "boolean",
                     "default": false,
-                    "since": 3,
+                    "since": 5,
                     "description": "Show a panel with theme colours, corners and a subtle shadow."
                 },
                 "chartType": {
@@ -2306,7 +2306,7 @@
                         "auto"
                     ],
                     "valuesSince": {
-                        "auto": 3
+                        "auto": 5
                     },
                     "default": "number"
                 },

@@ -34,9 +34,12 @@ export const TYPE_EVENT_LISTS: Record<string, string[]> = {
     kanban: ['onRowClick', 'onCardMove'],
     calendar: ['onRowClick'],
     input_document: ['onChange'],
+    estimate_sheet: ['onRowClick', 'onChange'],
     radio: ['onChange'],
     rating: ['onChange'],
+    resource_planner: ['onRowClick', 'onCardMove', 'onClick'],
     slider: ['onChange'],
     switch: ['onChange'],
     tree: ['onRowClick'],
+    work_queue: ['onRowClick', 'onChange'],
 };

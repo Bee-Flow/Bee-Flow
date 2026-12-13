@@ -12,7 +12,7 @@ const { formatOptionsSpec } = require('./objectShapes');
 const { sharedColumnItemShape } = require('./columnItemShape');
 
 const framed = {
-    type: 'boolean', default: false, since: 3,
+    type: 'boolean', default: false, since: 5,
     description: 'Show a panel with theme colours, corners and a subtle shadow.',
 };
 
@@ -261,8 +261,8 @@ const ANALYTICS_SPECS = {
             stacked: { type: 'boolean', default: false },
             showLegend: { type: 'boolean', default: true },
             showGrid: { type: 'boolean', default: true },
-            // Schema 3: auto uses a single measure's saved currency and decimals, otherwise a number.
-            valueFormat: { type: 'enum', values: ['number', 'percent', 'currency', 'auto'], valuesSince: { auto: 3 }, default: 'number' },
+            // Schema 5: auto uses a single measure's saved currency and decimals, otherwise a number.
+            valueFormat: { type: 'enum', values: ['number', 'percent', 'currency', 'auto'], valuesSince: { auto: 5 }, default: 'number' },
             // Null means "let the data decide". Pinning one end is what makes
             // two charts of the same measurement comparable at a glance.
             yMin: { type: 'number', default: null },

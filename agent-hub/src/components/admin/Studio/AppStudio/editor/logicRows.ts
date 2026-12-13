@@ -129,7 +129,7 @@ function screenOpenRow(t: TranslateFn, screen: AppScreen, screenIndex: number, n
 
 function emitEventRows(node: AppNode, common: RowCommon, emit: Emitter, t: TranslateFn) {
     for (const event of eventSlotsOf(node)) {
-        const row = { ...common, key: `${node.id}:${event}`, event, when: eventText(t, event), surfaceLabel: instanceName(node) };
+        const row = { ...common, key: `${node.id}:${event}`, event, when: eventText(t, event, node.type), surfaceLabel: instanceName(node) };
         emitSlot(row, node[event], emit, t);
     }
     componentEvents(node, common, emit, t);

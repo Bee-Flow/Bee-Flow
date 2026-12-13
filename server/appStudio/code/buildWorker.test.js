@@ -119,3 +119,20 @@ test('an import outside the vendor list fails the build', { skip: !haveTsc && 'T
     assert.ok(out.diagnostics.some((x) => x.source === 'bundle' && /left-pad/.test(x.message)), JSON.stringify(out.diagnostics));
     await kit.writeAll('app_a', TIMELINE_FILES);
 });
+
+test('a typed screen composes the operational components and forwards an approved event', { skip: !haveTsc && 'TypeScript 7 is not installed' }, async () => {
+    const source = `
+        import { ResourcePlanner, EstimateSheet, WorkQueue, type WorkItem } from '@beeflow/ui';
+        export default function OrderTimeline(props: OrderTimelineProps) {
+            const items: WorkItem[] = (props.orders ?? []).map(row => ({ id: row.id, title: row.name ?? '' }));
+            const complete = async (id: string) => (await props.emit('approve', id)).ok;
+            return <>
+                <WorkQueue items={items} onAction={complete} />
+                <ResourcePlanner resources={[]} bookings={[]} days={7} onMove={next => complete(next.id)} />
+                <EstimateSheet lines={items.map(row => ({ ...row, quantity: 1, unitCost: null }))} />
+            </>;
+        }`;
+    await kit.writeAll('app_a', { ...TIMELINE_FILES, [ENTRY]: source });
+    const answer = await build(timelineApp());
+    assert.equal(answer.status, 'ok', JSON.stringify(answer.diagnostics));
+});

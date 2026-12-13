@@ -1,4 +1,5 @@
 import type { TranslateFn, TranslateParams } from '../../../../../hooks/useTranslation';
+import { operationEvent } from '../inspector/operationEvents';
 import { describeAction } from '../inspector/actionLabels';
 import type { AppAction, AppDefinition, AppNode } from '../inspector/appDefinition';
 import { NODE_EVENTS } from '../state/definitionOps';
@@ -82,7 +83,9 @@ const EN_ONLY = (key: string | undefined, en: string, params?: TranslateParams):
  * `default` now covers only a slot that does not exist yet, which is the only
  * thing it should ever have covered.
  */
-export function eventText(t: TranslateFn, event: string): string {
+export function eventText(t: TranslateFn, event: string, type?: string): string {
+    const specific = operationEvent(t, type, event);
+    if (specific) return specific;
     switch (event) {
         case 'onClick': return t('app_studio.inspector.when_clicked', 'When clicked');
         case 'onSubmit': return t('app_studio.inspector.when_submitted', 'When submitted');
@@ -133,7 +136,7 @@ export default function nodeLogicSummary(node: AppNode | null | undefined, defin
         marks.push({
             key: `${event}:${actionId}`,
             kind: 'action',
-            text: t('app_studio.canvas.mark_event', '{event}: {what}', { event: eventText(t, event), what }),
+            text: t('app_studio.canvas.mark_event', '{event}: {what}', { event: eventText(t, event, node.type), what }),
             // The canvas pill ("start automation · Offerte berekenen", Studio
             // artboard 1b) needs to know WHICH kind of action sits behind the
             // event, and the automation's own title when there is one. Extra

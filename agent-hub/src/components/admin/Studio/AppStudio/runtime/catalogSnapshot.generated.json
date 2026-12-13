@@ -2613,6 +2613,36 @@
                 "notice"
             ]
         },
+        "estimate_sheet": {
+            "label": "Estimate",
+            "category": "Data",
+            "defaultProps": {
+                "source": {
+                    "kind": "static",
+                    "value": []
+                },
+                "pagination": "loadMore",
+                "idKey": "id",
+                "titleKey": "title",
+                "quantityKey": "quantity",
+                "unitCostKey": "unitCost",
+                "unitKey": "unit",
+                "groupKey": "group",
+                "subgroupKey": "subgroup",
+                "hoursPerUnitKey": null,
+                "hourlyRateKey": null
+            },
+            "defaultStyle": {
+                "span": 12
+            },
+            "since": 5,
+            "mobile": {
+                "reason": "The interactive estimate is available in the browser."
+            },
+            "parts": [
+                "root"
+            ]
+        },
         "gauge": {
             "label": "Gauge",
             "category": "Data",
@@ -2721,6 +2751,46 @@
             "parts": [
                 "root",
                 "notice"
+            ]
+        },
+        "resource_planner": {
+            "label": "Resource planner",
+            "category": "Data",
+            "defaultProps": {
+                "source": {
+                    "kind": "static",
+                    "value": []
+                },
+                "pagination": "loadMore",
+                "idKey": "id",
+                "titleKey": "title",
+                "resources": {
+                    "kind": "static",
+                    "value": []
+                },
+                "resourceIdKey": "resourceId",
+                "dateKey": "date",
+                "hoursKey": "hours",
+                "startKey": "start",
+                "detailKey": "detail",
+                "toneKey": "tone",
+                "resourceKey": "id",
+                "nameKey": "name",
+                "subtitleKey": "subtitle",
+                "capacityKey": null,
+                "availabilityKey": null,
+                "startDate": null,
+                "days": "5"
+            },
+            "defaultStyle": {
+                "span": 12
+            },
+            "since": 5,
+            "mobile": {
+                "reason": "The interactive resource planner is available in the browser."
+            },
+            "parts": [
+                "root"
             ]
         },
         "slider": {
@@ -2856,6 +2926,39 @@
                 "actions",
                 "back",
                 "next"
+            ]
+        },
+        "work_queue": {
+            "label": "Work queue",
+            "category": "Data",
+            "defaultProps": {
+                "source": {
+                    "kind": "static",
+                    "value": []
+                },
+                "pagination": "loadMore",
+                "idKey": "id",
+                "titleKey": "title",
+                "detailKey": "detail",
+                "descriptionKey": "description",
+                "statusKey": "status",
+                "priorityKey": "priority",
+                "assigneeKey": "assignee",
+                "dueKey": "due",
+                "toneKey": "tone",
+                "doneValue": "done",
+                "actionLabel": null,
+                "initialFilter": "open"
+            },
+            "defaultStyle": {
+                "span": 12
+            },
+            "since": 5,
+            "mobile": {
+                "reason": "The interactive work queue is available in the browser."
+            },
+            "parts": [
+                "root"
             ]
         }
     },
@@ -3155,6 +3258,10 @@
             "span",
             "height"
         ],
+        "estimate_sheet": [
+            "span",
+            "height"
+        ],
         "gauge": [
             "span",
             "size"
@@ -3166,6 +3273,10 @@
             "span"
         ],
         "react_block": [
+            "span",
+            "height"
+        ],
+        "resource_planner": [
             "span",
             "height"
         ],
@@ -3184,6 +3295,10 @@
             "span",
             "gap",
             "padding"
+        ],
+        "work_queue": [
+            "span",
+            "height"
         ]
     },
     "typeEvents": {
@@ -3286,11 +3401,20 @@
         "input_document": [
             "onChange"
         ],
+        "estimate_sheet": [
+            "onRowClick",
+            "onChange"
+        ],
         "radio": [
             "onChange"
         ],
         "rating": [
             "onChange"
+        ],
+        "resource_planner": [
+            "onRowClick",
+            "onCardMove",
+            "onClick"
         ],
         "slider": [
             "onChange"
@@ -3300,6 +3424,10 @@
         ],
         "tree": [
             "onRowClick"
+        ],
+        "work_queue": [
+            "onRowClick",
+            "onChange"
         ]
     }
 }
