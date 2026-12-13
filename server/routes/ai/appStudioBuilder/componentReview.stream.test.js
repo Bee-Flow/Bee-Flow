@@ -182,7 +182,8 @@ async function confirmBinding(id, card, receive, suggest) {
     assert.ok(!(await store.getBuilderSession(id, OWNER.id)).heldChange);
 }
 
-async function receiveOne(id, tableId, actionId) {
+/** Read and change a single sample record through the actual draft routes. */
+function recordApi(id, tableId) {
     const root = '/api/studio-apps/' + id;
     const read = async () => {
         const reply = await api.call('GET', root + '/data/tables/' + tableId + '/records', { user: OWNER });
@@ -190,11 +191,91 @@ async function receiveOne(id, tableId, actionId) {
         assert.equal(reply.body.records.length, 1);
         return reply.body.records[0];
     };
+    const update = async (actionId, value) => {
+        const updated = await api.call('POST', root + '/actions/' + actionId + '/step?draft=1', {
+            user: OWNER, body: { stepIndex: 0, kind: 'update_record', value },
+        });
+        assert.equal(updated.status, 200);
+        return read();
+    };
+    return { read, update };
+}
+
+async function receiveOne(id, tableId, actionId) {
+    const { read, update } = recordApi(id, tableId);
     const row = await read();
     assert.equal(row.units, 7);
-    const updated = await api.call('POST', root + '/actions/' + actionId + '/step?draft=1', {
-        user: OWNER, body: { stepIndex: 0, kind: 'update_record', value: { id: row.id, count: row.units + 1 } },
-    });
-    assert.equal(updated.status, 200);
-    assert.equal((await read()).units, 8);
+    const updated = await update(actionId, { id: row.id, count: row.units + 1 });
+    assert.equal(updated.units, 8);
 }
+
+test('one generated component can serve two screens with distinct data filters and independent actions', async () => {
+    const store = require('../../../stores/studioAppStore');
+    const empty = require('../../../appStudio/componentSpecs').emptyDefinition('Requests');
+    const { id } = await store.createStudioApp({ userId: OWNER.id, organizationId: OWNER.organizationId, name: 'Requests', definition: empty });
+    let tableId;
+    const lane = (name, label, screenId) => send => call(name, 'app_code_screen', {
+        screenId, name, component: 'RequestList', values: {
+            label: { kind: 'static', value: label },
+            rows: { kind: 'records', tableId, filter: [{ field: 'stage', op: 'eq', value: name }] },
+        },
+    })(send);
+    const change = (key, stage) => send => call(key, 'app_set_action', { action: { kind: 'sequence', steps: [
+        { kind: 'update_record', tableId, recordId: { kind: 'formula', expr: 'value.id' }, values: { stage: { kind: 'static', value: stage } } },
+        { kind: 'refresh', tableId },
+    ] } })(send);
+    const bind = (name, action) => send => call('bind' + name, 'app_bind_action', {
+        event: 'move', nodeId: result(name).nodeId, actionId: result(action).actionId,
+    })(send);
+    script.push(
+        call('requests', 'app_upsert_table', { name: 'Requests', fields: [{ key: 'subject', type: 'text' }, { key: 'stage', type: 'text' }] }),
+        send => {
+            tableId = result('requests').tableId;
+            call('seed', 'app_seed_records', { tableId, records: [{ subject: 'Print labels', stage: 'Open' }] })(send);
+        },
+        send => call('list', 'app_code_component', {
+            name: 'RequestList', props: { rows: { type: 'binding', shape: { table: tableId } }, label: { type: 'string' } },
+            events: { move: { label: 'Move request' } },
+            source: `export default function RequestList({ rows, label, emit }: RequestListProps) {
+                return <main>{rows?.map(r => <article key={r.id}>{r.subject}
+                    <button onClick={() => void emit("move", { id: r.id })}>{label}</button>
+                </article>)}</main>
+            }`,
+        })(send),
+        lane('Open', 'Complete', empty.homeScreenId), lane('Done', 'Reopen'),
+        call('shell', 'app_set_shell', { style: 'workspace' }),
+        change('complete', 'Done'), bind('Open', 'complete'),
+        say('Both views are ready.'),
+        change('reopen', 'Open'), bind('Done', 'reopen'),
+        say('You can complete and reopen requests.'),
+    );
+    const res = await api.call('POST', '/api/studio-apps/builder/stream', {
+        user: OWNER, body: { appId: id, message: 'Build a workspace with open and completed requests. Reuse a custom list to complete or reopen a request.' },
+    });
+    assert.equal(res.status, 200);
+    const events = eventsOf(res.text);
+    assert.deepEqual(events.filter(e => e.event === 'error' || (e.event === 'tool_call' && !e.data.ok)).map(e => e.data.name ?? e.data.code), []);
+    assert.equal(script.length, 0);
+    const { definition: saved } = await store.getStudioApp(id);
+    assert.deepEqual(Object.keys(saved.codeComponents), ['RequestList']);
+    assert.equal(saved.nav.style, 'workspace');
+    assert.equal(saved.homeScreenId, empty.homeScreenId);
+    assert.equal(saved.screens.length, 2);
+    const [open, done] = saved.screens.map(s => require('../../../appStudio/code/codeScreen.mts').codeScreenNode(s));
+    assert.notEqual(open.id, done.id);
+    assert.deepEqual([open, done].map(node => node.props.component), ['RequestList', 'RequestList']);
+    assert.deepEqual([open, done].map(node => node.props.values.label.value), ['Complete', 'Reopen']);
+    assert.notEqual(open.props.events.move, done.props.events.move);
+    const checks = seen.map(round => JSON.parse(round.text).at(-1)?.content).filter(text => text?.includes('component events have no action'));
+    assert.equal(checks.length, 1);
+    assert.ok(checks[0].includes(done.id) && !checks[0].includes(open.id));
+    const { read, update } = recordApi(id, tableId);
+    const row = await read();
+    assert.equal(row.stage, open.props.values.rows.filter[0].value);
+    const closed = await update(open.props.events.move, { id: row.id });
+    assert.equal(closed.stage, 'Done');
+    assert.equal(closed.stage, done.props.values.rows.filter[0].value);
+    const reopened = await update(done.props.events.move, { id: row.id });
+    assert.equal(reopened.stage, 'Open');
+    assert.equal(reopened.subject, row.subject);
+}, { timeout: 60_000 });
