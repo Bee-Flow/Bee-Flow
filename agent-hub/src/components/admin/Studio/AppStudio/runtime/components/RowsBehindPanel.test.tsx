@@ -89,6 +89,28 @@ describe('the rows behind a number', () => {
         expect(onClose).toHaveBeenCalled();
     });
 
+    it('keeps every label with its own value on phones, including after a search', async () => {
+        const user = userEvent.setup();
+        const original = window.matchMedia;
+        const media = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+            ...original(query), matches: query === '(max-width: 767px)',
+        }));
+        try {
+            renderPanel(vi.fn());
+            expect(screen.queryByRole('table')).toBeNull();
+            const rows = screen.getAllByRole('listitem');
+            expect(rows).toHaveLength(2);
+            expect(rows[0]).toHaveTextContent('NumberO-1005');
+            expect(rows[0]).toHaveTextContent('BetaaldYes');
+            expect(rows[1]).toHaveTextContent('Bedrag640');
+            await user.type(screen.getByRole('searchbox'), '1006');
+            expect(screen.getByRole('listitem')).toHaveTextContent('NumberO-1006');
+            expect(screen.queryByText('O-1005')).toBeNull();
+        } finally {
+            media.mockRestore();
+        }
+    });
+
     it('searches only the loaded rows and keeps the original count visible', async () => {
         const user = userEvent.setup();
         renderPanel(() => {});

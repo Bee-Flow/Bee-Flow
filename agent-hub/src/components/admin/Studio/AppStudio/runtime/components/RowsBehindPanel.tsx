@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import Modal from '@/components/shared/Modal';
 import { SearchField } from '@/ui/fields';
 import useTranslation from '@/hooks/useTranslation';
+import useViewport from '@/hooks/useViewport';
 import { stableStringify } from '../resolveBinding.helpers';
 import AppPortalScope from '../AppPortalScope';
 import { useReportRead, type RowColumn, type RowsAnswer, type RowsRead } from '../reportReads';
@@ -48,7 +49,28 @@ export function cellText(column: RowColumn, value: unknown, locale: string | und
     return String(value);
 }
 
-function RowsTable({ data, locale, say }: { data: RowsAnswer; locale: string | undefined; say: Say }) {
+type RowDisplay = { data: RowsAnswer; locale: string | undefined; say: Say };
+
+function RowsList({ data, locale, say }: RowDisplay) {
+    return (
+        <ol className="space-y-3 px-3 pb-3 text-sm">
+            {data.rows.map((row, i) => (
+                <li key={i} className="rounded-xl border border-[var(--border-default)]">
+                    <dl className="divide-y divide-[var(--border-default)] [overflow-wrap:anywhere]">
+                        {data.columns.map((c) => (
+                            <div key={c.key} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-3 px-3 py-2 first:rounded-t-xl first:bg-[var(--bg-secondary)] first:font-semibold">
+                                <dt className="text-xs text-[var(--text-secondary)]">{humanize(c.label)}</dt>
+                                <dd className="text-right tabular-nums text-[var(--text-primary)]">{cellText(c, row[c.key], locale, say, data.timeZone)}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </li>
+            ))}
+        </ol>
+    );
+}
+
+function RowsTable({ data, locale, say }: RowDisplay) {
     return (
         <table className="w-full border-collapse text-sm">
             <thead>
@@ -75,6 +97,7 @@ function matchingRows(data: RowsAnswer, query: string, locale: string | undefine
 
 function RowResults({ data }: { data: RowsAnswer }) {
     const { t, locale } = useTranslation();
+    const Rows = useViewport().isMobile ? RowsList : RowsTable;
     const [query, search] = useState('');
     const say: Say = (key, fallback) => t(key, fallback);
     const shown = matchingRows(data, query, locale || undefined, say);
@@ -82,7 +105,7 @@ function RowResults({ data }: { data: RowsAnswer }) {
     return (
         <>
             {data.rows.length > 1 && <div className="flex items-center gap-3 p-3">
-                <SearchField value={query} onChange={search} wrapperClassName="grow" label={t('studio_workspace.rows_search', 'Search the loaded rows')} />
+                <SearchField value={query} onChange={search} wrapperClassName="min-w-0 grow" label={t('studio_workspace.rows_search', 'Search the loaded rows')} />
                 {query && <span role="status" className="text-xs tabular-nums text-[var(--text-secondary)]">{shown.rows.length} / {data.rows.length}</span>}
             </div>}
             {skipped.length > 0 && <p className="px-4 py-2 text-xs text-[var(--text-secondary)]" role="status">
@@ -90,7 +113,7 @@ function RowResults({ data }: { data: RowsAnswer }) {
             <div className="min-h-0 flex-1 overflow-auto">
                 {query && !shown.rows.length && <p role="status" className="p-4 text-sm text-[var(--text-secondary)]">
                     {t('studio_workspace.rows_no_results', 'No matching rows. Try another search.')}</p>}
-                {shown.rows.length > 0 && <RowsTable data={shown} locale={locale || undefined} say={say} />}
+                {shown.rows.length > 0 && <Rows data={shown} locale={locale || undefined} say={say} />}
             </div>
         </>
     );
@@ -142,7 +165,7 @@ function Panel({ read, title, onClose }: { read: RowsRead; title: string; onClos
             : data && data.rows.length === 0 ? t('studio_reports.rows.empty', 'There are no rows behind this number.') : null;
     return (
         <Modal open onClose={onClose} placement="right" variant="bare" size="auto" labelledBy={heading} className="max-w-[min(860px,100vw)]">
-            <aside data-app-rows-panel="" className="flex h-full flex-col border-l border-[var(--border-default)] bg-[var(--bg-primary)]">
+            <aside data-app-rows-panel="" className="flex h-full flex-col border-l border-[var(--border-default)] bg-[var(--bg-primary)] max-md:w-screen">
                 <header className="flex items-start justify-between gap-3 border-b border-[var(--border-default)] px-4 py-3">
                     <div className="min-w-0">
                         <h2 id={heading} className="text-sm font-semibold text-[var(--text-primary)]">{t('studio_reports.rows.title', 'Rows behind this number')}</h2>
