@@ -1,5 +1,5 @@
-import { ArrowUpRight, ExternalLink, Workflow } from 'lucide-react';
-import { kindColorVar } from '@/components/shared/kindColors';
+import { ArrowUpRight, ChevronRight, ExternalLink, Workflow } from 'lucide-react';
+import { ImpactPills } from './LogicToolbar';
 import { automationHref } from '../inspector/AutomationTile';
 import { getComponentEntry } from '../runtime/componentRegistry';
 import { componentTypeLabel } from './componentTypeText';
@@ -7,67 +7,46 @@ import { sayMsg } from '../tests/sayMsg';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { TFn, LogicTableRow, RevealFn, LogicRowProps, StatusCellProps, GroupHeadingProps, LogicTableProps } from './LogicaTab.types';
 
-/** De kleur van een rij: een automatisering draagt de automation-familie, de rest die van de app. */
-function rowColor(row: { actionKind: string | null }) {
-    return row.actionKind === 'run_automation' ? kindColorVar('automation') : kindColorVar('app');
-}
-
-function LogicRow({ row, status, notices, onReveal, t }: LogicRowProps) {
+function LogicRow({ row, status, notices, onReveal, onInspect, t }: LogicRowProps) {
     const entry = row.nodeType ? getComponentEntry(row.nodeType) : null;
     const Icon = entry?.icon || Workflow;
-
+    const label = row.surfaceLabel || (row.nodeType && componentTypeLabel(row.nodeType, t));
+    const canInspect = !!row.actionId || !!(row.nodeId && row.event && !row.wired);
     return (
-        <tr
-            data-logic-row={row.kind}
-            data-logic-wired={row.wired ? 'true' : 'false'}
-            className="align-top text-[var(--text-primary)]"
-        >
-            <td className="px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2">
-                    <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: rowColor(row) }} aria-hidden="true" />
-                    <span className="min-w-0">
-                        <span className="block">{row.when}</span>
-                        {row.nodeType || row.surfaceLabel ? (
-                            <span className="block text-[11px] text-[var(--text-tertiary)]">
-                                {[row.nodeType ? componentTypeLabel(row.nodeType, t) : null, row.surfaceLabel].filter(Boolean).join(' · ')}
-                            </span>
-                        ) : null}
+        <tr data-logic-row={row.kind} data-logic-wired={row.wired ? 'true' : 'false'}>
+            <td>
+                <span className="studio-logic-origin">
+                    <span aria-hidden className="studio-logic-icon" data-automation={!!row.automationId}><Icon size={16} /></span>
+                    <span>
+                        {label && <strong>{label}</strong>}
+                        <span className={label ? 'studio-logic-secondary' : ''}>{row.when}</span>
                     </span>
                 </span>
             </td>
-
-            <td className="px-3 py-2">
-                {row.wired ? (
-                    <span style={{ color: rowColor(row) }}>{row.what}</span>
-                ) : (
-                    <span
-                        className="inline-block rounded border border-dashed px-1.5 py-0.5 border-[var(--border-default)] text-[var(--text-tertiary)]"
-                    >
-                        {row.what}
-                    </span>
-                )}
+            <td>
+                {canInspect ? (
+                    <button type="button" className="studio-logic-inspect" onClick={() => onInspect(row)}>
+                        <span>{row.what}</span>
+                        <ChevronRight size={15} aria-hidden />
+                    </button>
+                ) : <span>{row.what}</span>}
+                {row.tableNames.length > 0 && <span className="studio-logic-secondary">{row.tableNames.join(' · ')}</span>}
                 {notices.map((n, i) => (
-                    <span
-                        key={`${n.code}-${i}`}
-                        className="mt-1 block text-[11px]"
-                        data-logic-notice={n.kind}
-                        style={{ color: n.kind === 'error' ? 'var(--error)' : 'var(--text-secondary)' }}
-                    >
+                    <span key={`${n.code}-${i}`} className="mt-1 block text-xs" data-logic-notice={n.kind}>
                         {sayMsg(t as TranslateFn, n.msg ?? null, n.message)}
                     </span>
                 ))}
             </td>
-
-            <StatusCell status={status} t={t} />
-
+            <StatusCell status={status} t={t} row={row} />
             <JumpCell row={row} onReveal={onReveal} t={t} />
         </tr>
     );
 }
 
-function StatusCell({ status, t }: StatusCellProps) {
+function StatusCell({ status, t, row }: StatusCellProps & { row: LogicTableRow }) {
     return (
         <td className="px-3 py-2" data-logic-status={status.state}>
+            <ImpactPills impacts={row.impacts} />
             {status.state === 'known' ? (
                 <span className="text-[var(--text-secondary)]">{status.text}</span>
             ) : null}
@@ -135,9 +114,9 @@ function GroupHeading({ title, hint = null }: GroupHeadingProps) {
     );
 }
 
-export function LogicTable({ groups, automations, statusOf, noticesByRow, onReveal, t }: LogicTableProps) {
+export function LogicTable({ groups, automations, statusOf, noticesByRow, onReveal, onInspect, t }: LogicTableProps) {
     return (
-        <table className="w-full border-collapse text-left text-xs" data-logic-table>
+        <table className="studio-logic-table" data-logic-table>
             <thead>
                 <tr className="text-[var(--text-tertiary)]">
                     <th scope="col" className="w-[26%] px-3 py-1.5 font-medium">
@@ -147,7 +126,7 @@ export function LogicTable({ groups, automations, statusOf, noticesByRow, onReve
                         {t('app_studio.logic.col_happens', 'What happens')}
                     </th>
                     <th scope="col" className="w-[24%] px-3 py-1.5 font-medium">
-                        {t('app_studio.logic.col_status', 'Status')}
+                        {t('studio_logic.impact', 'Effect and status')}
                     </th>
                     <th scope="col" className="w-8 px-3 py-1.5 font-medium">
                         <span className="sr-only">{t('app_studio.logic.col_open', 'Open')}</span>
@@ -164,7 +143,7 @@ export function LogicTable({ groups, automations, statusOf, noticesByRow, onReve
                             row={row}
                             status={statusOf(row)}
                             notices={noticesByRow.get(row.key) || []}
-                            onReveal={onReveal}
+                            onReveal={onReveal} onInspect={onInspect}
                             t={t}
                         />
                     ))}
@@ -186,7 +165,7 @@ export function LogicTable({ groups, automations, statusOf, noticesByRow, onReve
                         )}
                     />
                     {automations.map((row) => (
-                        <LogicRow key={row.key} row={row} status={statusOf(row)} notices={[]} onReveal={onReveal} t={t} />
+                        <LogicRow key={row.key} row={row} status={statusOf(row)} notices={[]} onReveal={onReveal} onInspect={onInspect} t={t} />
                     ))}
                 </tbody>
             ) : null}

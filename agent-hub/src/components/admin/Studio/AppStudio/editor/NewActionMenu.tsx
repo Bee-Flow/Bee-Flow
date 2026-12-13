@@ -15,6 +15,7 @@ interface NewActionMenuProps {
     /** run_automation keeps its own flow (the automation picker); the tab opens it. */
     onPickAutomation: () => void;
     disabled?: boolean;
+    onCreate?: (id: string) => void;
     /** The app, to ask whether report delivery is on: then "Mail a report" is offered too. */
     app?: { id?: string | null } | null;
     /** Whether report delivery is on; left out, the server is asked. */
@@ -68,7 +69,7 @@ function KindMenu({ onPick, mailsReports }: { onPick: (kind: string) => void; ma
     );
 }
 
-export default function NewActionMenu({ definition, onCommit, onPickAutomation, disabled = false, app = null, reportDelivery }: NewActionMenuProps) {
+export default function NewActionMenu({ definition, onCommit, onPickAutomation, onCreate, disabled = false, app = null, reportDelivery }: NewActionMenuProps) {
     const { t } = useTranslation();
     const mailsReports = useReportDeliveryAvailable(app?.id, reportDelivery);
     const [open, setOpen] = useState(false);
@@ -81,7 +82,8 @@ export default function NewActionMenu({ definition, onCommit, onPickAutomation, 
         const { def, actionId } = kind === MAIL_REPORT ? newReportAction(definition) : addActionOfKind(definition, kind);
         if (!actionId) return;
         onCommit(def);
-        setEditingId(actionId);
+        if (onCreate) onCreate(actionId);
+        else setEditingId(actionId);
     };
 
     return (

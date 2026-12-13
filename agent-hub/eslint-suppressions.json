@@ -980,11 +980,6 @@
       "count": 1
     }
   },
-  "src/components/admin/Studio/AppStudio/editor/LogicaTab.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/admin/Studio/AppStudio/editor/NavGroupsDialog.tsx": {
     "max-lines-per-function": {
       "count": 2

@@ -1,0 +1,173 @@
+.studio-logic-page, .studio-logic-dialog {
+    --logic-accent: var(--accent-primary-hover);
+    --logic-tint: color-mix(in srgb, var(--logic-accent) 9%, var(--bg-primary));
+    color: var(--text-primary);
+}
+.studio-logic-page {
+    max-width: 1340px;
+    width: 100%;
+    padding: 18px clamp(14px, 2vw, 32px) 40px;
+    margin-inline: auto;
+    container: studio-logic / inline-size;
+}
+.studio-logic-page h2 { letter-spacing: -.025em; }
+.studio-logic-page h2 + p { color: var(--text-secondary); font-size: 13px; margin-top: 3px; }
+.studio-logic-page button[aria-haspopup=menu] {
+    background: var(--text-primary);
+    color: var(--bg-primary);
+    border-style: solid;
+    min-height: 34px;
+    padding-inline: 14px;
+}
+.studio-logic-explorer {
+    margin-top: 20px;
+    font-size: 13px;
+    border: 1px solid var(--border-default);
+    background-color: var(--bg-primary);
+    border-radius: 12px;
+}
+.studio-logic-toolbar, .studio-logic-toolbar > label, .studio-logic-toolbar > div, .studio-logic-toolbar button,
+.studio-logic-origin, .studio-logic-pills, .studio-logic-inspect, .studio-logic-related button, .studio-logic-link,
+.studio-logic-link button, .studio-logic-empty {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.studio-logic-toolbar { flex-wrap: wrap; padding: 12px; gap: 12px; }
+.studio-logic-toolbar > label {
+    flex: 1 1 235px;
+    min-width: 0;
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+    padding: 6px 12px;
+    border-radius: 7px;
+}
+.studio-logic-toolbar > label:focus-within { outline: solid 2px var(--logic-accent); outline-offset: 1px; }
+.studio-logic-toolbar input {
+    min-width: 0;
+    flex: 1;
+    color: var(--text-primary);
+    outline: none;
+    background: none;
+}
+.studio-logic-toolbar > div {
+    flex-wrap: wrap;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    gap: 4px;
+}
+.studio-logic-toolbar button { min-height: 32px; border-radius: 6px; padding: 5px 8px; }
+.studio-logic-toolbar button span { font-size: 11px; font-variant-numeric: tabular-nums; }
+.studio-logic-toolbar button:hover { background-color: var(--bg-secondary); }
+.studio-logic-toolbar button[aria-pressed=true] {
+    background-color: var(--logic-tint);
+    color: var(--logic-accent);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 24%, transparent);
+}
+.studio-logic-table { border-collapse: collapse; width: 100%; text-align: left; table-layout: fixed; }
+.studio-logic-table th, .studio-logic-table td {
+    border-top: 1px solid var(--border-subtle);
+    overflow-wrap: anywhere;
+    padding: 11px 14px;
+    vertical-align: middle;
+}
+.studio-logic-table th {
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding-block: 9px;
+}
+.studio-logic-table th:last-child[scope=col] { width: 54px; }
+.studio-logic-table th[scope=colgroup] {
+    background-color: var(--bg-secondary);
+    text-transform: none;
+    color: var(--text-primary);
+    letter-spacing: .01em;
+    font-weight: 600;
+}
+.studio-logic-table [data-logic-row]:is(:focus-within, :hover) { background-color: color-mix(in srgb, var(--logic-accent) 3%, transparent); }
+.studio-logic-origin { gap: 11px; }
+.studio-logic-origin strong { font-weight: 550; }
+.studio-logic-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    color: var(--type-app, var(--logic-accent));
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    border-radius: 8px;
+}
+.studio-logic-icon[data-automation=true] { color: var(--type-automation, var(--text-primary)); }
+.studio-logic-secondary {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding-top: 2px;
+}
+.studio-logic-inspect { text-align: left; font-weight: 500; width: 100%; line-height: 1.55; padding-block: 3px; }
+.studio-logic-inspect svg { color: var(--text-tertiary); flex-shrink: 0; }
+.studio-logic-inspect:hover, .studio-logic-related button:hover { color: var(--logic-accent); text-decoration: underline; }
+.studio-logic-table [data-logic-wired=false] .studio-logic-inspect {
+    border-radius: 6px;
+    font-size: 12px;
+    width: fit-content;
+    border: 1px dashed var(--border-default);
+    padding: 4px 8px;
+    color: var(--text-secondary);
+}
+.studio-logic-table [data-logic-notice=error] { color: var(--error); }
+.studio-logic-table td:last-child :is(a,button) { padding: 6px; }
+.studio-logic-table td:last-child svg { width: 16px; height: 16px; color: var(--text-secondary); }
+.studio-logic-pills { gap: 5px; flex-wrap: wrap; }
+.studio-logic-pills > span {
+    display: inline-flex;
+    font-size: 11px;
+    font-weight: 550;
+    color: var(--text-secondary);
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    padding: 2px 7px;
+    border-radius: 5px;
+}
+.studio-logic-pills > [data-effect=ai] { color: color-mix(in srgb, var(--type-ai) 80%, var(--text-primary)); }
+.studio-logic-pills > :is([data-effect=write],[data-effect=calculate]) { color: var(--logic-accent); }
+.studio-logic-pills > [data-effect=delete] { color: var(--error); }
+.studio-logic-pills > :is([data-effect=communication],[data-effect=review]) { color: color-mix(in srgb, var(--warning) 70%, var(--text-primary)); }
+.studio-logic-pills + span { display: block; font-size: 12px; margin-top: 4px; }
+.studio-logic-empty { justify-content: center; padding: 32px 12px; }
+.studio-logic-empty button { text-decoration: underline; color: var(--logic-accent); }
+.studio-logic-dialog { display: flex; flex-direction: column; font-size: 13px; gap: 14px; }
+.studio-logic-dialog > div:empty { display: none; }
+.studio-logic-sequence { height: clamp(390px, 57vh, 880px); }
+.studio-logic-related { display: grid; gap: 10px; }
+.studio-logic-related button { font-size: 12px; text-align: left; }
+.studio-logic-related details { padding: 8px 12px; background: var(--logic-tint); border-radius: 7px; }
+.studio-logic-related summary { cursor: pointer; font-weight: 550; }
+.studio-logic-related details span { display: block; margin-top: 6px; color: var(--text-secondary); }
+.studio-logic-link { align-items: end; flex-wrap: wrap; }
+.studio-logic-link label { display: grid; font-size: 12px; gap: 5px; flex: 1 1 210px; min-width: 0; }
+.studio-logic-link select, .studio-logic-link button {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 7px;
+    min-height: 34px;
+    padding: 5px 12px;
+    max-width: 100%;
+    min-width: 0;
+}
+.studio-logic-link button:disabled { opacity: .5; }
+@container studio-logic (max-width: 720px) {
+    .studio-logic-table, .studio-logic-table tbody, .studio-logic-table th { display: block; width: 100%; }
+    .studio-logic-table thead { position: absolute; clip-path: inset(100%); width: 1px; height: 1px; }
+    .studio-logic-table tr { display: grid; grid-template-columns: minmax(0, 1fr) 44px; }
+    .studio-logic-table th { grid-column: 1 / -1; }
+    .studio-logic-table [data-logic-row] { padding-block: 9px; border-top: 1px solid var(--border-subtle); }
+    .studio-logic-table td { grid-column: 1; padding-block: 4px; border: 0; }
+    .studio-logic-table td:last-child { grid-column: 2; grid-row: 1; padding-inline: 6px; }
+    .studio-logic-table td:empty { display: none; }
+    .studio-logic-table td:nth-child(2), .studio-logic-table td:nth-child(3) { padding-inline-start: 55px; }
+    .studio-logic-toolbar { gap: 5px; }
+    .studio-logic-toolbar > div { gap: 2px; }
+    .studio-logic-toolbar button { padding: 5px 7px; }
+}

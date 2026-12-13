@@ -13,12 +13,8 @@ import ActionOutline from './ActionOutline';
 /** The run options of a sequence action, as written (none for any other kind). */
 function sequenceRunOptions(action: unknown): Record<string, unknown> {
     if (!action || typeof action !== 'object' || (action as { kind?: unknown }).kind !== 'sequence') return {};
-    const out: Record<string, unknown> = {};
-    for (const key of ['background', 'lockKey', 'progressVar', 'runOn']) {
-        const v = (action as Record<string, unknown>)[key];
-        if (v !== undefined) out[key] = v;
-    }
-    return out;
+    const { kind: _kind, steps: _steps, ...rest } = action as Record<string, unknown>;
+    return rest;
 }
 
 export function FlowBody({ action, onChange, definition, node = null, disabled = false, formFields = [], actionId = null }: FlowBodyProps) {
