@@ -205,6 +205,31 @@ describe('SourcePanel', () => {
         }));
     });
 
+    it('keeps unsaved column changes across searches and tabs, and asks before discarding them', async () => {
+        const fields = Array.from({ length: 9 }, (_, i) => ({ key: 'column_' + i, type: 'text' }));
+        const tables = [{ id: 'tbl_raw001', key: 'orders_raw', name: 'Orders', rows: 1, subjectFields: [], fields }];
+        const { user, api } = openTab(VIEW({ tables }));
+        await user.click(await screen.findByRole('button', { name: /^Orders/ }));
+        const drawer = within(await screen.findByRole('dialog', { name: 'Orders' }));
+        const input = drawer.getByLabelText('Find a column');
+        const save = drawer.getByRole('button', { name: 'Save changes' });
+        expect(save).toBeDisabled();
+        await user.type(input, 'column_7');
+        const mark = drawer.getByRole('checkbox', { name: 'Personal data' });
+        await user.click(mark);
+        await user.clear(input);
+        await user.click(drawer.getByRole('tab', { name: 'Loads' }));
+        expect(input).not.toBeVisible();
+        await user.click(drawer.getByRole('button', { name: 'Close' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Discard unsaved source settings?' }));
+        await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+        await user.click(drawer.getByRole('tab', { name: 'Settings' }));
+        expect(mark).toBeChecked();
+        await user.click(save);
+        await waitFor(() => expect(api.settings).toHaveBeenLastCalledWith('app-1', 'conn_orders', { subjectFields: ['column_7'] }));
+        await waitFor(() => expect(save).toBeDisabled());
+    });
+
     it('settings send only what the owner changed, and a column whose name says personal is found and stays marked', async () => {
         const tables = [{
             id: 'tbl_raw001', key: 'orders_raw', name: 'Orders (raw)', rows: 1000, subjectFields: ['klant'],

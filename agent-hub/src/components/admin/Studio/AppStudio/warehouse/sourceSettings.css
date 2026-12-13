@@ -1,0 +1,34 @@
+.studio-source-panel { container: source-panel / inline-size; }
+.studio-source-panel [role="tablist"] {
+    position: sticky; top: 0; background: var(--studio-surface); z-index: 3; border-bottom: var(--studio-rule); padding-block: 8px;
+}
+.studio-source-panel [role="tab"] { padding-inline: 8px; font-size: 13px; font-weight: 500; }
+.studio-source-panel [role="tab"][aria-selected="true"] { background: var(--studio-tint); color: var(--studio-blue); }
+.studio-source-panel :is(input, select, button) { scroll-margin-block: 75px; }
+.studio-source-panel .studio-source-draft { border-inline-start: 2px solid var(--studio-amber); padding-inline: 8px; font-size: 13px; }
+.studio-source-form { border-top: var(--studio-rule); margin-top: 6px; padding-top: 16px; }
+.studio-source-form h3 { font-weight: 600; font-size: 14px; }
+.studio-source-columns { margin-top: 8px; display: grid; min-width: 0; gap: 8px; }
+.studio-source-columns h4 { display: flex; justify-content: space-between; font-weight: 550; font-size: 13px; }
+.studio-source-columns h4 span, .studio-source-columns p { color: var(--ui-text-muted); font-weight: 440; font-size: 13px; }
+.studio-source-columns ul { border: var(--studio-rule); border-radius: 9px; min-width: 0; }
+.studio-source-columns ul:empty { display: none; }
+.studio-source-column {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px;
+    align-items: center; padding: 11px 12px; color: var(--ui-text-muted); font-size: 13px;
+}
+.studio-source-column + li { border-top: var(--studio-rule); }
+.studio-source-column strong { font-weight: 560; color: var(--ui-text); overflow-wrap: anywhere; }
+.studio-source-column select { min-width: 0; width: 100%; font-size: 13px; }
+.studio-source-column:focus-within { background: var(--studio-tint); }
+.studio-source-column label { grid-column: 2; cursor: pointer; gap: 7px; }
+.studio-source-column span { grid-column: 1 / -1; color: var(--studio-teal); }
+.studio-source-save {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; background: var(--studio-surface);
+    position: sticky; bottom: 0; z-index: 2; border-top: var(--studio-rule); padding: 10px 0;
+}
+@container source-panel (max-width: 360px) {
+    .studio-source-column { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .studio-source-column label { grid-column: 1; }
+    .studio-source-panel :is(input, select, button) { scroll-margin-block: 108px; }
+}

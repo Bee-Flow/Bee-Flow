@@ -32,6 +32,7 @@ import PushInbox from './PushInbox';
 import { freshnessOfSource, kindText, originRows, problemText, refusalOf, refusalText, scheduleText, sourceActions, sourceStateText, strategyText } from './sourcesModel';
 import type { Refusal } from './sourcesModel';
 import { isLive, useAiValues, useWarehouseChange } from './warehouseQueries';
+import './sourceSettings.css';
 
 type T = ReturnType<typeof useTranslation>['t'];
 export type PanelTab = 'settings' | 'preview' | 'runs' | 'checks' | 'used';
@@ -56,11 +57,8 @@ export interface SourcePanelProps {
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
 const PREFIX = 'wh-source';
 
-export default function SourcePanel({ api, appId, minimum, source, tableName, subjectFields = [], fields = [], personalByName, disabled = false, onClose, onTransform }: SourcePanelProps) {
+function LoadButton({ api, appId, source, disabled, setTab }: Pick<SourcePanelProps, 'api' | 'appId' | 'source' | 'disabled'> & { setTab: (tab: PanelTab) => void }) {
     const { t } = useTranslation();
-    const askAi = useAskAi();
-    useDataFocus({ kind: 'source', sourceId: source.id });
-    const [tab, setTab] = useState<PanelTab>('settings');
     const can = sourceActions(source);
     const confirm = useWarehouseChange(appId, () => api.confirm(appId, [source.id]));
     const run = useWarehouseChange(appId, () => api.runNow(appId, source.id));
@@ -70,6 +68,18 @@ export default function SourcePanel({ api, appId, minimum, source, tableName, su
     if (can.confirm) primary = <Button size="sm" variant="primary" disabled={disabled} busy={confirm.isPending} onClick={() => confirm.mutate(undefined, { onError: failed, onSuccess: () => toast.success(t('studio_warehouse.action.confirmed', 'The source is confirmed: it loads as you from now on.')) })}>{t('studio_warehouse.action.confirm', 'Confirm')}</Button>;
     else if (can.resume) primary = <Button size="sm" variant="primary" disabled={disabled} busy={resume.isPending} onClick={() => resume.mutate(undefined, { onError: failed, onSuccess: () => toast.success(t('studio_warehouse.action.resumed', 'The source loads again.')) })}>{t('studio_warehouse.action.resume', 'Resume')}</Button>;
     else primary = <Button size="sm" variant="primary" disabled={disabled || isLive(source.lastRun)} busy={run.isPending} onClick={() => run.mutate(undefined, { onError: failed, onSuccess: () => { setTab('runs'); toast.success(t('studio_warehouse.action.queued', 'The source will load in a moment.')); } })}>{t('studio_warehouse.action.run', 'Load now')}</Button>;
+    return primary;
+}
+
+export default function SourcePanel({ api, appId, minimum, source, tableName, subjectFields = [], fields = [], personalByName, disabled = false, onClose, onTransform }: SourcePanelProps) {
+    const { t } = useTranslation();
+    const askAi = useAskAi();
+    useDataFocus({ kind: 'source', sourceId: source.id });
+    const [tab, setTab] = useState<PanelTab>('settings');
+    const [dirty, setDirty] = useState(false);
+    const [asking, setAsking] = useState(false);
+    const close = () => { if (dirty) setAsking(true); else onClose(); };
+    const blocked = disabled || dirty;
     const edit = (
         <AskAiButton disabled={disabled} onClick={() => askAi(t('studio_warehouse.panel.ask', 'Change the source "{name}": ', { name: source.name }), { kind: 'source', sourceId: source.id })}>
             {t('studio_warehouse.panel.edit', 'Edit')}
@@ -83,23 +93,29 @@ export default function SourcePanel({ api, appId, minimum, source, tableName, su
         { id: 'used' as const, label: t('studio_warehouse.panel.tab.used', 'Used by'), count: source.usedBy?.length ?? null },
     ];
     return (
-        <Drawer open onClose={onClose} size="wide" title={source.name} headerActions={(
+        <Drawer open onClose={close} size="wide" title={source.name} headerActions={(
             <span className="flex items-center gap-2">
-                {primary}{edit}
+                <LoadButton api={api} appId={appId} source={source} disabled={blocked} setTab={setTab} />{edit}
                 <SourceMenu api={api} appId={appId} source={source} tableName={tableName} subjectNames={subjectFields.map((k) => fields.find((f) => f.key === k)?.name || k)} disabled={disabled} onRemoved={onClose} />
             </span>
         )}>
-            <div className="studio-source-panel flex flex-col gap-3 p-4" data-testid="source-panel">
-                <TransformLoaded {...{ source, tableName, disabled, onTransform }} />
-                <Tabs items={items} value={tab} onChange={setTab} label={t('studio_warehouse.panel.tabs', 'Source sections')} idPrefix={PREFIX} className="flex-wrap" />
+            <div className="studio-source-panel flex flex-col gap-3" data-testid="source-panel">
+                <Tabs items={items} value={tab} onChange={setTab} label={t('studio_warehouse.panel.tabs', 'Source sections')} idPrefix={PREFIX} wrap />
+                {dirty && <p className="studio-source-draft" role="status">{t('studio_workspace.source_draft', 'Save or discard your changes in Settings before loading.')}</p>}
+                <ConfirmDialog open={asking} onCancel={() => setAsking(false)} onConfirm={onClose}
+                    title={t('studio_workspace.source_close', 'Discard unsaved source settings?')}
+                    confirmLabel={t('studio_workspace.discard', 'Discard changes')} cancelLabel={t('studio_warehouse.panel.cancel', 'Cancel')} destructive />
                 <div id={tabPanelId(PREFIX, tab)} role="tabpanel" aria-labelledby={tabId(PREFIX, tab)} className="flex flex-col gap-3">
                     {tab === 'settings' ? (
                         <>
+                            <TransformLoaded {...{ source, tableName, onTransform }} disabled={blocked} />
                             {source.kind === 'file' ? <UpdateFile api={api} appId={appId} source={source} disabled={disabled} /> : null}
                             <SettingsTab api={api} appId={appId} source={source} tableName={tableName} disabled={disabled} t={t} />
-                            <SourceSettingsForm key={source.id} minimum={minimum} api={api} appId={appId} source={source} fields={fields} subjectFields={subjectFields} personalByName={personalByName} disabled={disabled} />
                         </>
                     ) : null}
+                    <div hidden={tab !== 'settings'}>
+                        <SourceSettingsForm key={source.id} onDirty={setDirty} {...{ minimum, api, appId, source, fields, subjectFields, personalByName, disabled }} />
+                    </div>
                     {tab === 'preview' ? <PreviewTab api={api} appId={appId} source={source} t={t} /> : null}
                     {tab === 'runs' ? <SourceRuns api={api} appId={appId} source={source} heading={false} /> : null}
                     {tab === 'checks' ? <ChecksTab api={api} appId={appId} source={source} t={t} /> : null}
@@ -122,7 +138,7 @@ function SettingsTab({ api, appId, source: s, tableName, disabled, t }: { api: W
     ];
     return (
         <>
-            <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 text-xs">
+            <dl className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px] [overflow-wrap:anywhere] rounded-lg border border-[var(--ui-border)] p-3">
                 {rows.map(([k, v]) => [<dt key={`k-${k}`} className="text-[var(--text-tertiary)]">{k}</dt>, <dd key={`v-${k}`} className="text-[var(--text-primary)]">{v}</dd>])}
             </dl>
             {s.kind === 'push' ? <PushInbox api={api} appId={appId} source={s} disabled={disabled} /> : null}

@@ -391,6 +391,8 @@
         "studio_workspace.sort": "Voorbeeld sorteren",
         "studio_workspace.sort_down": "Aflopend",
         "studio_workspace.sort_up": "Oplopend",
+        "studio_workspace.source_close": "Niet-opgeslagen broninstellingen verwerpen?",
+        "studio_workspace.source_draft": "Sla je wijzigingen in Instellingen op of annuleer ze voordat je opnieuw laadt.",
         "studio_workspace.source_hint": "Bekijk de verbinding en eerdere laadacties",
         "studio_workspace.source_storage": "Beheerd via een bron",
         "studio_workspace.sourceFilters": "Bronnen filteren",

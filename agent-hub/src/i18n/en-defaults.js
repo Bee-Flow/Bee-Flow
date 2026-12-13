@@ -50899,6 +50899,8 @@ const EN_DEFAULTS = {
     "studio_workspace.sort": "Sort preview",
     "studio_workspace.sort_down": "Descending",
     "studio_workspace.sort_up": "Ascending",
+    "studio_workspace.source_close": "Discard unsaved source settings?",
+    "studio_workspace.source_draft": "Save or discard your changes in Settings before loading.",
     "studio_workspace.source_hint": "Open connection and load history",
     "studio_workspace.source_storage": "Managed by a source",
     "studio_workspace.sourceFilters": "Filter sources",
