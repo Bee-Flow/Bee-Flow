@@ -126,7 +126,7 @@ function Finder({ options, label, close, onNavigate }: {
 /** Only destinations from the viewer's filtered menu ever enter the finder. */
 export default function WorkspaceBar({ model, items, screen, onNavigate, viewer, onExit, editor }: BarProps) {
     const { t } = useTranslation();
-    const finder = useFinder(!!editor);
+    const { open, setOpen, trigger } = useFinder(!!editor);
     const label = t('studio_operations.find_screen', 'Find a screen');
     const group = model.groups.find(g => g.screens.some(s => s.id === screen?.id));
     const links = items.filter(item => item.screenId).slice(0, 3);
@@ -137,14 +137,14 @@ export default function WorkspaceBar({ model, items, screen, onNavigate, viewer,
                 {group && <><span>{group.label}</span><ChevronRight size={14} aria-hidden /></>}
                 <strong>{screen?.name}</strong>
             </div>
-            <button type="button" ref={finder.trigger} className="bfw-search" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
-                aria-label={label} onClick={() => finder.setOpen(true)}>
+            <button type="button" ref={trigger} className="bfw-search" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
+                aria-label={label} onClick={() => setOpen(true)}>
                 <Search size={16} aria-hidden /><span>{label}</span><kbd>{t('studio_operations.shortcut', 'Ctrl K')}</kbd>
             </button>
             <NavLinks variant="bar" items={links} screenId={screen?.id} onNavigate={onNavigate} />
             <UserMenu viewer={viewer} onExit={onExit} direction="down" />
-            {finder.open && <Finder label={label} options={destinations(model, items, t('studio_operations.quick', 'Shortcut'))}
-                close={() => finder.setOpen(false)} onNavigate={onNavigate} />}
+            {open && <Finder label={label} options={destinations(model, items, t('studio_operations.quick', 'Shortcut'))}
+                close={() => setOpen(false)} onNavigate={onNavigate} />}
         </header>
     );
 }

@@ -90,19 +90,15 @@ function useSidebarCollapse(appId: string | null, railed: boolean, collapsedDefa
     return { collapsed: railed || userCollapsed, toggleCollapsed };
 }
 
-const NO_ITEMS: ShellItem[] = [];
-
-export default function NavSidebar({ definition, model, screenId, onNavigate, viewer, appId = null, onExit = null, railed = false, workspace = false, items = NO_ITEMS, collapsedDefault }: NavSidebarProps) {
-    const { t } = useTranslation();
-    const { collapsed, toggleCollapsed } = useSidebarCollapse(appId, railed, collapsedDefault);
+function useNavigation(model: NavModel, screenId: string | null | undefined, workspace: boolean, collapsed: boolean) {
     const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
     // Flat focus order (== visual order) for the roving tabindex.
     const [folded, setFolded] = useState<Set<string>>(new Set());
     const hidden = (id: string) => workspace && !collapsed && folded.has(id);
-    const flat = workspace && !collapsed && folded.size
-        ? [...model.ungrouped, ...model.groups.flatMap(group => hidden(group.id) ? [] : group.screens)]
-        : model.flat;
+    const flat = useMemo(() => workspace && !collapsed && folded.size
+        ? [...model.ungrouped, ...model.groups.flatMap(group => folded.has(group.id) ? [] : group.screens)]
+        : model.flat, [workspace, collapsed, folded, model]);
     const activeIndex = Math.max(0, flat.findIndex((s) => s.id === screenId));
     const [focusIndex, setFocusIndex] = useState<number | null>(null);
     const rovingIndex = focusIndex !== null && focusIndex < flat.length ? focusIndex : activeIndex;
@@ -126,6 +122,16 @@ export default function NavSidebar({ definition, model, screenId, onNavigate, vi
 
     // index of each screen in the flat focus order
     const flatIndex = useMemo(() => new Map(flat.map((s, i) => [s.id, i])), [flat]);
+
+    return { itemRefs, hidden, rovingIndex, toggleGroup, onKeyDown, flatIndex };
+}
+
+const NO_ITEMS: ShellItem[] = [];
+
+export default function NavSidebar({ definition, model, screenId, onNavigate, viewer, appId = null, onExit = null, railed = false, workspace = false, items = NO_ITEMS, collapsedDefault }: NavSidebarProps) {
+    const { t } = useTranslation();
+    const { collapsed, toggleCollapsed } = useSidebarCollapse(appId, railed, collapsedDefault);
+    const { itemRefs, hidden, rovingIndex, toggleGroup, onKeyDown, flatIndex } = useNavigation(model, screenId, workspace, collapsed);
 
     const renderItem = (screen: NavScreen) => {
         const isActive = screen.id === screenId;
