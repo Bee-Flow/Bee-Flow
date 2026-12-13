@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
 const { getProfileForModel, selectToolMenu } = require('../builderModelProfiles');
 const { TOOL_SCHEMAS } = require('../builderTools/schemas');
 const { buildSystemPrompt } = require('../builderPrompt');
+const { builderTurnMenu } = require('../builderTools/builderTurnRights.mts');
 const { codeComponentsSwitch } = require('../codePolicy.mts');
 const { switchMatrix } = require('../featureSwitch.testkit.mts');
 const { CODE_TOOL_NAMES, CORE_CODE_TOOL_NAMES, CODE_NOTE_PREFIX, codeComponentsForTurn, codeToolMenu, renderCodeComponentsNote } = require('./builderMenu.mts');
@@ -60,5 +61,28 @@ test('neither system prompt says the builder writes no code; both say to answer 
         assert.doesNotMatch(sys, /never code|no custom code/i, toolset);
         assert.match(sys, /CODE COMPONENTS note/, `${toolset}: points at the note that says whether code components are on`);
         assert.match(sys, /Keep replies short, in the user's language/, toolset);
+    }
+});
+
+test('a small owner model can finish, render and test a code screen and inspect the action it emits', () => {
+    const base = selectToolMenu(getProfileForModel('claude-haiku-4-5'), TOOL_SCHEMAS);
+    for (const state of [{ on: true }, { on: false, off: 'disabled' }]) {
+        const menu = codeToolMenu(base, TOOL_SCHEMAS, state, 'core');
+        const owner = new Set(namesOf(menu));
+        const note = renderCodeComponentsNote(state);
+        for (const name of ['app_set_shell', 'app_set_nav_groups', 'app_get_action', 'app_update_step', 'app_find_nodes', 'app_get_node', 'app_set_variables', 'app_upsert_dataset']) {
+            assert.ok(owner.has(name), name);
+        }
+        for (const name of ['app_code_render', 'app_code_screen', 'app_code_list', 'app_upsert_test']) assert.equal(owner.has(name), state.on, name);
+        for (const name of note.match(/app_[a-z_]+/g) || []) assert.ok(owner.has(name), 'every suggested tool is on the menu: ' + name);
+        const step = menu.find(t => t.function.name === 'app_set_action').function.parameters.properties.action.properties.steps.items;
+        for (const name of ['purpose', 'code', 'language', 'inputs', 'resultVar', 'guard', 'expr', 'then', 'else']) assert.ok(step.properties[name], name);
+        const restricted = new Set(namesOf(builderTurnMenu(menu)));
+        const restrictedNote = renderCodeComponentsNote(state, true);
+        for (const name of restrictedNote.match(/app_[a-z_]+/g) || []) assert.ok(restricted.has(name), name);
+        for (const name of ['app_code_screen', 'app_code_write', 'app_upsert_dataset', 'app_upsert_test', 'app_seed_records']) {
+            assert.ok(!restricted.has(name), name);
+            assert.ok(!restrictedNote.includes(name), name);
+        }
     }
 });

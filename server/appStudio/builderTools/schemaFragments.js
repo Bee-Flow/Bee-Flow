@@ -145,6 +145,14 @@ const ACTION_OBJECT_DESC = `{ kind, …fields of that kind } — shapes: catalog
 // actionNormalise.repairAction keeps reading whatever arrives.
 const ACTION_STEP_PROPS = {
     kind: { type: 'string', enum: [...STEP_KINDS] },
+    purpose: { type: 'string', maxLength: 220, description: 'code: a plain sentence describing the calculation in the user’s language.' },
+    code: { type: 'string', description: 'code: function main(inputs, ctx) returning a JSON value, isolated from the network and database.' },
+    language: { type: 'string', enum: ['js', 'ts'] },
+    inputs: { type: 'object', description: 'code: named Bee Flow bindings passed to main. Read its result in later steps via vars.<resultVar>.' },
+    expr: { type: 'string', description: 'condition, while or switch formula.' },
+    then: { type: 'array', items: { type: 'object' }, description: 'Steps if the condition holds.' },
+    else: { type: 'array', items: { type: 'object' }, description: 'Steps otherwise.' },
+    guard: { type: 'string', description: 'Server-checked formula on a server step. An unmet guard skips that step.' },
     tableId: { type: 'string', description: 'tbl_… id (record steps, refresh).' },
     recordId: { type: 'object', description: 'update/delete_record: a binding for ONE row, e.g. {kind:"formula",expr:"form.item.id"}. Leave it out when you use filter.' },
     filter: { type: 'array', items: { type: 'object' }, description: 'update/delete_record instead of recordId: change every row matching these clauses [{field, op, value}] (value may be {kind:"formula",expr}); an empty value changes nothing.' },
@@ -181,6 +189,7 @@ const ACTION_OBJECT_PROPS = {
     tone: { type: 'string', enum: [...TOAST_TONES] },
     modalId: { type: 'string', description: 'open_modal / close_modal: the modal cmp_… id.' },
     url: { type: 'string', description: 'open_url: https URL.' },
+    runOn: { type: 'string', enum: ['server'], description: 'sequence: wait for a server-side run. Only use steps supported on the server.' },
     background: { type: 'boolean', description: 'sequence: run as a server job that keeps running when the page is closed; the page shows progress and the result.' },
     lockKey: { type: 'object', description: 'sequence with background: a binding, e.g. {kind:"formula",expr:"\'order:\' + item.id"}; a second start with the same key while one runs is refused.' },
     progressVar: { type: 'string', description: 'sequence with background: the variable a set_variable step writes as the progress text (e.g. "status").' },

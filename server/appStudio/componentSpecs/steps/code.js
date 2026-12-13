@@ -47,6 +47,7 @@ module.exports = {
     summary: (/** @type {Record<string, unknown>} */ step) => `code→${typeof step.resultVar === 'string' && step.resultVar ? step.resultVar : '?'}`,
     description: 'Runs a small JavaScript or TypeScript function over named inputs. '
         + 'Write purpose in the app language, for example "Totals the lines after the customer discount and rounds the tax to cents." '
+        + 'Set purpose to one brief sentence the user understands, describing what you calculate. '
         + 'It runs on the server in a sandbox. Write `function main(inputs, ctx) { ... }` and return a JSON value: it lands in vars.<resultVar> for the steps after it. '
         + 'With language "ts" the code is TypeScript: the server type-checks it first and a type error stops the step with its TS code and line (write `function main(inputs: any, ctx: StepContext)`; ctx has only log). '
         + '`inputs` maps a name to a binding ({ "lines": { "kind": "records", "tableId": "tbl_lines", "filter": [...] }, "rate": { "kind": "static", "value": 21 } }); '

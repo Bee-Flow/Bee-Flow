@@ -282,7 +282,7 @@ async function assembleTurnPrompt({
         notes: dataTurn
             // A data turn: what is in view, the language, the work mode, a held change; no screens, no plan, no owner catalogue.
             ? [dataTurn.focusNote, renderLanguageNote(personLanguage), dataTurn.workModeNote, confirmationNote, imageNote]
-            : [renderDraftStateNote(draftWrap.def, draftWrap), ...designTurnNotes, builderTurn ? renderBuilderTurnNote() : renderOwnerContextNote(automationRows, documentRows), renderCodeComponentsNote(/** @type {NonNullable<typeof codeState>} */ (codeState)), renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, profile), imageNote],
+            : [renderDraftStateNote(draftWrap.def, draftWrap), ...designTurnNotes, builderTurn ? renderBuilderTurnNote() : renderOwnerContextNote(automationRows, documentRows), renderCodeComponentsNote(/** @type {NonNullable<typeof codeState>} */ (codeState), builderTurn), renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, profile), imageNote],
         userTurnContent,
     });
     const { messages } = composed;

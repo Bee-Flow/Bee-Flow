@@ -12,7 +12,7 @@
  * builder only assembles structured components (no custom code)" and a plain card, in English.
  * Now:
  *   - on:  every band can write one. The full menu already lists the code tools; the core menu
- *          gains the six it needs to declare, write, check, build and read a component (placing
+ *          gains the tools to declare, write, check, build, place and test a component (placing
  *          it is app_add_components, already there). The note says code components exist, when to
  *          use one, the order of the tools, and to answer in the person's language.
  *   - off: no band is offered a code tool (each would only refuse), and the note tells the
@@ -32,10 +32,19 @@ export const CODE_TOOL_NAMES: readonly string[] = Object.freeze([
     'app_code_screen', 'app_code_render', 'app_code_export', 'app_code_import',
 ]);
 
-/** The code tools a small model gets while code components are on: declare, check, write, fix, build. */
+/** Code-specific tools. The owner and switch gates also apply to every tool call. */
 export const CORE_CODE_TOOL_NAMES: readonly string[] = Object.freeze([
     'app_code_component', 'app_code_types', 'app_code_write', 'app_code_read', 'app_code_edit', 'app_code_build',
+    'app_code_list', 'app_code_screen', 'app_code_render',
 ]);
+
+// These edit native actions and the app shell, including when custom React is disabled.
+// Keep the base schema projection stable. The rights filter runs after this menu is assembled.
+const CORE_APP_HELPERS = new Set([
+    'app_get_action', 'app_update_step', 'app_get_node', 'app_find_nodes', 'app_set_variables',
+    'app_set_nav_groups', 'app_set_shell', 'app_upsert_dataset',
+]);
+const COMPONENT_TOOLS = new Set([...CORE_CODE_TOOL_NAMES, 'app_upsert_test']);
 
 export const CODE_NOTE_PREFIX = '[CODE COMPONENTS — machine-generated]';
 
@@ -63,12 +72,16 @@ export function codeToolMenu<T>(menu: readonly T[], all: readonly T[], state: Co
     let byKey = menus.get(menu);
     const hit = byKey?.get(key);
     if (hit) return hit as readonly T[];
-    let out: T[];
-    if (!state.on) out = menu.filter((t) => !CODE_TOOL_NAMES.includes(nameOf(t)));
-    else if (toolset === 'core') {
-        const have = new Set(menu.map(nameOf));
-        out = [...menu, ...all.filter((t) => CORE_CODE_TOOL_NAMES.includes(nameOf(t)) && !have.has(nameOf(t)))];
-    } else out = [...menu];
+    const out = state.on ? [...menu] : menu.filter((t) => !CODE_TOOL_NAMES.includes(nameOf(t)));
+    if (toolset === 'core') {
+        const have = new Set(out.map(nameOf));
+        for (const tool of all) {
+            const name = nameOf(tool);
+            if (have.has(name) || !(CORE_APP_HELPERS.has(name) || (state.on && COMPONENT_TOOLS.has(name)))) continue;
+            out.push(tool);
+            have.add(name);
+        }
+    }
     const frozen = Object.freeze(out);
     if (!byKey) {
         byKey = new Map();
@@ -78,22 +91,36 @@ export function codeToolMenu<T>(menu: readonly T[], all: readonly T[], state: Co
     return frozen;
 }
 
+const ACTION_NOTE = [
+    'For app behavior, read the existing action with app_get_action before editing. Patch a step by path with app_update_step. Check all callers before changing a shared action. An explanation request is read-only.',
+    'Use a formula for simple math. For allocation, parsing or multi-row decisions write a code step in an app_set_action sequence yourself. Include purpose (one short sentence in the app language), inputs (named bindings), code (function main(inputs, ctx) returning JSON) and resultVar. A records input is bounded (50 by default, 200 max). Never present partial sums as totals.',
+    'Keep writes, AI and approvals in separate Bee Flow steps. Explain effects and failure paths in everyday words. Never ask the user to draw a flow or write code.',
+    'For a multi-module app, set up real screens and group them by task with app_set_nav_groups. Use app_set_shell to match the navigation to the work.',
+].join(' ');
+
 const ON_NOTE = [
     'Code components are ON for this app: you CAN write custom code here, and you never tell the user that this builder cannot.',
     'A code component is a part of a screen written in React (TSX): declared once with its settings, then placed like any other component, as often as needed.',
-    'Write one when the user asks for a code component or for custom code, and when no catalogue component fits what they ask (a planner, a timeline, a custom chart, an interactive card grid). Forms, sortable tables, filter lists and per-field rules stay on catalogue components.',
+    'Write one when the user asks for a code component or for custom code, and when no catalogue component fits what they ask (a planner, a timeline, a custom chart, an interactive card grid). Keep standard forms and grids native. For a dense worklist, grouped editable costs, a resource week or a multi-pane detail view, compose a custom screen. Respect field permissions in the host.',
     'The order: app_code_component { name, props, events } (the schema) -> app_code_types { component } -> app_code_write components/<Name>/index.tsx -> fix what the build reports with app_code_edit until build.status is "ok" -> app_add_components { type: "code_component", props: { component: "<Name>" } }.',
     'For every new code component, keep a component test: check it drawn on its own with app_code_render, then save what it must show with app_upsert_test { kind: "component", target: { component }, spec: { values, expect } }.',
     'A whole page the catalogue cannot build (a planner, a board of its own) is a code screen: app_code_screen { name, component }. It is never on a public page.',
+    'Give every screen working data, primary actions, pending, empty and error states. Declare reads, variables and navigation at the instance. Wire named events to real actions. Never fetch data, credentials or identity yourself.',
     'Before the first one, read app_inspect_catalog {components:["topic:code_components"]}.',
     'Talk to the user in the language they write in, in everyday words: no tool names, file paths or TypeScript in your reply.',
 ].join(' ');
 
 /** The note for this turn: what the builder may do with code components, and how to say it. */
-export function renderCodeComponentsNote(state: CodeTurnState): string {
-    if (state.on) return `${CODE_NOTE_PREFIX}\n${ON_NOTE}`;
+export function renderCodeComponentsNote(state: CodeTurnState, builderTurn = false): string {
+    if (builderTurn) return [
+        CODE_NOTE_PREFIX,
+        'Only the owner can change code components or save their tests. Preserve existing components and use the permitted tools for this turn.',
+        'For a change to an action, read app_get_action and patch the relevant step with app_update_step. Explain the effect without editing if the person just asks what it does.',
+    ].join('\n');
+    if (state.on) return `${CODE_NOTE_PREFIX}\n${ON_NOTE}\n${ACTION_NOTE}`;
     return [
         CODE_NOTE_PREFIX,
+        ACTION_NOTE,
         `Code components are OFF for this app (${state.off}).`,
         'When the user asks for a code component or for custom code, say so in ONE honest sentence, in the language they write in: code components are turned off here, and an administrator of the organisation or of the server can turn them on. Leave out setting names. Then offer to build it from catalogue components.',
         'Never claim that this builder cannot write code at all, and never put a plain card in its place without saying why.',
