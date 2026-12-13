@@ -3855,11 +3855,6 @@
       "count": 1
     }
   },
-  "src/components/admin/org/RolePermissionEditor.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/admin/org/UserManagement.tsx": {
     "complexity": {
       "count": 1
