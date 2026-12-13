@@ -36,7 +36,7 @@ test('the builder can recover a missing action on a new custom screen in the sam
     });
     script.push(
         call('create', 'app_code_component', {
-            name: 'TaskView', events: { select: {} },
+            name: 'TaskView', events: { select: { label: 'Select task' } },
             source: 'export default function TaskView({emit}:TaskViewProps){return <button onClick={()=>void emit("select",{})}>Select task</button>}',
         }),
         call('place', 'app_code_screen', { name: 'Tasks', component: 'TaskView', screenId: definition.homeScreenId }),
@@ -64,6 +64,7 @@ test('the builder can recover a missing action on a new custom screen in the sam
     assert.equal(app.definition.screens.length, 1);
     const [link] = require('../../../appStudio/codeReachPolicy.mts').codeWirings(app.definition);
     assert.equal(link.event, 'select');
+    assert.equal(app.definition.codeComponents.TaskView.events.select.label, 'Select task');
     assert.equal(app.definition.actions[link.actionId].steps[0].kind, 'toast');
     assert.equal(renders, 1);
     const event = events.find(e => e.event === 'test_report');

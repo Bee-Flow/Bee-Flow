@@ -31,7 +31,7 @@ module.exports = {
             },
             "events": {
                 "type": "object",
-                "description": "Named events, e.g. { save: {}, suggest: { returns: true } }. Wire their action ids when placing the component. The action sees the payload as value."
+                "description": "Name each event and label it with the visible action in the user's language, e.g. { save: { label: 'Save order' }, suggest: { label: 'Suggest quantities', returns: true } }. Wire their action ids when placing the component. The action sees the payload as value."
             },
             "queries": {
                 "type": "object",
