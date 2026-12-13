@@ -380,6 +380,7 @@ function buildValidationContext(def, opts, { pushE, pushW, actionIds, screenIds,
         // Column rights (field.access): which fields some role may not read or write. Null for a
         // model without any, so no reference is looked at twice.
         dataRestrictedFields: require('./validate/columnRightsChecks.mts').buildRestrictedFields(opts.dataModel),
+        pendingWrites: [],
         // The Studio datatables that the OWNER has. Unlike opts.datasets this does NOT get an empty
         // collection when it is absent: "no list" and "an empty list" are different answers, and the
         // second would reject every linked table from a caller who never asked the question. Without
@@ -544,6 +545,7 @@ function validateAppDefinition(def, opts = {}) {
     require('./validate/formulaFieldTypes.mts').checkFormulaFieldTypes(def, opts.dataModel, ctx); // a text field used as a number
     if (isObject(def.publicAccess)) checkPublicAccess(def, pushE, pushW);
     validateRegisteredKeys(def, pushE, pushW, opts);
+    require('./validate/columnRightsChecks.mts').reportRestrictedWrites(ctx, errors.length ? null : def);
 
     return { ok: errors.length === 0, errors, warnings };
 }

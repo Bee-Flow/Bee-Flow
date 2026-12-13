@@ -80,3 +80,33 @@ test('the AI builder: app_upsert_table carries access, keeps it when a field evo
     assert.equal('access' in buildField({ key: 'budget', type: 'number', access: null }, made, 'fields[0]', model).field, false, 'null clears');
     assert.equal('access' in buildField({ key: 'title', type: 'text' }, null, 'fields[1]', model).field, false, 'never written by default');
 });
+
+test('write advice follows screen gates, shared buttons and nested actions just like the run gate', () => {
+    const def = structuredClone(corpus.definition);
+    def.schemaVersion = 5;
+    def.roles = ['lead', 'member', 'auditor'].map(id => ({ id, name: id }));
+    def.actions = {
+        act_apply: { kind: 'sequence', steps: [{ kind: 'call_action', actionId: 'act_write' }] },
+        act_write: { kind: 'sequence', steps: [{ kind: 'update_record', tableId: 'tbl_tasks01', recordId: { kind: 'static', value: 'r1' },
+            values: { review: { kind: 'static', value: 'ok' } } }] },
+    };
+    const screen = def.screens[0];
+    const button = { id: 'cmp_apply', type: 'button', props: { label: 'Save' }, onClick: 'act_apply' };
+    const writes = () => {
+        const result = validateAppDefinition(def, { dataModel: corpus.dataModel });
+        assert.deepEqual(result.errors, []);
+        return restricted(result).filter(f => f.code === 'step.field_restricted');
+    };
+    screen.sections[0].children.push(button);
+    screen.visibleToRoles = ['lead'];
+    assert.deepEqual(writes(), []);
+    delete screen.visibleToRoles;
+    button.visibleToRoles = ['lead', 'auditor'];
+    assert.match(writes()[0].message, /which "auditor" may not write/);
+    screen.sections[0].children.push({ ...button, id: 'cmp_more', visibleToRoles: ['member'], onClick: 'act_write' });
+    assert.match(writes()[0].message, /which "member", "auditor" may not write/);
+    screen.sections[0].visibleToRoles = ['lead'];
+    assert.deepEqual(writes(), []);
+    def.homeScreenId = 'scr_missing';
+    assert.equal(restricted(validateAppDefinition(def, { dataModel: corpus.dataModel })).filter(f => f.code === 'step.field_restricted').length, 1);
+});

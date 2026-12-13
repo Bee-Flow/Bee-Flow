@@ -21,7 +21,8 @@ type Finding = { code: string; severity: string; path: string; message: string; 
 type Obj = Record<string, unknown>;
 /** Per table (by id and by key): field key → the declared roles that may not read it, and those that may not write it. */
 export type RestrictedFields = Map<string, Map<string, { read: string[]; write: string[] }>>;
-type Ctx = { pushW: (f: Finding) => void; dataRestrictedFields?: RestrictedFields | null };
+export type WriteAdvice = { path: string; label: string; fieldKey: string; roles: string[] };
+type Ctx = { pushW: (f: Finding) => void; dataRestrictedFields?: RestrictedFields | null; pendingWrites?: WriteAdvice[] };
 
 const rights = nodeRequire('../../core/dataEngine/columnRights.mts') as {
     hasColumnRights(table: unknown): boolean;
@@ -63,6 +64,39 @@ export function buildRestrictedFields(dataModel: unknown): RestrictedFields | nu
 
 const named = (roles: string[]): string => roles.map((r) => `"${r}"`).join(', ');
 
+function advise(ctx: Ctx, { path, label, fieldKey }: WriteAdvice, roles: string[]) {
+    if (!roles.length) return;
+    ctx.pushW({
+        code: 'step.field_restricted', severity: 'warning', path,
+        message: `${label} writes field ${JSON.stringify(fieldKey)}, which ${named(roles)} may not write: the step runs as the viewer, so it is refused for them.`,
+        hint: 'Check the roles that can run this action. Leave out the field or limit the action to the roles that may write it.',
+    });
+}
+
+/** Reuse the server gate after validation. A restricted field on a planner-only form is safe
+ * for a reader, unless another button, watcher or caller also runs the action. Keep advice on
+ * incomplete or unwired drafts and for the separate anonymous entry point. */
+export function reportRestrictedWrites(ctx: Ctx, def: Obj | null) {
+    if (!ctx.pendingWrites?.length) return;
+    const { actionRoleAccess } = nodeRequire('../runGateRules') as {
+        actionRoleAccess(def: Obj, id: string, role: string): { referenced: boolean; allowed: boolean };
+    };
+    const cache = new Map<string, boolean>();
+    for (const advice of ctx.pendingWrites) {
+        const [prefix, id] = advice.path.split('.', 3);
+        const roles = advice.roles.filter(role => {
+            if (!def || prefix !== 'actions' || !id || (role === PUBLIC_ROLE_KEY && def.publicAccess)) return true;
+            const key = id + ':' + role;
+            if (!cache.has(key)) {
+                const { referenced, allowed } = actionRoleAccess(def, id, role);
+                cache.set(key, allowed || !referenced);
+            }
+            return cache.get(key);
+        });
+        advise(ctx, advice, roles);
+    }
+}
+
 /**
  * Called for every field reference that resolved (validate/refs.checkFieldRef).
  * `output`: the reference only says what to return (`fields`, an expansion's `pick`).
@@ -72,11 +106,9 @@ export function warnRestrictedField(ctx: Ctx, tableId: string, fieldKey: string,
     if (!entry) return;
     if (o.codePrefix === 'step') {
         if (!entry.write.length) return;
-        ctx.pushW({
-            code: 'step.field_restricted', severity: 'warning', path,
-            message: `${label} writes field ${JSON.stringify(fieldKey)}, which ${named(entry.write)} may not write: the step runs as the viewer, so it is refused for them.`,
-            hint: 'Fine when only the other roles reach this step. Otherwise give the role the field in its access.write, or leave the field out of the step.',
-        });
+        const advice = { path, label, fieldKey, roles: entry.write };
+        if (ctx.pendingWrites) ctx.pendingWrites.push(advice);
+        else advise(ctx, advice, entry.write);
         return;
     }
     if (!entry.read.length) return;
