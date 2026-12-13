@@ -110,10 +110,10 @@ test('every topic the prompt asks for by name exists', () => {
     }
     // The index line of the full catalogue names topics by bare word: each is one.
     const index = renderCatalogText().split('\n')[0];
-    for (const name of ['formulas', 'sizing', 'sequences', 'actions', 'data_model', 'mail_apps', 'derived_fields', 'documents', 'theme', 'screens', 'node_logic', 'bindings', 'variables', 'limits']) {
+    for (const name of ['formulas', 'sizing', 'sequences', 'actions', 'ai_actions', 'data_model', 'mail_apps', 'derived_fields', 'documents', 'theme', 'screens', 'node_logic', 'bindings', 'variables', 'limits']) {
         assert.ok(index.includes(name) && CATALOG_TOPIC_NAMES.includes(name), `${name} is in the index and served`);
     }
-    assert.deepEqual([...CATALOG_TOPIC_NAMES].sort(), ['actions', 'bindings', 'code_components', 'data_model', 'derived_fields', 'design_css', 'design_example', 'documents', 'formulas', 'freeform', 'layout_dashboard', 'layout_form_wizard', 'layout_kanban_board', 'layout_landing', 'layout_list_detail', 'layout_report', 'layouts', 'limits', 'mail_apps', 'measures', 'node_logic', 'screens', 'sequences', 'sizing', 'testing', 'theme', 'variables', 'warehouse']);
+    assert.deepEqual([...CATALOG_TOPIC_NAMES].sort(), ['actions', 'ai_actions', 'bindings', 'code_components', 'data_model', 'derived_fields', 'design_css', 'design_example', 'documents', 'formulas', 'freeform', 'layout_dashboard', 'layout_form_wizard', 'layout_kanban_board', 'layout_landing', 'layout_list_detail', 'layout_report', 'layouts', 'limits', 'mail_apps', 'measures', 'node_logic', 'screens', 'sequences', 'sizing', 'testing', 'theme', 'variables', 'warehouse']);
 });
 
 test('topic code_components: no new react_block while the code tools work, promote the one there, every tool it names is on the menu', async () => {
