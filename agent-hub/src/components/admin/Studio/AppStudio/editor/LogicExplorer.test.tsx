@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { BuildRightsContext } from '../collab/buildRights';
 import { EditorChromeContext } from './EditorChromeContext';
 import LogicExplorer from './LogicExplorer';
 import logicRows from './logicRows';
@@ -30,7 +31,7 @@ const definition: AppDefinition = {
     },
 };
 
-function mount(disabled = false) {
+function mount(disabled = false, app = definition, builder = false) {
     const client = new QueryClient();
     client.setQueryData(['studio-app-tables', 'app_1'], [{ id: 'tbl_ledger', key: 'ledger', name: 'Invoices' }]);
     const askAi = vi.fn();
@@ -38,14 +39,16 @@ function mount(disabled = false) {
     function Tab() {
         const [selected, select] = useState('');
         return (
-            <LogicExplorer appId="app_1" definition={definition} rows={logicRows(definition)} titleFor={() => null}
+            <LogicExplorer appId="app_1" definition={app} rows={logicRows(app)} titleFor={() => null}
                 noticesByRow={new Map()} statusOf={() => ({ state: 'none' })} automations={[]} selected={selected}
                 select={select} commit={disabled ? undefined : commit} />
         );
     }
     render(
         <QueryClientProvider client={client}>
-            <EditorChromeContext.Provider value={{ askAi }}><Tab /></EditorChromeContext.Provider>
+            <BuildRightsContext.Provider value={{ buildRole: builder ? 'builder' : 'owner' }}>
+                <EditorChromeContext.Provider value={{ askAi }}><Tab /></EditorChromeContext.Provider>
+            </BuildRightsContext.Provider>
         </QueryClientProvider>,
     );
     return { askAi, commit, user: userEvent.setup() };
@@ -100,5 +103,51 @@ describe('Action explorer', () => {
         expect(screen.queryByRole('button', { name: 'Link' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Change with AI' })).toBeNull();
         expect(commit).not.toHaveBeenCalled();
+    });
+});
+
+const custom: AppDefinition = {
+    screens: [{ id: 'scr_stock', name: 'Stock', sections: [{ children: [
+        { id: 'nd_items', type: 'code_component', props: { component: 'Items', events: { open: 'act_open' } } },
+    ] }] }],
+    codeComponents: { Items: { events: { open: {}, onClick: { label: 'Add stock' }, advice: { returns: true } } } },
+    actions: {
+        act_open: { kind: 'toast', message: 'Opened' },
+        act_done: definition.actions!.act_done,
+        act_calculate: { kind: 'sequence', resultShape: { type: 'string' }, steps: [{ kind: 'return', value: {kind: 'static', value: 'Buy 10'} }] },
+    },
+};
+
+describe('Declared events in a custom screen', () => {
+    it('can link a missing action and keep the other instance events, even when the name matches a native event', async () => {
+        const { user, commit } = mount(false, custom);
+        await user.click(within(screen.getByText('On “Add stock”').closest('tr')!).getByRole('button'));
+        const picker = screen.getByRole('combobox', { name: /Use an existing/ });
+        await user.selectOptions(picker, within(picker).getByRole('option', { name: /Confirmed/ }));
+        expect(commit).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Link' }));
+        const next = commit.mock.calls[0][0] as AppDefinition;
+        const node = next.screens![0].sections![0].children![0];
+        expect(node.props?.events).toEqual({ open: 'act_open', onClick: 'act_done' });
+        expect(node).not.toHaveProperty('onClick');
+        expect(logicRows(next).filter(row => row.event === 'onClick')).toHaveLength(1);
+    });
+
+    it('disables actions that cannot pass data back to the component', async () => {
+        const { user, commit } = mount(false, custom);
+        await user.click(within(screen.getByText('On “advice”').closest('tr')!).getByRole('button'));
+        const dialog = within(screen.getByRole('dialog'));
+        expect(dialog.getByText(/needs an action with a declared result/)).toBeVisible();
+        expect(dialog.getByRole('option', { name: /Confirmed/ })).toBeDisabled();
+        const picker = dialog.getByRole('combobox', { name: /Use an existing/ });
+        await user.selectOptions(picker, dialog.getAllByRole('option').find(o => o.getAttribute('value') && !o.hasAttribute('disabled'))!);
+        await user.click(dialog.getByRole('button', { name: 'Link' }));
+        expect(logicRows(commit.mock.calls[0][0]).find(row => row.event === 'advice')?.actionId).toBe('act_calculate');
+    });
+
+    it('shows the gap without offering a code change to a builder without code rights', async () => {
+        const { user } = mount(false, custom, true);
+        await user.click(within(screen.getByText('On “Add stock”').closest('tr')!).getByRole('button'));
+        expect(screen.queryByRole('button', { name: 'Link' })).toBeNull();
     });
 });

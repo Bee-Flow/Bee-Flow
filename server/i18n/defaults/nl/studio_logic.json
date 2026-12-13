@@ -53,6 +53,7 @@
         "studio_logic.properties": "Instellingen",
         "studio_logic.reset": "Filters wissen",
         "studio_logic.result_inputs": "Gebruikt {inputs}",
+        "studio_logic.return_missing": "Deze gebeurtenis heeft een actie nodig die een resultaat teruggeeft. Vraag AI om die in te stellen.",
         "studio_logic.script": "Berekening",
         "studio_logic.script_inputs": "Invoer",
         "studio_logic.script_output": "Uitkomst",

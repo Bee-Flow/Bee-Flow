@@ -1,3 +1,4 @@
+import { codeEvents } from '../state/codeWiring';
 import { componentActionRefs } from '@shared/appDefinition/actionRefs.mjs';
 import { slotActionIds } from '@shared/appDefinition/clientTriggers.mjs';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -33,15 +34,21 @@ export function emitSlot(row: RowExtra, slot: unknown, emit: Emitter, t: Transla
     });
 }
 
-export function componentEvents(node: AppNode, common: RowCommon, emit: Emitter, t: TranslateFn) {
-    for (const { via, actionId } of componentActionRefs(node)) {
+export function componentEvents(node: AppNode, common: RowCommon, emit: Emitter, t: TranslateFn, definition: AppDefinition | null) {
+    const actions = new Map(componentActionRefs(node).map(({ via, actionId }) => [via, actionId]));
+    const events = new Map(codeEvents(definition, node).map(([name, decl]) => [`events.${name}`, decl]));
+    for (const via of new Set([...events.keys(), ...actions.keys()])) {
         const name = via.slice(via.indexOf('events.') + 'events.'.length);
-        emit.wired({
+        const label = events.get(via)?.label;
+        const row = {
             ...common, key: `${node.id}:${via}`, event: name, surface: via,
             surfaceLabel: instanceName(node),
             path: `${common.path}.props.${via}`,
-            when: t('studio_logic.named_event', 'On “{name}”', { name: humanName(name) }),
-        }, actionId);
+            when: t('studio_logic.named_event', 'On “{name}”', { name: typeof label === 'string' && label.trim() ? label : humanName(name) }),
+        };
+        const action = actions.get(via);
+        if (action) emit.wired(row, action);
+        else emit.plain(row);
     }
 }
 

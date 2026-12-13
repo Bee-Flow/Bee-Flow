@@ -5,6 +5,8 @@ import useTranslation from '@/hooks/useTranslation';
 import type { AppAction, AppDefinition } from '../inspector/appDefinition';
 import { getFormFields } from '../inspector/actionRefs';
 import { findNode, NODE_EVENTS, setAction, setNodeEvent } from '../state/definitionOps';
+import { useMayDo } from '../collab/buildRights';
+import { acceptsAction, codeEvents, linkCodeEvent } from '../state/codeWiring';
 import { ownAction } from '../state/actionSteps';
 import AskAiButton from '../inspector/AskAiButton';
 import useAskAi from '../inspector/useAskAi';
@@ -22,33 +24,68 @@ interface Props {
     onSelect: (row: ActionRow) => void;
 }
 
-function canAttach(row: ActionRow) {
-    return !row.wired && !!row.nodeId && !!row.event && NODE_EVENTS.includes(row.event);
+function codeSlot(row: ActionRow) {
+    return row.nodeType === 'code_component' && row.surface === `events.${row.event}`;
+}
+
+function canAttach(row: ActionRow, canWire: boolean) {
+    if (row.wired || !row.nodeId || !row.event) return false;
+    return codeSlot(row) ? canWire : !row.surface && NODE_EVENTS.includes(row.event);
+}
+
+function codeDeclaration(definition: AppDefinition, row: ActionRow) {
+    if (!row.nodeId || !codeSlot(row)) return undefined;
+    const node = findNode(definition, row.nodeId)?.node;
+    return codeEvents(definition, node).find(([name]) => name === row.event)?.[1];
+}
+
+function connectAction(definition: AppDefinition, origin: ActionRow, action: ActionRow) {
+    const { nodeId, event } = origin;
+    if (!nodeId || !event || !action.actionId) return definition;
+    return codeSlot(origin)
+        ? linkCodeEvent(definition, nodeId, event, action.actionId)
+        : setNodeEvent(definition, nodeId, event, action.actionId);
 }
 
 function site(row: ActionRow) {
     return [row.screenName, row.surfaceLabel, row.when].filter(Boolean).join(' · ');
 }
 
-function LinkAction({ rows, selected, definition, commit, onSelect }: Props) {
-    const { t } = useTranslation();
-    const [target, setTarget] = useState('');
-    const from = canAttach(selected);
+function linkOptions({ rows, selected, definition }: Props, canWire: boolean) {
+    const from = canAttach(selected, canWire);
     if (!from && !selected.actionKind) return null;
-    const available = rows.filter(canAttach);
+    const available = rows.filter(row => canAttach(row, canWire));
     const actions = new Map<string, ActionRow>();
     for (const row of rows) {
         if (row.actionId && row.actionKind && !actions.has(row.actionId)) actions.set(row.actionId, row);
     }
     const options = from ? [...actions.values()] : available;
-    if (!commit || !options.length) return null;
+    const required = codeDeclaration(definition, selected);
+    const availableFor = (row: ActionRow) => {
+        const decl = from ? required : codeDeclaration(definition, row);
+        return !decl || acceptsAction(definition.actions, decl, (from ? row : selected).actionId || '');
+    };
+    const enabled = new Set(options.filter(availableFor).map(row => row.key));
+    const needsResult = required?.returns === true || enabled.size < options.length;
+    return needsResult || options.length ? { options, enabled, from, needsResult } : null;
+}
+
+function LinkAction(props: Props) {
+    const { selected, definition, commit, onSelect } = props;
+    const { t } = useTranslation();
+    const [target, setTarget] = useState('');
+    const canWire = useMayDo('code_write');
+    const choices = commit && linkOptions(props, canWire);
+    if (!commit || !choices) return null;
+    const { options, enabled, from, needsResult } = choices;
+    const picked = options.find(row => row.key === target && enabled.has(row.key));
+    const origin = from ? selected : picked;
+    const action = from ? picked : selected;
     const connect = () => {
-        const picked = options.find(row => row.key === target);
-        if (!picked) return;
-        const origin = from ? selected : picked;
-        const action = from ? picked : selected;
-        if (!origin.nodeId || !origin.event || !action.actionId || !canAttach(origin)) return;
-        commit(setNodeEvent(definition, origin.nodeId, origin.event, action.actionId));
+        if (!origin || !action || !canAttach(origin, canWire)) return;
+        const next = connectAction(definition, origin, action);
+        if (next === definition) return;
+        commit(next);
         onSelect(origin);
     };
     return (
@@ -58,11 +95,15 @@ function LinkAction({ rows, selected, definition, commit, onSelect }: Props) {
                 <select value={target} onChange={(e) => setTarget(e.target.value)}>
                     <option value="">{t('studio_logic.select', 'Choose…')}</option>
                     {options.map(row => (
-                        <option key={row.key} value={row.key}>{from ? [row.what, row.surfaceLabel || row.screenName].filter(Boolean).join(' · ') : site(row)}</option>
+                        <option key={row.key} value={row.key} disabled={!enabled.has(row.key)}>{from ? [row.what, row.surfaceLabel || row.screenName].filter(Boolean).join(' · ') : site(row)}</option>
                     ))}
                 </select>
             </label>
-            <button type="button" disabled={!target} onClick={connect}><Link2 size={14} aria-hidden />{t('studio_logic.connect', 'Link')}</button>
+            <button type="button" disabled={!picked} onClick={connect}><Link2 size={14} aria-hidden />{t('studio_logic.connect', 'Link')}</button>
+            {from && picked && <div className="w-full"><ImpactPills impacts={picked.impacts} /></div>}
+            {needsResult && !picked && <p className="studio-logic-secondary w-full">
+                {t('studio_logic.return_missing', 'This event needs an action with a declared result. Ask AI to set one up.')}
+            </p>}
         </div>
     );
 }

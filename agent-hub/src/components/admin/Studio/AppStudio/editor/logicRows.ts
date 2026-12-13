@@ -132,7 +132,6 @@ function emitEventRows(node: AppNode, common: RowCommon, emit: Emitter, t: Trans
         const row = { ...common, key: `${node.id}:${event}`, event, when: eventText(t, event, node.type), surfaceLabel: instanceName(node) };
         emitSlot(row, node[event], emit, t);
     }
-    componentEvents(node, common, emit, t);
 }
 
 export default function logicRows(definition: AppDefinition | null, { titleFor = null, t = EN_ONLY }: LogicRowsOptions = {}) {
@@ -155,6 +154,7 @@ export default function logicRows(definition: AppDefinition | null, { titleFor =
                 path,
             };
             emitEventRows(node, common, emit, t);
+            componentEvents(node, common, emit, t, definition);
             emitSurfaceRows(node, common, emit, t);
         }
     });

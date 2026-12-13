@@ -47613,6 +47613,7 @@ const EN_DEFAULTS = {
     "studio_logic.properties": "Settings",
     "studio_logic.reset": "Clear filters",
     "studio_logic.result_inputs": "Uses {inputs}",
+    "studio_logic.return_missing": "This event needs an action with a declared result. Ask AI to set one up.",
     "studio_logic.script": "Calculation",
     "studio_logic.script_inputs": "Inputs",
     "studio_logic.script_output": "Result",
