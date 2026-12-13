@@ -1,3 +1,5 @@
+import { slotActionIds } from '@shared/appDefinition/clientTriggers.mjs';
+import { emitSlot, instanceName, componentEvents, screenTriggers, appTriggers, calledActions } from './logicTriggers';
 import { eventText } from './nodeLogicSummary';
 import { nOf } from '../../KnowledgeStudio/plural';
 import { TYPE_EVENT_LISTS } from '../inspector/styleKnobMeta';
@@ -65,7 +67,7 @@ export function eventSlotsOf(node: AppNode | null | undefined) {
     const slots = eventsForType(node?.type ?? '').slice();
     for (const event of NODE_EVENTS) {
         if (slots.includes(event)) continue;
-        if (typeof node?.[event] === 'string' && node[event]) slots.push(event);
+        if (slotActionIds(node?.[event]).length) slots.push(event);
     }
     return slots;
 }
@@ -100,21 +102,7 @@ export function collectBoundTableIds(root: unknown) {
     return ids;
 }
 
-/**
- * The descriptive row "Screen is opened".
- *
- * DEVIATION FROM THE ARTBOARD, deliberate. The artboard draws this row among the others, as if an
- * `onScreenOpen` event existed. It does not: EVENT_NAMES (server/appStudio/componentSpecs/screenSpec.js)
- * knows seven events and none of them hangs on a screen, and the runtime loads data because a component has
- * a BINDING, not because someone wired something. Inventing a new event would yield a slot that the server
- * refuses (`event.not_supported`), and the AI builder could "wire" it without anything ever firing. So:
- * derived from the data bindings, marked as `descriptive`, and the tab draws it without a wiring affordance —
- * you cannot click it to attach an action, because there is nothing to attach to.
- *
- * No bindings on the screen → no row. Then nothing actually happens on opening, and "nothing happens" as a row
- * is noise, not information.
- */
-
+/** Data bindings loaded on open are distinct from explicit screen.events.onOpen actions. */
 function screenOpenRow(t: TranslateFn, screen: AppScreen, screenIndex: number, nodes: NodeEntry[]) {
     const loaders = nodes.filter(({ node }) => collectBoundTableIds(node.props).size > 0);
     if (!loaders.length) return null;
@@ -141,12 +129,10 @@ function screenOpenRow(t: TranslateFn, screen: AppScreen, screenIndex: number, n
 
 function emitEventRows(node: AppNode, common: RowCommon, emit: Emitter, t: TranslateFn) {
     for (const event of eventSlotsOf(node)) {
-        const raw = node[event];
-        const actionId = typeof raw === 'string' && raw ? raw : null;
-        const row = { ...common, key: `${node.id}:${event}`, event, when: eventText(t, event) };
-        if (actionId) emit.wired(row, actionId);
-        else emit.plain(row);
+        const row = { ...common, key: `${node.id}:${event}`, event, when: eventText(t, event), surfaceLabel: instanceName(node) };
+        emitSlot(row, node[event], emit, t);
     }
+    componentEvents(node, common, emit, t);
 }
 
 export default function logicRows(definition: AppDefinition | null, { titleFor = null, t = EN_ONLY }: LogicRowsOptions = {}) {
@@ -159,6 +145,7 @@ export default function logicRows(definition: AppDefinition | null, { titleFor =
         const nodes = nodesOfScreen(screen, screenIndex);
         const opener = screenOpenRow(t, screen, screenIndex, nodes);
         if (opener) rows.push(opener);
+        screenTriggers(screen, screenIndex, emit, t);
         for (const { node, path } of nodes) {
             const common: RowCommon = {
                 screenId: screen.id,
@@ -171,6 +158,9 @@ export default function logicRows(definition: AppDefinition | null, { titleFor =
             emitSurfaceRows(node, common, emit, t);
         }
     });
+
+    appTriggers(definition, emit, t);
+    calledActions(definition, referenced, emit, t);
 
     // Actions that nothing points to. The server issues an `action.unreachable` warning about these (validate.js)
     // and the old view left them out — so an automation you had just chosen was nowhere to be seen, and you

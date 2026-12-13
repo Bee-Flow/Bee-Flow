@@ -3,16 +3,21 @@
         "studio_logic.action_list": "Acties op volgorde",
         "studio_logic.add_ai": "Instellen met AI",
         "studio_logic.after": "Invoegen na {step}",
+        "studio_logic.called_by": "Vanuit ‘{name}’",
         "studio_logic.change_by_ai": "Aanpassen met AI",
         "studio_logic.code_access": "De berekening krijgt alleen de onderstaande invoer. Gegevens opslaan of versturen gebeurt via een aparte actie.",
         "studio_logic.custom_calculation": "Eigen berekening",
+        "studio_logic.data_ready": "Als nieuwe gegevens klaarstaan",
+        "studio_logic.disabled_trigger": "{trigger} (uit)",
         "studio_logic.empty_branch": "Hierna direct doorgaan",
         "studio_logic.explain_by_ai": "Uitleg van AI",
         "studio_logic.find_step": "Actie zoeken",
         "studio_logic.intent": "Doel",
         "studio_logic.more": "Meer opties voor {step}",
+        "studio_logic.named_event": "Bij ‘{name}’",
         "studio_logic.no_inputs": "Geen invoerwaarden",
         "studio_logic.no_step": "Geen acties gevonden.",
+        "studio_logic.ordered": "{trigger} · {step} van {total}",
         "studio_logic.properties": "Instellingen",
         "studio_logic.result_inputs": "Gebruikt {inputs}",
         "studio_logic.script": "Berekening",
@@ -22,7 +27,10 @@
         "studio_logic.sequence": "Wat gebeurt er achter elkaar",
         "studio_logic.server": "Draait op de server",
         "studio_logic.show_code": "Code bekijken",
-        "studio_logic.view_details": "Kies een actie om de gebruikte gegevens te bekijken en de instellingen te wijzigen."
+        "studio_logic.threshold": "Als een meetwaarde de grens passeert",
+        "studio_logic.timer": "Elke {seconds} seconden zolang het scherm zichtbaar is",
+        "studio_logic.view_details": "Kies een actie om de gebruikte gegevens te bekijken en de instellingen te wijzigen.",
+        "studio_logic.watch": "Bij wijziging van een gevolgde waarde"
     },
     "sameAsEnglish": []
 }

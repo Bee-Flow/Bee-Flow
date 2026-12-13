@@ -1,4 +1,5 @@
 import { CLIENT_TRIGGER_LIMITS, slotActionIds, slotFromIds } from '@shared/appDefinition/clientTriggers.mjs';
+import { definitionTriggers, setTriggers } from './serverTriggerOps';
 import type { AppDefinition, AppScreen } from '../inspector/appDefinition';
 
 /**
@@ -84,5 +85,7 @@ export function withoutTriggerAction(def: AppDefinition, actionId: string): AppD
     }
     const watchers = definitionWatchers(out);
     if (watchers.some((w) => w.actionId === actionId)) out = setWatchers(out, watchers.filter((w) => w.actionId !== actionId));
+    const triggers = definitionTriggers(out);
+    if (triggers.some(t => t.actionId === actionId)) out = setTriggers(out, triggers.filter(t => t.actionId !== actionId));
     return out;
 }
