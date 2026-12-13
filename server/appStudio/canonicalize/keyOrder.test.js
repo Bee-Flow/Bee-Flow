@@ -75,6 +75,16 @@ const LIMITS = triggerLimits({});
 const text = (v) => JSON.stringify(v);
 const fingerprints = (def) => armedTriggersOf(def, NOW, LIMITS).map((t) => [t.triggerId, t.fingerprint]);
 
+// The v5 workspace uses the original action map, step value maps, options and read filters.
+// Only those old maps can change order. Check every other byte, including the new v5 props.
+function withLegacyKeyOrder(canonical) {
+    return JSON.stringify(canonical, (key, value) => {
+        if (key === 'actions' || key === 'values') return Object.fromEntries(jsonb(Object.keys(value)).map(id => [id, value[id]]));
+        if (['filter', 'sort', 'options'].includes(key)) return rekey(value, jsonb);
+        return value;
+    });
+}
+
 for (const name of corpusNames()) {
     test(`${name}: read back in JSONB key order, the same value, hashes and trigger fingerprints`, () => {
         const canonical = canonicalOf(readCorpus(name).definition);
@@ -92,7 +102,10 @@ for (const name of corpusNames()) {
         }
 
         const v3 = canonical.schemaVersion === 3;
-        if (KEEPS_STORED_ORDER_V2.has(name) || KEEPS_STORED_ORDER_V3.has(name)) {
+        if (name === 'template-project-desk') {
+            assert.equal(canonical.schemaVersion, 5);
+            assert.equal(text(again), withLegacyKeyOrder(canonical));
+        } else if (KEEPS_STORED_ORDER_V2.has(name) || KEEPS_STORED_ORDER_V3.has(name)) {
             assert.equal((v3 ? KEEPS_STORED_ORDER_V3 : KEEPS_STORED_ORDER_V2).has(name), true, `${name} is listed under the wrong schema version`);
             assert.notEqual(text(again), text(canonical), `${name} now canonicalizes to the same bytes in any key order: take it off the list`);
         } else {
