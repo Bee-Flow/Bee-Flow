@@ -52,7 +52,7 @@ import { asConfirmed, inBuilderCall } from '../../../appStudio/goLive/saveScope.
 import type { HeldRefusal } from '../../../appStudio/goLive/saveScope.mts';
 import { APPLY, MAX_HELD_ARGS_CHARS, SKIP, WAITS_MSG, appliedAs, isObj, localCard, oneLine } from './heldCard.mts';
 import type { ConfirmCard, HeldChange, Send, TurnLike } from './heldCard.mts';
-import { mayTouchCode } from '../../../appStudio/codeReachPolicy.mts';
+import { mayTouchCode, codeWidening } from '../../../appStudio/codeReachPolicy.mts';
 import { isBuilderTurn } from '../../../appStudio/builderTools/builderTurnRights.mts';
 import { REMOVE_IN_SOURCES, runAsBuilder, sourceTableRefusal } from './heldElsewhere.mts';
 import { holdCodeWidening } from './heldCode.mts';
@@ -334,6 +334,17 @@ type ApplyProposal = (draftWrap: unknown, held: unknown) => Promise<Obj>;
  */
 async function applyHeld(held: HeldChange, draftWrap: DraftWrap, apply: (n: string, a: unknown, d: unknown) => Promise<unknown>, applyProposal?: ApplyProposal): Promise<unknown> {
     if (held.acks) return asConfirmed(String(draftWrap.userId ?? ''), held.acks, () => Promise.resolve(apply(held.name, held.args, draftWrap)));
+    if (held.widens) {
+        if (isBuilderTurn(draftWrap)) return { error: 'Only the owner can approve access for app code.' };
+        const before = structuredClone(draftWrap.def);
+        const result = await apply(held.name, held.args, draftWrap);
+        // The draft can change while a card is open. An approval covers only the access it described.
+        if (codeWidening(before, draftWrap.def).some(reason => !held.widens?.includes(reason))) {
+            draftWrap.def = before;
+            return { error: 'The access requested by this event changed. Ask the owner to review it again.' };
+        }
+        return result;
+    }
     if (!isTestProposal(held.name)) return apply(held.name, held.args, draftWrap);
     const tools = nodeRequire('../../../appStudio/builderTools/runTools.mts') as { applyHeldProposal: ApplyProposal; applyHeldBaseline: ApplyProposal };
     const run = applyProposal ?? (held.name === PROPOSE_BASELINE ? tools.applyHeldBaseline : tools.applyHeldProposal);

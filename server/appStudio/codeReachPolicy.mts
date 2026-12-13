@@ -141,20 +141,34 @@ export function guardCodeWidening(name: string, args: unknown, wrap: { def: unkn
     };
 }
 
-/** What `after` newly allows code to reach compared to `before`, one sentence each. */
-export function codeWidening(before: unknown, after: unknown): string[] {
-    const out: string[] = [];
+export type CodeAccessChange =
+    | { kind: 'public'; component: string }
+    | { kind: 'event'; wiring: CodeWiring; fresh: string[] };
+
+/** Keep the reach decision shared by the editor's consent card, publication and non-interactive callers. */
+export function codeAccessChanges(before: unknown, after: unknown): CodeAccessChange[] {
+    const out: CodeAccessChange[] = [];
     const wasPublic = new Set(publicComponents(before));
-    for (const name of publicComponents(after)) {
-        if (!wasPublic.has(name)) out.push(`Make the code component "${name}" public: anonymous visitors of a public page then see it (with its props only).`);
+    for (const component of publicComponents(after)) {
+        if (!wasPublic.has(component)) out.push({ kind: 'public', component });
     }
     const was = new Map(codeWirings(before).map((w) => [w.key, w]));
     for (const w of codeWirings(after)) {
         if (!w.outbound.length) continue;
         const old = was.get(w.key);
         const fresh = !old || old.actionId !== w.actionId ? w.outbound : w.outbound.filter((k) => !old.outbound.includes(k));
-        if (!fresh.length) continue;
-        out.push(`Let the event "${w.event}" of the code component "${w.component}" run the action "${w.actionId}", which sends data out of Bee Flow (${fresh.join(', ')}).`);
+        if (fresh.length) out.push({ kind: 'event', wiring: w, fresh });
     }
     return out;
+}
+
+export function codeAccessLine(change: CodeAccessChange): string {
+    if (change.kind === 'public') return `Make the code component "${change.component}" public: anonymous visitors of a public page then see it (with its props only).`;
+    const w = change.wiring;
+    return `Let the event "${w.event}" of the code component "${w.component}" run the action "${w.actionId}", which sends data out of Bee Flow (${change.fresh.join(', ')}).`;
+}
+
+/** What `after` newly allows code to reach compared to `before`, one sentence each. */
+export function codeWidening(before: unknown, after: unknown): string[] {
+    return codeAccessChanges(before, after).map(codeAccessLine);
 }

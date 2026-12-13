@@ -347,7 +347,7 @@ const TOOL_SCHEMAS_PART_1 = [
                 type: 'object',
                 properties: {
                     nodeId: { type: 'string', description: 'The component id carrying the event (e.g. a button for onClick, a form for onSubmit, a kanban for onCardMove).' },
-                    event: { type: 'string', enum: [...EVENT_NAMES] },
+                    event: { type: 'string', description: `A declared event name for a code_component (one action only). Otherwise one of ${EVENT_NAMES.join(', ')}.` },
                     // `type: ['string','null']` renders as the literal list
                     // ['STRING', 'NULL'] on Gemma's template; `nullable` is the
                     // form every template renders.
@@ -360,7 +360,7 @@ const TOOL_SCHEMAS_PART_1 = [
                             type: 'object',
                             properties: {
                                 nodeId: { type: 'string', description: 'The component id carrying the event.' },
-                                event: { type: 'string', enum: [...EVENT_NAMES] },
+                                event: { type: 'string', description: `A declared event name for a code_component (one action only). Otherwise one of ${EVENT_NAMES.join(', ')}.` },
                                 actionId: { type: 'string', nullable: true, description: 'Action id (act_…); null to unwire.' },
                                 actionIds,
                             },

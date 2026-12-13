@@ -2250,9 +2250,14 @@ test('schema enums are derived from the componentSpecs/appDesignPresets/dataMode
     assert.deepStrictEqual(style.height.enum, [...STYLE_KNOBS.height.values]);
     assert.ok(style.height.enum.includes('xl'), 'the document-viewer height is emittable');
 
-    // app_bind_action — the full event vocabulary (onChange was stranded once).
-    assert.deepStrictEqual(toolProps('app_bind_action').event.enum, [...EVENT_NAMES]);
-    assert.ok(toolProps('app_bind_action').event.enum.includes('onChange'), 'onChange is emittable');
+    // The full native vocabulary plus the names declared on custom React components.
+    const wire = toolProps('app_bind_action');
+    for (const event of [wire.event, wire.bindings.items.properties.event]) {
+        assert.equal(event.type, 'string');
+        assert.equal(event.enum, undefined, 'allow app-defined event names');
+        assert.ok(event.description.includes(EVENT_NAMES.join(', ')));
+        assert.match(event.description, /code_component/);
+    }
 
     // Data-side enums.
     assert.deepStrictEqual(toolProps('app_upsert_table').access.properties.default.enum, [...ACCESS_MODES]);
