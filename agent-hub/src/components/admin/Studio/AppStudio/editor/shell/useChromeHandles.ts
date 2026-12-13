@@ -10,6 +10,7 @@ export type BuildCue = BuildCueValue;
 
 interface ChromeInputs {
     chatPane: SidePane;
+    hasAssistant?: boolean;
     commitTurn: EditorChrome['commitTurn'];
     markSaved: EditorChrome['markSaved'];
     flush: EditorChrome['flush'];
@@ -29,7 +30,7 @@ interface ChromeInputs {
  * whole turn). The live build is state here because the pane and the canvas
  * are siblings under the shell (see BuildCueContext.js).
  */
-export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo }: ChromeInputs) {
+export function useChromeHandles({ chatPane, hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo }: ChromeInputs) {
     const { setOpen: setChatOpen } = chatPane;
     // Reach the AI composer from anywhere (⌘K's "Ask the AI builder"): open
     // the chat pane FIRST — focus() inside a display:none subtree is a no-op,
@@ -75,8 +76,8 @@ export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adopt
     }, []);
     const openTests = useCallback(() => openTestsRef.current?.(), []);
     const chrome = useMemo(
-        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests }),
-        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests],
+        () => ({ hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests }),
+        [hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests],
     );
     return { chrome, buildCue };
 }

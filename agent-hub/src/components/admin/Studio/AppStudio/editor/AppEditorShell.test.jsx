@@ -298,11 +298,25 @@ describe('AppEditorShell', () => {
         expect(screen.getByRole('menuitem', { name: /Command palette/ })).toHaveTextContent('Ctrl+K');
     });
 
+    it('an app request can be reopened from the empty page without losing the text or starting a build', async () => {
+        const user = userEvent.setup();
+        const text = 'Plan a delivery round';
+        render(<AppEditorShell app={{ ...app, definition: BLANK_APP }} startWithChat
+            chatSlot={<textarea data-app-ai-composer aria-label="Request" defaultValue={text} />} />);
+        await user.click(screen.getByRole('button', { name: 'Hide the AI builder' }));
+        await user.click(await screen.findByRole('button', { name: 'Go to your request' }));
+        await waitFor(() => expect(screen.getByLabelText('Request')).toHaveFocus());
+        expect(screen.getByLabelText('Request')).toHaveValue(text);
+        await user.click(screen.getByRole('button', { name: 'Add heading' }));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Go to your request' })).toBeNull());
+    });
+
     it('a blank page explains the real UI and offers starter chips (Bug 10)', async () => {
         const user = userEvent.setup();
         render(<AppEditorShell app={{ ...app, definition: BLANK_APP }} onClose={vi.fn()} />);
 
         expect(await screen.findByText(/Drag a component from the strip above/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Go to your request' })).toBeNull();
         // Nothing in this UI is called "Add" — the old copy pointed at a ghost.
         expect(screen.queryByText(/pick one from Add/)).toBeNull();
 

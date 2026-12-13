@@ -7,6 +7,7 @@ import type { HeaderApp } from './header/headerModel';
 
 export interface SectionDropZoneProps {
     sectionId: string;
+    firstPage: boolean;
     container: Element | DocumentFragment;
     onAddStarter: (sectionId: string, type: string) => void;
     disabled: boolean;

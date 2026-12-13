@@ -61,6 +61,8 @@ export interface AppEditorShellProps {
     onClose?: () => void;
     onAppUpdated?: (app: HeaderApp) => void;
     chatSlot?: ReactNode;
+    /** A prefilled request should be the first thing the author can edit. */
+    startWithChat?: boolean;
     /** Open the app for use (as the people it is published to): offered when this person no longer builds it. */
     onOpenAsViewer?: () => void;
 }
@@ -78,19 +80,19 @@ const EditorChromeContext = EditorChromeContextJs;
 const BuildCueContext = BuildCueContextJs;
 const DropHintContext = DropHintContextJs;
 
-export default function AppEditorShell({ app, initialView = null, onClose, onAppUpdated, chatSlot, onOpenAsViewer }: AppEditorShellProps) {
+export default function AppEditorShell({ app, initialView = null, onClose, onAppUpdated, chatSlot, startWithChat, onOpenAsViewer }: AppEditorShellProps) {
     // What this person may do here (collab/buildRights.ts): every panel reads it, none is handed the app for it.
     const rights = useMemo(() => ({ buildRole: app?.buildRole ?? null, rights: app?.rights }), [app?.buildRole, app?.rights]);
     return (
         <AppEditorProvider app={app}>
             <BuildRightsContext.Provider value={rights}>
-                <EditorChrome app={app} initialView={initialView} onClose={onClose} onAppUpdated={onAppUpdated} chatSlot={chatSlot} onOpenAsViewer={onOpenAsViewer} />
+                <EditorChrome app={app} initialView={initialView} onClose={onClose} onAppUpdated={onAppUpdated} chatSlot={chatSlot} startWithChat={startWithChat} onOpenAsViewer={onOpenAsViewer} />
             </BuildRightsContext.Provider>
         </AppEditorProvider>
     );
 }
 
-function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot, onOpenAsViewer }: AppEditorShellProps) {
+function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot, startWithChat, onOpenAsViewer }: AppEditorShellProps) {
     const { definition, version, screenId, mode, streamLock, dispatch } = useAppEditorState();
     const { t } = useTranslation();
 
@@ -174,9 +176,9 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
     // A narrow shell (a 1024px laptop next to the Studio sidebar) floats the
     // side panes over the canvas instead of squeezing it to a strip.
     const inspectorShown = mode === 'edit' && editorView === 'edit';
-    const { shellRef, floats, chatPane, inspectorPane } = useEditorPanes(!!chatSlot, inspectorShown);
+    const { shellRef, floats, chatPane, inspectorPane } = useEditorPanes(!!chatSlot, inspectorShown, startWithChat);
     const { chrome, buildCue } = useChromeHandles({
-        chatPane, commitTurn: drag.commitTurn, markSaved: save.markSaved, flush: save.flush,
+        chatPane, hasAssistant: !!chatSlot, commitTurn: drag.commitTurn, markSaved: save.markSaved, flush: save.flush,
         adoptServerDefinition: save.adoptServerDefinition, appId: app?.id ?? null, undo: history.undo,
     });
 

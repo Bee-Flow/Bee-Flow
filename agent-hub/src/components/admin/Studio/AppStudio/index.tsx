@@ -68,6 +68,18 @@ export interface AppStudioSectionProps {
     onEditingChange?: (editing: boolean) => void;
 }
 
+function useReportEditing(editing: boolean, onEditingChange: AppStudioSectionProps['onEditingChange']) {
+    const onEditingChangeRef = useRef(onEditingChange);
+    useEffect(() => { onEditingChangeRef.current = onEditingChange; });
+
+    // Report fullscreen editing only when the boolean actually flips; reset
+    // on unmount so a closed Studio never sticks in "editing".
+    useEffect(() => {
+        onEditingChangeRef.current?.(editing);
+        return () => { if (editing) onEditingChangeRef.current?.(false); };
+    }, [editing]);
+}
+
 /**
  * App Studio — Studio section entry ("Apps" tab).
  *
@@ -99,16 +111,7 @@ export default function AppStudioSection({
     // (the React #185 editing-loop fix).
     const onNavigateRef = useRef(onNavigate);
     useEffect(() => { onNavigateRef.current = onNavigate; });
-    const onEditingChangeRef = useRef(onEditingChange);
-    useEffect(() => { onEditingChangeRef.current = onEditingChange; });
-
-    // Report fullscreen editing only when the boolean actually flips; reset
-    // on unmount so a closed Studio never sticks in "editing".
-    const editing = !!openApp;
-    useEffect(() => {
-        onEditingChangeRef.current?.(editing);
-        return () => { if (editing) onEditingChangeRef.current?.(false); };
-    }, [editing]);
+    useReportEditing(!!openApp, onEditingChange);
 
     const { value: placeValue, begin, forget } = useAppAddress(onNavigateRef, openWith.tab); // where in the open app the person is: the address follows it
     const openById = useCallback(async (id: string, { prompt = '', brief, view = null, tab = null }: Partial<OpenOptions> & { view?: PanelView | null; tab?: string | null } = {}) => {
@@ -158,6 +161,7 @@ export default function AppStudioSection({
             <AppPlaceContext.Provider value={placeValue}><AppEditorShell
                 app={openApp}
                 initialView={openWith.view}
+                startWithChat={Boolean(openWith.prompt)}
                 onClose={handleClose} onAppUpdated={handleAppUpdated}
                 onOpenAsViewer={() => { const id = openApp.id; forget(); setOpenApp(null); onNavigateRef.current?.(`apps/${id}`); }}
                 // The AI builder is the owner's (server: appStudio/buildRights.mts ai_builder): a builder gets no pane.

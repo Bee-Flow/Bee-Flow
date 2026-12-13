@@ -38,6 +38,20 @@ describe('useShellPanes: one floating pane open at a time', () => {
         expect(result.current.inspectorPane.open).toBe(true);
     });
 
+    it('keeps the editable brief open after measurement, including below the width for a split view', () => {
+        const { result, rerender } = renderHook(({ width }: { width: number | null }) =>
+            useShellPanes(pane(true), pane(false), floatingPanes(width, 340, 320, true), true),
+        { initialProps: { width: null } as { width: number | null } });
+        expect(result.current.chatPane.open).toBe(true);
+        expect(floatingPanes(968, 340, 320, true)).toEqual({ chat: false, inspector: true });
+        rerender({ width: 720 });
+        expect(result.current.chatPane.open).toBe(true);
+        expect(result.current.inspectorPane.open).toBe(false);
+        act(() => result.current.chatPane.toggle());
+        rerender({ width: 740 });
+        expect(result.current.chatPane.open).toBe(false);
+    });
+
     it('hands a pane in place through unchanged', () => {
         const chat = pane(true);
         const { result } = renderHook(() => useShellPanes(chat, pane(false), { chat: false, inspector: false }));
