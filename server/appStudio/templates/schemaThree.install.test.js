@@ -1,8 +1,7 @@
 'use strict';
 
 /**
- * The four schema-3 templates (field service, request and approval, sales
- * dashboard, inbound orders) through the REAL create-from-template path: the
+ * The schema-3 and schema-5 starters through the real create-from-template path: the
  * studio-apps router's POST / with a templateId, which canonicalizes and gates
  * the definition, stores the app and runs templateInstall (data model, seed
  * rows through writeRecord, datasets, the template's files through the upload
@@ -10,7 +9,7 @@
  * engine. Only the permission gates are opened (routeHarness.openGates).
  *
  * Proves per template: the gate has nothing to report, the stored definition
- * needs and carries schema version 3, the tables, roles, datasets and sample
+ * needs and carries the intended schema version, the tables, roles, datasets and sample
  * rows are there, and nothing is armed (no trigger row, no connector sync, the
  * app is a draft).
  *
@@ -69,13 +68,14 @@ after(async () => {
 
 const count = async (sql, params) => Number((await query(sql, params)).rows[0].n);
 
-for (const id of SCHEMA_THREE) {
-    test(`${id}: stored at schema 3 and already the bytes canonicalize writes`, () => {
+for (const id of [...SCHEMA_THREE, 'app-project-desk']) {
+    const version = SCHEMA_THREE.includes(id) ? 3 : 5;
+    test(`${id}: stored at schema ${version} and already the bytes canonicalize writes`, () => {
         const t = getTemplate(id);
         assert.ok(t, 'registered');
-        assert.equal(t.definition.schemaVersion, 3);
+        assert.equal(t.definition.schemaVersion, version);
         const { def, repairs } = canonicalizeAppDefinition(structuredClone(t.definition));
-        assert.equal(def.schemaVersion, 3, 'it uses vocabulary of schema 3');
+        assert.equal(def.schemaVersion, version, 'it uses vocabulary of the intended schema');
         assert.deepEqual(repairs.filter((r) => !/default/i.test(r.code)).map((r) => r.code), []);
         // A binding names a template dataset by the template's own id (templateDatasetRefs.mts).
         const datasets = (t.datasets || []).map((d) => d.id);
@@ -92,7 +92,7 @@ for (const id of SCHEMA_THREE) {
         const appId = body.app.id;
 
         const app = await require('../../stores/studioAppStore').getStudioApp(appId);
-        assert.equal(app.definition.schemaVersion, 3);
+        assert.equal(app.definition.schemaVersion, version);
         assert.equal(app.templateId, id);
         assert.ok(!app.isPublished, 'a template installs as a draft');
 

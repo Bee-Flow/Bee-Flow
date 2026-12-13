@@ -26,6 +26,7 @@ export interface StudioTemplate {
     title: string;
     description?: string;
     category?: string;
+    tags?: string[];
     icon?: string;
     /** 'captured' = made from one of the organisation's own apps. */
     source?: string;

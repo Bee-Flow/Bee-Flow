@@ -44,7 +44,7 @@ test('template ids are unique and metadata is complete', () => {
             assert.ok(typeof t[key] === 'string' && t[key].length > 0, `${t.id}: missing ${key}`);
         }
         assert.ok(Array.isArray(t.tags) && t.tags.length > 0, `${t.id}: missing tags`);
-        assert.ok(t.definition && [1, 2, 3].includes(t.definition.schemaVersion), `${t.id}: bad definition`);
+        assert.ok(t.definition && [1, 2, 3, 5].includes(t.definition.schemaVersion), `${t.id}: bad definition`);
     }
 });
 
@@ -180,6 +180,8 @@ test('listTemplates strips heavy fields; getTemplate returns them', () => {
         assert.equal(item.definition, undefined);
         assert.equal(item.dataModel, undefined);
         assert.equal(item.seed, undefined);
+        assert.equal(item.seedWeek, undefined);
+        assert.equal(item.seedPeople, undefined);
         assert.equal(item.datasets, undefined);
     }
     const one = getTemplate(TEMPLATES[0].id);

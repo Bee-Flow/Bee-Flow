@@ -177,6 +177,31 @@ describe('AppList', () => {
         await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ id: 'app-new', name: 'Ticket tracker' }));
     });
 
+    it('finds a starter by its tags, narrows to our own templates and opens the right app', async () => {
+        const user = userEvent.setup();
+        asMock(studioAppsApi.listTemplates).mockResolvedValue({ templates: [
+            { id: 'utpl_ours', title: 'Café projects', category: 'Data', source: 'captured' },
+            { id: 'app-project-desk', title: 'Project desk', tags: ['capacity'], category: 'Data', source: 'builtin' },
+        ] });
+        render(<AppList onOpen={vi.fn()} />);
+        await screen.findByText('My tracker');
+        await openNewApp(user);
+        await user.click(screen.getByRole('tab', { name: 'From template' }));
+        const search = await screen.findByRole('searchbox', { name: 'Search templates' });
+        await user.type(search, 'CAPACITY project');
+        expect(screen.queryByText('Café projects')).toBeNull();
+        expect(screen.getByText('Use template')).toBeVisible();
+        await user.selectOptions(screen.getByLabelText('Template category'), 'Our templates');
+        await user.click(screen.getByText('Clear search and filters'));
+        expect(search).toHaveValue('');
+        await user.type(search, 'cafe');
+        expect(screen.getByText('Café projects')).toBeVisible();
+        expect(screen.queryByText('Use template')).toBeNull();
+        await user.clear(search);
+        await user.click(screen.getByText('Use template'));
+        expect(studioAppsApi.createApp).toHaveBeenCalledWith({ templateId: 'app-project-desk' });
+    });
+
     it('says so when a template installs its screens but not its data', async () => {
         const user = userEvent.setup();
         // The silent version of this produced an app with every screen, no

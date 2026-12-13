@@ -4,13 +4,14 @@ import ComboBox, { BindingLoader, CANDIDATE_LIMIT, useHasQueryClient } from './c
 import useTranslation from '@/hooks/useTranslation';
 import { useDataContext } from '../DataContext';
 import { useFormField } from '../formContext';
+import useValueFrom from '../useValueFrom';
 import useInputChange from '../useInputChange';
 import { resolveBinding, walkPath } from '../resolveBinding';
 import { useRuntime } from '../RuntimeContext';
 import { displayValue } from '../uiBits';
 import type { NodeProps } from './appNode.types';
 import type { ComboOption } from './comboBox';
-import type { DataBinding } from '../resolveBinding.types';
+import type { BindingInput, DataBinding } from '../resolveBinding.types';
 
 /**
  * App Studio runtime — 'input_relation'. Spec: server/appStudio/componentSpecs.js.
@@ -64,6 +65,13 @@ interface InputRelationProps {
     multiple?: boolean;
     required?: boolean;
     filter?: string | null;
+    valueFrom?: BindingInput;
+}
+
+function relationIds(value: unknown, multiple: boolean) {
+    const ids = (Array.isArray(value) ? value : [value]).filter((id): id is ComboOption['id'] =>
+        (typeof id === 'string' && !!id.trim()) || (typeof id === 'number' && Number.isFinite(id)));
+    return multiple ? Array.from(new Set(ids)) : (ids[0] ?? null);
 }
 
 export default function AppInputRelation({ node }: NodeProps<InputRelationProps>) {
@@ -78,6 +86,7 @@ export default function AppInputRelation({ node }: NodeProps<InputRelationProps>
     const { value, setValue: setField, error } = useFormField<ComboOption['id'] | ComboOption['id'][]>({
         name, defaultValue: multiple ? [] : null, required, label,
     });
+    useValueFrom(node, (next) => setField(relationIds(next, multiple)));
     // A pick or a removal is the person's own change: it fires onChange (schema 3).
     const fireChange = useInputChange(node, name);
     const setValue = (next: ComboOption['id'] | ComboOption['id'][] | null) => { setField(next); fireChange(next); };

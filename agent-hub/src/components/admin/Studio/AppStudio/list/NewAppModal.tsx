@@ -224,7 +224,7 @@ function NewAppModal({ open, initialTab, onClose, onCreated }: NewAppModalProps)
             open={open}
             onClose={() => { if (!busy) onClose(); }}
             title={tab === 'import' ? t('studio_app_transfer.import', 'Import app') : t('studio_apps_bi.list.new_app', 'New app')}
-            size={tab === 'brief' ? 'xl' : 'lg'}
+            size={tab === 'brief' || tab === 'template' ? 'xl' : 'lg'}
         >
             <Tabs
                 value={tab}

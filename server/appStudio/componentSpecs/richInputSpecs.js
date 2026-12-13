@@ -136,6 +136,7 @@ const RICH_INPUT_SPECS = {
             label: { type: 'string', required: true, maxLen: 120, default: 'Related' },
             tableId: { type: 'string', maxLen: 60, default: null },
             displayField: { type: 'string', maxLen: 120, default: null },
+            valueFrom: { ...VALUE_FROM, since: 5 },
             multiple: { type: 'boolean', default: false },
             required: { type: 'boolean', default: false },
             filter: { type: 'formula', default: null },
