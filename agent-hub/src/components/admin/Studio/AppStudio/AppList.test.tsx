@@ -140,6 +140,24 @@ describe('AppList', () => {
         expect(studioAppsApi.createApp).toHaveBeenCalledWith({ name: 'Fictional sales', designPreset: 'midnight' });
         expect(onOpen.mock.calls[0][1].prompt).toContain('CRM');
         expect(onOpen.mock.calls[0][1].prompt).toContain('midnight');
+        expect(onOpen.mock.calls[0][1].prompt).toContain('entire screens');
+    });
+
+    it('can ask AI to author an entire app from scratch and review the brief before sending it', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        await user.click(await screen.findByRole('button', { name: 'Build with AI' }));
+        const modal = within(await screen.findByRole('dialog'));
+        await user.click(modal.getByRole('button', { name: 'Service desk' }));
+        await user.click(modal.getByRole('radio', { name: 'Custom with AI' }));
+        expect(onOpen).not.toHaveBeenCalled();
+        await user.click(modal.getByRole('button', { name: 'Continue to builder' }));
+        await waitFor(() => expect(onOpen).toHaveBeenCalledOnce());
+        const prompt = onOpen.mock.calls[0][1].prompt;
+        for (const piece of ['service desk', 'complete app', 'React screens', 'reusable components', 'role checks', 'fix errors']) {
+            expect(prompt).toContain(piece);
+        }
     });
 
     it('keeps a style from the full gallery when it folds back into the short list', async () => {

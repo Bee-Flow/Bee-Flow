@@ -57,18 +57,18 @@ function MethodPicker({ canCode, value, onChange, busy }: { canCode: boolean; va
     const { t } = useTranslation();
     const title = t('studio_workspace.method', 'How to build');
     const hints = {
-        auto: t('studio_workspace.method_auto_help', 'The assistant chooses how to build each part of the screen.'),
+        auto: canCode ? t('studio_workspace.method_ai_auto_help', 'AI can mix visual components with screens it designs and writes itself.') : t('studio_workspace.method_auto_help', 'The assistant chooses how to build each part of the screen.'),
         visual: t('studio_workspace.method_visual_help', 'Use components you can adjust in the visual editor.'),
-        code: t('studio_workspace.method_code_help', 'Custom interactions in the Bee Flow sandbox, if your organisation allows code.'),
+        code: t('studio_workspace.method_ai_custom_help', 'AI writes the screens and logic for you. You can inspect the code if your organisation enables custom code.'),
     };
     return (
         <fieldset className="studio-brief-method">
             <legend>{title}</legend>
             <div>
                 <SegmentedControl<BuildMethod> value={value} onChange={onChange} ariaLabel={title} disabled={busy} size="sm" options={[
-                    { value: 'auto', label: t('studio_workspace.method_auto', 'Automatic'), icon: <WandSparkles size={14} aria-hidden /> },
+                    { value: 'auto', label: t('studio_workspace.method_ai_auto', 'AI chooses'), icon: <WandSparkles size={14} aria-hidden /> },
                     { value: 'visual', label: t('studio_workspace.method_visual', 'Visual editor'), icon: <PanelsTopLeft size={14} aria-hidden /> },
-                    ...(canCode ? [{ value: 'code' as const, label: t('studio_workspace.method_code', 'Custom code'), icon: <Code2 size={14} aria-hidden /> }] : []),
+                    ...(canCode ? [{ value: 'code' as const, label: t('studio_workspace.method_ai_custom', 'Custom with AI'), icon: <Code2 size={14} aria-hidden /> }] : []),
                 ]} />
                 <p role="status">{hints[value]}</p>
             </div>
@@ -86,7 +86,7 @@ export default function AppBrief({ source, busy = false, canCode = !source, onCo
     const [request, setRequest] = useState(source ? ideas[0][1] : '');
     const isCustom = !!request.trim() && !ideas.some(([, idea]) => request === idea);
     const example = (text: string) => isCustom ? request.trimEnd() + '\n' + text : text;
-    const prompt = briefText(t, request, look, source, method);
+    const prompt = briefText(t, request, look, source, { method, canCode });
     const ready = !!request.trim() && !busy;
     return (
         <div className="studio-app-brief">

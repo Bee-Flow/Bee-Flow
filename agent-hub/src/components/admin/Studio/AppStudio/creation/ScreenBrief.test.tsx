@@ -62,7 +62,7 @@ describe('ScreenBrief', () => {
     it.each([{ on: true, allowed: false }, { on: false, allowed: true }])('requires both the right and code availability (%j)', async (code) => {
         const { user, askAi } = setup({}, true, code);
         await user.click(screen.getByRole('button'));
-        expect(screen.queryByRole('radio', { name: 'Custom code' })).toBeNull();
+        expect(screen.queryByRole('radio', { name: 'Custom with AI' })).toBeNull();
         await user.click(screen.getByRole('radio', { name: 'Visual editor' }));
         await user.click(screen.getByRole('button', { name: 'Continue to builder' }));
         expect(askAi.mock.calls[0][0]).toContain('only standard Bee Flow components');
@@ -71,7 +71,7 @@ describe('ScreenBrief', () => {
     it('can request a custom screen with a user-triggered AI step on an eligible table, leaving an editable draft', async () => {
         const { user, askAi } = setup({ aiLookupEligible: true }, true, { on: true, allowed: true });
         await user.click(screen.getByRole('button'));
-        await user.click(screen.getByRole('radio', { name: 'Custom code' }));
+        await user.click(screen.getByRole('radio', { name: 'Custom with AI' }));
         await user.click(screen.getByRole('button', { name: 'AI summary' }));
         await user.click(screen.getByRole('button', { name: 'Light workspace' }));
         expect(askAi).not.toHaveBeenCalled();

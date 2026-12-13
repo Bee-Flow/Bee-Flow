@@ -21,14 +21,17 @@ export function directions(t: TranslateFn, screen: boolean) {
     ] as const;
 }
 
-function implementation(t: TranslateFn, method: BuildMethod) {
+function implementation(t: TranslateFn, method: BuildMethod, screen: boolean, canCode: boolean) {
     if (method === 'visual') return t('studio_workspace.brief_visual', 'Use only standard Bee Flow components and actions so I can edit every part visually.');
-    if (method === 'code') return t('studio_workspace.brief_code', 'Design a custom interactive component with Bee Flow code components. Use typed bindings and events, check the build and test with fictional data. If code is unavailable, explain that and use standard components.');
-    return '';
+    if (!canCode) return '';
+    if (method === 'auto') return t('studio_workspace.brief_ai_choice', 'Choose the best approach for each screen. You may write custom components or entire screens when the platform allows it.');
+    return screen
+        ? t('studio_workspace.brief_custom_screen', 'Design and write this screen in React with your own code components. Connect data and events to Bee Flow. Compile the code and fix errors.')
+        : t('studio_workspace.brief_custom_app', 'Design and build the complete app yourself. Write custom React screens and reusable components. Connect the screens, data and actions in Bee Flow. Compile the code and fix errors. If custom code is unavailable, tell me and use the visual editor.');
 }
 
 /** Only a stable table reference is supplied to the builder. No field labels or row samples. */
-export function briefText(t: TranslateFn, request: string, direction: Direction, source?: ScreenSource, method: BuildMethod = 'auto') {
+export function briefText(t: TranslateFn, request: string, direction: Direction, source: ScreenSource | undefined, { method, canCode }: { method: BuildMethod; canCode: boolean }) {
     const intro = source ? t('studio_workspace.brief_screen', 'Build one screen using table {id}. Preserve existing screens and permissions.', { id: source.id })
         : t('studio_workspace.brief_app', 'Build this app in Bee Flow Studio.');
     const look = direction === 'free'
@@ -40,7 +43,7 @@ export function briefText(t: TranslateFn, request: string, direction: Direction,
         ? t('studio_workspace.brief_first', 'If the app is blank, apply the {preset} preset to it.', { preset: direction }) : '';
     const data = source?.kind === 'model' || source?.linked ? t('studio_workspace.brief_read', 'Use read-only bindings for this table.') : '';
     const finish = t('studio_workspace.brief_finish', 'Use Bee Flow bindings and role checks. Test the interactions, empty states and narrow layout.');
-    return [intro, request.trim(), [look, first, implementation(t, method), data, finish].filter(Boolean).join(' ')].join('\n\n');
+    return [intro, request.trim(), [look, first, implementation(t, method, !!source, canCode), data, finish].filter(Boolean).join(' ')].join('\n\n');
 }
 
 export function starterIdeas(t: TranslateFn, source?: ScreenSource) {
