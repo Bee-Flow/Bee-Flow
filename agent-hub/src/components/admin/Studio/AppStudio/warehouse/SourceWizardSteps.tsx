@@ -10,6 +10,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { Checkbox, Select, TextField } from '@/ui/fields';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import Labeled from './Labeled';
+import ScheduleField from './ScheduleField';
 import PreviewGrid, { profilesOf } from './query/PreviewGrid';
 import { dateOrderText, decimalText, personalKindText, strategyNoteText, strategyText, typeText } from './sourcesModel';
 import { WIZARD_FIELD_TYPES, needsFormat, polls, setField, toggleField, toggleKey, togglePersonal } from './sourceWizardModel';
@@ -114,7 +115,7 @@ function VersionChoice({ state: s, set, t }: { state: WizardState; set: Set; t: 
     );
 }
 
-export function TableStep({ state: s, set, t }: { state: WizardState; set: Set; t: T }) {
+export function TableStep({ state: s, set, t, minimum }: { state: WizardState; set: Set; t: T; minimum: number }) {
     return (
         <>
             <Labeled label={t('studio_warehouse.wizard.table_key', 'Technical name of the table')}>{(id) => <TextField id={id} value={s.tableKey} onChange={(e) => { const tableKey = e.target.value; set((x) => ({ ...x, tableKey })); }} />}</Labeled>
@@ -130,7 +131,7 @@ export function TableStep({ state: s, set, t }: { state: WizardState; set: Set; 
             ) : null}
             {s.kind === 'file' ? <p className={MUTED}>{t('studio_warehouse.wizard.file_no_schedule', 'An uploaded file does not change, so it loads only when you choose. To load new rows, add the new file as a source.')}</p> : null}
             {s.kind === 'push' ? <p className={MUTED}>{t('studio_warehouse.push.no_schedule', 'A source that is sent rows loads them within seconds of their arrival; it has no schedule.')}</p> : null}
-            {polls(s) ? <Labeled label={t('studio_warehouse.wizard.schedule', 'Load every … minutes (empty: only when you choose)')}>{(id) => <TextField id={id} value={s.everyMinutes} inputMode="numeric" onChange={(e) => { const everyMinutes = e.target.value.trim(); set((x) => ({ ...x, everyMinutes })); }} />}</Labeled> : null}
+            {polls(s) && <ScheduleField value={s.everyMinutes} minimum={minimum} onChange={(everyMinutes) => set((x) => ({ ...x, everyMinutes }))} />}
             <Labeled label={t('studio_warehouse.wizard.freshness', 'How far behind may the table be? Minutes (empty: no goal)')}>{(id) => <TextField id={id} value={s.freshnessMinutes} inputMode="numeric" onChange={(e) => { const freshnessMinutes = e.target.value.trim(); set((x) => ({ ...x, freshnessMinutes })); }} />}</Labeled>
             <p className={MUTED}>{t('studio_warehouse.wizard.freshness_note', 'You get one message when the table falls behind this goal, and one when it is up to date again.')}</p>
         </>

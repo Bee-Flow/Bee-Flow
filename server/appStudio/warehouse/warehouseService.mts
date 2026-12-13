@@ -20,6 +20,7 @@ import { pgEngineRefusal } from '../engineGate.mts';
 import { auditWarehouse } from './audit.mts';
 import { usedByOf, type UsedByItem } from './dataModelView.mts';
 import { eraseKeysIn, eraseSubjectIn, type SubjectPoint, type TxRun } from './erase.mts';
+import { groupSchedules, type GroupSchedule } from '../dataModel/groupGate.mts';
 import { freshnessOf, freshnessTargetOf, minPollSeconds, sourceLagNow, type Freshness } from './freshness.mts';
 import { ensureHiddenTables } from './hiddenTables.mts';
 import { liveSideOf, tableWasLive, type LiveSide } from './liveTable.mts';
@@ -67,6 +68,7 @@ export interface ServiceDeps {
 export type RunView = DataRun & { problem: RunProblem | null };
 
 export type SourceView = {
+    groupSchedule?: GroupSchedule;
     id: string; name: string; kind: string; target: string; strategy: string; everyMinutes: number | null;
     confirmed: boolean; confirmedAt: string | null; paused: boolean; pausedReason: string | null;
     block: SourceBlock; lastRun: RunView | null;
@@ -119,13 +121,14 @@ function formatsOf(load: Obj): Record<string, ValueFormat> {
 
 type SourceStateRow = Awaited<ReturnType<SourceStates['statesOf']>> extends Map<string, infer S> ? S | undefined : never;
 /** What a source's view is made from besides the source itself. */
-type SourceContext = { state: SourceStateRow; ownerId: string; lastRun: DataRun | null; lastDone: DataRun | null; inboxPath: string | null; waiting: number | null; model: Obj | null; side: LiveSide; definition?: unknown };
+type SourceContext = { groupSchedule?: GroupSchedule; state: SourceStateRow; ownerId: string; lastRun: DataRun | null; lastDone: DataRun | null; inboxPath: string | null; waiting: number | null; model: Obj | null; side: LiveSide; definition?: unknown };
 
-function sourceView(c: Obj, { state, ownerId, lastRun, lastDone, inboxPath, waiting, model, side, definition }: SourceContext): SourceView {
+function sourceView(c: Obj, { groupSchedule, state, ownerId, lastRun, lastDone, inboxPath, waiting, model, side, definition }: SourceContext): SourceView {
     const load = c.load as Obj;
     const schedule = isObject(load.schedule) ? Number(load.schedule.everyMinutes) : NaN;
     return {
         id: str(c.id), name: str(c.name, str(c.id)), kind: str(c.kind), target: str(load.target), strategy: str(load.strategy, 'full'),
+        ...(groupSchedule && { groupSchedule }),
         everyMinutes: Number.isFinite(schedule) && schedule > 0 ? schedule : null,
         confirmed: !!state && state.confirmedOwner === ownerId, confirmedAt: state?.confirmedAt ?? null,
         paused: state?.paused === true, pausedReason: state?.pausedReason ?? null,
@@ -174,6 +177,7 @@ export async function warehouseOverview(app: WhApp, deps: ServiceDeps = realServ
         deps.states.statesOf(app.id), deps.queue.listRuns(app.id, { kind: 'load', limit: 200 }), deps.rowCounts(app),
         deps.live ? deps.live(app) : Promise.resolve<LiveSide>({ published: false, model: null }),
     ]);
+    const limits = groupSchedules(model);
     const lastBySource = new Map<string, DataRun>();
     const doneBySource = new Map<string, DataRun>();
     for (const r of runs) {
@@ -190,7 +194,7 @@ export async function warehouseOverview(app: WhApp, deps: ServiceDeps = realServ
         declaration: declarationOf(avail),
         engine: { ok: !refusal, message: refusal ? refusal.message : null },
         sources: loadSources(model).map((c) => sourceView(c, {
-            state: states.get(str(c.id)), ownerId: app.userId, lastRun: lastBySource.get(str(c.id)) ?? null, lastDone: doneBySource.get(str(c.id)) ?? null,
+            groupSchedule: limits.get(str(c.id)), state: states.get(str(c.id)), ownerId: app.userId, lastRun: lastBySource.get(str(c.id)) ?? null, lastDone: doneBySource.get(str(c.id)) ?? null,
             inboxPath: inboxes.get(str(c.id)) ?? null, waiting: waiting?.get(str(c.id)) ?? null, model, side, definition: app.definition,
         })),
         tables: tablesOf(model).filter(isRawTable).map((t) => tableView(t, counts)),

@@ -19,7 +19,6 @@
  *                        block or a load block, never both, and one raw table has one source.
  */
 
-import { createRequire } from 'node:module';
 
 import {
     LOAD_CONNECTOR_KINDS, LOAD_CURSOR_KINDS, LOAD_DELETES, LOAD_PAGING_KINDS, LOAD_STRATEGIES,
@@ -30,9 +29,6 @@ import { groupNearLiveErrors } from './groupGate.mts';
 import { formatsErrors } from '../warehouse/valueFormats.mts';
 import { modelTableErrors } from './modelTableValidate.mts';
 import { warehouseLimitErrors } from './warehouseLimits.mts';
-
-const nodeRequire = createRequire(import.meta.url);
-const { envInt } = nodeRequire('../../utils/envNumber.mts') as { envInt: (name: string, dflt: number, o?: { min?: number }) => number };
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -231,7 +227,7 @@ export function warehouseModelErrors(model: unknown): string[] {
         out.push(`the model uses warehouse words (layer, subjectFields, load), which need modelVersion ${need}`);
     }
     if (need > 1) out.push(...warehouseLimitErrors(model));
-    out.push(...groupNearLiveErrors(model, envInt('STUDIO_WH_GROUP_MIN_UPSTREAM_MINUTES', 15, { min: 0 })));
+    out.push(...groupNearLiveErrors(model));
     const tables = Array.isArray(model.tables) ? model.tables : [];
     tables.forEach((t, i) => out.push(...tableErrors(t, `tables[${i}]`, model)));
     const rawById = new Map<string, Obj>();

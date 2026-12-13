@@ -14,7 +14,7 @@ import type { SourceKind, WizardState, WizardStep } from './sourceWizardModel';
 export type WizardInspection = Omit<Inspection, 'sourceId'>;
 export type WizardTrial = Omit<TrialResult, 'sourceId'>;
 
-export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sourceId: string) => void, describe: (e: unknown) => Refusal, kind?: SourceKind) {
+export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sourceId: string) => void, describe: (e: unknown) => Refusal, { kind, minimum }: { kind?: SourceKind; minimum: number }) {
     // A start that already named the kind ("Upload a file") opens on it; that choice is not typed input.
     const [start] = useState<WizardState>(() => ({ ...initialWizard(), ...(kind ? { kind } : {}) }));
     const [state, setState] = useState<WizardState>(start);
@@ -38,7 +38,7 @@ export function useSourceWizard(api: WarehouseApi, appId: string, onSaved: (sour
         }
     }
 
-    const problems = [...stepProblems(state, step), ...(step === 4 ? trialProblems(trial) : [])];
+    const problems = [...stepProblems(state, step, minimum), ...(step === 4 ? trialProblems(trial) : [])];
     // Typed input that closing would lose: anything past the first step, or a first step not left empty.
     const dirty = step > 1 || JSON.stringify(state) !== JSON.stringify(start);
 

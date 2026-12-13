@@ -208,10 +208,10 @@ export function toggleField(s: WizardState, key: string): WizardState {
  * change column are chosen on step 2, so that step asks for them; step 3 asks again, because
  * leaving out a column there can drop one.
  */
-export function stepProblems(s: WizardState, step: WizardStep): Problem[] {
+export function stepProblems(s: WizardState, step: WizardStep, minimum: number = SCHEDULE_MINUTES.min): Problem[] {
     if (step === 1) return connectionProblems(s);
     if (step === 2) return keyProblems(s);
-    return step === 3 ? mappingProblems(s) : [];
+    return step === 3 ? mappingProblems(s, minimum) : [];
 }
 
 function keyProblems(s: WizardState): Problem[] {
@@ -239,23 +239,27 @@ function sourceProblems(s: WizardState): Problem[] {
     return s.file.attachmentId ? [] : ['file'];
 }
 
+export function invalidInterval(value: string, minimum: number) {
+    const minutes = Number(value);
+    return value.trim() !== '' && !(Number.isInteger(minutes) && minutes >= minimum && minutes <= SCHEDULE_MINUTES.max);
+}
+
 /** The schedule (for a source that polls) and the freshness goal, when they are not whole minutes in range. */
-function timingProblems(s: WizardState): Problem[] {
+function timingProblems(s: WizardState, minimum: number): Problem[] {
     const out: Problem[] = [];
-    const every = Number(s.everyMinutes);
-    if (polls(s) && s.everyMinutes !== '' && !(Number.isInteger(every) && every >= SCHEDULE_MINUTES.min && every <= SCHEDULE_MINUTES.max)) out.push('schedule');
+    if (polls(s) && invalidInterval(s.everyMinutes, minimum)) out.push('schedule');
     const goal = Number(s.freshnessMinutes);
     if (s.freshnessMinutes !== '' && !(Number.isInteger(goal) && goal >= 1 && goal <= FRESHNESS_MAX_MINUTES)) out.push('freshness');
     return out;
 }
 
-function mappingProblems(s: WizardState): Problem[] {
+function mappingProblems(s: WizardState, minimum: number): Problem[] {
     const out: Problem[] = [];
     const included = s.fields.filter((f) => f.include);
     if (!KEY_RE.test(s.tableKey)) out.push('table_key');
     if (!included.length) out.push('fields');
     out.push(...keyProblems(s));
-    out.push(...timingProblems(s));
+    out.push(...timingProblems(s, minimum));
     if (s.kind === 'push' && !included.some((f) => f.key === s.push.versionField)) out.push('version');
     if (included.some(needsFormat)) out.push('format');
     if (included.filter((f) => f.marked).length > MAX_PERSONAL) out.push('personal_many');

@@ -37,6 +37,7 @@ type T = ReturnType<typeof useTranslation>['t'];
 export type PanelTab = 'settings' | 'preview' | 'runs' | 'checks' | 'used';
 
 export interface SourcePanelProps {
+    minimum?: number;
     api: WarehouseApi;
     appId: string;
     source: SourceView;
@@ -55,7 +56,7 @@ export interface SourcePanelProps {
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
 const PREFIX = 'wh-source';
 
-export default function SourcePanel({ api, appId, source, tableName, subjectFields = [], fields = [], personalByName, disabled = false, onClose, onTransform }: SourcePanelProps) {
+export default function SourcePanel({ api, appId, minimum, source, tableName, subjectFields = [], fields = [], personalByName, disabled = false, onClose, onTransform }: SourcePanelProps) {
     const { t } = useTranslation();
     const askAi = useAskAi();
     useDataFocus({ kind: 'source', sourceId: source.id });
@@ -96,7 +97,7 @@ export default function SourcePanel({ api, appId, source, tableName, subjectFiel
                         <>
                             {source.kind === 'file' ? <UpdateFile api={api} appId={appId} source={source} disabled={disabled} /> : null}
                             <SettingsTab api={api} appId={appId} source={source} tableName={tableName} disabled={disabled} t={t} />
-                            <SourceSettingsForm key={source.id} api={api} appId={appId} source={source} fields={fields} subjectFields={subjectFields} personalByName={personalByName} disabled={disabled} />
+                            <SourceSettingsForm key={source.id} minimum={minimum} api={api} appId={appId} source={source} fields={fields} subjectFields={subjectFields} personalByName={personalByName} disabled={disabled} />
                         </>
                     ) : null}
                     {tab === 'preview' ? <PreviewTab api={api} appId={appId} source={source} t={t} /> : null}

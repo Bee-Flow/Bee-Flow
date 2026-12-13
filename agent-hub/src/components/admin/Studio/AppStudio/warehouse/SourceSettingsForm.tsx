@@ -14,8 +14,9 @@ import { Button } from '@/ui/Button';
 import { Checkbox, Select, TextField } from '@/ui/fields';
 import type { SettingsSaved, SourceSettings, SourceView, ValueFormat, WarehouseApi } from '@/api/studioWarehouse';
 import Labeled from './Labeled';
+import ScheduleField from './ScheduleField';
 import { dateOrderText, decimalText, personalKindText, refusalText, typeText } from './sourcesModel';
-import { FRESHNESS_MAX_MINUTES, MAX_PERSONAL, SCHEDULE_MINUTES, WIZARD_FIELD_TYPES, polls } from './sourceWizardModel';
+import { FRESHNESS_MAX_MINUTES, MAX_PERSONAL, SCHEDULE_MINUTES, WIZARD_FIELD_TYPES, invalidInterval, polls } from './sourceWizardModel';
 import { useWarehouseChange } from './warehouseQueries';
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -30,6 +31,7 @@ export interface SourceSettingsFormProps {
     api: WarehouseApi;
     appId: string;
     source: SourceView;
+    minimum?: number;
     fields: ReadonlyArray<{ key: string; type: string }>;
     subjectFields: readonly string[];
     /** The columns whose name says they hold personal data, with the kind. */
@@ -58,7 +60,7 @@ function subjectFieldsOf(start: readonly Column[], columns: readonly Column[], c
     return [...out];
 }
 
-/** What the form sends: only what the owner changed since the form opened (`start`), over the source as it is now. */
+/** What the form sends: only what the owner changed since opening or saving successfully (`start`), over the source as it is now. */
 export function settingsOf(source: SourceView, start: { name: string; every: string; fresh?: string; columns: readonly Column[] }, now: { name: string; every: string; fresh?: string; columns: readonly Column[] }, current: Current): SourceSettings {
     const minutes = now.every.trim() === '' ? null : Number(now.every);
     const fields = now.columns.filter((c, i) => c.type !== start.columns[i]?.type).map((c) => ({ key: c.key, type: c.type }));
@@ -94,36 +96,34 @@ function startOf(source: SourceView, fields: SourceSettingsFormProps['fields'], 
 /** A goal that is not empty and not a whole number of minutes in range. */
 const badGoal = (text: string): boolean => text.trim() !== '' && !(Number.isInteger(Number(text)) && Number(text) >= 1 && Number(text) <= FRESHNESS_MAX_MINUTES);
 
-export default function SourceSettingsForm({ api, appId, source, fields, subjectFields, personalByName = {}, disabled }: SourceSettingsFormProps) {
+export default function SourceSettingsForm({ api, appId, source, fields, subjectFields, personalByName = {}, minimum = 1, disabled }: SourceSettingsFormProps) {
     const { t } = useTranslation();
-    const [start] = useState(() => startOf(source, fields, subjectFields, personalByName));
+    const [start, setStart] = useState(() => startOf(source, fields, subjectFields, personalByName));
     const [name, setName] = useState(start.name);
     const [every, setEvery] = useState(start.every);
     const [fresh, setFresh] = useState(start.fresh);
     const badFresh = badGoal(fresh);
     const [columns, setColumns] = useState<Column[]>(start.columns);
     const save = useWarehouseChange(appId, (s: SourceSettings) => api.settings(appId, source.id, s));
-    const minutes = Number(every);
-    const badEvery = polls(source) && every.trim() !== '' && !(Number.isInteger(minutes) && minutes >= SCHEDULE_MINUTES.min && minutes <= SCHEDULE_MINUTES.max);
+    const min = Math.max(minimum, source.groupSchedule?.minutes ?? 1);
+    const badEvery = polls(source) && invalidInterval(every, min);
     const current: Current = { formats: source.formats ?? {}, subjectFields };
     const tooMany = (subjectFieldsOf(start.columns, columns, current)?.length ?? 0) > MAX_PERSONAL;
     const patch = (key: string, p: Partial<Column>) => setColumns((cs) => cs.map((c) => (c.key === key ? { ...c, ...p } : c)));
     const onSave = () => save.mutate(settingsOf(source, start, { name, every, fresh, columns }, current), {
-        onSuccess: (out) => toast.success(savedText(out, t)),
+        onSuccess: (out) => { setStart({ name: name.trim() || start.name, every, fresh, columns }); toast.success(savedText(out, t)); },
         onError: (e) => toast.error(refusalText(e, t)),
     });
     return (
         <section className="flex flex-col gap-2" aria-label={t('studio_warehouse.settings.title', 'Change the source')}>
             <h3 className="text-xs font-medium text-[var(--text-primary)]">{t('studio_warehouse.settings.title', 'Change the source')}</h3>
             <Labeled label={t('studio_warehouse.wizard.name', 'Name')}>{(id) => <TextField id={id} value={name} disabled={disabled} onChange={(e) => setName(e.target.value)} />}</Labeled>
-            {polls(source) ? (
-                <Labeled label={t('studio_warehouse.wizard.schedule', 'Load every … minutes (empty: only when you choose)')}>{(id) => <TextField id={id} value={every} inputMode="numeric" disabled={disabled} aria-invalid={badEvery || undefined} onChange={(e) => setEvery(e.target.value.trim())} />}</Labeled>
-            ) : null}
+            {polls(source) && <ScheduleField value={every} minimum={min} group={source.groupSchedule} onChange={setEvery} disabled={disabled} />}
             <FreshnessGoal value={fresh} bad={badFresh} disabled={disabled} onChange={setFresh} />
             <ul className="flex flex-col gap-1" aria-label={t('studio_warehouse.wizard.columns', 'Columns')}>
                 {columns.map((c) => <ColumnSettings key={c.key} column={c} disabled={disabled} onChange={(p) => patch(c.key, p)} />)}
             </ul>
-            {badEvery ? <p className="text-xs text-[var(--text-secondary)]" role="status">{t('studio_warehouse.wizard.need_schedule', 'How often is a whole number of minutes from {min} to {max}, or empty to load only when you choose.', { min: SCHEDULE_MINUTES.min, max: SCHEDULE_MINUTES.max })}</p> : null}
+            {badEvery ? <p className="text-xs text-[var(--text-secondary)]" role="status">{t('studio_warehouse.wizard.need_schedule', 'How often is a whole number of minutes from {min} to {max}, or empty to load only when you choose.', { min, max: SCHEDULE_MINUTES.max })}</p> : null}
             {tooMany ? <p className="text-xs text-[var(--text-secondary)]" role="status">{t('studio_warehouse.wizard.need_fewer_personal', 'Mark at most {n} columns as personal data.', { n: MAX_PERSONAL })}</p> : null}
             <span><Button size="sm" disabled={disabled || badEvery || badFresh || tooMany} busy={save.isPending} onClick={onSave}>{t('studio_warehouse.settings.save', 'Save changes')}</Button></span>
         </section>

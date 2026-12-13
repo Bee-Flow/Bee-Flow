@@ -56,6 +56,9 @@ test('every code a load or a waiting run carries has its class; an unknown one i
         capability_off: 'capability_off', engine_pg_required: 'engine', awaiting_confirmation: 'unconfirmed', source_paused: 'paused',
         source_busy: 'source_busy', something_new: 'unknown', forbidden_host: 'source_settings', insecure_url: 'source_settings',
         bad_connector: 'source_settings', forbidden: 'source_settings', not_found: 'source_settings',
+        relation_unreadable: 'database_unreadable', database_columns_missing: 'database_unreadable',
+        database_incomplete: 'database_incomplete', database_not_found: 'database_missing',
+        host_refused: 'database_server', host_private: 'database_server',
     };
     for (const [code, expected] of Object.entries(codes)) assert.equal(reason(code, 'Some text.'), expected, code);
     assert.equal(runProblem(null, null), null, 'a run without a code or a text has no problem');

@@ -114,14 +114,15 @@ interface OverlayProps extends Navigation {
 /** The source panel and the wizard, on the right. */
 function Overlays({ view, api, appId, disabled, panel, adding, kind, setPanel, setAdding, onSaved, onTransform }: OverlayProps) {
     if (!appId) return null;
+    const minimum = Math.max(1, Math.ceil((view.minPollSeconds ?? 60) / 60));
     const open = view.sources.find((s) => s.id === panel) || null;
     const table = open ? view.tables.find((x) => x.id === open.target) : undefined;
     return (
         <>
-            {open ? <SourcePanel key={open.id} onTransform={onTransform} api={api} appId={appId} source={open} tableName={table?.name || open.target} subjectFields={table?.subjectFields ?? []} fields={table?.fields ?? []} personalByName={table?.personalByName} disabled={disabled} onClose={() => setPanel(null)} /> : null}
+            {open ? <SourcePanel key={open.id} minimum={minimum} onTransform={onTransform} api={api} appId={appId} source={open} tableName={table?.name || open.target} subjectFields={table?.subjectFields ?? []} fields={table?.fields ?? []} personalByName={table?.personalByName} disabled={disabled} onClose={() => setPanel(null)} /> : null}
             {adding ? (
                 <Suspense fallback={null}>
-                    <SourceWizard api={api} appId={appId} initialKind={kind ?? undefined} onClose={() => setAdding(false)} onSaved={onSaved} />
+                    <SourceWizard minimum={minimum} api={api} appId={appId} initialKind={kind ?? undefined} onClose={() => setAdding(false)} onSaved={onSaved} />
                 </Suspense>
             ) : null}
         </>

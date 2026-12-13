@@ -168,6 +168,26 @@ describe('SourcePanel', () => {
         await waitFor(() => expect(within(panel).getByRole('tab', { name: 'Loads' })).toHaveAttribute('aria-selected', 'true'));
     });
 
+    it('accounts for upstream grouping and can restore the original schedule in the same editing session', async () => {
+        const source = SOURCE({ everyMinutes: null, groupSchedule: { minutes: 15, table: 'Sales by month' } });
+        const { user, api } = openTab(VIEW({ sources: [source] }));
+        await user.click(await screen.findByRole('button', { name: /^Orders/ }));
+        const form = within(await screen.findByRole('region', { name: 'Change the source' }));
+        expect(form.getByText(/Sales by month groups these rows/)).toHaveTextContent('15 minutes');
+        const field = form.getByLabelText(/^Load every/);
+        const save = form.getByRole('button', { name: 'Save changes' });
+        await user.type(field, '5');
+        expect(field).toBeInvalid();
+        expect(save).toBeDisabled();
+        await user.click(form.getByRole('button', { name: 'Hourly' }));
+        expect(field).toHaveValue('60');
+        await user.click(save);
+        await waitFor(() => expect(api.settings).toHaveBeenLastCalledWith('app-1', source.id, { everyMinutes: 60 }));
+        await user.click(form.getByRole('button', { name: 'Manual' }));
+        await user.click(save);
+        await waitFor(() => expect(api.settings).toHaveBeenLastCalledWith('app-1', source.id, { everyMinutes: null }));
+    });
+
     it('the owner changes the name, schedule, a column\'s type and format and its personal mark by hand', async () => {
         const tables = [{ id: 'tbl_raw001', key: 'orders_raw', name: 'Orders (raw)', rows: 1000, subjectFields: [], fields: [{ key: 'datum', type: 'text' }] }];
         const { user, api } = openTab(VIEW({ tables }));
@@ -201,9 +221,10 @@ describe('SourcePanel', () => {
         await user.type(form.getByLabelText('Name'), 'Orders renamed');
         await user.click(form.getByRole('button', { name: 'Save changes' }));
         await waitFor(() => expect(api.settings).toHaveBeenLastCalledWith('app-1', 'conn_orders', { name: 'Orders renamed' }));
+        // A second save must not re-submit the name. An intervening rename by the builder would be lost.
         await user.click(marks[1]);
         await user.click(form.getByRole('button', { name: 'Save changes' }));
-        await waitFor(() => expect(api.settings).toHaveBeenLastCalledWith('app-1', 'conn_orders', { name: 'Orders renamed', subjectFields: [] }));
+        await waitFor(() => expect(api.settings).toHaveBeenLastCalledWith('app-1', 'conn_orders', { subjectFields: [] }));
     });
 
     it('after a type change the saved message says how many values could not be read as the new type', () => {

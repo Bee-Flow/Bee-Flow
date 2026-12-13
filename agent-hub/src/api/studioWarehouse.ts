@@ -77,6 +77,7 @@ export interface UsedByItem {
 }
 
 export interface SourceView {
+    groupSchedule?: { minutes: number; table: string };
     id: string;
     name: string;
     kind: string;

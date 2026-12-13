@@ -31,6 +31,7 @@ import './sourceWizard.css';
 type T = ReturnType<typeof useTranslation>['t'];
 
 export interface SourceWizardProps {
+    minimum?: number;
     appId: string;
     onClose: () => void;
     onSaved: (sourceId: string) => void;
@@ -98,9 +99,9 @@ function WizardButtons({ w, t, close, blocked }: { w: ReturnType<typeof useSourc
     );
 }
 
-export default function SourceWizard({ appId, onClose, onSaved, api = warehouseApi, initialKind }: SourceWizardProps) {
+export default function SourceWizard({ appId, onClose, onSaved, api = warehouseApi, initialKind, minimum = 1 }: SourceWizardProps) {
     const { t } = useTranslation();
-    const w = useSourceWizard(api, appId, onSaved, (e) => refusalOf(e, t), initialKind);
+    const w = useSourceWizard(api, appId, onSaved, (e) => refusalOf(e, t), { kind: initialKind, minimum });
     const [asking, setAsking] = useState(false);
     const [title, stepNote] = stepWords(t)[w.step - 1];
     const note = w.state.kind === 'push' ? pushNote(w.step, t, stepNote) : stepNote;
@@ -121,11 +122,11 @@ export default function SourceWizard({ appId, onClose, onSaved, api = warehouseA
                     },
                         (e) => t('studio_warehouse.wizard.upload_failed', 'The file could not be uploaded: {message}', { message: (e as { message?: string } | null)?.message || '' }))} /> : null}
                 {w.step === 2 && w.inspection ? <PreviewStep inspection={w.inspection} state={w.state} set={w.setState} t={t} /> : null}
-                {w.step === 3 ? <TableStep state={w.state} set={w.setState} t={t} /> : null}
+                {w.step === 3 ? <TableStep minimum={minimum} state={w.state} set={w.setState} t={t} /> : null}
                 {w.step === 4 && (w.trial || w.state.kind === 'push') ? <ReviewStep trial={w.trial} state={w.state} t={t} /> : null}
                 {blocked ? (
                     <div id={PROBLEMS_ID} className="flex flex-col gap-1" role="status">
-                        {w.problems.map((p) => <p key={p} className={MUTED}>{problemText(p, t)}</p>)}
+                        {w.problems.map((p) => <p key={p} className={MUTED}>{problemText(p, t, minimum)}</p>)}
                     </div>
                 ) : null}
                 {w.error ? <RefusalNote refusal={w.error} /> : null}
@@ -139,7 +140,7 @@ export default function SourceWizard({ appId, onClose, onSaved, api = warehouseA
     );
 }
 
-function problemText(p: Problem, t: T): string {
+function problemText(p: Problem, t: T, minimum: number): string {
     const texts: Record<Problem, string> = {
         url: t('studio_warehouse.wizard.need_url', 'Give the address of the rows, starting with https://.'),
         integration: t('studio_warehouse.wizard.need_integration_choice', 'Choose the integration and the action that lists the rows.'),
@@ -153,7 +154,7 @@ function problemText(p: Problem, t: T): string {
         key: t('studio_warehouse.wizard.need_key', 'Tick the column or columns that identify a row.'),
         cursor: t('studio_warehouse.wizard.need_cursor', 'To load only what changed, choose a change column: a column whose value goes up with every change.'),
         paging: t('studio_warehouse.wizard.need_paging_param', 'Give the name of the part of the address that holds the page: letters, digits and underscores.'),
-        schedule: t('studio_warehouse.wizard.need_schedule', 'How often is a whole number of minutes from {min} to {max}, or empty to load only when you choose.', { min: SCHEDULE_MINUTES.min, max: SCHEDULE_MINUTES.max }),
+        schedule: t('studio_warehouse.wizard.need_schedule', 'How often is a whole number of minutes from {min} to {max}, or empty to load only when you choose.', { min: minimum, max: SCHEDULE_MINUTES.max }),
         format: t('studio_warehouse.wizard.need_format', 'Some columns can be read in more than one way: choose how they write a date or which decimal sign they use.'),
         personal_many: t('studio_warehouse.wizard.need_fewer_personal_wizard', 'At most {n} columns can hold personal data. Unmark columns, or leave out the columns you do not need.', { n: MAX_PERSONAL }),
         nothing_loads: t('studio_warehouse.wizard.need_rows', 'None of the rows would load. Go back and change the type of the columns, or how they write dates and numbers.'),
