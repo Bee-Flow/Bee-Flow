@@ -89,6 +89,10 @@ function rowInterface(table: Json): string {
         const limited = Boolean(access && access.read !== undefined);
         lines.push(`    ${propKey(key)}${limited ? '?' : ''}: ${fieldType(field)} | null;`);
     }
+    // The records endpoints return these server stamps. Mock rows and projections can omit them.
+    for (const key of ['created_at', 'updated_at']) {
+        if (!fields.some((field) => field.key === key)) lines.push(`    ${key}?: string | null;`);
+    }
     return `interface ${rowTypeName(table)} {\n${lines.join('\n')}\n}`;
 }
 
@@ -162,6 +166,20 @@ export const FRAME_MODULE_TYPES = `declare module '@beeflow/app' {
      * its asOf. Rejects with a CallError.
      */
     export function query(name: string, params?: { [name: string]: string | number | boolean | null }): Promise<{ rows: Row[]; cursor?: string; total?: number; asOf?: string }>;
+    /** A declared query, refreshed on parameter changes. Pass null to pause. Declare a cursor parameter to page. */
+    export interface QueryState<T> {
+        rows: T[];
+        total?: number;
+        asOf?: string;
+        cursor?: string;
+        hasMore: boolean;
+        loading: boolean;
+        loadingMore: boolean;
+        error: CallError | null;
+        refresh: () => Promise<void>;
+        loadMore: () => Promise<void>;
+    }
+    export function useQuery<T extends object = Row>(name: string | null, params?: { [key: string]: string | number | boolean | null }, cursorParam?: string): QueryState<T>;
     /** The app variable this instance maps the name to, and a setter (only for a variable declared write: true). */
     export function useVariable(name: string): [Json, (next: Json) => void];
     /** Opens the screen this instance maps the target to, with plain parameters. */
@@ -254,7 +272,7 @@ function componentTypes(name: string, decl: Json, dataModel: unknown, decls: Map
         const optional = d.type !== 'binding' && d.default === undefined && d.required !== true;
         lines.push(`    ${propKey(prop)}${optional ? '?' : ''}: ${propType(name, prop, d, dataModel, decls)};`);
     }
-    lines.push(`    emit: (event: ${name}EventName, value?: BfJson) => Promise<{ ok: boolean }>;`);
+    lines.push(`    emit: (event: ${name}EventName, value?: BfJson) => Promise<{ ok: boolean; result?: BfJson }>;`);
     return [
         `type ${name}EventName = ${nameUnion(namesOf(decl.events))};`,
         ...queryTypes(name, decl, dataModel, decls),

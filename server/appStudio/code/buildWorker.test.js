@@ -136,3 +136,25 @@ test('a typed screen composes the operational components and forwards an approve
     const answer = await build(timelineApp());
     assert.equal(answer.status, 'ok', JSON.stringify(answer.diagnostics));
 });
+
+test('a custom page can page typed records and review the result of its own action', { skip: !haveTsc && 'TypeScript 7 is not installed' }, async () => {
+    const def = timelineApp();
+    def.codeComponents.OrderTimeline.queries = { find: { params: { q: 'string', cursor: 'cursor' }, shape: { table: 'tbl_orders' } } };
+    const source = `
+        import { useQuery } from '@beeflow/app';
+        export default function OrderTimeline({ emit }: OrderTimelineProps) {
+            const page = useQuery<OrderTimeline_find_Row>('find', { q: 'north' });
+            const approve = async (item: OrderTimeline_find_Row) => {
+                const reply = await emit('approve', { id: item.id, version: item.updated_at ?? null });
+                if (reply.ok && reply.result === true) await page.refresh();
+            };
+            if (page.error) return <button onClick={page.refresh}>Retry</button>;
+            return <main>
+                {page.rows.map(row => <button key={row.id} onClick={() => approve(row)}>{row.name}</button>)}
+                {page.hasMore && <button onClick={page.loadMore} disabled={page.loadingMore}>Next</button>}
+            </main>;
+        }`;
+    await kit.writeAll('app_a', { ...TIMELINE_FILES, [ENTRY]: source });
+    const answer = await build(def);
+    assert.equal(answer.status, 'ok', JSON.stringify(answer.diagnostics));
+});

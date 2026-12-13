@@ -13,8 +13,8 @@ import { reportDrawError } from '../../code/drawErrors';
 import { useCodeBroker } from '../../code/useCodeBroker';
 import { headlessCode, noteHeadlessDraw } from '../../code/headlessCode';
 import type { NodeProps } from '../appNode.types';
-import { isBoxed, useBlockScope, useBlockTheme, wiredEvents } from '../customBlock/blockHost';
-import { appFrameTheme, useFrameEvents } from '../reactBlock/AppReactBlock';
+import { isBoxed, useBlockScope, useBlockTheme } from '../customBlock/blockHost';
+import { appFrameTheme } from '../reactBlock/AppReactBlock';
 import { useFrameFontCss } from '../reactBlock/frameFonts';
 import { instanceModule, loadAppCodeRuntime, valuesWithDefaults } from './appCodeFrame';
 
@@ -91,7 +91,7 @@ interface FrameProps { node: NodeProps<CodeComponentProps>['node']; appId: strin
 
 /** The sealed frame of one live instance: its runtime, its bundle, its props, theme, events and calls. */
 function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
-    const { values, events } = instance;
+    const { values } = instance;
     const { t, locale } = useTranslation();
     const runtime = useRuntime();
     const editing = runtime.mode === 'edit';
@@ -105,10 +105,8 @@ function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
     const onFrameLog = useCallback((line: { level: 'error' | 'warn' }) => { if (line.level === 'error') failed('render'); }, [failed]);
     const inputs = useMemo(() => valuesWithDefaults(runtime.appCodeComponents, name, values), [runtime.appCodeComponents, name, values]);
     const scope = useBlockScope({ inputs }, runtime);
-    const wired = useMemo(() => wiredEvents(events), [events]);
     const theme = useBlockTheme(hostRef, !!bundle.data);
     const fontCss = useFrameFontCss(useMemo(() => [theme.font, theme.fontHeading], [theme.font, theme.fontHeading]), useAssetTransport());
-    const onFrameEvent = useFrameEvents(wired, editing, runtime);
     const { onFrameCall, frameState } = useCodeBroker({ appId, name, props: instance, runtime });
     const compiled = useMemo(() => (bundle.data ? instanceModule(bundle.data, name) : ''), [bundle.data, name]);
     const boxed = isBoxed(node);
@@ -135,7 +133,6 @@ function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
                     title={name}
                     lang={locale}
                     policy="sealed"
-                    onFrameEvent={onFrameEvent}
                     onFrameCall={onFrameCall}
                     onFrameLog={editing ? undefined : onFrameLog}
                     onFrameDraw={onFrameDraw}

@@ -7,7 +7,7 @@ describe('the frame bridge of a code component', () => {
     it('two calls at once settle each with its own answer; an unknown id and a late answer are dropped', async () => {
         const posted: Array<Record<string, unknown>> = [];
         const bridge = createBridge((m) => { posted.push(m); });
-        const app = makeAppModule(async () => ({ ok: false }), bridge) as unknown as { emit: (e: string, v?: unknown) => Promise<{ ok: boolean; result?: unknown }> };
+        const app = makeAppModule(bridge);
         const a = app.emit('approve', 'A');
         const b = app.emit('approve', 'B');
         expect(posted.map((m) => [m.type, m.op, m.name, m.args])).toEqual([['bf-call', 'emit', 'approve', 'A'], ['bf-call', 'emit', 'approve', 'B']]);
@@ -21,7 +21,7 @@ describe('the frame bridge of a code component', () => {
     it('a query rejects with the broker\'s code; the variables read the page\'s state', async () => {
         const posted: Array<Record<string, unknown>> = [];
         const bridge = createBridge((m) => { posted.push(m); });
-        const app = makeAppModule(async () => ({ ok: false }), bridge) as unknown as { query: (n: string, p?: unknown) => Promise<unknown>; t?: unknown };
+        const app = makeAppModule(bridge);
         const q = app.query('search', { q: 'a' });
         bridge.receive({ type: 'bf-reply', id: posted[0].id, ok: false, error: { code: 'too_large' } });
         await expect(q).rejects.toMatchObject({ code: 'too_large' });
@@ -30,7 +30,7 @@ describe('the frame bridge of a code component', () => {
         bridge.receive({ type: 'bf-state', vars: { picked: 'o1' }, strings: { hello: 'Hallo', bad: 3 } });
         expect(listener).toHaveBeenCalledOnce();
         expect(bridge.state()).toEqual({ vars: { picked: 'o1' }, strings: { hello: 'Hallo' } });
-        expect(app.t, 'no texts to offer yet: t is not part of the module').toBeUndefined();
+        expect(app).not.toHaveProperty('t');
     });
 
     it('a call that waits too long times out, and too many waiting are busy', async () => {

@@ -222,16 +222,18 @@ function asProps(value: unknown): Props {
     return value && typeof value === 'object' && !Array.isArray(value) ? (value as Props) : {};
 }
 
-/** The mount of a frame whose compiled code may require what `resolve` gives. */
-export function makeMount(resolve: ResolveModule): Mount {
-    return (factory, initialProps, opts) => mount(resolve, factory, initialProps, opts || {});
+type AppEmit = (event: string, value?: unknown) => Promise<{ ok: boolean }>;
+
+/** The app runtime supplies a brokered emit. Site frames and standalone React blocks keep their own emitter. */
+export function makeMount(resolve: ResolveModule, appEmit?: AppEmit): Mount {
+    return (factory, initialProps, opts) => mount(resolve, factory, initialProps, opts || {}, appEmit);
 }
 
-function mount(resolve: ResolveModule, factory: Factory, initialProps: unknown, opts: MountOptions): void {
+function mount(resolve: ResolveModule, factory: Factory, initialProps: unknown, opts: MountOptions, appEmit?: AppEmit): void {
     const mode: Mode = opts && opts.mode === 'editor' ? 'editor' : 'public';
     const sealed = Boolean(opts && opts.sealed);
     const { emit, settle } = createEmitter(post, reportError);
-    const withEmit = (value: unknown): Props => (sealed ? { ...asProps(value), emit } : asProps(value));
+    const withEmit = (value: unknown): Props => (sealed ? { ...asProps(value), emit: appEmit ?? emit } : asProps(value));
     // Before the component's code runs: what the frame's policy cannot cover (./seal.ts).
     if (sealed) sealWindow(window);
     if (sealed && opts && opts.log === true) forwardConsole();
