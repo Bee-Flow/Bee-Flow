@@ -67,6 +67,7 @@ function harness({ approval, votes = [], userGroups = {} }) {
         updateRun: async () => {},
         getSubscriptionsForProvider: async () => [],
     };
+    patch.withApprovalBallot = require('./approvalBallot.testkit').testBallot(patch);
     for (const [k, v] of Object.entries(patch)) { saved[k] = automationStore[k]; automationStore[k] = v; }
 
     const userStore = require('../stores/userStore');
@@ -216,8 +217,8 @@ test('a double vote in one stage 409s; a stranger to the stage 403s', async () =
 });
 
 test('two votes that both complete a stage: exactly one advances', async () => {
-    // Both callers read the row at s1 and vote; the conditional UPDATE means
-    // the second advance attempt returns null and must not double-announce.
+    // Both callers read s1. Once the first voter moves on, the other
+    // cannot add a late vote to s1 or vote on s2 using that old card.
     const a = staged({ stages: [
         { key: 's1', name: 'Pair', approvers: [{ userId: 'a' }, { userId: 'b' }], rule: 'first' },
         { key: 's2', name: 'Next', approvers: [{ userId: 'c' }], rule: 'first' },
@@ -228,9 +229,10 @@ test('two votes that both complete a stage: exactly one advances', async () => {
             decide({ approval: a, run: null, deciderId: 'a', decision: 'approve' }),
             decide({ approval: a, run: null, deciderId: 'b', decision: 'approve' }),
         ]);
-        assert.ok([r1.code, r2.code].every(c => c === 200));
+        assert.deepStrictEqual([r1.code, r2.code].sort(), [200, 409]);
+        assert.strictEqual(h.rec.votes.length, 1);
         const realAdvances = h.rec.advances.filter(x => x.from === 's1');
-        assert.ok(realAdvances.length >= 1);
+        assert.strictEqual(realAdvances.length, 1);
         // Whatever the interleaving, the row advanced once and only once.
         assert.strictEqual(h.current().stage, 's2');
         const announces = h.rec.bells.filter(b => /Your approval is needed/.test(b.title));

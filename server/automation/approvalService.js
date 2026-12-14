@@ -27,7 +27,7 @@ const {
     panelProgress, canDecide, canView,
 } = require('./approvalRulebook');
 const { outcome, recordDeploymentOutcome, userDisplayName, deciderName, finalizeDecision } = require('./approvalDecision');
-const { castStageVote, castPanelVote, nextStageRemindAt } = require('./approvalVotes');
+const { castVote, nextStageRemindAt } = require('./approvalVotes');
 const { fallback, bestEffort } = require('../utils/bestEffort');
 const { hasRunnerPort, runnerPort } = require('../core/automationRunner/featurePorts');
 
@@ -211,17 +211,9 @@ async function decide({ approval, run, deciderId, decision, reason = null, answe
     // The guards above (pending, deadline, reject-needs-reason, answers
     // against the snapshot, run still waiting) apply to every vote; what
     // changes is that the row only flips when the RULE says so.
-    if (hasStages(approval)) {
-        return castStageVote({ approval, run, deciderId, decision, trimmedReason, coercedAnswers, source });
-    }
-    if (Array.isArray(approval.approvers) && approval.approvers.length) {
-        return castPanelVote({ approval, run, deciderId, decision, trimmedReason, coercedAnswers, source });
-    }
-
-    // `respond: 'created'` answers as soon as the continuation exists
-    // (core/automationRunner/startCapped.mts). A panel or staged vote that
-    // resolves the row answers when the continuation ends, up to the cap.
-    return finalizeDecision({ approval, run, deciderId, decision, trimmedReason, coercedAnswers, source, respond });
+    const call = { approval, run, deciderId, decision, trimmedReason, coercedAnswers, source, respond };
+    if (hasStages(approval) || hasPanel(approval)) return castVote(call);
+    return finalizeDecision(call);
 }
 
 /**

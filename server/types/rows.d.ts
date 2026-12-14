@@ -340,7 +340,9 @@ declare namespace DbRow {
         error: string | null;
         external_ref: Json;
         id: string;
+        last_polled_at: Date | null;
         nc_uid: string | null;
+        nudged_at: Date | null;
         organization_id: string | null;
         stage: string | null;
         status: string;

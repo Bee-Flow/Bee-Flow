@@ -53,3 +53,60 @@ test('four pollers claim every pending Talk card once and send at most one expla
     const hints = await Promise.all(Array.from({ length: 10 }, () => store.claimTalkNudge(seen[0])));
     assert.equal(hints.filter(Boolean).length, 1);
 });
+
+test('concurrent votes on the last outstanding seats settle the panel exactly once', { skip: !enabled }, async t => {
+    const voters = Array.from({ length: 8 }, () => randomUUID());
+    const { decide } = require('../automation/approvalService');
+    const events = [];
+    t.mock.method(require('../automation/approvalEvents'), 'dispatchApprovalDecided', approval => { events.push(approval.id); });
+    t.mock.method(require('../automation/approvalNotify'), 'notifyApproval', async () => {});
+    await require('./userStore').initDB();
+    await pool.query(`INSERT INTO users (id, username, status) SELECT voter, voter, 'active' FROM UNNEST($1::text[]) voter`, [voters]);
+    try {
+        await pool.query(`UPDATE automation_approvals
+            SET stage = 'panel', approval_rule = 'all', approvers = $2
+            WHERE id = $1`, [approvalId, JSON.stringify(voters.map(userId => ({ userId })))]);
+        const approval = await store.getApproval(approvalId);
+        const results = await Promise.all(voters.map(deciderId =>
+            decide({ approval, run: null, deciderId, decision: 'approve' })));
+        assert.deepEqual(results.map(r => r.code), voters.map(() => 200));
+        assert.equal((await store.getApprovalVotes(approvalId)).length, voters.length);
+        assert.equal((await store.getApproval(approvalId)).status, 'approved');
+        assert.equal(results.filter(r => r.body.decision === 'approve').length, 1);
+        assert.deepEqual(events, [approvalId]);
+        assert.equal((await decide({ approval, run: null, deciderId: voters[0], decision: 'approve' })).code, 409);
+        const audits = await pool.query(`SELECT decision FROM automation_approval_audit WHERE approval_id = $1`, [approvalId]);
+        assert.equal(audits.rows.filter(a => a.decision === 'approved').length, 1);
+    } finally {
+        await pool.query('DELETE FROM users WHERE id = ANY($1::text[])', [voters]);
+    }
+});
+
+test('a late voter cannot follow a handover and an aborted ballot writes nothing', { skip: !enabled }, async () => {
+    const id = randomUUID();
+    await pool.query(`INSERT INTO automation_approvals
+        (id, organization_id, owner_id, status, step_id, source, stage)
+        VALUES ($1, $2, $3, 'pending', 'decision', 'app', 'panel')`, [id, org, owner]);
+    try {
+        const data = { stage: 'panel', seatIndex: 0, voterId: owner, decision: 'approve' };
+        await assert.rejects(store.withApprovalBallot(id, 'panel', async tx => {
+            await tx.castApprovalVote(data);
+            await tx.appendApprovalAudit({ decidedBy: owner, decision: 'vote_approved' });
+            await tx.advanceApprovalStage({ from: 'panel', to: 'final' });
+            throw new Error('transaction interrupted');
+        }), /transaction interrupted/);
+        assert.equal((await store.getApproval(id)).stage, 'panel');
+        assert.deepEqual(await store.getApprovalVotes(id), []);
+        assert.deepEqual(await store.getApprovalAudit(id), []);
+        const ballots = await Promise.all(Array.from({ length: 10 }, () =>
+            store.withApprovalBallot(id, 'panel', async tx => {
+                await tx.castApprovalVote(data);
+                return tx.advanceApprovalStage({ from: 'panel', to: 'final' });
+            })));
+        assert.equal(ballots.filter(Boolean).length, 1);
+        assert.equal((await store.getApprovalVotes(id)).length, 1);
+        assert.equal((await store.getApproval(id)).stage, 'final');
+        await pool.query(`UPDATE automation_approvals SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [id]);
+        assert.equal(await store.withApprovalBallot(id, 'final', () => assert.fail('expired vote')), null);
+    } finally { await pool.query('DELETE FROM automation_approvals WHERE id = $1', [id]); }
+});

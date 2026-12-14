@@ -1322,10 +1322,7 @@
   },
   "automation/approvalVotes.js": {
     "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "automation/builderCatalog.js": {
@@ -8451,7 +8448,7 @@
   },
   "stores/automationStore/approvals.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "stores/automationStore/automations.js": {

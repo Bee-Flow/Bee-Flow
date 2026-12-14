@@ -24,6 +24,36 @@ export interface Completion {
     slot?: SlotAdvance | null;
 }
 
+const finish = `last_status = $3,
+                last_run_at = COALESCE($4::timestamptz, a.last_run_at),
+                attempts = CASE WHEN $3 = 'success' THEN 0 ELSE a.attempts END,
+                running_instance_id = NULL, running_started_at = NULL, updated_at = NOW()`;
+const held = `a.id = $1 AND a.running_instance_id = $2 AND a.last_status = 'running'`;
+
+// This one writable CTE commits the automation and its additional slot
+// together. If the automation claim is stale, neither table is touched.
+async function finishSecondaryClaim(db: Queryable, values: unknown[]): Promise<boolean> {
+    const { rows } = await db.query(
+        `WITH completed AS (
+            UPDATE automations a SET ${finish} WHERE ${held}
+            RETURNING a.id, a.is_active, a.deleted_at
+         )
+         UPDATE automation_schedules s
+            SET next_run_at = $8,
+                last_run_at = COALESCE($4::timestamptz, s.last_run_at),
+                last_status = $10, claimed_at = NULL,
+                running_instance_id = NULL, updated_at = NOW()
+           FROM completed c
+          WHERE s.automation_id = c.id AND s.id = $9
+            AND c.is_active AND c.deleted_at IS NULL
+            AND date_trunc('milliseconds', s.next_run_at) = $5::timestamptz
+            AND s.cron = $6 AND s.tz IS NOT DISTINCT FROM $7
+          RETURNING s.id`,
+        values,
+    );
+    return rows.length > 0;
+}
+
 /**
  * Status, heartbeat removal, attempt reset and the next slot commit as ONE
  * operation. Releasing first allows a second worker to pick up the old slot.
@@ -36,11 +66,6 @@ export async function finishClaim(db: Queryable, id: string, claim: string, resu
     const { lastStatus, lastRunAt, slot } = result;
     if (!claim || !lastStatus || lastStatus === 'running') throw new Error('Invalid automation claim completion');
     const values = [id, claim, lastStatus, lastRunAt ?? null];
-    const finish = `last_status = $3,
-                    last_run_at = COALESCE($4::timestamptz, a.last_run_at),
-                    attempts = CASE WHEN $3 = 'success' THEN 0 ELSE a.attempts END,
-                    running_instance_id = NULL, running_started_at = NULL, updated_at = NOW()`;
-    const held = `a.id = $1 AND a.running_instance_id = $2 AND a.last_status = 'running'`;
     if (!slot) {
         const { rows } = await db.query(
             `UPDATE automations a SET ${finish} WHERE ${held} RETURNING a.id`,
@@ -51,25 +76,7 @@ export async function finishClaim(db: Queryable, id: string, claim: string, resu
 
     const slotValues = [...values, slot.scheduledFor, slot.cron, slot.tz, slot.nextRunAt];
     if (slot.id) {
-        const { rows } = await db.query(
-            `WITH completed AS (
-                UPDATE automations a SET ${finish} WHERE ${held}
-                RETURNING a.id, a.is_active, a.deleted_at
-             )
-             UPDATE automation_schedules s
-                SET next_run_at = $8,
-                    last_run_at = COALESCE($4::timestamptz, s.last_run_at),
-                    last_status = $10, claimed_at = NULL,
-                    running_instance_id = NULL, updated_at = NOW()
-               FROM completed c
-              WHERE s.automation_id = c.id AND s.id = $9
-                AND c.is_active AND c.deleted_at IS NULL
-                AND date_trunc('milliseconds', s.next_run_at) = $5::timestamptz
-                AND s.cron = $6 AND s.tz IS NOT DISTINCT FROM $7
-              RETURNING s.id`,
-            [...slotValues, slot.id, slot.skipped ? 'skipped' : lastStatus],
-        );
-        return rows.length > 0;
+        return finishSecondaryClaim(db, [...slotValues, slot.id, slot.skipped ? 'skipped' : lastStatus]);
     }
 
     const { rows } = await db.query(
