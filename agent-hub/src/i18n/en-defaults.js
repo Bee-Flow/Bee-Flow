@@ -40410,6 +40410,7 @@ const EN_DEFAULTS = {
     "automation_library.webhook": "Webhook",
     "automation_library.webhook_hint": "Receive an HTTP request.",
     "automation_library.webhook_summary": "Runs when a system calls its URL",
+    "automation_library.writes": "Makes changes",
     "automation_notice.approval_title": "🛂 Approval needed: {title}",
     "automation_notice.approval_message": "{prompt} — open it to approve or reject.",
     "automation_notice.approval_message_default": "Approval requested — open it to approve or reject.",

@@ -129,8 +129,8 @@ function paletteScopes({ catalog, paletteLayers, scopeKey, scopedDef, flatDef, p
     };
     const positioned = positionedPaletteScope(palette, scopeKey, flatDef);
     const contextScope = {
-        // The same rules apply to the ribbon, an edge insert and a node's +.
         ...paletteScope,
+        mode: palette.edgeSource ? 'insert' : mode,
         inLayer: positioned.inLayer,
         canAddLayerOutput: positioned.canAddLayerOutput,
         suggested: smart.suggestedItems,

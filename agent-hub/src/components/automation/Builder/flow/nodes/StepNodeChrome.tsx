@@ -122,6 +122,10 @@ export function AddAfterButton({ nodeId, onAddAfter, chromeVisibility, firstStep
     return (
         <button
             type="button"
+            onKeyDown={event => {
+                // A keyboard press on + must not also select or open its node.
+                if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+            }}
             onClick={(e: ClickEvent) => { e.stopPropagation(); onAddAfter(nodeId); }}
             onMouseDown={stopDown}
             className={`nodrag nopan absolute flex items-center justify-center shadow-sm border bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] hover:border-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${placement}`}

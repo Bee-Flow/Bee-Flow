@@ -164,4 +164,5 @@ module.exports = {
     "automation_library.webhook": "Webhook",
     "automation_library.webhook_hint": "Receive an HTTP request.",
     "automation_library.webhook_summary": "Runs when a system calls its URL",
+    "automation_library.writes": "Makes changes",
 };

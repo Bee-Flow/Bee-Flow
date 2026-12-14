@@ -160,7 +160,8 @@
     "automation_library.view_runs": "Uitvoeringen van {title} bekijken",
     "automation_library.waiting": "Wachtend",
     "automation_library.webhook_hint": "Ontvang een HTTP-verzoek.",
-    "automation_library.webhook_summary": "Start als een systeem de URL aanroept"
+    "automation_library.webhook_summary": "Start als een systeem de URL aanroept",
+    "automation_library.writes": "Voert een actie uit"
   },
   "sameAsEnglish": [
     "automation_library.studio_app",

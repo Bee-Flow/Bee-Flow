@@ -25,6 +25,26 @@ describe('stepPalette — trigger catalog', () => {
     });
 });
 
+describe('contextual insertion', () => {
+    it('reserves trigger changes for the general palette, not a node or edge plus', () => {
+        const scope = { catalog, mode: 'insert' };
+        expect(buildStepGroups(scope).some(g => g.key === 'triggers')).toBe(false);
+        expect(buildSearchResults('trigger', scope).some(r => r.payload.kind === 'trigger')).toBe(false);
+        expect(buildSearchResults('trigger', { catalog }).some(r => r.payload.kind === 'trigger')).toBe(true);
+    });
+
+    it('ranks an exact step type ahead of partial app titles and respects the current app grant on every path', () => {
+        const app = { id: 'webpages', label: 'Webpages', actions: [{ name: 'set_metadata', label: 'Webpage set metadata', description: 'Edit the byline', sideEffect: true }] };
+        const scope = { catalog: { apps: [{ ...app, available: true }] } };
+        expect(buildSearchResults('set', scope)[0].payload.kind).toBe('set');
+        expect(buildSearchResults('byline', scope)[0].payload.tool).toBe('set_metadata');
+        expect(itemForKey('action:set_metadata', scope)?.payload.tool).toBe('set_metadata');
+        const expired = { catalog: { apps: [app] } };
+        expect(itemForKey('action:set_metadata', expired)).toBeNull();
+        expect(buildSearchResults('byline', expired)).toEqual([]);
+    });
+});
+
 describe('stepPalette — buildStepGroups', () => {
     it('returns the core ordered groups, plus Steps when present', () => {
         const keys = buildStepGroups({ catalog }).map(g => g.key);

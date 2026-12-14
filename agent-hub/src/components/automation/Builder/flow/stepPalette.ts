@@ -602,6 +602,12 @@ export function orderedAppCategories(catalog?: unknown) {
  * that could be used. Bare TRIGGERS, not additionalTriggerItems(): with no
  * trigger to replace, "Replaces the current trigger" describes nothing.
  */
+/** Only a general browse/search may change the entry points. The plus
+ * on a node or edge must always leave the existing triggers alone. */
+function canOfferTriggers(mode: string, inLayer: boolean, isBlockRoot: boolean) {
+    return mode !== 'insert' && !inLayer && !isBlockRoot;
+}
+
 export function buildStepGroups({ catalog = null, mode = 'step', layers = [], inLayer = false, canAddLayerOutput = false, isBlockRoot = false, canCreateLayer = true, hasFormTrigger = null, t = null }: PaletteScope = {}): StepGroup[] {
     if (mode === 'trigger') return [{ key: 'triggers', title: 'Trigger', items: TRIGGERS }];
     const blocks = isBlockRoot ? [] : (catalog?.steps || []).filter(s => s && s.available !== false);
@@ -639,7 +645,7 @@ export function buildStepGroups({ catalog = null, mode = 'step', layers = [], in
     const groups: StepGroup[] = [
         // Browsing has to find triggers too — search alone would still leave a
         // user who doesn't know the word "trigger" stuck (BFSF-325).
-        ...(!inLayer && !isBlockRoot ? [{ key: 'triggers', title: 'Trigger', items: additionalTriggerItems() }] : []),
+        ...(canOfferTriggers(mode, inLayer, isBlockRoot) ? [{ key: 'triggers', title: 'Trigger', items: additionalTriggerItems() }] : []),
         { key: 'ai', title: 'AI', items: AI_ITEMS.map(it => localised(it, t)) },
         { key: 'action', title: 'Action', kind: 'apps', categories: orderedAppCategories(catalog) },
         { key: 'flow', title: 'Flow', kind: 'sections', sections: flowSections },
@@ -685,15 +691,17 @@ const ALL_STATIC_ITEMS = [...AI_ITEMS, ...DATA_ITEMS, ...COLLECTION_ITEMS, ...LO
  * for the smart "Suggested" / "Frequently used" sections — or null if it can't
  * be resolved in the current scope (app unavailable, deleted flowlet, etc.).
  */
-export function itemForKey(key?: unknown, { catalog = null, layers = [] }: { catalog?: PaletteCatalog | null; layers?: PaletteLayer[] | null } = {}) {
+export function itemForKey(key?: unknown, { catalog = null, layers = [], t = null }: Pick<PaletteScope, 'catalog' | 'layers' | 't'> = {}) {
     if (!key || typeof key !== 'string') return null;
     const i = key.indexOf(':');
     if (i < 0) return null;
     const type = key.slice(0, i);
     const rest = key.slice(i + 1);
-    const asResult = (it?: Pick<PaletteItem, 'id' | 'icon' | 'label' | 'desc' | 'payload'> | null) => (it
-        ? { key: it.id, Icon: it.icon, label: it.label, secondary: it.desc, payload: it.payload }
-        : null);
+    const asResult = (it?: PaletteItem | null) => {
+        if (!it) return null;
+        const item = localised(it, t);
+        return { key: item.id, Icon: item.icon, label: item.label, secondary: item.desc, payload: item.payload };
+    };
 
     // Triggers used to resolve to null here, so a trigger a user reaches for
     // every day could never come back as a suggestion (BFSF-325).
@@ -735,7 +743,7 @@ export function itemForKey(key?: unknown, { catalog = null, layers = [] }: { cat
     }
     if (type === 'action') {
         for (const a of (catalog?.apps || [])) {
-            if (a.available === false) continue;
+            if (!a.available) continue;
             const act = (a.actions || []).find(x => x.name === rest);
             if (!act) continue;
             const integrationId = act.integrationId || resolveIntegrationFromTool(act.name) || a.id;
@@ -756,7 +764,7 @@ export function itemForKey(key?: unknown, { catalog = null, layers = [] }: { cat
  * Flat ranked search across every addable thing. Returns DATA only
  * (Icon = lucide component or null + integrationId/tool for app logos) —
  * the renderer builds the actual icon element. Buckets:
- *   0 exact label · 1 label startsWith · 2 label includes · 3 desc/keywords/tool includes
+ *   0 exact label, step type or tool · 1 label startsWith · 2 label includes · 3 desc/keywords/tool includes
  */
 export function buildSearchResults(query: unknown, { catalog = null, mode = 'step', layers = [], inLayer = false, canAddLayerOutput = false, isBlockRoot = false, hasFormTrigger = null, t = null }: PaletteScope = {}) {
     const q = String(query || '').trim().toLowerCase();
@@ -785,7 +793,7 @@ export function buildSearchResults(query: unknown, { catalog = null, mode = 'ste
     // thing a user searches for and used to return nothing (BFSF-325). Not
     // inside a flowlet (its trigger IS its input contract) or a loop body /
     // block root, where buildStepFromPayload rejects them anyway.
-    if (!inLayer && !isBlockRoot) {
+    if (canOfferTriggers(mode, inLayer, isBlockRoot)) {
         for (const t of additionalTriggerItems()) pushItem(t, 'Trigger');
     }
 
@@ -865,6 +873,10 @@ function wordMatcher(q: string): (hay: string) => boolean {
     return (hay: string) => words.every((tok: string) => hay.includes(tok));
 }
 
+function exactMatch(c: SearchCandidate, q: string, label: string, tool: string) {
+    return label === q || tool === q || (c.key === q && c.payload.kind === q);
+}
+
 function rank(candidates: SearchCandidate[], q: string) {
     // Bucket 4 (see wordMatcher) is additive and LAST: every whole-query
     // bucket keeps its meaning and its order, so nothing that matched
@@ -874,11 +886,13 @@ function rank(candidates: SearchCandidate[], q: string) {
     const ranked: Array<SearchCandidate & { _bucket: number }> = [];
     for (const c of candidates) {
         const label = (c.label || '').toLowerCase();
-        const desc = (c.secondary || c.description || '').toLowerCase();
+        const desc = `${c.secondary || ''} ${c.description || ''}`.toLowerCase();
         const tool = (c.tool || '').toLowerCase();
         const kw = (c.keywords || '').toLowerCase();
         let bucket = -1;
-        if (label === q) bucket = 0;
+        // A familiar step id such as "set" or "loop" must win over an
+        // unrelated app action containing that word in its display name.
+        if (exactMatch(c, q, label, tool)) bucket = 0;
         else if (label.startsWith(q)) bucket = 1;
         else if (label.includes(q)) bucket = 2;
         else if (desc.includes(q) || kw.includes(q) || tool.includes(q)) bucket = 3;

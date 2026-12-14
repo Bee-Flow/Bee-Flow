@@ -263,6 +263,17 @@ describe('AddStepMenu — the two smart lists do not repeat each other', () => {
         expect(row('Send email')).toHaveLength(2);
     });
 
+    it('does not let recent or suggested starts replace a trigger on an existing connection', async () => {
+        const user = userEvent.setup();
+        const item = reco('manual', 'My manual start', { kind: 'trigger', triggerKind: 'manual' });
+        render(<AddStepMenu scope={stub<ComponentProps<typeof AddStepMenu>['scope']>({
+            mode: 'insert', suggested: [item], frequent: [item],
+        })} />);
+        expect(screen.queryByText('My manual start')).toBeNull();
+        await user.type(screen.getByRole('combobox'), 'manual');
+        expect(screen.queryByText('Replaces the current trigger')).toBeNull();
+    });
+
     it('shows no reco blocks at all on the empty canvas (BFSF-367)', () => {
         // With no trigger yet, a "next step" cannot be placed — so suggesting
         // one, above the triggers that are the only legal pick, was pure noise
