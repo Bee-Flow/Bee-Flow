@@ -227,7 +227,7 @@ function placeFlow(columns: string[][], parents: Map<string, string[]>) {
             at[id] = { x: PAD + i * (CARD.width + GAP_X), y: top + row * (CARD.height + gap) };
         });
     });
-    return { at, width, height };
+    return { at, width, height, flow: true };
 }
 
 // Keep lanes stable in lineage view. Wrap relationship cards at a readable scale before adding a scrollbar.
@@ -247,19 +247,10 @@ export function placeCards(map: TablesMap, available = Infinity) {
         const left = pad + (widest - ids.length) * xStep / 2;
         byInputs(ids, parents, at, 'x').forEach((id, i) => { at[id] = { x: left + i * xStep, y: pad + r * (CARD.height + yGap) }; });
     });
-    return { at, width, height: pad * 2 + rows.length * CARD.height + Math.max(0, rows.length - 1) * yGap };
+    return { at, width, height: pad * 2 + rows.length * CARD.height + Math.max(0, rows.length - 1) * yGap, flow: false };
 }
 
-/** Where a line from the middle of card `a` towards the middle of card `b` leaves `a`'s edge. */
-export function edgePoint(a: Placed, b: Placed): Placed {
-    const ax = a.x + CARD.width / 2;
-    const ay = a.y + CARD.height / 2;
-    const dx = b.x + CARD.width / 2 - ax;
-    const dy = b.y + CARD.height / 2 - ay;
-    if (!dx && !dy) return { x: ax, y: ay };
-    const s = Math.min(dx ? (CARD.width / 2) / Math.abs(dx) : Infinity, dy ? (CARD.height / 2) / Math.abs(dy) : Infinity);
-    return { x: ax + dx * s, y: ay + dy * s };
-}
+export type MapLayout = ReturnType<typeof placeCards>;
 
 export type NextStep =
     | { kind: 'waiting' | 'failed' | 'link' | 'make_model'; card: TableCard }

@@ -6,7 +6,8 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn as T } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import TableDetails, { CardStatusLabel, FieldLine, KIND_ICON, kindText, type SelectionActions } from './TableDetails';
-import { CARD, edgePoint } from './tablesMapModel';
+import { CARD, type MapLayout } from './tablesMapModel';
+import { cardRoute, routePath } from './tableConnections';
 import type { CardLine, Placed, TableCard, TablesMap } from './tablesMapModel';
 import { useMapViewport } from './useMapViewport';
 
@@ -85,15 +86,14 @@ function Endpoint({ point, glyph }: { point: Placed; glyph: string }) {
     </g>;
 }
 
-function Line({ line, at, arrow, name, t }: { line: CardLine; at: Record<string, Placed>; arrow: string; name: (id: string) => string; t: T }) {
-    const a = at[line.from];
-    const b = at[line.to];
-    if (!a || !b) return null;
+function Line({ line, layout, arrow, name, t }: { line: CardLine; layout: MapLayout; arrow: string; name: (id: string) => string; t: T }) {
+    const route = cardRoute(layout, line);
+    if (!route) return null;
     const link = line.kind === 'links';
-    const { from, to, path, one, many } = linePath(a, b, !link);
+    const { from, to, one, many } = route;
     return (
         <g data-line={line.kind} data-from={line.from} data-to={line.to}>
-            <path d={path} stroke="currentColor" strokeWidth={1.6} fill="none" strokeDasharray={link ? undefined : '5 4'}
+            <path d={routePath(route)} strokeLinejoin="round" stroke="currentColor" strokeWidth={1.6} fill="none" strokeDasharray={link ? undefined : '5 4'}
                 markerEnd={link ? undefined : `url(#${arrow})`}>
                 <title>{lineTitle(line, name, t)}</title>
             </path>
@@ -102,27 +102,6 @@ function Line({ line, at, arrow, name, t }: { line: CardLine; at: Record<string,
             <circle cx={to.x} cy={to.y} r={2} fill="currentColor" />
         </g>
     );
-}
-
-/** Separate sibling ports so the two ends of a one-to-many link are legible at normal zoom. */
-function linePath(a: Placed, b: Placed, flow: boolean) {
-    if (flow && b.x > a.x) {
-        const from = { x: a.x + CARD.width, y: a.y + CARD.height / 2 };
-        const to = { x: b.x, y: b.y + CARD.height / 2 };
-        const mid = (from.x + to.x) / 2;
-        const path = `M${from.x} ${from.y} C${mid} ${from.y}, ${mid} ${to.y}, ${to.x} ${to.y}`;
-        return { from, to, path, one: to, many: from };
-    }
-    const direction = Math.sign(b.y - a.y);
-    const side = Math.sign(b.x - a.x);
-    const offset = Math.min(68, Math.abs(b.x - a.x) * 0.3) * side;
-    const from = direction ? { x: a.x + CARD.width / 2 + offset, y: a.y + (direction > 0 ? CARD.height : 0) } : edgePoint(a, b);
-    const to = direction ? { x: b.x + CARD.width / 2 - offset, y: b.y + (direction < 0 ? CARD.height : 0) } : edgePoint(b, a);
-    const mid = (from.y + to.y) / 2;
-    const dx = direction ? 0 : side * 15;
-    const dy = direction * 15;
-    const path = `M${from.x} ${from.y} L${from.x + dx} ${from.y + dy} C${from.x} ${mid}, ${to.x} ${mid}, ${to.x - dx} ${to.y - dy} L${to.x} ${to.y}`;
-    return { from, to, path, many: { x: from.x + dx, y: from.y + dy }, one: { x: to.x - dx, y: to.y - dy } };
 }
 
 function searchMap(map: TablesMap, words: string): TablesMap {
@@ -150,7 +129,7 @@ function Viewport({ shown, selected, select, p }: { shown: TablesMap; selected?:
                             <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
                         </marker>
                     </defs>
-                    {shown.lines.map((l) => <Line key={JSON.stringify(l)} line={l} at={at} arrow={arrow} name={name} t={t} />)}
+                    {shown.lines.map((l) => <Line key={JSON.stringify(l)} line={l} layout={v.layout} arrow={arrow} name={name} t={t} />)}
                     {shown.cards.map((c) => <Card key={c.id} card={c} at={at[c.id]} active={selected === c.id} select={select} onOpen={p.onOpen} onActivity={p.onActivity} />)}
                 </svg>
             </div>
