@@ -249,7 +249,7 @@ test('a Wait refreshes the automations-row running marker, not just the in-proce
         'the deadline extension must also push the automations row forward — otherwise the reaper clears the '
         + 'concurrency marker mid-sleep and the scheduler starts a second run of the same automation');
     assert.strictEqual(markerTouches[0][0], 'auto-1');
-    assert.strictEqual(markerTouches[0][1], runner.INSTANCE_ID);
+    assert.strictEqual(markerTouches[0][1], `${runner.INSTANCE_ID}:${result.id}`);
 });
 
 test('a dry-run never touches the marker (it never took one)', async () => {

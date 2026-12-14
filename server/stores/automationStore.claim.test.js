@@ -68,13 +68,11 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
         const claim1 = await store.claimDueAutomations('worker-X', 10);
         assert.ok(claim1.find(r => r.id === id));
 
-        await store.releaseAutomation(id);
-        // Reset last_status manually (release alone keeps last_status — the
-        // runner sets it to success/error before releasing).
-        await pool.query(`UPDATE automations SET last_status = NULL WHERE id = $1`, [id]);
-
+        await store.releaseAutomation(id, 'worker-X', { lastStatus: 'success' });
         const claim2 = await store.claimDueAutomations('worker-Y', 10);
         assert.ok(claim2.find(r => r.id === id), 'released row claimable again');
+        assert.equal(await store.releaseAutomation(id, 'worker-X', { lastStatus: 'error' }), false);
+        assert.equal(await store.touchAutomationRunning(id, 'worker-Y'), true);
     });
 
     // ── Test 3: reaper resets stuck rows + bumps attempts ───────────────

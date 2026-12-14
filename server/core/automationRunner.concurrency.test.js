@@ -82,13 +82,17 @@ const storeStub = {
         if (i >= 0) list[i] = row; else list.push(row);
     },
     // §WS2.4 marker. The runner treats an explicit `false` as "already running";
-    // a throw is caught and treated as fail-open (true).
+    // a throw indicates a failed reservation, not permission to run.
     markRunning: async () => {
         spies.markRunning += 1;
         if (spies.markRunningResult === 'throw') throw new Error('infra blip');
         return spies.markRunningResult;
     },
-    releaseAutomation: async () => { spies.releaseAutomation += 1; },
+    releaseAutomation: async (id, claim, result) => {
+        spies.releaseAutomation += 1;
+        if (result.lastStatus && result.lastRunAt) spies.updateAutomationLastStatus += 1;
+        if (result.lastStatus === 'success') spies.resetAttempts += 1;
+    },
     resetAttempts: async () => { spies.resetAttempts += 1; },
     updateAutomation: async (id, updates) => {
         if (updates && Object.prototype.hasOwnProperty.call(updates, 'lastStatus')) {
@@ -209,15 +213,15 @@ test('§WS2.4 — live run with markRunning=true walks the DAG normally', async 
     assert.strictEqual(spies.updateAutomationLastStatus, 1, 'live run wrote lastStatus');
 });
 
-test('§WS2.4 — markRunning that THROWS fails open (run proceeds)', async () => {
-    // An infra error on the marker must not block the run: catch → true.
+test('§WS2.4 — a failed claim ends in an error without dispatching steps or touching a competing run', async () => {
     spies.markRunningResult = 'throw';
-
     const result = await runner.executeAutomation(freshAutomation(), { triggerKind: 'manual', mode: 'live' });
-
-    assert.strictEqual(result.status, 'success', `fail-open run succeeded (got ${result.status})`);
-    const steps = await storeStub.getRunSteps(result.id);
-    assert.ok(steps.some(s => s.stepId === 'A'), 'DAG ran despite marker throwing');
+    assert.strictEqual(result.status, 'error');
+    assert.strictEqual(result.errorClass, 'run_claim_failed');
+    assert.doesNotMatch(result.error, /infra blip/);
+    assert.deepStrictEqual(await storeStub.getRunSteps(result.id), []);
+    assert.strictEqual(spies.releaseAutomation, 0);
+    assert.strictEqual(spies.updateAutomationLastStatus, 0);
 });
 
 test('§WS2.4 — a run the SCHEDULER claimed is never blocked by markRunning (marker skipped)', async () => {

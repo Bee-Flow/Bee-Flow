@@ -28,7 +28,7 @@ Object.assign(storeStub, memory.methods, {
         isTest: !!args.isTest, startedByUserId: args.startedByUserId ?? null, profile: args.runProfile ?? null,
     }),
     markRunning: async (id) => { markerCalls.push(['markRunning', id]); return !busy; },
-    releaseAutomation: async (id) => { markerCalls.push(['releaseAutomation', id]); },
+    releaseAutomation: async (id, token, result) => { markerCalls.push(['releaseAutomation', id, result, token]); },
     updateAutomation: async (id, patch) => { markerCalls.push(['updateAutomation', id, Object.keys(patch).sort().join(',')]); return true; },
     touchAutomationRunning: async (id) => { markerCalls.push(['touchAutomationRunning', id]); },
 });
@@ -82,7 +82,7 @@ test('a production run still claims, releases and records the last status', asyn
     const kinds = markerCalls.map((c) => c[0]);
     assert.ok(kinds.includes('markRunning'));
     assert.ok(kinds.includes('releaseAutomation'));
-    assert.ok(markerCalls.some((c) => c[0] === 'updateAutomation' && c[2] === 'lastRunAt,lastStatus'));
+    assert.ok(markerCalls.some((c) => c[0] === 'releaseAutomation' && c[2].lastRunAt && c[2].lastStatus === 'success' && c[3].endsWith(':' + run.id)));
 });
 
 test('a production run is still skipped while the marker is held', async () => {
@@ -128,7 +128,7 @@ function scheduledAutomation() {
     };
 }
 const scheduleKinds = () => markerCalls.map((c) => c[0]);
-const scheduleWroteLastStatus = () => markerCalls.some((c) => c[0] === 'updateAutomation' && c[2].includes('lastStatus'));
+const scheduleWroteLastStatus = () => markerCalls.some((c) => c[0] === 'releaseAutomation' && c[2].lastStatus);
 
 test('a run the scheduler claimed does not ask for the marker again, and releases it', async () => {
     const run = await runner.executeAutomation(scheduledAutomation(), { triggerKind: 'schedule', mode: 'live', markerClaimed: true });

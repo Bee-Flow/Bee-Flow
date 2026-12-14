@@ -66,20 +66,23 @@ test('createStep: the row and its v1 land together', async () => {
     assert.strictEqual(await count('SELECT COUNT(*)::int AS n FROM automation_versions WHERE automation_id = $1 AND version = 1', [s.id]), 1);
 });
 
-test('claimDueAutomations with nothing due ends its transaction once', async () => {
-    const db = require('../../db');
-    const connect = db.pool.connect;
-    /** @type {string[]} */
-    const sent = [];
-    db.pool.connect = /** @type {any} */ (async () => {
-        const c = await connect();
-        return { query: (sql, params) => { sent.push(String(sql).trim().split(/\s+/)[0]); return c.query(sql, params); }, release: () => c.release() };
-    });
-    try {
-        const { claimDueAutomations } = require('./automations');
-        assert.deepStrictEqual(await claimDueAutomations('worker-1'), []);
-    } finally {
-        db.pool.connect = connect;
-    }
-    assert.deepStrictEqual(sent.filter((s) => s === 'COMMIT' || s === 'ROLLBACK'), ['COMMIT']);
+test('claimDueAutomations ignores a deferred owner lookup and atomically takes the next row', async () => {
+    const { claimDueAutomations, releaseAutomation } = require('./automations');
+    assert.deepStrictEqual(await claimDueAutomations('worker-1'), []);
+    /** @param {string} title */
+    const createDue = async (title) => {
+        const a = await createAutomation({ userId: 'schedule-owner', title, definition: DEF, triggerType: 'schedule' });
+        assert.ok(a);
+        await pg.query(`UPDATE automations SET is_active = TRUE, is_draft = FALSE, next_run_at = NOW() WHERE id = $1`, [a.id]);
+        return a.id;
+    };
+    const first = await createDue('First');
+    const second = await createDue('Second');
+    const rows = await claimDueAutomations('worker-1', 1, [first]);
+    assert.deepStrictEqual(rows.map(r => r?.id), [second]);
+    assert.strictEqual(rows[0]?.runningInstanceId, 'worker-1');
+    assert.deepStrictEqual((await claimDueAutomations('worker-2')).map(r => r?.id), [first]);
+    assert.deepStrictEqual(await claimDueAutomations('worker-3'), []);
+    assert.strictEqual(await releaseAutomation(second, 'worker-1', { lastStatus: 'success' }), true);
+    assert.deepStrictEqual((await claimDueAutomations('worker-3')).map(r => r?.id), [second]);
 });

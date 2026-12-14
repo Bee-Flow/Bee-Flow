@@ -24,7 +24,7 @@ const { bindingMissSummary } = require('./bindingMisses');
 const { truncationSummary } = require('./truncations');
 // What this module needs from automation/ (a feature) comes through ./featurePorts.js.
 const { runnerPort, hasRunnerPort } = require('./featurePorts');
-const { releaseMarker, notifyRunEnd, advancePrimarySchedule } = require('./runFinalizeEffects');
+const { releaseMarker, notifyRunEnd } = require('./runFinalizeEffects');
 const { extendJourneyTablesForPause } = require('./tables/pauseExpiry');
 const log = require('../../telemetry/log');
 
@@ -141,8 +141,8 @@ async function writeTerminalRow(deps, { run, firstRunNeedsConfirm, runStatus, fi
 async function finalizeRun(deps, {
     automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm,
     outcome: { runResult, runErrorObj, runErrorMsg, runStatus },
-    ownsMarker, schedule, rootStepId, triggerKind, effectiveMode, testRun, profile = null,
-    onRunFinished, emitLifecycle, scheduleClaimed = false,
+    claim, triggerKind, effectiveMode, testRun,
+    onRunFinished, emitLifecycle,
 }) {
     const { automationStore, loadApprovalLifecycle } = deps;
     const { ApprovalRequiredError } = deps.engine;
@@ -213,6 +213,9 @@ async function finalizeRun(deps, {
     // stamp "completed" on the answers row once the journey has no more pages
     // to ask. Best-effort by the same contract: bookkeeping never takes a
     // run down.
+    // Refreshes triggered by the completion event should see the new status.
+    await releaseMarker(deps, { automation, claim, runStatus: finalStatus, finishedAt });
+
     if (typeof onRunFinished === 'function') {
         try { await onRunFinished(run, { status: finalStatus }); } catch (e) {
             log.warn(`[automationRunner] onRunFinished hook failed for run ${run.id}: ${/** @type {Error} */ (e).message}`);
@@ -224,13 +227,6 @@ async function finalizeRun(deps, {
         emitLifecycle('run.finished', { status: finalStatus, durationMs: Date.now() - startedAt, handledErrorCount });
     }
 
-    // The primary schedule moves on BEFORE the marker is released, like a
-    // secondary one does inside releaseMarker. Released first, the row is free
-    // (last_status off 'running') with next_run_at still in the past for as
-    // long as the notifications below take, and the next tick of any instance
-    // claims the same slot a second time.
-    await advancePrimarySchedule(deps, { automation, firstRunNeedsConfirm, schedule, triggerKind, scheduleClaimed });
-    if (ownsMarker) await releaseMarker(deps, { automation, firstRunNeedsConfirm, runStatus, finishedAt, schedule, rootStepId, profile });
     await notifyRunEnd(deps, { automation, run, firstRunNeedsConfirm, runStatus, runErrorObj, summary, userSafeError, triggerKind, effectiveMode, testRun, approvalRow, resumed: !!ctx?.resumedFromStepId });
 
     return withLastOutput(await automationStore.getRun(run.id), runResult?.lastOutput ?? null);

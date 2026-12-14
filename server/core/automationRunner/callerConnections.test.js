@@ -127,7 +127,7 @@ const FLOW = { steps: [{ type: 'integration_action', tool: 'gmail_search' }] };
 const automation = { id: 'a1', userId: OWNER, definition: FLOW };
 const gate = (deps, extra = {}) => applyCallerOnly(deps, {
     callerUserId: CALLER, automation, runOrgId: ORG, effectiveMode: 'live',
-    failCtx: { run: { id: 'r1' }, heartbeatTimer: null, startedAt: Date.now(), automation, ownsMarker: true, emitLifecycle: () => {} },
+    failCtx: { run: { id: 'r1' }, heartbeatTimer: null, startedAt: Date.now(), automation, claim: { token: 'lease' }, emitLifecycle: () => {} },
     ...extra,
 });
 const failedWith = (deps) => deps.calls.updateRun[0]?.patch.errorClass;

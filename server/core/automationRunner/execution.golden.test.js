@@ -61,7 +61,11 @@ const storeStub = {
         if (r) (r._steps ||= []).push(rec);
     },
     markRunning: async () => { trace.push('markRunning'); return markRunningAnswer; },
-    releaseAutomation: async () => { trace.push('releaseAutomation'); },
+    releaseAutomation: async (id, token, { lastRunAt, lastStatus, slot }) => {
+        const move = slot ? `:${slot.id || 'primary'}:${slot.nextRunAt ? 'next' : slot.disable ? 'disable' : 'none'}` : '';
+        trace.push(`releaseAutomation:${lastRunAt ? 'lastRunAt,' : ''}lastStatus=${lastStatus}${move}`);
+        return true;
+    },
     resetAttempts: async () => { trace.push('resetAttempts'); },
     updateAutomation: async (id, patch) => {
         const shown = Object.keys(patch).sort().map(k => (k === 'isActive' || k === 'lastStatus' ? `${k}=${patch[k]}` : (k === 'nextRunAt' ? `${k}=${patch[k] ? 'set' : 'null'}` : k))).join(',');
@@ -190,10 +194,8 @@ test('a live run: created, marked, started, stepped, finalised, released, notifi
         'updateRun:success:durationMs,error,finishedAt,status,summary',
         'resolveRunOutcome:success',
         'updateRun:-:outcome',
+        'releaseAutomation:lastRunAt,lastStatus=success',
         'emit:run.finished',
-        'updateAutomation:lastRunAt,lastStatus=success',
-        'releaseAutomation',
-        'resetAttempts',
         'notify:onSuccess:🤖 Golden',
         'getRun',
     ]);
@@ -253,8 +255,7 @@ test('a payload the shield blocks fails the run before any step, and releases th
         'updateRun:error:durationMs,error,errorClass,finishedAt,status,summary',
         'resolveRunOutcome:error',
         'updateRun:-:outcome',
-        'updateAutomation:lastRunAt,lastStatus=error',
-        'releaseAutomation',
+        'releaseAutomation:lastRunAt,lastStatus=error',
         'emit:run.failed',
         'getRun',
     ]);
@@ -299,9 +300,8 @@ test('a failing step records every attempt, then the run fails with a sanitised 
         'updateRun:error:durationMs,error,errorClass,finishedAt,status,summary',
         'resolveRunOutcome:error',
         'updateRun:-:outcome',
+        'releaseAutomation:lastRunAt,lastStatus=error',
         'emit:run.failed',
-        'updateAutomation:lastRunAt,lastStatus=error',
-        'releaseAutomation',
         'notify:onError:⚠️ Automation failed: Golden',
         'getRun',
     ]);
@@ -347,9 +347,8 @@ test('an approval pauses the run: token minted, row awaiting, approval created, 
         'createApprovalOnPause',
         'resolveRunOutcome:awaiting_approval',
         'updateRun:-:outcome',
+        'releaseAutomation:lastRunAt,lastStatus=awaiting_approval',
         'emit:run.finished',
-        'updateAutomation:lastRunAt,lastStatus=awaiting_approval',
-        'releaseAutomation',
         'approvalNotificationTargets',
         'notify:onApproval:automation.notify.approval_needed',
         'getRun',
@@ -357,18 +356,16 @@ test('an approval pauses the run: token minted, row awaiting, approval created, 
     assert.deepStrictEqual(flushedAt, [terminalWrite()], 'the paused run hands its vault over before the row says awaiting');
 });
 
-test('a primary schedule run advances next_run_at before the marker is released', async () => {
+test('a primary schedule run advances next_run_at while releasing the marker', async () => {
     // Before the release, like a secondary schedule: a row that is free while
     // its slot is still due is claimed again by the next tick
     // (runFinalize.scheduleOrder.test.js).
     const def = automation([SET], { triggerType: 'schedule', scheduleCron: '0 9 * * *', scheduleTz: 'Europe/Amsterdam' });
     const row = await executeAutomation(def, { triggerKind: 'schedule', markerClaimed: true });
     assert.strictEqual(row.status, 'success');
-    assert.deepStrictEqual(trace.slice(-6), [
-        'updateAutomation:nextRunAt=set',
-        'updateAutomation:lastRunAt,lastStatus=success',
-        'releaseAutomation',
-        'resetAttempts',
+    assert.deepStrictEqual(trace.slice(-4), [
+        'releaseAutomation:lastRunAt,lastStatus=success:primary:next',
+        'emit:run.finished',
         'notify:onSuccess:🤖 Golden',
         'getRun',
     ]);
@@ -378,12 +375,10 @@ test('a primary schedule run advances next_run_at before the marker is released'
 test('a primary cron with no future match disables the schedule and says so', async () => {
     const def = automation([SET], { triggerType: 'schedule', scheduleCron: '0 0 31 2 *', scheduleTz: 'Europe/Amsterdam' });
     await executeAutomation(def, { triggerKind: 'schedule', markerClaimed: true });
-    assert.deepStrictEqual(trace.slice(-7), [
-        'updateAutomation:isActive=false,nextRunAt=null',
+    assert.deepStrictEqual(trace.slice(-5), [
+        'releaseAutomation:lastRunAt,lastStatus=success:primary:disable',
         'notify:onError:automation.notify.schedule_disabled',
-        'updateAutomation:lastRunAt,lastStatus=success',
-        'releaseAutomation',
-        'resetAttempts',
+        'emit:run.finished',
         'notify:onSuccess:🤖 Golden',
         'getRun',
     ]);
@@ -391,14 +386,11 @@ test('a primary cron with no future match disables the schedule and says so', as
 
 test('a secondary schedule advances its own row before the marker is released, never the primary', async () => {
     const def = automation([SET], { triggerType: 'schedule', scheduleCron: '0 9 * * *', scheduleTz: 'Europe/Amsterdam' });
-    await executeAutomation(def, { triggerKind: 'schedule', schedule: { id: 'sch-2', cron: '0 0 31 2 *', tz: 'Europe/Amsterdam' } });
-    const tail = trace.slice(trace.indexOf('updateAutomation:lastRunAt,lastStatus=success'));
-    assert.deepStrictEqual(tail, [
-        'updateAutomation:lastRunAt,lastStatus=success',
-        'advanceSchedule:sch-2:none:success',
+    await executeAutomation(def, { triggerKind: 'schedule', markerClaimed: true, schedule: { id: 'sch-2', cron: '0 0 31 2 *', tz: 'Europe/Amsterdam' } });
+    assert.deepStrictEqual(trace.slice(-5), [
+        'releaseAutomation:lastRunAt,lastStatus=success:sch-2:none',
         'notify:onError:automation.notify.schedule_idle',
-        'releaseAutomation',
-        'resetAttempts',
+        'emit:run.finished',
         'notify:onSuccess:🤖 Golden',
         'getRun',
     ]);

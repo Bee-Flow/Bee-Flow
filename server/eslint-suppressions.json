@@ -3458,11 +3458,6 @@
       "count": 1
     }
   },
-  "core/automationRunner/scheduler/ticks.js": {
-    "max-depth": {
-      "count": 2
-    }
-  },
   "core/automationRunner/sessionResolution.js": {
     "complexity": {
       "count": 1

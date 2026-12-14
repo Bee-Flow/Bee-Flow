@@ -46,12 +46,11 @@ const sleep = (ms) => new Promise((resolve) => {
     if (t.unref) t.unref();
 });
 
-async function acquireRunMarker(deps, automationId, triggerKind, { wait = true } = {}) {
+async function acquireRunMarker(deps, automationId, triggerKind, { wait = true, token = deps.engine.INSTANCE_ID } = {}) {
     const { automationStore } = deps;
-    const { INSTANCE_ID } = deps.engine;
-    // Fail OPEN on an infra error (catch→true); only the explicit `false`
-    // "already running" contract blocks a concurrent run.
-    const attempt = () => automationStore.markRunning(automationId, INSTANCE_ID).catch(() => true);
+    // A storage failure gives no evidence that we hold this marker. Leave
+    // the DAG untouched and let the caller record a failed start.
+    const attempt = () => automationStore.markRunning(automationId, token);
     let acquired = await attempt();
     if (acquired !== false || !wait || !WAITS_FOR_MARKER.has(triggerKind) || CONCURRENT_WAIT_MS <= 0) return acquired;
     log.info(`[AutomationRunner] ${automationId} already running — ${triggerKind} run waits up to ${Math.round(CONCURRENT_WAIT_MS / 1000)}s for it to finish`);
@@ -114,7 +113,7 @@ function makeLifecycleEmitter({ run, automation, effectiveMode, startedByUserId 
  *   `skipped` with the cancelled run row (lastOutput attached) when the run
  *   was dropped because the automation was already running.
  */
-async function claimRunMarker(deps, { automation, run, runPolicy, triggerKind, effectiveMode, isResume, startedAt, emitLifecycle, holdsMarker = true, markerClaimed = false }) {
+async function claimRunMarker(deps, { automation, run, runPolicy, triggerKind, effectiveMode, isResume, startedAt, emitLifecycle, holdsMarker = true, markerClaimed = false, token = deps.engine.INSTANCE_ID }) {
     const { automationStore, clearRunCancellation } = deps;
     // §WS2.4 — concurrency guard. markRunning atomically flips the automations
     // row to 'running' and RETURNS FALSE if a run is already in flight. We honour
@@ -161,7 +160,7 @@ async function claimRunMarker(deps, { automation, run, runPolicy, triggerKind, e
     if (!markerClaimed && effectiveMode === 'live') {
         // Event/webhook runs wait (bounded) for a busy automation instead of
         // being dropped — see acquireRunMarker. A resume never waits.
-        const acquired = await acquireRunMarker(deps, automation.id, triggerKind, { wait: !isResume && !parallel });
+        const acquired = await acquireRunMarker(deps, automation.id, triggerKind, { wait: !isResume && !parallel, token });
         if (acquired === false && (isResume || parallel)) {
             log.warn(`[AutomationRunner] ${automation.id} already running — ${isResume ? `resuming run ${run.id} alongside it (a resume is a continuation, not a new trigger)` : `running ${run.id} alongside it (concurrency: parallel)`}`);
             ownsMarker = false;
@@ -177,16 +176,15 @@ async function claimRunMarker(deps, { automation, run, runPolicy, triggerKind, e
             clearRunCancellation(run.id);
             emitLifecycle('run.started', { triggerKind, mode: effectiveMode, title: automation.title || null, kind: automation.kind || 'automation', version: automation.version });
             emitLifecycle('run.finished', { status: 'cancelled', durationMs: Date.now() - startedAt });
-            return { ownsMarker, skipped: true, row: withLastOutput(await automationStore.getRun(run.id).catch(() => ({ ...run, status: 'cancelled' })), null) };
+            return { ownsMarker: false, skipped: true, row: withLastOutput(await automationStore.getRun(run.id).catch(() => ({ ...run, status: 'cancelled' })), null) };
         }
     }
     return { ownsMarker, skipped: false, row: null };
 }
 
 /** The marker refresh the heartbeat and a deadline extension call. */
-function makeRunMarkerToucher(deps, { ownsMarker, automation }) {
+function makeRunMarkerToucher(deps, { claim, automation, cancelController }) {
     const { automationStore } = deps;
-    const { INSTANCE_ID } = deps.engine;
     // Keep the AUTOMATIONS-row running marker fresh (A8 / W5-16).
     //
     // The run row has a heartbeat; the automations row had only
@@ -201,12 +199,17 @@ function makeRunMarkerToucher(deps, { ownsMarker, automation }) {
     // the run row alive makes both clocks derive from one fact — this runner
     // process is still here — instead of from two unrelated numbers. A crashed
     // pod stops heartbeating and is still reaped exactly as before.
-    const touchRunMarker = () => {
-        if (!ownsMarker) return;
-        // Capability-checked: a store build without the marker touch keeps the
-        // old behaviour rather than throwing on every heartbeat tick.
-        try { automationStore.touchAutomationRunning?.(automation.id, INSTANCE_ID)?.catch?.((e) => bestEffort('core/automationRunner/runHeartbeat:touchRunMarker', e)); }
-        catch (err) { bestEffort('core/automationRunner/runHeartbeat:touchRunMarker#2', err); /* the marker refresh must never break a run */ }
+    const touchRunMarker = async () => {
+        if (!claim) return;
+        try {
+            const held = await automationStore.touchAutomationRunning?.(automation.id, claim.token);
+            // A transient DB error says nothing about ownership. An explicit
+            // false means the lease is gone. Stop before any further steps.
+            if (held === false && !cancelController.signal.aborted) {
+                log.warn(`[AutomationRunner] ${automation.id} lost its running claim; stopping the run`);
+                cancelController.abort();
+            }
+        } catch (e) { bestEffort('core/automationRunner/runHeartbeat:touchRunMarker', e); }
     };
     return touchRunMarker;
 }

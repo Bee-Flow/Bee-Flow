@@ -13,6 +13,7 @@ const { planVersionWrite } = require('../../automation/diffSummary');
 // a working-copy write never moves the live copy (see lifecycle.js).
 const { AUTOMATION_SELECT, LIVE_INVARIANT_SQL, stripLiveFollowingFields } = require('./lifecycle');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
+const { finishClaim } = require('./runClaims.mts');
 const { reapStuckRuns } = require('./runReaper');
 
 /** @typedef {{ definition?: Record<string, unknown>, projectId?: string | null, [key: string]: unknown }} AutomationUpdates */
@@ -205,7 +206,7 @@ async function getDueAutomations() {
     await initDB();
     const rows = await getAll(
         `SELECT * FROM automations
-         WHERE is_active = TRUE
+         WHERE is_active = TRUE AND deleted_at IS NULL
            AND is_draft = FALSE
            AND trigger_type = 'schedule'
            AND next_run_at IS NOT NULL
@@ -226,36 +227,29 @@ async function getDueAutomations() {
  * a runner crashed between read and mark.
  * @param {string} instanceId
  * @param {number} [limit]
+ * @param {string[]} [deferred] owner lookups to retry on a later pass
  */
-async function claimDueAutomations(instanceId, limit = 20) {
+async function claimDueAutomations(instanceId, limit = 20, deferred = []) {
     await initDB();
-    return withTransaction(async (client) => {
-        const sel = await client.query(
-            `SELECT id FROM automations
-             WHERE is_active = TRUE
+    const { rows } = await pool.query(
+        `WITH due AS (
+            SELECT id FROM automations
+             WHERE is_active = TRUE AND deleted_at IS NULL
                AND is_draft = FALSE
                AND trigger_type = 'schedule'
-               AND next_run_at IS NOT NULL
-               AND next_run_at <= NOW()
-               AND (last_status IS NULL OR last_status != 'running')
-             ORDER BY next_run_at ASC
-             LIMIT $1
-             FOR UPDATE SKIP LOCKED`,
-            [limit],
-        );
-        if (sel.rows.length === 0) return [];
-        const ids = sel.rows.map(r => r.id);
-        const upd = await client.query(
-            `UPDATE automations
-                SET last_status = 'running',
-                    running_instance_id = $1,
-                    running_started_at = NOW()
-              WHERE id = ANY($2::text[])
-              RETURNING *`,
-            [instanceId, ids],
-        );
-        return upd.rows.map(rowToAutomation);
-    });
+               AND next_run_at IS NOT NULL AND next_run_at <= NOW()
+               AND last_status IS DISTINCT FROM 'running'
+               AND id <> ALL($3::text[])
+             ORDER BY next_run_at ASC, id ASC
+             LIMIT $1 FOR UPDATE SKIP LOCKED
+         )
+         UPDATE automations a
+            SET last_status = 'running', running_instance_id = $2, running_started_at = NOW()
+           FROM due WHERE a.id = due.id
+         RETURNING a.*`,
+        [limit, instanceId, deferred],
+    );
+    return rows.map(rowToAutomation);
 }
 
 /**
@@ -275,7 +269,7 @@ async function markRunning(id, instanceId) {
             SET last_status = 'running',
                 running_instance_id = $1,
                 running_started_at = NOW()
-          WHERE id = $2
+          WHERE id = $2 AND deleted_at IS NULL
             AND (last_status IS NULL OR last_status != 'running')
           RETURNING id`,
         [instanceId, id],
@@ -284,20 +278,13 @@ async function markRunning(id, instanceId) {
 }
 
 /**
- * Clear the running marker on an automation. Called from the runner's
- * finally block so a crash mid-execution leaves running_started_at set
- * for the reaper to find.
  * @param {string} id
+ * @param {string} claim
+ * @param {import('./runClaims.mts').Completion} result
  */
-async function releaseAutomation(id) {
+async function releaseAutomation(id, claim, result) {
     await initDB();
-    await run(
-        `UPDATE automations
-            SET running_instance_id = NULL,
-                running_started_at = NULL
-          WHERE id = $1`,
-        [id],
-    );
+    return finishClaim(pool, id, claim, result);
 }
 
 /**
@@ -367,7 +354,7 @@ async function reapStuckAutomations({ staleAfterMs = 10 * 60_000, maxAttempts = 
                 -- marker, so such a row refuses EVERY future run — and with
                 -- running_started_at NULL, clause (a) could never see it, so
                 -- nothing ever repaired it. It happens whenever
-                -- releaseAutomation runs without a lastStatus write beside it
+                -- a legacy runner clears its marker separately from the status
                 -- (a crash between the two, the scheduler's beta-lookup catch,
                 -- or an operator clearing a stuck marker by hand). The
                 -- NOT EXISTS is what makes it safe: a genuinely running
@@ -485,15 +472,6 @@ async function deleteRunsOlderThan(cutoffIso, { limit = 5000 } = {}) {
         [cutoffIso, limit],
     );
     return rowCount || 0;
-}
-
-/**
- * Reset the attempts counter after a successful run.
- * @param {string} id
- */
-async function resetAttempts(id) {
-    await initDB();
-    await run(`UPDATE automations SET attempts = 0 WHERE id = $1`, [id]);
 }
 
 /**
@@ -672,4 +650,4 @@ async function deleteAutomationWith(q, id, { managedWrite = null, managedParts =
     return r.rows.length > 0;
 }
 
-module.exports = { createAutomation, getAutomation, getAutomationsForUser, getAutomationsForProject, countAutomationsForProject, clearProjectFromAutomations, getDueAutomations, claimDueAutomations, markRunning, releaseAutomation, touchAutomationRunning, reapStuckAutomations, reapExpiredApprovals, reapExpiredFormWaits, reapStuckRuns, deleteRunsOlderThan, resetAttempts, updateAutomation, updateAutomationWith, deleteAutomation, deleteAutomationWith };
+module.exports = { createAutomation, getAutomation, getAutomationsForUser, getAutomationsForProject, countAutomationsForProject, clearProjectFromAutomations, getDueAutomations, claimDueAutomations, markRunning, releaseAutomation, touchAutomationRunning, reapStuckAutomations, reapExpiredApprovals, reapExpiredFormWaits, reapStuckRuns, deleteRunsOlderThan, updateAutomation, updateAutomationWith, deleteAutomation, deleteAutomationWith };

@@ -1,0 +1,92 @@
+/**
+ * A claim identifies a single acquisition, even if a process regains the
+ * same automation after a timeout. Only its holder may retire it. Publishing
+ * or pausing during a run must also leave the newly configured slot intact.
+ */
+interface Queryable {
+    query(sql: string, values: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+}
+
+export interface SlotAdvance {
+    /** Absent on the primary schedule. */
+    id?: string;
+    scheduledFor: string;
+    cron: string;
+    tz: string;
+    nextRunAt: string | null;
+    disable?: boolean;
+    skipped?: boolean;
+}
+
+export interface Completion {
+    lastStatus: string;
+    lastRunAt?: string;
+    slot?: SlotAdvance | null;
+}
+
+/**
+ * Status, heartbeat removal, attempt reset and the next slot commit as ONE
+ * operation. Releasing first allows a second worker to pick up the old slot.
+ * Writing the status first lets the old worker erase its successor's marker.
+ * Match the observed timestamp at JS Date precision, including a re-arm of
+ * the same cron. A secondary claim lives on the automation too. Its marker
+ * on automation_schedules is only diagnostic and can expire during long runs.
+ */
+export async function finishClaim(db: Queryable, id: string, claim: string, result: Completion): Promise<boolean> {
+    const { lastStatus, lastRunAt, slot } = result;
+    if (!claim || !lastStatus || lastStatus === 'running') throw new Error('Invalid automation claim completion');
+    const values = [id, claim, lastStatus, lastRunAt ?? null];
+    const finish = `last_status = $3,
+                    last_run_at = COALESCE($4::timestamptz, a.last_run_at),
+                    attempts = CASE WHEN $3 = 'success' THEN 0 ELSE a.attempts END,
+                    running_instance_id = NULL, running_started_at = NULL, updated_at = NOW()`;
+    const held = `a.id = $1 AND a.running_instance_id = $2 AND a.last_status = 'running'`;
+    if (!slot) {
+        const { rows } = await db.query(
+            `UPDATE automations a SET ${finish} WHERE ${held} RETURNING a.id`,
+            values,
+        );
+        return rows.length > 0;
+    }
+
+    const slotValues = [...values, slot.scheduledFor, slot.cron, slot.tz, slot.nextRunAt];
+    if (slot.id) {
+        const { rows } = await db.query(
+            `WITH completed AS (
+                UPDATE automations a SET ${finish} WHERE ${held}
+                RETURNING a.id, a.is_active, a.deleted_at
+             )
+             UPDATE automation_schedules s
+                SET next_run_at = $8,
+                    last_run_at = COALESCE($4::timestamptz, s.last_run_at),
+                    last_status = $10, claimed_at = NULL,
+                    running_instance_id = NULL, updated_at = NOW()
+               FROM completed c
+              WHERE s.automation_id = c.id AND s.id = $9
+                AND c.is_active AND c.deleted_at IS NULL
+                AND date_trunc('milliseconds', s.next_run_at) = $5::timestamptz
+                AND s.cron = $6 AND s.tz IS NOT DISTINCT FROM $7
+              RETURNING s.id`,
+            [...slotValues, slot.id, slot.skipped ? 'skipped' : lastStatus],
+        );
+        return rows.length > 0;
+    }
+
+    const { rows } = await db.query(
+        `WITH owned AS (
+            SELECT a.id, (a.is_active AND a.deleted_at IS NULL AND a.trigger_type = 'schedule'
+                AND date_trunc('milliseconds', a.next_run_at) = $5::timestamptz
+                AND a.schedule_cron IS NOT DISTINCT FROM $6
+                AND a.schedule_tz IS NOT DISTINCT FROM $7) AS move
+              FROM automations a WHERE ${held} FOR UPDATE
+         )
+         UPDATE automations a
+            SET ${finish},
+                next_run_at = CASE WHEN owned.move THEN $8::timestamptz ELSE a.next_run_at END,
+                is_active = CASE WHEN owned.move AND $9::boolean THEN FALSE ELSE a.is_active END
+           FROM owned WHERE a.id = owned.id
+         RETURNING owned.move`,
+        [...slotValues, !!slot.disable],
+    );
+    return rows[0]?.move === true;
+}
