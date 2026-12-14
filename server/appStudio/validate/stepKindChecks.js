@@ -362,9 +362,9 @@ function checkTransaction(step, path, ctx) {
         }
     });
 }
-
+// The schema needs the server's zod package. Keep unrelated definition checks dependency-free.
+function analysis(step, path, ctx) { return require('../analytics/settings.mts').checkAnalysis(step, path, ctx); }
 const KIND_CHECKS = {
-    // The tools an AI step asks for: web search behind the app's switch, the tables of lookup_table.
     ai_generate: require('./aiLookupTablesChecks').checkAiStepTools,
     ai_extract: require('./aiLookupTablesChecks').checkAiStepTools,
     transaction: checkTransaction,
@@ -387,13 +387,13 @@ const KIND_CHECKS = {
     try: checkTry,
     parallel: checkParallel,
     // Registry kinds (componentSpecs/steps/<kind>.js) whose fields need more than their types.
+    forecast: analysis, predict: analysis, detect_anomalies: analysis, optimize: analysis,
     code: require('./codeStepChecks.mts').checkCodeStep,
     http_request: require('./httpRequestChecks.mts').checkHttpRequest,
     open_url: checkOpenUrl,
     switch: checkSwitchCases,
 };
 
-// The browser steps that name a component (focus, scroll_to, set_ui, set_form_field).
 Object.assign(KIND_CHECKS, require('./uiStepChecks.mts').UI_STEP_CHECKS);
 module.exports = { containsSendEmail, KIND_CHECKS, validateStepBranches };
 

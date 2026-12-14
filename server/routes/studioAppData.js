@@ -61,6 +61,11 @@ const R_GOLIVE = require('./studioApps/schemas');
 // misspelled `role` (became `member`) — all answered 200.
 const idText = (/** @type {string} */ name) => worded(`${name} is an id.`).max(200, `${name} is an id.`);
 const RefreshQuery = queryOf({ refresh: choice(['0', '1', 'true', 'false'], 'refresh is 1 to bypass the cache.').optional() }, 'A data query');
+const AnalysisBody = bodyOf({
+    tableId: idText('tableId').min(1),
+    analysis: require('../appStudio/analytics/options.mts').analysisSchema,
+    where: z.strictObject({ field: idText('field').min(1), value: z.union([z.string().min(1).max(250), z.number(), z.boolean()]) }).optional(),
+}, 'Preview a local analysis on a viewer-readable app table');
 const BatchBody = bodyOf({
     // The handler answers a missing or non-list `reads` itself, with its cap.
     reads: z.unknown().optional(),
@@ -169,6 +174,7 @@ router.delete('/:id/data/tables/:tableId/records/:recordId', requireAuth, writeL
 
 router.get('/:id/data/export', requireAuth, readLimiter, Query.exportData);
 router.post('/:id/data/query', requireAuth, readLimiter, requireJson, jsonBody, bodySizeGuard, validate({ query: RefreshQuery }), Query.queryData);
+router.post('/:id/data/analysis', requireAuth, readLimiter, requireJson, jsonBody, bodySizeGuard, validate({ body: AnalysisBody }), Query.previewAnalysis);
 router.post('/:id/data/batch', requireAuth, readLimiter, requireJson, jsonBody, bodySizeGuard, validate({ body: BatchBody }), readDescriptorLimiter, Query.batchRead);
 // What one visual shows, as a file (CSV or a spreadsheet), and the recipient's own switch for reports mailed to them.
 router.post('/:id/data/export-view', requireAuth, readLimiter, exportViewLimiter, requireJson, jsonBody, bodySizeGuard, validate({ body: ExportViewBody }), ExportView.exportView);

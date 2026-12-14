@@ -1,4 +1,4 @@
-import { ArrowDownLeft, Cable, ChartNoAxesCombined, Database, Network, Rows3, Sigma, Workflow, type LucideIcon } from 'lucide-react';
+import { ArrowDownLeft, Cable, ChartNoAxesCombined, ChartScatter, ChartSpline, Database, Network, Rows3, ScanSearch, Sigma, Waypoints, Workflow, type LucideIcon } from 'lucide-react';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { useMayDo } from '../collab/buildRights';
 
@@ -24,6 +24,12 @@ function ideasFor(tab: string, hasTables: boolean, canSeed: boolean, t: Translat
         case 'measures': return [
             [Sigma, t('studio_workspace.ask_metric', 'Define a measure'), t('studio_workspace.ask_metric_text', 'Help me define a reusable measure. Ask which number I want, which table to use and what to exclude. Check the calculation.')],
             [ChartNoAxesCombined, t('studio_workspace.ask_compare', 'Compare periods'), t('studio_workspace.ask_compare_text', 'Help me compare a measure with last year. Check which date field and calendar to use and explain how to handle missing months.')],
+        ];
+        case 'analysis': return [
+            [ChartSpline, t('studio_analysis.ask_forecast', 'Build a forecast chart'), t('studio_analysis.ask_forecast_text', 'Add a time series forecast to this screen using a local forecast action. Check the date, amount and gaps, then show actuals, estimates and the historical error. Ask me if the table or period is unclear.')],
+            [ChartScatter, t('studio_analysis.ask_predict', 'Create a scenario calculator'), t('studio_analysis.ask_predict_text', 'Build a scenario calculator with a numeric prediction from examples in an app table. Let me enter new values. Show the validation error and warn when inputs are outside the training range. Keep the table unchanged.')],
+            [ScanSearch, t('studio_analysis.ask_detect', 'Flag anomalies for review'), t('studio_analysis.ask_detect_text', 'Build a review screen using local anomaly detection. Help me choose a number and a useful comparison group. Show the flagged rows and expected range without changing the source.')],
+            [Waypoints, t('studio_analysis.ask_plan', 'Build a planning tool'), t('studio_analysis.ask_plan_text', 'Build an interactive planner using the local optimization action. Ask whether I need a budget, task assignments or a round trip, and which constraints matter. Let me review the proposed plan before any changes.')],
         ];
         case 'variables': return [
             [Workflow, t('studio_workspace.ask_state', 'Keep a filter between screens'), t('studio_workspace.ask_state_text', 'Explain how to keep a selected filter between screens using an app variable. Ask which screens and field to use.')],

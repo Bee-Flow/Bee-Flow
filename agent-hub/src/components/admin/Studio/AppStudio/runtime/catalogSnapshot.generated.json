@@ -939,10 +939,20 @@
             "mutatesData": false,
             "since": 3
         },
+        "detect_anomalies": {
+            "client": false,
+            "mutatesData": true,
+            "since": 5
+        },
         "focus": {
             "client": true,
             "mutatesData": false,
             "since": 3
+        },
+        "forecast": {
+            "client": false,
+            "mutatesData": true,
+            "since": 5
         },
         "generate_document": {
             "client": false,
@@ -954,10 +964,20 @@
             "mutatesData": true,
             "since": 3
         },
+        "optimize": {
+            "client": false,
+            "mutatesData": true,
+            "since": 5
+        },
         "parallel": {
             "client": true,
             "mutatesData": false,
             "since": 3
+        },
+        "predict": {
+            "client": false,
+            "mutatesData": true,
+            "since": 5
         },
         "raise_error": {
             "client": true,
@@ -2530,6 +2550,27 @@
                 "panel"
             ]
         },
+        "analysis_result": {
+            "label": "Analysis results",
+            "category": "Data",
+            "defaultProps": {
+                "value": {
+                    "kind": "static",
+                    "value": null
+                },
+                "label": null
+            },
+            "defaultStyle": {
+                "span": 12
+            },
+            "since": 5,
+            "mobile": {
+                "reason": "Interactive analysis results are available in the web app."
+            },
+            "parts": [
+                "root"
+            ]
+        },
         "avatar": {
             "label": "Avatar",
             "category": "Content",
@@ -3240,6 +3281,9 @@
             "span",
             "gap",
             "padding"
+        ],
+        "analysis_result": [
+            "span"
         ],
         "avatar": [
             "span",

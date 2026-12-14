@@ -40,7 +40,6 @@ const memdb = new Database(':memory:'); // one shared engine, per-app-namespaced
 memdb.exec(`CREATE TABLE tasks (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, created_by TEXT,
     org_id TEXT, title TEXT, region TEXT, amount INTEGER)`);
 
-
 stub('../stores/studioAppStore', {
     getStudioApp: async (id) => apps.get(id) || null,
     canReadStudioApp,
@@ -499,6 +498,7 @@ test('POST /data/query aggregate folds only the viewer\'s rows', async () => {
     assert.strictEqual(r.body.rows[0].total, 30, 'only alice 10+20, not bob 100');
 });
 
+require('./studioAppData.analysis.testkit')({ dispatch, ORG, OWNER, makeApp, membership, seedRow, dbCalls });
 // ── Owner-only schema + members ─────────────────────────────────────
 
 test('non-owner (readable viewer) cannot GET/PUT schema or touch members → 403', async () => {

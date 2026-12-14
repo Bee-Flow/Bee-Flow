@@ -7219,6 +7219,14 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/data/analysis": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/data/attachments": {
       "gate": "permission",
       "anyOf": [

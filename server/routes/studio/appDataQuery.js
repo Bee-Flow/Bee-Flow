@@ -262,4 +262,32 @@ async function batchRead(req, res) {
     } catch (err) { handleErr(res, err, 'batch'); }
 }
 
-module.exports = { exportData, queryData, batchRead };
+/**
+ * Same read and calculation as a click in a published app. A preview has no formula scope
+ * and cannot post a step or choose a viewer. The table is always read under the caller's role.
+ * @param {import('express').Request<{ id: string }>} req
+ * @param {import('express').Response} res
+ */
+async function previewAnalysis(req, res) {
+    const { analyze, parseOptions } = require('../../appStudio/analytics/engine.mts');
+    const { readRows } = require('../../appStudio/analytics/read.mts');
+    const { AnalysisError } = require('../../appStudio/analytics/values.mts');
+    try {
+        const { tableId, analysis, where } = req.body;
+        const ctx = await resolveDataContext(req, res, { tableId, asApp: true });
+        if (!ctx) return;
+        const opts = parseOptions(analysis);
+        const filters = where ? [{ field: where.field, op: 'eq', value: where.value }] : [];
+        const rows = await readRows(ctx, tableId, opts, { filters });
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json(analyze(rows, opts));
+    } catch (err) {
+        if (err instanceof AnalysisError) {
+            const denied = err.code === 'analysis_access' || err.code === 'analysis_raw';
+            return res.status(denied ? 403 : 422).json({ code: err.code, error: err.message });
+        }
+        return handleErr(res, err, 'analysis');
+    }
+}
+
+module.exports = { exportData, queryData, batchRead, previewAnalysis };

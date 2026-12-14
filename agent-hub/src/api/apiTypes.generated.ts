@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2242 operations. */
+/** 2243 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5726,6 +5726,55 @@ export interface ApiOperations {
     'GET /api/studio-apps/{id}/data-model/versions/{version}': Op<{ id: string | number; version: string | number }>;
     'POST /api/studio-apps/{id}/data-model/versions/{version}/restore': Op<{ id: string | number; version: string | number }, UndeclaredQuery, {
         confirmDrops?: boolean;
+    }>;
+    'POST /api/studio-apps/{id}/data/analysis': Op<{ id: string | number }, UndeclaredQuery, {
+        analysis: {
+            aggregation?: 'sum' | 'mean';
+            dateField: string;
+            gaps?: 'reject' | 'zero';
+            horizon?: number;
+            interval?: 'day' | 'week' | 'month';
+            kind: 'forecast';
+            method?: 'auto' | 'level' | 'trend' | 'seasonal';
+            valueField: string;
+        } | {
+            features: Array<string>;
+            kind: 'predict';
+            labelField?: string;
+            scenario?: Record<string, number | string>;
+            valueField: string;
+        } | {
+            groupField?: string;
+            kind: 'detect_anomalies';
+            labelField?: string;
+            threshold?: number;
+            valueField: string;
+        } | {
+            capacity: number;
+            costField: string;
+            kind: 'optimize';
+            labelField: string;
+            mode: 'budget';
+            valueField: string;
+        } | {
+            costField: string;
+            kind: 'optimize';
+            labelField: string;
+            mode: 'assignment';
+            resourceField: string;
+        } | {
+            kind: 'optimize';
+            labelField: string;
+            latitudeField: string;
+            longitudeField: string;
+            mode: 'route';
+            start: string;
+        };
+        tableId: string;
+        where?: {
+            field: string;
+            value: string | number | boolean;
+        };
     }>;
     'POST /api/studio-apps/{id}/data/attachments': Op<{ id: string | number }, UndeclaredQuery, {
         fieldKey?: string;

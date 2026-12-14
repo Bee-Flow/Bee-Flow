@@ -1,6 +1,6 @@
 import { useDashboardEditor } from '../creation/DashboardModal';
 import { useCallback, useEffect, useState } from 'react';
-import { Braces, Cable, ChartNoAxesCombined, Table2, Workflow } from 'lucide-react';
+import { Braces, Cable, ChartNoAxesCombined, ChartSpline, Table2, Workflow } from 'lucide-react';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import type { DesignerTarget } from '../tables/TablesManager';
 import '../warehouse/workspace.css';
@@ -16,6 +16,7 @@ import { useMayDo } from '../collab/buildRights';
 import { listVariables } from '../state/definitionOps';
 import TablesManager from '../tables/TablesManager';
 import VariablesManager from '../variables/VariablesManager';
+import AnalysisView from '../analytics/AnalysisView';
 import MeasuresView from '../measures/MeasuresView';
 import TablesTab from '../warehouse/overview/TablesTab';
 import type { TablesArea } from '../warehouse/overview/TablesTab';
@@ -68,7 +69,7 @@ interface DataViewProps {
     dispatch: Dispatch<AppEditorAction>;
     disabled?: boolean;
     onLeave?: () => void;
-    /** 'tables', 'measures' or 'variables'; the former 'sources', 'models' and 'map' still land where they went. */
+    /** 'tables', 'measures', 'analysis' or 'variables'; the former 'sources', 'models' and 'map' still land where they went. */
     initialTab?: string;
     /** The warehouse api (tests hand in a fake). */
     warehouse?: WarehouseApi;
@@ -88,7 +89,8 @@ function useDataNavigation(initial: string, warehouseOn: boolean, pending: boole
     const reportDataArea = useEditorChrome()?.reportDataArea;
     const available = warehouseOn || pending;
     const active = !available && sectionOf(tab) ? 'tables' : tab;
-    const focus = active === 'measures' ? 'models' : active === 'variables' ? active : area === 'transform' ? 'tables' : area;
+    // Analysis builds screens and actions. Its assistant needs the full builder, not the table-only tools.
+    const focus = active === 'analysis' ? null : active === 'measures' ? 'models' : active === 'variables' ? active : area === 'transform' ? 'tables' : area;
     useEffect(() => { reportDataTab(active); }, [active, reportDataTab]);
     useEffect(() => {
         reportDataArea?.(focus, active);
@@ -113,6 +115,7 @@ function DataNavigation({ active, go, warehouseOn, count }: { active: string; go
                     { id: 'transform', label: t('studio_workspace.transform', 'Transform'), icon: <Workflow size={16} aria-hidden /> },
                 ] : []),
                 { id: 'measures', label: t('studio_table.map.measures_tab', 'Measures'), icon: <ChartNoAxesCombined size={16} aria-hidden /> },
+                { id: 'analysis', label: t('studio_analysis.tab', 'Analysis'), icon: <ChartSpline size={16} aria-hidden /> },
                 { id: 'variables', label: t('app_studio.views.variables', 'Variables'), badge: count || null, icon: <Braces size={16} aria-hidden /> },
             ]} />
     );
@@ -147,6 +150,12 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
             <DataNavigation active={nav.active} go={nav.go} warehouseOn={warehouseOn} count={listVariables(definition).length} />
             <div className="studio-data-page min-h-0 flex-1 overflow-y-auto">
                 {nav.active === 'measures' ? <MeasuresView onDashboard={dashboard.open} onTables={() => nav.go('tables')} appId={app.id} definition={definition} disabled={disabled} /> : null}
+                {nav.active === 'analysis' && <AnalysisView key={app.id} appId={app.id} definition={definition} screenId={screenId}
+                    disabled={disabled} onTables={() => nav.go('tables')} onInsert={(next, nodeId) => {
+                        onCommit(next);
+                        dispatch({ type: 'select_node', nodeId });
+                        onLeave?.();
+                    }} />}
                 <div hidden={nav.active !== 'variables'} className="mx-auto max-w-5xl p-5">
                     <p className="mb-3 text-sm text-[var(--text-secondary)]">
                         {t('app_studio.views.variables_desc', 'Named values your screens and actions share — formulas read them as vars.<name>.')}
@@ -158,7 +167,7 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
                             onLeave?.();
                         }} />
                 </div>
-                {nav.active !== 'measures' && nav.active !== 'variables' && !q.isLoading ? (
+                {!['measures', 'variables', 'analysis'].includes(nav.active) && !q.isLoading ? (
                     <TablesTab key={nav.key} appId={app.id} disabled={disabled} warehouseOn={warehouseOn} initial={nav.initial} runsApi={warehouse}
                         onEdit={onLeave} onDashboard={dashboard.open} onAreaChange={nav.show} onOpenDesigner={(tableId, target) => setDesigner({ tableId, target })} onOpenAccess={onOpenAccess} />
                 ) : null}

@@ -36,6 +36,9 @@ describe('AppAssistantWelcome', () => {
         expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('Never ask for credentials'));
         view.rerender(welcome('measures'));
         expect(screen.getByText('Compare periods')).toBeTruthy();
+        view.rerender(welcome('analysis'));
+        await user.click(screen.getByText('Build a planning tool'));
+        expect(askAi).toHaveBeenLastCalledWith(expect.stringContaining('local optimization action'));
         expect(onPick).not.toHaveBeenCalled();
         view.rerender(<BuildRightsContext.Provider value={{ buildRole: 'builder', rights: { ai_builder: true } }}>
             {welcome('tables')}

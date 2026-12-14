@@ -156,6 +156,10 @@ const MOCKERS: Record<string, (step: Obj, answer: unknown, opts: MockOpts) => St
     // The stored log and the stored lists change from day to day: the test gives the rows or the hits as they are.
     kb_log_query: asIs,
     sanctions_screen: asIs,
+    forecast: asIs,
+    predict: asIs,
+    detect_anomalies: asIs,
+    optimize: asIs,
 };
 
 /**

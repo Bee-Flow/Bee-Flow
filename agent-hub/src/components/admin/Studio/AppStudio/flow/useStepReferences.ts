@@ -115,6 +115,7 @@ export default function useStepReferences(definition: AppDefinition | null | und
         };
         return {
             options,
+            tables: rawTables,
             /** Raw column fields for a table, for the record-values picker. */
             fieldsFor: (tableRef: string | null | undefined) => fieldsForTable(rawTables, tableRef),
             /** A document's placeholders, for the values editor's rows. */

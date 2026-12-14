@@ -129,6 +129,7 @@ const sidebars: SidebarsConfig = {
             'studio/apps-server-runs',
             'studio/apps-tests',
             'studio/apps-measures',
+            'studio/apps-analysis',
             'studio/approvals',
             'studio/apps-mcp',
             'studio/mailbox-apps',

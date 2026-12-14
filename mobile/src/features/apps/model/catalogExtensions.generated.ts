@@ -3,6 +3,7 @@
 // leaves it to the browser (its spec's mobile.reason). catalog.ts reads it.
 export const EXTENSION_TYPE_MOBILE_REASONS: Readonly<Record<string, string>> = {
     accordion: 'The phone draws the base layout types only; an accordion stays in the browser.',
+    analysis_result: 'Interactive analysis results are available in the web app.',
     avatar: 'The phone draws the base display types only; an avatar stays in the browser.',
     carousel: 'The phone draws the base layout types only; a carousel stays in the browser.',
     code_component: 'A code component runs in a sealed browser frame; the phone shows a notice or nothing.',

@@ -1,3 +1,6 @@
+import AnalysisSettings from '../../analytics/AnalysisSettings';
+import { isAnalysis } from '../../analytics/config';
+import { customField, patchField } from '../../analytics/stepConfig';
 import { EXTENSION_STEP_KINDS, stepMeta } from '../stepKinds';
 import { REFERENCE_FIELDS, type RefOption, type ReferenceKind } from '../stepReferences';
 import useStepReferences from '../useStepReferences';
@@ -64,7 +67,7 @@ export default function StepSettings({ step, onChange, definition, node = null, 
 
     const fields = Object.entries(spec.fields as Record<string, FieldSpec>)
         .filter(([key, fs]) => !CANVAS_TYPES.has(fs.type) && !AI_AUTHORED_TYPES.has(fs.type)
-            && !IGNORED_FIELDS.has(`${step.kind}.${key}`)
+            && !customField(step, key) && !IGNORED_FIELDS.has(`${step.kind}.${key}`)
             && !(step.kind === 'fill_document' && ['documentId','documentVersionId','values','sectionOverrides'].includes(key)));
 
     // The caller's screen list wins when it has one; it is the same
@@ -84,6 +87,9 @@ export default function StepSettings({ step, onChange, definition, node = null, 
                 : meta.blurb}</p>
             {step.kind === 'fill_document' && <DocumentFillFields step={step} onChange={set} definition={definition} node={node} formFields={formFields} disabled={disabled}/>}
 
+            <AnalysisSettings step={step} onChange={onChange} tables={references.tables}
+                definition={definition} node={node} disabled={disabled} />
+
             {fields.map(([key, fs]) => (RECORD_TARGET_KINDS.has(step.kind) && (RECORD_TARGET_FIELDS.has(key) || (key === 'expectedUpdatedAt' && step.filter != null)) ? null
                 : RECORD_TARGET_KINDS.has(step.kind) && key === 'recordId' ? (
                     <RecordTargetField key={key} step={step} onChange={onChange} definition={definition} node={node} disabled={disabled} />
@@ -95,7 +101,7 @@ export default function StepSettings({ step, onChange, definition, node = null, 
                     value={step[key]}
                     step={step}
                     // A formula added after the base is optional: emptied, it leaves the step (an empty formula is no formula).
-                    onChange={(v) => set({ [key]: fs.type === 'formula' && fs.since && v === '' ? undefined : v })}
+                    onChange={(v) => onChange(patchField(step, key, fs.type === 'formula' && fs.since && v === '' ? undefined : v))}
                     onStepChange={onChange}
                     definition={definition}
                     node={node}
@@ -107,15 +113,18 @@ export default function StepSettings({ step, onChange, definition, node = null, 
                 />
             )))}
 
-            {meta.server ? (
-                <p className="text-[11px] text-[var(--text-secondary)]">
-                    {t('studio_apps_edit.step_settings.runs_on_server', 'Runs on the server, as the app’s owner — so it can reach data the person using the app cannot.')}
-                </p>
-            ) : null}
+            {meta.server ? <ServerNotice kind={step.kind} /> : null}
         </div>
     );
 }
 
+
+function ServerNotice({ kind }: { kind: string }) {
+    const { t } = useTranslation();
+    return <p className="text-[11px] text-[var(--text-secondary)]">
+        {isAnalysis(kind) ? t('studio_analysis.rights') : t('studio_apps_edit.step_settings.runs_on_server', 'Runs on the server, as the app’s owner — so it can reach data the person using the app cannot.')}
+    </p>;
+}
 
 /** The pick lists of one field: a field whose step kind names another list gets that one in place of its default. */
 function optionsFor(options: Record<string, RefOption[]>, fieldKey: string, list: string | undefined): Record<string, RefOption[]> {
