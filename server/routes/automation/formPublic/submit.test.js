@@ -355,6 +355,26 @@ test('a double-clicked page two resumes exactly once', async () => {
     assert.strictEqual(state.resumes.length, 1);
 });
 
+test('an older tab cannot answer a new step that has an identical field', async () => {
+    const sid = await startSession();
+    awaitingRun('run1', 'first', PAGE_2);
+    const old = makeRes();
+    await getSession(makeReq({ sid }), old);
+    assert.strictEqual(old.body.state, 'form');
+    awaitingRun('run1', 'second', PAGE_2);
+    const stale = makeRes();
+    await postSession(makeReq({ sid, body: { csrf: old.body.csrf, address: 'One' } }), stale);
+    assert.strictEqual(stale.statusCode, 409);
+    assert.strictEqual(state.resumes.length, 0);
+    const current = makeRes();
+    await getSession(makeReq({ sid }), current);
+    const accepted = makeRes();
+    await postSession(makeReq({ sid, body: { csrf: current.body.csrf, address: 'Two' } }), accepted);
+    assert.strictEqual(accepted.statusCode, 202);
+    await flushAsync();
+    assert.strictEqual(state.resumes[0].stepId, 'second');
+});
+
 test('answering a run that is not paused is a 404, not a crash', async () => {
     state.runQueue = [{ id: 'runJ' }];
     const sid = await startSession();

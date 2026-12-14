@@ -27,6 +27,11 @@ const PUBLIC_FORMS_ENABLED = false;
 /** @typedef {NonNullable<Awaited<ReturnType<typeof automationStore.getAutomation>>>} StoredAutomation */
 /** @typedef {{ id?: string, kind?: string, form?: { title?: string } & Record<string, unknown> } & Record<string, unknown>} FormTrigger */
 
+/** @param {import('express').Request} req */
+function visitorId(req) {
+    return req.session?.user?.id ?? null;
+}
+
 // Session-id shape gate, same discipline as the token: cheap reject before any DB work.
 const SESSION_RE = /^[a-f0-9]{24,64}$/;
 
@@ -80,7 +85,7 @@ async function loadForm(req, res) {
         // cannot tell "not yours" from "does not exist".
         return notFound(res);
     }
-    return { token, page, automation, trigger, definition: { trigger }, test: false };
+    return { token, page, automation, trigger, visitorId: visitorId(req), definition: { trigger }, test: false };
 }
 
 /**
@@ -104,7 +109,7 @@ async function loadTestForm(req, res, token, page, stored) {
     const automation = require('../../../core/automationRunner/definitionForRun').automationForRun(stored, { mode: 'live', isTest: true });
     const trigger = formTriggerOf(automation, page);
     if (!trigger) return notFound(res);
-    return { token, page, automation, trigger, definition: { trigger }, test: true };
+    return { token, page, automation, trigger, visitorId: visitorId(req), definition: { trigger }, test: true };
 }
 
 /**
@@ -190,8 +195,22 @@ async function loadSession(found, sid) {
     // Belt and braces: the session's automation must be the one this token
     // resolves to, even if a page row were ever re-pointed.
     if (session.automationId !== found.automation.id) return null;
+    if (await sessionVisitor(session) !== found.visitorId) return null;
     if (session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()) return { session, expired: true };
     return { session, expired: false };
+}
+
+/**
+ * The URL alone cannot give another colleague access to this person's
+ * answers and files. For sessions issued before visitor_id, the original
+ * run already records who submitted it, even when a colleague approved it.
+ * @param {NonNullable<Awaited<ReturnType<typeof automationStore.getFormSession>>>} session
+ */
+async function sessionVisitor(session) {
+    if (session.visitorId || !session.runId) return session.visitorId || null;
+    const leg = await automationStore.getRun(session.runId);
+    const root = leg?.rootRunId && leg.rootRunId !== leg.id ? await automationStore.getRun(leg.rootRunId) : leg;
+    return root?.submittedByUserId || null;
 }
 
 /**

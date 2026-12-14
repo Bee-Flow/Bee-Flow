@@ -8,6 +8,7 @@
 
 const automationStore = require('../../../stores/automationStore');
 const { verifyCsrf } = require('../../../auth/publicShareToken');
+const { matchesPage } = require('./pageToken.mts');
 const { normalizeFields, coerceSubmission } = require('../../../automation/formTriggerContract');
 const { describeClaimedUpload } = require('../../../automation/formUploadText');
 const formQueue = require('../../../automation/formQueue');
@@ -36,7 +37,7 @@ async function submitForm(req, res) {
 
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- the only pattern run on this body is the nonce check, an anchored character class with a bounded length: linear
     const body = (req.body && typeof req.body === 'object') ? req.body : {};
-    if (!verifyCsrf(String(body.csrf || ''), found.token)) {
+    if (!matchesPage(String(body.csrf || ''), found)) {
         return res.status(403).json({ error: 'This form expired — reload the page and try again.' });
     }
 
@@ -114,6 +115,9 @@ async function answerPage(req, res) {
     // screen, so a recorded one would turn the corrected answers into
     // "already received" with nothing resumed.
     const pending = await pendingPageFor(loaded.session);
+    if (pending && !matchesPage(String(body.csrf || ''), found, pending)) {
+        return res.status(409).json({ code: 'form_page_changed', error: 'This form has moved to another page. Refresh to continue.' });
+    }
     const coerced = pending ? coerceSubmission(normalizeFields(pending.form), body) : null;
     if (coerced && coerced.errors.length) return res.status(400).json({ error: 'Some answers need attention', fields: coerced.errors });
     // "Busy, try again" is said before the nonce is recorded too.

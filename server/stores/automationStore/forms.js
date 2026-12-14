@@ -73,6 +73,7 @@ const { makeFormTestPageStore } = require('./formTestPageStore.mts');
  * @property {unknown} [pending_work]
  * @property {number | null} [pending_attempts]
  * @property {string | Date} created_at
+ * @property {string | null} [visitor_id]
  * @property {string | Date} updated_at
  * @property {string | Date} expires_at
  * @property {boolean} [is_test]
@@ -423,7 +424,7 @@ async function deleteFormUploads(ids) {
 // endpoint derives the visitor's state from the run row, so there is no second
 // copy of the truth.
 
-// How long a visitor's journey may stay open: refreshed on every poll, never shortened (the run's
+// How long a visitor's journey may stay open: periodically refreshed, never shortened (the run's
 // awaiting_step_expires_at is the authority for the PAUSE; automation/formJourney.mts holds the
 // session open up to that deadline + 1 h).
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -436,6 +437,7 @@ function rowToSession(r) {
         formPageId: r.form_page_id,
         automationId: r.automation_id,
         runId: r.run_id ?? null,
+        visitorId: r.visitor_id ?? null,
         rootStepId: r.root_step_id ?? null,
         triggerHeaders: r.trigger_headers ?? null,
         pendingWork: r.pending_work ?? null,
@@ -450,17 +452,17 @@ function rowToSession(r) {
 /**
  * @param {string} formPageId
  * @param {string} automationId
- * @param {{ rootStepId?: string | null, triggerHeaders?: Record<string, unknown> | null, isTest?: boolean }} [opts]
+ * @param {{ rootStepId?: string | null, triggerHeaders?: Record<string, unknown> | null, visitorId?: string | null, isTest?: boolean }} [opts]
  */
-async function createFormSession(formPageId, automationId, { rootStepId = null, triggerHeaders = null, isTest = false } = {}) {
+async function createFormSession(formPageId, automationId, { rootStepId = null, triggerHeaders = null, visitorId = null, isTest = false } = {}) {
     await initDB();
     const id = crypto.randomBytes(24).toString('hex');
     await run(
-        `INSERT INTO automation_form_sessions (id, form_page_id, automation_id, root_step_id, trigger_headers, expires_at, is_test)
-         VALUES ($1, $2, $3, $4, $5::jsonb, NOW() + ($6::bigint * INTERVAL '1 millisecond'), $7)`,
-        [id, formPageId, automationId, rootStepId, triggerHeaders ? JSON.stringify(triggerHeaders) : null, SESSION_TTL_MS, isTest === true],
+        `INSERT INTO automation_form_sessions (id, form_page_id, automation_id, root_step_id, trigger_headers, expires_at, is_test, visitor_id)
+         VALUES ($1, $2, $3, $4, $5::jsonb, NOW() + ($6::bigint * INTERVAL '1 millisecond'), $7, $8)`,
+        [id, formPageId, automationId, rootStepId, triggerHeaders ? JSON.stringify(triggerHeaders) : null, SESSION_TTL_MS, isTest === true, visitorId],
     );
-    return { id, formPageId, automationId, rootStepId, triggerHeaders, isTest: isTest === true, runId: /** @type {string | null} */ (null) };
+    return { id, formPageId, automationId, rootStepId, triggerHeaders, visitorId, isTest: isTest === true, runId: /** @type {string | null} */ (null) };
 }
 
 /**
@@ -475,7 +477,8 @@ async function getFormSession(id, formPageId) {
     // upload data, receipt or queue worker's claim.
     return rowToSession(await getOne(
         `SELECT id, form_page_id, automation_id, run_id, root_step_id, trigger_headers, created_at, updated_at,
-                expires_at, is_test, pending_attempts, CASE WHEN pending_work IS NOT NULL THEN
+                expires_at, is_test, COALESCE(visitor_id, pending_work->>'submitterId') AS visitor_id,
+                pending_attempts, CASE WHEN pending_work IS NOT NULL THEN
                     jsonb_build_object('kind', pending_work->>'kind', 'parentRunId', pending_work->>'parentRunId')
                 END AS pending_work
            FROM automation_form_sessions WHERE id = $1 AND form_page_id = $2`, [id, formPageId],

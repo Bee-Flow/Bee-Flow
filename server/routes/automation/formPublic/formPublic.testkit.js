@@ -175,7 +175,7 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     createFormSession: async (formPageId, automationId, opts = {}) => {
         const id = `${'c'.repeat(40)}${String(state.sessions.size + 1).padStart(8, '0')}`;
         const row = {
-            id, formPageId, automationId, runId: null,
+            id, formPageId, automationId, runId: null, visitorId: opts.visitorId ?? null,
             rootStepId: opts.rootStepId ?? null, triggerHeaders: opts.triggerHeaders ?? null, isTest: opts.isTest === true,
             expiresAt: new Date(Date.now() + 3600_000).toISOString(),
         };

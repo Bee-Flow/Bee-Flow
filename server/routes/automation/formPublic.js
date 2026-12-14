@@ -27,6 +27,9 @@
  * this session until the next page (or the closing summary) is ready. The
  * session id is the credential — 192 bits, minted at the first submission.
  *
+ * A member's session also belongs to the original submitter, even where the
+ * form itself is available to the whole organisation.
+ *
  * Mounted alongside events.js, i.e. BEFORE the auth chain in routes/automation.js.
  * They live under /api/... on purpose: nginx's `@render` location has a 5s read
  * timeout and rewrites non-2xx responses to the SPA shell, so a top-level path

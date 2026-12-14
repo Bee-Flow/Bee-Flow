@@ -12,7 +12,7 @@ const log = require('../../../telemetry/log');
 const { sendStream } = require('../../../core/http/sendStream');
 const automationStore = require('../../../stores/automationStore');
 const storageStore = require('../../../stores/storageStore');
-const { issueCsrf } = require('../../../auth/publicShareToken');
+const { pageToken } = require('./pageToken.mts');
 const { isFileField } = require('../../../automation/formTriggerContract');
 const { contentDisposition } = require('../../../core/http/contentDisposition');
 const { endingFrom } = require('../../../automation/formResult');
@@ -215,7 +215,7 @@ async function sessionState(found, session) {
             state: 'form',
             stepId: pending.stepId,
             form: await resolveDownloadFields(pending.form, session),
-            csrf: issueCsrf(`${found.token}:${session.id}`),
+            csrf: pageToken(found, pending),
             issuedAt: Date.now(),
         };
     }

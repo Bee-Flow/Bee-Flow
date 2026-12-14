@@ -11,7 +11,7 @@ const { HttpError } = require('../../../core/http/errors');
 const automationStore = require('../../../stores/automationStore');
 const storageStore = require('../../../stores/storageStore');
 const { uploadGuard, scanBuffer } = require('../../../middleware/uploadGuard');
-const { issueCsrf, verifyCsrf } = require('../../../auth/publicShareToken');
+const { pageToken, matchesPage } = require('./pageToken.mts');
 const { renderConfig, formTriggerFields, normalizeFields, MAX_UPLOAD_MB } = require('../../../automation/formTriggerContract');
 const { searchRecords } = require('../../../automation/formPickRecord');
 const { walkAllSteps } = require('../../../automation/portability');
@@ -66,7 +66,7 @@ async function renderForm(req, res) {
     });
     return res.json({
         form: { ...renderConfig(found.definition), multiPage },
-        csrf: issueCsrf(found.token),
+        csrf: pageToken(found),
         // The client stamps this into the submission so the server can tell
         // "filled in by a person" from "posted the instant the page loaded".
         issuedAt: Date.now(),
@@ -94,7 +94,7 @@ async function uploadFile(req, res) {
     const pending = (loaded && !loaded.expired) ? await pendingPageFor(loaded.session) : null;
     if (sid && !pending) return res.status(404).json({ error: 'Not found' });
 
-    if (!verifyCsrf(String(req.body?.csrf || ''), pending ? `${found.token}:${sid}` : found.token)) {
+    if (!matchesPage(String(req.body?.csrf || ''), found, pending)) {
         return res.status(403).json({ error: 'This form expired — reload the page and try again.' });
     }
     // Only forms that actually declare a file field accept uploads.
@@ -175,7 +175,7 @@ async function searchPick(req, res) {
     const loaded = sid ? await loadSession(found, sid) : null;
     const pending = (loaded && !loaded.expired) ? await pendingPageFor(loaded.session) : null;
     if (sid && !pending) return res.status(404).json({ error: 'Not found' });
-    if (!verifyCsrf(String(req.body?.csrf || ''), pending ? `${found.token}:${sid}` : found.token)) {
+    if (!matchesPage(String(req.body?.csrf || ''), found, pending)) {
         return res.status(403).json({ error: 'This form expired — reload the page and try again.' });
     }
 

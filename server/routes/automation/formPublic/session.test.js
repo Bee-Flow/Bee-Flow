@@ -403,6 +403,32 @@ test('a submission with no run stops waiting when the queue exhausts its attempt
 // to the bytes is through a session that owns the journey which made them, so
 // these tests are mostly about who is refused.
 
+test('another member of the form audience cannot use a copied session link or its downloads', async () => {
+    const sid = await startSession();
+    putRun('run1', 'success', { steps: [] });
+    putFile('f1', 'run1');
+    const session = { user: { id: 'colleague2', organizationId: 'org1' } };
+    for (const handler of [getSession, getDownload]) {
+        const res = makeRes();
+        await handler(makeReq({ sid, session, params: { fileId: 'f1' } }), res);
+        assert.strictEqual(res.statusCode, 404);
+    }
+    assert.deepStrictEqual(state.streamed, []);
+});
+
+test('an active session predating visitor_id still belongs to the original submitter after an approval', async () => {
+    const sid = await startSession();
+    putRun('run1', 'success').submittedByUserId = 'colleague1';
+    putRun('leg', 'running', { rootRunId: 'run1' }).submittedByUserId = 'approver';
+    Object.assign(state.sessions.get(sid), { runId: 'leg', visitorId: null });
+    const mine = makeRes();
+    await getSession(makeReq({ sid }), mine);
+    assert.strictEqual(mine.body.state, 'working');
+    const theirs = makeRes();
+    await getSession(makeReq({ sid, session: { user: { id: 'approver', organizationId: 'org1' } } }), theirs);
+    assert.strictEqual(theirs.statusCode, 404);
+});
+
 test('a visitor can download the document their own journey produced', async () => {
     const sid = await startSession();
     putRun('run1', 'success', { steps: [] });

@@ -519,6 +519,14 @@ declare namespace DbRow {
         submissions: string;
         trigger_step_id: string | null;
     }
+    /** Row of `automation_form_receipts`. */
+    interface AutomationFormReceipts {
+        claim_id: string | null;
+        created_at: Date;
+        proof_hash: string | null;
+        request_hash: string;
+        session_id: string | null;
+    }
     /** Row of `automation_form_scenarios`. */
     interface AutomationFormScenarios {
         answers_json: Json;
@@ -544,6 +552,7 @@ declare namespace DbRow {
         run_id: string | null;
         trigger_headers: Json | null;
         updated_at: Date;
+        visitor_id: string | null;
     }
     /** Row of `automation_form_uploads`. */
     interface AutomationFormUploads {
@@ -554,6 +563,7 @@ declare namespace DbRow {
         form_page_id: string;
         id: string;
         mime_type: string;
+        question_hash: string | null;
         scanned: boolean;
         size_bytes: string;
         storage_key: string;

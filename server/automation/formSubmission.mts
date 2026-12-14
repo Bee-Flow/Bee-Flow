@@ -186,7 +186,7 @@ export async function acceptSubmission(found: FoundForm, body: Row, caller: Subm
     // the browser learns whether the run paused for another page, finished
     // with a summary, or failed. Stored BEFORE the run starts.
     const session = await store.createFormSession(found.token, found.automation.id, {
-        rootStepId: found.page.triggerStepId || null, triggerHeaders, isTest: !production,
+        rootStepId: found.page.triggerStepId || null, triggerHeaders, visitorId: submitterId, isTest: !production,
     });
 
     const work: SubmitWork = {
