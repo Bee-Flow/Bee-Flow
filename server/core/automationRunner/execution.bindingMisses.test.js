@@ -59,6 +59,8 @@ const originals = {};
 for (const [k, fn] of Object.entries(storeStub)) { originals[k] = automationStore[k]; automationStore[k] = fn; }
 test.after(() => Object.assign(automationStore, originals));
 
+test.mock.method(require('../../stores/userStore'), 'getUser', async id => ({ id, status: 'active' }));
+test.mock.method(require('../entitlements/entitlements'), 'hasCapability', async () => true);
 const { executeAutomation } = require(path.join(__dirname, 'execution.js'));
 
 const definition = (fields) => ({
@@ -69,7 +71,7 @@ const definition = (fields) => ({
 
 async function run(fields) {
     ops = [];
-    await executeAutomation({ id: 'a1', name: 'x', user_id: 'u1', is_active: true, definition: definition(fields) }, {
+    await executeAutomation({ id: 'a1', name: 'x', userId: 'u1', is_active: true, definition: definition(fields) }, {
         triggerKind: 'manual',
         triggerPayload: { contact: { email: 'a@x.nl' } },
     });

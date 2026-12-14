@@ -70,6 +70,8 @@ test.after(() => { Module._resolveFilename = originalResolve; });
 // (directory, request), and resume.js sits in this very directory and asks
 // for './execution' too — a plain relative require here would hand it the
 // real engine out of that cache, behind the recorder below.
+test.mock.method(require('../../stores/userStore'), 'getUser', async id => ({ id, status: 'active' }));
+test.mock.method(require('../entitlements/entitlements'), 'hasCapability', async () => true);
 const { executeAutomation } = require(path.join(__dirname, 'execution.js'));
 
 // resume.js is asked a narrower question — does it hand the hook on to the
@@ -91,7 +93,7 @@ require.cache[execId] = {
 const { resumeFromStep } = require('./resume');
 
 const AUTOMATION = {
-    id: 'a1', name: 'test automation', user_id: 'u1', organization_id: null, is_active: true,
+    id: 'a1', name: 'test automation', userId: 'u1', organizationId: null, is_active: true,
     definition: { trigger: { type: 'manual' }, steps: [{ id: 's1', type: 'set', fields: { greeting: 'hi' } }] },
 };
 

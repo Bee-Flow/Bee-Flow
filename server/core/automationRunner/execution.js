@@ -152,7 +152,13 @@ function resolveTriggerPayload({ trigger = null, triggerPayload = null, triggerK
  * @param {string} triggerKind
  */
 async function assertOwnerMayRun(automation, triggerKind) {
-    const reason = await require('./ownerGate.mts').ownerRefusal(automation);
+    let reason;
+    try {
+        reason = await require('./ownerGate.mts').ownerRefusal(automation);
+    } catch (e) {
+        log.warn(`[AutomationRunner] Owner verification failed for ${automation.id}: ${/** @type {Error} */ (e).message}`);
+        throw new HttpError(503, 'automation_owner_unavailable', 'Could not verify the automation owner. Please try again.');
+    }
     if (!reason) return;
     log.info(`[AutomationRunner] ${triggerKind} run of automation ${automation.id} refused: owner ${automation.userId} is ${reason}`);
     throw new HttpError(409, 'automation_owner_inactive', 'The owner of this automation can no longer run it.');

@@ -89,7 +89,7 @@ function patch(obj, fns) {
 test.after(() => { for (const [obj, k, fn] of patched.reverse()) obj[k] = fn; });
 
 patch(require('../../stores/automationStore'), storeStub);
-patch(require('../../stores/userStore'), { getUser: async () => null });
+patch(require('../../stores/userStore'), { getUser: async (id) => ({ id, status: 'active', organizationId: 'org-a' }) });
 patch(require('../../auth/audience'), { resolveUserGroups: async () => [] });
 // Approvals are gated on the Enterprise `approvals` capability (covered by
 // engine.approval.test.js).

@@ -62,7 +62,7 @@ mock('../../entitlements/entitlements', { hasCapability: async () => capabilityO
 mock('../../../modules', { moduleGatedTick: (moduleId, fn) => fn });
 // The owner's account row: a schedule only fires for an owner who still has
 // an active account (null = the account is gone).
-let ownerRow = { id: 'u1', status: 'active' };
+let ownerRow = { id: 'u1', status: 'active', organizationId: 'org-1' };
 mock('../../../stores/userStore', { getUser: async () => { if (ownerRow instanceof Error) throw ownerRow; return ownerRow; } });
 
 const ticks = require('./ticks');
@@ -72,7 +72,7 @@ beforeEach(() => {
     onExec = () => {}; duePrimary = [];
     dueSchedules = [];
     capabilityOk = true;
-    ownerRow = { id: 'u1', status: 'active' };
+    ownerRow = { id: 'u1', status: 'active', organizationId: 'org-1' };
 });
 
 const AUTO = { id: 'auto-1', userId: 'u1', organizationId: 'org-1', title: 'Assistant' };
@@ -237,4 +237,14 @@ test('failure before run creation finishes only that slot and other jobs continu
     assert.strictEqual(failed.token, calls.exec[0].token);
     assert.strictEqual(failed.id, 'auto-1');
     assert.deepStrictEqual(failed.slot.nextRunAt, NEXT);
+});
+
+test('a verification outage on the final owner check also leaves the slot due', async () => {
+    duePrimary = [primaryRow(1)];
+    onExec = () => { throw Object.assign(new Error('unavailable'), { code: 'automation_owner_unavailable' }); };
+    await ticks.processDueAutomations();
+    assert.strictEqual(calls.exec.length, 1);
+    assert.strictEqual(calls.release.length, 1);
+    assert.strictEqual(calls.release[0].lastStatus, 'pending');
+    assert.strictEqual(calls.release[0].slot, undefined);
 });

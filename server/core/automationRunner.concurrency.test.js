@@ -114,7 +114,7 @@ function stub(modPath, exportsObj) {
 }
 
 stub('../stores/automationStore', storeStub);
-stub('../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+stub('../stores/userStore', { getUser: async (id) => ({ id, status: 'active' }), getOrganization: async () => null });
 stub('../stores/configStore', { getConfig: async () => null, setConfig: async () => {} });
 stub('../stores/notificationStore', { createNotification: async () => {} });
 

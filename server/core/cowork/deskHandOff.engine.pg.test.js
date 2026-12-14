@@ -16,11 +16,7 @@
  * The outside world is stood in for through the product's own seam: a tool family registered with the dispatcher
  * (core/tools/toolFamilyRegistry.js) answers the Outlook tools and records who each call was made for.
  *
- * The desk needs its people in one organisation, but an owner row with an organisation makes the engine ask that
- * organisation's licence for automations, which this server does not have (planQuestions.engine.pg.test.js has the
- * same limit, and runs its owners without user rows). So the user rows are there while the desk is read (who follows
- * whom, who counts) and set aside while a plan is approved and while a follower's run executes (`unlicensed`): the
- * hand-off itself is decided with them.
+ * The same accounts and organisation memberships stay in place from approval through dispatch.
  *
  * Run: cd server && node --test core/cowork/deskHandOff.engine.pg.test.js
  */
@@ -64,6 +60,10 @@ before(async () => {
     await store.initDB();
     await require('../../stores/userStore').getUser('ann'); // the user store's schema
     await initDesks();
+    await pg.query('INSERT INTO organizations (id, name) VALUES ($1, $1)', [ORG]);
+    await pg.query("INSERT INTO subscription_plans (id, name, tier) VALUES ('plan', 'Enterprise', 'enterprise')");
+    await pg.query("INSERT INTO organization_subscriptions (id, organization_id, plan_id, status) VALUES ($1, $1, 'plan', 'active')", [ORG]);
+    await require('../../stores/userStore').setOrgEnabledIntegrations(ORG, ['outlook']);
     for (const [id, org] of [['ann', ORG], ['bob', ORG], ['eve', 'org-elsewhere'], ['dan', ORG]]) {
         await pg.query(`INSERT INTO users (id, username, "organizationId", status) VALUES ($1, $1, $2, 'active') ON CONFLICT (id) DO NOTHING`, [id, org]);
         // Everyone has a Microsoft connection, so a run that reached for the wrong one would find it.
@@ -103,14 +103,6 @@ async function onDesk(/** @type {string} */ deskId, /** @type {string} */ userId
     return created.id;
 }
 
-/** Run `fn` with the people's rows set aside (see the header), and put them back after. */
-async function unlicensed(/** @type {() => Promise<any>} */ fn) {
-    await pg.exec('CREATE TABLE IF NOT EXISTS users_aside (LIKE users INCLUDING DEFAULTS); INSERT INTO users_aside SELECT * FROM users; DELETE FROM users;');
-    try { return await fn(); } finally {
-        await pg.exec('INSERT INTO users SELECT * FROM users_aside; DELETE FROM users_aside;');
-    }
-}
-
 /**
  * `userId`'s intake on the desk, starting after `afterId`, its plan approved. `written`: the start goes in by the
  * store, past the check of the use case (a row that must still start nothing).
@@ -118,14 +110,12 @@ async function unlicensed(/** @type {() => Promise<any>} */ fn) {
 async function follower(/** @type {string} */ deskId, /** @type {string} */ userId, /** @type {string} */ afterId, written = false) {
     const id = await onDesk(deskId, userId, 'Invoice intake');
     const automation = await automationStore.createAutomation({ userId, title: 'Invoice intake', definition: intakeDefinition(), triggerType: 'manual' });
-    await unlicensed(async () => attachPlan({ item: await store.getSchedule(id), automationId: automation.id }));
+    await attachPlan({ item: await store.getSchedule(id), automationId: automation.id });
     // Starting after a cowork of another owner is allowed because both are on the desk: decided with the organisations.
     if (written) await coworkStarts().setStart(id, 'after_cowork', { scheduleId: afterId });
     else await chooseStart({ item: /** @type {any} */ (await store.getSchedule(id)), choice: { kind: 'after_cowork', scheduleId: afterId } });
-    await unlicensed(async () => {
-        const again = await attachPlan({ item: await store.getSchedule(id), automationId: automation.id });
-        await approvePlan({ item: await store.getSchedule(id), fingerprint: again.draft.fingerprint });
-    });
+    const again = await attachPlan({ item: await store.getSchedule(id), automationId: automation.id });
+    await approvePlan({ item: await store.getSchedule(id), fingerprint: again.draft.fingerprint });
     return id;
 }
 
@@ -145,7 +135,7 @@ async function handOff(/** @type {string} */ radarId, /** @type {string} */ runI
         listDeskFollowers: (id) => coworkDesks().deskFollowers(id),
         start: async (item, event) => {
             recording = true;
-            try { return await unlicensed(() => runOnEvent(item, event)); } finally { recording = false; }
+            try { return await runOnEvent(item, event); } finally { recording = false; }
         },
     });
 }

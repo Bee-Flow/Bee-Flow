@@ -9,9 +9,7 @@
  *   - a former holder cannot decide it, though the approval row still names them (./planQuestionDecider.mts through
  *     the runner port that automation/approvalService.js asks).
  *
- * The owner has no user row while the run starts: a row with an organisation would make the engine ask the
- * organisation's licence for automations, which this server does not have (planQuestions.engine.pg.test.js has the
- * same limit). So the approval row is given the route the way a run that started with the people in place writes it
+ * The approval row is given the route a run with the desk in place would write
  * (./plan/planIndependence.mts puts the route on the question, deskQuestions.test.js proves that part, and
  * core/automationRunner/approvalRouting.mts turns it into the row's columns).
  *
@@ -65,9 +63,8 @@ after(() => {
 
 /** The owner's cowork on a desk whose role "invoices" decides its questions; its run waits at the question. */
 async function waitingOnDesk() {
-    const { itemId, approval, run } = await engine.waitingQuestion(store, { owner: OWNER, title: 'Payment check', definition: definition() });
-    // Now the people are there: the owner joins the organisation, and the cowork the desk.
     await pg.query(`INSERT INTO users (id, username, "organizationId", status) VALUES ($1, $1, $2, 'active') ON CONFLICT (id) DO NOTHING`, [OWNER, ORG]);
+    const { itemId, approval, run } = await engine.waitingQuestion(store, { owner: OWNER, title: 'Payment check', definition: definition() });
     const desk = await coworkDesks().createDesk({ organizationId: ORG, ownerId: OWNER, name: 'Invoices' });
     await coworkDesks().addMember({ deskId: desk.id, scheduleId: itemId, addedBy: OWNER, accepted: true });
     await coworkDesks().setDeskRole(desk.id, itemId, 'invoices');

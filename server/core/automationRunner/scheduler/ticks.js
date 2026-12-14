@@ -46,11 +46,7 @@ const log = require('../../../telemetry/log');
  * @param {{ userId: string, organizationId?: string | null }} a
  */
 async function ownerMayRun(a) {
-    const { isActiveAccount } = require('../../../auth/accountStatusGate');
-    const { hasCapability } = require('../../entitlements/entitlements');
-    const owner = await require('../../../stores/userStore').getUser(a.userId);
-    if (!isActiveAccount(owner)) return false;
-    return hasCapability('automations', { userId: a.userId, orgId: a.organizationId });
+    return await require('../ownerGate.mts').ownerRefusal(a) === null;
 }
 
 /** Does this claimed row's LIVE schedule (primary, or one extra trigger) skip holidays? */
@@ -123,6 +119,13 @@ async function dispatchSchedule({ automation: a, schedule: s }, defer) {
             markerClaimed: true,
         });
     } catch (e) {
+        // Execution rechecks the owner after selecting the published copy.
+        // An unavailable check at that point must also leave this slot due.
+        if (e?.code === 'automation_owner_unavailable') {
+            defer(a.id);
+            await automationStore.releaseAutomation(a.id, token, { lastStatus: 'pending' });
+            throw e;
+        }
         // Before a run row exists the regular cleanup cannot help. This
         // fenced write is a no-op if the runner has already retired it.
         await releaseMarker({ automationStore, notifyRunEvent }, {

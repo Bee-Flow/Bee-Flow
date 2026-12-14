@@ -3,7 +3,7 @@
  * Test kit for suites that drive the REAL automationRunner with its stores
  * stubbed in the require cache: an in-memory automationStore whose runs are
  * plain rows shaped like rowToRun (stores/automationStore/rowMappers.js), so
- * NO `lastOutput` key, plus null userStore / configStore / notificationStore.
+ * NO `lastOutput` key, an active owner and empty config and notification stores.
  *
  *   const { runs, resetRuns, stub } = installRunnerStoreStubs();
  *   // more stub('./automationRunner/x', {...}) here if needed
@@ -70,10 +70,11 @@ function installRunnerStoreStubs() {
     };
 
     stub('../stores/automationStore', storeStub);
-    stub('../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+    stub('../stores/userStore', { getUser: async (id) => ({ id, status: 'active', organizationId: 'org-starter' }), getOrganization: async () => null });
     stub('../stores/configStore', { getConfig: async () => null, setConfig: async () => {} });
     stub('../stores/notificationStore', { createNotification: async () => {} });
 
+    require('./entitlements/entitlements').hasCapability = async () => true;
     process.env.AUTOMATION_AUTH_LEGACY = '0';
     process.env.NODE_ENV = 'test';
 

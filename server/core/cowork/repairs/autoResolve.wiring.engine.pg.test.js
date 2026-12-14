@@ -22,7 +22,8 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert');
 
-const { pg, store } = require('../coworkEngine.testkit').coworkOnEngine();
+const OWNER = 'u-wiring-engine';
+const { pg, store } = require('../coworkEngine.testkit').coworkOnEngine(OWNER);
 const world = require('../firefliesWorld.testkit').firefliesWorld();
 
 const { autoResolve, autoResolveDeps } = require('../../../usecases/coworkAutoResolve.mts');
@@ -37,7 +38,6 @@ const { trailOf } = require('../../../usecases/coworkAudit.mts');
 const { permissionsOf, planFingerprint } = require('../plan/planPermissions.mts');
 const { toolLookups } = require('../plan/planLookups.mts');
 
-const OWNER = 'u-wiring-engine';
 const ref = (path) => ({ kind: 'ref', path });
 const OPEN = { ceiling: 'on_its_own', readOnly: false, unattendedApps: null, monthlyBudget: null, habitsAllowed: true, autoFix: true };
 

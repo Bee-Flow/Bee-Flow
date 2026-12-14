@@ -87,7 +87,7 @@ function stub(modPath, exportsObj) {
 }
 
 stub('../../stores/automationStore', storeStub);
-stub('../../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+stub('../../stores/userStore', { getUser: async (id) => ({ id, status: 'active', organizationId: 'org-a' }), getOrganization: async () => null });
 stub('../../stores/configStore', { getConfig: async () => null, setConfig: async () => {} });
 stub('../../stores/notificationStore', { createNotification: async () => {} });
 stub('../../db', { pool: {} });

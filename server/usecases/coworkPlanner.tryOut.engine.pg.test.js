@@ -19,14 +19,14 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert');
 
-const { pg, store } = require('../core/cowork/coworkEngine.testkit').coworkOnEngine();
+const OWNER = 'u-planner-try';
+const { pg, store } = require('../core/cowork/coworkEngine.testkit').coworkOnEngine(OWNER);
 const world = require('../core/cowork/firefliesWorld.testkit').firefliesWorld();
 
 const automationStore = require('../stores/automationStore');
 const { makePlan, plannerDeps, builderPort } = require('./coworkPlanner.mts');
 const { planStateOf, approvePlan } = require('./coworkPlan.mts');
 
-const OWNER = 'u-planner-try';
 const TOOLS = world.TOOLS;
 
 before(async () => { await automationStore.initDB(); });

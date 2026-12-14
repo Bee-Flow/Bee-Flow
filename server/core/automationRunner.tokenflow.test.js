@@ -104,7 +104,7 @@ mock('../stores/automationStore', {
     saveRunTokenMap: async (runId, map) => { captured.savedTokenMaps.push({ runId, map }); return true; },
 });
 mock('../stores/notificationStore', { createNotification: async (n) => { captured.notifications.push(n); } });
-mock('../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+mock('../stores/userStore', { getUser: async (id) => ({ id, status: 'active', organizationId: 'org1' }), getOrganization: async () => null });
 mock('../stores/usageStore', { logUsage: () => Promise.resolve() });
 mock('../stores/terminationStore', { logTermination: () => Promise.resolve() });
 mock('../stores/guardrailEventStore', { logGuardrailEvent: async (e) => { captured.guardrailEvents.push(e); } });
@@ -155,6 +155,7 @@ mock('../auth/automationAuth', { buildUserAuth: async () => null });
 mock('../auth/audience', { resolveUserGroups: async () => [] });
 mock('../utils/emailService', { getServiceEmailConfig: async () => ({ configured: false }) });
 
+require('./entitlements/entitlements').hasCapability = async () => true;
 const runner = require('./automationRunner');
 
 // ── the automation under test ─────────────────────────────────────────────────

@@ -101,7 +101,7 @@ function dryRunWithoutDispatch(step, ctx, runState, { mode, sideEffect, guardedI
  */
 async function dryRunWritePermission(step, ctx, inputs, deps) {
     try {
-        await assertStepToolPermitted(step, ctx, true, deps, inputs);
+        await assertStepToolPermitted(step, ctx, deps, inputs);
         return null;
     } catch (err) {
         if (hasRunnerPort('stepTypes') && runnerPort('stepTypes').isBuiltinStepType(step.tool)) throw err;
@@ -274,7 +274,7 @@ async function execIntegrationAction(step, ctx, runState, mode, deps) {
 
     // Defense-in-depth permission check (integrationActionGates.js).
     // nextcloud_request is held to the app its path reaches (resolved path, before masking).
-    await assertStepToolPermitted(step, ctx, sideEffect, deps, resolvedInputs);
+    await assertStepToolPermitted(step, ctx, deps, resolvedInputs);
     const { executeTool } = deps.toolDispatcher();
     // Connection lending (GATED, default off): see integrationActionGates.js.
     const identity = await resolveLendingIdentity(step, ctx, deps);

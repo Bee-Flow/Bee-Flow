@@ -90,7 +90,7 @@ function stub(modPath, exportsObj) {
 }
 
 stub('../../stores/automationStore', storeStub);
-stub('../../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+stub('../../stores/userStore', { getUser: async (id) => ({ id, status: 'active', organizationId: 'org-a' }), getOrganization: async () => null });
 stub('../../stores/configStore', { getConfig: async () => null, setConfig: async () => {} });
 stub('../../stores/notificationStore', { createNotification: async () => {} });
 stub('../../db', { pool: {} });
@@ -416,7 +416,12 @@ test('a suspended owner\'s automation is refused for every trigger kind, before 
         }
         assert.strictEqual(runs.size, 0, 'no run row');
         // An active owner runs as before.
-        users.getUser = async () => ({ id: 'user-1', status: 'active' });
+        users.getUser = async () => null;
+        await assert.rejects(() => runner.executeAutomation(automation), { status: 409, code: 'automation_owner_inactive' });
+        users.getUser = async () => { throw new Error('offline'); };
+        await assert.rejects(() => runner.executeAutomation(automation), { status: 503, code: 'automation_owner_unavailable' });
+        assert.strictEqual(runs.size, 0, 'unverified owners never reach run creation');
+        users.getUser = async () => ({ id: 'user-1', status: 'active', organizationId: 'org-a' });
         const run = await runner.executeAutomation(automation, { triggerKind: 'webhook' });
         assert.strictEqual(run.status, 'success', `${run.status}: ${run.error}`);
     } finally {
