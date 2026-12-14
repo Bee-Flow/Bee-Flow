@@ -26,7 +26,11 @@ const { aiStepCanCallTools } = require('../automationModel/aiStepReliability');
 // Read-only fetches a per-item step may run a few at a time (see
 // execForEachStep). Attachments get fewer: each one is also parsed / OCR'd in
 // this process, and five large PDFs at once is a memory spike for nothing.
-const PARALLEL_READ_TOOLS = new Map([['gmail_read', 5], ['gmail_read_attachment', 3]]);
+// Nextcloud searches may take a mailbox sync lock. Only overlap folder listings and individual message reads.
+const PARALLEL_READ_TOOLS = new Map([
+    ['gmail_read', 5], ['gmail_read_attachment', 3],
+    ['nextcloud_mail_list_mailboxes', 3], ['nextcloud_mail_read', 3],
+]);
 
 const DEFAULT_MAX_CONCURRENCY = 4;
 /** The most items one forEach ever runs (maxIterations is capped at 1000). */

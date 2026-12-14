@@ -32,6 +32,8 @@ export const NeedsOverview = createContext(false);
 export interface NeedKindProps {
     need: NeedCardData;
     solo: boolean;
+    /** Within an assignment use the same permission review and live state as its header. */
+    onRun?: () => void;
     onOpenTask: (itemId: string, focus?: TaskFocus) => void;
     /** After the card's action worked: one sentence that says what happened (the page shows it a moment). */
     onDone: (message: string) => void;

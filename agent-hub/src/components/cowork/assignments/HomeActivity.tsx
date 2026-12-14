@@ -1,8 +1,9 @@
 import { createContext, useState, type ReactNode } from 'react';
-import { ArrowRight, ChevronRight, CircleUserRound } from 'lucide-react';
+import { ArrowRight, ChevronRight, CircleAlert, CircleUserRound } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TaskFocus } from '../CoworkNeedFrame';
 import type { useWork } from '../workCounts';
+import { aboutLastRun } from '../coworkNeedsModel';
 import { previewItems, statusesOf, type RecentRow } from './assignmentModel';
 import AssignmentRow from './AssignmentRow';
 import { AssignmentReadFailure } from './AssignmentSearch';
@@ -16,11 +17,21 @@ interface Props {
     showAll: () => void;
 }
 
-function Attention({ count, onReview }: { count: number; onReview: () => void }) {
+/** For a single owned assignment, take the member directly to what needs attention. */
+function Attention({ work, open, showAll }: Pick<Props, 'work' | 'open' | 'showAll'>) {
     const { t } = useTranslation();
-    return <button type="button" className="cowork-glance-waiting" onClick={onReview}>
-        <span className="cowork-row-icon"><CircleUserRound aria-hidden="true" size={18} /></span>
-        <span>{t('cowork_guide.waiting', 'Waiting for you ({count})', { count })}</span>
+    const { waiting: { total: count }, cards, items } = work;
+    const sole = count === 1 && cards.length === 1 ? cards[0] : null;
+    const item = sole && items.find(i => i.id === sole.itemId);
+    const failed = !!sole && !!item && aboutLastRun(sole);
+    const Icon = failed ? CircleAlert : CircleUserRound;
+    const review = () => item ? open(item.id, failed ? 'result' : 'review') : showAll();
+    return <button type="button" className="cowork-glance-waiting" data-failed={failed || undefined} aria-haspopup={item ? undefined : 'dialog'} onClick={review}>
+        <span className="cowork-row-icon"><Icon aria-hidden="true" size={18} /></span>
+        <span className="cowork-glance-label">
+            {item && <strong>{item.title || t('assignments.untitled', 'Untitled assignment')}</strong>}
+            <span>{failed ? t('cowork_task.trace.run_failed', 'This run failed') : t('cowork_guide.waiting', 'Waiting for you ({count})', { count })}</span>
+        </span>
         <span aria-hidden="true">{t('cowork_routines.home.review', 'Review')}<ChevronRight size={15} /></span>
     </button>;
 }
@@ -42,7 +53,7 @@ export default function HomeActivity({ work, outcomes, open, showAll }: Props) {
             </button>
         </div>
         {list.error && <AssignmentReadFailure stale={!!list.data} retry={list.refetch} />}
-        {!!waiting.total && <Attention count={waiting.total} onReview={showAll} />}
+        {!!waiting.total && <Attention work={work} open={open} showAll={showAll} />}
         {flash && <p role="status" className="cowork-glance-feedback">{flash}</p>}
         {!!shown.length && <ul className="cowork-glance-rows">{shown.map((item, index) =>
             <AssignmentRow key={item.id} compact item={item} changeWaits={cards.some(c => c.itemId === item.id && c.kind === 'change')} status={statuses.get(item.id) ?? 'scheduled'}

@@ -216,6 +216,7 @@ function PeopleRows({coworkId, title, open, onOpen, onGone, t}: CoworkTaskPeople
     const row = (id: PeopleRowId) => ({ id, open: open === id, onToggle: (next: string | null) => onOpen(next as PeopleRowId | null) });
     return (
         <div className="flex flex-col gap-3" data-testid="cowork-task-people">
+            <h2 className="cowork-settings-heading">{t('cowork_task.set.sharing', 'Sharing and export')}</h2>
             <div className={ROWS}>
                 <FoldRow {...row('share')} label={t('cowork_task.more.share', 'Share')} value={sharedWith}>
                     <ShareBody coworkId={coworkId} t={t} />

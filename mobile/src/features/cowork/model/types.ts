@@ -84,6 +84,8 @@ export interface CoworkRun {
     plain?: string | null;
     /** true: something came out; false: done, nothing to report; null/absent: not measured. */
     producedOutput?: boolean | null;
+    /** A run can write a report even when there was nothing to do. */
+    outcome?: { kind: string } | null;
     /** The approved steps this run followed; null for a prompt or agent run. */
     planId?: string | null;
 }

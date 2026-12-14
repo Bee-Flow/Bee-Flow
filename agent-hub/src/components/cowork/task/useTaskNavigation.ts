@@ -3,9 +3,9 @@
  * (`/app/cowork/<id>?tab=runs`, `?view=result`), so a reload and a link come back to the same place and Back goes to
  * the place before. What asks for a yes (run, pause, delete) is never in the address: it is asked, not visited.
  */
-import { type SetStateAction, useEffect, useId, useState } from 'react';
+import { type SetStateAction, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from '@/router/history';
-import { tabId as uiTabId } from '@/ui/Tabs';
+import { tabId as uiTabId, tabPanelId } from '@/ui/Tabs';
 import type { TaskFocus } from '../CoworkNeedFrame';
 import { beeTransition } from '../beeTransition';
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
@@ -54,7 +54,8 @@ function writePlace(id: string, place: Place, replace: boolean): void {
 /** Where "open it at …" lands: with Bee what she opens under her, in the advanced view a tab. */
 function placeOfFocus(focus: TaskFocus | undefined, withBee: boolean): Place | null {
     switch (focus) {
-        case 'review': case 'result': return { tab: 'overview', view: withBee ? focus : 'overview' };
+        case 'result': return { tab: 'overview', view: 'result' };
+        case 'review': return { tab: 'overview', view: withBee ? focus : 'overview' };
         case 'steps': return withBee ? { tab: 'overview', view: 'steps' } : { tab: 'steps', view: 'overview' };
         case 'uses': case 'when': return withBee ? { tab: 'overview', view: focus } : { tab: 'settings', view: 'overview' };
         default: return null;
@@ -84,19 +85,41 @@ export function usePlace(id: string, first: Place) {
         const next = step(was);
         return samePlace(next, was) ? was : { ...next, replace: isOperation(next.view) || isOperation(was.view) };
     });
-    return { place, go };
+    /** A retry temporarily replaces its report. Restore only if the owner stayed on this exact view. */
+    function followRetry() {
+        if (place.tab !== 'overview' || place.view !== 'result') return;
+        const progress: Step = { ...START, replace: true };
+        setPlace(was => was === place ? progress : was);
+        return () => setPlace(was => was === progress ? { ...place, replace: true } : was);
+    }
+    return { place, go, followRetry };
+}
+
+/** Views share one scroller. A deep step link must not leave the next tab halfway down its content. */
+function useTabFocus(tabId: string, { tab, view }: Place) {
+    const was = useRef({ tab, view });
+    useLayoutEffect(() => {
+        const previous = was.current;
+        if (previous.tab === tab && previous.view === view) return;
+        was.current = { tab, view };
+        document.getElementById(tabPanelId(tabId, tab))?.scrollIntoView?.({ block: 'start' });
+        if (previous.tab !== tab && document.activeElement === document.body) {
+            document.getElementById(uiTabId(tabId, tab))?.focus({ preventScroll: true });
+        }
+    }, [tab, tabId, view]);
 }
 
 export function useTaskNavigation(panel: CoworkSheetPanelProps['panel'], withBee: boolean) {
     const id = panel.kind === 'task' ? panel.id : '';
     const [opened, setOpened] = useState(panel);
-    const { place, go } = usePlace(id, placeOfFocus(focusOf(panel), withBee) ?? placeInAddress(id) ?? START);
+    const { place, go, followRetry } = usePlace(id, placeOfFocus(focusOf(panel), withBee) ?? placeInAddress(id) ?? START);
     const [setting, setSetting] = useState<SettingRowId | null>(settingOf(focusOf(panel)));
     const [people, setPeople] = useState<PeopleRowId | null>(null);
     const [accessTurn, setAccessTurn] = useState({message: '', n: 0});
     const tabId = useId();
+    useTabFocus(tabId, place);
     const { tab, view } = place;
-    const setTab = (next: AssignmentTab) => go((was) => ({ ...was, tab: next }));
+    const setTab = (next: AssignmentTab) => go((was) => ({ tab: next, view: isOperation(was.view) ? 'overview' : was.view }));
     const setView = (next: SetStateAction<OrbView>) => {
         beeTransition(() => go((was) => ({ tab: 'overview', view: typeof next === 'function' ? next(was.view) : next })));
     };
@@ -117,7 +140,7 @@ export function useTaskNavigation(panel: CoworkSheetPanelProps['panel'], withBee
         const row = settingOf(focus);
         if (row) return openSetting(row);
         const next = placeOfFocus(focus ?? 'review', withBee) ?? START;
-        if (withBee) beeTransition(() => go(() => next)); else openTab(next.tab);
+        if (withBee || focus === 'result') beeTransition(() => go(() => next)); else openTab(next.tab);
     };
     if (panel !== opened) {
         setOpened(panel);
@@ -129,7 +152,7 @@ export function useTaskNavigation(panel: CoworkSheetPanelProps['panel'], withBee
         setAccessTurn(turn => ({message, n: turn.n + 1}));
         setPeople(row);
     };
-    return { tabId, tab, setTab, openTab, view, setView, openView, openSetting, show, setting, setSetting, people, setPeople, accessTurn, askAccess };
+    return { tabId, tab, setTab, openTab, view, setView, openView, openSetting, show, setting, setSetting, people, setPeople, accessTurn, askAccess, followRetry };
 }
 
 export type Nav = ReturnType<typeof useTaskNavigation>;

@@ -5,7 +5,8 @@
  * coworks, and the trail of every change as a download. Saved at once, field by field, like the shield toggle above it.
  */
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOrgCoworkPolicy, type OrgCoworkPolicy } from '@/api/coworkOrgPanel';
+import OrbSizeField from '@/components/cowork/OrbSizeField';
 import ToggleCard from './ToggleCard';
 import { Button } from '@/ui/Button';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
@@ -15,13 +16,10 @@ const BLOCK = 'px-4 py-3 flex flex-col gap-1.5 border-t border-[var(--ui-border)
 const LABEL = cx('font-medium text-[var(--ui-text)]', TEXT_MD);
 const HINT = cx('text-[var(--ui-text-muted)]', TEXT_SM);
 const ERROR = cx('text-[var(--error-ink)]', TEXT_SM);
-import { apiJson, apiUrl } from '@/api/typedRequest';
+import { apiUrl } from '@/api/typedRequest';
 import type { TranslateFn } from '../tabs/checks/checksTypes';
 
-type Level = 'asks_everything' | 'asks_before_sending' | 'on_its_own';
-interface Policy { ceiling: Level; readOnly: boolean; unattendedApps: string[] | null; monthlyBudget?: number | null; habitsAllowed?: boolean; autoFix?: boolean }
-
-const keyOf = (orgId: string) => ['cowork-policy', orgId] as const;
+type Level = OrgCoworkPolicy['ceiling'];
 const LEVELS: Array<[Level, string, string]> = [
     ['on_its_own', 'cowork_policy.ceiling.on_its_own', 'No ceiling: a cowork may run on its own'],
     ['asks_before_sending', 'cowork_policy.ceiling.asks_before_sending', 'At most: ask before anything leaves Bee Flow'],
@@ -63,17 +61,7 @@ function BudgetField({ current, disabled, onSave, t }: { current: number | null;
 }
 
 export default function CoworkPolicyPanel({ orgId, readOnly = false, t }: { orgId: string; readOnly?: boolean; t: TranslateFn }) {
-    const client = useQueryClient();
-    const policy = useQuery<Policy, Error>({
-        queryKey: keyOf(orgId),
-        enabled: !!orgId,
-        queryFn: () => apiJson<'GET /api/cowork/policy/{orgId}', Policy>('GET /api/cowork/policy/{orgId}', { params: { orgId } }),
-        retry: false,
-    });
-    const save = useMutation<Policy, Error, Partial<Policy>>({
-        mutationFn: (patch) => apiJson<'PUT /api/cowork/policy/{orgId}', Policy>('PUT /api/cowork/policy/{orgId}', { params: { orgId }, body: patch }),
-        onSuccess: (next) => { client.setQueryData(keyOf(orgId), next); },
-    });
+    const { query: policy, save } = useOrgCoworkPolicy(orgId);
     const [apps, setApps] = useState<string | null>(null);
     if (!orgId || policy.isError || !policy.data) return null;
     const current = policy.data;
@@ -123,6 +111,9 @@ export default function CoworkPolicyPanel({ orgId, readOnly = false, t }: { orgI
                 />
             </div>
             <BudgetField current={current.monthlyBudget ?? null} disabled={disabled} t={t} onSave={(budget, done) => save.mutate({ monthlyBudget: budget }, { onSuccess: done })} />
+            <div className={BLOCK}>
+                <OrbSizeField value={current.orbDefault} disabled={disabled} onSelect={orbDefault => save.mutate({ orbDefault })} />
+            </div>
             <div className="px-4 py-3 border-t border-[var(--ui-border)] flex items-center justify-between gap-3">
                 <span className={HINT}>{t('cowork_policy.audit_hint', 'Every change to a cowork in this organisation: who, what and when; never what the work says.')}</span>
                 <a className={cx('shrink-0 rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-accent-ink)] underline-offset-2 hover:underline', TEXT_SM, FOCUS_RING)} href={apiUrl('GET /api/cowork/policy/{orgId}/audit', { params: { orgId } })} download>{t('cowork_policy.audit', 'Download the trail (CSV)')}</a>

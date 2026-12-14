@@ -21,6 +21,18 @@ const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => c.body);
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('CoworkPolicyPanel', () => {
+    it('applies the visibility default to the organisation only and respects read-only access', async () => {
+        serve();
+        const view = renderWithClient(<CoworkPolicyPanel orgId="org-1" t={t} />);
+        const field = await screen.findByRole('combobox', { name: 'Default appearance of Bee’s orb' });
+        expect(field).toHaveValue('auto');
+        await userEvent.setup().selectOptions(field, 'off');
+        await waitFor(() => expect(puts()).toEqual([{ orbDefault: 'off' }]));
+        expect(field).toHaveValue('off');
+        view.rerender(<CoworkPolicyPanel orgId="org-1" readOnly t={t} />);
+        expect(field).toBeDisabled();
+    });
+
     it('saves the read-only switch, the ceiling and the app list, each on its own', async () => {
         serve();
         renderWithClient(<CoworkPolicyPanel orgId="org-1" t={t} />);

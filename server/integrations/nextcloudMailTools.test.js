@@ -51,14 +51,60 @@ test('mail_read returns the numeric id, not the header', async () => {
     assert.strictEqual(out.messageIdHeader, '<h@example.test>');
 });
 
-test('mail_list_mailboxes normalises specialRole and no longer invents a message count', async () => {
+test('configured mail accounts include manual and managed mailboxes, independent of OAuth status', async () => {
+    const accounts = [
+        { accountId: 7, provisioningId: null, emailAddress: 'manual@example.test' },
+        { id: 8, provisioningId: 4, name: 'Team' },
+        { id: 9, oauthNeedsReauth: true },
+    ];
+    const { out } = await run(executeNextcloudMailTool, 'nextcloud_mail_list_accounts', {}, async () => json(200, accounts));
+    assert.deepStrictEqual(out, { count: 3, accounts: [
+        { id: 7, email: 'manual@example.test', displayName: 'manual@example.test', provisioned: false, oauthNeedsReauth: false },
+        { id: 8, email: null, displayName: 'Team', provisioned: true, oauthNeedsReauth: false },
+        { id: 9, email: null, displayName: null, provisioned: false, oauthNeedsReauth: true },
+    ] });
+});
+
+test('a malformed Mail response is never reported as a successful empty check', async () => {
+    for (const [tool, args, empty, malformed] of /** @type {const} */ ([
+        ['list_accounts', {}, [], '<html>Sign in</html>'],
+        ['list_accounts', {}, [], [{ accountId: '' }]],
+        ['list_accounts', {}, [], [{ id: 1, error: 'Could not load account' }]],
+        ['list_mailboxes', { accountId: 2 }, { mailboxes: [] }, { mailboxes: [null] }],
+        ['list_mailboxes', { accountId: 2 }, [], [{ id: 'SU5CT1g=' }]],
+        ['list_mailboxes', { accountId: 2 }, [], { mailboxes: [], error: 'Unavailable' }],
+        ['search', { mailboxId: 4 }, { newMessages: [] }, { message: 'Please log in' }],
+        ['search', { mailboxId: 4 }, [], [{ id: '<only-a-header@example.test>' }]],
+        ['search', { mailboxId: 4 }, [], { newMessages: [], error: 'Could not sync' }],
+        ['search', { mailboxId: 4 }, [], [{ id: 4, error: 'Could not load message' }]],
+    ])) {
+        const check = (/** @type {unknown} */ data) => run(executeNextcloudMailTool, 'nextcloud_mail_' + tool, args, async () => json(200, data));
+        assert.strictEqual((await check(empty)).out.count, 0);
+        const { out } = await check(malformed);
+        assert.match(out.error, /Unexpected Mail/);
+        assert.strictEqual(out.count, undefined);
+    }
+});
+
+test('mail_read requires a body or attachments and rejects success envelopes carrying errors', async () => {
+    const read = (/** @type {unknown} */ data) => run(executeNextcloudMailTool, 'nextcloud_mail_read', { messageId: 5 }, async () => json(200, data));
+    for (const data of [{}, [], { error: 'Not available', body: '' }, { body: 42, attachments: {} }]) {
+        assert.match((await read(data)).out.error, /Unexpected Mail/);
+    }
+    assert.strictEqual((await read({ body: null, attachments: [{ id: 'a' }] })).out.attachments[0].id, 'a');
+});
+
+test('mail_list_mailboxes uses explicit roles then the reserved INBOX name, never a display label', async () => {
     const boxes = [
         { databaseId: 1, name: 'INBOX', specialRole: [] },
         { databaseId: 2, name: 'Sent', specialRole: 'sent' },
         { databaseId: 3, name: 'Old', specialUse: ['\\Archive'] },
+        { databaseId: 4, name: 'InBoX', specialRole: 0 },
+        { databaseId: 5, name: 'INBOX.Archive', displayName: 'Inbox', specialRole: 0 },
+        { databaseId: 6, name: 'INBOX', specialRole: [], specialUse: ['\\Sent'] },
     ];
-    const { out } = await run(executeNextcloudMailTool, 'nextcloud_mail_list_mailboxes', { accountId: 1 }, async () => json(200, boxes));
-    assert.deepStrictEqual(out.mailboxes.map((/** @type {{ specialRole?: unknown }} */ m) => m.specialRole), [null, 'sent', 'archive']);
+    const { out } = await run(executeNextcloudMailTool, 'nextcloud_mail_list_mailboxes', { accountId: 1 }, async () => json(200, { mailboxes: boxes }));
+    assert.deepStrictEqual(out.mailboxes.map((/** @type {{ specialRole?: unknown }} */ m) => m.specialRole), ['inbox', 'sent', 'archive', 'inbox', null, 'sent']);
     assert.ok(out.mailboxes.every((/** @type {object} */ m) => !('totalMessages' in m)));
 });
 

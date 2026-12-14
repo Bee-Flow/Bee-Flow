@@ -36,6 +36,7 @@ const PolicyBody = z.object({
     habitsAllowed: flag('habitsAllowed is true or false.').optional(),
     // Cowork may fix a broken reference between a plan's own steps by itself (core/cowork/repairs/autoResolve.mts).
     autoFix: flag('autoFix is true or false.').optional(),
+    orbDefault: z.enum(policyModule().COWORK_ORBS).optional(),
 }).strict();
 
 /** Members read; a platform admin (null) reads every organisation. @param {import('express').Request<{ orgId: string }>} req */

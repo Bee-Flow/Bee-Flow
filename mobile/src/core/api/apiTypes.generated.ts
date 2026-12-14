@@ -972,6 +972,7 @@ export interface ApiOperations {
         afasEnvType?: string | null;
         afasMemberNumber?: string | null;
         afasToken?: string | null;
+        coworkOrb?: 'inherit' | 'auto' | 'large' | 'compact' | 'off';
         coworkView?: 'orb' | 'chat' | 'advanced';
         disabledApps?: Array<string> | null;
         enabledApps?: Array<string> | null;
@@ -2742,6 +2743,7 @@ export interface ApiOperations {
         ceiling?: 'asks_everything' | 'asks_before_sending' | 'on_its_own';
         habitsAllowed?: boolean;
         monthlyBudget?: number | null;
+        orbDefault?: 'auto' | 'large' | 'compact' | 'off';
         readOnly?: boolean;
         unattendedApps?: Array<string> | null;
     }>;

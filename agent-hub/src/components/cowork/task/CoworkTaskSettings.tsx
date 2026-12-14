@@ -122,6 +122,7 @@ export default function CoworkTaskSettings(props: CoworkTaskSettingsProps) {
     const row = (id: SettingRowId) => ({ id, unsaved: id !== 'sends' && unsaved[id], focused: props.focused, open: open === id, saved: saved === id, onToggle: onOpen, t });
     return (
         <div className="flex flex-col gap-3" data-testid="cowork-task-settings">
+            {!props.focused && <h2 className="cowork-settings-heading">{t('cowork_task.set.details', 'Assignment details')}</h2>}
             <div className={props.focused ? undefined : ROWS}>
                 <SettingRow {...row('what')} label={t('cowork_task.set.what', 'What')} {...words.what}>
                     <TaskSetWhat form={form('what')} t={t} />

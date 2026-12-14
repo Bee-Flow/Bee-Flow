@@ -48,6 +48,7 @@ export interface CoworkNeedCardProps {
     need: NeedCardData;
     /** Inside the opened task: no task name, a card of its own, and the in-task actions (approve the steps there). */
     solo?: boolean;
+    onRun?: () => void;
     /** Open the task the card is about, at its steps for a plan to check or fix. */
     onOpenTask?: (itemId: string, focus?: TaskFocus) => void;
     /** After an action worked: one sentence that says what happened. */
@@ -58,7 +59,7 @@ export interface CoworkNeedCardProps {
 
 const nothing = () => {};
 
-export default function CoworkNeedCard({ need, solo = false, onOpenTask = nothing, onDone = nothing, onHold }: CoworkNeedCardProps) {
+export default function CoworkNeedCard({ need, solo = false, onRun, onOpenTask = nothing, onDone = nothing, onHold }: CoworkNeedCardProps) {
     const Card = CARDS[need.kind];
-    return <Card need={need} solo={solo} onOpenTask={onOpenTask} onDone={onDone} onHold={onHold} />;
+    return <Card need={need} solo={solo} onRun={onRun} onOpenTask={onOpenTask} onDone={onDone} onHold={onHold} />;
 }

@@ -7,6 +7,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useTranslation } from '@/hooks/useTranslation';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import CoworkOrb from './CoworkOrb';
+import { useOrbSize } from './coworkOrbPreference';
 import CoworkStepRail from './task/CoworkStepRail';
 import type { CoworkMode } from './coworkDisplayMode';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, LINK_INLINE } from './coworkUi';
@@ -80,6 +81,7 @@ function useEscape(onClose: (() => void) | undefined) {
 }
 
 export default function CoworkIntroduction({ choose, current, onClose }: IntroductionProps) {
+    const size = useOrbSize();
     const { t } = useTranslation();
     const story = coworkIntroStory(t);
     const {scene, beat, leaving, upcoming, go, skip, paused, toggle} = useTour(story);
@@ -97,7 +99,7 @@ export default function CoworkIntroduction({ choose, current, onClose }: Introdu
     const {flow, steps} = introPlan(t);
     // The rail keeps its last step while it fades out, so nothing jumps on its way out.
     const railStep = story.slice(0, scene + 1).reduce((last, item) => item.step ?? last, steps[0].id);
-    return <div className="cowork-intro">
+    return <div className="cowork-intro" data-orb={size}>
         <small>{t('cowork_home.intro.meet_bee', 'Meet Bee')}</small>
         {onClose && <button ref={close} type="button" className={`${BUTTON_SECONDARY} cowork-intro-close`} onClick={onClose}>{t('cowork_home_flow.view.close_intro', 'Back to Cowork')}</button>}
         <div className="cowork-intro-workspace">

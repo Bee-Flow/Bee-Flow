@@ -20,6 +20,20 @@ const memory = () => {
 
 beforeEach(() => { _clearCoworkPolicyCache(); });
 
+test('the orb default is per organisation and remains independent of execution policy', async () => {
+    const store = memory();
+    await setCoworkPolicy('org-1', { readOnly: true, ceiling: 'asks_everything' }, store);
+    await setCoworkPolicy('org-1', { orbDefault: 'off' }, store);
+    const saved = await resolveCoworkPolicy('org-1', store);
+    assert.strictEqual(saved.orbDefault, 'off');
+    assert.strictEqual(saved.readOnly, true);
+    assert.strictEqual(saved.ceiling, 'asks_everything');
+    assert.strictEqual((await resolveCoworkPolicy('org-2', store)).orbDefault, undefined);
+    assert.strictEqual(normalizePolicy({ orbDefault: 'bad' }).orbDefault, undefined);
+    await setCoworkPolicy('org-1', { monthlyBudget: 10 }, store);
+    assert.strictEqual((await resolveCoworkPolicy('org-1', store)).orbDefault, 'off');
+});
+
 test('nothing stored is the open policy; what is not understood is the open value of that field', () => {
     assert.deepStrictEqual(normalizePolicy(null), { ceiling: 'on_its_own', readOnly: false, unattendedApps: null, monthlyBudget: null, habitsAllowed: true, autoFix: true });
     assert.deepStrictEqual(normalizePolicy({ ceiling: 'never', readOnly: 'yes', unattendedApps: ['outlook', ' outlook ', 3, 'datatables'], monthlyBudget: -5 }), { ceiling: 'on_its_own', readOnly: false, unattendedApps: ['datatables', 'outlook'], monthlyBudget: null, habitsAllowed: true, autoFix: true });

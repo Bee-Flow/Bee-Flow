@@ -182,6 +182,7 @@ describe('CoworkTaskView', () => {
         await selectTab(user, 'Runs');
         await user.dblClick(run);
         await waitFor(() => expect(all('POST', '/api/cowork/w1/run-now')).toHaveLength(1));
+        expect(all('POST', '/api/cowork/w1/stop')).toHaveLength(0);
         expect((await screen.findAllByText('It is running. The result appears here when it is done.'))[0]).toBeVisible();
     });
 
@@ -247,6 +248,14 @@ describe('CoworkTaskView', () => {
         expect(note).toHaveTextContent("'Read the mail' was reading the wrong field");
         await user.click(within(note).getByRole('button', { name: 'Undo' }));
         await waitFor(() => expect(sent('POST', '/api/cowork/w1/plan/restore')?.body).toEqual({ version: 1 }));
+    });
+
+    it('moves keyboard focus to the schedule editor opened from the menu', async () => {
+        const { user } = await openAdvancedTask();
+        await user.click(await screen.findByRole('button', { name: 'More actions' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Change when it runs' }));
+        const when = await screen.findByTestId('cowork-task-setting-when');
+        await waitFor(() => expect(within(when).getByRole('button', { expanded: true, name: /^When/ })).toHaveFocus());
     });
 
     it('Share in the header opens the Share row under People', async () => {
@@ -379,7 +388,7 @@ describe('CoworkTaskView', () => {
         expect(within(screen.getByTestId('page-header')).getByRole('button', { name: 'Cowork' })).toBeVisible();
         expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Result', 'Earlier runs']);
         expect(within(await selectTab(user, 'Earlier runs')).getByTestId('cowork-task-run-line')).toHaveTextContent('All in stock.');
-        for (const name of ['Run now', 'Pause', 'Share', 'More actions', 'Advanced', 'Back to the orb']) expect(screen.queryByRole('button', { name })).toBeNull();
+        for (const name of ['Run now', 'Pause', 'Share', 'More actions', 'Advanced', 'Back to overview']) expect(screen.queryByRole('button', { name })).toBeNull();
         expect(calls.some((c) => c.method !== 'GET')).toBe(false);
     });
 });

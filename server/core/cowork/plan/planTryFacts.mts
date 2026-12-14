@@ -23,6 +23,8 @@ import { planViewOf } from './planView.mts';
 import { stepRefsOf, wiringFindings, type WiringOptions } from './planWiring.mts';
 import { stepsOf } from './planWalk.mts';
 import { unresolvedOf } from '../runOutcome.mts';
+import { verdictOf } from '../../automationRunner/aiStepVerdict.mts';
+import { mailReadCounts } from './mailReadCounts.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 type Token = { key?: unknown };
@@ -84,14 +86,22 @@ function readsOf(definition: Definition, stepId: string, steps: ReadonlyMap<stri
     return out.slice(0, 6);
 }
 
+/** A verdict can fail an otherwise successful step. Keep any text the model gave out of the report. */
+function failureOf(rec: RecordedStep | undefined): string | null {
+    if (rec?.status === 'error') return cleanClass(rec.errorClass);
+    return rec?.status === 'success' && verdictOf(rec.verdict)?.outcome === 'failed' ? 'ai_failed' : null;
+}
+
 /** The facts of a finished try-out. `ended` is how the runner said it ended. */
 export function factsOfTry(definition: Definition, steps: ReadonlyMap<string, RecordedStep>, ended: string, lookups: ToolLookups, opts: WiringOptions = {}): TryFact[] {
     const view = planViewOf(definition, lookups).steps;
     const titles = new Map(view.map((s) => [s.id, s.title]));
     const out: TryFact[] = [];
     for (const s of view) {
-        const rec = steps.get(s.id);
-        if (rec?.status === 'error') out.push({ kind: 'step_failed', stepId: s.id, step: s.title, errorClass: cleanClass((rec as { errorClass?: unknown }).errorClass), reads: readsOf(definition, s.id, steps, titles) });
+        const errorClass = failureOf(steps.get(s.id));
+        if (errorClass) {
+            out.push({ kind: 'step_failed', stepId: s.id, step: s.title, errorClass, reads: readsOf(definition, s.id, steps, titles) });
+        }
     }
     const real = new Map([...steps].filter(([, s]) => !synthesised(s)));
     for (const u of unresolvedOf(definition, real, lookups)) {
@@ -116,7 +126,10 @@ export function trySummaryOf(definition: Definition, steps: ReadonlyMap<string, 
         if (!rec || rec.status !== 'success') continue;
         if (synthesised(rec)) out.held += 1;
         else if (s.kind === 'ai') out.ai += 1;
-        else if (s.type === 'integration_action' && s.effect === 'reads' && s.depth === 0) out.reads.push({ title: s.title, items: itemsOf(rec.output) });
+        else if (s.type === 'integration_action' && s.effect === 'reads' && s.depth === 0) {
+            const mail = mailReadCounts(s.tool, rec.output);
+            out.reads.push({ title: s.title, items: mail ? (mail.checked ? mail.count : null) : itemsOf(rec.output) });
+        }
     }
     return out;
 }

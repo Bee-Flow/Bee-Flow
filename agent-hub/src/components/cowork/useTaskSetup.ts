@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { startPlanMaking } from '@/api/coworkPlanMake';
-import { isMaking } from '@/api/coworkState';
+import { isMaking, passedSetupTest } from '@/api/coworkState';
 import { discardCoworkSetup } from '@/api/coworkTask';
 import { coworkPlanKey, useCoworkPlanActions, useCoworkPlanQuery } from '@/api/queries/coworkPlan';
 import { apiJson } from '@/api/typedRequest';
@@ -23,7 +23,12 @@ import { errorMessage, errorStatus } from '@/utils/caughtError';
 import { followedTask, keepFollowed, type FollowedTask } from './coworkHomeDraft';
 import { stopRefusal } from './stopping';
 
-export interface TaskSetup extends FollowedTask {
+export interface ReadyTask extends FollowedTask {
+    /** A preview from a passing test of the current draft is ready for its owner's decision. */
+    review?: boolean;
+}
+
+export interface TaskSetup extends ReadyTask {
     status: 'running' | 'ready' | 'failed' | 'stopped';
     phase: 'checking' | 'thinking' | 'drafted' | 'saving' | 'trying' | 'repairing';
     flow?: OrbStep[];
@@ -75,11 +80,11 @@ function draftOf(job: PlanJob | null): Pick<TaskSetup, 'flow' | 'apps'> {
 }
 
 /** Where the making stands, as the plan says it. */
-function fromPlan(plan: PlanState, job: PlanJob | null): Pick<TaskSetup, 'status' | 'phase' | 'step' | 'why' | 'attention'> {
+function fromPlan(plan: PlanState, job: PlanJob | null): Pick<TaskSetup, 'status' | 'phase' | 'step' | 'why' | 'attention' | 'review'> {
     if (isMaking(job)) return { status: 'running', phase: phaseOf(job), step: job?.phase === 'trying' ? job.step ?? undefined : undefined };
     if (job?.status === 'stopped') return { status: 'stopped', phase: 'thinking' };
     if (job?.status === 'failed') return { status: 'failed', phase: 'thinking', why: job.error ?? '' };
-    return { status: 'ready', phase: 'thinking', attention: !!plan.tried?.blocksApproval };
+    return { status: 'ready', phase: 'thinking', attention: !!plan.tried?.blocksApproval, review: !!plan.triedResult && passedSetupTest(plan) };
 }
 
 /** Where the set-up of the followed task stands, from what this screen started and what the plan says. */
@@ -99,7 +104,7 @@ function isSettledElsewhere(plan: PlanState | undefined, error: Error | null): b
 }
 
 /** Says once that the set-up of a task is over, when this screen saw it going on (not for one that ended elsewhere). */
-function useSettled(setup: TaskSetup | null, onReady: (task: FollowedTask) => void) {
+function useSettled(setup: TaskSetup | null, onReady: (task: ReadyTask) => void) {
     const seen = useRef('');
     const ready = useEffectEvent(onReady);
     const id = setup?.id ?? '';
@@ -116,7 +121,7 @@ function useSettled(setup: TaskSetup | null, onReady: (task: FollowedTask) => vo
 /** Why a Stop did not stop the making, said while that making goes on. */
 const stopErrorOf = (error: Error | null, setup: TaskSetup | null, t: TranslateFn): string | null => (error && setup?.status === 'running' ? stopRefusal(error, t) : null);
 
-export default function useTaskSetup(onReady: (task: FollowedTask) => void, { keep = true }: { keep?: boolean } = {}) {
+export default function useTaskSetup(onReady: (task: ReadyTask) => void, { keep = true }: { keep?: boolean } = {}) {
     const client = useQueryClient();
     const { t } = useTranslation();
     const [task, setTask] = useState<FollowedTask | null>(() => (keep ? followedTask() : null));

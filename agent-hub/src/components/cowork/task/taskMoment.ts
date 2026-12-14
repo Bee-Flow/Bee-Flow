@@ -12,14 +12,14 @@ import type { PlanState, PlanTryState } from '@/api/coworkPlan.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { fixTitle } from '../CoworkNeedFix';
 import { causeWords, otherWaysThanMaking } from '../CoworkNeedSetup';
-import { connectionMessage, type NeedCardData } from '../coworkNeedsModel';
+import { aboutLastRun, connectionMessage, type NeedCardData } from '../coworkNeedsModel';
 import { midSentence } from '../coworkFormat';
 import { whenLine } from '../coworkOverviewModel';
 import { pausedByOwner, startsByItself, type TaskWork } from '../coworkTaskStatus';
 import type { OrbView } from './CoworkTaskOrb';
 import { triedResultOf } from './CoworkTaskTested';
 import { nextInSentence, runFailed, runLine, runMarkdown, runStatus } from './coworkTaskModel';
-import { plainProblem, stoppedAt, testFailed } from './tryVerdict';
+import { keptVerdict, plainProblem, stoppedAt, testFailed, testStopped } from './tryVerdict';
 
 /** What something is on the go with. */
 export type LiveKind = TaskWork | 'running' | 'starting';
@@ -42,6 +42,8 @@ export interface TaskMoment {
     more: MomentAction[];
     /** What Bee is asked to fix, where that says more than the line. */
     about?: string;
+    /** A short account of what was checked, from the recorded run. */
+    evidence?: string;
 }
 
 export interface MomentFacts {
@@ -175,11 +177,11 @@ const testedBadly: Rule = (f) => {
         ? t('cowork_task.orb.test_failed_at', 'The test stopped at “{step}”. Nothing was changed or sent.', { step: at })
         : t('cowork_task.steps.test_failed', 'The test stopped at a step. Nothing was changed or sent.');
     const moment = say(f, 'test_failed', message, open('steps', t('cowork_task.orb.see_what_failed', 'See what went wrong')), [{ do: 'ask', label: t('cowork_task.moment.ask_fix', 'Ask Bee to fix it') }]);
-    const why = plainProblem(plan?.tried);
+    const why = plainProblem(keptVerdict(plan, state));
     return why ? { ...moment, about: [message, why].join(' ') } : moment;
 };
 
-const testedWell: Rule = (f) => (f.here?.tryState?.done && f.plan?.upToDate
+const testedWell: Rule = (f) => (f.here?.tryState?.done && !testStopped(f.here.tryState) && f.plan?.upToDate
     ? say(f, 'test_passed', f.t('cowork_task.steps.test_passed', 'Tested just now on your real data. Nothing was changed or sent.'))
     : null);
 
@@ -228,17 +230,15 @@ const notMade: Rule = (f) => (stepsNotMade(f.item, f.plan)
     ? say(f, 'not_made', f.t('cowork_task.moment.not_made', 'The steps are not made yet. Until they are, nothing runs.'), makeFirst(f))
     : null);
 
-const RUN_PROBLEMS: ReadonlySet<string> = new Set(['incomplete', 'ai_failed', 'reads', 'step', 'timeout', 'failed']);
-
-/** The problem is about its last run, not about its steps: trying again is a way out. */
-export const aboutLastRun = (need: Pick<NeedCardData, 'kind' | 'problem'>): boolean => need.kind === 'fix' && RUN_PROBLEMS.has(need.problem ?? '');
-
 const runAgain = (f: MomentFacts): MomentAction => ({ do: 'run', label: f.t('cowork_home.fix.run_again', 'Run it again') });
 const seeRun = (f: MomentFacts): MomentAction => open('result', f.t('cowork_task.moment.see_run', 'See what happened'));
 
 /** What a problem with its last run offers: run it again (where it can be), what happened, and Bee. */
 function failedSteps(f: MomentFacts, canRun: boolean): Pick<TaskMoment, 'primary' | 'more'> {
     const ask: MomentAction = { do: 'ask', label: f.t('cowork_task.moment.ask_fix', 'Ask Bee to fix it') };
+    if (f.latest?.outcome?.kind === 'ai_failed' && !after(f.plan?.approved?.approvedAt, f.latest.startedAt)) {
+        return { primary: seeRun(f), more: canRun ? [ask, runAgain(f)] : [ask] };
+    }
     return canRun ? { primary: runAgain(f), more: [seeRun(f), ask] } : { primary: seeRun(f), more: [ask] };
 }
 
@@ -258,7 +258,7 @@ const broken: Rule = (f) => {
     const ofRun = f.latest && runFailed(f.latest) && need.runId === f.latest.id ? f.latest.plain?.trim() : '';
     const message = short(ofRun || need.reason || fixTitle(need.problem ?? 'failed', need.words, f.t, need.code), 240);
     return aboutLastRun(need)
-        ? { kind: 'fix', message, ...failedSteps(f, need.canRun !== false) }
+        ? { kind: 'fix', message, ...failedSteps(f, need.canRun !== false && f.item.triggerKind !== 'app_event') }
         : say(f, 'fix', message, planProblem(f, need));
 };
 
@@ -331,6 +331,7 @@ function lastLine(f: MomentFacts): string {
     const { latest, t } = f;
     if (!latest) return '';
     if (latest.status === 'stopped' && latest.outcome?.kind !== 'rejected') return t('cowork_task.moment.stopped', 'You stopped the last run.');
+    if (runStatus(latest) === 'nothing') return short(runLine(latest, t, ''), 160);
     if (hasOutput(latest)) return startsByItself(f.item) ? t('cowork_task.moment.latest_ready', 'The latest result is ready.') : t('cowork_task.moment.result_ready', 'Your result is ready.');
     return short(runLine(latest, t, ''), 160);
 }

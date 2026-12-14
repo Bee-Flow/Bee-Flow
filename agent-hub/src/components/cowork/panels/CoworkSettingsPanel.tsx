@@ -7,14 +7,32 @@
  * There is no notification preference for Cowork on the server yet (the notification preferences cover projects
  * only), so the switches for "when something needs you", "when a run fails" and "after every run" are left out.
  */
+import { useContext } from 'react';
 import { useCoworkHabits } from '@/api/coworkHabits';
 import { useCoworkDailyMail, useCoworkNeedsYou } from '@/api/coworkNeedsYou';
 import { useTranslation } from '@/hooks/useTranslation';
 import { ENTER } from '../coworkMotion';
+import OrbSizeField from '../OrbSizeField';
+import { OrbPreferenceContext } from '../coworkOrbPreference';
 import { CARD_INSET } from '../coworkUi';
 import { CARD, EYEBROW, META, PanelLoading, PanelReadProblem, PanelSection, PanelShell, Problem, SwitchRow } from './panelParts';
 
 const EXAMPLE_ROWS = 3;
+
+function AppearanceSection() {
+    const { t } = useTranslation();
+    const pref = useContext(OrbPreferenceContext);
+    if (!pref) return null;
+    return <PanelSection section="appearance" title={t('cowork_panels.orb.title', 'Appearance')}>
+        {pref.loading ? <PanelLoading /> : pref.readError ? <PanelReadProblem error={pref.readError} retry={pref.retry} /> :
+            <div className={CARD}>
+                <OrbSizeField personal value={pref.value} inherited={pref.inherited} unavailable={pref.defaultUnavailable} disabled={pref.saving} onSelect={pref.set} />
+                {pref.defaultUnavailable && pref.value === 'inherit' && <span className={META}>{t('cowork_panels.orb.fallback', 'The default is unavailable. Using Automatic for now.')}</span>}
+                {pref.failed && <span role="alert" className="text-sm text-[var(--error-ink)]">{t('cowork_panels.failed', 'That did not save. Try again.')}</span>}
+                {pref.saved && <span role="status" className={META}>{t('cowork_panels.orb.saved', 'Appearance saved.')}</span>}
+            </div>}
+    </PanelSection>;
+}
 
 /** What tomorrow's e-mail would hold right now: the list of what waits for the person. */
 function MorningExample() {
@@ -90,6 +108,7 @@ export default function CoworkSettingsPanel() {
     const { t } = useTranslation();
     return (
         <PanelShell testId="cowork-settings-panel" title={t('cowork_panels.settings.prefs_title', 'Cowork preferences')} meta={t('cowork_panels.settings.meta', 'Only for you.')}>
+            <AppearanceSection />
             <MorningSection />
             <SuggestSection />
         </PanelShell>

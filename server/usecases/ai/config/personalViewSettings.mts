@@ -7,7 +7,7 @@
  * picker (./disabledAppsSetting) ride along: a per-person choice of the same kind, read the same way.
  */
 
-import { coworkViewField, coworkViewKey, coworkViewOf } from './coworkViewSetting.mts';
+import { coworkOrbKey, coworkOrbOf, coworkViewField, coworkViewKey, coworkViewOf } from './coworkViewSetting.mts';
 import { disabledAppsField, disabledAppsOf, disabledAppsSettingKey, disabledAppsValue } from './disabledAppsSetting.mts';
 import { lastUsedChatField, lastUsedChatKey, lastUsedChatOf, lastUsedChatValue } from './lastUsedChatSetting.mts';
 import { menuLayoutField, menuLayoutKey, menuLayoutOf, menuLayoutValue, type MenuLayout } from './menuLayoutSetting.mts';
@@ -21,6 +21,7 @@ export const personalViewFields = { ...coworkViewField, ...lastUsedChatField, ..
 
 type ViewBody = {
     coworkView?: Parameters<typeof coworkViewOf>[0];
+    coworkOrb?: ReturnType<typeof coworkOrbOf>;
     lastUsedChat?: Parameters<typeof lastUsedChatValue>[0];
     menuPins?: string[];
     menuLayout?: MenuLayout;
@@ -31,6 +32,7 @@ type ViewBody = {
 export async function readPersonalViews(store: ConfigStore, userId: string) {
     return {
         coworkView: coworkViewOf(await store.getConfig(coworkViewKey(userId))), // null until the Cowork introduction played
+        coworkOrb: coworkOrbOf(await store.getConfig(coworkOrbKey(userId))),
         lastUsedChat: lastUsedChatOf(await store.getConfig(lastUsedChatKey(userId))), // null: the hub opens the direct chat
         menuPins: menuPinsOf(await store.getConfig(menuPinsKey(userId))), // null: nothing kept in the menu yet
         menuLayout: menuLayoutOf(await store.getConfig(menuLayoutKey(userId))), // null: the menu was never arranged
@@ -41,6 +43,7 @@ export async function readPersonalViews(store: ConfigStore, userId: string) {
 /** Store the ones present in a POST body (already validated). */
 export async function writePersonalViews(store: ConfigStore, userId: string, body: ViewBody): Promise<void> {
     if (body.coworkView !== undefined) await store.setConfig(coworkViewKey(userId), body.coworkView);
+    if (body.coworkOrb !== undefined) await store.setConfig(coworkOrbKey(userId), coworkOrbOf(body.coworkOrb));
     if (body.lastUsedChat !== undefined) await store.setConfig(lastUsedChatKey(userId), lastUsedChatValue(body.lastUsedChat));
     if (body.menuPins !== undefined) await store.setConfig(menuPinsKey(userId), menuPinsOf(body.menuPins));
     if (body.menuLayout !== undefined) await store.setConfig(menuLayoutKey(userId), menuLayoutValue(body.menuLayout));

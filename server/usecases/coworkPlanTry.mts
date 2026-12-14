@@ -22,7 +22,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { withIsolatedScripts } from '../core/cowork/plan/planRunCopy.mts';
+import { tryCopyOf } from '../core/cowork/plan/planRunCopy.mts';
 import type { Definition, ToolLookups } from '../core/cowork/plan/planTypes.mts';
 import type { RunStepRow, TraceStep } from '../core/cowork/plan/planTrace.mts';
 import { checkPlan } from '../core/cowork/plan/planChecks.mts';
@@ -37,7 +37,6 @@ import { recordedStepsOf, type RecordedStep } from '../core/cowork/replay/record
 import type { CoworkPlanTries } from '../stores/coworkPlanTries.mts';
 import { factSentence, planTries, verdictOf } from './coworkPlanTryOut.mts';
 import { cellFactsOf, type CellsOf } from '../core/cowork/plan/planTableCells.mts';
-import type { TryFact } from '../core/cowork/plan/planTryFacts.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -127,7 +126,7 @@ export async function startTry({ item }: { item: Item }, deps: TryDeps = default
     const tryId = await new Promise<string>((resolve, reject) => {
         // The plan that was read here is the one that is tried (a spread row with its own definition runs exactly that).
         // Its scripts run outside the API process, as in a real run (core/cowork/plan/planRunCopy.mts).
-        deps.executeAutomation({ ...automation, definition: withIsolatedScripts(definition) }, {
+        deps.executeAutomation({ ...automation, definition: tryCopyOf(definition) }, {
             triggerKind: 'dry_run', mode: 'dry_run', startedByUserId: item.userId, origin: 'api',
             // Nobody answers a pause in a try-out: an approval is answered with a marked, made-up answer.
             pausesRequested: false,
@@ -158,11 +157,11 @@ async function markRunning(item: Item, automationId: string, fingerprint: string
 
 
 /** What a finished try-out really recorded; empty when it cannot be read. */
-async function recordedOf(tryId: string, deps: TryDeps): Promise<Map<string, RecordedStep>> {
+async function recordedOf(tryId: string, rows: RunStepRow[], deps: TryDeps): Promise<Map<string, RecordedStep>> {
     try {
         return await recordedStepsOf(tryId, {
             getRun: async () => null,
-            getRunStepsForChain: async (id) => (await deps.getRunSteps(id)).map((r) => ({ ...r, runId: id })),
+            getRunStepsForChain: async (id) => rows.map((r) => ({ ...r, runId: id })),
             getRunFullOutput: deps.getRunFullOutput ?? (async () => null),
         });
     } catch (e) {
@@ -177,27 +176,29 @@ function problemsOf(definition: Definition, recorded: Map<string, RecordedStep>,
     return unresolvedOf(definition, real, deps.lookups).map(unresolvedSentence);
 }
 
-interface Ended { tryId: string; definition: Definition; recorded: Map<string, RecordedStep>; status: string; cells: TryFact[] }
+interface Ended { tryId: string; status: string; rows: RunStepRow[] }
 
 /** A try-out its owner stopped says nothing about the plan. */
 const STOPPED = { status: 'untried' as const, summary: null, problems: ['You stopped the test.'] };
 
 /** Close the item's try-out record as this try-out ended (the first read that sees it over does). */
-async function closeRecord(item: Item, { tryId, definition, recorded, status, cells }: Ended, deps: TryDeps): Promise<void> {
+async function closeRecord(item: Item, tryId: string, verdict: ReturnType<typeof verdictOf>, deps: TryDeps): Promise<void> {
     if (!deps.tries) return;
-    const verdict = verdictOf(definition, recorded, status, deps.lookups, cells);
-    const ended = status === 'cancelled' ? STOPPED : { status: verdict.passed ? 'passed' as const : 'failed' as const, summary: verdict.summary, problems: verdict.problems };
+    const ended = verdict.status === 'cancelled' ? STOPPED : { status: verdict.passed ? 'passed' as const : 'failed' as const, summary: verdict.summary, problems: verdict.problems };
     await deps.tries.closePlanTry(item.id, tryId, ended)
         .catch((e: Error) => log.warn(`[Cowork] try-out ${tryId}: its result was not kept: ${e.message}`));
 }
 
 /** A try-out that is over: its record is closed, and what made it fail is answered as plain sentences. */
-async function closeAsEnded(item: Item, automation: AutomationRow, { tryId, status }: { tryId: string; status: string }, deps: TryDeps): Promise<string[]> {
+async function closeAsEnded(item: Item, automation: AutomationRow, { tryId, status, rows }: Ended, deps: TryDeps): Promise<string[]> {
     const definition = automation.definition as Definition;
-    const recorded = await recordedOf(tryId, deps);
+    const recorded = await recordedOf(tryId, rows, deps);
     const cells = deps.cellsOf ? await deps.cellsOf(definition, recorded, automation, deps.lookups) : [];
-    await closeRecord(item, { tryId, definition, recorded, status, cells }, deps);
-    return status === 'success' ? [...problemsOf(definition, recorded, deps), ...cells.map(factSentence)] : [];
+    const verdict = verdictOf(definition, recorded, status, deps.lookups, cells);
+    await closeRecord(item, tryId, verdict, deps);
+    if (status !== 'success' || verdict.passed) return [];
+    const failures = verdict.facts.filter((f) => f.kind === 'step_failed' || f.kind === 'cells_missing');
+    return [...problemsOf(definition, recorded, deps), ...failures.map(factSentence)];
 }
 
 /** How a try-out is going, per plan step. */
@@ -210,8 +211,9 @@ export async function tryStateOf({ item, tryId }: { item: Item; tryId: string },
     const status = run.status ?? 'running';
     const done = runIsOver(status);
     const definition = automation.definition as Definition;
-    const steps = traceSteps(definition, await deps.getRunSteps(tryId), { done, simulated: true }, deps.lookups);
-    const problems = done ? await closeAsEnded(item, automation, { tryId, status }, deps) : [];
+    const rows = await deps.getRunSteps(tryId);
+    const steps = traceSteps(definition, rows, { done, simulated: true }, deps.lookups);
+    const problems = done ? await closeAsEnded(item, automation, { tryId, status, rows }, deps) : [];
     return {
         tryId, status: problems.length > 0 ? 'error' : status, done,
         summary: run.summary ?? null, error: problems[0] ?? run.error ?? null, durationMs: run.durationMs ?? null, steps, problems,

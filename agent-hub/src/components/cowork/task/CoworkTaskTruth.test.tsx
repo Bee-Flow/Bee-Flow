@@ -159,6 +159,21 @@ describe('what ended', () => {
         expect(await screen.findByText('Paused. Nothing runs until you resume it.')).toBeVisible();
     });
 
+    it.each(MODES)('%s: one pause message and one Resume once the updated assignment arrives', async (_mode, openIn) => {
+        const item = { ...ITEM };
+        const { user, all } = await openIn({ item, change: () => {
+            item.isActive = !item.isActive;
+            return { success: true };
+        } });
+        await user.click(await screen.findByRole('button', { name: 'Pause' }));
+        const resume = await screen.findByRole('button', { name: 'Resume' });
+        await waitFor(() => expect(resume).toBeEnabled());
+        expect(screen.getAllByText('Paused. Nothing runs until you resume it.')).toHaveLength(1);
+        await user.click(resume);
+        expect(await screen.findByRole('button', { name: 'Pause' })).toBeVisible();
+        expect(all('PUT', TASK).map(request => request.body)).toEqual([{ isActive: false }, { isActive: true }]);
+    });
+
     it('an approval says what holds: it still waits for a time, and asks for one', async () => {
         const item = { ...ITEM, repeatInterval: null, daysOfWeek: null, nextRunAt: null, isActive: false, inactiveReason: 'choose_time', lastStatus: null, lastRunAt: null, runCount: 0 };
         const { user } = openTask({ item, plan: { ...PLAN_WAITING }, needs: [NEEDS_APPROVAL], runs: [], approvePlan: () => ({ ...PLAN_WAITING, upToDate: true, activation: 'choose_time' }) });
@@ -296,7 +311,7 @@ describe('where its owner is', () => {
         const { user } = openTask();
         await user.click(await screen.findByRole('button', { name: 'Open result' }));
         expect(screen.getByRole('heading', { name: 'Result' })).toHaveFocus();
-        await user.click(screen.getByRole('button', { name: 'Back to the orb' }));
+        await user.click(screen.getByRole('button', { name: 'Back to overview' }));
         expect(screen.getByRole('button', { name: 'Open result' })).toHaveFocus();
     });
 });
@@ -316,7 +331,7 @@ describe('the steps beside Bee', () => {
     });
 
     it('mark the one the last run stopped at', async () => {
-        const trace = { runId: 'r1', planVersion: 1, recorded: true, done: true, durationMs: 1, steps: [{ id: 'sum', title: 'Write the digest', kind: 'ai', effect: 'reads', status: 'failed', depth: 0, durationMs: 1, held: false, error: 'x', preview: null }] };
+        const trace = { runId: 'r1', planVersion: 2, recorded: true, done: true, durationMs: 1, steps: [{ id: 'sum', title: 'Write the digest', kind: 'ai', effect: 'reads', status: 'failed', depth: 0, durationMs: 1, held: false, error: 'x', preview: null }] };
         openTask({ runs: [{ ...RUN, status: 'error', result: '', planId: 'p1' }], trace });
         const rail = within(await screen.findByRole('complementary', { name: 'Steps' }));
         await waitFor(() => expect(rail.getByRole('button', { name: /Write the digest/ })).toHaveTextContent('It stopped here'));

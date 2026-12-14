@@ -71,13 +71,21 @@ function failureLine(error: unknown, t: TranslateFn): string {
 
 /** The lines on screen, what Bee is told of them, and the sentence being typed. */
 function useTranscript(id: string) {
+    const input = useRef<HTMLTextAreaElement>(null);
+    // Button confirmations are transient. They are never a turn sent back to Bee.
+    const [notice, notify] = useState('');
+    useEffect(() => {
+        if (!notice) return;
+        const timer = setTimeout(() => notify(''), 8000);
+        return () => clearTimeout(timer);
+    }, [notice]);
     const [messages, setMessages] = useKept<Line[]>(id, 'messages', [], (list) => list.length === 0);
     const [text, setText] = useKept<string>(id, 'text', '', (value) => !value);
     const add = (...lines: Line[]) => setMessages((was) => [...was, ...lines].slice(-KEPT_MESSAGES));
     const say = (line: string, told?: string) => add({ role: 'assistant', text: line, ...(told ? { told } : {}) });
     const takeBack = (line: Line) => setMessages((was) => was.filter((m) => m !== line));
     const history: CoworkMessage[] = messages.slice(-6).map(({ role, text: shown, told }) => ({ role, text: (told ?? shown).slice(0, 2000) }));
-    return { messages, text, setText, add, say, takeBack, history };
+    return { messages, text, setText, add, say, takeBack, history, input, notice, notify };
 }
 
 /** The change Bee works out and the yes to it, each told as it happens. */
@@ -231,6 +239,7 @@ export default function useTaskConversation(options: Options) {
     const send = (messageOverride?: string, sendOptions?: {keepDraft: boolean}) => {
         const message = (messageOverride ?? talk.text).trim();
         if (!message || dialog.isPending || steps.selected.length > 100) return;
+        talk.notify('');
         if (!sendOptions?.keepDraft) talk.setText('');
         const line: Line = { role: 'user', text: message };
         talk.add(line);
@@ -254,8 +263,13 @@ export default function useTaskConversation(options: Options) {
     };
     return {
         responses, destinations, clock, text: talk.text, setText: talk.setText, say, send, askRecipient, dialog, failure,
-        /** Put a sentence in the box for its owner to finish or send. */
-        suggest: (sentence: string) => talk.setText(current => current || sentence),
+        notice: talk.notice, notify: talk.notify, input: talk.input,
+        /** Keep an unfinished draft and focus the actual input in this assignment. */
+        suggest: (sentence: string) => {
+            if (talk.text.trim() && talk.text !== sentence) talk.notify(t('cowork_task.talk.kept_draft', 'Your draft is still here. Send or clear it first to use the suggestion.'));
+            talk.setText(current => current.trim() ? current : sentence.slice(0, 2000));
+            talk.input.current?.focus();
+        },
         messages: dialog.partial ? [...talk.messages, {role: 'assistant' as const, text: dialog.partial}] : talk.messages,
         selected: steps.selected, pick: (ids: string[]) => { destinations.clear(); steps.pick(ids); },
         busy: changes.busy, changing: work.edit.requestChange.isPending, deciding: changes.deciding, saving: changes.update.isPending,

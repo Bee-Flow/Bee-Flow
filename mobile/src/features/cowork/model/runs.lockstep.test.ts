@@ -33,6 +33,7 @@ const RUNS = [
     run({ status: 'stopped' }),
     run({ status: 'stopped', producedOutput: true, result: 'Half a list' }),
     run({ status: 'success', producedOutput: false }),
+    run({ status: 'success', producedOutput: true, outcome: { kind: 'nothing_to_do' }, result: 'No messages need attention.' }),
     run({ status: 'success', result: '# Digest\n\n- one\n- two\nthree\n\n```\na\nb\n```' }),
     run({ status: 'success', result: '{"answer":"## From the AI\\nline one\\nline two"}' }),
     run({ status: 'success', result: '{"answer":"  "}' }),

@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { CoworkItem } from '@/api/cowork.types';
-import type { PlanState } from '@/api/coworkPlan.types';
+import type { PlanState, PlanTryStep } from '@/api/coworkPlan.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import CoworkActivity from '../CoworkActivity';
 import type { OrbWork } from '../CoworkOrbSources';
@@ -18,7 +18,8 @@ interface Props {
     /** What is on the go, in place of the orb at rest. */
     live?: (actions: ReactNode) => ReactNode;
     /** The step that runs or is tested now; the one the last run or test stopped at. */
-    active?: string; stopped?: string;
+    active?: string; stopped?: string; issue?: string;
+    progress?: PlanTryStep[];
     t: TranslateFn;
 }
 
@@ -29,14 +30,14 @@ function orbWork({ item, plan, chat }: Props, thinking: boolean): OrbWork {
     return { flow, apps: item.enabledApps, focus: focus < 0 ? undefined : focus, action: thinking ? 'thinking' : 'rest' };
 }
 
-function StepList({ rows, review, active, stopped, chat, live, t }: Props & { rows: ReturnType<typeof planSteps>; review: boolean }) {
+function StepList({ rows, review, active, stopped, issue, progress, chat, live, t }: Props & { rows: ReturnType<typeof planSteps>; review: boolean }) {
     const [expanded, setExpanded] = useState(false);
     const railId = useId();
     return <>
         {review && <button type="button" className="cowork-step-disclosure" aria-expanded={expanded} aria-controls={railId} onClick={() => setExpanded(!expanded)}>
             {t('cowork_task.steps.heading', 'Steps')}<ChevronDown size={15} aria-hidden="true" />
         </button>}
-        <div id={railId}><CoworkStepRail steps={rows} selected={chat.selected} onSelect={chat.pick} disabled={chat.dialog.isPending} active={active} stopped={stopped} hint={!live} t={t} /></div>
+        <div id={railId}><CoworkStepRail steps={rows} selected={chat.selected} onSelect={chat.pick} disabled={chat.dialog.isPending} active={active} stopped={stopped} issue={issue} progress={progress} hint={!live} t={t} /></div>
     </>;
 }
 
@@ -62,7 +63,11 @@ export default function CoworkOrbWorkspace(props: Props) {
     const steps = rows.length > 0;
     // What is decided on the page already (the change under the orb, the question in the conversation) is not asked twice.
     const asked = review || moment.kind === 'pending';
-    const actions = <MomentActions moment={moment} does={does} hidePrimary={asked} t={t} />;
+    // Keep a secondary retry next to the report it belongs to. Run now is already in the header here.
+    const actions = <>
+        {moment.evidence && <p className="cowork-moment-evidence">{moment.evidence}</p>}
+        <MomentActions moment={{ ...moment, more: moment.more.filter(action => action.do !== 'run') }} does={does} hidePrimary={asked} t={t} />
+    </>;
     return <>
         <div className={'cowork-orb-workspace' + (steps ? ' has-steps' : '') + (review ? ' is-review' : '')}>
             <div ref={caption} data-caption="" tabIndex={-1} className="min-w-0 outline-none" data-moment={moment.kind}>

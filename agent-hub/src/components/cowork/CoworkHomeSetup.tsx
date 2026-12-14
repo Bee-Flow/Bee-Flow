@@ -6,7 +6,7 @@
  * `OngoingSetups`: the other assignments whose steps are being made, as one line each under Bee's input.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ArrowRight, CalendarClock, Loader2, Square, Timer } from 'lucide-react';
 import { isMaking } from '@/api/coworkState';
 import type { CoworkItem } from '@/api/cowork.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
@@ -39,14 +39,14 @@ function Elapsed({ since }: { since: string }) {
     }, []);
     const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
     if (!Number.isFinite(seconds)) return null;
-    return <span aria-hidden="true" className="tabular-nums">{` · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}</span>;
+    return <span aria-hidden="true" className="cowork-setup-elapsed tabular-nums"><Timer size={15} />{`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}</span>;
 }
 
 function Asked({ setup, item }: { setup: TaskSetup; item?: CoworkItem }) {
     const { t, locale } = useTranslation();
-    return <div className="grid justify-items-center gap-0.5 text-center">
+    return <div className="cowork-setup-brief">
         <strong className="text-[15px] font-semibold text-[var(--text-primary)] break-words">{setup.title || t('cowork_home.untitled', 'Untitled assignment')}</strong>
-        {item && <p className={`m-0 ${META}`}>{whenLine(item, t, false, locale)}</p>}
+        {item && <p className={`m-0 ${META}`}><CalendarClock size={15} aria-hidden="true" />{whenLine(item, t, false, locale)}</p>}
         {setup.sentence && <p className={`m-0 max-w-[36rem] break-words ${META}`} data-testid="cowork-you-asked">{t('cowork_clarity.you_asked', 'You asked: {sentence}', { sentence: setup.sentence })}</p>}
     </div>;
 }
@@ -62,8 +62,8 @@ function Running({ setup, actions, item, t }: { setup: TaskSetup; actions: Setup
                 {setup.startedAt && <Elapsed since={setup.startedAt} />}
             </p>
             <Actions>
-                <button type="button" className={BUTTON_SECONDARY} disabled={setup.stopping} onClick={actions.stop}>{t('cowork_home_flow.stop', 'Stop')}</button>
-                <button type="button" className={LINK_INLINE} onClick={() => actions.open(setup.id)}>{t('cowork_home_flow.open_assignment', 'Open the assignment')}</button>
+                <button type="button" className={BUTTON_SECONDARY} disabled={setup.stopping} onClick={actions.stop}><Square size={14} aria-hidden="true" />{t('cowork_home_flow.stop', 'Stop')}</button>
+                <button type="button" className={LINK_INLINE} onClick={() => actions.open(setup.id)}>{t('cowork_home_flow.open_assignment', 'Open the assignment')}<ArrowRight size={15} aria-hidden="true" /></button>
                 <button type="button" className={LINK_INLINE} onClick={actions.aside}>{t('cowork_home_flow.setup.aside', 'Ask something else meanwhile')}</button>
             </Actions>
             {actions.stopError && <p role="alert" className={`text-center ${ALERT}`} data-testid="cowork-setup-stop-error">{actions.stopError}</p>}

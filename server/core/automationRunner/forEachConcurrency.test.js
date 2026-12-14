@@ -20,13 +20,17 @@ afterEach(() => {
 });
 
 test('PARALLEL_READ_TOOLS keeps its values', () => {
-    assert.deepStrictEqual([...PARALLEL_READ_TOOLS], [['gmail_read', 5], ['gmail_read_attachment', 3]]);
+    assert.deepStrictEqual([...PARALLEL_READ_TOOLS], [
+        ['gmail_read', 5], ['gmail_read_attachment', 3],
+        ['nextcloud_mail_list_mailboxes', 3], ['nextcloud_mail_read', 3],
+    ]);
 });
 
 test('integration_action: only live, listed reads without askOnce run in parallel', () => {
     assert.strictEqual(forEachConcurrencyFor({ type: 'integration_action', tool: 'gmail_read' }, 'live'), 5);
     assert.strictEqual(forEachConcurrencyFor({ type: 'integration_action', tool: 'gmail_read_attachment' }, 'live'), 3);
     assert.strictEqual(forEachConcurrencyFor({ type: 'integration_action', tool: 'gmail_read' }, 'dry_run'), 1);
+    assert.strictEqual(forEachConcurrencyFor({ type: 'integration_action', tool: 'nextcloud_mail_read' }, 'dry_run'), 1);
     assert.strictEqual(forEachConcurrencyFor({ type: 'integration_action', tool: 'gmail_read', askOnce: true }, 'live'), 1);
     assert.strictEqual(forEachConcurrencyFor({ type: 'integration_action', tool: 'gmail_send' }, 'live'), 1);
 });

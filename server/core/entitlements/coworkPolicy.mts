@@ -14,6 +14,7 @@
  *   autoFix         whether Cowork may fix a plan's broken reference between its own steps by itself, approved as a
  *                   new version that its owner undoes in one click (core/cowork/repairs/autoResolve.mts, decision
  *                   0050); true unless an administrator switched it off. Read-only Cowork never fixes anything.
+ *   orbDefault      the initial appearance of Bee for members who follow the organisation's choice.
  *
  * Stored under `org_cowork_policy_<orgId>` in configStore; nothing stored is the open policy. Reading fails CLOSED:
  * a policy that cannot be read is the strictest one (read-only), so an administrator's switch never stops counting
@@ -29,6 +30,9 @@ const configStore = (): ConfigStore => nodeRequire('../../stores/configStore.js'
 export type Level = 'asks_everything' | 'asks_before_sending' | 'on_its_own';
 const ORDER: readonly Level[] = Object.freeze(['asks_everything', 'asks_before_sending', 'on_its_own']);
 
+export const COWORK_ORBS = ['auto', 'large', 'compact', 'off'] as const;
+export const orbSizeOf = (value: unknown) => COWORK_ORBS.find(size => size === value);
+
 export interface CoworkPolicy {
     ceiling: Level;
     readOnly: boolean;
@@ -37,6 +41,8 @@ export interface CoworkPolicy {
     habitsAllowed: boolean;
     /** Absent in a policy built by hand is "on", as nothing stored is. */
     autoFix?: boolean;
+    /** Unset means adaptive. No effect on what a run may do. */
+    orbDefault?: typeof COWORK_ORBS[number];
     /** The policy could not be read: it is the strictest one, and says so. */
     unreadable?: boolean;
 }
@@ -57,7 +63,12 @@ export function normalizePolicy(stored: unknown): CoworkPolicy {
     const apps = Array.isArray(s.unattendedApps)
         ? [...new Set(s.unattendedApps.filter((a): a is string => typeof a === 'string' && a.trim() !== '').map((a) => a.trim()))].sort()
         : null;
-    return { ceiling: isLevel(s.ceiling) ? s.ceiling : 'on_its_own', readOnly: s.readOnly === true, unattendedApps: apps, monthlyBudget: budgetOf(s.monthlyBudget), habitsAllowed: s.habitsAllowed !== false, autoFix: s.autoFix !== false };
+    const orbDefault = orbSizeOf(s.orbDefault);
+    return {
+        ceiling: isLevel(s.ceiling) ? s.ceiling : 'on_its_own', readOnly: s.readOnly === true, unattendedApps: apps,
+        monthlyBudget: budgetOf(s.monthlyBudget), habitsAllowed: s.habitsAllowed !== false, autoFix: s.autoFix !== false,
+        ...(orbDefault ? { orbDefault } : {}),
+    };
 }
 
 /** The level a run uses under a ceiling: the lower of the two. */

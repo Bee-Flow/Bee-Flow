@@ -11,7 +11,7 @@ it('opens the latest Markdown result on request, then returns to the step select
     expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Open result' }));
     expect(await screen.findByTestId('cowork-task-result-text')).toHaveTextContent('3 invoices');
-    await user.click(screen.getByRole('button', { name: 'Back to the orb' }));
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
     expect(await screen.findByRole('complementary', { name: 'Steps' })).toBeVisible();
     expect(screen.queryByTestId('cowork-task-result-text')).toBeNull();
 });
@@ -63,7 +63,10 @@ it('opens the stopped run directly from its plain-language reason', async () => 
     expect(await screen.findByText('The mailbox needs another sign-in.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open result' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'See what happened' }));
-    expect(within(await screen.findByTestId('cowork-task-run')).getByRole('button', { expanded: true })).toBeVisible();
+    const report = within(await screen.findByTestId('cowork-task-run'));
+    expect(report.getByText('The mailbox needs another sign-in.')).toBeVisible();
+    expect(report.getByRole('button', { name: 'Ask Bee to fix it' })).toBeVisible();
+    expect(report.getByRole('button', { name: 'Technical details', expanded: false })).toBeVisible();
 });
 
 it('shows a quiet result inline when a run had nothing to do', async () => {
@@ -76,7 +79,7 @@ it('keeps the actual output and a pending test preview distinct', async () => {
     const { user } = openTask({ plan: PLAN_WAITING, needs: [NEEDS_APPROVAL] });
     await user.click(await screen.findByRole('button', { name: 'Open result' }));
     expect(await screen.findByTestId('cowork-task-result-text')).toHaveTextContent(RUN.result);
-    await user.click(screen.getByRole('button', { name: 'Back to the orb' }));
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
     await user.click(await screen.findByRole('button', { name: 'Review and approve' }));
     expect(await screen.findByTestId('cowork-task-would-receive-text')).toBeVisible();
 });

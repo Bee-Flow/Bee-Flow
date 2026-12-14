@@ -19,7 +19,8 @@ import { ItemPage } from '@/ui/PageTemplates';
 import { Skeleton } from '@/ui/Skeleton';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { CoworkPageProps } from '@/api/cowork.types';
-import { saveCoworkView, useSavedCoworkView } from '@/api/queries/coworkView';
+import { saveCoworkView } from '@/api/queries/coworkView';
+import { OrbPreferenceContext, useCoworkDisplay, useOrbSize } from './coworkOrbPreference';
 import CoworkLibrary, { type CoworkViewChoice } from './assignments/CoworkLibrary';
 import { beeTransition } from './beeTransition';
 import CoworkHome from './CoworkHome';
@@ -34,6 +35,9 @@ import type { TaskFocus } from './CoworkNeedFrame';
 import './coworkViewport.css';
 import './coworkHome.css';
 import './coworkRoutines.css';
+import './coworkAssignment.css';
+import './coworkRuns.css';
+import './coworkOrbSize.css';
 
 /** The page shown, following the address: it decides on arrival and whenever it changes (Back, Forward, a link). */
 function usePageOfAddress(segment: string | null): [CoworkSheetPanel | null, (next: CoworkSheetPanel | null) => void] {
@@ -150,24 +154,38 @@ export default function CoworkPage(props: CoworkPageProps) {
 function CoworkEntry({ storageKey, ...props }: CoworkPageProps & { storageKey: string }) {
     const [mode, setMode] = useState(() => storageKey ? savedMode(storageKey) : 'orb');
     const [replay, setReplay] = useState(false);
-    const stored = useSavedCoworkView(!!storageKey && !mode);
+    const { stored, orb } = useCoworkDisplay(storageKey, !mode);
     function choose(value: CoworkMode) {
         rememberMode(storageKey, value);
         void saveCoworkView(value);
         setReplay(false);
         setMode(value);
     }
-    const known = mode ?? (stored.data === 'intro' ? null : stored.data);
+    const saved = stored.data?.view;
+    const known = mode ?? (saved === 'intro' ? null : saved);
     if (!known && stored.isPending) return null;
-    if (!known) return <CoworkIntroduction choose={choose} />;
-    if (replay) return <CoworkIntroduction choose={choose} current={known} onClose={() => setReplay(false)} />;
-    return <DisplayMode.Provider value={known}><CoworkWorkspace {...props} view={{ choose, watchIntro: () => setReplay(true) }} /></DisplayMode.Provider>;
+    return <OrbPreferenceContext.Provider value={orb}>
+        {!known ? <CoworkIntroduction choose={choose} /> :
+            replay ? <CoworkIntroduction choose={choose} current={known} onClose={() => setReplay(false)} /> :
+                <DisplayMode.Provider value={known}><CoworkWorkspace {...props} view={{ choose, watchIntro: () => setReplay(true) }} /></DisplayMode.Provider>}
+    </OrbPreferenceContext.Provider>;
+}
+
+/** Returning to a page must not submit or refill a question already handed over. */
+function takeOnce<T>(initial: T, empty: T) {
+    let pending = initial;
+    return () => {
+        const next = pending;
+        pending = empty;
+        return next;
+    };
 }
 
 function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, view }: CoworkPageProps & { view: CoworkViewChoice }) {
     const [page, setPage] = usePageOfAddress(initialCoworkId);
     const [seed, setSeed] = useState<ComposerSeed | null>(null);
     const mode = useCoworkMode();
+    const orb = useOrbSize();
     const pageKey = page ? pageSegment(page) : null;
     const { root, remember, pressed } = useHomePlace(pageKey);
     usePageHeadingFocus(root, pageKey);
@@ -193,24 +211,14 @@ function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, view
     const openTask = useCallback((id: string, focus?: TaskFocus) => open({ kind: 'task', id, ...(focus ? { focus } : {}) }), [open]);
     /** Bee, asked about one assignment on the home: its page opens and takes the question with it, once. */
     const askTask = (id: string, message: string, shared = false) => {
-        let pending = message;
-        open({ kind: shared ? 'shared' : 'task', id, takeQuestion: () => {
-            const question = pending;
-            pending = '';
-            return question;
-        } });
+        open({ kind: shared ? 'shared' : 'task', id, takeQuestion: takeOnce(message, '') });
     };
     /**
      * A page hands Bee a sentence (a template's) or a request ("show what needs me"), and goes back to the home. Both
      * change in one go: the request is taken when the home is on screen (./CoworkBeeInput.tsx).
      */
     const fillComposer = useCallback((text: string, action?: HomeTransfer) => {
-        let pending = action;
-        const takeAction = action ? () => {
-            const next = pending;
-            pending = undefined;
-            return next;
-        } : undefined;
+        const takeAction = action ? takeOnce(action, undefined) : undefined;
         beeTransition(() => {
             setSeed((was) => ({ text, n: (was?.n ?? 0) + 1, takeAction }));
             setPage(null);
@@ -232,7 +240,7 @@ function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, view
     const admin = administersOrg(user);
     const Page = page ? COWORK_SHEET_PANELS[page.kind].component : null;
     return (
-        <div ref={root} className="cowork-viewport flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[var(--ui-bg-app)] text-[var(--ui-text)]" data-testid="cowork-page">
+        <div ref={root} className="cowork-viewport flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[var(--ui-bg-app)] text-[var(--ui-text)]" data-testid="cowork-page" data-orb={orb}>
             {page && Page && (
                 <div key={pageSegment(page)} className="flex h-full min-h-0 flex-col" data-testid="cowork-page-frame">
                     <PanelFrame kind={page.kind} onBack={close}>
