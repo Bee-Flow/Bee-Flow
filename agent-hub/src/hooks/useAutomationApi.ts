@@ -28,7 +28,10 @@ export { type AutomationApiError, type AutomationListFilter, type RunQuery, type
 export default function useAutomationApi() {
     const get = useCallback(async <T = unknown>(path: string): Promise<T> => {
         const r = await authFetch(`${API_BASE}/api/automation${path}`);
-        if (!r.ok) throw Object.assign(new Error((await safeText(r)) || `GET ${path} failed`), { status: r.status });
+        if (!r.ok) {
+            const { message, code, refusal, managed } = await errorBody(r);
+            throw Object.assign(new Error(message || `GET ${path} failed`), { status: r.status, code, refusal, managed });
+        }
         return r.json();
     }, []);
 

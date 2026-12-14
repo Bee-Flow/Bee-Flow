@@ -55,6 +55,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `icon` | string or null |  |  |
 | `title` | string |  | min length 1 |
 | `description` | string or null |  |  |
@@ -660,7 +661,11 @@ No request schema.
 
 **Query:** object (no other keys)
 
-**Body:** object (no other keys)
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 
 ### `POST /api/automation/:id/webhook`
 

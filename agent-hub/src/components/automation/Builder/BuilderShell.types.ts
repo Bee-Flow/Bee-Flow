@@ -60,6 +60,7 @@ export interface BuilderShellProps {
     onOpenList?: (() => void) | null;
     onExportJson?: (() => Promise<void>) | null | undefined;
     initialChatInput?: string;
+    onRecoveredDraft?: (automationId: string) => void;
     onAutomationIdResolved?: ((automationId: string) => void) | null;
     initialScopeKey?: string | null;
     onScopeChange?: ((scopeKey: string | null) => void) | null;

@@ -71,6 +71,13 @@ describe('VersionsTab', () => {
         client.post.mockReset().mockResolvedValue({ automation: { id: 'a1', version: 6 } });
     });
 
+    it('leaves inspection available while hiding all mutations for a viewer', async () => {
+        render(withQueryClient(<VersionsTab readOnly automation={{ id: 'a1', version: 5, liveVersion: 3 }} />));
+        await screen.findByRole('heading', { name: /v5/ });
+        expect(screen.getByRole('button', { name: /Open .read-only./ })).toBeVisible();
+        expect(screen.queryByRole('button', { name: /Name it|Rename|Restore to/ })).toBeNull();
+    });
+
     it('groups the history and describes each version in plain language', async () => {
         renderTab();
         const pending = await screen.findByRole('region', { name: 'Not live yet' });

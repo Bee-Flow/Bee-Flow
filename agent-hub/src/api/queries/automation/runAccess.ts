@@ -22,6 +22,17 @@ export function mayStartRun(source: { canStart?: boolean | null } | null | undef
     return source?.canStart !== false;
 }
 
+/**
+ * View and run grants never author the working copy. A share can combine
+ * both grants, so keep this separate from the live start permission.
+ * Older servers send no role.
+ */
+export function canEditAutomation(source: unknown): boolean {
+    if (!source || typeof source !== 'object' || !('myRole' in source)) return true;
+    const role = source.myRole;
+    return role == null || role === 'owner' || role === 'edit';
+}
+
 /** Editing and partial replay need a stronger grant than starting a live run. */
 export function mayEditRun(source: {
     canEdit?: boolean; canOpenEditor?: boolean; canConfirm?: boolean; canStart?: boolean | null;

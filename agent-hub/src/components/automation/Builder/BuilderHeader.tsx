@@ -14,7 +14,7 @@ import LiveActions, { SavingPill, type SavingState } from './header/LiveActions'
 import LiveStatusPill from './header/LiveStatusPill';
 import AgentLiveHint from './header/AgentLiveHint';
 import { liveStateOf, type LiveRow } from './header/liveState';
-import { mayStartRun } from '@/api/queries/automation/runAccess';
+import { canEditAutomation, mayStartRun } from '@/api/queries/automation/runAccess';
 import { CategoryField, StepActionCluster, type StepRow, type StepSharing } from './header/StepCluster';
 import TestRunMenu, { type RunTriggerOption } from './header/TestRunMenu';
 import TitleField, { type HeaderScope } from './header/TitleField';
@@ -29,7 +29,7 @@ export interface BuilderHeaderProps {
     title?: string;
     triggerKind?: string | null;
     /** The persisted row (automation mode): live state, versions, counts. */
-    automation?: (LiveRow & { id?: string | null; updatedAt?: string | null; canStart?: boolean | null }) | null;
+    automation?: (LiveRow & { id?: string | null; updatedAt?: string | null; canStart?: boolean | null; myRole?: string | null }) | null;
     /** Fallbacks for a caller that passes no row. */
     isActive?: boolean;
     isDraft?: boolean;
@@ -129,6 +129,7 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
     } = props;
     const { t } = useTranslation();
     const isStepMode = mode === 'step';
+    const viewOnly = !canEditAutomation(automation);
 
     const row: LiveRow = automation || { isActive, isDraft };
     const countsId = !isStepMode && automation?.id ? automation.id : null;
@@ -229,8 +230,15 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
                         {/* The word stays at every width (owner, 2026-11-04): a sparkle alone is not a door anybody reads as "ask for help". */}
                         <Sparkles size={13} /><span className="whitespace-nowrap">{t('automations.assistant.title', 'Assistant')}</span><kbd className="@max-[1600px]/bar:hidden text-xs">{mod} J</kbd>
                     </button>}
-                    <SavingPill state={savingState} settled={tab === 'settings'} readOnly={live.managed} />
-                    {isStepMode ? (
+                    <SavingPill state={savingState} settled={tab === 'settings'} readOnly={live.managed || viewOnly} />
+                    {viewOnly ? (
+                        <>
+                            <span className="rounded-full bg-[var(--bg-secondary)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                                {t('automation_canvas.view_access', 'View only')}
+                            </span>
+                            <WorkflowMenu onExportJson={onExportJson} />
+                        </>
+                    ) : isStepMode ? (
                         <StepActionCluster
                             busy={busy}
                             step={step}
@@ -258,7 +266,7 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
                             <LiveActions
                                 live={live}
                                 busy={busy}
-                                saving={savingState === 'saving'}
+                                saving={savingState === 'saving' || savingState === 'error'}
                                 canActivate={canActivate}
                                 versionsView={tab === 'versions'}
                                 onActivate={onActivate}
@@ -270,7 +278,7 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
                     )}
                 </div>
             </div>
-            {!isStepMode && <AgentLiveHint automationId={automation?.id} triggerKind={triggerKind} live={live} busy={busy} onPublish={onPublish} />}
+            {!viewOnly && !isStepMode && <AgentLiveHint automationId={automation?.id} triggerKind={triggerKind} live={live} busy={busy} onPublish={onPublish} />}
             {breadcrumbSlot}
         </div>
     );

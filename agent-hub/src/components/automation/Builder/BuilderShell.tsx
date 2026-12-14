@@ -3,6 +3,8 @@ import { buildHeaderProps, secondaryTriggerOptions } from './builderHeaderState'
 import { makeBuilderSend } from './builderSend';
 import BuilderShellView from './BuilderShellView';
 import BuildTab from './BuildTab';
+import BuilderLoading from './BuilderLoading';
+import DraftRecovery from './DraftRecovery';
 import CoworkOwnedNotice from './CoworkOwnedNotice';
 import { isEmptyDraft } from './emptyDraft';
 import { triggerAppRef } from './flow/appRefLabel';
@@ -42,7 +44,7 @@ export function canAutoSend({ autoSendInput, automationId, messageCount }: CanAu
 const NO_GROUPS: never[] = [];
 
 export default function BuilderShell({ automationId, onBack, onOpenList = null, onExportJson = null, user, initialChatInput = '', autoSendInput = null, onAutomationIdResolved = null, initialScopeKey = null, onScopeChange = null, mode = 'automation', onPublished = null, initialTab = null, initialRunId = null, initialRunStepId = null, onBuilderStateChange = null, initialAppRef = null,
-    onTurnEnd = null, forcedTier = null, backLabel = null, forceAssistantOpen = false, seedMetadata = null, patternOrigin = null, initialWorkMode = null }: BuilderShellProps) {
+    onRecoveredDraft, onTurnEnd = null, forcedTier = null, backLabel = null, forceAssistantOpen = false, seedMetadata = null, patternOrigin = null, initialWorkMode = null }: BuilderShellProps) {
     const api = useAutomationApi();
     // Step mode (kind='block'): same builder, but persistence targets the
     // /api/step router, the root is an input/output contract (no real trigger),
@@ -52,14 +54,14 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     const apiCreateOne = isStep ? api.createStep : api.createAutomation;
     const apiUpdateOne = isStep ? api.updateStep : api.updateAutomation;
     const { state, send, stop: stopBuild, hydrate, hydrateLastRun, setDraft, markServerConfirmed, acceptExternalDraft, dismissExternalDraft, dismissProposal, dismissPlan, executeStep, stopRun, setRunResult, followRun, continueRun, clearError, setValidation } = useAutomationBuilderStream({ automationId });
-    const { serverAutomation, setServerAutomation, coworkItemId } = useBuilderHydration({
+    const { serverAutomation, setServerAutomation, coworkItemId, loadProblem, retryLoad } = useBuilderHydration({
         state, automationId, apiGetOne, unwrapRow, isStep, hydrate, hydrateLastRun, onAutomationIdResolved,
     });
     // `built` for a pattern-born build: on finalize, activate or publish, never on the first draft save.
     const markPatternBuilt = usePatternOrigin(isStep ? null : patternOrigin);
 
     // ── Managed by a Solution stage (design 9) — see useManagedPart ────────
-    const { managedPart, managedNotDeployed, readOnly, readOnlyRef, noteManagedRefusal } = useManagedPart({ serverAutomation, isStep });
+    const { managedPart, managedNotDeployed, viewOnly, readOnly, readOnlyRef, noteManagedRefusal } = useManagedPart({ serverAutomation, isStep });
     // One in-app confirm for the whole builder — published through
     // BuilderConfirmContext so panels and hooks alike can ask a question
     // without falling back to the browser's own dialog.
@@ -208,7 +210,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     // shell wires them together and hands the result to BuilderShellLayout.
     const {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
-        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation,
+        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, saveSafely, queue, failure, pendingTitle,
     } = useAutomationPersistence({
         api, isStep, apiCreateOne, apiUpdateOne, unwrapRow, state, serverAutomation, setServerAutomation,
         hydrate, setDraft, markServerConfirmed, setValidation, noteManagedRefusal, readOnlyRef,
@@ -216,7 +218,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     });
     // Defined after the persistence hook it saves through; the auto-send effect above only calls it once mounted.
     const onSend = makeBuilderSend({
-        readOnlyRef, forceSaveNow, state, serverAutomation, effectiveDef, ensureAutomationCreated, setError, workMode,
+        readOnlyRef, forceSaveNow: () => queue.dirty ? forceSaveNow() : null, state, serverAutomation, effectiveDef, ensureAutomationCreated, setError, workMode,
         alwaysPlanLarge, autoSendInput, forcedTier, tierForSend, assistantContext, ndvStepId, scopeKey, seedMetadata,
         turnBaseRef, send,
     });
@@ -225,7 +227,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         openFormOverlay, runBlocked, onRestartWithAnswers,
     } = useBuilderRuns({
         api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
-        ensureAutomationCreated, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
+        ensureAutomationCreated, flushDraft: forceSaveNow, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
     });
     const {
         aiActGate, setAiActGate, retryAfterAiAct, diagnoseAnchorRef, goLive, cancelGoLive, confirmGoLive,
@@ -234,7 +236,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         onPublishStep, onSetStepSharing, onSetStepExpose, onSetStepIcon, onSetStepCategory,
     } = useBuilderLifecycle({
         api, state, serverAutomation, setServerAutomation, unwrapRow, ensureAutomationCreated,
-        markPatternBuilt, noteManagedRefusal, openSettingsAt, readOnlyRef, setBusy, setError, onPublished,
+        markPatternBuilt, flushDraft: forceSaveNow, noteManagedRefusal, openSettingsAt, readOnlyRef, setBusy, setError, onPublished,
     });
 
     // Auto-name newly added steps (label + symbol) with the fast tier, debounced
@@ -266,12 +268,12 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     }, [formTest, closeFormTest, ndvStepId, closeNdv]);
 
     useBuilderHotkeys({
-        enabled: true,
-        onUndo: draftHistory.undo,
-        onRedo: draftHistory.redo,
-        onSave: forceSaveNow,
-        onDryRun,
-        runBlocked,
+        enabled: loadProblem !== 'denied' && (!automationId || !!serverAutomation),
+        onUndo: readOnly ? undefined : draftHistory.undo,
+        onRedo: readOnly ? undefined : draftHistory.redo,
+        onSave: readOnly ? undefined : saveSafely,
+        onDryRun: viewOnly ? undefined : onDryRun,
+        runBlocked: runBlocked || savingState === 'error',
         onEscape,
         onAssistant: () => askAssistant(),
     });
@@ -286,16 +288,31 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     // The "Start from" choice in the header's run menu: every additional
     // trigger by name, plus what to call the primary one.
     const secondaryTriggers = useMemo(() => secondaryTriggerOptions(effectiveDef), [effectiveDef]);
+    const askLeave = () => confirm({
+        title: t('automation_canvas.discard_title', 'Discard your unsaved changes?'),
+        description: t('automation_canvas.leave_body', 'Saving failed. If you leave now, you will lose the changes in this tab.'),
+        confirmLabel: t('automation_canvas.leave_confirm', 'Discard and leave'),
+        cancelLabel: t('automation_canvas.leave_cancel', 'Keep editing'),
+        destructive: true,
+    });
+    const afterSave = (action: (() => void | Promise<void>) | null | undefined, leaving = false) => action && (async () => {
+        if (await queue.canLeave(forceSaveNow, leaving ? askLeave : undefined)) await action();
+    });
     const headerProps = buildHeaderProps({
-        serverAutomation, effectiveDef, isStep, readOnly, managedPart, busy, tab, setTab, draftHistory, assistantOpen, askAssistant,
-        onBack, backLabel, onOpenList, onExportJson, onActivate, onDeactivate, onDryRun, onRunLive, runBlocked, onDiagnose, onRename, mode,
+        serverAutomation: pendingTitle && serverAutomation ? { ...serverAutomation, title: pendingTitle } : serverAutomation,
+        effectiveDef, isStep, readOnly, viewOnly, managedPart, busy, tab, setTab, draftHistory, assistantOpen, askAssistant,
+        onBack: afterSave(onBack, true), backLabel, onOpenList: afterSave(onOpenList), onExportJson: afterSave(onExportJson), onActivate, onDeactivate, onDryRun, onRunLive, runBlocked: runBlocked || savingState === 'error', onDiagnose, onRename, mode,
         orgGroups, onPublishStep, onSetStepSharing, onSetStepExpose, onSetStepIcon, onSetStepCategory, scope, onExitScope,
         onDeleteLayer, diagnoseAnchorRef, savingState, onPublish, triggers: secondaryTriggers,
-        breadcrumbSlot: breadcrumbSlot({ appRef, isStep, persistedAutomationId, readOnly, managedPart, managedNotDeployed }),
+        breadcrumbSlot: breadcrumbSlot({ appRef, isStep, persistedAutomationId, readOnly: readOnly && !viewOnly, managedPart, managedNotDeployed }),
     });
 
     // The steps of a Cowork task open in that task, never in this builder.
     if (coworkItemId !== null) return <CoworkOwnedNotice itemId={coworkItemId} onBack={onBack} />;
+
+    if (loadProblem === 'denied' || (automationId && !serverAutomation)) {
+        return <BuilderLoading problem={loadProblem} onBack={onBack} onRetry={retryLoad} />;
+    }
 
     return (
         <BuilderShellView
@@ -303,7 +320,14 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
             VersionsTab={VersionsTab}
             layout={{
                 confirm, confirmDialog, aiActGate, setAiActGate, retryAfterAiAct, goLive, cancelGoLive, confirmGoLive,
-                serverAutomation, state, tab, setTab,
+                serverAutomation: tab === 'settings' && serverAutomation && effectiveDef
+                    ? { ...serverAutomation, definition: effectiveDef } : serverAutomation,
+                state, tab, setTab,
+                recovery: savingState === 'error' && <DraftRecovery
+                    row={serverAutomation} queue={queue} failure={failure} retry={saveSafely} reload={apiGetOne} create={apiCreateOne}
+                    onOpenCopy={isStep ? undefined : onRecoveredDraft}
+                    onReplace={row => { syncServerRow(row); closeNdv(); setTab('build'); }}
+                />,
                 headerProps, diagnoseOpen, diagnoseResult, diagnoseLoading, diagnoseError, setDiagnoseOpen, diagnoseAnchorRef,
                 onSaveAutomation, settingsSection, workMode, setWorkMode, isStep, setServerAutomation, onDryRun, t,
             }}

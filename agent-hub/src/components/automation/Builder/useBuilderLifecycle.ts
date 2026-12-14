@@ -19,6 +19,7 @@ export interface UseBuilderLifecycleOptions {
     serverAutomation: ReturnType<typeof useBuilderHydration>['serverAutomation'];
     setServerAutomation: ReturnType<typeof useBuilderHydration>['setServerAutomation'];
     unwrapRow: typeof unwrapRow;
+    flushDraft: () => Promise<AutomationRow | null | undefined>;
     ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
     markPatternBuilt: () => void;
     noteManagedRefusal: (e: unknown) => boolean;
@@ -37,7 +38,7 @@ export interface UseBuilderLifecycleOptions {
  */
 export default function useBuilderLifecycle({
     api, state, serverAutomation, setServerAutomation, unwrapRow, ensureAutomationCreated,
-    markPatternBuilt, noteManagedRefusal, openSettingsAt, readOnlyRef, setBusy, setError, onPublished,
+    markPatternBuilt, flushDraft, noteManagedRefusal, openSettingsAt, readOnlyRef, setBusy, setError, onPublished,
 }: UseBuilderLifecycleOptions) {
     // The AI Act gate on Activate / Make live. Bee checks the automation itself
     // and the server refuses only with the questions it could not answer:
@@ -64,6 +65,7 @@ export default function useBuilderLifecycle({
     const doActivate = async () => {
         setBusy(true);
         try {
+            await flushDraft();
             const aid = await ensureAutomationCreated();
             if (!aid) { setError('Add a trigger and at least one step before activating.'); return; }
             const r = await api.activate<{ automation?: AutomationRow }>(aid);
@@ -71,8 +73,7 @@ export default function useBuilderLifecycle({
             markPatternBuilt();
         }
         catch (e: unknown) { noteManagedRefusal(e); if (!openAiActOnRefusal(e, 'activate')) setError((e as Error).message); }
-        aiActRetryRef.current = false;
-        setBusy(false);
+        finally { aiActRetryRef.current = false; setBusy(false); }
     };
     // "Make vN live": the working copy becomes the live version. The version
     // the person saw travels along; the server refuses (409) if it moved on.
@@ -82,13 +83,13 @@ export default function useBuilderLifecycle({
         if (!aid || readOnlyRef.current) return;
         setBusy(true);
         try {
-            const r = await publishAutomation(aid, (serverAutomation?.version as number | null | undefined) ?? null);
+            const latest = await flushDraft();
+            const r = await publishAutomation(aid, latest?.version ?? serverAutomation?.version ?? null);
             if (r?.automation) setServerAutomation(r.automation);
             markPatternBuilt();
         }
         catch (e: unknown) { noteManagedRefusal(e); if (!openAiActOnRefusal(e, 'publish')) setError((e as Error).message); }
-        aiActRetryRef.current = false;
-        setBusy(false);
+        finally { aiActRetryRef.current = false; setBusy(false); }
     };
     // The AI Act answers are recorded: the same call again, once.
     const retryAfterAiAct = () => {
@@ -122,7 +123,7 @@ export default function useBuilderLifecycle({
             setServerAutomation(r.automation);
         }
         catch (e: unknown) { noteManagedRefusal(e); setError((e as Error).message); }
-        setBusy(false);
+        finally { setBusy(false); }
     };
 
     // Trigger health-check panel state. Only shown when the user opens it,
@@ -151,6 +152,7 @@ export default function useBuilderLifecycle({
     const onPublishStep = async () => {
         setBusy(true); setError(null);
         try {
+            await flushDraft();
             const aid = await ensureAutomationCreated();
             if (!aid) { setError('Add an input and a return before publishing.'); return; }
             const r = await api.publishStep<RowAnswer>(aid);
@@ -158,7 +160,7 @@ export default function useBuilderLifecycle({
             onPublished?.(aid);
             toast.success('Step published — automations and chats using it pick up the change.');
         } catch (e: unknown) { setError((e as Error).message); }
-        setBusy(false);
+        finally { setBusy(false); }
     };
     const onSetStepSharing = async (sharing: unknown) => {
         const aid = await ensureAutomationCreated();

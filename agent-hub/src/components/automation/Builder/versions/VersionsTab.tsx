@@ -20,6 +20,7 @@ interface AutomationLike {
 
 export interface Props {
     automation: AutomationLike | null | undefined;
+    readOnly?: boolean;
     /** Called with the updated automation row after a restore. */
     onRestored?: (automation: Record<string, unknown> | null) => void;
 }
@@ -76,7 +77,7 @@ function ListPane({ query, ...listProps }: {
  * changed compared with another, per setting. The columns stack when the
  * tab itself is narrow (its own container, not the viewport).
  */
-export default function VersionsTab({ automation, onRestored }: Props) {
+export default function VersionsTab({ automation, onRestored, readOnly }: Props) {
     const { t } = useTranslation();
     const automationId = automation?.id ?? null;
     const versions = useVersionsQuery(automationId, versionContext(automation));
@@ -122,6 +123,7 @@ export default function VersionsTab({ automation, onRestored }: Props) {
                             rows={rows}
                             selected={selected}
                             restoring={restore.isPending}
+                            readOnly={readOnly}
                             onRestore={onRestore}
                             onOpen={setOpenRow}
                         />

@@ -14,6 +14,7 @@ interface Props {
     rows: VersionRow[];
     selected: VersionRow;
     restoring: boolean;
+    readOnly?: boolean;
     onRestore: (target: VersionRow) => void;
     onOpen: (row: VersionRow) => void;
 }
@@ -65,8 +66,34 @@ function CompareSelect({ id, others, value, onChange }: {
     );
 }
 
+function VersionActions({ selected, restoring, readOnly, onOpen, onRestore, target, naming, setNaming }: Omit<Props, 'rows' | 'automationId'> & {
+    target: VersionRow | null;
+    naming: boolean;
+    setNaming: (open: boolean) => void;
+}) {
+    const { t } = useTranslation();
+    return (
+        <div className="ml-auto flex flex-wrap gap-1.5">
+            {!readOnly && <button type="button" className={OUTLINE_BTN} onClick={() => setNaming(!naming)} aria-expanded={naming}>
+                <Flag size={12} />
+                {selected.name ? t('automations.versions.rename', 'Rename') : t('automations.versions.nameIt', 'Name it')}
+            </button>}
+            <button type="button" className={OUTLINE_BTN} onClick={() => onOpen(selected)}>
+                <Eye size={12} />
+                {t('automations.versions.openReadOnly', 'Open (read-only)')}
+            </button>
+            {!readOnly && target && !target.isEditing && (
+                <button type="button" className={OUTLINE_BTN} disabled={restoring} onClick={() => onRestore(target)}>
+                    <History size={12} />
+                    {t('automations.versions.restoreTo', 'Restore to v{version}', { version: target.version })}
+                </button>
+            )}
+        </div>
+    );
+}
+
 /** The right column: what this version changed, as a strip and a per-setting table. */
-export default function VersionCompare({ automationId, rows, selected, restoring, onRestore, onOpen }: Props) {
+export default function VersionCompare({ automationId, rows, selected, restoring, readOnly, onRestore, onOpen }: Props) {
     const { t } = useTranslation();
     const selectId = useId();
     const [compareId, setCompareId] = useState<string | null>(() => defaultCompareTarget(rows, selected)?.id ?? null);
@@ -92,26 +119,11 @@ export default function VersionCompare({ automationId, rows, selected, restoring
                     <h2 className="text-[15px] font-semibold text-[var(--text-primary)] line-clamp-2 wrap-anywhere" title={heading}>{heading}</h2>
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
                         <CompareSelect id={selectId} others={rows.filter((r) => r.id !== selected.id)} value={compareId} onChange={setCompareId} />
-                        <div className="ml-auto flex flex-wrap gap-1.5">
-                            <button type="button" className={OUTLINE_BTN} onClick={() => setNaming((n) => !n)} aria-expanded={naming}>
-                                <Flag size={12} />
-                                {selected.name ? t('automations.versions.rename', 'Rename') : t('automations.versions.nameIt', 'Name it')}
-                            </button>
-                            <button type="button" className={OUTLINE_BTN} onClick={() => onOpen(selected)}>
-                                <Eye size={12} />
-                                {t('automations.versions.openReadOnly', 'Open (read-only)')}
-                            </button>
-                            {target && !target.isEditing && (
-                                <button type="button" className={OUTLINE_BTN} disabled={restoring} onClick={() => onRestore(target)}>
-                                    <History size={12} />
-                                    {t('automations.versions.restoreTo', 'Restore to v{version}', { version: target.version })}
-                                </button>
-                            )}
-                        </div>
+                        <VersionActions {...{ selected, restoring, readOnly, onOpen, onRestore, target, naming, setNaming }} />
                     </div>
                 </div>
 
-                {naming && (
+                {!readOnly && naming && (
                     <VersionNameForm
                         initial={selected.name ?? ''}
                         busy={nameMut.isPending}

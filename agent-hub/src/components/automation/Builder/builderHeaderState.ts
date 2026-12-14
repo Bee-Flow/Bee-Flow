@@ -41,6 +41,7 @@ export interface HeaderInputs extends Pick<BuilderHeaderProps,
     effectiveDef: FlowDefinition | null | undefined;
     isStep: boolean;
     readOnly: boolean;
+    viewOnly?: boolean;
     managedPart: unknown;
     assistantOpen: boolean;
     askAssistant: () => void;
@@ -79,7 +80,7 @@ export function buildHeaderProps(i: HeaderInputs): BuilderHeaderProps {
         isActive, isDraft, statusLabel, statusBadgeClass, canActivate,
         canDiagnose: isAppEventTrigger, busy: i.busy, onBack: i.onBack, backLabel: i.backLabel, onOpenList: i.onOpenList,
         onExportJson: isStep ? null : i.onExportJson, onActivate: i.onActivate, onDeactivate: i.onDeactivate,
-        onDryRun: i.onDryRun, onRunLive: i.onRunLive, runBlocked: i.runBlocked, onDiagnose: i.onDiagnose, onRename: i.onRename, mode: i.mode,
+        onDryRun: i.onDryRun, onRunLive: i.onRunLive, runBlocked: i.runBlocked, onDiagnose: i.onDiagnose, onRename: readOnly ? null : i.onRename, mode: i.mode,
         onAssistant: isStep || readOnly ? null : () => i.askAssistant(), assistantOpen: i.assistantOpen && !readOnly,
         // The "Start from" choice in the run menu: every additional trigger by
         // name, plus what to call the primary one.
@@ -88,16 +89,16 @@ export function buildHeaderProps(i: HeaderInputs): BuilderHeaderProps {
         step: isStep ? serverAutomation : null, orgGroups: i.orgGroups, onPublishStep: i.onPublishStep,
         onSetStepSharing: i.onSetStepSharing, onSetStepExpose: i.onSetStepExpose, onSetStepIcon: i.onSetStepIcon,
         onSetStepCategory: i.onSetStepCategory, scope: i.scope, onExitScope: i.onExitScope,
-        onDeleteLayer: i.onDeleteLayer, diagnoseAnchorRef: i.diagnoseAnchorRef, savingState: i.savingState, tab,
+        onDeleteLayer: readOnly ? null : i.onDeleteLayer, diagnoseAnchorRef: i.diagnoseAnchorRef, savingState: i.savingState, tab,
         onTabChange: setTab,
         // `managed` rides on the row the header derives its live state from.
-        automation: isStep ? null : (readOnly && serverAutomation ? { ...serverAutomation, managed: i.managedPart || {} } : serverAutomation),
+        automation: isStep ? null : (readOnly && !i.viewOnly && serverAutomation ? { ...serverAutomation, managed: i.managedPart || {} } : serverAutomation),
         onPublish: i.onPublish,
         // Undo/redo act on the CANVAS draft: pressing them from Settings or
         // Runs used to mutate a definition the user could not see. Jump to
         // the Editor first, so the change lands in view.
-        onUndo: () => { if (tab !== 'build') setTab('build'); draftHistory.undo(); },
-        onRedo: () => { if (tab !== 'build') setTab('build'); draftHistory.redo(); },
+        onUndo: readOnly ? undefined : () => { if (tab !== 'build') setTab('build'); draftHistory.undo(); },
+        onRedo: readOnly ? undefined : () => { if (tab !== 'build') setTab('build'); draftHistory.redo(); },
         canUndo: draftHistory.canUndo, canRedo: draftHistory.canRedo,
         // Rendered by the header itself, so the strip follows the bar into
         // BuildTab's ribbon instead of only existing on the other views.

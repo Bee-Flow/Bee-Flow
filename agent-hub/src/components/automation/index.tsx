@@ -122,6 +122,12 @@ function DesignerRightPane({
                 // can reopen a brand-new automation. Never changes the
                 // BuilderShell `key`, so it doesn't remount mid-build.
                 onAutomationIdResolved={d.setLiveAutomationId}
+                onRecoveredDraft={id => {
+                    d.setBuilderInitialTab(null);
+                    d.setListFlyoutOpen(false);
+                    d.setBuilderAutomationId(id);
+                    void library.fetchAutomations();
+                }}
                 // Flowlet (layer) scope ↔ URL. initialFlowletKey restores
                 // the drilled-into flowlet on refresh/back; onScopeChange
                 // pushes the scope into the path as the user navigates.

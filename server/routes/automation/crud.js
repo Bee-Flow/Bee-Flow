@@ -347,6 +347,10 @@ router.get('/_trash', (req, res) => trashHandlers.listTrash(req, res));
 function editorDraft(automation, access) {
     const row = projectForViewer(automation, access);
     if (roleSatisfies(access.role, 'edit')) row.draftRevision = draftRevision(automation);
+    if (row.builderSession) {
+        const { clientSnapshot } = require('../../usecases/ai/automationBuilder/proposalPayload');
+        row.builderSession = clientSnapshot(row.builderSession);
+    }
     return row;
 }
 

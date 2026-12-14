@@ -33,6 +33,7 @@ export interface UseBuilderRunsOptions {
     /** Follow a journey (or its continuation) by any of its run ids. */
     continueRun: Stream['continueRun'];
     setRunResult: Stream['setRunResult'];
+    flushDraft?: () => Promise<unknown>;
     ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
     noteManagedRefusal: (e: unknown) => boolean;
     /** The shell's own busy flag (a start request, a save, an activate). */
@@ -124,7 +125,7 @@ function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
  */
 export default function useBuilderRuns({
     api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
-    ensureAutomationCreated, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
+    ensureAutomationCreated, flushDraft, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
 }: UseBuilderRunsOptions) {
     const { t } = useTranslation();
     // The form test overlay: a FormTestSession while open, null otherwise.
@@ -197,6 +198,7 @@ export default function useBuilderRuns({
         const clickedAt = Date.now();
         let aid: string | undefined;
         try {
+            if (flushDraft) await flushDraft();
             aid = await ensureAutomationCreated();
             if (!aid) {
                 const message = t('automation_testing.start.needs_steps', 'Add a trigger and at least one step before running.');
@@ -282,6 +284,12 @@ export default function useBuilderRuns({
         if ('form' in start) {
             if (start.form) openSession(start.form);
             else toast.info(t('automation_testing.start.form_needs_question', 'Add at least one question to this form first.'));
+            return null;
+        }
+        try {
+            if (flushDraft) await flushDraft();
+        } catch (error) {
+            setError((error as Error).message);
             return null;
         }
         const merged = start.input;

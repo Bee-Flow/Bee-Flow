@@ -68,7 +68,7 @@ export default function BuilderShellView({
                 />
             )}
             versions={tab === 'versions' && (
-                <VersionsTab automation={serverAutomation} onRestored={syncServerRow} />
+                <VersionsTab automation={serverAutomation} readOnly={readOnly || layout.headerProps.savingState === 'saving' || layout.headerProps.savingState === 'error'} onRestored={syncServerRow} />
             )}
             history={history}
         />

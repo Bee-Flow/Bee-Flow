@@ -1596,6 +1596,7 @@ export interface ApiOperations {
     'PUT /api/automation/{id}': Op<{ id: string | number }, UndeclaredQuery, {
         definition?: Record<string, unknown>;
         description?: string | null;
+        expectedRevision?: string;
         folderId?: string | null;
         icon?: string | null;
         isDraft?: boolean;
@@ -1862,7 +1863,9 @@ export interface ApiOperations {
     'PUT /api/automation/{id}/versions/{versionId}/name': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, {
         name: string | null;
     }>;
-    'POST /api/automation/{id}/versions/{versionId}/restore': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/automation/{id}/versions/{versionId}/restore': Op<{ id: string | number; versionId: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
+    }>;
     'POST /api/automation/{id}/webhook': Op<{ id: string | number }, UndeclaredQuery, {
         authMode?: 'hmac' | 'header_token';
         triggerStepId?: string | null;

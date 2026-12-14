@@ -171,15 +171,7 @@ export function useQueuedSave(onSave: SaveFn, definition: Record<string, unknown
     }, []);
 }
 
-/**
- * May the viewer change this automation's settings? Owners and editors may
- * (routes: PUT /:id needs `edit`); a row without `myRole` predates sharing,
- * so only its owner could have loaded it.
- */
-export function canEditAutomation(a: SettingsAutomation | null | undefined): boolean {
-    const role = a?.myRole;
-    return role == null || role === 'owner' || role === 'edit';
-}
+export { canEditAutomation } from '@/api/queries/automation/runAccess';
 
 /**
  * Greys out and disables every control inside while the viewer may only
