@@ -58,6 +58,16 @@ before(async () => {
             user_id TEXT NOT NULL,
             organization_id TEXT,
             project_id TEXT,
+            folder_id TEXT,
+            category TEXT,
+            icon TEXT,
+            last_run_at TIMESTAMPTZ,
+            last_status TEXT,
+            running_instance_id TEXT,
+            running_started_at TIMESTAMPTZ,
+            attempts INTEGER,
+            builder_session JSONB,
+            created_from_chat_id TEXT,
             kind TEXT NOT NULL DEFAULT 'automation',
             title TEXT NOT NULL,
             description TEXT,
@@ -148,8 +158,10 @@ test('shared with me: direct and group shares, strongest role, owner named', asy
     await store.replaceSharesForAutomation('s4-other-org', [{ principalType: 'user', principalId: 'vic', role: 'edit' }], 'x');
     await store.replaceSharesForAutomation('s5-mine', [{ principalType: 'group', principalId: 'g-fin', role: 'edit' }], 'vic');
 
+    await pg.query(`UPDATE automations SET builder_session = '{"messages":["private"]}' WHERE id = 's2'`);
     const rows = await store.listAutomationsSharedWithUser('vic', { orgId: 'org1', groupIds: ['g-fin'] });
     assert.deepStrictEqual(rows.map(r => [r.id, r.myRole]), [['s2', 'view'], ['s1', 'edit']]);
+    assert.strictEqual(rows[0].builderSession, null, 'the conversation was never loaded by the shared list');
     assert.deepStrictEqual(rows[0].owner, { userId: 'owner', name: 'Olga Owner' });
     assert.strictEqual(typeof rows[0].pendingChanges, 'number', 'the full automation shape');
 

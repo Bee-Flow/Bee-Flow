@@ -208,7 +208,7 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
     }
 
     const rows = await getAll(
-        `SELECT r.*, a.title AS automation_title, a.kind AS automation_kind,
+        `SELECT r.*, (a.user_id = r.user_id) AS still_owned, a.title AS automation_title, a.kind AS automation_kind,
                 a.icon AS automation_icon, a.trigger_type AS automation_trigger_type, (a.cowork_schedule_id IS NOT NULL) AS automation_cowork_owned,
                 -- The ADDITIONAL trigger a multi-trigger run entered through, by
                 -- its node label (falling back to its event or kind). NULL for
@@ -254,7 +254,14 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
 
 /** The unchanged user-scoped list — every pre-existing caller's entry point. */
 async function listRunsForUser(userId, filters = {}) {
-    return listRunsScoped({ user: { userId } }, filters);
+    // Here, and only here, r.user_id is the authenticated list owner. The
+    // existing join proves ownership without reloading each definition.
+    // A transfer needs the current share decision, even for a historic run.
+    return listRunsScoped({ user: { userId } }, filters, (row) => {
+        const run = rowToRunWithAutomation(row);
+        if (row.still_owned === true) run.canStart = true;
+        return run;
+    });
 }
 
 /**

@@ -12,7 +12,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { AUTOMATION_SELECT, makeStageLookup } = require('./lifecycle');
+const { AUTOMATION_SELECT, librarySelect, makeStageLookup } = require('./lifecycle');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
 
 const ROLE_RANK_SQL = `CASE s.role WHEN 'edit' THEN 3 WHEN 'view' THEN 2 WHEN 'run' THEN 1 ELSE 0 END`;
@@ -106,7 +106,7 @@ function makeSharesStore(db, { ready = async () => {}, managedParts = null } = {
         const r = await db.query(
             `SELECT base.*, sr.rank AS share_rank, sr.has_run AS share_has_run,
                     COALESCE(NULLIF(o."displayName", ''), o.username) AS owner_name
-               FROM (${AUTOMATION_SELECT}
+               FROM (${librarySelect({ shared: true })}
                       WHERE a.deleted_at IS NULL
                         AND COALESCE(a.kind, 'automation') = 'automation'
                         AND ${PERSON_FACING_SQL}

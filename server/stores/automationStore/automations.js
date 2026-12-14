@@ -12,7 +12,7 @@ const { rowToAutomation, safeParse } = require('./rowMappers');
 const { planVersionWrite } = require('../../automation/diffSummary');
 // Handoff 5: every read carries pendingChanges, trashed rows are excluded, and
 // a working-copy write never moves the live copy (see lifecycle.js).
-const { AUTOMATION_SELECT, LIVE_INVARIANT_SQL, stripLiveFollowingFields } = require('./lifecycle');
+const { AUTOMATION_SELECT, librarySelect, LIVE_INVARIANT_SQL, stripLiveFollowingFields } = require('./lifecycle');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
 const { finishClaim } = require('./runClaims.mts');
 const { reapStuckRuns } = require('./runReaper');
@@ -121,12 +121,15 @@ async function getAutomation(id, { includeDeleted = false } = {}) {
     return rowToAutomation(r);
 }
 
-/** @param {string} userId */
-async function getAutomationsForUser(userId) {
+/**
+ * @param {string} userId
+ * @param {{ library?: boolean }} [opts]
+ */
+async function getAutomationsForUser(userId, { library = false } = {}) {
     await initDB();
     // Layers live in their own library, Cowork's own steps in their item (PERSON_FACING_SQL): neither is in this list.
     const rows = await getAll(
-        `${AUTOMATION_SELECT} WHERE a.user_id = $1 AND a.kind = 'automation' AND a.deleted_at IS NULL AND ${PERSON_FACING_SQL} ORDER BY a.updated_at DESC`,
+        `${library ? librarySelect() : AUTOMATION_SELECT} WHERE a.user_id = $1 AND a.kind = 'automation' AND a.deleted_at IS NULL AND ${PERSON_FACING_SQL} ORDER BY a.updated_at DESC`,
         [userId],
     );
     return rows.map(rowToAutomation);

@@ -217,7 +217,7 @@ async function sharedWithCaller(req) {
 const byUpdatedDesc = (x, y) => String(y?.updatedAt || '').localeCompare(String(x?.updatedAt || ''));
 
 router.get('/', validate({ query: ListQuery }), async (req, res) => {
-    const own = await automationStore.getAutomationsForUser(req.session.user.id);
+    const own = await automationStore.getAutomationsForUser(req.session.user.id, { library: true });
     const list = (own || []).map(a => projectForViewer(a, { role: 'owner', via: 'owner' }));
 
     const { triggerProvider, triggerEvent } = req.query;

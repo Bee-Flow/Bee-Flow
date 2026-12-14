@@ -62,6 +62,31 @@ async function idsFor(scope, filters = {}) {
     return { rows: rows.map((x) => x.id), params: w.params };
 }
 
+test('only personal history shortcuts a still-owned automation, never a transfer', async () => {
+    const owned = await store.listRunsForUser('u1');
+    assert.ok(owned.runs.every(r => r.canStart === true && !('still_owned' in r)));
+    await pg.exec(`UPDATE automations SET user_id = 'u2' WHERE id = 'a1'`);
+    try {
+        const previous = await store.listRunsForUser('u1');
+        assert.ok(previous.runs.length);
+        assert.ok(previous.runs.every(r => !('canStart' in r)));
+    } finally {
+        await pg.exec(`UPDATE automations SET user_id = 'u1' WHERE id = 'a1'`);
+    }
+});
+
+test('a library row omits the private editor session, leaving the editor intact', async () => {
+    await pg.exec(`UPDATE automations SET builder_session = '{"messages":["draft"]}' WHERE id = 'a1'`);
+    const all = await store.getAutomationsForUser('u1', { library: true });
+    const row = all.find(a => a?.id === 'a1');
+    assert.ok(row);
+    assert.deepStrictEqual(row.builderSession, null);
+    const detail = await store.getAutomation('a1');
+    assert.deepStrictEqual(detail?.builderSession, { messages: ['draft'] });
+    assert.deepStrictEqual(detail?.definition, row.definition);
+    assert.strictEqual(detail?.pendingChanges, row.pendingChanges);
+});
+
 test('run cursor round-trips (started_at, id)', () => {
     const row = { started_at: '2026-06-27T10:00:00.000Z', id: 'run-123' };
     const cur = encodeRunCursor(row);

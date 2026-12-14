@@ -136,7 +136,14 @@ test('decorate: canStart rides on every row of one automation, or is asked once 
         canStartFor: async (id) => { asked.push(id); if (id === 'a2') throw new Error('lookup down'); return id === 'a1'; },
     });
     assert.deepEqual(asked.sort(), ['a1', 'a2'], 'once per distinct automation, never per row');
-    assert.deepEqual(mixed.map(r => r.canStart), [true, true, undefined], 'a failed lookup leaves the field off');
+    assert.deepEqual(mixed.map(r => r.canStart), [true, true, false], 'a failed lookup must not enable the run button');
+
+    asked.length = 0;
+    const owned = await decorator.decorate(rows.map(r => r.automationId === 'a1' ? { ...r, canStart: true } : r), {
+        canStartFor: async id => { asked.push(id); return null; },
+    });
+    assert.deepEqual(asked, ['a2'], 'only recheck transfers and rows without proof of ownership');
+    assert.deepEqual(owned.map(r => r.canStart), [true, true, false]);
 
     const plain = await decorator.decorate(rows);
     assert.ok(plain.every(r => !('canStart' in r)), 'unknown stays unknown');

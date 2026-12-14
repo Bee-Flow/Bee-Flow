@@ -49,6 +49,21 @@ const PENDING_CHANGES_SQL = `(SELECT COUNT(*)::int FROM automation_versions v
 /** `SELECT` list every automation read uses, so pendingChanges is always there. */
 const AUTOMATION_SELECT = `SELECT a.*, ${PENDING_CHANGES_SQL} AS pending_changes FROM automations a`;
 
+// The library needs searchable definitions, never the editor conversation
+// or its duplicate draft. Shared rows still need the live trigger for a user
+// with run-only access. Other callers of getAutomationsForUser keep a.*.
+function librarySelect({ shared = false } = {}) {
+    return `SELECT a.id, a.user_id, a.organization_id, a.project_id, a.folder_id, a.kind,
+            a.title, a.description, a.icon, a.category, a.definition_json, a.version,
+            a.is_active, a.is_draft, a.needs_first_run_confirm, a.trigger_type,
+            a.schedule_cron, a.schedule_tz, a.next_run_at, a.last_run_at, a.last_status,
+            a.running_instance_id, a.running_started_at, a.attempts, a.run_timeout_ms,
+            a.created_from_chat_id, a.cowork_schedule_id, a.created_at, a.updated_at,
+            a.live_version, a.live_at, a.deleted_at, a.deleted_by,
+            ${shared ? 'a.live_definition_json,' : ''}
+            ${PENDING_CHANGES_SQL} AS pending_changes FROM automations a`;
+}
+
 /** See invariants 1 and 2 in the header. $1 = id, $2 = goLive. */
 const LIVE_INVARIANT_SQL = `UPDATE automations
             SET live_definition_json = definition_json,
@@ -333,6 +348,7 @@ module.exports = {
     TRASH_RETENTION_DAYS,
     PENDING_CHANGES_SQL,
     AUTOMATION_SELECT,
+    librarySelect,
     LIVE_INVARIANT_SQL,
     LIVE_FOLLOWING_FIELDS,
     stripLiveFollowingFields,
