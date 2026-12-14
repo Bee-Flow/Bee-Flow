@@ -23,11 +23,11 @@ const MAKING_POLL_MS = 1500;
 const TESTING_POLL_MS = 3000;
 
 /** A read that failed for a moment (the network, a restart) is tried again; a refusal (4xx) is not. */
-export function retryRead(count: number, error: Error): boolean {
+function retryRead(count: number, error: Error): boolean {
     const status = (error as Error & { status?: number }).status;
     return count < 3 && !(typeof status === 'number' && status >= 400 && status < 500);
 }
-export const retryDelay = (attempt: number) => Math.min(8000, 1000 * 2 ** attempt);
+const retryDelay = (attempt: number) => Math.min(8000, 1000 * 2 ** attempt);
 
 /** Everything Cowork shows besides the plan of this item: the item, the list, Needs you, its changes, its runs. */
 const besidePlan = (coworkId: string) => ({
