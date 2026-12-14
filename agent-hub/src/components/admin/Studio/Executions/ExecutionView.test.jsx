@@ -411,7 +411,8 @@ describe('ExecutionView — retry, cancel and the run-level confirm', () => {
         apiMock.getRun.mockResolvedValue({ ...RUN, status: 'error' });
         apiMock.retryRun.mockResolvedValue({ run: { id: 'child-1' } });
         await loaded({ onOpenAnotherRun });
-        fireEvent.click(screen.getByRole('button', { name: /Run it again/ }));
+        await userEvent.click(screen.getByRole('button', { name: /Run it again/ }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Run from the start' }));
         await waitFor(() => expect(onOpenAnotherRun).toHaveBeenCalledWith('child-1'));
         expect(apiMock.retryRun).toHaveBeenCalledWith('a1', 'r1');
     });
@@ -424,6 +425,7 @@ describe('ExecutionView — retry, cancel and the run-level confirm', () => {
             const onOpenAnotherRun = vi.fn();
             await loaded({ onOpenAnotherRun });
             await userEvent.click(screen.getByRole('button', { name: label }));
+            if (call === 'retryRun') await userEvent.click(await screen.findByRole('button', { name: 'Run from the start' }));
             await waitFor(() => expect(onOpenAnotherRun).toHaveBeenCalledWith('new-id'));
         }
     });
@@ -432,6 +434,7 @@ describe('ExecutionView — retry, cancel and the run-level confirm', () => {
         apiMock.getRun.mockResolvedValue({ ...RUN, status: 'error' });
         await loaded({ onOpenAnotherRun: vi.fn() });
         await userEvent.click(screen.getByRole('button', { name: /Run it again/ }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Run from the start' }));
         await screen.findByText('Check the run history for the new run.');
         await waitFor(() => expect(apiMock.getRun).toHaveBeenCalledTimes(2));
     });

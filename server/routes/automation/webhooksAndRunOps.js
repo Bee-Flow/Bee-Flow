@@ -12,7 +12,7 @@ const { bodyOf } = require('../../core/http/schemaParts');
 const { HttpError } = require('../../core/http/errors');
 // Handoff 5 sharing: what a role may do with an automation and its runs.
 const { makeAutomationAccess, mayReadRun, mayActOnRun, mayStartRun, runControls, roleSatisfies } = require('../../automation/access');
-const { isTestRun } = require('../../core/automationRunner/definitionForRun');
+const { replayFacts } = require('../../core/automationModel/runProfile.mts');
 const { assertCanReadRunData, redactRunForViewer, redactStepsForViewer, redactChainStepsForViewer } = require('../../auth/callerRunVisibility');
 const { envInt } = require('../../utils/envNumber.mts');
 const automationAccess = makeAutomationAccess({ store: automationStore });
@@ -251,7 +251,7 @@ router.get('/runs/:id/steps/:stepId/full-output', validate({ query: FullOutputQu
  * `parent_run_id` so the history shows the lineage. Manual user action;
  * synchronous wait capped at 60s to mirror /run.
  *
- * Handoff 5: any FINISHED run may be run again (success, error, cancelled),
+ * A finished whole run may be run again (success, error, cancelled),
  * not only a failed one. A journey that is still running or waiting on a
  * person is refused with 409 run_not_finished: its input is still in use.
  * Both answers carry `runId`, the new run's id (the 202 too, once the run row
@@ -275,26 +275,25 @@ router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf
     // A retry replays the original's trigger payload and recorded steps.
     assertCanReadRunData(original, userId, 'run it again');
     // Running a TEST run again tests the working copy: that needs `edit`.
-    if (isTestRun(original) && !roleSatisfies(access.role, 'edit')) {
+    const replay = replayFacts(original);
+    if (replay.isTest && !roleSatisfies(access.role, 'edit')) {
         return res.status(403).json({ error: 'Forbidden', code: 'automation_forbidden', need: 'edit' });
     }
-    // The journey's status, not the head's: a form journey's head reads
-    // 'success' the moment it hands off to the leg still waiting.
-    refuseUnpublished(a, access, isTestRun(original));
-    const leg = await automationStore.getLatestRunInChain(original.id);
-    const journeyStatus = (leg && leg.status) || original.status;
-    if (!RETRYABLE_STATUSES.has(journeyStatus)) {
-        throw new HttpError(409, 'run_not_finished', 'This run has not finished yet, so it cannot be run again.', { status: journeyStatus || null });
+    if (replay.partial || replay.harness) {
+        throw new HttpError(409, 'run_requires_context', 'Repeat this step or scenario from the editor to keep its original scope.');
     }
+    refuseUnpublished(a, access, replay.isTest);
+    await assertJourneyFinished(original);
 
     const runner = require('../../core/automationRunner');
     const result = await startCapped(onRunCreated => runner.executeAutomation(a, {
         triggerKind: original.triggerKind || 'manual',
-        triggerPayload: original.triggerPayload || null,
-        mode: original.mode === 'dry_run' ? 'dry_run' : 'live',
+        triggerPayload: original.triggerPayload ?? null,
+        mode: replay.simulated ? 'dry_run' : 'live',
+        pausesRequested: replay.pausesRequested,
         parentRunId: original.id,
         rootStepId: original.rootStepId || null,
-        isTest: !!original.isTest,
+        isTest: replay.isTest,
         startedByUserId: userId,
         onRunCreated,
     }), { respond: req.body?.respond, label: 'automation/retry' });
@@ -303,6 +302,16 @@ router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf
     const steps = await automationStore.getRunSteps(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:retry', e, []));
     return res.status(200).json({ accepted: true, runId: run.id, run, steps });
 });
+
+// A form journey's head records success as soon as it hands off to a
+// waiting leg. Only the last leg tells us whether the input is still in use.
+async function assertJourneyFinished(original) {
+    const leg = await automationStore.getLatestRunInChain(original.id);
+    const status = (leg || original).status;
+    if (!RETRYABLE_STATUSES.has(status)) {
+        throw new HttpError(409, 'run_not_finished', 'This run has not finished yet, so it cannot be run again.', { status: status || null });
+    }
+}
 
 /** The current leg of the journey. A failed read must never target an earlier leg. */
 async function resolveActionableRun(runId) {

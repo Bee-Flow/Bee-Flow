@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { ArrowLeft, Link as LinkIcon, PenLine, RotateCcw } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
-import { retriedRunId, useRetryRun } from '@/api/queries/automation/runs';
-import { mayEditRun, mayStartRun, runStartRefusal, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
+import useRepeatRun from './useRepeatRun';
+import { offersFullRetry } from './retryPrompt';
+import { mayEditRun, mayStartRun, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 import { toast } from '@/components/shared/Toast';
 import { runMeta, runSentence, runTone } from './runOutcome';
 import RunStatusIcon from './RunStatusIcon';
@@ -37,8 +37,7 @@ interface RunDetailHeaderProps {
 /** The run in one sentence, how it came about, and the next moves. */
 export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEditor, onClose, onCompare, dataHidden = false, selectedStepId }: RunDetailHeaderProps) {
     const { t, locale } = useTranslation();
-    const retry = useRetryRun(automationId);
-    const [retrying, setRetrying] = useState(false);
+    const { onRetry, repeatingId } = useRepeatRun(automationId, onOpenRun);
     const tone = runTone(run);
     const finished = tone !== 'running' && tone !== 'waiting';
 
@@ -48,18 +47,6 @@ export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEd
             toast.success(t('runs.tab.link_copied', 'Link copied.'));
         } catch {
             toast.error(t('runs.tab.link_copy_failed', 'Could not copy the link.'));
-        }
-    };
-    const runAgain = async () => {
-        setRetrying(true);
-        try {
-            const next = retriedRunId(await retry.mutateAsync(run.id));
-            if (next) onOpenRun(next);
-            else toast.info(t('runs.tab.retry_pending', 'Started again. It shows up in the list in a moment.'));
-        } catch (e) {
-            toast.error(runStartRefusal(t, e) || t('runs.tab.retry_failed', 'Could not start the run again.'));
-        } finally {
-            setRetrying(false);
         }
     };
 
@@ -77,7 +64,7 @@ export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEd
                 {finished && !dataHidden && onCompare && <CompareWithMenu automationId={automationId} run={run} onCompare={onCompare} />}
                 {finished && !dataHidden && mayEditRun(run) && <GoldenControl automationId={automationId} run={run} />}
                 <RunAction icon={LinkIcon} label={t('runs.tab.copy_link', 'Copy link')} onClick={copyLink} />
-                <RunAction icon={RotateCcw} label={t('runs.tab.run_again', 'Run again with this input')} onClick={runAgain} disabled={!finished || retrying || !mayStartRun(run)} hint={mayStartRun(run) ? undefined : viewOnlyRunHint(t)} />
+                {offersFullRetry(run, dataHidden) && <RunAction icon={RotateCcw} label={t('runs.tab.run_again', 'Run again with this input')} onClick={() => onRetry(run)} disabled={!finished || !!repeatingId || !mayStartRun(run)} hint={mayStartRun(run) ? undefined : viewOnlyRunHint(t)} />}
                 {onOpenEditor && run.canOpenEditor !== false && <RunAction icon={PenLine} label={t('runs.tab.open_editor', 'Open in editor')} onClick={() => onOpenEditor(null)} />}
             </div>
         </header>

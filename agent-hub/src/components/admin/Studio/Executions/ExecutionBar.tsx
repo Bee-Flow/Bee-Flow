@@ -8,6 +8,7 @@ import type { PendingApproval } from '@/components/automation/Builder/formRunApi
 import type { RunLogRow } from './runLogSentence';
 import { isWaitingRun, stopDiscards } from './runStop';
 import { useRunClipboard } from './useRunClipboard';
+import { offersFullRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import { mayStartRun, runStartRefusal, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 
 /** The run the bar describes: a log row, plus the lineage and pause fields only the single-run read carries. */
@@ -154,7 +155,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                     )}
 
                     <div className="ml-auto flex items-center gap-2">
-                        {isError && run.automationId && !run.dataHidden && onRetry && (
+                        {isError && run.automationId && offersFullRetry(run) && onRetry && (
                             <BarButton
                                 onClick={() => act('retry', onRetry)}
                                 pending={pending === 'retry'}

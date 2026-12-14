@@ -15,6 +15,7 @@ import { runLogSentence, sentenceTooltip } from './runLogSentence';
 import { retriedRunId, type RetryResult } from '@/api/queries/automation/runs';
 import type { RunLogRow } from './runLogSentence';
 import { messageOf } from '@/utils/caughtError';
+import { offersFullRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import { mayStartRun, runStartRefusal } from '@/api/queries/automation/runAccess';
 import { useRunClipboard } from './useRunClipboard';
 import { isRunningRun, isWaitingRun, stopDiscards } from './runStop';
@@ -46,6 +47,7 @@ type AutomationApi = ReturnType<typeof useAutomationApi>;
 
 interface ExecutionRowProps {
     run: RunLogRow;
+    confirmRetry: (row: RunLogRow) => Promise<boolean>;
     isGlobal: boolean;
     api: AutomationApi;
     patchRow: (runId: string, patch: Record<string, unknown>) => void;
@@ -85,11 +87,11 @@ function stopLabel(t: TranslateFn, run: RunLogRow): string {
 }
 
 function offersRetry(run: RunLogRow) {
-    return run.status === 'error' && !!run.automationId && !run.dataHidden && mayStartRun(run);
+    return run.status === 'error' && !!run.automationId && offersFullRetry(run) && mayStartRun(run);
 }
 
 /** The ⋯ menu of one row, and the state of the action it started. */
-function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor, onOpenChild }: ExecutionRowProps) {
+function useRowActions({ run, api, confirmRetry, patchRow, refresh, onOpen, onOpenEditor, onOpenChild }: ExecutionRowProps) {
     const { t } = useTranslation();
     const [pending, setPending] = useState(false);
     const { copyRun, manualCopy } = useRunClipboard();
@@ -127,7 +129,7 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor, onOp
     const automationId = run.automationId || '';
     const items: Array<MenuItem | false | ''> = [
         // Left out, like every action the reader may not take, when the server says they may not start a run.
-        offersRetry(run) && { label: t('studio_misc.runrow.run_again', 'Run it again'), icon: <RotateCcw size={14} />, onClick: () => act(() => api.retryRun(automationId, run.id)) },
+        offersRetry(run) && { label: t('studio_misc.runrow.run_again', 'Run it again'), icon: <RotateCcw size={14} />, onClick: async () => { if (await confirmRetry(run)) await act(() => api.retryRun(automationId, run.id)); } },
         (running || waiting) && run.canAct !== false && { label: stopLabel(t, run), icon: <Ban size={14} />, onClick: () => act(() => api.cancelRun(liveId), { status: 'cancelled' }), danger: true },
         isAwaitRun && { label: t('studio_misc.runrow.approve', 'Approve'), icon: <Check size={14} />, onClick: () => act(() => api.approveRun(liveId, 'approve')) },
         // A STEP rejection needs a reason (server-enforced), so the menu routes

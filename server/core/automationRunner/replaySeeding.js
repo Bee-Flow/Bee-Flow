@@ -6,6 +6,7 @@
  * values came from an older definition version.
  */
 
+const { replayFacts } = require('../automationModel/runProfile.mts');
 const automationStore = require('../../stores/automationStore');
 // The 256 KB truncation sentinel is persisted under an ordinary 'success', so
 // every replay-seeding path has to recognise it as "not data" (BFSF-360).
@@ -152,7 +153,7 @@ async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {
     const all = await automationStore.getRunsForAutomation(automationId, { limit: REPLAY_RUN_WINDOW }).catch((e) => fallback('core/automationRunner/replaySeeding:seedReplayState', e, []));
     // A run on its starter's own connections holds the starter's data: it seeds
     // nobody else's partial run (auth/callerRunVisibility.js).
-    const runsWindow = (all || []).filter(r => r?.id && r.mode !== 'dry_run' && canReadRunData(r, opts.viewerUserId));
+    const runsWindow = (all || []).filter(r => r?.id && !replayFacts(r).simulated && canReadRunData(r, opts.viewerUserId));
     const stepsByRun = await loadRunStepsForRuns(runsWindow.map(r => r.id));
     const replayState = {};
     const staleFrom = {}; // stepId → the definition version its data came from
@@ -211,12 +212,12 @@ async function seedReplayStateFromRun(automationId, currentVersion, stepIdFor, o
     if (!run || run.automationId !== automationId || !canReadRunData(run, opts.viewerUserId)) {
         throw new HttpError(404, 'seed_run_not_found', 'The run to take the inputs from was not found.');
     }
-    if (run.mode === 'dry_run') {
+    if (replayFacts(run).simulated) {
         throw new HttpError(409, 'seed_run_synthetic', 'A dry run holds sample data, not real inputs. Pick a live or test run.');
     }
     // Oldest leg first. The chosen run is always one of them.
     const chain = (await automationStore.getRunsInChain(run.id).catch((e) => fallback('core/automationRunner/replaySeeding:seedReplayStateFromRun#2', e, []))) || [];
-    const usable = (l) => l?.id && l.automationId === automationId && l.mode !== 'dry_run' && canReadRunData(l, opts.viewerUserId);
+    const usable = (l) => l?.id && l.automationId === automationId && !replayFacts(l).simulated && canReadRunData(l, opts.viewerUserId);
     const orderedLegs = chain.filter(l => l?.id === run.id || usable(l));
     if (!orderedLegs.some(l => l.id === run.id)) orderedLegs.push(run);
     const legIndex = new Map(orderedLegs.map((l, i) => [l.id, i]));

@@ -7,6 +7,8 @@ import useRerunFromStep from '@/hooks/automationBuilder/useRerunFromStep';
 import type { RerunSideEffect } from '@/api/queries/automation/rerun';
 import { useBuilderConfirm } from '../BuilderConfirmContext';
 import { runStepTypeMap } from './bindingMisses';
+import { isPreview } from './retryPrompt';
+import { runPhase } from './runPhase';
 import { latestSteps } from './runIo';
 import { mayEditRun } from '@/api/queries/automation/runAccess';
 import RunLoadFailure from './RunLoadFailure';
@@ -40,6 +42,10 @@ function focusStep(rows: RunStepRecord[], selectedStepId: string | null, run: Ru
         || rows[rows.length - 1] || null;
 }
 
+function hiddenRunData(run: RunRowData, steps: RunStepsPayload | undefined) {
+    return !!run.dataHidden || !steps || steps.steps.some(s => s.dataHidden);
+}
+
 /** One run: the sentence, how it came about, and every step's in and out. */
 export default function RunDetail({
     automationId, runId, seed, active, selectedStepId, onSelectStep, onOpenRun, onOpenEditor, onViewCanvas, onClose, onCompare,
@@ -47,7 +53,7 @@ export default function RunDetail({
     const runQuery = useRun(runId, active);
     const stepsQuery = useRunSteps(runId, active);
     const run: RunRowData = { ...(seed || {}), ...(runQuery.data || {}), id: runId };
-    const hidden = stepsQuery.isError || stepsQuery.data?.steps.some(s => s.dataHidden);
+    const hidden = stepsQuery.isError || hiddenRunData(run, stepsQuery.data);
     const { t } = useTranslation();
     // A URL can outlive a permission grant, or pair a run with a different
     // automation. Neither case may reuse the previous cached step data.
@@ -67,7 +73,7 @@ export default function RunDetail({
                 onOpenEditor={onOpenEditor}
                 onClose={onClose}
                 onCompare={onCompare}
-                dataHidden={hidden || !stepsQuery.data || !runQuery.data}
+                dataHidden={hidden || !runQuery.data}
                 selectedStepId={selectedStepId}
             />
             {stepsQuery.error ? <RunLoadFailure issue={stepsQuery.error} onRetry={() => { void stepsQuery.refetch(); }} />
@@ -125,7 +131,7 @@ function RunSteps({ run, data, canEdit, automationId, selectedStepId, onSelectSt
     });
     const pickStep = useCallback((sid: string | null) => { clearError(); onSelectStep(sid); }, [clearError, onSelectStep]);
 
-    const resume = canEdit ? (sid: string) => { void rerun(sid, runId); } : undefined;
+    const resume = canEdit && !isPreview(run) && runPhase(run).terminal ? (sid: string) => { void rerun(sid, runId); } : undefined;
     return (
         <div className="flex-1 min-h-0 grid grid-cols-1 @[670px]/rundetail:grid-cols-[clamp(240px,32%,320px)_minmax(0,1fr)] overflow-y-auto @[670px]/rundetail:overflow-visible">
             <RunTimeline

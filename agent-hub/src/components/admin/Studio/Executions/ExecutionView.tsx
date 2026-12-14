@@ -1,3 +1,5 @@
+import useConfirm from '@/components/shared/useConfirm';
+import { confirmRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ExecutionBar, { type ExecutionRun } from './ExecutionBar';
 import ExecutionFormAttach from './ExecutionFormAttach';
@@ -45,6 +47,7 @@ export default function ExecutionView({
 }: ExecutionViewProps) {
     const { t } = useTranslation();
     const api = useAutomationApi();
+    const { confirm, confirmDialog } = useConfirm();
     const { run, steps, definition, loading, loadError, stepError, refresh } = useExecutionData(api, runId, seed, active);
     const [notice, setNotice] = useState<string | null>(null);
     const [selectedStepId, setSelectedStepId] = useState(initialStepId || null);
@@ -63,7 +66,7 @@ export default function ExecutionView({
     }, [initialStepId]);
 
     const onRetry = async () => {
-        if (!run?.automationId) return;
+        if (!run?.automationId || !await confirmRetry(t, confirm, run)) return;
         const res = await api.retryRun(run.automationId, runId) as RetryResult | null;
         const childId = retriedRunId(res);
         if (childId && onOpenAnotherRun) { onOpenAnotherRun(childId); return; }
@@ -112,6 +115,7 @@ export default function ExecutionView({
 
     return (
         <div className="relative flex flex-col h-full min-h-0">
+            {confirmDialog}
             <ExecutionBar
                 run={run && (loading || loadError) ? { ...run, canAct: false, canStart: false, canConfirm: false, canOpenEditor: false } : run}
                 definition={definition}

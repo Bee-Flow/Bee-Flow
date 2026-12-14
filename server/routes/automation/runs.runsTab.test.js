@@ -146,6 +146,48 @@ test('retry: a preview is run again as a preview', async () => {
     assert.strictEqual(seen.executed[0].isTest, true);
 });
 
+async function retryWith(fields) {
+    const id = 'recorded';
+    RUNS[id] = { ...RUNS.done, ...fields, id };
+    seen.executed.length = 0;
+    try {
+        return await call('POST', `/a1/runs/${id}/retry`);
+    } finally { delete RUNS[id]; }
+}
+
+test('retry: never turn a step run or a controlled scenario into a full run', async () => {
+    for (const fields of [
+        { triggerKind: 'manual_step' },
+        { profile: { v: 1, kind: 'test', origin: 'builder_step' } },
+        { profile: { v: 1, kind: 'test', stopAfterStepId: 's1' } },
+        { profile: { v: 1, kind: 'dry', pauses: 'harness' } },
+    ]) {
+        const res = await retryWith(fields);
+        assert.strictEqual(res.status, 409);
+        assert.strictEqual(res.body.code, 'run_requires_context');
+        assert.equal(seen.executed.length, 0);
+    }
+});
+
+test('retry: preserve interactive simulation, historical preview signals and real test runs', async () => {
+    for (const fields of [
+        { triggerKind: 'dry_run' },
+        { profile: { v: 1, kind: 'dry', pauses: 'real' } },
+        { profile: { v: 1, kind: 'test', effects: 'simulated' } },
+        { mode: 'dry_run', profile: { v: 1, kind: 'production' } },
+    ]) {
+        assert.equal((await retryWith(fields)).status, 200);
+        const opts = seen.executed[0];
+        assert.equal(opts.mode, 'dry_run');
+        assert.equal(opts.isTest, true);
+        if (fields.profile?.pauses === 'real') assert.equal(opts.pausesRequested, true);
+    }
+    assert.equal((await retryWith({ profile: { v: 1, kind: 'test' }, triggerPayload: false })).status, 200);
+    assert.equal(seen.executed[0].mode, 'live');
+    assert.equal(seen.executed[0].isTest, true);
+    assert.equal(seen.executed[0].triggerPayload, false);
+});
+
 test('retry: a journey still waiting on someone is refused with 409 run_not_finished', async () => {
     seen.executed.length = 0;
     const res = await call('POST', '/a1/runs/waiting/retry');

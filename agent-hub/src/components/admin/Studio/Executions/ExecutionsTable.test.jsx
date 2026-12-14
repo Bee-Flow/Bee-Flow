@@ -140,6 +140,7 @@ describe('ExecutionsTable — "Run it again" follows canStart', () => {
         renderTable([run({ status: 'error', canStart: true })]);
         await user.click(screen.getByTitle('Actions'));
         await user.click(screen.getByRole('menuitem', { name: 'Run it again' }));
+        await user.click(await screen.findByRole('button', { name: 'Run from the start' }));
         await waitFor(() => expect(apiMock.retryRun).toHaveBeenCalledWith('a1', 'r1'));
     });
 
@@ -149,8 +150,38 @@ describe('ExecutionsTable — "Run it again" follows canStart', () => {
         renderTable([run({ status: 'error', canStart: true, journeyRunId: 'later-page' })], { onOpenRun });
         await userEvent.click(screen.getByTitle('Actions'));
         await userEvent.click(screen.getByRole('menuitem', { name: 'Run it again' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Run from the start' }));
         expect(apiMock.retryRun).toHaveBeenCalledWith('a1', 'r1');
         await waitFor(() => expect(onOpenRun).toHaveBeenCalledWith({ id: 'new-child' }));
+    });
+
+    it('previews stay simulated and do not ask for live confirmation', async () => {
+        renderTable([run({ status: 'error', mode: 'dry_run', canStart: true })]);
+        await userEvent.click(screen.getByTitle('Actions'));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Run it again' }));
+        await waitFor(() => expect(apiMock.retryRun).toHaveBeenCalledWith('a1', 'r1'));
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it.each([
+        { triggerKind: 'manual_step' },
+        { profile: { kind: 'test', origin: 'builder_step' } },
+        { profile: { kind: 'test', stopAfterStepId: 's1' } },
+        { profile: { kind: 'dry', pauses: 'harness' } },
+        { isTest: true, canEdit: false },
+    ])('leaves whole-run retry out for a constrained run %o', async fields => {
+        renderTable([run({ status: 'error', canStart: true, ...fields })]);
+        await userEvent.click(screen.getByTitle('Actions'));
+        expect(screen.queryByRole('menuitem', { name: 'Run it again' })).toBeNull();
+    });
+
+    it('real test retry explains the draft and can be cancelled', async () => {
+        renderTable([run({ status: 'error', isTest: true, canStart: true })]);
+        await userEvent.click(screen.getByTitle('Actions'));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Run it again' }));
+        expect(await screen.findByText(/latest saved draft/)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(apiMock.retryRun).not.toHaveBeenCalled();
     });
 
     it('is left out for a viewer, whose other actions stay', async () => {
@@ -167,6 +198,7 @@ describe('ExecutionsTable — "Run it again" follows canStart', () => {
         renderTable([run({ status: 'error' })]);
         await user.click(screen.getByTitle('Actions'));
         await user.click(screen.getByRole('menuitem', { name: 'Run it again' }));
+        await user.click(await screen.findByRole('button', { name: 'Run from the start' }));
         expect(await screen.findByText('You can view this automation but not start it. Ask the owner for run access.')).toBeTruthy();
     });
 });

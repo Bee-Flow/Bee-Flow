@@ -4,6 +4,8 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { withQueryClient } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
+import useConfirm from '@/components/shared/useConfirm';
+import { BuilderConfirmProvider } from '../BuilderConfirmContext';
 import RunsTab from './RunsTab';
 import { runListQuery, facetCounts, retriedRunId } from '@/api/queries/automation/runs';
 
@@ -82,11 +84,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function WithConfirm({ children }: { children: React.ReactNode }) {
+    const { confirm, confirmDialog } = useConfirm();
+    return <BuilderConfirmProvider value={confirm}>{children}{confirmDialog}</BuilderConfirmProvider>;
+}
+
 function renderTab(props: Partial<React.ComponentProps<typeof RunsTab>> = {}) {
     const onRunStateChange = vi.fn();
     const onOpenEditor = vi.fn();
     render(withQueryClient(
-        <RunsTab automationId="a1" active onRunStateChange={onRunStateChange} onOpenEditor={onOpenEditor} {...props} />,
+        <WithConfirm><RunsTab automationId="a1" active onRunStateChange={onRunStateChange} onOpenEditor={onOpenEditor} {...props} /></WithConfirm>,
     ));
     return { onRunStateChange, onOpenEditor };
 }
@@ -164,7 +171,13 @@ describe('RunsTab: the list', () => {
     it('try again starts the run again and opens the new run', async () => {
         const user = userEvent.setup();
         const { onRunStateChange } = renderTab();
-        await user.click(await screen.findByRole('button', { name: 'try again' }));
+        const again = await screen.findByRole('button', { name: 'try again' });
+        await user.click(again);
+        expect(await screen.findByText(/current live version/)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(calls.some(c => c.method === 'POST')).toBe(false);
+        await user.click(again);
+        await user.click(await screen.findByRole('button', { name: 'Run from the start' }));
         await waitFor(() => expect(calls.some(c => c.method === 'POST' && c.url.endsWith('/a1/runs/run-fail/retry'))).toBe(true));
         await waitFor(() => expect(onRunStateChange).toHaveBeenCalledWith({ runId: 'run-new', stepId: null }, { replace: false }));
     });

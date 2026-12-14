@@ -6,6 +6,7 @@ import { authFetch } from '@/utils/helpers';
 import { toast } from '@/components/shared/Toast';
 import RunRow from './RunRow';
 import RunList from './RunList';
+import { BuilderConfirmProvider } from '../BuilderConfirmContext';
 import RunDetailHeader from './RunDetailHeader';
 import TestRunMenu from '../header/TestRunMenu';
 import type { RunRowData } from '@/api/queries/automation/runs';
@@ -57,7 +58,9 @@ describe('RunList: a refused start', () => {
         const answer = (status: number, code: string | null) => Promise.resolve({ ok: false, status, json: async () => (code ? { error: 'raw', code } : {}) } as Response);
         vi.mocked(authFetch).mockImplementationOnce(() => answer(403, 'automation_run_forbidden'));
         render(withQueryClient(
-            <RunList automationId="a1" runs={[failed()]} loading={false} failed={false} selectedRunId={null} onOpenRun={vi.fn()} />,
+            <BuilderConfirmProvider value={async () => true}>
+                <RunList automationId="a1" runs={[failed()]} loading={false} failed={false} selectedRunId={null} onOpenRun={vi.fn()} />
+            </BuilderConfirmProvider>,
         ));
         await user.click(screen.getByRole('button', { name: 'try again' }));
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith(HINT));

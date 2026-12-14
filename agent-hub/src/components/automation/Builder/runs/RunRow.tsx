@@ -1,4 +1,5 @@
 import React from 'react';
+import { offersFullRetry } from './retryPrompt';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import {
@@ -82,10 +83,10 @@ function rowActions({ run, busy, onFix, onRetry, onRemind }: Pick<RunRowProps, '
     if (tone === 'error') {
         facts = [runSubject(run) || steps];
         actions = [
-            mayEditRun(run) && <button key="fix" type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); onFix(run); }} className={`${LINK} font-semibold text-[var(--text-primary)]`}>
+            !run.dataHidden && mayEditRun(run) && <button key="fix" type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); onFix(run); }} className={`${LINK} font-semibold text-[var(--text-primary)]`}>
                 {t('runs.tab.fix', 'Fix')}
             </button>,
-            <button
+            offersFullRetry(run) && <button
                 key="retry"
                 type="button"
                 disabled={busy || !mayStartRun(run)}
