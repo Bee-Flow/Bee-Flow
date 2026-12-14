@@ -108,7 +108,7 @@ export function buildLayout(def: DiagramDefinition, { runByStep, issuesByStep, o
         // Copy: runDagre hands back its cached Map, and the note/inline
         // positions below would otherwise be written into the shared LRU entry.
         // Rows, not one long line (builder redesign): the viewport-free row
-        // layout in arrange.js — dagre for the ranking, then rows of five.
+        // layout in arrange.js — dagre for the ranking, then balanced rows.
         positionById = new Map(rowLayoutPositions(rankedSteps as LayoutStepArg[], topEdges, { dims, heightById: toolLayoutHeights(rankedSteps, dims.height) }));
     }
     for (const s of topSteps) {
@@ -385,10 +385,11 @@ export function seedPositions(def: DiagramDefinition, dims: { width: number; hei
     // by step grows into rows — each new node lands where the wrapped layout
     // of the whole graph puts it, while nodes that already have a position
     // keep it (the apply() below never overwrites one).
+    const ranked = allSteps.filter(step => step.type !== 'note');
     const positionById = rowLayoutPositions(
-        allSteps as LayoutStepArg[],
+        ranked as LayoutStepArg[],
         ((def.edges || []) as KnownEdge[]).filter((e) => !isInlineId(e.from) && !isInlineId(e.to)),
-        { dims, heightById: toolLayoutHeights(allSteps, dims.height) },
+        { dims, heightById: toolLayoutHeights(ranked, dims.height) },
     );
     const apply = (s: LayoutDiagramStep) => isFinitePos(s.position) ? s : { ...s, position: positionById.get(s.id) || { x: 0, y: 0 } };
     return {

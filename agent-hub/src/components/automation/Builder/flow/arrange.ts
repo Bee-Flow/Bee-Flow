@@ -1,6 +1,7 @@
 import { toolLayoutHeights } from './aiToolNodes';
 import { DEFAULT_SPACING, graphNodes, runDagre } from './dagreLayout';
 import { isInlineId } from './inlineFlowlets';
+import { DEFAULT_COLUMNS, preservePositions, rowCapacity } from './rowPlacement';
 import { ROW_GAP, type BandItem } from './rowBands';
 import type { FlowDefinition } from './types';
 import type { Position } from '../build/addStepModel';
@@ -41,8 +42,7 @@ export const ARRANGE_MODES = Object.freeze(['compact', 'roomy', 'serpentine']);
 
 export const DEFAULT_DIMS = Object.freeze({ width: 240, height: 96 });
 
-/** Steps per row when nothing (no viewport) says otherwise — design 1a. */
-export const DEFAULT_COLUMNS = 5;
+export { DEFAULT_COLUMNS };
 
 /**
  * Per-mode gaps.
@@ -242,8 +242,8 @@ function serpentinePositions(nodes: LayoutStep[], edges: LayoutEdge[], { dims, s
 }
 
 /**
- * The viewport-free row layout: dagre for the ranking, then rows of a fixed
- * width. Used by layout.js for every node that has no position yet — so
+ * The viewport-free row layout balances fresh graphs across rows and
+ * keeps the existing cards of a partially positioned graph in place. Used by layout.js for every node that has no position yet — so
  * building an automation step by step grows rows, without any caller having to
  * know how wide the canvas is (seedPositions runs from pure handlers with no
  * viewport at all). A graph shorter than one row comes out exactly as dagre
@@ -255,7 +255,7 @@ function serpentinePositions(nodes: LayoutStep[], edges: LayoutEdge[], { dims, s
  * @returns {Map<string,{x:number,y:number}>}
  */
 export function rowLayoutPositions(nodes: LayoutStep[], edges: LayoutEdge[], {
-    dims = DEFAULT_DIMS, spacing = DEFAULT_SPACING, cols = DEFAULT_COLUMNS, heightById = null,
+    dims = DEFAULT_DIMS, spacing = DEFAULT_SPACING, cols, heightById = null,
 }: { dims?: Dims; spacing?: typeof DEFAULT_SPACING; cols?: number; heightById?: HeightById | null } = {}) {
     if (!nodes || nodes.length === 0) return new Map();
     const heights = heightById || toolLayoutHeights(nodes, dims.height);
@@ -263,7 +263,8 @@ export function rowLayoutPositions(nodes: LayoutStep[], edges: LayoutEdge[], {
     const ranks = toRanks(nodes, flat);
     if (ranks.length === 0) return new Map();
     const colWidth = dims.width + spacing.ranksep;
-    return placeRows(chunkRanks(ranks, Math.max(1, cols)), heights, dims, colWidth);
+    const positions = placeRows(chunkRanks(ranks, rowCapacity(ranks.length, nodes, cols)), heights, dims, colWidth);
+    return preservePositions(positions, nodes, dims, colWidth, heights);
 }
 
 /** Positions for one graph in the requested mode. */

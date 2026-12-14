@@ -6,12 +6,15 @@ import type { BottomPort, SourceHandleSpec } from './StepNodeBase.types';
 /**
  * A branch port label. The node's family colour by default (a condition's
  * `match`/`otherwise`, a guard's `personal data`/`clean`), `--error` for an
- * on-error port, and a quiet italic for the catch-all `default`.
+ * on-error port, with a neutral tint for the catch-all `default`.
  */
 function branchToneStyle(tone: string, familyColor: string): React.CSSProperties {
-    if (tone === 'error') return { background: 'var(--bg-card)', color: 'var(--error)', border: '1.5px solid var(--error)' };
-    if (tone === 'default') return { background: 'var(--bg-card)', color: 'var(--text-tertiary)', border: '1px solid var(--border-default)', fontStyle: 'italic' };
-    return { background: 'var(--bg-card)', color: familyColor, border: `1.5px solid ${familyColor}` };
+    const tint = tone === 'error' ? 'var(--error-ink)' : tone === 'default' ? 'var(--text-secondary)' : familyColor;
+    return {
+        background: `color-mix(in srgb, ${tint} 7%, var(--bg-card))`,
+        color: `color-mix(in srgb, ${tint} 78%, var(--text-primary))`,
+        border: `1px solid color-mix(in srgb, ${tint} 38%, var(--border-default))`,
+    };
 }
 
 interface SourcePortsProps {
@@ -49,8 +52,8 @@ export function SourcePorts({ branchHandles, handleClass, far, familyColor, sour
                         />
                         {!far && (
                             <span
-                                className="absolute pointer-events-none -translate-y-1/2 max-w-[120px] truncate text-[10px] font-bold leading-3 px-2 py-0.5 rounded-full"
-                                style={{ left: 'calc(100% - 24px)', top, ...branchToneStyle(h.tone, familyColor) }}
+                                className="absolute pointer-events-none -right-5 -translate-y-1/2 max-w-[72px] truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-[13px]"
+                                style={{ top, ...branchToneStyle(h.tone, familyColor) }}
                                 title={h.label}
                             >
                                 {h.label}

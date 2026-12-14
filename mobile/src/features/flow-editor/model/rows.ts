@@ -12,10 +12,8 @@ import { toolLayoutHeights } from './geometry';
 import { DEFAULT_DIMS, DEFAULT_SPACING, runDagre, type Dims, type Spacing } from './layout';
 import type { AnyNode, FlowEdge, Position } from './types';
 
-/** Steps per row when nothing (no viewport) says otherwise — the design's five. */
-export const DEFAULT_COLUMNS = 5;
-/** Vertical gap between two wrapped rows; the return edge runs through it. */
-export const ROW_GAP = 270;
+import { DEFAULT_COLUMNS, ROW_GAP, preservePositions, rowCapacity } from '../bindings/mirror/flow/rowPlacement';
+export { DEFAULT_COLUMNS, ROW_GAP };
 
 interface Member {
     id: string;
@@ -126,7 +124,7 @@ export interface RowLayoutOptions {
 export function rowLayoutPositions(
     nodes: AnyNode[] | null | undefined,
     edges: FlowEdge[],
-    { dims = DEFAULT_DIMS, spacing = DEFAULT_SPACING, cols = DEFAULT_COLUMNS, heightById = null }: RowLayoutOptions = {},
+    { dims = DEFAULT_DIMS, spacing = DEFAULT_SPACING, cols, heightById = null }: RowLayoutOptions = {},
 ): Map<string, Position> {
     if (!nodes || nodes.length === 0) return new Map();
     const heights = heightById || toolLayoutHeights(nodes, dims.height);
@@ -134,5 +132,6 @@ export function rowLayoutPositions(
     const ranks = toRanks(nodes, flat);
     if (ranks.length === 0) return new Map();
     const colWidth = dims.width + spacing.ranksep;
-    return placeRows(chunkRanks(ranks, Math.max(1, cols)), heights, dims, colWidth);
+    const positions = placeRows(chunkRanks(ranks, rowCapacity(ranks.length, nodes, cols)), heights, dims, colWidth);
+    return preservePositions(positions, nodes, dims, colWidth, heights);
 }

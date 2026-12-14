@@ -13,10 +13,8 @@
  * label on a flow that never wrapped — self-limiting by construction.
  */
 
-/** Vertical gap between two wrapped rows (design: 270; was 220). Generous on
- *  purpose: the return edge runs the full width of the row back to the next
- *  row's first card, and it travels through this band. */
-export const ROW_GAP = 270;
+import { ROW_GAP } from './rowPlacement';
+export { ROW_GAP };
 
 /** How far above a row its gutter label sits. */
 export const ROW_LABEL_OFFSET = 28;

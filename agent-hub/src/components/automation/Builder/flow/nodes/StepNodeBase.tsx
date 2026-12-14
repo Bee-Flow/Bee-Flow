@@ -31,7 +31,7 @@ import type { Binding, NodeStep, StepNodeBaseProps } from './StepNodeBase.types'
  *   - one badge slot: the run status when there is one, otherwise whatever
  *     the type has to say (an AI step's tier, a form page's wait).
  *
- * Status ALWAYS beats type: the border and a 4px ring carry the run status,
+ * The border carries run status. A ring draws attention where needed,
  * a running card also gets a pulsing 3px outline, selection paints a 2px ink
  * border. All of it comes from one function, `cardChrome`, so the card, the
  * minimap and the legend cannot disagree.

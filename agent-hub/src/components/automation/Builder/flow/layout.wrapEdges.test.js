@@ -43,6 +43,28 @@ describe('buildLayout — rows by default', () => {
         expect(wraps[0].data.wrap).toEqual({ fromRow: 1, toRow: 2 });
     });
 
+    it.each([[5, 3], [6, 4], [7, 4], [8, 5], [11, 4]])('balances a fresh chain of %i steps plus the trigger', (count, columns) => {
+        const def = chain(count);
+        const { nodes } = buildLayout(def, {});
+        const seeded = seedPositions(def);
+        const first = [seeded.trigger, ...seeded.steps].filter(step => step.position.y === seeded.trigger.position.y);
+        expect(first).toHaveLength(columns);
+        for (const step of [seeded.trigger, ...seeded.steps]) {
+            expect(posOf(nodes, step.id)).toEqual(step.position);
+        }
+    });
+
+    it('keeps new cards clear of the last card on an established balanced row', () => {
+        const seeded = seedPositions(chain(7));
+        const grown = { ...seeded, steps: [...seeded.steps, step('s7')], edges: [...seeded.edges, { from: 's6', to: 's7' }] };
+        const { nodes } = buildLayout(grown, {});
+        const updated = seedPositions(grown);
+        const cards = [updated.trigger, ...updated.steps];
+        expect(new Set(cards.map(s => JSON.stringify(s.position))).size).toBe(cards.length);
+        for (const s of [seeded.trigger, ...seeded.steps]) expect(posOf(nodes, s.id)).toEqual(s.position);
+        expect(posOf(nodes, 's7')).toEqual(updated.steps.at(-1).position);
+    });
+
     it('flags no wrap on a chain that fits one row', () => {
         const { nodes, edges } = buildLayout(chain(3), { runByStep: null, issuesByStep: null });
         expect(new Set(nodes.map(n => Math.round(n.position.y))).size).toBe(1);
