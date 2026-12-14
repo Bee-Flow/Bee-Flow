@@ -1,3 +1,4 @@
+import type { OverviewSession } from './AutomationsOverview/useOverviewSession';
 import type { AutomationRowProps } from './AutomationRow';
 import type { ProjectContextPillProject } from '@/components/chat/ProjectContextPill';
 import type React from 'react';
@@ -66,7 +67,7 @@ export interface OverviewLane {
 export type RowPropsFn = (a: AutomationRecord) => AutomationRowProps;
 
 export interface AutomationsOverviewProps {
-    session?: import('./AutomationsOverview/useOverviewSession').OverviewSession;
+    session?: OverviewSession;
     automations?: AutomationRecord[];
     folders?: ProjectContextPillProject[];
     query?: string;

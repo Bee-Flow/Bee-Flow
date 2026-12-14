@@ -34,20 +34,6 @@ function timeAgo(dateStr?: string | null) {
     return `${Math.floor(days / 7)}w ago`;
 }
 
-function formatNextRun(dateStr?: string | null) {
-    if (!dateStr) return '—';
-    const dt = new Date(dateStr);
-    const now = new Date();
-    const isToday = dt.toDateString() === now.toDateString();
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const isTomorrow = dt.toDateString() === tomorrow.toDateString();
-    const timeStr = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-    if (isToday) return `Today at ${timeStr}`;
-    if (isTomorrow) return `Tomorrow at ${timeStr}`;
-    return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ` at ${timeStr}`;
-}
-
 interface Evidence {
     summary?: string;
     signals?: { tool?: string; integration?: string; count?: number; lastUsedDays?: number }[];
@@ -96,4 +82,4 @@ function buildMessageFromSuggestion(s?: Suggestion | null) {
     ].join('\n');
 }
 
-export {    formatNextRun, buildMessageFromSuggestion };
+export { buildMessageFromSuggestion };

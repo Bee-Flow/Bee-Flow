@@ -1,3 +1,4 @@
+import type { OverviewSession } from '../admin/Studio/AutomationsStudio/AutomationsOverview/useOverviewSession';
 import { ChevronDown, FileJson, PanelLeftClose, PanelLeftOpen, Upload, Wind, Workflow, X } from 'lucide-react';
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -75,7 +76,7 @@ interface SearchProps {
 }
 
 export interface LibraryProps extends SearchProps {
-    session?: import('../admin/Studio/AutomationsStudio/AutomationsOverview/useOverviewSession').OverviewSession;
+    session?: OverviewSession;
     importAutomationFile: AutomationLibrary['importAutomationFile'];
     onPlus: () => void;
     onNewBlock: (() => void) | null;

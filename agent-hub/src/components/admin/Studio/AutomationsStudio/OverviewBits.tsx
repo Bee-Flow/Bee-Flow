@@ -102,7 +102,7 @@ export function StatusBadge({ automation }: { automation: AutomationRecord | nul
  * pill next to a green "Live" pill was the same word twice); "Never ran" is
  * only said where it is news — never on a draft.
  */
-export function OutcomeBit({ automation, liveRunning, when }: { automation: AutomationRecord; liveRunning: boolean; when?: string | null }) {
+function OutcomeBit({ automation, liveRunning, when }: { automation: AutomationRecord; liveRunning: boolean; when?: string | null }) {
     const { t } = useTranslation();
     const { outcome } = cardStatusOf(automation, liveRunning);
     const time = when ? <span className="text-xs text-[var(--text-secondary)] truncate tabular-nums" title={when}>{when}</span> : null;

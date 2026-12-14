@@ -136,7 +136,7 @@ export function computeRunFocus({ runSteps, runInFlight = false, definition, dry
         // 1d, "12m 33s"). Null when no row carries one; the clock then simply
         // does not render rather than counting from the epoch.
         startedAt: earliestStart(rows),
-        ...(failed?.finishedAt && target === failed ? { finishedAt: failed.finishedAt } : {}),
+        ...(typeof failed?.finishedAt === 'string' && target === failed ? { finishedAt: failed.finishedAt } : {}),
         // About THE STEP THE BANNER NAMES, not about the run as a whole: with
         // something executing, "Open the form" would point at a pause the run
         // has already moved past.
