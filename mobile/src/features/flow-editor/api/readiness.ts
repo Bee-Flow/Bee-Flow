@@ -22,7 +22,7 @@ export type AiActStatus = 'not_required' | 'missing' | 'valid' | 'expired' | 'ou
 const AI_ACT_STATUSES: readonly AiActStatus[] = ['not_required', 'missing', 'valid', 'expired', 'outdated', 'prohibited'];
 
 export interface Readiness {
-    stepsComplete: { ok: boolean; issues: number };
+    stepsComplete: { ok: boolean; issues: number; firstIssue?: { code: string } | null };
     /** `version`: the working version the test ran on; `status`: the run's own status word. */
     lastTest: { ok: boolean; at: string | null; version: number | null; status: string | null } | null;
     aiAct: { required: boolean; status: AiActStatus };
@@ -36,7 +36,11 @@ const issueCount = (v: unknown): number => (typeof v === 'number' && Number.isFi
 const time = (v: unknown): string | null => (typeof v === 'string' && v && !Number.isNaN(Date.parse(v)) ? v : null);
 
 export const readReadiness: (raw: unknown) => Readiness = shapeOf({
-    stepsComplete: (v: unknown) => ({ ok: pick(v, 'ok') === true, issues: issueCount(pick(v, 'issues')) }),
+    stepsComplete: (v: unknown) => ({
+        ok: pick(v, 'ok') === true,
+        issues: issueCount(pick(v, 'issues')),
+        firstIssue: nullable(shapeOf({ code: field.str('') }))(pick(v, 'firstIssue')),
+    }),
     lastTest: nullable(shapeOf({
         ok: (v: unknown) => v === true,
         at: time,

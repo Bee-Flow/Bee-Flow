@@ -164,6 +164,8 @@ export function useTestRuns(flowKey: string, store: DraftStore): TestRuns {
         },
         onError: onCancelError,
     });
+    const currentRun = paused.run ?? state.run;
+    const phase = currentRun && !running ? runPhase(currentRun).phase : undefined;
     const liveRunId = state.pending ? state.runId : paused.runId;
     // Every card and canvas node looks its run up here: one Map per change, not per render.
     const runByStep = useMemo(() => effectiveRunByStep(definition, state.rows), [definition, state.rows]);
@@ -171,7 +173,7 @@ export function useTestRuns(flowKey: string, store: DraftStore): TestRuns {
     return {
         state,
         runByStep,
-        focus: computeRunFocus({ runSteps: state.rows, runInFlight: running, definition, dryFinished: dryRunFinished(state) }),
+        focus: computeRunFocus({ runSteps: state.rows, runInFlight: running, definition, dryFinished: dryRunFinished(state), phase }),
         running,
         ...startFrom(definition, from),
         setFrom,

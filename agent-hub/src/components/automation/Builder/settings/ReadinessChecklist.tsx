@@ -64,7 +64,8 @@ function testResult(test: Readiness['lastTest'], t: T, version?: number | null):
     return { key: 'test', target, hint, state: test.ok ? 'ok' : 'failed', label: ago ? `${base} · ${ago}` : base };
 }
 
-function stepsLabel({ issues, firstIssue }: Readiness['stepsComplete'], t: T) {
+function stepsLabel(steps: Readiness['stepsComplete'], t: T) {
+    const { issues, firstIssue } = steps;
     if (firstIssue?.code === 'pin.edited_sample_blocks_activation') {
         return t('automation_canvas.review_sample', 'Remove the edited sample before publishing');
     }

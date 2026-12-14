@@ -40,6 +40,16 @@ describe('buildIssuesByStep — loop bodies', () => {
         expect(out.get('lp1/a')).toBeUndefined();
     });
 
+    it('matches compact loop addresses without confusing an input key with the step id', () => {
+        const validation = { errors: [
+            err('steps[lp1].body.b.title'),
+            err('steps[lp1].body.steps[b].inputs[b].name'),
+            err('steps[lp1].body.b_more.title'),
+        ] };
+        const result = validationForDrawer(validation, DEF, stub<Parameters<typeof validationForDrawer>[2]>(sidecar), 'lp1/b');
+        expect(result?.errors?.map(row => row.path)).toEqual(['steps[lp1/b].title', 'steps[lp1/b].inputs[b].name']);
+    });
+
     it('does not spill a body error onto a same-named step elsewhere', () => {
         // Narrowed to `steps[lp1].body.` FIRST — matching the local id against
         // the whole record set would put every `a` error on every `a` node.

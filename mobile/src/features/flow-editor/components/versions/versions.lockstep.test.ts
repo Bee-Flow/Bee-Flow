@@ -96,8 +96,10 @@ describe('the list reads as the web tab does', () => {
         const mine = pairs(row);
         expect(mine.length).toBeGreaterThanOrEqual(4);
         for (const pair of mine) expect(pairs(LIST)).toContain(pair);
-        expect(LIST).toContain('{versionTitle(row, t)}');
-        expect(LIST).toContain('{versionMeta(row, t)}');
+        expect(LIST).toContain('const title = versionTitle(row, t);');
+        expect(LIST).toContain('const meta = versionMeta(row, t);');
+        expect(LIST).toContain('>{title}</span>');
+        expect(LIST).toContain('>{meta}</span>');
         expect(LIST).toContain('const liveSince = shortWhen(row.liveSince, t);');
     });
 });

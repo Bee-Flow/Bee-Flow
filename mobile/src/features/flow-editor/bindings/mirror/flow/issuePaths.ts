@@ -15,14 +15,30 @@ function pathOwner(path: unknown, triggerId?: string | null) {
     return INDEXED.exec(path)?.[1] || null;
 }
 
+/** Older loop diagnostics also use body.<local-id>.<field>. Only
+ * recognise the short spelling immediately inside that loop's scope. */
+function localOwner(path: string, base: string, trigger?: string | null) {
+    const tail = path.slice(base.length);
+    const owner = pathOwner(tail, trigger);
+    if (owner || !base.endsWith('.body.')) return owner;
+    return /^([^\[\].]+)(?:\.|$)/.exec(tail)?.[1] ?? null;
+}
+
 export function fieldTail(path: unknown, stepId?: string) {
     if (typeof path !== 'string') return '';
-    // A detail panel for an expanded step receives the server path, with
-    // the local id (and sometimes several containing loops) still in it.
     if (stepId?.includes('/')) {
-        const marker = `[${stepId.split('/').at(-1)}]`;
-        const i = path.lastIndexOf(marker);
-        if (i >= 0) return path.slice(i + marker.length).replace(/^\./, '');
+        const local = stepId.split('/').at(-1);
+        // Use a structural segment, not a later field subscript such as
+        // inputs[x] when the step itself is named x.
+        for (const marker of [`steps[${stepId}]`, `steps[${local}]`, `triggers[${local}]`, `.body.${local}`]) {
+            const i = path.lastIndexOf(marker);
+            if (i >= 0) {
+                const rest = path.slice(i + marker.length);
+                if (!rest || rest.startsWith('.')) return rest.slice(1);
+            }
+        }
+        const trigger = path.lastIndexOf('.trigger.');
+        if (trigger >= 0) return path.slice(trigger + '.trigger.'.length);
     }
     return path.replace(INDEXED, '').replace(PRIMARY, '');
 }
@@ -73,7 +89,7 @@ export function indexStepIssues<T extends RecordWithPath>(
             for (const record of validation[key] || []) {
                 const path = record?.path;
                 if (typeof path !== 'string' || !path.startsWith(base)) continue;
-                const id = pathOwner(path.slice(base.length), trigger);
+                const id = localOwner(path, base, trigger);
                 if (!id) continue;
                 const items = entries.get(id) || { errors: [], warnings: [] };
                 items[key].push(record);

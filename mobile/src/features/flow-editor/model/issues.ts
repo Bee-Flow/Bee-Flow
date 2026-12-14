@@ -10,9 +10,9 @@
  * that holds the control to fix it — never one it cannot be fixed in.
  */
 
-import { fieldTail, indexStepIssues, issueOwner, issuesForStep } from '../bindings/mirror/flow/issuePaths';
 import { FLAT, NODE_DEFS, SYNTHETIC_TYPES, type IssueSections } from './nodeDefs';
 import type { DefinitionInput, Validation, ValidationIssue } from './types';
+import { fieldTail, indexStepIssues, issueOwner, issuesForStep } from '../bindings/mirror/flow/issuePaths';
 
 export interface StepIssues {
     errors: ValidationIssue[];

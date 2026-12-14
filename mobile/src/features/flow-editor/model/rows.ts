@@ -11,7 +11,6 @@
 import { toolLayoutHeights } from './geometry';
 import { DEFAULT_DIMS, DEFAULT_SPACING, runDagre, type Dims, type Spacing } from './layout';
 import type { AnyNode, FlowEdge, Position } from './types';
-
 import { DEFAULT_COLUMNS, ROW_GAP, preservePositions, rowCapacity } from '../bindings/mirror/flow/rowPlacement';
 export { DEFAULT_COLUMNS, ROW_GAP };
 

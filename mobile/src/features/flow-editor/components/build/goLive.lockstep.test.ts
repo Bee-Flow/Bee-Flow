@@ -22,19 +22,19 @@ type T = (key: string, fallback: string, params?: Record<string, string | number
 interface WebGoLive {
     goLiveSentence: (live: LiveState, action: GoLiveKind, t: T) => string;
     putsNewVersionLive: (live: LiveState, action: GoLiveKind) => boolean;
-    untestedReason: (readiness: Readiness | undefined, failed: boolean, t: T, saved?: boolean) => string | null;
+    untestedReason: (readiness: Readiness | undefined, failed: boolean, t: T, saved: boolean, version: number | null) => string | null;
     goLiveWords: (live: LiveState, newVersion: boolean, t: T) => { title: string; confirm: string };
 }
 
 interface WebChecklist {
     agoText: (iso: string | null, t: T, now?: number) => string;
-    readinessItems: (r: Readiness, t: T) => { key: string; state: string; label: string; section?: string }[];
+    readinessItems: (r: Readiness, t: T, check: undefined, version: number | null) => { key: string; state: string; label: string; section?: string }[];
 }
 
 const BUILDER = 'components/automation/Builder';
 const web = loadWebFunctions<WebGoLive>(`${BUILDER}/header/GoLiveDialog.tsx`, ['goLiveSentence', 'putsNewVersionLive', 'untestedReason', 'goLiveWords']);
 const aiActVisible = (r: Readiness | undefined) => !!r && r.aiAct.required && r.aiAct.status !== 'not_required';
-const checklist = loadWebFunctions<WebChecklist>(`${BUILDER}/settings/ReadinessChecklist.tsx`, ['agoText', 'aiActState', 'readinessItems'], { aiActVisible });
+const checklist = loadWebFunctions<WebChecklist>(`${BUILDER}/settings/ReadinessChecklist.tsx`, ['agoText', 'aiActState', 'stepsLabel', 'testResult', 'readinessItems'], { aiActVisible });
 
 const t: T = (key, fallback, params) => `${key}|${fallback.replace(/\{(\w+)\}/g, (_, k: string) => String(params?.[k] ?? ''))}`;
 
@@ -64,6 +64,7 @@ const READINESS: (Readiness | undefined)[] = [
     ready(),
     ready({ lastTest: null }),
     ready({ lastTest: { ok: false, at: null, version: 4, status: 'error' } }),
+    ready({ stepsComplete: { ok: false, issues: 1, firstIssue: { code: 'pin.edited_sample_blocks_activation' } } }),
     ready({ stepsComplete: { ok: false, issues: 3 }, description: { ok: false } }),
     ready({ stepsComplete: { ok: false, issues: 0 }, aiAct: { required: true, status: 'missing' } }),
     ready({ aiAct: { required: true, status: 'valid' }, lastTest: { ok: true, at: '2026-11-10T11:59:40Z', version: null, status: 'success' } }),
@@ -85,7 +86,11 @@ describe('what going live says', () => {
     it('asks for "anyway" exactly when the web does', () => {
         for (const readiness of READINESS) {
             for (const failed of [false, true]) {
-                for (const saved of [true, false]) expect(untestedReason(readiness, failed, t, saved)).toBe(web.untestedReason(readiness, failed, t, saved));
+                for (const saved of [true, false]) {
+                    for (const version of [null, 4, 5, 6]) {
+                        expect(untestedReason(readiness, failed, t, { saved, version })).toBe(web.untestedReason(readiness, failed, t, saved, version));
+                    }
+                }
             }
         }
     });
@@ -105,8 +110,10 @@ describe('the checklist', () => {
 
     it.each(READINESS.filter((r): r is Readiness => !!r).map((r, i) => [i, r] as const))('readiness %i lists the web’s rows', (_i, readiness) => {
         // The web's rows also carry the Settings section a row opens; the sheet opens none.
-        const theirs = checklist.readinessItems(readiness, t).map(({ key, state, label }) => ({ key, state, label }));
-        expect(readinessItems(readiness, t, NOW)).toEqual(theirs);
+        for (const version of [null, 4, 5, 6]) {
+            const theirs = checklist.readinessItems(readiness, t, undefined, version).map(({ key, state, label }) => ({ key, state, label }));
+            expect(readinessItems(readiness, t, version, NOW)).toEqual(theirs);
+        }
     });
 
     it('says how long ago as the web does', () => {
@@ -128,7 +135,10 @@ describe('the readiness answer', () => {
     );
     // The fields the sheet reads, out of the web's fuller answer.
     const sheetFields = (r: ReturnType<typeof webRead.parseReadiness>): Readiness => ({
-        stepsComplete: { ok: r.stepsComplete.ok, issues: r.stepsComplete.issues },
+        stepsComplete: {
+            ok: r.stepsComplete.ok, issues: r.stepsComplete.issues,
+            firstIssue: r.stepsComplete.firstIssue ? { code: r.stepsComplete.firstIssue.code } : null,
+        },
         lastTest: r.lastTest ? { ok: r.lastTest.ok, at: r.lastTest.at, version: r.lastTest.version, status: r.lastTest.status } : null,
         aiAct: { required: r.aiAct.required, status: r.aiAct.status },
         description: { ok: r.description.ok },
@@ -142,6 +152,7 @@ describe('the readiness answer', () => {
         null,
         {},
         { stepsComplete: { ok: true, issues: 0 }, lastTest: null, aiAct: { required: false, status: 'not_required' }, description: { ok: true }, canActivate: true },
+        { stepsComplete: { ok: false, issues: 1, firstIssue: { code: 'pin.edited_sample_blocks_activation', path: 'steps[s1]' } } },
         { stepsComplete: { ok: false, issues: [{ code: 'x' }, { code: 'y' }] }, lastTest: { ok: false, at: '2026-11-09T10:00:00Z', version: 4, status: 'error', runId: 'r2' }, aiAct: { required: true, status: 'missing' }, description: { ok: false } },
         { stepsComplete: { ok: 'yes', issues: 'many' }, lastTest: { ok: 1, at: 'not a date', version: '4', status: '' }, aiAct: { required: 'true', status: 'weird' }, description: null },
         { lastTest: 'nonsense', aiAct: { required: true, status: 'prohibited' } },

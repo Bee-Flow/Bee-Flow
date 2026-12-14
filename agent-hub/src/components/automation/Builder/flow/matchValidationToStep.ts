@@ -1,4 +1,4 @@
-import { indexStepIssues, issuesForStep } from './issuePaths';
+import { fieldTail, indexStepIssues, issuesForStep } from './issuePaths';
 import type { SidecarEntry } from './diagramPaneTypes';
 import type { FlowDefinition } from './types';
 import type { StepIssue, StepIssues } from './nodes/nodeProps';
@@ -32,11 +32,8 @@ export function validationForDrawer(validation: Validation | null, def: FlowDefi
     const issues = buildIssuesByStep(validation, def, sidecar).get(id);
     if (!issues) return null;
     const atStep = (item: StepIssue) => {
-        const local = id.slice(id.lastIndexOf('/') + 1);
-        const marker = `[${local}]`;
-        const i = item.path.lastIndexOf(marker);
-        const tail = i >= 0 ? item.path.slice(i + marker.length) : item.path.replace(/^.*?trigger(?=\.|$)/, '');
-        return { ...item, path: `steps[${id}]${tail}` };
+        const field = fieldTail(item.path, id);
+        return { ...item, path: `steps[${id}]${field ? `.${field}` : ''}` };
     };
     return { errors: issues.errors.map(atStep), warnings: issues.warnings.map(atStep) };
 }

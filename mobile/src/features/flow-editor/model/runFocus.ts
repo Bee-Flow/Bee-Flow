@@ -25,11 +25,13 @@ export function computeRunFocus(params: {
     definition?: object | null;
     /** The run these rows belong to is a dry run that has finished (runPhase: isDry and done). */
     dryFinished?: boolean;
+    phase?: WebParams['phase'];
 } = {}): RunFocus | null {
     return computeWebRunFocus({
         runSteps: (params.runSteps ?? undefined) as WebParams['runSteps'],
         runInFlight: params.runInFlight,
         definition: (params.definition ?? undefined) as WebParams['definition'],
         dryFinished: params.dryFinished,
+        phase: params.phase,
     });
 }

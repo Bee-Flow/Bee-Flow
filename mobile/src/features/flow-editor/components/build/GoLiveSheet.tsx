@@ -92,12 +92,12 @@ function useGoLiveModel({ action, live, automationId }: Pick<GoLiveSheetProps, '
     const newVersion = action !== null && putsNewVersionLive(state, kind);
     const readiness = useReadiness(newVersion ? automationId : null, String(state.workingVersion ?? ''));
     const loading = newVersion && !!automationId && readiness.isLoading;
-    const reason = newVersion && !loading ? untestedReason(readiness.data, readiness.isError, t, !!automationId) : null;
+    const reason = newVersion && !loading ? untestedReason(readiness.data, readiness.isError, t, { saved: !!automationId, version: state.workingVersion }) : null;
     return {
         sentence: goLiveSentence(state, kind, t),
         words: goLiveWords(state, newVersion, t),
         showChecks: newVersion && !!automationId,
-        items: readiness.data ? readinessItems(readiness.data, t) : [],
+        items: readiness.data ? readinessItems(readiness.data, t, state.workingVersion) : [],
         testedOn: testedOnText(readiness.data, state.workingVersion, t),
         loading,
         failed: readiness.isError,
