@@ -85,7 +85,7 @@ describe('AppEditorShell', () => {
         expect(screen.getByText('Team dashboard')).toBeInTheDocument();
 
         // Mocked inspector received onCommit.
-        expect(screen.getByTestId('inspector-panel')).toHaveAttribute('data-has-commit', 'true');
+        expect(await screen.findByTestId('inspector-panel')).toHaveAttribute('data-has-commit', 'true');
 
         // Version history has no button of its own any more — it is one of the
         // three items in the ⋯ menu.
@@ -715,6 +715,7 @@ describe('AppEditorShell — inspector column', () => {
         // …and back, from a rail that is still on screen.
         await user.click(screen.getByRole('button', { name: 'Show the inspector' }));
         expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument();
+        expect(await screen.findByTestId('inspector-panel')).toHaveAttribute('data-has-commit', 'true');
     });
 
     it('the inspector is resizable, and the panel owns its width exactly once', () => {

@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import CanvasJs from './Canvas';
 import canvasCollision from './collision';
@@ -21,7 +21,8 @@ import PartConflictDialog from '../collab/PartConflictDialog';
 import LostAccessDialog from '../collab/LostAccessDialog';
 import useEditorHotkeysJs from './useEditorHotkeys';
 import CanvasPlanPanelJs from '@/components/automation/Builder/CanvasPlanPanel';
-import InspectorPanelJs from '../inspector/InspectorPanel';
+import Spinner from '@/components/shared/Spinner';
+import { lazy } from '@/utils/lazyWithReload';
 import { readPresenter, writePresenter } from '@/components/shared/builder/presenterFlag';
 import { pageAfterLayoutEdit } from '../state/codeLayout';
 import useDraftHistory from '@/hooks/useDraftHistory';
@@ -71,9 +72,10 @@ export interface AppEditorShellProps {
 // Typed views of .jsx/.js siblings whose defaults would mistype their props.
 const Canvas = CanvasJs;
 const CanvasPlanPanel = CanvasPlanPanelJs;
-// inspector/InspectorPanel.tsx is TypeScript now; the alias keeps the compiled text.
-const InspectorPanel = InspectorPanelJs;
 const useEditorHotkeys = useEditorHotkeysJs;
+
+// Collapsed panels, previews and deep links to Data can open without loading the property editors.
+const InspectorPanel = lazy(() => import('../inspector/InspectorPanel'));
 
 // The context modules are TypeScript now; the aliases keep the compiled text.
 const ScreenValuesContext = ScreenValuesContextJs;
@@ -224,13 +226,13 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
             <LostAccessDialog open={save.lostAccess} appId={app?.id} onClose={onClose} onOpenAsViewer={onOpenAsViewer} />
 
             {/* RIGHT — inspector (edit mode only; preview gets the full width) */}
-            {inspectorShown
-                ? (
-                    <InspectorColumn pane={inspectorPane} floating={floats.inspector}>
+            {inspectorShown && (
+                <InspectorColumn pane={inspectorPane} floating={floats.inspector}>
+                    <Suspense fallback={<Spinner className="w-full justify-center py-4" label={t('studio_apps_bi.list.loading', 'Loading…')} />}>
                         <InspectorPanel onCommit={commitDefinition} onTestActionResult={onTestActionResult} />
-                    </InspectorColumn>
-                )
-                : null}
+                    </Suspense>
+                </InspectorColumn>
+            )}
         </div>
         </ScreenValuesContext.Provider>
         </EditorChromeContext.Provider>

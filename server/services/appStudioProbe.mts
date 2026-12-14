@@ -35,6 +35,8 @@ declare global {
 }
 
 export type ProbeStep = { click: string } | { fill: string; value: string } | { waitFor: { node?: string; text?: string } };
+/** Report only the declared test label. Browser diagnostics can contain content from the page. */
+export type InteractionFailure = { index: number; target: string };
 export type ProbeNode = { id: string; type: string; text: string };
 export type ProbeRequest = { slot: unknown; formValues?: Obj; forms: Record<string, Obj>; vars: Obj; item?: unknown };
 export type ProbeReply = { ok: boolean; vars: Obj; error?: string };

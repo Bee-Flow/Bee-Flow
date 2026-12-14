@@ -19,8 +19,7 @@ import { componentDecl, isObject, schemaHash } from './codeComponents.mts';
 import { upsertCodeScreen } from './codeScreen.mts';
 import { widthOf, type ComponentWidth } from '../../shared/appCode/componentWidth.mts';
 import { screenRenderer } from '../screenRenderer.mts';
-import type { ProbeStep } from '../../services/appStudioProbe.mts';
-import type { InteractionFailure } from '../../services/appStudioRenderJourney.mts';
+import type { InteractionFailure, ProbeStep } from '../../services/appStudioProbe.mts';
 import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 
 const nodeRequire = createRequire(import.meta.url);

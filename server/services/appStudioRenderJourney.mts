@@ -4,10 +4,9 @@
  * of clicking an arbitrary row. The frame still has only the simulated broker.
  */
 import type { FrameLocator, Page } from 'playwright';
-import type { ProbeStep } from './appStudioProbe.mts';
+import type { InteractionFailure, ProbeStep } from './appStudioProbe.mts';
 import { widthOf } from '../shared/appCode/componentWidth.mts';
 
-export type InteractionFailure = { index: number; target: string };
 const STEP_TIMEOUT = 1800;
 
 const componentFrame = (page: Pick<Page, 'frameLocator'>) =>
