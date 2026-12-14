@@ -96,7 +96,7 @@ describe('CanvasZoomStack — compact, on a short canvas', () => {
         expect(stack.className).toContain('flex-row');
         expect(stack.hasAttribute('data-compact')).toBe(true);
         expect([...stack.querySelectorAll('button')].map(b => b.getAttribute('aria-label')))
-            .toEqual(['Zoom out', 'Zoom to 100%', 'Zoom in', 'Fit the whole flow on screen', 'Canvas fullscreen']);
+            .toEqual(['Zoom out', '50% · Zoom to 100%', 'Zoom in', 'Fit the whole flow on screen', 'Canvas fullscreen']);
     });
 
     it('leaves out Wrap to fit and the presenter switch until the canvas has room', () => {

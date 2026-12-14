@@ -15,6 +15,8 @@ export interface CreateMenuButtonProps {
     onCreateFolder?: (() => void) | null;
     /** 'icon' is the sidebar's small +, 'label' the overview's accent "New". */
     variant?: 'icon' | 'label';
+    fullLabel?: boolean;
+    disabled?: boolean;
     /** data-tour anchor on the main part (the Learning Center points at it). */
     tourAnchor?: string;
     testId?: string;
@@ -22,12 +24,12 @@ export interface CreateMenuButtonProps {
 
 const SHAPES = {
     label: {
-        shell: 'inline-flex items-stretch h-7 rounded-full overflow-hidden text-xs font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]',
-        part: 'flex items-center transition-opacity hover:opacity-90 focus:outline-none focus-visible:opacity-90',
+        shell: 'inline-flex items-stretch h-9 rounded-lg overflow-hidden text-[13px] font-semibold shadow-xs bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]',
+        part: 'flex items-center transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-current disabled:opacity-50 disabled:cursor-not-allowed',
     },
     icon: {
         shell: 'inline-flex items-stretch rounded-lg border border-[var(--border-default)] overflow-hidden text-[var(--text-tertiary)]',
-        part: 'flex items-center transition hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus:outline-none focus-visible:bg-[var(--bg-secondary)]',
+        part: 'flex items-center transition hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)]',
     },
 } as const;
 
@@ -46,6 +48,8 @@ export default function CreateMenuButton({
     onCreateBlock = null,
     onCreateFolder = null,
     variant = 'icon',
+    fullLabel = false,
+    disabled = false,
     tourAnchor,
     testId = 'create-menu',
 }: CreateMenuButtonProps) {
@@ -61,13 +65,6 @@ export default function CreateMenuButton({
     const items = buildMenuItems(t, pick, { onCreateAutomation, onCreateBlock, onCreateFolder });
     // Anything beyond the default earns the chevron and its menu.
     const hasMenu = items.length > 1;
-    const onChevronKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-        if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setOpen(true);
-        }
-    };
-
     const label = variant === 'label';
     const { shell, part } = SHAPES[variant];
     const newAutomation = items[0].title;
@@ -77,15 +74,21 @@ export default function CreateMenuButton({
             <div className={shell} data-testid={testId}>
                 <button
                     type="button"
+                    disabled={disabled}
                     onClick={onCreateAutomation}
                     data-tour={tourAnchor}
                     title={newAutomation}
-                    aria-label={label ? undefined : newAutomation}
-                    className={`${part} ${label ? 'gap-1.5 pl-3 pr-2.5' : 'p-1'}`}
+                    aria-label={label && !fullLabel ? undefined : newAutomation}
+                    className={`${part} ${label ? 'gap-1.5 pl-3 pr-2.5' : 'p-2'}`}
                     data-testid={`${testId}-main`}
                 >
-                    <Plus size={label ? 13 : 15} aria-hidden="true" />
-                    {label && t('automations.library.new', 'New')}
+                    <Plus size={16} aria-hidden="true" />
+                    {label && (fullLabel ? (
+                        <>
+                            <span className="hidden @[69rem]/library:inline">{newAutomation}</span>
+                            <span className="@[69rem]/library:hidden">{t('automations.library.new', 'New')}</span>
+                        </>
+                    ) : t('automations.library.new', 'New'))}
                 </button>
                 {hasMenu && (
                     <>
@@ -97,15 +100,17 @@ export default function CreateMenuButton({
                             ref={chevronRef}
                             type="button"
                             onClick={() => setOpen(o => !o)}
-                            onKeyDown={onChevronKey}
+                            onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => {
+                                if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); }
+                            }}
                             aria-haspopup="menu"
                             aria-expanded={open}
                             aria-label={t('automations.library.createMenu', 'Choose what to create')}
                             title={t('automations.library.createMenu', 'Choose what to create')}
-                            className={`${part} ${label ? 'px-2' : 'px-0.5'}`}
+                            className={`${part} px-2.5`}
                             data-testid={`${testId}-chevron`}
                         >
-                            <ChevronDown size={label ? 13 : 12} aria-hidden="true" />
+                            <ChevronDown size={14} aria-hidden="true" />
                         </button>
                     </>
                 )}
@@ -148,7 +153,7 @@ function buildMenuItems(t: TFn, pick: (run: () => void) => void, handlers: {
     const items: CreateMenuItem[] = [{
         icon: <Workflow size={14} aria-hidden="true" />,
         tile: 'bg-[color-mix(in_srgb,var(--type-trigger)_14%,transparent)] text-[var(--type-trigger)]',
-        title: t('automations.library.newAutomation', 'New automation'),
+        title: t('studio_misc.overview.new_automation', 'New automation'),
         hint: t('automations.library.newAutomationHint', 'Runs by itself when something happens, or when you start it'),
         badge: t('automations.library.default', 'Default'),
         onClick: () => pick(handlers.onCreateAutomation),

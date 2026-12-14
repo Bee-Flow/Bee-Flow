@@ -91,17 +91,17 @@ export default function LineColorPanel({
             <div
                 role="group"
                 aria-label={t('automations.line_color_panel.colour_lines_by', 'Colour lines by')}
-                className="flex items-center gap-0.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)]/90 shadow-sm px-1 py-0.5 text-[10px]"
+                className="flex items-center gap-0.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)]/90 shadow-sm px-1 py-0.5 text-xs"
             >
-                <span className="px-1 text-[var(--text-tertiary)]">Lines:</span>
-                {([['off', 'Off'], ['branches', 'Branches'], ['pii', 'PII']] as [EdgeColorMode, string][]).map(([m, label]) => (
+                <span className="px-1 text-[var(--text-secondary)]">{t('automation_library.lines', 'Lines')}</span>
+                {([['off', t('automation_library.off', 'Off')], ['branches', t('automation_library.branches', 'Branches')], ['pii', t('automation_library.pii', 'PII')]] as [EdgeColorMode, string][]).map(([m, label]) => (
                     <button
                         key={m}
                         type="button"
-                        title={`Colour the connections by ${label.toLowerCase()}`}
+                        title={t('automation_library.line_display', 'Colour the connections by {mode}', { mode: label.toLowerCase() })}
                         aria-pressed={mode === m}
                         onClick={() => onModeChange(m)}
-                        className={`px-1.5 py-0.5 rounded transition ${
+                        className={`min-h-7 min-w-7 px-2 py-1 rounded transition ${
                             mode === m
                                 ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-semibold'
                                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]'
@@ -116,7 +116,7 @@ export default function LineColorPanel({
                     aria-expanded={open}
                     title={t('automations.line_color_panel.which_colour_means_what_and_change', 'Which colour means what — and change it')}
                     onClick={() => setOpen(o => !o)}
-                    className="px-1 py-0.5 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
+                    className="grid place-items-center size-7 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
                 >
                     {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                 </button>

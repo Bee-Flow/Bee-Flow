@@ -38,6 +38,21 @@ describe('opening the search', () => {
         expect(isSearchHotkey({ key: 'K', ctrlKey: true, metaKey: false, shiftKey: true, altKey: false })).toBe(false);
     });
 
+    it('leaves Ctrl+K to a local quick switcher, including when the Studio rail is collapsed', async () => {
+        const user = userEvent.setup();
+        render(<Host />);
+        const owner = render(<div data-quick-open-owner="automations" />);
+        await user.keyboard('{Control>}k{/Control}');
+        expect(screen.getByTestId('state')).toHaveTextContent('closed');
+        await user.keyboard('{Meta>}k{/Meta}');
+        expect(screen.getByTestId('state')).toHaveTextContent('closed');
+        act(() => openGlobalSearch());
+        expect(screen.getByTestId('state')).toHaveTextContent('open');
+        owner.unmount();
+        await user.keyboard('{Control>}k{/Control}');
+        expect(screen.getByTestId('state')).toHaveTextContent('closed');
+    });
+
     it('opens by event, as the phone magnifier asks', async () => {
         phone(true);
         const user = userEvent.setup();

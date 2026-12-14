@@ -12,7 +12,7 @@
  * news.
  */
 import { automation as lifecycleOf } from '@/components/shared/statusOf';
-import { isFailing, triggerKindOf, triggerLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
+import { isFailing, triggerOf, triggerLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
 import { automationStatusParts, type StatusPart } from './automationStatus';
 import { toneLabelOf, triggerToneOf } from './triggerTone';
 import { describeCron } from '@/components/automation/Builder/flow/scheduleBuilderUtils';
@@ -53,13 +53,13 @@ export function isCronShapeValid(s: string | null | undefined): boolean {
  * timezone), "New file (Nextcloud)", "Webhook", "By hand".
  */
 export function triggerShortOf(a: AutomationRecord | null | undefined, t: TranslateFn | null): string {
-    const kind = triggerKindOf(a);
-    if (kind === 'schedule' && a?.scheduleCron) {
-        return isCronShapeValid(a.scheduleCron)
-            ? describeCron(a.scheduleCron)
+    const { kind, cron } = triggerOf(a);
+    if (kind === 'schedule' && cron) {
+        return isCronShapeValid(cron)
+            ? describeCron(cron, { t })
             : (t ? t('studio_misc.overview.invalid_schedule', 'Invalid schedule') : 'Invalid schedule');
     }
-    if (kind === 'app_event') return triggerTextOf(a, t);
+    if (['app_event', 'app_trigger', 'agent_call'].includes(kind)) return triggerTextOf(a, t);
     if (kind === 'webhook') return triggerLabelOf('webhook', t);
     return toneLabelOf(triggerToneOf(a), t);
 }

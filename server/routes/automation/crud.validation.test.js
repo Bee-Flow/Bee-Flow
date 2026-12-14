@@ -152,6 +152,43 @@ test('the create defaults live in the schema: manual, Amsterdam, no schedule', a
     assert.strictEqual(created.scheduleCron, null);
 });
 
+test('a gallery draft keeps the form trigger of its definition without a separate triggerType', async () => {
+    const definition = { trigger: { id: 't', kind: 'form' }, steps: [] };
+    const res = await dispatch({ method: 'POST', url: '/', body: { title: 'Survey', definition } });
+    assert.strictEqual(res.statusCode, 200);
+    const created = touched.find((t) => t.what === 'createAutomation').args[0];
+    assert.strictEqual(created.triggerType, 'form');
+    assert.strictEqual(created.nextRunAt, null);
+});
+
+test('a definition-only schedule supplies its own cron and time zone on creation', async () => {
+    const definition = { trigger: { kind: 'schedule', schedule: { cron: '0 9 * * 1', tz: 'Europe/London' } }, steps: [] };
+    const res = await dispatch({ method: 'POST', url: '/', body: { title: 'Weekly', definition } });
+    assert.strictEqual(res.statusCode, 200);
+    const created = touched.find((t) => t.what === 'createAutomation').args[0];
+    assert.strictEqual(created.triggerType, 'schedule');
+    assert.strictEqual(created.scheduleCron, '0 9 * * 1');
+    assert.strictEqual(created.scheduleTz, 'Europe/London');
+    assert.ok(created.nextRunAt);
+});
+
+test('explicit columns still take precedence over a definition', async () => {
+    const definition = { trigger: { kind: 'schedule', schedule: { cron: '0 9 * * 1', tz: 'Europe/London' } } };
+    const body = { title: 'Manual', definition, triggerType: 'manual', scheduleCron: null, scheduleTz: 'UTC' };
+    const res = await dispatch({ method: 'POST', url: '/', body });
+    assert.strictEqual(res.statusCode, 200);
+    const created = touched.find((t) => t.what === 'createAutomation').args[0];
+    assert.strictEqual(created.triggerType, 'manual');
+    assert.strictEqual(created.scheduleCron, null);
+    assert.strictEqual(created.scheduleTz, 'UTC');
+    assert.strictEqual(created.nextRunAt, null);
+});
+
+test('an invalid derived trigger column is refused before reaching storage', async () => {
+    const definition = { trigger: { kind: 'schedule', schedule: { cron: 42 } } };
+    await refuses({ method: 'POST', url: '/', body: { title: 'Weekly', definition } }, 'body.scheduleCron');
+});
+
 // ═══ PUT /:id ═══════════════════════════════════════════════════════
 
 test('a misspelled key is refused rather than unsetting nothing with a 200', async () => {

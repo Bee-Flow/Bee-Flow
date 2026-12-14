@@ -24,8 +24,8 @@ interface InsertDataButtonProps {
  *   advanced — the compact icon-only {} with the hover/focus fade, unchanged;
  *              power users know it and the row stays quiet.
  *
- * The aria-label stays "Insert variable" in both modes — tests and assistive
- * tech match on it, and unlike the glyph it already says what it does.
+ * Use the visible name for voice control in simple mode and name the
+ * icon explicitly in advanced mode.
  */
 export default function InsertDataButton({ onClick, title = null, open = false, className = '' }: InsertDataButtonProps) {
     const { t } = useTranslation();
@@ -35,10 +35,10 @@ export default function InsertDataButton({ onClick, title = null, open = false, 
             type="button"
             onClick={onClick}
             title={title || t('automations.builder.insert_from_step', 'Insert data from a previous step')}
-            aria-label={t('automations.insert_data_button.insert_variable', 'Insert variable')}
+            aria-label={simple ? undefined : t('automations.insert_data_button.insert_variable', 'Insert variable')}
             aria-haspopup="dialog"
             aria-expanded={open}
-            className={`shrink-0 px-2 rounded border border-[var(--border-default)] text-[11px] flex items-center justify-center gap-1 hover:bg-[var(--bg-secondary)] transition-opacity ${
+            className={`shrink-0 px-2 rounded border border-[var(--border-default)] text-xs flex items-center justify-center gap-1 hover:bg-[var(--bg-secondary)] transition-opacity ${
                 simple
                     ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)] opacity-60 group-hover:opacity-100 group-focus-within:opacity-100'

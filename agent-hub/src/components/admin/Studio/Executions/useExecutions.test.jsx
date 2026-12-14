@@ -249,3 +249,118 @@ describe('useExecutions — load + live merge', () => {
         expect(result.current.rows).toHaveLength(2);
     });
 });
+
+describe('the filtered run log', () => {
+    it('uses the test bit for rows and counts, including restored and live-connection tests', async () => {
+        expect(sanitizeStoredFilters({ mode: 'dry_run' })).toEqual({ mode: 'dry_run' });
+        expect(sanitizeStoredFilters({ mode: 'test' })).toEqual({ mode: 'dry_run' });
+        apiMock.listRecentRuns.mockResolvedValue({ runs: [] });
+        const { result } = renderHook(() => useExecutions({ scope: 'global' }));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(apiMock.listRecentRuns).toHaveBeenLastCalledWith(expect.objectContaining({ tests: 'exclude' }));
+        expect(apiMock.getRunFacets).toHaveBeenLastCalledWith(expect.objectContaining({ tests: 'exclude' }));
+        const test = { runId: 'live-test', isTest: true, mode: 'live', triggerKind: 'manual' };
+        act(() => result.current.applyEvent('run.started', test));
+        expect(result.current.rows).toHaveLength(0);
+
+        act(() => result.current.setFilters(prev => ({ ...prev, mode: 'dry_run', trigger: 'manual' })));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(apiMock.listRecentRuns).toHaveBeenLastCalledWith(expect.objectContaining({ tests: 'only', trigger: 'manual' }));
+        expect(apiMock.getRunFacets).toHaveBeenLastCalledWith(expect.objectContaining({ tests: 'only' }));
+        act(() => {
+            result.current.applyEvent('run.started', { ...test, runId: 'production', isTest: false });
+            result.current.applyEvent('run.started', { ...test, runId: 'different-trigger', triggerKind: 'schedule' });
+            result.current.applyEvent('run.started', test);
+        });
+        expect(result.current.rows).toMatchObject([{ id: test.runId, isTest: true }]);
+    });
+
+    it('leaves the test filter off for a building block', async () => {
+        const { result } = renderHook(() => useExecutions({ scope: 'step', stepId: 'step-1' }));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(apiMock.listStepRuns.mock.calls[0][1].tests).toBeUndefined();
+        expect(apiMock.getRunFacets.mock.calls[0][0].tests).toBeUndefined();
+    });
+
+    it('removes a finished journey from Running and ignores stale pages when switching filters', async () => {
+        const read = Promise.withResolvers();
+        apiMock.listRecentRuns.mockResolvedValueOnce({ runs: RUNS, nextCursor: 'next' })
+            .mockReturnValueOnce(read.promise)
+            .mockResolvedValueOnce({ runs: [{ id: 'head', status: 'running' }], nextCursor: 'running-next' })
+            .mockResolvedValueOnce({ runs: [{ id: 'older', status: 'queued' }] });
+        const { result } = renderHook(() => useExecutions({ scope: 'global' }));
+        await waitFor(() => expect(result.current.hasMore).toBe(true));
+        act(() => { void result.current.loadMore(); });
+        expect(result.current.loadingMore).toBe(true);
+        act(() => result.current.setFilters(prev => ({ ...prev, status: 'running' })));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(result.current.loadingMore).toBe(false);
+        await act(async () => read.resolve({ runs: RUNS }));
+        await act(() => result.current.loadMore());
+        expect(apiMock.listRecentRuns).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'running-next' }));
+        act(() => result.current.applyEvent('run.finished', { runId: 'leg', rootRunId: 'head', status: 'success' }));
+        expect(result.current.rows.map(row => row.id)).toEqual(['older']);
+    });
+
+    it('keeps pages, position and a valid cursor on return from a run in the same scope', async () => {
+        apiMock.listRecentRuns.mockResolvedValueOnce({ runs: RUNS, nextCursor: 'next' })
+            .mockResolvedValueOnce({ runs: [{ id: 'previous' }], nextCursor: 'third' })
+            .mockResolvedValueOnce({ runs: [{ id: 'newest' }, RUNS[0]], nextCursor: 'second' });
+        const { result, rerender } = renderHook(enabled => useExecutions({ scope: 'global', enabled }), { initialProps: true });
+        await waitFor(() => expect(result.current.hasMore).toBe(true));
+        await act(() => result.current.loadMore());
+        rerender(false);
+        rerender(true);
+        expect(result.current.loading).toBe(false);
+        await waitFor(() => expect(result.current.rows.map(r => r.id)).toEqual(['newest', 'r1', 'r2', 'previous']));
+        await act(() => result.current.loadMore());
+        expect(apiMock.listRecentRuns).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'third' }));
+    });
+
+    it('can retry a failed page without losing the list or picking up a new cursor', async () => {
+        apiMock.listRecentRuns.mockResolvedValueOnce({ runs: RUNS, nextCursor: 'next' })
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce({ runs: [{ id: 'old' }] });
+        const { result } = renderHook(() => useExecutions({ scope: 'global' }));
+        await waitFor(() => expect(result.current.hasMore).toBe(true));
+        await act(() => result.current.loadMore());
+        expect(result.current.loadMoreFailed).toBe(true);
+        expect(result.current.loadingMore).toBe(false);
+        expect(result.current.rows.map(row => row.id)).toEqual(['r1', 'r2']);
+        await act(() => result.current.loadMore());
+        expect(apiMock.listRecentRuns).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'next' }));
+        expect(result.current.loadMoreFailed).toBe(false);
+        expect(result.current.hasMore).toBe(false);
+        expect(result.current.rows.map(row => row.id)).toEqual(['r1', 'r2', 'old']);
+    });
+
+    it('keeps an older page in flight while live updates refresh the head with an unchanged cursor', async () => {
+        const page = Promise.withResolvers();
+        apiMock.listRecentRuns.mockResolvedValueOnce({ runs: RUNS, nextCursor: 'next' })
+            .mockReturnValueOnce(page.promise)
+            .mockResolvedValueOnce({ runs: [{ id: 'new' }, ...RUNS], nextCursor: 'next' });
+        const { result } = renderHook(() => useExecutions({ scope: 'global' }));
+        await waitFor(() => expect(result.current.hasMore).toBe(true));
+        act(() => { void result.current.loadMore(); });
+        await act(() => result.current.refresh());
+        expect(result.current.loadingMore).toBe(true);
+        await act(async () => page.resolve({ runs: [{ id: 'old' }] }));
+        expect(result.current.loadingMore).toBe(false);
+        expect(result.current.rows.map(row => row.id)).toEqual(['new', 'r1', 'r2', 'old']);
+    });
+
+    it('coalesces a burst of live events into one sync of the current selection and counts', async () => {
+        const { result } = renderHook(() => useExecutions({ scope: 'global' }));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        vi.useFakeTimers();
+        try {
+            act(() => {
+                result.current.applyEvent('run.started', { runId: 'extra', status: 'running' });
+                result.current.applyEvent('run.failed', { runId: 'extra', status: 'error' });
+            });
+            await act(() => vi.advanceTimersByTimeAsync(2000));
+            expect(apiMock.listRecentRuns).toHaveBeenCalledTimes(2);
+            expect(apiMock.getRunFacets).toHaveBeenCalledTimes(2);
+        } finally { vi.useRealTimers(); }
+    });
+});

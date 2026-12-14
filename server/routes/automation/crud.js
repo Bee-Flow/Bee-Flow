@@ -155,7 +155,13 @@ const TZ_TEXT = 'scheduleTz must be text — a time zone.';
  */
 const Definition = z.record(z.string(), z.unknown(), { error: typeError({ required: DEFINITION_TEXT, invalid: DEFINITION_TEXT }) });
 
-const CreateAutomationBody = z.object({
+// Templates and the visual editor send the definition alone. Derive the
+// same columns as PUT before validating them. Explicit API values (including
+// a null cron) still win and pass through the same validators.
+const CreateAutomationBody = z.preprocess((body) => {
+    if (!body || typeof body !== 'object' || !('definition' in body)) return body;
+    return { ...triggerColumnsFromDefinition(body.definition), ...body };
+}, z.object({
     title: worded(TITLE_TEXT).trim().min(1, TITLE_TEXT),
     description: worded('A description must be text.').nullish(),
     definition: Definition,
@@ -168,7 +174,7 @@ const CreateAutomationBody = z.object({
     // Handoff 5: the gallery template this automation starts from, so v1 reads
     // "Created from template ...". Unknown ids are ignored (plain "Created").
     templateId: worded('templateId must be the id of a template.').trim().min(1).max(200).nullish().prefault(null),
-}).strict();
+}).strict());
 
 const FOLDER_TEXT = 'folderId is the id of a folder, or null to move it back to the top level.';
 const ICON_TEXT = 'icon is the name of an icon (letters, digits and dashes, at most 40 characters), or null for the default.';

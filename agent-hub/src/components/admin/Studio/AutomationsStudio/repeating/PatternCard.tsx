@@ -48,7 +48,7 @@ function TemplateLine({ template }: { template: string }) {
             <span className="shrink-0 text-[var(--text-tertiary)]">{t('automations.repeating.templateLabel', 'Looks like')}</span>
             <code className="min-w-0 truncate font-mono text-[var(--text-secondary)]">
                 {parts.map((p, i) => (p.placeholder
-                    ? <span key={i} className="px-1 mx-px rounded bg-[var(--bg-tertiary)] text-[var(--type-trigger)]">{p.text}</span>
+                    ? <span key={i} className="px-1 mx-px rounded bg-[var(--bg-tertiary)] text-[color-mix(in_srgb,var(--type-trigger)_80%,var(--text-primary))]">{p.text}</span>
                     : <span key={i}>{p.text}</span>))}
             </code>
         </p>

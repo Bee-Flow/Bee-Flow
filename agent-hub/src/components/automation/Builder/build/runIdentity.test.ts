@@ -3,6 +3,13 @@ import { describe, it, expect } from 'vitest';
 import { runIdentityOf } from './runIdentity';
 
 describe('runIdentityOf', () => {
+    it('uses the recorded end, falling back to the recorded duration, and tolerates missing or invalid dates', () => {
+        const startedAt = '2026-10-15T10:03:00.000Z';
+        const finishedAt = '2026-10-15T10:03:09.400Z';
+        expect(runIdentityOf({ startedAt, finishedAt, durationMs: 200 }, null).finishedAt).toBe(finishedAt);
+        expect(runIdentityOf({ startedAt, durationMs: 9400 }, null).finishedAt).toBe(finishedAt);
+        expect(runIdentityOf({ startedAt: 'bad date', durationMs: 200 }, null)).toMatchObject({ startedAt: null, finishedAt: null });
+    });
     it('reads the start stub of a test (no mode yet) as a test run', () => {
         expect(runIdentityOf({ id: 'r1', startedAt: 1760522580000 }, null).kind).toBe('test');
     });

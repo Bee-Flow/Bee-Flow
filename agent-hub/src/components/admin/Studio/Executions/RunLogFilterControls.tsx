@@ -1,5 +1,5 @@
-import { ChevronDown, Link2, ListFilter, Search, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, Link2, ListFilter, X } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { triggerLabel } from './runLanguage';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -54,7 +54,7 @@ export function narrowedWords(t: TranslateFn, p: SecondaryFilterProps): string[]
     ].filter((w): w is string => !!w);
 }
 
-const SELECT = 'appearance-none w-full pl-2.5 pr-7 py-1 rounded-lg text-xs bg-[var(--bg-secondary)] border border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition truncate';
+const SELECT = 'appearance-none min-h-9 w-full pl-2.5 pr-7 py-1 rounded-lg text-xs bg-[var(--bg-secondary)] border border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition truncate';
 
 function SelectBox({ children, className = '' }: { children: ReactNode; className?: string }) {
     return (
@@ -70,14 +70,14 @@ export function SecondarySelects({ p, stacked = false }: { p: SecondaryFilterPro
     const { t } = useTranslation();
     const { filters, set } = p;
     const width = (inline: string) => (stacked ? 'w-full' : inline);
-    const heading = 'text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]';
+    const heading = 'text-xs font-medium text-[var(--text-tertiary)]';
     const field = (label: string, control: ReactNode) => (stacked
         ? <div className="flex flex-col gap-1.5"><span className={heading}>{label}</span>{control}</div>
         : control);
     return (
         <>
             {field(t('runs.log.filter_trigger', 'Trigger'), (
-                <SelectBox className={width('max-w-[12rem]')}>
+                <SelectBox className={width('min-w-0 w-36')}>
                     <select value={filters.trigger || ''} onChange={(e) => set({ trigger: e.target.value || null })} aria-label={t('runs.log.filter_trigger_label', 'Filter by trigger')} className={SELECT}>
                         <option value="">{t('runs.log.any_trigger', 'Any trigger')}</option>
                         {p.triggerKinds.map(kind => <option key={kind} value={kind}>{triggerLabel(kind, t)}</option>)}
@@ -86,16 +86,25 @@ export function SecondarySelects({ p, stacked = false }: { p: SecondaryFilterPro
             ))}
             {/* Hidden for Steps: their runs are all tests. */}
             {p.showModePicker && field(t('runs.log.filter_mode', 'Live or test'), (
-                <SelectBox className={width('')}>
+                <SelectBox className={width('min-w-0 w-40')}>
                     <select value={filters.mode || 'live'} onChange={(e) => set({ mode: e.target.value })} aria-label={t('runs.log.filter_mode_label', 'Live or test runs')} className={SELECT}>
                         {modeOptions(t).map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
                     </select>
                 </SelectBox>
             ))}
             {p.showAutomationPicker && field(t('runs.log.filter_automation', 'Automation'), (
-                <SelectBox className={width('max-w-[14rem]')}>
-                    <select value={filters.automationId || ''} onChange={(e) => set({ automationId: e.target.value || null })} aria-label={t('runs.log.filter_automation_label', 'Filter by automation')} className={SELECT}>
+                <SelectBox className={width('min-w-0 w-44')}>
+                    <select
+                        value={filters.automationId || ''}
+                        onChange={(e) => set({ automationId: e.target.value || null })}
+                        aria-label={t('runs.log.filter_automation_label', 'Filter by automation')}
+                        title={p.automationOptions.find(o => o.id === filters.automationId)?.title || undefined}
+                        className={SELECT}
+                    >
                         <option value="">{t('runs.log.all_automations', 'All automations')}</option>
+                        {filters.automationId && !p.automationOptions.some(o => o.id === filters.automationId) && (
+                            <option value={filters.automationId}>{t('runs.log.one_automation', 'One automation')}</option>
+                        )}
                         {p.automationOptions.map(o => <option key={o.id} value={o.id}>{o.title || t('runs.log.untitled', 'Untitled')}</option>)}
                     </select>
                 </SelectBox>
@@ -107,7 +116,7 @@ export function SecondarySelects({ p, stacked = false }: { p: SecondaryFilterPro
 /** The "Clear" link that puts the secondary filters back. */
 export function ClearFilters({ onClear, label, className = '' }: { onClear: () => void; label: string; className?: string }) {
     return (
-        <button type="button" onClick={onClear} className={`inline-flex items-center gap-1 text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition whitespace-nowrap ${className}`}>
+        <button type="button" onClick={onClear} className={`inline-flex min-h-8 items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition whitespace-nowrap ${className}`}>
             <X size={11} aria-hidden /> {label}
         </button>
     );
@@ -132,14 +141,14 @@ export function FilterMenu({ p }: { p: SecondaryFilterProps }) {
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 data-testid="executions-filter-button"
-                className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-xs transition ${
+                className={`inline-flex min-w-0 items-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs transition ${
                     picked.length
                         ? 'border-[var(--accent-primary)] text-[var(--text-primary)] bg-[color-mix(in_srgb,var(--accent-primary)_10%,transparent)]'
                         : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]'
                 }`}
             >
                 <ListFilter size={13} aria-hidden />
-                <span className="truncate max-w-[16rem]">{picked.length ? `${filter}: ${picked.join(' · ')}` : filter}</span>
+                <span className="truncate max-w-[16rem]">{picked.length ? `${filter}: ${picked.join(' · ')}` : p.showModePicker ? t('runs.log.mode_live', 'Live runs') : filter}</span>
                 <ChevronDown size={12} aria-hidden className="opacity-60" />
             </button>
             <AnchoredMenu
@@ -171,6 +180,7 @@ export function JumpBox({ onJump, runIdFromText, autoFocus = false, onDone = nul
 }) {
     const { t } = useTranslation();
     const [text, setText] = useState('');
+    const problemId = useId();
     const [invalid, setInvalid] = useState(false);
     const label = t('runs.log.jump_placeholder', 'Paste a run link or id');
     const jump = () => {
@@ -182,20 +192,30 @@ export function JumpBox({ onJump, runIdFromText, autoFocus = false, onDone = nul
         onDone?.();
     };
     return (
-        <div className="relative">
-            <Search size={12} aria-hidden className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
+        <div className="relative max-w-[30rem]">
+            <Link2 size={15} aria-hidden className="pointer-events-none absolute left-2.5 top-2.5 text-[var(--text-tertiary)]" />
             <input
                 type="text"
                 value={text}
                 // Focus moves into the popover it opens with.
                 autoFocus={autoFocus}
                 onChange={(e) => { setText(e.target.value); if (invalid) setInvalid(false); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') jump(); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) jump(); }}
                 placeholder={label}
                 aria-label={label}
                 aria-invalid={invalid || undefined}
-                className={`w-full min-w-[13rem] pl-7 pr-2 py-1 rounded-lg text-xs bg-[var(--bg-secondary)] border text-[var(--text-primary)] focus:outline-none ${invalid ? 'border-[var(--error)]' : 'border-[var(--border-default)]'}`}
+                aria-describedby={invalid ? problemId : undefined}
+                className={`min-h-9 w-full pl-8 pr-9 py-1 rounded-lg text-sm bg-[var(--bg-secondary)] border text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] ${invalid ? 'border-[var(--error)]' : 'border-[var(--border-default)]'}`}
             />
+            {text.trim() && (
+                <button type="button" aria-label={t('studio_misc.runrow.open_run', 'Open this run')} onClick={jump}
+                    className="absolute right-0.5 top-0.5 w-8 h-8 inline-flex items-center justify-center rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]">
+                    <ArrowRight size={16} aria-hidden />
+                </button>
+            )}
+            {invalid && <div role="alert" id={problemId} className="mt-1 text-xs text-[var(--error-ink)]">
+                {t('automation_library.invalid_run', 'Enter a valid run link or ID.')}
+            </div>}
         </div>
     );
 }
@@ -217,7 +237,7 @@ export function JumpButton(props: { onJump: (runId: string) => void; runIdFromTe
                 aria-label={label}
                 title={label}
                 data-testid="executions-jump-button"
-                className="inline-flex items-center justify-center h-7 w-7 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition"
+                className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition"
             >
                 <Link2 size={14} aria-hidden />
             </button>

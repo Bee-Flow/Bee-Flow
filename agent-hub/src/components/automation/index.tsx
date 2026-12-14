@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { AutomationFlyout, AutomationSidebar } from './AutomationListPanes';
+import { useMemo, useState } from 'react';
+import { AutomationFlyout, AutomationListSection, type LibraryProps } from './AutomationListPanes';
 import BuilderShell from './Builder/BuilderShell';
 import { patternOriginOf } from './Builder/usePatternOrigin';
 import { buildMessageFromPattern } from './patternMessage';
@@ -9,15 +9,17 @@ import useDescribedBrief from './useDescribedBrief';
 import { useDesignerList } from './useDesignerList';
 import { createFromTemplate, useDesignerState, type DesignerState, useQuickSwitcher, useStudioChromeSync } from './useDesignerShell';
 import { useTranslation } from '../../hooks/useTranslation';
-import FolderedAutomationList, { MoveToFolderDialog } from '../admin/Studio/AutomationsStudio/FolderedAutomationList';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { MoveToFolderDialog } from '../admin/Studio/AutomationsStudio/FolderedAutomationList';
+import FileFeedbackDialog from './FileFeedbackDialog';
 import DeleteToTrashDialog from '../admin/Studio/AutomationsStudio/DeleteToTrashDialog';
+import { useOverviewSession } from '../admin/Studio/AutomationsStudio/AutomationsOverview/useOverviewSession';
 import AutomationsLauncher from '../admin/Studio/AutomationsStudio/AutomationsLauncher';
 import QuickSwitcher from '../admin/Studio/AutomationsStudio/QuickSwitcher';
 import { parseAppRefParam, stickyFrom } from '../admin/Studio/studioRoutes';
 import { useEntitlements } from '../licensing/EntitlementsContext';
 import useConfirm from '../shared/useConfirm';
 import type { AutomationLibrary, AutomationListRow } from './useAutomationLibrary';
-import LibraryLoadFailed from './LibraryLoadFailed';
 import useWindmillImportEntry from './windmillImport/useWindmillImportEntry';
 import type { BuilderTab } from './Builder/useBuilderTabUrl';
 import type { AutomationRouting } from './useAutomationRouting';
@@ -26,61 +28,13 @@ import type { AutomationRowProps } from '../admin/Studio/AutomationsStudio/Autom
 import type { AppRef } from '../admin/Studio/AppStudio/inspector/appDefinition';
 import { RepeatingSuggestion } from '../../api/queries/automation/repeating';
 
-
-/** The list the sidebar and the flyout share: loading note, empty note, folders and rows. */
-interface AutomationListSectionProps {
-    library: AutomationLibrary;
-    visibleAutomations: AutomationListRow[];
-    visibleStepCount: number;
-    filtering: boolean;
-    leading?: React.JSX.Element | null;
-    afterFolders?: React.JSX.Element | null;
-    rowProps: (a: AutomationListRow) => AutomationRowProps;
-}
-
-function AutomationListSection({ library, visibleAutomations, visibleStepCount, filtering, rowProps, leading = null, afterFolders = null }: AutomationListSectionProps) {
-    const { t } = useTranslation();
-    const { automations, folders, automationsLoading, automationsLoadFailed } = library;
-    // A failed read with nothing to show is not "No automations yet": say so and offer the read again.
-    const loadFailed = automationsLoadFailed && !automationsLoading && automations.length === 0;
-    // "No automations yet" only without a filter; with one, "No matches"
-    // only when the building blocks have none either.
-    const emptyNote = !loadFailed && !automationsLoading && visibleAutomations.length === 0 && (!filtering || visibleStepCount === 0) && (
-        <div className="text-xs text-[var(--text-tertiary)] p-4 text-center">
-            {filtering ? t('automations.library.noMatches', 'No matches.') : t('automations.library.noAutomations', 'No automations yet.')}
-        </div>
-    );
-    return (
-        <>
-            {leading}
-            {automationsLoading && automations.length === 0 && (
-                <div className="text-xs text-[var(--text-tertiary)] p-3">{t('automations.automation_page.loading', 'Loading…')}</div>
-            )}
-            {loadFailed && <LibraryLoadFailed onRetry={library.fetchAutomations} />}
-            {emptyNote}
-            <FolderedAutomationList
-                automations={visibleAutomations}
-                folders={folders}
-                filtering={filtering}
-                onCreateFolder={library.createFolder}
-                onMoveFolder={library.moveFolder}
-                onRenameFolder={library.renameFolder}
-                onDeleteFolder={library.deleteFolder}
-                onMoveToFolder={library.moveToFolder}
-                onRestored={library.fetchAutomations}
-                rowProps={rowProps}
-                afterFolders={afterFolders}
-            />
-        </>
-    );
-}
-
 /** URL ?view= word → builder tab id. The id stays 'history' (BFSF-343); only the URL and the labels say "runs". */
 const viewToTab = (view: string | null): BuilderTab | null => (view === 'runs' ? 'history' : (view === 'settings' || view === 'versions' ? view : null));
 
 /**
  * Right pane: the start screen, the Automations builder, or a Step builder. */
 interface DesignerRightPaneProps {
+    home: LibraryProps;
     library: AutomationLibrary;
     routing: AutomationRouting;
     automationsAllowed: boolean;
@@ -101,18 +55,21 @@ interface DesignerRightPaneProps {
     initialWorkMode: string | null;
 }
 
+const EMPTY_LOCATION = { initialBuilderView: null, initialRunId: null, initialRunStepId: null, initialFlowletKey: null };
+
 function DesignerRightPane({
-    designer: d, library, routing, automationsAllowed, selectedAutomationId, activeAppRef, initialBuilderView,
+    designer: d, library, routing, home, automationsAllowed, selectedAutomationId, activeAppRef, initialBuilderView,
     initialRunId, initialRunStepId, initialFlowletKey, user, visibleAutomations, query, rowProps, seedMetadata, initialWorkMode,
 }: DesignerRightPaneProps) {
+    const { t } = useTranslation();
     const onNewBlock = automationsAllowed ? d.onNewBlock : null;
     const stepBuilderOpen = d.builderStepId !== null && automationsAllowed;
     const builderOpen = (d.builderAutomationId !== null || d.openingBuilder) && automationsAllowed;
-    const initialTab = viewToTab(initialBuilderView) ?? (d.builderInitialTab as BuilderTab | null);
+    const initialTab = d.builderInitialTab ?? viewToTab(initialBuilderView);
     if (stepBuilderOpen) {
         return (
             <BuilderShell
-                key={'step:' + (d.builderStepId || 'new')}
+                key={`step:${d.builderStepId || `new:${d.newBuilderNonce}`}`}
                 mode="step"
                 automationId={d.builderStepId || null}
                 initialTab={initialTab}
@@ -128,6 +85,10 @@ function DesignerRightPane({
         );
     }
     if (builderOpen) {
+        // A brief and its inputs belong only to the new builder they seeded.
+        const brief = d.builderAutomationId ? {} : {
+            initialChatInput: d.presetChatInput, autoSendInput: d.autoSendInput, patternOrigin: d.patternOrigin,
+        };
         return (
             <BuilderShell
                 // `key` forces a fresh mount when the user switches
@@ -167,10 +128,7 @@ function DesignerRightPane({
                 initialScopeKey={initialFlowletKey}
                 onScopeChange={routing.handleScopeChange}
                 user={user}
-                initialChatInput={d.presetChatInput}
-                autoSendInput={d.autoSendInput}
-                // Only a new build can be the one a pattern opened.
-                patternOrigin={d.builderAutomationId ? null : d.patternOrigin}
+                {...brief}
                 seedMetadata={seedMetadata}
                 initialWorkMode={initialWorkMode}
             />
@@ -178,25 +136,36 @@ function DesignerRightPane({
     }
     return (
         <AutomationsLauncher
-            onCreateAutomation={() => { d.setBuilderAutomationId(''); d.setPresetChatInput(''); d.setAutoSendInput(null); d.setPatternOrigin(null); }}
-            onOpenAutomation={(id) => { d.setBuilderAutomationId(id); }}
-            onPickTemplate={(templateId: string) => createFromTemplate(templateId, {
-                automationApi: library.automationApi,
+            library={home}
+            runLocation={{
+                view: initialBuilderView,
+                runId: initialRunId, stepId: initialRunStepId, navigate: routing.pushBuilderState,
+            }}
+            onCreateAutomation={d.onPlus}
+            onOpenAutomation={(id) => { if (automationsAllowed) d.setBuilderAutomationId(id); }}
+            onPickTemplate={(templateId: string) => automationsAllowed ? createFromTemplate(templateId, {
+                t, automationApi: library.automationApi,
                 fetchAutomations: library.fetchAutomations,
                 open: (newId) => {
                     d.setBuilderInitialTab(null); // a template opens on the Editor
                     d.setBuilderAutomationId(newId);
                 },
-            })}
+            }) : Promise.resolve()}
             // "Build this" — open a fresh builder and auto-fire the spec: the
             // pattern's draft trigger and steps, rhythm and template
             // (patternMessage.ts), so the builder has full context.
             onBuildSuggestion={(s: RepeatingSuggestion|null|undefined) => {
-                d.setPresetChatInput(''); d.setAutoSendInput(buildMessageFromPattern(s)); d.setPatternOrigin(patternOriginOf(s)); d.setBuilderAutomationId('');
+                if (!automationsAllowed) return;
+                d.onPlus();
+                d.setAutoSendInput(buildMessageFromPattern(s));
+                d.setPatternOrigin(patternOriginOf(s));
             }}
             // "Adjust first" — prefill the same spec so the user can edit before sending.
             onAskSuggestion={(s: RepeatingSuggestion|null|undefined) => {
-                d.setAutoSendInput(null); d.setPresetChatInput(buildMessageFromPattern(s)); d.setPatternOrigin(patternOriginOf(s)); d.setBuilderAutomationId('');
+                if (!automationsAllowed) return;
+                d.onPlus();
+                d.setPresetChatInput(buildMessageFromPattern(s));
+                d.setPatternOrigin(patternOriginOf(s));
             }}
             // "New building block", beside "New automation" in the
             // overview's split button.
@@ -209,6 +178,7 @@ function DesignerRightPane({
             // per-row actions the sidebar draws, in list / cards /
             // board form.
             automations={visibleAutomations}
+            runAutomations={library.automations}
             automationsQuery={query}
             automationsLoading={library.automationsLoading}
             automationsLoadFailed={library.automationsLoadFailed}
@@ -243,6 +213,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
     const ent = useEntitlements();
     const automationsAllowed = !ent.loading && ent.can('automations');
     const designer = useDesignerState(automationsAllowed);
+    const overviewSession = useOverviewSession();
     const {
         builderAutomationId, setBuilderAutomationId, setBuilderInitialTab, openingBuilder, setOpeningBuilder,
         liveAutomationId, setLiveAutomationId, movingAutomation, setMovingAutomation, builderStepId, setBuilderStepId,
@@ -250,7 +221,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
     } = designer;
     const library = useAutomationLibrary({
         confirm, builderAutomationId, openingBuilder, builderStepId,
-        setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId, setOpeningBuilder,
+        setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId, setOpeningBuilder, setListFlyoutOpen,
     });
     const { automations, folders, moveToFolder } = library;
 
@@ -258,7 +229,11 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
     // URL path so a refresh (or browser back/forward) reopens it. The builder
     // id wins; a brand-new draft falls back to the id BuilderShell reports once
     // it lazily creates the row.
-    const selectedAutomationId = builderAutomationId || liveAutomationId || null;
+    const selectedAutomationId = builderAutomationId === '' ? liveAutomationId : builderAutomationId;
+    // A switch made in the UI commits before the shell echoes the new path.
+    // A tab, run and flowlet from the previous editor must never seed the next one.
+    const sameRoute = builderStepId !== null ? builderStepId === initialStepId : selectedAutomationId === initialTaskId;
+    useAdjustOnChange([initialTaskId, initialStepId, initialBuilderView], () => setBuilderInitialTab(null));
 
     // ── ?from=app:… — the button this builder was opened from ──────────────
     // The rule itself lives beside the `?from=` contract in studioRoutes.js —
@@ -281,68 +256,58 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
 
     const routing = useAutomationRouting({
         initialTaskId, initialFlowletKey, initialStepId, embedded, onNavigate,
+        initialBuilderView, initialRunId, initialRunStepId,
         automations, selectedAutomationId, builderAutomationId, liveAutomationId,
-        builderStepId, activeFromToken,
+        builderStepId, builderInitialTab: designer.builderInitialTab, activeFromToken,
         setBuilderAutomationId, setBuilderStepId, setOpeningBuilder, setLiveAutomationId,
     });
 
     const { seedMetadata, initialWorkMode } = useDescribedBrief(initialTaskId, automationsAllowed, designer);
     const windmill = useWindmillImportEntry(designer, library.fetchAutomations);
 
-    const { quickSwitcherOpen, setQuickSwitcherOpen, quickSwitcherItems, onPickFromSwitcher } = useQuickSwitcher({
-        embedded, automations, setBuilderInitialTab, setBuilderStepId, setBuilderAutomationId,
-        stepUrlAdoptedRef: routing.stepUrlAdoptedRef,
+    const { quickSwitcherOpen, setQuickSwitcherOpen, onPickFromSwitcher } = useQuickSwitcher({
+        embedded, automationsAllowed, openBlock: designer.openBlock, setListFlyoutOpen, setBuilderInitialTab, setBuilderStepId, setBuilderAutomationId,
     });
-    const { q, visibleAutomations, visibleSteps, makeAutomationRowProps, editingBlock, blocksGroup } = useDesignerList({
+    const { q, quickSwitcherItems, visibleAutomations, visibleSteps, makeAutomationRowProps, editingBlock, blocksGroup } = useDesignerList({
         designer, library, automationsAllowed, onPickFromSwitcher,
     });
-    const listSectionProps = { library, visibleAutomations, visibleStepCount: visibleSteps.length, filtering: !!q };
+    const listSectionProps = { library, canManage: automationsAllowed, visibleAutomations, visibleStepCount: visibleSteps.length, filtering: !!q };
     const onNewBlockIfAllowed = automationsAllowed ? onNewBlock : null;
 
     return (
         <div
             className="flex h-full bg-[var(--bg-primary)]"
-            /* Declares that this surface owns Cmd/Ctrl+K while it is on
-               screen. StudioRail binds the same chord in the CAPTURE phase
-               and stops it there, which silently made this quick switcher
-               unreachable on /app/studio/automations — and Studio's search
-               does not list what is inside an open automation, so the chord
-               stopped answering the question the person standing here was
-               asking. The rail now looks for this attribute and stays out
-               of the way; its search is still one click away on the rail
-               itself. See StudioRail.jsx's own note. */
-            data-quick-open-owner="automations"
+            // Match the exact conditions that register useQuickSwitcher.
+            data-quick-open-owner={embedded && automationsAllowed ? 'automations' : undefined}
         >
-            {!automationEditing && (
-                <AutomationSidebar
-                    importAutomationFile={library.importAutomationFile}
-                    searchQuery={searchQuery}
-                    setSearchQuery={setSearchQuery}
-                    onOpenQuickSwitcher={() => setQuickSwitcherOpen(true)}
-                    onPlus={onPlus}
-                    onNewBlock={onNewBlockIfAllowed}
-                    onImportWindmill={automationsAllowed ? windmill.openDialog : null}
-                >
-                    <AutomationListSection
-                        {...listSectionProps}
-                        rowProps={(a: AutomationListRow) => makeAutomationRowProps(a)}
-                        afterFolders={blocksGroup()}
-                    />
-                </AutomationSidebar>
-            )}
             {/* overflow-clip, not -hidden: a clipped box is no scroll container, so a focus jump (BFSF-491) cannot slide the whole builder out of view. */}
             <section className="flex-1 min-w-0 overflow-clip">
                 <DesignerRightPane
+                    home={{
+                        session: overviewSession,
+                        importAutomationFile: library.importAutomationFile,
+                        searchQuery, setSearchQuery, onPlus,
+                        onOpenQuickSwitcher: automationsAllowed ? () => setQuickSwitcherOpen(true) : undefined,
+                        onNewBlock: onNewBlockIfAllowed,
+                        onImportWindmill: automationsAllowed ? windmill.openDialog : null,
+                        canCreate: automationsAllowed,
+                        onCreateFolder: automationsAllowed ? library.createFolder : null,
+                        matchingBlocks: q && (visibleSteps.length > 0 || library.stepsLoadFailed) ? blocksGroup() : null,
+                        list: (
+                            <AutomationListSection
+                                {...listSectionProps}
+                                rowProps={(a: AutomationListRow) => makeAutomationRowProps(a)}
+                                afterFolders={blocksGroup()}
+                            />
+                        ),
+                    }}
                     designer={designer}
                     library={library}
                     routing={routing}
                     automationsAllowed={automationsAllowed}
                     selectedAutomationId={selectedAutomationId}
                     activeAppRef={activeAppRef}
-                    initialBuilderView={initialBuilderView}
-                    initialRunId={initialRunId}
-                    initialRunStepId={initialRunStepId}
-                    initialFlowletKey={initialFlowletKey}
+                    {...(sameRoute ? { initialBuilderView, initialRunId, initialRunStepId, initialFlowletKey } : EMPTY_LOCATION)}
                     user={user}
                     visibleAutomations={visibleAutomations}
                     query={q}
@@ -390,6 +355,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
                 onConfirm={library.confirmDeleteAutomation}
                 onCancel={() => library.setPendingDeleteAutomation(null)}
             />
+            {library.fileFeedback && <FileFeedbackDialog feedback={library.fileFeedback} onClose={() => library.setFileFeedback(null)} />}
             {confirmDialog}
             {windmill.dialog}
         </div>

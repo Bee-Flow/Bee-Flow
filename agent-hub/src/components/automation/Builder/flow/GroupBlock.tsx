@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Layers } from 'lucide-react';
 import IntegrationLogo from './nodes/IntegrationLogo';
 import { actionLabelMap, uiDescription } from './appLabels';
@@ -75,7 +75,6 @@ function ItemIcon({ item, size = 18 }: { item: PaletteItem; size?: number }) {
  * of the description.
  */
 function SimpleRow({ item, onAdd }: { item: PaletteItem; onAdd: AddFn }) {
-    const descId = useId();
     const disabled = !!item.disabled;
     const add = () => { if (!disabled) onAdd(item.payload); };
     return (
@@ -83,18 +82,14 @@ function SimpleRow({ item, onAdd }: { item: PaletteItem; onAdd: AddFn }) {
             {...(disabled ? null : stepDragProps(item.payload))}
             onClick={add}
             role="button"
-            // The name is the step's name; the description (or the reason it
-            // is disabled) is the description, not part of what the row is called.
-            aria-label={item.label}
-            aria-describedby={disabled || item.desc ? descId : undefined}
             aria-disabled={disabled || undefined}
             tabIndex={0}
             title={disabled ? item.disabledReason : undefined}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add(); } }}
-            className={`group flex items-center gap-3 px-3 py-2 select-none focus:outline-none ${
+            className={`group flex items-center gap-3 px-3 py-2 select-none focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] ${
                 disabled
                     ? 'cursor-not-allowed opacity-55'
-                    : 'cursor-pointer hover:bg-[var(--bg-secondary)] focus:bg-[var(--bg-secondary)]'
+                    : 'cursor-pointer hover:bg-[var(--bg-tertiary)] focus:bg-[var(--bg-tertiary)]'
             }`}
         >
             <div className={`shrink-0 h-8 w-8 rounded-lg bg-[var(--bg-secondary)] flex items-center justify-center text-[var(--text-secondary)] ${disabled ? '' : 'group-hover:text-[var(--accent)]'}`}>
@@ -109,8 +104,8 @@ function SimpleRow({ item, onAdd }: { item: PaletteItem; onAdd: AddFn }) {
             <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-[var(--text-primary)] truncate">{item.label}</div>
                 {disabled
-                    ? <div id={descId} className="text-xs text-[var(--text-tertiary)] italic line-clamp-2">{item.disabledReason}</div>
-                    : item.desc && <div id={descId} className="text-xs text-[var(--text-tertiary)] line-clamp-2">{item.desc}</div>}
+                    ? <div className="text-xs text-[var(--text-tertiary)] italic line-clamp-2">{item.disabledReason}</div>
+                    : item.desc && <div className="text-xs text-[var(--text-tertiary)] line-clamp-2">{item.desc}</div>}
             </div>
         </div>
     );
@@ -218,7 +213,6 @@ function AppRow({ app, isOpen, onToggle, onAdd }: { app: RibbonApp; isOpen: bool
  * carries instructions written at the model rather than at the author.
  */
 function ActionRow({ action, labels, onAdd }: { action: RibbonApp['actions'][number]; labels?: Map<string, string | undefined>; onAdd: AddFn }) {
-    const descId = useId();
     // The payload keeps the catalog's full label — the node it creates sits on
     // a canvas with no app row above it to say which app this came from.
     const payload = { kind: 'integration_action', tool: action.tool, label: action.label, appId: action.integrationId, sideEffect: action.sideEffect };
@@ -231,8 +225,6 @@ function ActionRow({ action, labels, onAdd }: { action: RibbonApp['actions'][num
             {...stepDragProps(payload)}
             onClick={() => onAdd(payload)}
             role="button"
-            aria-label={shown}
-            aria-describedby={hasDistinctDesc ? descId : undefined}
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAdd(payload); } }}
             title={description || shown}
@@ -247,7 +239,7 @@ function ActionRow({ action, labels, onAdd }: { action: RibbonApp['actions'][num
                     thing on the row that says what the action does, and one
                     clipped line of "List the Nextcloud Tables the user can…"
                     is barely more use than none. */}
-                {hasDistinctDesc && <div id={descId} className="text-xs leading-snug text-[var(--text-tertiary)] line-clamp-2">{description}</div>}
+                {hasDistinctDesc && <div className="text-xs leading-snug text-[var(--text-tertiary)] line-clamp-2">{description}</div>}
             </div>
         </div>
     );

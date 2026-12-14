@@ -5,6 +5,8 @@
  * imports the designer, which imports the mocked modules (a cycle).
  */
 
+import { AutomationHome, type LibraryProps } from '../components/automation/AutomationListPanes';
+
 export interface Row { id: string; title: string; isActive?: boolean; triggerType?: string; folderId?: string | null }
 export interface BuilderStubProps {
     mode?: string; automationId: string | null; initialTab: string | null; initialChatInput?: string;
@@ -14,6 +16,7 @@ export interface BuilderStubProps {
     onScopeChange?: (key: string | null) => void; onExportJson?: () => void;
 }
 export interface LauncherStubProps {
+    library: LibraryProps;
     automations: Row[]; automationsQuery: string; canCreateAutomation: boolean;
     onCreateAutomation: () => void; onOpenAutomation: (id: string) => void;
     onPickTemplate: (id: string) => Promise<void>;
@@ -39,6 +42,7 @@ export function BuilderStub(p: BuilderStubProps) {
 export function LauncherStub(p: LauncherStubProps) {
     const s = { id: 's1', title: 'Log invoices', buildPrompt: 'Log every invoice' };
     return (
+        <AutomationHome library={p.library} tabs={null}>{() => (
         <div data-testid="launcher" data-count={p.automations.length} data-query={p.automationsQuery} data-can-create={String(p.canCreateAutomation)}
             data-load-failed={String(!!p.automationsLoadFailed)} data-has-step={String(!!p.onCreateStep)} data-has-folder={String(!!p.onCreateFolder)}>
             <button onClick={p.onCreateAutomation}>stub-new</button>
@@ -48,6 +52,6 @@ export function LauncherStub(p: LauncherStubProps) {
             <button onClick={() => p.onAskSuggestion(s)}>stub-ask</button>
             <button onClick={() => p.onCreateStep?.()}>stub-new-block</button>
         </div>
+        )}</AutomationHome>
     );
 }
-

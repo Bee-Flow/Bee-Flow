@@ -92,21 +92,22 @@ export default function WorkModePicker({ value = 'approve', onChange, disabled =
     return <div ref={ref} className={`min-w-0 ${anchor === 'composer' ? '' : 'relative'}`}>
         <button ref={triggerRef} type="button" disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-keyshortcuts="Alt+M" onClick={() => setOpen(!open)}
             onKeyDown={(e: React.KeyboardEvent<HTMLButtonElement>) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true); } }}
-            className="flex items-center gap-1.5 min-w-0 rounded-lg px-2 py-1.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50">
-            <TriggerIcon size={13} className="shrink-0" /><span className="truncate">{triggerLabel}</span><ChevronDown size={11} className="shrink-0" />
+            title={triggerLabel}
+            className={`flex items-center gap-2 min-w-0 max-w-full rounded-lg px-2.5 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50 ${anchor === 'composer' ? 'w-full border border-[var(--border-default)] bg-[var(--bg-card)]' : ''}`}>
+            <TriggerIcon size={13} className="shrink-0" /><span className="truncate text-left flex-1">{triggerLabel}</span><ChevronDown size={11} className="shrink-0" />
         </button>
         {open && <div ref={menuRef} role="menu" aria-label={t('automations.assistant.how_to_work', 'How should I work?')} onKeyDown={onMenuKeyDown}
-            className={`absolute bottom-full mb-2 z-50 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-1.5 shadow-lg ${anchor === 'composer' ? 'inset-x-0 max-w-full' : 'left-0 w-[min(320px,calc(100vw-48px))] max-w-[calc(100cqw-24px)]'}`}>
-            <div className="flex justify-between p-2 text-[11px] text-[var(--text-tertiary)]"><span>{t('automations.assistant.how_to_work', 'How should I work?')}</span><kbd title={t('automations.assistant.work_mode_shortcut', 'Alt+M switches the work mode')} className="font-sans">{WORK_MODE_SHORTCUT_LABEL}</kbd></div>
-            {buildingPlan && <p className="px-2 pb-2 text-[11px] leading-4 text-[var(--text-tertiary)]">{t('automations.assistant.mode.building_plan_hint', 'Follow-up messages continue this plan. Your own work mode applies again when it is done.')}</p>}
-            {note && <p data-testid="work-mode-note" className="px-2 pb-2 text-[11px] leading-4 text-[var(--text-tertiary)]">{note}</p>}
+            className={`absolute bottom-full mb-2 z-50 max-h-[min(60vh,28rem)] overflow-y-auto overscroll-contain rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-1.5 shadow-lg ${anchor === 'composer' ? 'inset-x-0 max-w-full' : 'left-0 w-[min(320px,calc(100vw-48px))] max-w-[calc(100cqw-24px)]'}`}>
+            <div className="flex justify-between p-2 text-xs text-[var(--text-tertiary)]"><span>{t('automations.assistant.how_to_work', 'How should I work?')}</span><kbd title={t('automations.assistant.work_mode_shortcut', 'Alt+M switches the work mode')} className="font-sans">{WORK_MODE_SHORTCUT_LABEL}</kbd></div>
+            {buildingPlan && <p className="px-2 pb-2 text-xs leading-4 text-[var(--text-tertiary)]">{t('automations.assistant.mode.building_plan_hint', 'Follow-up messages continue this plan. Your own work mode applies again when it is done.')}</p>}
+            {note && <p data-testid="work-mode-note" className="px-2 pb-2 text-xs leading-4 text-[var(--text-tertiary)]">{note}</p>}
             {modes.map((m: WorkMode) => <button key={m.id} type="button" role="menuitemradio" aria-checked={value === m.id}
-                onClick={() => { onChange(m.id); closeToTrigger(); }} className={`flex w-full gap-2.5 rounded-lg p-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--type-ai)] ${value === m.id ? 'bg-[var(--bg-secondary)]' : 'hover:bg-[var(--bg-secondary)]'}`}>
+                onClick={() => { onChange(m.id); closeToTrigger(); }} className={`flex w-full gap-2.5 rounded-lg p-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--type-ai)] ${value === m.id ? 'bg-[var(--bg-tertiary)]' : 'hover:bg-[var(--bg-tertiary)]'}`}>
                 <m.Icon size={15} className="mt-0.5 shrink-0 text-[var(--text-secondary)]" />
-                <span className="min-w-0 flex-1"><span className="block text-xs font-medium text-[var(--text-primary)]">{t(`${keyPrefix}.${m.key}`, m.label)}</span><span className="block mt-0.5 text-[11px] leading-4 text-[var(--text-tertiary)]">{t(`${keyPrefix}.${m.key}_hint`, m.description)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block text-xs font-medium text-[var(--text-primary)]">{t(`${keyPrefix}.${m.key}`, m.label)}</span><span className="block mt-0.5 text-xs leading-4 text-[var(--text-tertiary)]">{t(`${keyPrefix}.${m.key}_hint`, m.description)}</span></span>
                 {value === m.id && <Check size={13} className="shrink-0 mt-0.5" />}
             </button>)}
-            {onAlwaysPlanLargeChange && <label className="flex items-center gap-2 border-t border-[var(--border-default)] mt-1 p-2 text-[11px] text-[var(--text-secondary)]"><span className="flex-1">{t('automations.assistant.check_big_changes', 'Check with me for big changes')}</span><input type="checkbox" checked={alwaysPlanLarge} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onAlwaysPlanLargeChange(e.target.checked)} /></label>}
+            {onAlwaysPlanLargeChange && <label className="flex items-center gap-2 border-t border-[var(--border-default)] mt-1 p-2 text-xs text-[var(--text-secondary)]"><span className="flex-1">{t('automations.assistant.check_big_changes', 'Check with me for big changes')}</span><input type="checkbox" checked={alwaysPlanLarge} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onAlwaysPlanLargeChange(e.target.checked)} /></label>}
         </div>}
     </div>;
 }

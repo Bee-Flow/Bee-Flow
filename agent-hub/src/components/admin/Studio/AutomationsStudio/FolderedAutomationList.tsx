@@ -3,6 +3,7 @@ import React, { useMemo, useState, type Dispatch, type SetStateAction } from 're
 import RecentlyDeletedSection from './RecentlyDeletedSection';
 import AutomationRow, { type AutomationRowProps } from './AutomationRow';
 import { isSharedWithMe } from './automationStatus';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import scopedStorage from '@/utils/scopedStorage';
 import { ConfirmRemoveFolder, MoveFolderDialog } from './FolderDialogs';
@@ -49,6 +50,7 @@ interface FolderedAutomationListProps {
     automations: AutomationListRow[];
     folders: AutomationFolder[];
     filtering?: boolean;
+    canManage?: boolean;
     rowProps: (a: AutomationListRow) => AutomationRowProps;
     onCreateFolder: (name: string, parentId?: string | null) => Promise<void>;
     onMoveFolder?: ((id: string, parentId: string | null) => Promise<void>) | null;
@@ -114,40 +116,25 @@ function folderDropHandlers(
     };
 }
 
-export default function FolderedAutomationList({
-    automations,
-    folders,
-    filtering = false,
-    rowProps,
-    onCreateFolder,
-    onMoveFolder = null,
-    onRenameFolder,
-    onDeleteFolder,
-    onMoveToFolder,
-    onRestored = null,
-    afterFolders = null,
-}: FolderedAutomationListProps) {
-    const { t } = useTranslation();
+function useFolderExpansion(filtering: boolean) {
     const [open, setOpen] = useState(() => {
         const stored = scopedStorage.getJSON<unknown>(OPEN_KEY, null);
         return new Set<string>(Array.isArray(stored) ? stored.filter(v => typeof v === 'string') : []);
     });
-    const [dragOver, setDragOver] = useState<string | null | undefined>(undefined);
-    const [renaming, setRenaming] = useState<string | null>(null);
-    const [draftName, setDraftName] = useState('');
-    // Creating and deleting both happen inline, in the sidebar. A
-    // window.prompt/confirm would be the browser's chrome sitting on top of
-    // the app, styled by the OS and unthemed — and it blocks the page while
-    // it is up.
-    const [creating, setCreating] = useState(false);
-    const [newName, setNewName] = useState('');
-    const [pendingDelete, setPendingDelete] = useState<AutomationFolder | null>(null);
-    // A subfolder being named (the id of the folder it goes into), and a folder being moved by the dialog.
-    const [creatingIn, setCreatingIn] = useState<string | null>(null);
-    const [newSubName, setNewSubName] = useState('');
-    const [movingFolder, setMovingFolder] = useState<AutomationFolder | null>(null);
-
+    // Matching rows should be visible immediately, without overwriting the
+    // folder expansion the user chose before they started searching.
+    const [foldedResults, setFoldedResults] = useState<Set<string>>(() => new Set());
+    useAdjustOnChange([filtering], () => setFoldedResults(new Set()));
     const toggle = (id: string) => {
+        if (filtering) {
+            setFoldedResults(prev => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+            });
+            return;
+        }
         setOpen((prev) => {
             const next = new Set(prev);
             if (next.has(id)) next.delete(id);
@@ -157,18 +144,50 @@ export default function FolderedAutomationList({
         });
     };
 
+    return {
+        expanded: (id: string) => filtering ? !foldedResults.has(id) : open.has(id),
+        setOpen,
+        toggle,
+    };
+}
+
+export default function FolderedAutomationList({
+    automations,
+    folders,
+    filtering = false,
+    canManage = true,
+    rowProps,
+    onCreateFolder,
+    onMoveFolder,
+    onRenameFolder,
+    onDeleteFolder,
+    onMoveToFolder,
+    onRestored,
+    afterFolders,
+}: FolderedAutomationListProps) {
+    const { t } = useTranslation();
+    const { expanded, setOpen, toggle } = useFolderExpansion(filtering);
+    const [dragOver, setDragOver] = useState<string | null | undefined>(undefined);
+    const [renaming, setRenaming] = useState<string | null>(null);
+    const [draftName, setDraftName] = useState('');
+    const [pendingDelete, setPendingDelete] = useState<AutomationFolder | null>(null);
+    // A subfolder being named (the id of the folder it goes into), and a folder being moved by the dialog.
+    const [creatingIn, setCreatingIn] = useState<string | null>(null);
+    const [newSubName, setNewSubName] = useState('');
+    const [movingFolder, setMovingFolder] = useState<AutomationFolder | null>(null);
+
     const { loose, byFolder, shared } = useMemo(() => groupByFolder(automations, folders), [automations, folders]);
 
     const tree = useMemo(() => buildFolderTree(folders || []), [folders]);
     // Automations in a folder and everything below it: what a closed folder shows, and what a search keeps.
     const totals = useMemo(() => folderTotals(tree, byFolder), [tree, byFolder]);
 
-    const dropHandlers = (folderId: string | null) => folderDropHandlers(folderId, setDragOver, onMoveToFolder, onMoveFolder);
+    const dropHandlers = (folderId: string | null) => canManage ? folderDropHandlers(folderId, setDragOver, onMoveToFolder, onMoveFolder) : {};
 
     const renderRow = (a: AutomationListRow) => (
         <div
             key={a.id}
-            draggable
+            draggable={canManage}
             onDragStart={(e) => {
                 e.dataTransfer.setData(DRAG_TYPE, a.id);
                 e.dataTransfer.effectAllowed = 'move';
@@ -179,12 +198,6 @@ export default function FolderedAutomationList({
     );
 
     const startRename = (f: AutomationFolder) => { setRenaming(f.id); setDraftName(f.name as string); };
-    const commitCreate = () => {
-        const name = newName.trim();
-        setCreating(false);
-        setNewName('');
-        if (name) onCreateFolder?.(name);
-    };
     const commitCreateSub = () => {
         const name = newSubName.trim();
         const parentId = creatingIn;
@@ -214,7 +227,7 @@ export default function FolderedAutomationList({
         const rows = byFolder.get(f.id) || [];
         const total = totals.get(f.id) ?? rows.length;
         if (filtering && total === 0) return null;
-        const isOpen = open.has(f.id);
+        const isOpen = expanded(f.id);
         const isTarget = dragOver === f.id;
         return (
             <div key={f.id} className="mt-1" data-testid={`folder-${f.id}`}>
@@ -224,7 +237,8 @@ export default function FolderedAutomationList({
                     isOpen={isOpen}
                     isTarget={isTarget}
                     filtering={filtering}
-                    canMove={onMoveFolder != null}
+                    canManage={canManage}
+                    canMove={canManage && onMoveFolder != null}
                     renaming={renaming === f.id}
                     draftName={draftName}
                     dropProps={dropHandlers(f.id)}
@@ -255,7 +269,7 @@ export default function FolderedAutomationList({
                         )}
                         {node.children.map((child) => renderFolder(child))}
                         {rows.length === 0 && node.children.length === 0 && creatingIn !== f.id
-                            ? <div className="text-[10px] text-[var(--text-tertiary)] italic px-2 py-1">{t('studio_misc.folders.empty', 'Empty — drag an automation here.')}</div>
+                            ? <div className="text-xs text-[var(--text-secondary)] italic px-2 py-1">{t('studio_misc.folders.empty', 'Empty — drag an automation here.')}</div>
                             : rows.map(renderRow)}
                     </div>
                 )}
@@ -276,7 +290,7 @@ export default function FolderedAutomationList({
             >
                 {loose.map(renderRow)}
                 {looseTarget && loose.length === 0 && (
-                    <div className="text-[10px] text-[var(--text-tertiary)] italic px-2 py-2">{t('studio_misc.folders.drop_here', 'Drop here to take it out of its folder.')}</div>
+                    <div className="text-xs text-[var(--text-secondary)] italic px-2 py-2">{t('studio_misc.folders.drop_here', 'Drop here to take it out of its folder.')}</div>
                 )}
             </div>
 
@@ -284,14 +298,11 @@ export default function FolderedAutomationList({
 
             {shared.length > 0 && <SharedWithMeGroup t={t} shared={shared} rowProps={rowProps} />}
 
-            {!filtering && (
-                <NewFolderControl t={t} creating={creating} newName={newName} onNewName={setNewName} onCommit={commitCreate}
-                    onCancel={() => { setCreating(false); setNewName(''); }} onStart={() => setCreating(true)} />
-            )}
+            {canManage && !filtering && <NewFolderControl t={t} onCreate={onCreateFolder} />}
 
             {afterFolders}
 
-            {!filtering && onRestored && <RecentlyDeletedSection onRestored={onRestored} />}
+            {canManage && !filtering && onRestored && <RecentlyDeletedSection onRestored={onRestored} />}
 
             <MoveFolderDialog
                 folder={movingFolder}
@@ -317,7 +328,7 @@ export default function FolderedAutomationList({
 function SharedWithMeGroup({ t, shared, rowProps }: { t: TranslateFn; shared: AutomationListRow[]; rowProps: FolderedAutomationListProps['rowProps'] }) {
     return (
         <div className="mt-2" data-testid="folder-shared">
-            <div className="flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wide font-semibold text-[var(--text-tertiary)]">
+            <div className="flex items-center gap-1 px-2 py-1 text-xs uppercase tracking-wide font-semibold text-[var(--text-secondary)]">
                 <span className="flex-1 truncate">{t('automations.library.sharedWithMe', 'Shared with me')}</span>
                 <span className="shrink-0">{shared.length}</span>
             </div>
@@ -328,29 +339,30 @@ function SharedWithMeGroup({ t, shared, rowProps }: { t: TranslateFn; shared: Au
 
 interface NewFolderControlProps {
     t: TranslateFn;
-    creating: boolean;
-    newName: string;
-    onNewName: (name: string) => void;
-    onCommit: () => void;
-    onCancel: () => void;
-    onStart: () => void;
+    onCreate: FolderedAutomationListProps['onCreateFolder'];
 }
 
 /** The "New folder" button, or the inline name field once it is pressed. */
-function NewFolderControl({ t, creating, newName, onNewName, onCommit, onCancel, onStart }: NewFolderControlProps) {
-    return creating ? (
+function NewFolderControl({ t, onCreate }: NewFolderControlProps) {
+    const [name, setName] = useState<string | null>(null);
+    const commit = () => {
+        const trimmed = name?.trim();
+        setName(null);
+        if (trimmed) onCreate(trimmed);
+    };
+    return name !== null ? (
         <NewFolderInput
-            value={newName}
+            value={name}
             label={t('studio_misc.folders.new_folder_name', 'New folder name')}
-            onChange={onNewName}
-            onCommit={onCommit}
-            onCancel={onCancel}
+            onChange={setName}
+            onCommit={commit}
+            onCancel={() => setName(null)}
         />
     ) : (
         <button
             type="button"
-            onClick={onStart}
-            className="mt-1 flex items-center gap-1 w-full text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] px-2 py-1 rounded transition"
+            onClick={() => setName('')}
+            className="mt-1 flex items-center gap-1 w-full text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] px-2 py-2 rounded transition"
         >
             <FolderPlus size={12} /> {t('studio_misc.folders.new_folder', 'New folder')}
         </button>

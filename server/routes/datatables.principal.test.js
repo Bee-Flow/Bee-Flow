@@ -168,9 +168,6 @@ mock(path.join(SERVER, 'automation/builderTools'), { buildTriggerOutputsCatalog:
 mock(path.join(SERVER, 'core/scheduling/cron'), { nextRunAt: () => null });
 mock(path.join(SERVER, 'automation/validate'), { validateDefinition: () => ({ ok: true, warnings: [] }) });
 mock(path.join(SERVER, 'automation/summarise'), { summariseDefinition: () => ({ summary: '' }) });
-mock(path.join(SERVER, 'automation/triggerColumns'), {
-    triggerColumnsFromDefinition: () => ({ triggerType: 'manual', scheduleCron: null, scheduleTz: null }),
-});
 mock(path.join(SERVER, 'automation/approvalService'), { validateApprovalAssignees: async () => [] });
 mock(path.join(SERVER, 'automation/portability'), {
     buildExport: () => ({}),

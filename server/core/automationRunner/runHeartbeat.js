@@ -96,6 +96,9 @@ function makeLifecycleEmitter({ run, automation, effectiveMode, startedByUserId 
                 // nothing, and the visible row would sit on "Still running…"
                 // until a manual refresh.
                 rootRunId: run.rootRunId || run.id,
+                // A manual Test can use live connections. The same test bit
+                // as the list query lets the log place it in the right view.
+                ...(type === 'run.started' ? { isTest: !!run.isTest } : {}),
                 startedByUserId: starter,
                 ...extra,
             });

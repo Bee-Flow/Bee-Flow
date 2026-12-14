@@ -87,7 +87,7 @@ describe('SidebarFooter', () => {
 
     it('is a disclosure: aria-expanded, and aria-controls naming the open popup', async () => {
         render(<Harness user={{ id: 'u1', displayName: 'Jan' }} />);
-        const trigger = screen.getByRole('button', { name: 'Open profile menu' });
+        const trigger = screen.getByRole('button', { name: /^Jan\s*Open profile menu$/ });
         expect(trigger).not.toHaveAttribute('aria-haspopup');
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
         expect(trigger).not.toHaveAttribute('aria-controls');

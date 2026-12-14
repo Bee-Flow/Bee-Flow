@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+import { toast } from '@/components/shared/Toast';
 import ExecutionBar from './ExecutionBar';
 import { runTitle } from './runLanguage';
 
@@ -434,35 +435,29 @@ describe('ExecutionBar — copy link and open in editor', () => {
         expect(url.searchParams.get('run')).toBe('r42');
     });
 
-    it('gives the user no confirmation that anything was copied (wrat: silent success)', async () => {
+    it('confirms that the run link was copied', async () => {
         const user = userEvent.setup();
-        renderBar({ run: baseRun({ id: 'r42' }) });
-        await user.click(screen.getByRole('button', { name: /Copy link/ }));
-        expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.queryByText(/[Cc]opied/)).toBeNull();
+        const success = vi.spyOn(toast, 'success');
+        try {
+            renderBar({ run: baseRun({ id: 'r42' }) });
+            await user.click(screen.getByRole('button', { name: /Copy link/ }));
+            expect(success).toHaveBeenCalledWith('Run link copied.');
+        } finally { success.mockRestore(); }
     });
 
-    it('swallows a blocked clipboard entirely — the throw never escapes and nothing is said (wrat)', async () => {
+    it('offers the selected link for manual copying when clipboard access is denied', async () => {
         const user = userEvent.setup();
-        // The empty catch means a denied clipboard is indistinguishable from a
-        // successful copy: no error escapes the handler, no alert, no message.
-        // Asserting only "the button is still there" pinned nothing — the bar
-        // survives an escaping throw just as well.
-        const escaped = [];
-        const onError = (e) => { escaped.push(e.message || String(e.error)); };
-        window.addEventListener('error', onError);
         Object.defineProperty(window.navigator, 'clipboard', {
-            value: { writeText: () => { throw new Error('denied'); } }, configurable: true, writable: true,
+            value: { writeText: async () => { throw new Error('denied'); } }, configurable: true, writable: true,
         });
         renderBar({ run: baseRun({ id: 'r42' }) });
-        try {
-            await user.click(screen.getByRole('button', { name: /Copy link/ }));
-        } finally {
-            window.removeEventListener('error', onError);
-        }
-        expect(escaped).toEqual([]);
-        expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.getByRole('button', { name: /Copy link/ })).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: /Copy link/ }));
+        const link = await screen.findByRole('textbox', { name: 'Copy link' });
+        expect(new URL(link.value).searchParams.get('run')).toBe('r42');
+        await waitFor(() => expect(link).toHaveFocus());
+        expect(link.selectionEnd).toBe(link.value.length);
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('opens the editor for the run\'s automation', async () => {

@@ -141,7 +141,7 @@ describe('LabelledEdge', () => {
         viewport.zoom = 2;
         const container = renderEdge({ data: { editable: true } });
         fireEvent.mouseEnter(container.querySelector('path[stroke="transparent"]'));
-        const controls = screen.getByTitle('Insert a step here').parentElement;
+        const controls = screen.getByTitle('Insert a step here').closest('[data-edge-cluster]');
         expect(controls.style.transform).toContain('scale(0.5)'); // exact inverse of 2× zoom
         viewport.zoom = 1;
     });

@@ -112,3 +112,37 @@ describe('AutomationRow — more options button', () => {
         expect(meta.getAttribute('title')).toBe(meta.textContent);
     });
 });
+
+describe('Shared automation actions', () => {
+    it.each([
+        ['edit', true, true],
+        ['view', false, true],
+        ['run', false, false],
+    ] as const)('narrows %s actions and returns focus on Escape', async (myRole, edit, copy) => {
+        const user = userEvent.setup();
+        const { onSelect } = renderRow({ automation: automation({ myRole }) });
+        const more = screen.getByLabelText('More options');
+        more.focus();
+        await user.keyboard('{Enter}');
+        expect(!!screen.queryByText('Pause')).toBe(edit);
+        expect(!!screen.queryByText('Move to folder…')).toBe(edit);
+        expect(!!screen.queryByText('Export')).toBe(copy);
+        expect(!!screen.queryByText('Duplicate')).toBe(copy);
+        expect(screen.queryByText('Delete')).toBeNull();
+        expect(screen.queryByTitle('Move to trash')).toBeNull();
+        await user.keyboard('{End}');
+        expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Copy ID' }));
+        await user.keyboard('{Escape}');
+        expect(document.activeElement).toBe(more);
+        expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('does not expose mutations when run history is the only permission', async () => {
+        const user = userEvent.setup();
+        const { onOpenRuns } = renderRow({ canManage: false });
+        await user.click(screen.getByLabelText('More options'));
+        expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+        await user.keyboard('{Enter}');
+        expect(onOpenRuns).toHaveBeenCalledTimes(1);
+    });
+});

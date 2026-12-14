@@ -11,6 +11,7 @@ export interface RunIdentity {
     kind: 'test' | 'run' | null;
     id: string | null;
     startedAt: string | null;
+    finishedAt?: string | null;
     /** A dry run that has finished: the canvas says that nothing was sent or written. */
     dryFinished?: boolean;
     /** Open this run in Runs. Absent where the host has no Runs to open. */

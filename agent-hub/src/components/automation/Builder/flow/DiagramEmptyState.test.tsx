@@ -27,8 +27,9 @@ describe('DiagramEmptyState — while the assistant is choosing a trigger', () =
     it('building: dims the trigger cards and shows the caption', () => {
         render(<DiagramEmptyState onAddTrigger={vi.fn()} building caption="deciding between a form and a schedule" startedAt={T0 - 4_000} />);
         const grid = screen.getByTestId('empty-trigger-grid');
-        expect(grid.style.opacity).toBe('0.6');
-        expect(grid.style.pointerEvents).toBe('none');
+        const choices = [...grid.querySelectorAll('button')];
+        expect(choices).toHaveLength(7);
+        expect(choices.every(choice => choice.disabled)).toBe(true);
         expect(grid.getAttribute('aria-disabled')).toBe('true');
         const line = screen.getByTestId('empty-building-line');
         expect(line.textContent).toContain('Building');

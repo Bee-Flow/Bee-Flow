@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { DiagramPaneHandle } from './flow/useDiagramHandle';
 import React from 'react';
 import DiagramPaneJs, {
     NODE_TYPES, buildStepFromPayload, applyAddNode, createsCycle, branchFromHandle,
@@ -133,14 +134,15 @@ describe('DiagramPane — characterisation', () => {
         expect(screen.getByTestId('editing-chip').textContent).toMatch(/Step 3 of 4/);
     });
 
-    it('the imperative handle exposes getCenter and focusStep', () => {
-        const ref = React.createRef<{ getCenter: () => { x: number; y: number }; focusStep: (id: string) => void }>();
+    it('the imperative handle exposes centring, focus and reveal after adding', () => {
+        const ref = React.createRef<DiagramPaneHandle>();
         renderCanvas({ ref });
         const c = ref.current!.getCenter();
         expect(typeof c.x).toBe('number');
         expect(typeof c.y).toBe('number');
         expect(() => ref.current!.focusStep('a')).not.toThrow();
-        expect(Object.keys(ref.current!).sort()).toEqual(['focusStep', 'getCenter']);
+        expect(() => ref.current!.revealAddedStep('b')).not.toThrow();
+        expect(Object.keys(ref.current!).sort()).toEqual(['focusStep', 'getCenter', 'revealAddedStep']);
     });
 
     it('a delete while structural edits are blocked emits nothing', async () => {

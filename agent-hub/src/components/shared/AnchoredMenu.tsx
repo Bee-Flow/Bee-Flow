@@ -5,6 +5,8 @@ export interface AnchoredMenuProps extends Omit<React.HTMLAttributes<HTMLDivElem
     open?: boolean;
     onClose?: (() => void) | null;
     anchorRef?: React.RefObject<HTMLElement | null> | null;
+    /** Right-click menus use the pointer for placement and the anchor for focus. */
+    anchorPoint?: { x: number; y: number } | null;
     align?: 'stretch' | 'left' | 'right';
     width?: number | null;
     minWidth?: number;
@@ -120,6 +122,7 @@ export default function AnchoredMenu({
     open = false,
     onClose,
     anchorRef,
+    anchorPoint,
     align = 'stretch',
     width = null,
     minWidth = 180,
@@ -137,8 +140,11 @@ export default function AnchoredMenu({
     const position = useCallback(() => {
         const anchor = anchorRef?.current;
         const panel = panelRef.current;
-        if (!anchor || !panel) return;
-        const rect = anchor.getBoundingClientRect();
+        if (!panel) return;
+        const rect = anchorPoint
+            ? { top: anchorPoint.y, bottom: anchorPoint.y, left: anchorPoint.x, right: anchorPoint.x, width: 0 }
+            : anchor?.getBoundingClientRect();
+        if (!rect) return;
         const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
         const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
 
@@ -165,7 +171,7 @@ export default function AnchoredMenu({
         setPlacement(prev => (prev && prev.top === top && prev.left === left && prev.width === w && prev.maxHeight === cap
             ? prev
             : { top, left, width: w, maxHeight: cap }));
-    }, [anchorRef, align, width, minWidth, maxHeight]);
+    }, [anchorRef, anchorPoint, align, width, minWidth, maxHeight]);
 
     // Measure before paint so the panel never flashes at the wrong spot, and
     // re-measure whenever the content changes size (a filtered list shrinks).

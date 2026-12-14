@@ -95,7 +95,7 @@ export default function CategoryTabs({ categories, active, expanded, onSelect }:
                         }`}
                     >
                         <Icon size={13} />
-                        <span className={on ? '' : fold.tabText}>{label}</span>
+                        <span className={on ? '' : `${fold.tabText} ${origin ? 'text-[var(--text-secondary)]' : ''}`}>{label}</span>
                     </button>
                 );
             })}

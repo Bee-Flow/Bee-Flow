@@ -45,7 +45,7 @@ import type { RunStepRow, PlacedStep, BlockCatalogEntry, TriggerAutomation, Grou
 // The quick drawer grows with the screen: a fixed 300px left room for the
 // name and the action card only, and the first setting fell below the fold on
 // a laptop. Never shorter than before, never taller than half the canvas area.
-const QUICK_H = 'clamp(300px, 42vh, 520px)';
+const QUICK_H = 'clamp(340px, 50vh, 560px)';
 const QUICK_H_STACKED = 'clamp(420px, 55vh, 680px)';
 
 const PausedApprovalBar = lazyWithI18n(() => import('./approvals/PausedApprovalBar')); // lazy: only needed while a run waits here
@@ -108,7 +108,7 @@ export default function NodeDetailView({
     const effectiveMode = resolveMode({ mode, density });
     const { hiddenCount, densityValue } = useHiddenSections({ step, density, mode });
 
-    const panels = useNdvPanels();
+    const panels = useNdvPanels(step?.id, !!runStep || step?.pinnedOutput != null);
     const { quickOutputOpen, setQuickOutputOpen, drawerH, onHResizeDown, onHResizeMove, onHResizeUp } = panels;
     // Which side columns fit, and how wide, by the drawer's OWN width (ndv/ndvLayout.ts).
     const { drawerRef, layout, onSide, sideProps, showOutputForTest, quickStacked } = useNdvLayout({ panels, quick, goFull });
@@ -382,7 +382,7 @@ export default function NodeDetailView({
                             runStep={runStep}
                             outSummary={outSummary}
                             open={quickOutputOpen}
-                            onToggle={() => setQuickOutputOpen(o => !o)}
+                            onToggle={() => setQuickOutputOpen(!quickOutputOpen)}
                             editButton={outEdit.button}
                             editor={outEdit.editor}
                             editorOpen={outEdit.open}

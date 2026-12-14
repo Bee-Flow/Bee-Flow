@@ -106,12 +106,17 @@ describe('FolderedAutomationList — recently deleted', () => {
         expect(fetchMock).toHaveBeenCalledWith('/api/automation/gone/restore', { method: 'POST' });
     });
 
-    it('says so when the trash cannot be read', async () => {
+    it('announces a failed read separately from the retry control and recovers in place', async () => {
         const user = userEvent.setup();
         fetchMock.mockResolvedValue(json({ error: 'boom' }, 500));
         renderList([automation('a')]);
         await user.click(screen.getByRole('button', { name: /Recently deleted/ }));
         expect((await screen.findByRole('alert')).textContent).toBe('The trash could not be read.');
+        fetchMock.mockResolvedValue(json({ automations: [], retentionDays: 30 }));
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByText('Nothing deleted in the last 30 days.')).toBeTruthy();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('hides the trash while filtering and without onRestored', () => {

@@ -20,11 +20,17 @@ export function isSearchHotkey(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlK
     return (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k';
 }
 
+/** A mounted Studio surface can own Ctrl+K locally. Check on each key
+ * press because the hub and Studio rail both outlive the surface. */
+export function hasLocalQuickOpen(): boolean {
+    return !!document.querySelector('[data-quick-open-owner]');
+}
+
 /** The hub's half: Ctrl/Cmd+K toggles the overlay, the event opens it. */
 export function useSearchHotkey(setOpen: Dispatch<SetStateAction<boolean>>): void {
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (!isSearchHotkey(e)) return;
+            if (!isSearchHotkey(e) || e.defaultPrevented || hasLocalQuickOpen()) return;
             e.preventDefault();
             setOpen((prev) => !prev);
         };

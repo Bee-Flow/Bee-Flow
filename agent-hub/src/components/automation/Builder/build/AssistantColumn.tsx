@@ -71,23 +71,23 @@ export default function AssistantColumn({ messagesContainerRef, messagesBodyRef,
     return (
         <div
             style={{ width: p.chatWidth }}
-            className="@container/assistant flex flex-col bg-[var(--bg-secondary)] border-r border-[var(--border-default)] flex-shrink-0 min-w-[240px] max-w-[600px]"
+            className="@container/assistant flex flex-col bg-[var(--bg-secondary)] border-r border-[var(--border-default)] shrink-0 min-w-[18rem] max-w-[min(600px,46cqw)] @max-[44rem]/build:absolute @max-[44rem]/build:inset-0 @max-[44rem]/build:z-20 @max-[44rem]/build:w-full! @max-[44rem]/build:min-w-0 @max-[44rem]/build:max-w-none"
             data-popover-boundary
             data-surface="subtle"
         >
-            <div className="flex items-center justify-between gap-2 px-3 h-12 bg-[var(--bg-card)] border-b border-[var(--border-default)]">
+            <div className="flex items-center justify-between gap-2 px-4 h-[3.25rem] shrink-0 bg-[var(--bg-card)] border-b border-[var(--border-default)]">
                 <div className="flex items-center gap-2 min-w-0">
                     <span className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--type-ai)_14%,transparent)] text-[var(--type-ai)] flex items-center justify-center flex-shrink-0">
                         <Sparkles size={14} />
                     </span>
                     <span className="text-sm font-semibold text-[var(--text-primary)] truncate">{t('automations.assistant.title', 'Assistant')}</span>
-                    {state.reviewPlan && <button type="button" onClick={() => p.setReviewOpen(!p.reviewOpen)} aria-pressed={p.reviewOpen} className="rounded-md px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]">{t('automations.assistant.plan', 'Plan')} v{state.reviewPlan.version}</button>}
+                    {state.reviewPlan && <button type="button" onClick={() => p.setReviewOpen(!p.reviewOpen)} aria-pressed={p.reviewOpen} className="rounded-md px-2 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]">{t('automations.assistant.plan', 'Plan')} v{state.reviewPlan.version}</button>}
                 </div>
                 <button
                     onClick={() => p.setAssistantOpen(false)}
                     title={t('automations.assistant.close', 'Close the assistant')}
                     aria-label={t('automations.assistant.close', 'Close the assistant')}
-                    className="p-1 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
+                    className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
                 >
                     <X size={15} />
                 </button>
@@ -188,15 +188,15 @@ function AssistantComposer(p: AssistantComposerProps) {
                 setWorkMode(nextWorkMode(WORK_MODES, p.workMode));
             }
         }}>
-            {p.assistantContext && <div className="flex items-center gap-1.5 mb-2 px-2 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[11px] text-[var(--type-ai)]"><Sparkles size={12} /><span className="flex-1 min-w-0 truncate">@{p.assistantContext.label}</span><button type="button" onClick={p.onClearAssistantContext || undefined} aria-label={t('automations.assistant.clear_context', 'Clear step context')}><X size={12} /></button></div>}
+            {p.assistantContext && <div className="flex items-center gap-1.5 mb-2 px-2 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-xs text-[var(--type-ai)]"><Sparkles size={12} /><span className="flex-1 min-w-0 truncate">@{p.assistantContext.label}</span><button type="button" onClick={p.onClearAssistantContext || undefined} aria-label={t('automations.assistant.clear_context', 'Clear step context')}><X size={12} /></button></div>}
             {/(?:^|\s)@[^@\s]*$/.test(p.chatInput) && <StepMentionList {...p} />}
-            {p.applyingProposal && <p role="status" className="mb-2 text-[11px] text-[var(--text-tertiary)]">{t('automations.assistant.applying_hint', 'Applying the proposal. You can write again in a moment.')}</p>}
-            {imageHint && <p role="status" className="mb-2 text-[11px] text-[var(--text-tertiary)]">{imageHint}</p>}
+            {p.applyingProposal && <p role="status" className="mb-2 text-xs text-[var(--text-tertiary)]">{t('automations.assistant.applying_hint', 'Applying the proposal. You can write again in a moment.')}</p>}
+            {imageHint && <p role="status" className="mb-2 text-xs text-[var(--text-tertiary)]">{imageHint}</p>}
+            {toolbarExtra && <div className="relative mb-2">{toolbarExtra}</div>}
             <InputArea
                 compact
                 placeholder={t('automations.assistant.placeholder', 'Describe what you want…')}
                 webSearchUnavailable={webSearchUnavailableHint(state.webSearch, t)}
-                toolbarExtra={toolbarExtra}
                 onSendMessage={p.applyingProposal ? () => {} : p.onSend}
                 onStopGenerating={p.onStopBuild || undefined}
                 isLoading={state.running}

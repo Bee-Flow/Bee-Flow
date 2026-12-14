@@ -21,7 +21,17 @@ export function useCanvasNodeChanges({
         // dimensions, and removal events that React Flow expects to
         // round-trip — ignoring them entirely makes the canvas feel
         // broken in subtle ways (e.g. selection ring not updating).
-        setNodes(prev => applyNodeChanges(changes, prev));
+        // Row labels and tool satellites live only in useRenderedGraph.
+        // Mirroring their measurements into a brand new array of real nodes
+        // regenerates them, which makes React Flow measure them again.
+        // Mixed batches must still commit every change to a real step.
+        setNodes(prev => {
+            if (changes.every(change => change.type === 'dimensions')) {
+                const measuredIds = new Set(changes.map(change => change.id));
+                if (!prev.some(node => measuredIds.has(node.id))) return prev;
+            }
+            return applyNodeChanges(changes, prev);
+        });
         // Track drag in-flight so the computedNodes sync effect doesn't
         // snap a dragged node back when the definition reflows mid-drag.
         for (const c of changes) {

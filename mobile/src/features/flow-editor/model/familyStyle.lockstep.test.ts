@@ -15,7 +15,10 @@ import * as fs from './familyStyle';
 import { NODE_FAMILIES, NODE_TYPE_KEYS } from './nodeDefs';
 
 jest.mock('lucide-react', () => new Proxy({}, { get: (_t, name) => (name === '__esModule' ? false : String(name)) }), { virtual: true });
-jest.mock('@/shared/ui/tint', () => ({ tint: (c: string, p: number) => `color-mix(in srgb, ${c} ${p}%, transparent)` }));
+jest.mock('@/shared/ui/tint', () => ({
+    tint: (c: string, p: number) => `color-mix(in srgb, ${c} ${p}%, transparent)`,
+    mixWithBlack: (c: string, p: number) => `color-mix(in srgb, ${c} ${p}%, black)`,
+}));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const web = require('../../../../../agent-hub/src/components/automation/Builder/flow/nodeTypeColors.ts');

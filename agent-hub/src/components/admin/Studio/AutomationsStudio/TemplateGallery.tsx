@@ -1,10 +1,12 @@
-import { Bookmark, CloudOff, Search, X } from 'lucide-react';
+import { Bookmark, CloudOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAutomationTemplates } from '@/api/queries/automation/templates';
 import type { TemplateCard } from '@/api/queries/automation/templates';
 import { useTranslation } from '@/hooks/useTranslation';
 import TemplateTile from './TemplateTile';
+import { matchesWords, searchText } from '@/components/automation/libraryText';
+import { SearchField } from '@/ui/fields';
 
 export interface TemplateGalleryProps {
     /** Creates a draft from the template and opens it; may be async. */
@@ -16,14 +18,6 @@ function categoryCounts(templates: TemplateCard[]): Array<{ name: string; count:
     const counts = new Map<string, number>();
     for (const tm of templates) if (tm.category) counts.set(tm.category, (counts.get(tm.category) || 0) + 1);
     return [...counts].map(([name, count]) => ({ name, count }));
-}
-
-/** Search reads the title, the sentence, the category, the tags and the apps. */
-function matchesTemplate(tm: TemplateCard, query: string, category: string | null): boolean {
-    if (category && tm.category !== category) return false;
-    if (!query) return true;
-    const hay = [tm.title, tm.description, tm.category || '', ...tm.tags, ...tm.requiredIntegrations].join(' ').toLowerCase();
-    return hay.includes(query);
 }
 
 /**
@@ -42,8 +36,15 @@ export default function TemplateGallery({ onPick }: TemplateGalleryProps) {
     const [openingId, setOpeningId] = useState<string | null>(null);
 
     const templates = useMemo(() => query.data || [], [query.data]);
-    const q = search.trim().toLowerCase();
-    const visible = useMemo(() => templates.filter(tm => matchesTemplate(tm, q, category)), [templates, q, category]);
+    const q = search.trim();
+    const visible = useMemo(() => {
+        const matches = matchesWords(q);
+        return templates.filter(tm => {
+            if (category && tm.category !== category) return false;
+            return !q || matches(searchText(tm.title, tm.description, tm.category, tm.triggerApp,
+                tm.triggerKind, tm.createdByName, ...tm.tags, ...tm.requiredIntegrations));
+        });
+    }, [templates, q, category]);
 
     const use = async (tm: TemplateCard) => {
         if (openingId) return;
@@ -53,9 +54,9 @@ export default function TemplateGallery({ onPick }: TemplateGalleryProps) {
     const grid = (rows: TemplateCard[]) => (
         // More columns as the gallery widens (its own width, not the
         // viewport's): two in the laptop column, four in an ultrawide's.
-        <div className="grid grid-cols-1 @[34rem]/templates:grid-cols-2 @[56rem]/templates:grid-cols-3 @[76rem]/templates:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-1 @[34rem]/templates:grid-cols-2 @[56rem]/templates:grid-cols-3 @[76rem]/templates:grid-cols-4 gap-4">
             {rows.map(tm => (
-                <TemplateTile key={tm.id} tmpl={tm} busy={openingId === tm.id} disabled={!!openingId} onUse={use} />
+                <TemplateTile key={tm.id} tmpl={tm} busy={openingId === tm.id} disabled={!onPick || !!openingId} onUse={use} />
             ))}
         </div>
     );
@@ -75,8 +76,8 @@ export default function TemplateGallery({ onPick }: TemplateGalleryProps) {
     return (
         <div className="@container/templates flex flex-col gap-5">
             <header className="flex flex-col gap-1">
-                <h2 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">{t('automations.templates.title', 'Templates')}</h2>
-                <p className="m-0 text-[12px] leading-relaxed text-[var(--text-tertiary)]">
+                <h2 className="m-0 text-lg font-semibold text-[var(--text-primary)]">{t('automations.templates.title', 'Templates')}</h2>
+                <p className="m-0 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                     {t('automations.templates.intro', 'Start from a flow that is already wired up, then change whatever you like. Your organisation’s own templates come first.')}
                 </p>
             </header>
@@ -102,7 +103,7 @@ function LoadFailed({ retrying, onRetry }: { retrying: boolean; onRetry: () => v
                     type="button"
                     onClick={onRetry}
                     disabled={retrying}
-                    className="mt-2 px-3 py-1.5 rounded-lg text-[12px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition disabled:opacity-50"
+                    className="mt-2 px-3 py-1.5 rounded-lg text-[12px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition disabled:opacity-50"
                 >
                     {t('automations.templates.retry', 'Try again')}
                 </button>
@@ -166,22 +167,13 @@ function Filters({ templates, search, onSearch, category, onCategory }: {
         // sensible width and the chips run beside it, instead of a search
         // field stretched across an ultrawide column.
         <div className="flex flex-col gap-2.5 @[56rem]/templates:flex-row @[56rem]/templates:items-center @[56rem]/templates:gap-4">
-            <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg @[56rem]/templates:w-80 @[56rem]/templates:flex-shrink-0 border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] text-[var(--text-tertiary)] focus-within:border-[var(--accent-primary)]">
-                <Search size={13} aria-hidden="true" />
-                <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => onSearch(e.target.value)}
-                    placeholder={t('automations.templates.searchPlaceholder', 'Search templates…')}
-                    aria-label={t('automations.templates.search', 'Search templates')}
-                    className="flex-1 min-w-0 bg-transparent outline-none text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
-                />
-                {search && (
-                    <button type="button" onClick={() => onSearch('')} aria-label={t('automations.templates.clear', 'Clear the search')} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
-                        <X size={12} aria-hidden="true" />
-                    </button>
-                )}
-            </label>
+            <SearchField
+                value={search}
+                onChange={onSearch}
+                label={t('automations.templates.search', 'Search templates')}
+                placeholder={t('automations.templates.searchPlaceholder', 'Search templates…')}
+                wrapperClassName="@[56rem]/templates:w-56 @[68rem]/templates:w-72 @[56rem]/templates:shrink-0"
+            />
             {categories.length > 0 && (
                 <CategoryChips categories={categories} value={category} onChange={onCategory} total={templates.length} />
             )}
@@ -192,9 +184,9 @@ function Filters({ templates, search, onSearch, category, onCategory }: {
 function Section({ title, count, testId, children }: { title: string; count: number; testId: string; children: ReactNode }) {
     return (
         <section className="flex flex-col gap-2.5" data-testid={testId}>
-            <h3 className="m-0 flex items-baseline gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
+            <h3 className="m-0 flex items-baseline gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
                 <span>{title}</span>
-                <span className="text-[11px] font-normal text-[var(--text-tertiary)]">{count}</span>
+                <span className="text-xs font-normal text-[var(--text-tertiary)]">{count}</span>
             </h3>
             {children}
         </section>
@@ -224,10 +216,10 @@ function CategoryChips({ categories, value, onChange, total }: {
     total: number;
 }) {
     const { t } = useTranslation();
-    const chip = (active: boolean) => `inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] transition ${
+    const chip = (active: boolean) => `inline-flex items-center gap-1 px-2.5 min-h-8 rounded-full border text-xs transition ${
         active
             ? 'border-[var(--text-tertiary)] bg-[var(--bg-tertiary)] text-[var(--text-primary)] font-medium'
-            : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
+            : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'
     }`;
     return (
         <div role="group" aria-label={t('automations.templates.categories', 'Categories')} className="flex flex-wrap gap-1.5">

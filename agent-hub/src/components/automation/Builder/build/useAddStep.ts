@@ -12,6 +12,7 @@ import { followAfterAdd } from '../flow/routeFollowNotes';
 import { defaultTriggerLabel } from '../flow/triggerLabels';
 import type { FlowDefinition, FlowStep } from '../flow/types';
 import { applyAutoMapToStep as applyAutoMapToStepJs } from '../mapping/autoMapInputs';
+import type { DiagramHandle } from './jsComponents';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RealOutputMap } from '@/hooks/useUpstreamVariables';
 
@@ -25,9 +26,6 @@ const flowToScopePosition = flowToScopePositionJs as (
 const applyAutoMapToStep = applyAutoMapToStepJs;
 
 interface ConfirmOptions { title: string; description: string; confirmLabel: string; destructive: boolean }
-
-/** The canvas surface the insert path asks for its centre. */
-interface DiagramHandle { getCenter?: () => Position | null }
 
 /** What one expanded flowlet on the canvas is (flow/inlineFlowlets.js). */
 interface SidecarEntry { kind?: string; [key: string]: unknown }
@@ -95,6 +93,23 @@ function addCreateLayerCall({ rootDef, scopeKey, baseDef, payload, position, wir
         wiring.scopePrefix ? null : wiring.sourceHandle,
     );
     return { root: setScopedGraph(withLayer, scopeKey, nextGraph) as FlowDefinition, layerKey };
+}
+
+/**
+ * Inline steps need their prefix after auto-mapping. On the main canvas
+ * a click can put a step off screen. Respect an explicit drop position.
+ */
+function finishPlacement(
+    mapped: FlowDefinition, placement: ReturnType<typeof addAndPlace>,
+    wiring: Wiring, opts: AddStepOptions, diagram: DiagramHandle | null,
+): FlowDefinition {
+    if (wiring.scopePrefix) {
+        const insertedId = lastStepId(placement.next);
+        return mapped.steps?.length && insertedId
+            ? prefixAddedStep(mapped, insertedId, wiring.scopePrefix) as FlowDefinition : mapped;
+    }
+    if (placement.addedId && !opts.position) diagram?.revealAddedStep?.(placement.addedId);
+    return mapped;
 }
 
 /**
@@ -200,19 +215,13 @@ export default function useAddStep(o: UseAddStepOptions) {
             return;
         }
 
-        const { next, addedId } = addAndPlace(baseDef, payload, position, w, opts);
-        let finalDef = mapAndFollow(next, w.sourceId, addedId, w.scopePrefix);
-        // Last: move the new step into the flowlet it was added to. Everything
-        // above addressed it by its bare id; the bindings auto-map just wrote
-        // are flat ids that decompose turns back into local ones.
-        const insertedId = lastStepId(next);
-        if (w.scopePrefix && finalDef.steps?.length && insertedId) {
-            finalDef = prefixAddedStep(finalDef, insertedId, w.scopePrefix) as FlowDefinition;
-        }
+        const placement = addAndPlace(baseDef, payload, position, w, opts);
+        const mapped = mapAndFollow(placement.next, w.sourceId, placement.addedId, w.scopePrefix);
+        const finalDef = finishPlacement(mapped, placement, w, opts, diagramRef.current);
         onVisualEditFlat?.(finalDef);
     // addStep calls itself (by its own name) after the replace-trigger confirm
     // resolves; that is the same function on both passes, not a dependency.
-    }, [flatDef, rootDef, scopeKey, setScopeKey, onVisualEditFlat, onVisualEditRoot, confirmAction, resolvePosition, mapAndFollow]);
+    }, [flatDef, rootDef, scopeKey, setScopeKey, onVisualEditFlat, onVisualEditRoot, confirmAction, resolvePosition, mapAndFollow, diagramRef]);
 
     usePendingAutoMapDrain({ pendingAutoMapRef, flatDef, realOutputById, catalog, onVisualEditFlat, t: tr });
 

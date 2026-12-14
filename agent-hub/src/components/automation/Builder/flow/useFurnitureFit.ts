@@ -33,7 +33,7 @@ export function useFurnitureFit() {
         };
         return Object.defineProperty({ ...options }, 'padding', { get: padding, enumerable: true });
     }, [store]);
-    const mountOptions = useMemo(() => withFurniture({ duration: 0 }), [withFurniture]);
+    const mountOptions = useMemo(() => withFurniture({ duration: 0, maxZoom: 1 }), [withFurniture]);
     const fit = useCallback((options?: FitViewOptions) => {
         try { void rf.fitView(withFurniture(options)); } catch (err) { logger.debug('canvas gone', err); }
     }, [rf, withFurniture]);

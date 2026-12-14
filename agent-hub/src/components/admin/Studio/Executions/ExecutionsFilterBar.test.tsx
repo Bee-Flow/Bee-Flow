@@ -68,6 +68,13 @@ describe('ExecutionsFilterBar: automation picker', () => {
         expect(screen.getByRole('option', { name: 'Auto One' })).toBeTruthy();
     });
 
+    it('never displays All automations while filtering by a stored id without a visible name', () => {
+        renderBar({ filters: { ...baseFilters, automationId: 'quiet' }, showAutomationPicker: true });
+        const picker = screen.getByRole('combobox', { name: 'Filter by automation' });
+        expect(picker).toHaveValue('quiet');
+        expect(picker).toHaveDisplayValue('One automation');
+    });
+
     it('does not render the picker when showAutomationPicker is false', () => {
         renderBar({ showAutomationPicker: false, automationOptions: [{ id: 'a1', title: 'Auto One' }] });
         expect(screen.queryByRole('option', { name: 'Auto One' })).toBeNull();
@@ -87,6 +94,23 @@ describe('ExecutionsFilterBar: the folded filters on a laptop', () => {
         expect(within(panel).getByRole('combobox', { name: 'Filter by trigger' })).toBeTruthy();
         await userEvent.click(within(panel).getByRole('button', { name: /Clear filters/ }));
         expect(applied(setFilters, stub<Parameters<typeof applied>[1]>(filters))).toEqual({ ...filters, trigger: null, mode: 'live', automationId: null });
+    });
+
+    it('describes the stream state and explains an unusable pasted link', async () => {
+        const user = userEvent.setup();
+        const onOpenRunById = vi.fn();
+        renderBar({ onOpenRunById, liveState: 'connecting' });
+        expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAccessibleDescription('Connecting to live updates…');
+        const field = screen.getByRole('textbox', { name: 'Paste a run link or id' });
+        await user.type(field, 'wrong link{Enter}');
+        expect(field).toBeInvalid();
+        expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid run link or ID.');
+        expect(onOpenRunById).not.toHaveBeenCalled();
+        await user.clear(field);
+        await user.type(field, 'run_abc123');
+        await user.click(screen.getByRole('button', { name: 'Open this run' }));
+        expect(onOpenRunById).toHaveBeenCalledWith('run_abc123');
+        expect(field).toHaveValue('');
     });
 
     it('opens a pasted run link from the link icon', async () => {

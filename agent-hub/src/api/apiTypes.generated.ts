@@ -1218,6 +1218,7 @@ export interface ApiOperations {
         kind?: string;
         mode?: string;
         range?: number;
+        tests?: 'include' | 'exclude' | 'only';
     }>;
     'GET /api/automation/_runs/org': Op<NoParams, {
         automationId?: string;
@@ -1239,6 +1240,7 @@ export interface ApiOperations {
         kind?: string;
         mode?: string;
         range?: number;
+        tests?: 'include' | 'exclude' | 'only';
     }>;
     'GET /api/automation/_runs/recent': Op<NoParams, {
         automationId?: string;

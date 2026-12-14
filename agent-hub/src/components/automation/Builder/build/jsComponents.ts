@@ -25,6 +25,7 @@ type Callback<A extends unknown[] = []> = ((...args: A) => void) | null;
 export interface DiagramHandle {
     getCenter?: () => Position | null;
     focusStep?: (stepId: string) => void;
+    revealAddedStep?: (stepId: string) => void;
 }
 
 /** The canvas props BuildTab passes (DiagramPane documents each one). */

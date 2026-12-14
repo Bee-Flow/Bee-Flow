@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import useOutsideDismiss from '@/hooks/useOutsideDismiss';
+import type React from 'react';
+import AnchoredMenu from '@/components/shared/AnchoredMenu';
 
 export interface ContextMenuItem {
     label?: string;
@@ -11,86 +11,46 @@ export interface ContextMenuItem {
 }
 
 interface ContextMenuProps {
-    position: { x: number; y: number } | null;
+    position: { x: number; y: number } | 'anchor' | null;
+    anchorRef?: React.RefObject<HTMLElement | null>;
+    label?: string;
     items: ContextMenuItem[];
-    onClose?: () => void;
+    onClose: () => void;
 }
 
-/**
- * Lightweight click-outside-to-close popover anchored at an absolute
- * (clientX, clientY) — the natural shape for a right-click row menu.
- *
- * Caller controls visibility via the `position` prop:
- *   - position === null → closed
- *   - position === { x, y } → open at that viewport-relative point
- *
- * Items: `{ label, icon?, onClick, danger?, separator? }`. A separator
- * item just renders a hairline divider — no click handler.
- */
-export default function ContextMenu({ position, items, onClose }: ContextMenuProps) {
-    const ref = useRef<HTMLDivElement>(null);
-    // Stable handle for the onClose callback. Caller doesn't have to
-    // useCallback — we read through the ref so changing identity doesn't
-    // re-install the document listeners on every parent render.
-    const onCloseRef = useRef(onClose);
-    useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
-
-    // Adjust position based on the menu's real rendered size so long labels
-    // (translated strings, long automation names) don't overflow the viewport.
-    const [shift, setShift] = useState({ x: 0, y: 0 });
-
-    useOutsideDismiss(ref, () => onCloseRef.current?.(), { enabled: !!position, defer: false });
-
-    useLayoutEffect(() => {
-        if (!position || !ref.current) {
-            setShift({ x: 0, y: 0 });
-            return;
-        }
-        const rect = ref.current.getBoundingClientRect();
-        const margin = 8;
-        const overflowX = position.x + rect.width + margin - window.innerWidth;
-        const overflowY = position.y + rect.height + margin - window.innerHeight;
-        setShift({
-            x: overflowX > 0 ? -overflowX : 0,
-            y: overflowY > 0 ? -overflowY : 0,
-        });
-    }, [position, items]);
-
-    if (!position) return null;
-
+/** Hover, touch and right-click share one portalled, keyboard-navigable menu. */
+export default function ContextMenu({ position, anchorRef, label, items, onClose }: ContextMenuProps) {
     return (
-        <div
-            ref={ref}
-            className="fixed z-[2000] min-w-[200px] max-w-[320px] rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] shadow-xl py-1 text-sm"
-            style={{ left: position.x + shift.x, top: position.y + shift.y }}
+        <AnchoredMenu
+            open={!!position && items.length > 0}
+            role="menu"
+            aria-label={label}
+            anchorRef={anchorRef}
+            anchorPoint={position === 'anchor' ? null : position}
+            align={position === 'anchor' ? 'right' : 'left'}
+            minWidth={208}
+            onClose={onClose}
+            className="p-1 text-sm"
         >
-            {items.map((item, i) => {
-                if (item.separator) {
-                    return <div key={`sep-${i}`} className="my-1 border-t border-[var(--border-default)]" />;
-                }
-                const key = item.label ? `item-${item.label}` : `idx-${i}`;
-                return (
-                    <button
-                        key={key}
-                        onClick={() => {
-                            try { item.onClick?.(); }
-                            catch (err) { console.error('[ContextMenu] item onClick error:', err); }
-                            onClose?.();
-                        }}
-                        className={`w-full flex items-center gap-2 px-3 py-1.5 text-left transition ${
-                            item.danger
-                                ? 'text-red-500 hover:bg-red-500/10'
-                                : 'text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]'
-                        }`}
-                    >
-                        {item.icon && <span className="flex-shrink-0">{item.icon}</span>}
-                        <span className="flex-1 truncate">{item.label}</span>
-                        {item.shortcut && (
-                            <span className="text-[10px] text-[var(--text-tertiary)] font-mono">{item.shortcut}</span>
-                        )}
-                    </button>
-                );
-            })}
-        </div>
+            {items.map((item, i) => item.separator
+                ? <div role="separator" key={i} className="my-1 border-t border-[var(--border-default)]" />
+                : <button
+                    key={item.label}
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    onClick={() => { onClose(); item.onClick?.(); }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 min-h-9 rounded text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
+                        item.danger
+                            ? 'text-[var(--error-ink)] hover:bg-[var(--error)]/10'
+                            : 'text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'
+                    }`}
+                >
+                    {item.icon && <span aria-hidden="true" className="shrink-0">{item.icon}</span>}
+                    <span className="flex-1">{item.label}</span>
+                    {item.shortcut && <span className="text-xs text-[var(--text-secondary)] font-mono">{item.shortcut}</span>}
+                </button>
+            )}
+        </AnchoredMenu>
     );
 }

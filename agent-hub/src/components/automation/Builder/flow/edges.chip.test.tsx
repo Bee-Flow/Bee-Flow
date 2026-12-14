@@ -47,6 +47,16 @@ describe('chipPlacement', () => {
     });
 });
 
+describe('chipPlacement at different zoom levels', () => {
+    it('reduces straight connections to counts only when the text would cover the node', () => {
+        const straight = { labelX: 45, labelY: 0, sourceX: 0, sourceY: 0, targetX: 90 };
+        expect(chipPlacement(straight, false).compact).toBe(false);
+        expect(chipPlacement(straight, false, 1.25).compact).toBe(true);
+        expect(chipPlacement({ ...straight, targetX: 70 }, false).compact).toBe(true);
+        expect(chipPlacement({ ...straight, targetX: -600 }, false).compact).toBe(false);
+    });
+});
+
 describe('compactChipText', () => {
     it('the count alone, the label when there is no count', () => {
         expect(compactChipText({ count: 4, label: '4 records' })).toBe('4');

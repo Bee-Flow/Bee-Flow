@@ -1,122 +1,260 @@
-import { X, Search, Upload, Wind } from 'lucide-react';
-import { useRef } from 'react';
-import { useTranslation } from '../../hooks/useTranslation';
+import type { OverviewSession } from '../admin/Studio/AutomationsStudio/AutomationsOverview/useOverviewSession';
+import { ChevronDown, FileJson, PanelLeftClose, PanelLeftOpen, Upload, Wind, Workflow, X } from 'lucide-react';
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useTranslation } from '@/hooks/useTranslation';
+import { SearchField } from '@/ui/fields';
+import { modKeyLabel } from '@/utils/platform';
 import CreateMenuButton from '../admin/Studio/AutomationsStudio/CreateMenuButton';
+import { NewFolderDialog } from '../admin/Studio/AutomationsStudio/AutomationsOverview';
+import { readStored, store } from '../admin/Studio/AutomationsStudio/AutomationsOverview/AutomationsOverview.helpers';
+import AnchoredMenu from '../shared/AnchoredMenu';
 import Modal from '../shared/Modal';
-import type { ReactNode, RefObject } from 'react';
-import type { AutomationLibrary } from './useAutomationLibrary';
+import useContainerWidth from '../shared/useContainerWidth';
+import type { AutomationLibrary, AutomationListRow } from './useAutomationLibrary';
+import type { AutomationRowProps } from '../admin/Studio/AutomationsStudio/AutomationRow';
+import FolderedAutomationList from '../admin/Studio/AutomationsStudio/FolderedAutomationList';
+import LibraryLoadFailed from './LibraryLoadFailed';
 
-interface SidebarProps {
-    importAutomationFile: AutomationLibrary['importAutomationFile'];
-    searchQuery: string;
-    setSearchQuery: (query: string) => void;
-    onOpenQuickSwitcher: () => void;
-    onPlus: () => void;
-    onNewBlock: (() => void) | null;
-    /** Opens "Import from Windmill"; absent where automations cannot be made. */
-    onImportWindmill?: (() => void) | null;
-    /** The list itself (automations, folders, building blocks), drawn by the host. */
-    children: ReactNode;
+/** The list the sidebar and the flyout share: loading note, empty note, folders and rows. */
+interface AutomationListSectionProps {
+    library: AutomationLibrary;
+    visibleAutomations: AutomationListRow[];
+    visibleStepCount: number;
+    canManage: boolean;
+    filtering: boolean;
+    leading?: React.JSX.Element | null;
+    afterFolders?: React.JSX.Element | null;
+    rowProps: (a: AutomationListRow) => AutomationRowProps;
 }
 
-/** Opens "Import from Windmill" (an Enterprise feature; the dialog says so when the plan lacks it). */
-function WindmillImportButton({ onClick }: { onClick: () => void }) {
+export function AutomationListSection({ library, visibleAutomations, visibleStepCount, canManage, filtering, rowProps, leading = null, afterFolders = null }: AutomationListSectionProps) {
     const { t } = useTranslation();
+    const { automations, folders, automationsLoading, automationsLoadFailed } = library;
+    // A failed read with nothing to show is not "No automations yet": say so and offer the read again.
+    const loadFailed = automationsLoadFailed && !automationsLoading && automations.length === 0;
+    // "No automations yet" only without a filter; with one, "No matches"
+    // only when the building blocks have none either.
+    const emptyNote = !loadFailed && !automationsLoading && visibleAutomations.length === 0 && (!filtering || visibleStepCount === 0) && (
+        <div className="text-xs text-[var(--text-tertiary)] p-4 text-center">
+            {filtering ? t('automations.library.noMatches', 'No matches.') : t('automations.library.noAutomations', 'No automations yet.')}
+        </div>
+    );
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            title={t('automation_import.menu_entry', 'Import from Windmill')}
-            aria-label={t('automation_import.menu_entry', 'Import from Windmill')}
-            className="p-1 rounded-lg hover:bg-[var(--bg-secondary)] text-[var(--text-tertiary)]"
-        >
-            <Wind size={15} />
-        </button>
+        <>
+            {leading}
+            {automationsLoading && automations.length === 0 && (
+                <div className="text-xs text-[var(--text-tertiary)] p-3">{t('automations.automation_page.loading', 'Loading…')}</div>
+            )}
+            {loadFailed && <LibraryLoadFailed onRetry={library.fetchAutomations} />}
+            {library.foldersLoadFailed && (
+                <LibraryLoadFailed onRetry={library.fetchFolders} message={t('automation_library.folders_failed', 'Could not load folders.')} />
+            )}
+            {emptyNote}
+            <FolderedAutomationList
+                automations={visibleAutomations}
+                folders={folders}
+                filtering={filtering}
+                canManage={canManage}
+                onCreateFolder={library.createFolder}
+                onMoveFolder={library.moveFolder}
+                onRenameFolder={library.renameFolder}
+                onDeleteFolder={library.deleteFolder}
+                onMoveToFolder={library.moveToFolder}
+                onRestored={library.fetchAutomations}
+                rowProps={rowProps}
+                afterFolders={afterFolders}
+            />
+        </>
     );
 }
 
-/** The persistent left column: title, import, the split +, the filter and the list. */
-export function AutomationSidebar({
-    importAutomationFile, searchQuery, setSearchQuery, onOpenQuickSwitcher, onPlus, onNewBlock, onImportWindmill = null, children,
-}: SidebarProps) {
+interface SearchProps {
+    searchQuery: string;
+    setSearchQuery: (query: string) => void;
+    onOpenQuickSwitcher?: () => void;
+    filterRef?: RefObject<HTMLInputElement | null>;
+}
+
+export interface LibraryProps extends SearchProps {
+    session?: OverviewSession;
+    importAutomationFile: AutomationLibrary['importAutomationFile'];
+    onPlus: () => void;
+    onNewBlock: (() => void) | null;
+    onImportWindmill: (() => void) | null;
+    onCreateFolder: ((name: string) => unknown) | null;
+    canCreate: boolean;
+    list: ReactNode;
+    /** Search must also surface blocks when the list is not pinned. */
+    matchingBlocks?: ReactNode;
+}
+
+function LibrarySearch({ searchQuery, setSearchQuery, onOpenQuickSwitcher, filterRef }: SearchProps) {
     const { t } = useTranslation();
-    const importInputRef = useRef<HTMLInputElement | null>(null);
     return (
-        <aside className="w-[264px] flex-shrink-0 border-r border-[var(--border-default)] flex flex-col bg-[var(--bg-primary)]">
-            {/* Sidebar header — title + plus, mirrors SkillsStudio */}
-            <div className="px-4 py-3 border-b border-[var(--border-default)] flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[var(--text-primary)]">
-                        {t('automations.library.automations', 'Automations')}
-                    </span>
-                </div>
-                <div className="flex items-center gap-0.5">
-                    {/* One hidden input shared by this button and the row
-                        menu. Resetting value on every change is what lets
-                        the same file be picked twice in a row. */}
-                    <input
-                        ref={importInputRef}
-                        type="file"
-                        accept="application/json,.json"
-                        className="hidden"
-                        onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            importAutomationFile(file ?? null);
-                        }}
-                    />
-                    <button
-                        onClick={() => importInputRef.current?.click()}
-                        title={t('automations.automation_page.import_an_automation_from_a_json', 'Import an automation from a JSON export')}
-                        aria-label={t('automations.automation_page.import_an_automation', 'Import an automation')}
-                        className="p-1 rounded-lg hover:bg-[var(--bg-secondary)] text-[var(--text-tertiary)]"
-                    >
-                        <Upload size={15} />
+        <div className="relative w-full">
+            <SearchField
+                ref={filterRef}
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder={t('automations.automation_page.filter', 'Filter…')}
+                label={t('automation_library.search', 'Search automations and building blocks')}
+                className={onOpenQuickSwitcher && !searchQuery ? 'pr-16' : ''}
+            />
+            {onOpenQuickSwitcher && !searchQuery && (
+                <button
+                    type="button"
+                    onClick={onOpenQuickSwitcher}
+                    title={t('automations.library.quickSwitch', 'Quick switch')}
+                    aria-label={`${t('automations.library.quickSwitch', 'Quick switch')} · ${modKeyLabel()} K`}
+                    aria-keyshortcuts="Control+k Meta+k"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 h-8 px-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                >
+                    <kbd className="block px-1.5 rounded border border-[var(--border-default)] bg-[var(--bg-primary)] font-sans text-xs leading-5">{modKeyLabel()} K</kbd>
+                </button>
+            )}
+        </div>
+    );
+}
+
+function ImportMenu({ importAutomationFile, onImportWindmill }: Pick<LibraryProps, 'importAutomationFile' | 'onImportWindmill'>) {
+    const { t } = useTranslation();
+    const input = useRef<HTMLInputElement>(null);
+    const anchor = useRef<HTMLButtonElement>(null);
+    const [open, setOpen] = useState(false);
+    const close = useCallback(() => setOpen(false), []);
+    const label = t('automations.automation_page.import_an_automation', 'Import an automation');
+    const item = 'w-full flex items-center gap-2.5 rounded-md px-3 py-2.5 text-left text-sm text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]';
+    return (
+        <>
+            <input
+                ref={input}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={e => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void importAutomationFile(file);
+                }}
+            />
+            <button
+                ref={anchor}
+                type="button"
+                title={label}
+                aria-label={label}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                className="inline-flex items-center gap-2 h-9 px-2.5 text-[13px] font-medium rounded-lg border border-[var(--border-default)] hover:bg-[var(--bg-tertiary)] aria-expanded:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
+                onClick={() => setOpen(value => !value)}
+            >
+                <Upload size={15} aria-hidden="true" />
+                <span className="hidden @[77rem]/library:inline">{t('automation_library.import', 'Import')}</span>
+                <ChevronDown size={14} className="hidden @[77rem]/library:block" aria-hidden="true" />
+            </button>
+            <AnchoredMenu anchorRef={anchor} role="menu" aria-label={label} align="right" open={open} onClose={close} className="p-1">
+                <button type="button" className={item} role="menuitem" onClick={() => { close(); input.current?.click(); }}>
+                    <FileJson size={16} aria-hidden="true" />
+                    {t('automation_library.json', 'Import JSON file')}
+                </button>
+                {onImportWindmill && (
+                    <button type="button" className={item} role="menuitem" onClick={() => { close(); onImportWindmill(); }}>
+                        <Wind size={16} aria-hidden="true" />
+                        {t('automation_import.menu_entry', 'Import from Windmill')}
                     </button>
-                    {onImportWindmill && <WindmillImportButton onClick={onImportWindmill} />}
-                    {/* A split +: the main part makes an automation (the
-                        default, and the Learning Center's anchor), the
-                        chevron beside it also offers a building block. */}
+                )}
+            </AnchoredMenu>
+        </>
+    );
+}
+
+const LIBRARY_KEY = 'automationsLibraryPanel';
+
+function useLibraryPanel() {
+    const [ref, width] = useContainerWidth();
+    const [collapsed, setCollapsed] = useState(() => readStored(LIBRARY_KEY, ['open', 'closed'], 'open') === 'closed');
+    const [drawer, setDrawer] = useState(false);
+    const canPin = width === null || width >= 1120;
+    const pinned = canPin && !collapsed;
+    const expanded = canPin ? pinned : drawer;
+    const toggle = () => {
+        if (!canPin) { setDrawer(!drawer); return; }
+        setCollapsed(!collapsed);
+        store(LIBRARY_KEY, collapsed ? 'open' : 'closed');
+        setDrawer(false);
+    };
+    return { ref, canPin, pinned, drawer, setDrawer, expanded, toggle };
+}
+
+/** The library is pinned beside the launcher when it fits. The same list can
+ * open in a drawer on a smaller Studio pane, without crowding the workspace. */
+export function AutomationHome({ library, tabs, children }: {
+    library: LibraryProps;
+    tabs: ReactNode;
+    children: (search?: ReactNode) => ReactNode;
+}) {
+    const { t } = useTranslation();
+    const { ref, canPin, pinned, drawer, setDrawer, expanded, toggle } = useLibraryPanel();
+    const [newFolder, setNewFolder] = useState(false);
+    const title = t('automations.library.automations', 'Automations');
+    const label = expanded ? t('automation_library.close', 'Hide library') : t('automation_library.open', 'Show library');
+    const Icon = expanded ? PanelLeftClose : PanelLeftOpen;
+    const search = <LibrarySearch {...library} />;
+    const list = (
+        <aside aria-label={title} className="flex flex-col w-full min-h-0 h-full bg-[var(--bg-primary)] border-r border-[var(--border-default)]">
+            <div className="px-3 py-3">{search}</div>
+            <div className="flex-1 overflow-y-auto px-2 pb-3 custom-scrollbar">{library.list}</div>
+        </aside>
+    );
+    return (
+        <div ref={ref} className="@container/library flex h-full min-w-0 flex-col">
+            <header className="flex items-center flex-wrap gap-y-1 px-3 @[62rem]/library:px-4 border-b border-[var(--border-default)]">
+                <div className={`flex items-center gap-2.5 h-[3.875rem] ${pinned ? 'w-[16.875rem]' : 'mr-2'}`}>
+                    <button type="button" aria-expanded={expanded} title={label} aria-label={label} onClick={toggle}
+                        className="flex items-center justify-center size-9 -ml-1 rounded-lg hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
+                        <Icon size={18} aria-hidden="true" />
+                    </button>
+                    <Workflow size={21} className="hidden @[34rem]/library:block text-[var(--type-trigger)]" aria-hidden="true" />
+                    <h1 className="m-0 text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">{title}</h1>
+                </div>
+                <div className="order-last w-full @[62rem]/library:order-none @[62rem]/library:flex-1 @[62rem]/library:w-auto min-w-0">
+                    {tabs}
+                </div>
+                <div className="ml-auto flex items-center gap-2">
+                    {library.canCreate && <ImportMenu {...library} />}
                     <CreateMenuButton
-                        onCreateAutomation={onPlus}
-                        onCreateBlock={onNewBlock}
+                        variant="label"
+                        fullLabel
+                        disabled={!library.canCreate}
+                        onCreateAutomation={library.onPlus}
+                        onCreateBlock={library.onNewBlock}
+                        onCreateFolder={library.onCreateFolder ? () => setNewFolder(true) : null}
                         tourAnchor="automation-create"
                         testId="sidebar-create"
                     />
                 </div>
+            </header>
+            <div className="flex flex-1 min-h-0">
+                {pinned && <div className="w-[18rem] shrink-0">{list}</div>}
+                <div className="flex-1 min-w-0">{children(pinned ? undefined : search)}</div>
             </div>
-
-            {/* Search — debounced filter on the visible list. */}
-            <div className="px-2 pt-2">
-                <div className="relative">
-                    <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] pointer-events-none" />
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder={t('automations.automation_page.filter', 'Filter…')}
-                        className="w-full bg-[var(--bg-secondary)] border border-transparent focus:border-[var(--border-default)] rounded-md pl-7 pr-10 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none transition"
-                    />
-                    {/* The quick switcher's chord, inside the field instead
-                        of a tip line under it: one row less above the list,
-                        and a click opens the switcher too. */}
-                    <button
-                        type="button"
-                        onClick={onOpenQuickSwitcher}
-                        title={t('automations.library.quickSwitch', 'Quick switch')}
-                        aria-label={t('automations.library.quickSwitch', 'Quick switch')}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition"
-                    >
-                        <kbd className="block px-1 rounded border border-[var(--border-default)] font-sans text-[10px] leading-4">{'⌘K'}</kbd>
-                    </button>
-                </div>
-            </div>
-
-            {/* List body */}
-            <div className="flex-1 overflow-y-auto p-1.5 mt-1">
-                {children}
-            </div>
-        </aside>
+            {!canPin && drawer && (
+                <Modal open onClose={() => setDrawer(false)} placement="left" variant="bare" size="auto" label={title} className="w-[21rem] max-w-full">
+                    <div className="flex items-center justify-between bg-[var(--bg-primary)] pl-4 pr-2 py-2 text-sm font-semibold">
+                        {title}
+                        <button type="button" aria-label={label} onClick={() => setDrawer(false)} className="p-2 rounded-lg hover:bg-[var(--bg-tertiary)]">
+                            <X size={18} aria-hidden="true" />
+                        </button>
+                    </div>
+                    {list}
+                </Modal>
+            )}
+            {newFolder && library.onCreateFolder && (
+                <NewFolderDialog
+                    onCreate={name => { setNewFolder(false); library.onCreateFolder?.(name); }}
+                    onClose={() => setNewFolder(false)}
+                />
+            )}
+        </div>
     );
 }
 
@@ -153,7 +291,7 @@ export function AutomationFlyout({
             zIndex={1500}
             initialFocus={filterRef}
             label={t('automations.library.automations', 'Automations')}
-            className="max-w-[300px]"
+            className="w-[22rem] max-w-full"
         >
             <div className="flex-1 min-h-0 flex flex-col border-r border-[var(--border-default)] bg-[var(--bg-primary)] shadow-2xl">
                 <div className="px-4 py-3 border-b border-[var(--border-default)] flex items-center justify-between">
@@ -181,18 +319,8 @@ export function AutomationFlyout({
                     </div>
                 </div>
 
-                <div className="px-2 pt-2">
-                    <div className="relative">
-                        <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] pointer-events-none" />
-                        <input
-                            ref={filterRef}
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder={t('automations.automation_page.filter', 'Filter…')}
-                            className="w-full bg-[var(--bg-secondary)] border border-transparent focus:border-[var(--border-default)] rounded-md pl-7 pr-2 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none transition"
-                        />
-                    </div>
+                <div className="px-3 pt-3">
+                    <LibrarySearch filterRef={filterRef} searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
                 </div>
 
                 {/* The same list as the sidebar: automations, folders,

@@ -7,6 +7,8 @@ export interface StickToBottomOptions {
     contentRef?: RefObject<HTMLElement | null> | null;
     /** How far from the bottom still counts as "at the bottom", in px. */
     slack?: number;
+    /** Pause observers when the pane is closed or showing its welcome state. */
+    enabled?: boolean;
 }
 
 export interface StickToBottom {
@@ -30,7 +32,7 @@ export interface StickToBottom {
  * of it, whatever state it came from (owner, 2026-09-16).
  */
 export default function useStickToBottom(
-    { containerRef, contentRef = null, slack = 48 }: StickToBottomOptions,
+    { containerRef, contentRef = null, slack = 48, enabled = true }: StickToBottomOptions,
 ): StickToBottom {
     const stick = useRef(true);
 
@@ -44,14 +46,14 @@ export default function useStickToBottom(
     // re-decides `stick` to exactly what it already was.
     const scrollNow = useCallback(() => {
         const el = containerRef && containerRef.current;
-        if (el) el.scrollTop = el.scrollHeight;
-    }, [containerRef]);
+        if (el && enabled) el.scrollTop = el.scrollHeight;
+    }, [containerRef, enabled]);
 
     const onScroll = useCallback(() => {
         const el = containerRef && containerRef.current;
-        if (!el) return;
+        if (!el || !enabled) return;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight <= slack;
-    }, [containerRef, slack]);
+    }, [containerRef, slack, enabled]);
 
     const forceStick = useCallback(() => {
         stick.current = true;
@@ -60,6 +62,10 @@ export default function useStickToBottom(
 
     useEffect(() => {
         const el = containerRef && containerRef.current;
+        if (!enabled) {
+            stick.current = true;
+            return undefined;
+        }
         if (!el) return undefined;
         const follow = () => { if (stick.current) scrollNow(); };
         // The content box is resolved on every tick, never captured once: a
@@ -83,7 +89,7 @@ export default function useStickToBottom(
         if (mo) mo.observe(el, { childList: true, subtree: true, characterData: true });
         follow();
         return () => { if (ro) ro.disconnect(); if (mo) mo.disconnect(); };
-    }, [containerRef, contentRef, scrollNow]);
+    }, [containerRef, contentRef, scrollNow, enabled]);
 
     return { onScroll, forceStick, isStuck: () => stick.current };
 }

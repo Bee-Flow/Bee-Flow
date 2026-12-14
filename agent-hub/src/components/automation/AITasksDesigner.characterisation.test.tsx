@@ -41,8 +41,9 @@ describe('AITasksDesigner — the list', () => {
         expect(screen.getByText('Automations')).toBeInTheDocument();
         expect(screen.getByTestId('launcher')).toHaveAttribute('data-count', '2');
         expect(screen.queryByTestId('builder')).toBeNull();
+        expect(sent('GET', '/api/automation/')).toHaveLength(1);
         expect(sent('GET', '/api/automation/folders')).toHaveLength(1);
-        expect(sent('GET', '/api/step/').length).toBeGreaterThanOrEqual(1);
+        expect(sent('GET', '/api/step/')).toHaveLength(1);
         expect(sent('GET', '/api/automation/_runs/active')).toHaveLength(1);
         expect(screen.getByTestId('automation-blocks')).toHaveTextContent('Building blocks');
         expect(await screen.findByText('Send to Slack')).toBeInTheDocument();
@@ -86,6 +87,21 @@ describe('AITasksDesigner — the list', () => {
         expect(screen.getByTestId('launcher')).toHaveAttribute('data-load-failed', 'false');
     });
 
+    it('reports a failed building-block read without claiming that none exist and retries just that part', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        scenario.steps = () => res(503);
+        mountDesigner();
+        await screen.findByText('Could not load building blocks.');
+        expect(screen.queryByText(/No building blocks yet/)).toBeNull();
+        expect(screen.getByText('Invoice sync')).toBeVisible();
+        scenario.steps = () => res(200, { steps: [{ id: 's1', title: 'Send to Slack' }] });
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByText('Send to Slack')).toBeVisible();
+        expect(sent('GET', '/api/step/')).toHaveLength(2);
+        expect(sent('GET', '/api/automation/')).toHaveLength(1);
+    });
+
     it('filters the sidebar, the building blocks and the launcher together; "No matches." when both are empty', async () => {
         const user = userEvent.setup();
         mountDesigner();
@@ -118,15 +134,15 @@ describe('AITasksDesigner — the list', () => {
 
     it('marks an automation that is running right now', async () => {
         mountDesigner();
-        const row = (await screen.findByText('Weekly report')).closest('div[title]');
+        const row = (await screen.findByText('Weekly report')).closest('[data-automation-id]');
         await waitFor(() => expect(row?.querySelector('.animate-pulse')).not.toBeNull());
-        expect(screen.getByText('Invoice sync').closest('div[title]')?.querySelector('.animate-pulse')).toBeNull();
+        expect(screen.getByText('Invoice sync').closest('[data-automation-id]')?.querySelector('.animate-pulse')).toBeNull();
     });
 });
 
 describe('AITasksDesigner — row actions', () => {
     async function openMenu(user: ReturnType<typeof userEvent.setup>, title: string) {
-        const row = (await screen.findByText(title)).closest('div[title]') as HTMLElement;
+        const row = (await screen.findByText(title)).closest('[data-automation-id]') as HTMLElement;
         await user.click(within(row).getByRole('button', { name: 'More options' }));
     }
 
@@ -174,7 +190,7 @@ describe('AITasksDesigner — row actions', () => {
         const routed = authFetch.getMockImplementation();
         authFetch.mockImplementation(async (url, init) => (init?.method === 'DELETE' ? deleting : routed!(url, init)));
         mountDesigner();
-        const row = (await screen.findByText('Invoice sync')).closest('div[title]') as HTMLElement;
+        const row = (await screen.findByText('Invoice sync')).closest('[data-automation-id]') as HTMLElement;
         await user.click(within(row).getByRole('button', { name: 'Move to trash' }));
         const confirmButton = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move to trash' });
         await user.click(confirmButton);
@@ -196,7 +212,7 @@ describe('AITasksDesigner — row actions', () => {
         mountDesigner();
         await openMenu(user, 'Invoice sync');
         await user.click(await screen.findByText('Pause'));
-        await waitFor(() => expect(error).toHaveBeenCalledWith('Could not pause “Invoice sync”: engine is down'));
+        await waitFor(() => expect(error).toHaveBeenCalledWith('Could not pause “Invoice sync”. engine is down'));
     });
 
     it('Duplicate asks the server for a copy and opens it in the builder', async () => {
@@ -211,7 +227,7 @@ describe('AITasksDesigner — row actions', () => {
     it('the trash button asks first; Cancel sends nothing, Move to trash deletes and re-reads', async () => {
         const user = userEvent.setup();
         mountDesigner();
-        const row = (await screen.findByText('Invoice sync')).closest('div[title]') as HTMLElement;
+        const row = (await screen.findByText('Invoice sync')).closest('[data-automation-id]') as HTMLElement;
         await user.click(within(row).getByRole('button', { name: 'Move to trash' }));
         const dialog = await screen.findByRole('dialog');
         expect(dialog).toHaveTextContent('Move "Invoice sync" to trash?');
@@ -226,12 +242,27 @@ describe('AITasksDesigner — row actions', () => {
 
     it('"View runs" opens the builder on the runs tab', async () => {
         const user = userEvent.setup();
-        mountDesigner();
+        const { onNavigate } = mountDesigner();
         await openMenu(user, 'Weekly report');
         await user.click(await screen.findByText('View runs'));
         const b = await screen.findByTestId('builder');
         expect(b).toHaveAttribute('data-id', 'a2');
         expect(b).toHaveAttribute('data-tab', 'history');
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/automations/a2?view=runs');
+    });
+
+    it('switching from an open run to another automation leaves the view and flowlet behind', async () => {
+        const user = userEvent.setup();
+        const { onNavigate } = mountDesigner({ initialTaskId: 'a1', initialBuilderView: 'runs', initialFlowletKey: 'layer1' });
+        expect(await screen.findByTestId('builder')).toHaveAttribute('data-tab', 'history');
+        await user.click(screen.getByRole('button', { name: 'stub-open-list' }));
+        const picker = await screen.findByRole('dialog', { name: 'Automations' });
+        await user.click(within(picker).getByText('Weekly report'));
+        const b = screen.getByTestId('builder');
+        expect(b).toHaveAttribute('data-id', 'a2');
+        expect(b).toHaveAttribute('data-tab', 'null');
+        expect(b).toHaveAttribute('data-scope', 'null');
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/automations/a2');
     });
 
     it('import: refuses a file that is not JSON or not an export, accepts an export and opens it', async () => {
@@ -414,7 +445,7 @@ describe('AITasksDesigner — launcher paths', () => {
             : (base ? base(url, init) : res(200))));
         mountDesigner();
         await user.click(await screen.findByRole('button', { name: 'stub-template' }));
-        await waitFor(() => expect(error).toHaveBeenCalledWith('Could not load template: no such template'));
+        await waitFor(() => expect(error).toHaveBeenCalledWith('Could not load template. no such template'));
         expect(screen.queryByTestId('builder')).toBeNull();
     });
 });
@@ -502,6 +533,56 @@ describe('AITasksDesigner — reaching another automation from inside the editor
         expect(builder()).toHaveAttribute('data-id', 'null');
     });
 
+    it('finds words across the title, description and app, ignoring accents and hidden inputs', async () => {
+        const user = userEvent.setup();
+        scenario.list = () => res(200, { automations: [REPORT, {
+            ...INVOICES, description: 'Café receipts',
+            definition: { trigger: { kind: 'manual' }, steps: [
+                { type: 'integration_action', appId: 'gmail', inputs: { subject: 'internal subject' } },
+                { type: 'notification', label: 'Send receipt' },
+            ] },
+        }] });
+        mountDesigner();
+        await screen.findByText('Invoice sync');
+        const filter = screen.getByRole('searchbox');
+        await user.type(filter, 'Cafe gmail invoice');
+        expect(screen.getByText('Invoice sync')).toBeInTheDocument();
+        expect(screen.queryByText('Weekly report')).toBeNull();
+        await user.clear(filter);
+        await user.type(filter, 'manual notification');
+        expect(screen.getByText('Invoice sync')).toBeInTheDocument();
+        expect(screen.queryByText('Weekly report')).toBeNull();
+        await user.clear(filter);
+        await user.type(filter, 'internal subject');
+        expect(screen.getByTestId('launcher')).toHaveAttribute('data-count', '0');
+    });
+
+    it('moves from the first to the second result immediately and resets selection on reopening', async () => {
+        const user = userEvent.setup();
+        mountDesigner();
+        await screen.findByText('Invoice sync');
+        await user.keyboard('{Control>}k{/Control}');
+        const search = await screen.findByRole('combobox');
+        expect(document.activeElement).toBe(search);
+        await user.keyboard('{ArrowDown}');
+        expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Weekly report');
+        await user.keyboard('{Escape}');
+        await user.keyboard('{Control>}k{/Control}');
+        expect(await screen.findByRole('option', { selected: true })).toHaveTextContent('Invoice sync');
+        await user.keyboard('{ArrowDown}{Enter}');
+        expect(await screen.findByTestId('builder')).toHaveAttribute('data-id', 'a2');
+    });
+
+    it('opens a matching building block from the same quick switcher', async () => {
+        const user = userEvent.setup();
+        mountDesigner();
+        await screen.findByText('Send to Slack');
+        await user.keyboard('{Control>}k{/Control}');
+        await screen.findByRole('combobox');
+        await user.keyboard('slack{Enter}');
+        expect(await screen.findByTestId('builder')).toHaveAttribute('data-mode', 'step');
+    });
+
     it('Ctrl+K opens the quick switcher; typing narrows it and Enter opens the pick', async () => {
         const user = userEvent.setup();
         mountDesigner();
@@ -518,16 +599,28 @@ describe('AITasksDesigner — reaching another automation from inside the editor
     it('the ⌘K chip in the filter opens the switcher too; Escape closes it', async () => {
         const user = userEvent.setup();
         mountDesigner();
-        await user.click(await screen.findByRole('button', { name: 'Quick switch' }));
+        await user.click(await screen.findByRole('button', { name: /^Quick switch · (Ctrl|⌘) K/ }));
         await screen.findByRole('dialog', { name: 'Jump to an automation' });
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Jump to an automation' })).toBeNull());
+    });
+
+    it('owns Ctrl+K only in an enabled Studio and closes the picker on the same shortcut', async () => {
+        const user = userEvent.setup();
+        mountDesigner();
+        await screen.findByText('Invoice sync');
+        expect(document.querySelector('[data-quick-open-owner]')).toBeInTheDocument();
+        await user.keyboard('{Meta>}k{/Meta}');
+        await screen.findByRole('dialog', { name: 'Jump to an automation' });
+        await user.keyboard('{Meta>}k{/Meta}');
+        expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('outside the Studio shell (not embedded) Ctrl+K does nothing', async () => {
         const user = userEvent.setup();
         mountDesigner({ embedded: false });
         await screen.findByText('Invoice sync');
+        expect(document.querySelector('[data-quick-open-owner]')).toBeNull();
         await user.keyboard('{Control>}k{/Control}');
         expect(screen.queryByRole('dialog', { name: 'Jump to an automation' })).toBeNull();
     });

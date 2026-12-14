@@ -69,6 +69,7 @@ interface StepNodeTextProps {
     runStep: NodeRunStep | null | undefined;
     /** Set when a dry run simulated this step: the result line says what did not happen. */
     simulatedKind?: SimulatedKind | null;
+    badgeText?: string | null;
     stepNumber: number | string | null | undefined;
     isSource: boolean;
     familyColor: string;
@@ -77,7 +78,7 @@ interface StepNodeTextProps {
 
 /** The text column of the card: name, summary line, optional second line and result chip, by zoom level. */
 export function StepNodeText({
-    far, near, name, typeLabel, help, body, sub, subTitle, subDetail, runStep, simulatedKind = null, stepNumber, isSource, familyColor, touchedAt,
+    far, near, name, typeLabel, help, body, sub, subTitle, subDetail, runStep, badgeText, simulatedKind = null, stepNumber, isSource, familyColor, touchedAt,
 }: StepNodeTextProps) {
     const { t } = useTranslation();
     // What the step PRODUCED, once its row has settled (flow/stepResultChip.js):
@@ -89,10 +90,11 @@ export function StepNodeText({
     // Keyed on its text: a new result remounts the chip and its wipe plays
     // again (`.bf-result-chip`, index.css). Wraps the summary line in a row
     // only when there IS a chip, so the card's markup is untouched otherwise.
-    const resultChip = resultText ? (
+    // At close zoom a status badge already carries generic results like “done”.
+    const resultChip = resultText && resultText !== badgeText ? (
         <span
             key={resultText}
-            className="bf-result-chip shrink-0 text-[10px] leading-[14px] font-semibold tabular-nums whitespace-nowrap text-[var(--text-tertiary)]"
+            className="bf-result-chip shrink-0 max-w-[70%] truncate text-[11px] leading-[14px] font-semibold tabular-nums whitespace-nowrap text-[var(--text-tertiary)]"
             data-testid="node-result-chip"
         >
             {resultText}
@@ -158,13 +160,13 @@ export function StepNodeText({
             ) : (
                 <>
                     {(typeLabel || stepNumber != null) && (
-                        <div className="flex items-center gap-1.5 text-[10px] leading-3 font-semibold uppercase tracking-[.06em] whitespace-nowrap overflow-hidden">
+                        <div className="flex items-center gap-1.5 text-[11px] leading-3 font-semibold uppercase tracking-[.06em] whitespace-nowrap overflow-hidden">
                             {typeLabel && <span className="truncate" style={{ color: familyColor }}>{typeLabel}</span>}
                             {stepNumber != null && <span className="shrink-0 text-[var(--text-tertiary)]" data-testid="node-step-number">· {stepNumber}</span>}
                             {isSource && <span className="shrink-0 text-[var(--text-tertiary)]" data-testid="node-source-tag">· {t('automations.card.source', 'source')}</span>}
                         </div>
                     )}
-                    <div className={`text-[13px] font-semibold leading-[17px] text-[var(--text-primary)] ${nameClamp} break-words`} data-testid="node-name">
+                    <div className={`text-[14px] font-semibold leading-[17px] text-[var(--text-primary)] ${nameClamp} break-words`} data-testid="node-name">
                         {name ?? typeLabel}
                     </div>
                     {(resultChip || (subText != null && subText !== '')) && withResultChip(
@@ -176,7 +178,7 @@ export function StepNodeText({
                             // and the wipe plays again.
                             <div
                                 key={touchedAt ?? 'sub'}
-                                className={`bf-rv-sub text-[11px] leading-[14px] truncate ${subIsMuted ? 'italic text-[var(--text-tertiary)]' : 'text-[var(--text-secondary)]'}`}
+                                className={`bf-rv-sub text-[12px] leading-[14px] truncate ${subIsMuted ? 'italic text-[var(--text-tertiary)]' : 'text-[var(--text-secondary)]'}`}
                                 title={subTitle || (typeof subText === 'string' ? subText : undefined)}
                                 data-testid="node-sub"
                             >

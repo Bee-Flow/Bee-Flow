@@ -23,10 +23,10 @@ export default function RowLabelNode({ data }: { data?: { index?: number; first?
     }
     return (
         <div className="flex items-baseline gap-2 pointer-events-none select-none whitespace-nowrap" data-testid="row-label">
-            <span className="text-[10px] font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">
+            <span className="text-xs font-semibold uppercase tracking-[.08em] text-[var(--text-tertiary)]">
                 {t('automations.canvas.row_label', 'Row {n}', { n: index })}
             </span>
-            {range && <span className="text-[11px] text-[var(--text-tertiary)]">{range}</span>}
+            {range && <span className="text-xs text-[var(--text-tertiary)]">{range}</span>}
         </div>
     );
 }

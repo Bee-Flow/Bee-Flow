@@ -1,6 +1,8 @@
 // The small overlays of the build tab's diagram column. Split out of BuildTab
 // without a change in behaviour.
+import { useRef } from 'react';
 import { Sparkles, X } from 'lucide-react';
+import Modal from '@/components/shared/Modal';
 import type { AddStepPayload } from './addStepModel';
 import type { BuilderProposal } from './buildTabTypes';
 import { AddStepMenu, DiagramPane } from './jsComponents';
@@ -89,22 +91,16 @@ export function ContextAddPopover({ scope, onAdd, onClose }: {
     onClose: () => void;
 }) {
     const { t } = useTranslation();
+    const searchRef = useRef<HTMLInputElement>(null);
+    const title = t('automations.build_tab.add_a_step_here', 'Add a step here');
     return (
-        <>
-            <div className="absolute inset-0 z-30" onMouseDown={onClose} />
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 w-[360px] max-h-[70vh] flex flex-col rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] shadow-2xl overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--border-default)]">
-                    <span className="text-sm font-semibold text-[var(--text-primary)]">{t('automations.build_tab.add_a_step_here', 'Add a step here')}</span>
-                    <button type="button" onClick={onClose} aria-label={t('automations.build_tab.close', 'Close')} className="p-1 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"><X size={14} /></button>
-                </div>
-                <AddStepMenu
-                    scope={scope}
-                    showSearch
-                    autoFocus
-                    onAdd={onAdd}
-                    onAfterAdd={onClose}
-                />
+        <Modal open onClose={onClose} initialFocus={searchRef} label={title} placement="top" size="md" variant="bare" veil={false}
+            className="flex flex-col max-h-[70dvh] rounded-2xl border border-[var(--border-default)] bg-[var(--bg-primary)] shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between pl-4 pr-2 py-1.5 border-b border-[var(--border-default)]">
+                <span className="text-sm font-semibold text-[var(--text-primary)]">{title}</span>
+                <button type="button" onClick={onClose} aria-label={t('automations.build_tab.close', 'Close')} className="size-8 grid place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]"><X size={15} /></button>
             </div>
-        </>
+            <AddStepMenu scope={scope} showSearch searchRef={searchRef} onAdd={onAdd} onAfterAdd={onClose} />
+        </Modal>
     );
 }

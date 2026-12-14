@@ -139,7 +139,7 @@ describe('ExecutionsTable — "Run it again" follows canStart', () => {
         const user = userEvent.setup();
         renderTable([run({ status: 'error', canStart: true })]);
         await user.click(screen.getByTitle('Actions'));
-        await user.click(screen.getByRole('button', { name: 'Run it again' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Run it again' }));
         await waitFor(() => expect(apiMock.retryRun).toHaveBeenCalledWith('a1', 'r1'));
     });
 
@@ -147,8 +147,8 @@ describe('ExecutionsTable — "Run it again" follows canStart', () => {
         const user = userEvent.setup();
         renderTable([run({ status: 'error', canStart: false })]);
         await user.click(screen.getByTitle('Actions'));
-        expect(screen.queryByRole('button', { name: 'Run it again' })).toBeNull();
-        expect(screen.getByRole('button', { name: 'Open this run' })).toBeTruthy();
+        expect(screen.queryByRole('menuitem', { name: 'Run it again' })).toBeNull();
+        expect(screen.getByRole('menuitem', { name: 'Open this run' })).toBeTruthy();
     });
 
     it('says the friendly sentence when the server refuses the start anyway', async () => {
@@ -156,7 +156,7 @@ describe('ExecutionsTable — "Run it again" follows canStart', () => {
         apiMock.retryRun = vi.fn().mockRejectedValue(Object.assign(new Error('raw server text'), { code: 'automation_run_forbidden' }));
         renderTable([run({ status: 'error' })]);
         await user.click(screen.getByTitle('Actions'));
-        await user.click(screen.getByRole('button', { name: 'Run it again' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Run it again' }));
         expect(await screen.findByText('You can view this automation but not start it. Ask the owner for run access.')).toBeTruthy();
     });
 });
@@ -177,7 +177,7 @@ describe('ExecutionsTable — the ⋯ menu on a waiting run', () => {
         const user = userEvent.setup();
         renderTable([run({ status: 'awaiting_confirm' })]);
         openMenu();
-        await user.click(screen.getByRole('button', { name: 'Approve' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Approve' }));
         await waitFor(() => expect(apiMock.approveRun).toHaveBeenCalledWith('r1', 'approve'));
         expect(apiMock.approveStep).not.toHaveBeenCalled();
     });
@@ -188,7 +188,7 @@ describe('ExecutionsTable — the ⋯ menu on a waiting run', () => {
         // they disagreed, the run view's Reject approved.
         renderTable([run({ status: 'awaiting_confirm' })]);
         openMenu();
-        await user.click(screen.getByRole('button', { name: 'Reject' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Reject' }));
         await waitFor(() => expect(apiMock.approveRun).toHaveBeenCalledWith('r1', 'reject'));
         expect(apiMock.approveStep).not.toHaveBeenCalled();
     });
@@ -197,16 +197,16 @@ describe('ExecutionsTable — the ⋯ menu on a waiting run', () => {
         const user = userEvent.setup();
         renderTable([run({ status: 'awaiting_confirm', journeyRunId: 'r9' })]);
         openMenu();
-        await user.click(screen.getByRole('button', { name: 'Reject' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Reject' }));
         await waitFor(() => expect(apiMock.approveRun).toHaveBeenCalledWith('r9', 'reject'));
     });
 
     it('keeps a STEP-level rejection out of the list — it needs a reason, so it opens the run', () => {
         renderTable([run({ status: 'awaiting_approval' })]);
         openMenu();
-        expect(screen.getByRole('button', { name: 'Review & decide' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
-        expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
+        expect(screen.getByRole('menuitem', { name: 'Review & decide' })).toBeTruthy();
+        expect(screen.queryByRole('menuitem', { name: 'Reject' })).toBeNull();
+        expect(screen.getByRole('menuitem', { name: 'Approve' })).toBeTruthy();
     });
 });
 
@@ -302,6 +302,25 @@ describe('the automation picker follows the scope', () => {
         const titles = filterBarProps.current.at(-1).automationOptions.map(o => o.title);
         expect(titles).toEqual(['My digest']);
         expect(titles).not.toContain('Payroll export');
+    });
+
+    it('offers the full personal library even without matches and never adds it to the org picker', () => {
+        const libraryAutomations = [{ id: 'quiet', title: 'Quarterly report' }];
+        hookRunScope.current = 'mine';
+        const { rerender } = renderTable([], { libraryAutomations });
+        expect(filterBarProps.current.at(-1).automationOptions).toEqual(libraryAutomations);
+        hookRunScope.current = 'org';
+        rerender(<ExecutionsTable scope="global" runScope="org" libraryAutomations={libraryAutomations} />);
+        expect(filterBarProps.current.at(-1).automationOptions).toEqual([]);
+    });
+
+    it('disambiguates imported copies with identical titles and keeps unique names readable', () => {
+        hookRunScope.current = 'mine';
+        renderTable([run()], { libraryAutomations: [
+            { id: 'bb10fc5c-a340', title: 'Billing' }, { id: 'ad5350d9-be14', title: 'Billing' },
+        ] });
+        expect(filterBarProps.current.at(-1).automationOptions.map(o => o.title))
+            .toEqual(['Billing · ad5350d9', 'Billing · bb10fc5c', 'Weekly digest']);
     });
 
     it('still accumulates WITHIN one scope — that is what the store is for', () => {

@@ -57,7 +57,7 @@ describe('NodeDetailView', () => {
         await user.click(screen.getByLabelText('Hide input'));
         expect(screen.queryByTestId('ndv-col-input')).toBeNull();
         await user.click(screen.getByLabelText('Hide output'));
-        expect(screen.queryByText('Output')).toBeNull();
+        expect(screen.queryByTestId('ndv-col-output')).toBeNull();
         // Parameters always stays.
         expect(screen.getByTestId('ndv-col-params')).toBeTruthy();
     });
@@ -78,6 +78,17 @@ describe('NodeDetailView', () => {
             expect(screen.queryByText('Duplicate')).toBeNull();
             // The settings themselves are still right there.
             expect(screen.getByDisplayValue('My AI')).toBeTruthy();
+        });
+
+        it('gives settings the empty space and reveals the output as soon as a test is requested', async () => {
+            const user = userEvent.setup();
+            const onExecuteStep = vi.fn();
+            render(<NodeDetailView {...quickProps({ onExecuteStep })} />);
+            const output = within(screen.getByTestId('ndv-quick-output')).getByRole('button', { name: 'Output' });
+            expect(output.getAttribute('aria-expanded')).toBe('false');
+            await user.click(screen.getByRole('button', { name: 'Test step' }));
+            expect(onExecuteStep).toHaveBeenCalledOnce();
+            expect(output.getAttribute('aria-expanded')).toBe('true');
         });
 
         it('keeps the run result under the settings, so Execute shows something', () => {

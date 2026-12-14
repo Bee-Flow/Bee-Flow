@@ -138,7 +138,8 @@ describe('StepNodeBase — status beats type', () => {
         // The same step in a live run: its output carries no marker.
         renderCard({ runStep: { status: 'success', output: { delivered: ['bell'], sent: true } } }, notify);
         expect(screen.getByTestId('node-status-badge').textContent).toBe('done');
-        expect(screen.getByTestId('node-result-chip').textContent).toBe('done');
+        expect(screen.queryByTestId('node-result-chip')).toBeNull();
+        expect(screen.getAllByText('done')).toHaveLength(1);
     });
 
     it('a pinned card reads as pinned until a live status outranks it', () => {

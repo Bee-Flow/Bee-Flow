@@ -47,3 +47,14 @@ export function tint(color: string, percent: number): string {
     const alpha = round(a * Math.min(100, Math.max(0, percent)) / 100);
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
+
+/** Native equivalent of color-mix(in srgb, color percent%, black). */
+export function mixWithBlack(color: string, percent: number): string {
+    const parsed = parseColor(color);
+    if (!parsed) return color;
+    const [r, g, b, a] = parsed;
+    const weight = Math.min(100, Math.max(0, percent)) / 100;
+    const alpha = a * weight + (1 - weight);
+    const scale = alpha ? a * weight / alpha : 0;
+    return `rgba(${Math.round(r * scale)}, ${Math.round(g * scale)}, ${Math.round(b * scale)}, ${round(alpha)})`;
+}

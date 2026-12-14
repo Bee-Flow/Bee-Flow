@@ -34,6 +34,14 @@ interface ColumnProps {
     setPreviewOpen: (open: boolean) => void;
 }
 
+function chatVisible(p: BuildTabProps) {
+    return p.assistantOpen && p.mode !== 'step' && !p.readOnly;
+}
+
+function showAssistantLauncher(p: BuildTabProps) {
+    return !p.assistantOpen && p.mode !== 'step' && !p.readOnly && !!p.scopedDef?.trigger;
+}
+
 /**
  * Diagram column — fills remaining width and (most of) the height. The
  * add-step ribbon lives in the bar above; the canvas takes this row.
@@ -45,7 +53,7 @@ export default function BuildDiagramColumn({ p, m, reviewOpen, setReviewOpen, pr
     useCloseReviewWhenBuilt(state.reviewPlan, setReviewOpen);
     const ndvStep = m.drawer.ndvStep;
     return (
-        <div className="flex-1 min-w-0 flex flex-col relative bg-[var(--bg-primary)]">
+        <div className={`flex-1 min-w-0 flex flex-col relative bg-[var(--bg-primary)] ${chatVisible(p) ? '@max-[44rem]/build:invisible' : ''}`}>
             {reviewOpen && state.reviewPlan && <PlanReview plan={state.reviewPlan} running={state.running} onReject={p.onRejectPlan} onApprove={pauseAfterStep => { setReviewOpen(false); p.onApprovePlan?.(pauseAfterStep); }} onClose={() => setReviewOpen(false)} onComment={(section, index, line) => {
                 setAssistantOpen(true);
                 setWorkMode?.('plan');
@@ -108,14 +116,13 @@ function formRunKindOf(run: BuildTabProps['state']['dryRun']): FormRunKind | nul
  * edge.
  */
 function CanvasRow({ p, m: { diagramRef, ...m } }: { p: BuildTabProps; m: BuildTabModel }) {
-    const { state, mode = 'automation', readOnly = false } = p;
-    const showChat = p.assistantOpen && mode !== 'step' && !readOnly;
+    const { state, readOnly = false } = p;
     // The plan exists only once the agent has written one — so this is "while
     // it builds", and it stays readable for a moment after the turn ends.
     const hasPlan = Array.isArray(state.todos) && state.todos.length > 0;
     return (
         <div className="relative flex-1 min-w-0">
-            {!showChat && mode !== 'step' && !readOnly && (
+            {showAssistantLauncher(p) && (
                 <AssistantLauncher running={state.running} onOpen={() => p.setAssistantOpen(true)} />
             )}
             {/* The plan, ON the canvas (owner, 2026-09-16). Canvas furniture
@@ -232,6 +239,9 @@ function canvasFlowletProps(p: BuildTabProps, m: CanvasModel): DiagramPaneProps 
 function canvasEditProps(p: BuildTabProps, m: CanvasModel): DiagramPaneProps {
     const { state, mode = 'automation', readOnly = false, onAskAssistant } = p;
     const assistantReachable = mode !== 'step' && !readOnly;
+    // The open assistant owns the welcome and briefs. When closed the empty
+    // canvas offers the same entry points so they remain one click away.
+    const offerBriefs = assistantReachable && !p.assistantOpen;
     return {
         definition: m.flowlets.flatDef,
         onNodeClick: m.drawer.onNodeClickWrapped,
@@ -250,9 +260,9 @@ function canvasEditProps(p: BuildTabProps, m: CanvasModel): DiagramPaneProps {
         // The empty canvas (design 1e): every trigger as a card, and the
         // assistant one click away.
         onAddTrigger: readOnly ? null : m.surfaces.handleAddNode,
-        onOpenAssistant: assistantReachable ? () => (onAskAssistant ? onAskAssistant() : p.setAssistantOpen(true)) : null,
+        onOpenAssistant: offerBriefs ? () => (onAskAssistant ? onAskAssistant() : p.setAssistantOpen(true)) : null,
         // An example brief goes straight to the assistant, which opens to show it working.
-        onSendBrief: assistantReachable ? (text: string) => { p.setAssistantOpen(true); p.onSend(text); } : null,
+        onSendBrief: offerBriefs ? (text: string) => { p.setAssistantOpen(true); p.onSend(text); } : null,
         onAskAssistant: assistantReachable ? onAskAssistant : null,
         // Marks the edited card, its source (dashed) and what comes next
         // (dimmed) while the drawer is open.

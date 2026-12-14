@@ -92,7 +92,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         messagesContainerRef, messagesBodyRef, messagesEndRef,
         onMessagesScroll,
     } = useBuilderChatPanel({
-        forceAssistantOpen, initialChatInput, forcedTier, running: state.running,
+        forceAssistantOpen, initialChatInput, forcedTier, running: state.running, hasMessages: !!state.messages?.length,
         // Only once the definition is known: an automation that is still loading is not empty.
         emptyDraft: !isStep && (!automationId || !!serverAutomation || !isBlankDefinition(state.draft))
             && isEmptyDraft((!isBlankDefinition(state.draft) ? state.draft : serverAutomation?.definition) as FlowDefinition | null),

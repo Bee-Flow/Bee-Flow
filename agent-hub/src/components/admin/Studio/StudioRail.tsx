@@ -10,6 +10,7 @@ import { countFor } from '@/hooks/useStudioCounts';
 import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
+import { hasLocalQuickOpen, isSearchHotkey } from '@/components/search/openSearch';
 import { PanelHeader, searchShortcut } from '@/components/shell/sidebar/SidebarChrome';
 
 /**
@@ -174,11 +175,7 @@ export default function StudioRail({
        rail's search is not lost: it is a visible row on the rail itself. */
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
-            if (String(e.key || '').toLowerCase() !== 'k') return;
-            // Checked per keystroke, not once on mount: the builder mounts and
-            // unmounts underneath a rail that never re-renders for it.
-            if (typeof document !== 'undefined' && document.querySelector('[data-quick-open-owner]')) return;
+            if (!isSearchHotkey(e) || hasLocalQuickOpen()) return;
             e.preventDefault();
             e.stopPropagation();
             if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
@@ -211,7 +208,7 @@ export default function StudioRail({
                     <span className="flex-1 min-w-0 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">
                         {t('shell.search', 'Search')}
                     </span>
-                    <kbd className="flex-shrink-0 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] font-sans">{searchShortcut()}</kbd>
+                    <kbd className="[body:has([data-quick-open-owner])_&]:hidden flex-shrink-0 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] font-sans">{searchShortcut()}</kbd>
                 </button>
             </div>
 

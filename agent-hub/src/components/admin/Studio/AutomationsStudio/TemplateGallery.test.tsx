@@ -67,7 +67,7 @@ describe('TemplateGallery', () => {
         expect(empty.textContent).toMatch(/Settings → General → Save as template/);
     });
 
-    it('each card has a quiet "starts with" line and one primary "Use template"', async () => {
+    it('each template describes its trigger and has one clearly named action', async () => {
         renderGallery([
             tmpl('sched'),
             tmpl('nc', { triggerKind: 'app_event', triggerApp: 'nextcloud', stepCount: 1, triggerReadiness: 'push-pending' }),
@@ -77,7 +77,31 @@ describe('TemplateGallery', () => {
         expect(within(cardOf('Template nc')).getByText('Starts when something happens in Nextcloud · 1 step · needs the Bee Flow connector')).toBeTruthy();
         const buttons = within(cardOf('Template sched')).getAllByRole('button');
         expect(buttons).toHaveLength(1);
-        expect(buttons[0].className).toContain('bg-[var(--accent-primary)]');
+        expect(buttons[0]).toHaveAccessibleName('Use template');
+        expect(buttons[0]).toHaveAccessibleDescription('Template sched');
+    });
+
+    it('names the form that starts a report template', async () => {
+        renderGallery([tmpl('report', { triggerKind: 'form' })]);
+        expect(await screen.findByText('Starts when someone submits a form · 3 steps')).toBeInTheDocument();
+    });
+
+    it('matches separate words across title, trigger app and author without accents', async () => {
+        const user = userEvent.setup();
+        renderGallery([
+            tmpl('Café', { triggerApp: 'gmail', createdByName: 'Léa de Vries', source: 'org', requiredIntegrations: ['gmail'] }),
+            tmpl('archive', { triggerApp: 'gmail' }),
+        ]);
+        await screen.findByText('Template Café');
+        await user.type(screen.getByRole('searchbox', { name: 'Search templates' }), 'LEA gmail cafe');
+        expect(screen.getByText('Template Café')).toBeInTheDocument();
+        expect(within(cardOf('Template Café')).getByRole('img', { name: 'Gmail' })).toBeInTheDocument();
+        expect(screen.queryByText('Template archive')).not.toBeInTheDocument();
+    });
+
+    it('explains an unsupported trigger before creating a draft', async () => {
+        renderGallery([tmpl('legacy', { triggerReadiness: 'unsupported' })]);
+        expect(await screen.findByText(/This trigger is unavailable/)).toBeInTheDocument();
     });
 
     it('category chips come from the templates, and narrow the list', async () => {

@@ -34,25 +34,28 @@ export default function RecentlyDeletedSection({ onRestored }: { onRestored: (id
                 type="button"
                 onClick={() => setOpen(v => !v)}
                 aria-expanded={open}
-                className="flex items-center gap-1 w-full text-left px-1.5 py-1 rounded-md text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition"
+                className="flex items-center gap-1 w-full text-left px-1.5 min-h-9 rounded-md text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition"
             >
-                {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                <Trash2 size={11} aria-hidden="true" />
+                {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <Trash2 size={15} aria-hidden="true" />
                 <span className="flex-1 truncate">{t('automations.library.recentlyDeleted', 'Recently deleted')}</span>
-                {open && rows.length > 0 && <span className="text-[10px] shrink-0">{rows.length}</span>}
+                {open && rows.length > 0 && <span className="text-xs shrink-0">{rows.length}</span>}
             </button>
             {open && (
                 <div className="ml-3 border-l border-[var(--border-default)] pl-1">
                     {trash.isLoading && (
-                        <div className="text-[10px] text-[var(--text-tertiary)] px-2 py-1">{t('automations.library.loading', 'Loading…')}</div>
+                        <div className="text-xs text-[var(--text-secondary)] px-2 py-1">{t('automations.library.loading', 'Loading…')}</div>
                     )}
                     {trash.isError && (
-                        <div role="alert" className="text-[10px] text-[var(--error)] px-2 py-1">
-                            {t('automations.library.trashUnreadable', 'The trash could not be read.')}
+                        <div className="text-xs text-[var(--error-ink)] px-2 py-1">
+                            <span role="alert">{t('automations.library.trashUnreadable', 'The trash could not be read.')}</span>
+                            <button type="button" className="block min-h-9 text-[var(--text-primary)] underline" disabled={trash.isFetching} onClick={() => { void trash.refetch(); }}>
+                                {t('automations.library.retry', 'Try again')}
+                            </button>
                         </div>
                     )}
                     {trash.isSuccess && rows.length === 0 && (
-                        <div className="text-[10px] text-[var(--text-tertiary)] italic px-2 py-1">
+                        <div className="text-xs text-[var(--text-secondary)] italic px-2 py-1">
                             {t('automations.library.trashEmpty', 'Nothing deleted in the last {days} days.', { days: trash.data.retentionDays })}
                         </div>
                     )}
@@ -65,7 +68,7 @@ export default function RecentlyDeletedSection({ onRestored }: { onRestored: (id
                         />
                     ))}
                     {restore.isError && (
-                        <div role="alert" className="text-[10px] text-[var(--error)] px-2 py-1">{restore.error.message}</div>
+                        <div role="alert" className="text-xs text-[var(--error-ink)] px-2 py-1">{restore.error.message}</div>
                     )}
                 </div>
             )}
@@ -82,17 +85,17 @@ function TrashRow({ row, busy, onRestore }: { row: TrashedAutomation; busy: bool
     else if (left === 1) meta = t('automations.library.oneDayLeft', '1 day left');
     else if (left !== null) meta = t('automations.library.daysLeft', '{count} days left', { count: left });
     return (
-        <div className="group flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]">
+        <div className="group flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]">
             <div className="flex-1 min-w-0">
-                <div className="truncate" title={title}>{title}</div>
-                {meta && <div className="text-[10.5px] text-[var(--text-tertiary)] truncate">{meta}</div>}
+                <div className="line-clamp-2 [overflow-wrap:anywhere]" title={title}>{title}</div>
+                {meta && <div className="text-xs text-[var(--text-secondary)] truncate">{meta}</div>}
             </div>
             <button
                 type="button"
                 onClick={onRestore}
                 disabled={busy}
                 aria-label={t('automations.library.restoreNamed', 'Restore {title}', { title })}
-                className="shrink-0 flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50 transition"
+                className="shrink-0 flex items-center gap-1 text-xs font-medium px-2 min-h-9 rounded-lg border border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50 transition"
             >
                 <RotateCcw size={11} aria-hidden="true" />
                 {t('automations.library.restore', 'Restore')}

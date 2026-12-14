@@ -1,4 +1,4 @@
-import { Plus, Workflow } from 'lucide-react';
+import { CircleAlert, SearchX, Workflow } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { GROUPS, NO_FOLDER, SORTS, TRIGGER_KINDS, VIEWS, countFolders, countStates, countTriggers, filterRows, folderLabel, groupRows, sortRows, statusLabelOf, triggerLabelOf } from '../overviewModel';
 import OverviewToolbar, { type PillOption } from '../OverviewToolbar';
@@ -6,9 +6,11 @@ import { useTranslation } from '@/hooks/useTranslation';
 import EmptyState from '@/components/shared/EmptyState';
 import Modal from '@/components/shared/Modal';
 import type { AutomationsOverviewProps, NewFolderDialogProps } from '../AutomationsOverview.types';
-import { VIEW_KEY, SORT_KEY, GROUP_KEY, COLUMN, readStored, store } from './AutomationsOverview.helpers';
+import { VIEW_KEY, SORT_KEY, GROUP_KEY, REVERSE_KEY, FOLDER_GROUP_KEY, COLUMN, readStored, store } from './AutomationsOverview.helpers';
 import { ListView } from './ListView';
 import { BoardView } from './BoardView';
+import { useOverviewPosition, useOverviewSession } from './useOverviewSession';
+import FirstAutomation from './FirstAutomation';
 import { CardsView } from '../OverviewCards';
 
 /**
@@ -52,15 +54,17 @@ import { CardsView } from '../OverviewCards';
  */
 
 export default function AutomationsOverview({
-    automations = [],
+    session, automations = [],
     folders = [],
     query = '',
+    onClearQuery, search, matchingBlocks, hasCreateMenu = false,
     loading = false,
     loadFailed = false,
     onRetry = null,
     activeRunIds = null,
     rowProps,
     onCreate = null,
+    onExplore,
     onCreateBlock = null,
     onCreateFolder = null,
     canCreate = true,
@@ -69,15 +73,24 @@ export default function AutomationsOverview({
     const [view, setViewState] = useState(() => readStored(VIEW_KEY, VIEWS, 'cards'));
     const [sort, setSortState] = useState(() => readStored(SORT_KEY, SORTS, 'updated'));
     const [groupBy, setGroupState] = useState(() => readStored(GROUP_KEY, GROUPS, 'status'));
-    const [state, setState] = useState('all');
-    const [trigger, setTrigger] = useState('all');
-    const [folder, setFolder] = useState('all');
+    const [reverse, setReverse] = useState(() => readStored(REVERSE_KEY, ['yes', 'no'], 'no') === 'yes');
+    const [cardGroup, setCardGroup] = useState(() => readStored(FOLDER_GROUP_KEY, ['none', 'folder'], 'none'));
+    const local = useOverviewSession();
+    const { state, setState, trigger, setTrigger, folder, setFolder, position } = session ?? local;
+    const scroller = useOverviewPosition(position);
     // "New folder" opens a small name dialog — the naming input the sidebar
     // hosts inline cannot sit in a toolbar menu.
     const [folderDialogOpen, setFolderDialogOpen] = useState(false);
 
     const setView = (v: string) => { setViewState(v); store(VIEW_KEY, v); };
-    const setSort = (v: string) => { setSortState(v); store(SORT_KEY, v); };
+    const setSort = (v: string) => {
+        const reversed = v === sort && !reverse;
+        setReverse(reversed);
+        setSortState(v);
+        store(REVERSE_KEY, reversed ? 'yes' : 'no');
+        store(SORT_KEY, v);
+    };
+    const setCardsBy = (v: string) => { setCardGroup(v); store(FOLDER_GROUP_KEY, v); };
     const setGroupBy = (v: string) => { setGroupState(v); store(GROUP_KEY, v); };
 
     // A folder deleted elsewhere (or by the sidebar) must not leave the
@@ -99,8 +112,8 @@ export default function AutomationsOverview({
         [automations, state, trigger, activeRunIds, folders],
     );
     const rows = useMemo(
-        () => sortRows(filterRows(automations, { state, trigger, folder: effectiveFolder, folders, activeRunIds }), sort),
-        [automations, state, trigger, effectiveFolder, folders, activeRunIds, sort],
+        () => sortRows(filterRows(automations, { state, trigger, folder: effectiveFolder, folders, activeRunIds }), sort, reverse),
+        [automations, state, trigger, effectiveFolder, folders, activeRunIds, sort, reverse],
     );
     const lanes = useMemo(
         () => (view === 'board' ? groupRows(rows, groupBy, { folders, t }) : null),
@@ -111,6 +124,7 @@ export default function AutomationsOverview({
     const narrowed = state !== 'all' || trigger !== 'all' || effectiveFolder !== 'all';
     const clearFilters = () => { setState('all'); setTrigger('all'); setFolder('all'); };
 
+    const clearAll = () => { clearFilters(); onClearQuery?.(); };
     const stateOptions: PillOption[] = [
         { value: 'all', label: t('studio_misc.overview.filter_all', 'All'), count: stateCounts.all },
         { value: 'live', label: statusLabelOf('live', t), count: stateCounts.live, tone: 'success' },
@@ -120,9 +134,14 @@ export default function AutomationsOverview({
         { value: 'running', label: t('studio_misc.overview.filter_running', 'Running'), count: stateCounts.running },
     ];
     // A trigger kind nobody uses is not a filter worth offering.
+    if (stateCounts.waiting || state === 'waiting') {
+        stateOptions.push({ value: 'waiting', label: t('automation_library.waiting', 'Waiting'), count: stateCounts.waiting, tone: 'warning' });
+    }
     const triggerOptions = [
         { value: 'all', label: t('studio_misc.overview.filter_any_trigger', 'Any trigger'), count: triggerCounts.all },
-        ...TRIGGER_KINDS.filter(k => triggerCounts[k]).map(k => ({ value: k, label: triggerLabelOf(k, t), count: triggerCounts[k] })),
+        ...[...TRIGGER_KINDS, 'other']
+            .filter(k => triggerCounts[k] || trigger === k)
+            .map(k => ({ value: k, label: triggerLabelOf(k, t), count: triggerCounts[k] ?? 0 })),
     ];
     // Folders always keep their pill, even at 0 — an empty folder is still a
     // place to file into. Only offered at all when the library HAS folders.
@@ -132,9 +151,10 @@ export default function AutomationsOverview({
         ...folders.map(f => ({ value: f.id, label: folderLabel(folders, f.id) || t('studio_misc.overview.untitled_folder', 'Untitled folder'), count: folderCounts[f.id] })),
     ];
 
+    const blocksOnly = filtering && !narrowed && !loading && !loadFailed && rows.length === 0 && !!matchingBlocks;
     let body: React.JSX.Element;
     if (loading && automations.length === 0) {
-        body = <p className="text-xs text-[var(--text-tertiary)] px-4 py-6 m-0">{t('studio_misc.overview.loading', 'Loading…')}</p>;
+        body = <p role="status" className="text-sm text-[var(--text-secondary)] px-4 py-6 m-0">{t('studio_misc.overview.loading', 'Loading…')}</p>;
     } else if (loadFailed && automations.length === 0) {
         body = (
             <div role="alert" className="h-full">
@@ -147,35 +167,31 @@ export default function AutomationsOverview({
             </div>
         );
     } else if (automations.length === 0 && !filtering) {
-        body = (
-            <EmptyState
-                icon={<Workflow className="w-12 h-12" />}
-                title={t('studio_misc.overview.empty_title', 'No automations yet')}
-                description={t('studio_misc.overview.empty_description', 'Describe repeating work to the AI, pick a template, or build one step by step. Everything you make shows up here.')}
-                action={onCreate && canCreate ? { label: t('studio_misc.overview.new_automation', 'New automation'), icon: <Plus size={14} />, onClick: onCreate } : undefined}
-            />
-        );
+        body = <FirstAutomation onCreate={onCreate} onExplore={onExplore} canCreate={canCreate} />;
+    } else if (blocksOnly) {
+        body = <div className="px-4">{matchingBlocks}</div>;
     } else if (rows.length === 0) {
         body = (
-            <div className="px-4 py-10 text-center text-sm text-[var(--text-secondary)]">
-                {filtering && !narrowed
-                    ? <>{t('studio_misc.overview.no_match_query', 'No automation matches “{query}”.', { query: query.trim() })}</>
-                    : (
-                        <>
-                            {t('studio_misc.overview.no_match_filters', 'Nothing matches these filters.')}{' '}
-                            <button type="button" onClick={clearFilters} className="underline text-[var(--text-primary)]">
-                                {t('studio_misc.overview.clear_filters', 'Clear filters')}
-                            </button>
-                        </>
-                    )}
+            <div className="px-4 py-12 flex flex-col items-center gap-3 text-center text-sm text-[var(--text-secondary)]">
+                <SearchX size={32} aria-hidden="true" />
+                <span role="status" className="max-w-prose [overflow-wrap:anywhere]">
+                    {filtering && !narrowed
+                        ? t('studio_misc.overview.no_match_query', 'No automation matches “{query}”.', { query: query.trim() })
+                        : t('studio_misc.overview.no_match_filters', 'Nothing matches these filters.')}
+                </span>
+                {(narrowed || onClearQuery) && (
+                    <button type="button" onClick={clearAll} className="rounded-lg border border-[var(--border-default)] px-3 py-2 text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]">
+                        {t('automation_library.reset', 'Show all automations')}
+                    </button>
+                )}
             </div>
         );
     } else if (view === 'cards') {
-        body = <CardsView rows={rows} folders={folders} rowProps={rowProps} activeRunIds={activeRunIds} column={COLUMN} />;
+        body = <CardsView filtering={filtering || narrowed} grouped={cardGroup === 'folder'} rows={rows} folders={folders} rowProps={rowProps} activeRunIds={activeRunIds} column={COLUMN} />;
     } else if (view === 'board') {
         body = <BoardView lanes={lanes} groupBy={groupBy} rowProps={rowProps} activeRunIds={activeRunIds} />;
     } else {
-        body = <ListView rows={rows} rowProps={rowProps} activeRunIds={activeRunIds} sort={sort} onSort={setSort} />;
+        body = <ListView rows={rows} rowProps={rowProps} activeRunIds={activeRunIds} sort={sort} reverse={reverse} onSort={setSort} />;
     }
 
     return (
@@ -184,7 +200,9 @@ export default function AutomationsOverview({
                 already says "All automations", so the row under it gets to
                 work — what to show on the left, how to show it on the right. */}
             <OverviewToolbar
-                hasRows={automations.length > 0}
+                hasRows={automations.length > 0 || filtering}
+                search={search}
+                reverse={reverse}
                 state={state}
                 onState={setState}
                 stateOptions={stateOptions}
@@ -200,15 +218,27 @@ export default function AutomationsOverview({
                 onView={setView}
                 sort={sort}
                 onSort={setSort}
-                groupBy={groupBy}
-                onGroup={setGroupBy}
-                onCreate={onCreate}
+                groupBy={view === 'cards' ? cardGroup : groupBy}
+                onGroup={view === 'cards' ? setCardsBy : setGroupBy}
+                onCreate={hasCreateMenu ? null : onCreate}
                 onCreateBlock={onCreateBlock}
                 onCreateFolder={onCreateFolder ? () => setFolderDialogOpen(true) : null}
                 canCreate={canCreate}
             />
 
-            <div className={`flex-1 min-h-0 ${view === 'board' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+            {loadFailed && automations.length > 0 && (
+                <div role="alert" className="px-4 py-2 flex items-center gap-2 text-sm text-[var(--warning-ink)] bg-[var(--warning)]/10">
+                    <CircleAlert size={16} aria-hidden="true" />
+                    {t('automation_library.stale', 'Could not refresh. These results may be out of date.')}
+                    {onRetry && <button type="button" className="underline" onClick={onRetry}>{t('studio_misc.overview.retry', 'Try again')}</button>}
+                </div>
+            )}
+            {matchingBlocks && !blocksOnly && (
+                <div className="max-h-[30%] overflow-y-auto px-4 pb-2 border-b border-[var(--border-default)]">
+                    {matchingBlocks}
+                </div>
+            )}
+            <div ref={scroller} className={`flex-1 min-h-0 ${view === 'board' && rows.length ? 'overflow-hidden' : 'overflow-auto'} ${view === 'cards' ? 'bg-[var(--bg-tertiary)]/30' : ''}`}>
                 {body}
             </div>
             {folderDialogOpen && (
@@ -221,7 +251,7 @@ export default function AutomationsOverview({
     );
 }
 
-function NewFolderDialog({ onCreate, onClose }: NewFolderDialogProps) {
+export function NewFolderDialog({ onCreate, onClose }: NewFolderDialogProps) {
     const { t } = useTranslation();
     const [name, setName] = useState('');
     const commit = () => { if (name.trim()) onCreate(name); };
@@ -263,8 +293,3 @@ function NewFolderDialog({ onCreate, onClose }: NewFolderDialogProps) {
         </Modal>
     );
 }
-
-// ── Building blocks shared by the three views ───────────────────────
-
-// ── Board ────────────────────────────────────────────────────────────
-

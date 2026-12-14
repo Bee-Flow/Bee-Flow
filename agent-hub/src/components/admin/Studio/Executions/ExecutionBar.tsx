@@ -6,7 +6,7 @@ import { formatDuration, formatRelative, formatExpiry } from '../AutomationsStud
 import { RunStatusBadge, DryRunBadge } from '../AutomationsStudio/RunStatusBits';
 import type { RunLogRow } from './runLogSentence';
 import { isWaitingRun, stopDiscards } from './runStop';
-import { logger } from '@/utils/logger';
+import { useRunClipboard } from './useRunClipboard';
 import { mayStartRun, runStartRefusal, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 
 /** The run the bar describes: a log row, plus the lineage and pause fields only the single-run read carries. */
@@ -76,15 +76,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
         }
     };
 
-    const copyLink = () => {
-        try {
-            if (!run) return;
-            const url = new URL(window.location.href);
-            url.searchParams.set('view', 'runs');
-            url.searchParams.set('run', run.id);
-            navigator.clipboard?.writeText(url.toString());
-        } catch (err) { logger.debug('clipboard blocked', err); }
-    };
+    const { copyRun, manualCopy } = useRunClipboard();
 
     return (
         // @container/runbar: under 72rem of its own width (a laptop) the two
@@ -200,7 +192,8 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                             </>
                         )}
                         <button
-                            onClick={copyLink}
+                            type="button"
+                            onClick={() => copyRun(run.id, 'link')}
                             aria-label={t('studio_misc.runbar.copy_link', 'Copy link')}
                             className={SECONDARY}
                             title={t('studio_misc.runbar.copy_link_title', 'Copy a link to this run')}
@@ -221,6 +214,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                     </div>
                 </>
             )}
+            {manualCopy}
             {actionError && (
                 <div className="w-full mt-1 text-xs text-red-600 dark:text-red-400" role="alert">{actionError}</div>
             )}

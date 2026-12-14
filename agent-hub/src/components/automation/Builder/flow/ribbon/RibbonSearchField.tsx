@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { IntegrationLogo } from './jsComponents';
 import type { KeyboardEvent, RefObject } from 'react';
 import { Search } from 'lucide-react';
@@ -6,7 +6,8 @@ import { stepDragProps } from '../stepDrag';
 import useTranslation from '@/hooks/useTranslation';
 import type { RibbonResult } from './ribbonSearch';
 import type { StepPayload } from './ribbonCategories';
-import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { useStepSearch } from '../useStepSearch';
+import { useCloseOnOutside } from './useRibbonData';
 
 type AddFn = (payload: StepPayload) => void;
 
@@ -39,14 +40,14 @@ function ResultRow({ id, result: r, active, onHover, onPick }: {
             onMouseDown={(e) => e.preventDefault()}
             onClick={onPick}
             {...(r.disabled ? null : stepDragProps(r.payload))}
-            className={`flex items-start gap-2.5 px-3 py-1.5 cursor-pointer ${active ? 'bg-[var(--bg-secondary)]' : ''} ${r.disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+            className={`flex items-start gap-2.5 px-3 py-1.5 cursor-pointer ${active ? 'bg-[var(--bg-tertiary)] ring-1 ring-inset ring-[var(--border-default)]' : ''} ${r.disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
         >
             <span className={`shrink-0 mt-0.5 h-6 w-6 rounded-md bg-[var(--bg-secondary)] grid place-items-center ${tone}`}>
                 {Icon ? <Icon size={14} /> : <IntegrationLogo integrationId={r.integrationId} tool={r.tool} size={14} />}
             </span>
             <span className="min-w-0 flex-1">
                 <span className="block text-sm text-[var(--text-primary)] truncate">{r.label}</span>
-                <span className="block text-[11px] leading-snug text-[var(--text-tertiary)] truncate">
+                <span className="block text-xs leading-snug text-[var(--text-tertiary)] truncate">
                     {r.disabled ? r.disabledReason : [...new Set([r.context, r.secondary].filter(Boolean))].join(' · ')}
                 </span>
             </span>
@@ -61,37 +62,32 @@ function ResultRow({ id, result: r, active, onHover, onPick }: {
  */
 export default function RibbonSearchField({ query, onQueryChange, results, onAdd, inputRef }: Props) {
     const { t } = useTranslation();
-    const listId = useId();
     const wrapRef = useRef<HTMLDivElement | null>(null);
     const [open, setOpen] = useState(false);
-    const [active, setActive] = useState(0);
     const showList = open && query.trim().length > 0;
 
-    useAdjustOnChange([query], () => setActive(0));
-    // Outside click closes. Capture phase: the canvas stops mousedown propagation.
-    useEffect(() => {
-        if (!showList) return undefined;
-        const onDown = (e: MouseEvent) => {
-            if (wrapRef.current && e.target instanceof Node && wrapRef.current.contains(e.target)) return;
-            setOpen(false);
-        };
-        document.addEventListener('mousedown', onDown, true);
-        return () => document.removeEventListener('mousedown', onDown, true);
-    }, [showList]);
+    const close = useCallback(() => setOpen(false), []);
+    useCloseOnOutside(showList ? 'search' : null, close, wrapRef);
 
-    const pick = (r: RibbonResult | undefined) => {
-        if (!r || r.disabled) return;
-        onAdd(r.payload);
+    const search = useStepSearch(query, results, (item) => {
+        onAdd(item.payload);
         onQueryChange('');
         setOpen(false);
         inputRef.current?.blur();
-    };
+    });
 
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(i => Math.min(i + 1, Math.max(results.length - 1, 0))); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(i - 1, 0)); }
-        else if (e.key === 'Enter') { e.preventDefault(); pick(results[active]); }
-        else if (e.key === 'Escape') { e.preventDefault(); onQueryChange(''); setOpen(false); inputRef.current?.blur(); }
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onQueryChange('');
+            setOpen(false);
+            inputRef.current?.blur();
+        } else {
+            if (e.key === 'ArrowDown') setOpen(true);
+            if (showList) search.onKeyDown(e);
+        }
     };
 
     return (
@@ -103,9 +99,9 @@ export default function RibbonSearchField({ query, onQueryChange, results, onAdd
                     type="text"
                     role="combobox"
                     aria-expanded={showList}
-                    aria-controls={listId}
+                    aria-controls={showList ? search.listId : undefined}
                     aria-autocomplete="list"
-                    aria-activedescendant={showList && results[active] ? `${listId}-${active}` : undefined}
+                    aria-activedescendant={showList ? search.activeId : undefined}
                     aria-label={t('automations.ribbon.search_label', 'Add a step')}
                     value={query}
                     placeholder={t('automations.ribbon.search_placeholder', 'Add a step…')}
@@ -118,10 +114,10 @@ export default function RibbonSearchField({ query, onQueryChange, results, onAdd
             </label>
             {showList && (
                 <div
-                    id={listId}
+                    id={search.listId}
                     role="listbox"
                     aria-label={t('automations.ribbon.search_results', 'Steps')}
-                    className="absolute left-0 top-full mt-1 w-[340px] max-h-[60vh] overflow-y-auto custom-scrollbar z-[60] rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] shadow-xl py-1"
+                    className="absolute left-0 top-full mt-1 w-[min(360px,calc(100vw-24px))] max-h-[60vh] overflow-y-auto custom-scrollbar z-[60] rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] shadow-xl py-1"
                 >
                     {results.length === 0 ? (
                         <div className="px-3 py-2 text-[12px] text-[var(--text-tertiary)]">
@@ -130,11 +126,11 @@ export default function RibbonSearchField({ query, onQueryChange, results, onAdd
                     ) : results.map((r, i) => (
                         <ResultRow
                             key={`${r.payload?.kind}:${r.key}:${r.label}`}
-                            id={`${listId}-${i}`}
+                            id={search.optionId(i)}
                             result={r}
-                            active={i === active}
-                            onHover={() => setActive(i)}
-                            onPick={() => pick(r)}
+                            active={i === search.active}
+                            onHover={() => search.setActive(i)}
+                            onPick={() => search.pick(r)}
                         />
                     ))}
                 </div>

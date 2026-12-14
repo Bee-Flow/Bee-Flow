@@ -303,6 +303,7 @@ function matchesQuery(run: DemoRun, q: string): boolean {
 function filtered(runs: DemoRun[], query: URLSearchParams, withStatus: boolean): DemoRun[] {
     const since = query.get('since');
     const until = query.get('until');
+    const trigger = query.get('triggerKind');
     const tests = query.get('tests') || 'include';
     const q = (query.get('q') || '').trim();
     const by = query.get('startedBy');
@@ -311,6 +312,7 @@ function filtered(runs: DemoRun[], query: URLSearchParams, withStatus: boolean):
     const checks: Array<(r: DemoRun) => boolean> = [
         r => !since || r.startedAt >= since,
         r => !until || r.startedAt <= until,
+        r => !trigger || r.triggerKind === trigger,
         r => (tests === 'exclude' ? !r.isTest : tests === 'only' ? r.isTest : true),
         r => !q || matchesQuery(r, q),
         r => !who || r.startedBy?.id === who,
@@ -350,7 +352,8 @@ function recentFacets(state: RunState, query: URLSearchParams) {
     const only = query.get('automationId');
     const status: Record<string, number> = {};
     const triggerKind: Record<string, number> = {};
-    for (const r of state.runs.filter(x => x.startedAt >= since && (!only || x.automationId === only))) {
+    const included = filtered(state.runs, query, false);
+    for (const r of included.filter(x => x.startedAt >= since && (!only || x.automationId === only))) {
         status[r.status] = (status[r.status] || 0) + 1;
         triggerKind[r.triggerKind] = (triggerKind[r.triggerKind] || 0) + 1;
     }

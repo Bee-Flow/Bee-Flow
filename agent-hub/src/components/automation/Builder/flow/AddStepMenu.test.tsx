@@ -199,9 +199,8 @@ describe('AddStepMenu — a step the graph cannot accept', () => {
 
     it('does not claim it is impossible when the caller never said', async () => {
         const user = userEvent.setup();
-        // The edge-drop popover passes no hasFormTrigger at all. Defaulting to
-        // "blocked" made every form step permanently unreachable from there,
-        // form trigger or not.
+        // Legacy callers may omit hasFormTrigger. Only an explicit false
+        // means form steps must be blocked.
         const onAdd = renderFlow(partial<Parameters<typeof renderFlow>[0]>({}));
         expect(formRow()!.getAttribute('aria-disabled')).toBeNull();
         await user.click(formRow()!);
@@ -295,5 +294,48 @@ describe('AddStepMenu — the two smart lists do not repeat each other', () => {
             onAdd={() => {}}
         />);
         expect(screen.queryByText('Frequently used')).toBeNull();
+    });
+});
+
+describe('AddStepMenu — keyboard search when inserting at a specific point', () => {
+    beforeEach(cleanup);
+
+    it('moves through search results, resets on edit and adds the selected step once', async () => {
+        const user = userEvent.setup();
+        const onAdd = vi.fn();
+        const onAfterAdd = vi.fn();
+        render(<AddStepMenu scope={{ catalog: CATALOG }} showSearch autoFocus onAdd={onAdd} onAfterAdd={onAfterAdd} />);
+        const field = screen.getByRole('combobox', { name: /Search steps/i });
+        expect(field).toHaveFocus();
+        await user.type(field, 'drive');
+        const options = screen.getAllByRole('option');
+        expect(options.length).toBeGreaterThan(1);
+        expect(field).toHaveAttribute('aria-activedescendant', options[0].id);
+        await user.keyboard('{ArrowDown}');
+        expect(options[1]).toHaveAttribute('aria-selected', 'true');
+        expect(field).toHaveAttribute('aria-activedescendant', options[1].id);
+        await user.clear(field);
+        await user.type(field, 'notification');
+        expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
+        await user.keyboard('{Enter}');
+        expect(onAdd).toHaveBeenCalledOnce();
+        expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ kind: 'notification' }));
+        expect(onAfterAdd).toHaveBeenCalledOnce();
+    });
+
+    it('never inserts disabled results or the previous selection after a failed search', async () => {
+        const user = userEvent.setup();
+        const onAdd = vi.fn();
+        render(<AddStepMenu scope={{ catalog: CATALOG, hasFormTrigger: false }} showSearch onAdd={onAdd} />);
+        const field = screen.getByRole('combobox');
+        await user.type(field, 'Form: ask for more info');
+        expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-disabled', 'true');
+        await user.keyboard('{Enter}');
+        await user.clear(field);
+        await user.type(field, 'zzqzqr');
+        expect(screen.queryByRole('option')).toBeNull();
+        expect(field).not.toHaveAttribute('aria-activedescendant');
+        await user.keyboard('{ArrowUp}{Enter}');
+        expect(onAdd).not.toHaveBeenCalled();
     });
 });

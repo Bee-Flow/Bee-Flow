@@ -2,12 +2,18 @@ import { PALETTES } from '@/core/theme/tokens';
 
 import { buttonColors, BUTTON_VARIANTS } from './Button';
 import { pillColors } from './Chip';
-import { parseColor, tint } from './tint';
+import { mixWithBlack, parseColor, tint } from './tint';
 import { chipColors, tonePair, TONES } from './tones';
 
 const colors = { ...PALETTES.light, accentText: '#6b7280', cardBorder: '', accentFill: '', accentFillFg: '' };
 
 describe('tint', () => {
+    it('mixes status fills with black in sRGB including partially transparent inputs', () => {
+        expect(mixWithBlack('#fff', 72)).toBe('rgba(184, 184, 184, 1)');
+        expect(mixWithBlack('rgba(150, 90, 30, 0.5)', 50)).toBe('rgba(50, 30, 10, 0.75)');
+        expect(mixWithBlack('unknown', 72)).toBe('unknown');
+    });
+
     it('is color-mix with transparent: the colour at n% of its alpha', () => {
         expect(tint('#ef4444', 10)).toBe('rgba(239, 68, 68, 0.1)');
         expect(tint('#fff', 15)).toBe('rgba(255, 255, 255, 0.15)');

@@ -118,7 +118,7 @@ function RunsTabBody({
 
     const invalidate = useInvalidateRuns();
     // Heartbeats say nothing new; every other event may change a row.
-    useRunStream({ enabled: active, automationId, onEvent: (type) => { if (type !== 'step.heartbeat') invalidate(); } });
+    useRunStream({ enabled: active, automationId, onResume: invalidate, onEvent: (type) => { if (type !== 'step.heartbeat') invalidate(); } });
 
     const selectStep = useCallback((sid: string | null) => {
         setStepId(sid);

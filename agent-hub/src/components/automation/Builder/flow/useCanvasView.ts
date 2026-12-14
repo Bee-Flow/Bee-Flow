@@ -110,7 +110,7 @@ export function useCanvasView({
         [validation, definition, sidecar],
     );
     return {
-        fitAroundFurniture, mountFitOptions, hasInline, inlineExpandedIds, inlineTriggerIds, inLoopBody, absPositionOf,
+        fitAroundFurniture, mountFitOptions, measuredKey, hasInline, inlineExpandedIds, inlineTriggerIds, inLoopBody, absPositionOf,
         scopeAtPoint, wrapperRef, presenter, togglePresenter, runByStep, shortCanvas, legendOpen, toggleLegend,
         edgeColorMode, setEdgeColorMode, hasPiiData, issuesByStep,
     };

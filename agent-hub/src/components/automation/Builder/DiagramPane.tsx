@@ -233,7 +233,7 @@ const DiagramPaneInner = forwardRef(function DiagramPaneInner({
     const { t } = useTranslation();
     const rf = useReactFlow();
     const {
-        fitAroundFurniture, mountFitOptions, hasInline, inlineExpandedIds, inlineTriggerIds, inLoopBody, absPositionOf,
+        fitAroundFurniture, mountFitOptions, measuredKey, hasInline, inlineExpandedIds, inlineTriggerIds, inLoopBody, absPositionOf,
         scopeAtPoint, wrapperRef, presenter, togglePresenter, runByStep, shortCanvas, legendOpen, toggleLegend,
         edgeColorMode, setEdgeColorMode, hasPiiData, issuesByStep,
     } = useCanvasView({
@@ -270,7 +270,7 @@ const DiagramPaneInner = forwardRef(function DiagramPaneInner({
         catalog, t, cameraInsetLeft, ribbonRootRef, replayStepId, absPositionOf, baseRuntimeContext,
     });
 
-    useDiagramHandle(ref, wrapperRef, rf);
+    useDiagramHandle(ref, wrapperRef, rf, measuredKey, reducedMotion);
 
     // The edit interactions (flow/useCanvasEditing.ts).
     const edit = useCanvasEditing({

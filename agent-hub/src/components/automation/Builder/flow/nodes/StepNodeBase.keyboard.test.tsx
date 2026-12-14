@@ -1,28 +1,11 @@
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { render, screen, cleanup } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import StepNodeBase from './StepNodeBase';
 import { NodeRuntimeContext } from '../NodeRuntimeContext';
 
-/**
- * A step you can reach with Tab and cannot open with the keyboard.
- *
- * The card has carried `tabIndex={0}` since the redesign, so it takes focus —
- * and a step is OPENED by React Flow's `onNodeClick` (DiagramPane), which is a
- * mouse event on the wrapper this card sits inside. There was no key handler
- * anywhere between the two. So a keyboard-only user could Tab across every
- * step on the canvas and enter none of them: the five action buttons on the
- * card are individually reachable, but the step itself — the thing the whole
- * canvas exists to open — was not.
- *
- * It was also announced as nothing. A focusable element with no role and no
- * accessible name reads as "group" or as its own text content, so eleven
- * e-mail steps were eleven identical announcements.
- *
- * `.click()` rather than a second open-path on purpose: the click bubbles to
- * React Flow's own handler, so the keyboard does exactly what the mouse does
- * and cannot drift from it.
- */
+// Opening a step must bubble to React Flow. Its other actions stay independent.
 function renderCard(props = {}) {
     return render(
         <ReactFlowProvider>
@@ -46,10 +29,17 @@ describe('a step card can be opened from the keyboard', () => {
     it('is a button with the step\'s own name, not an unnamed focusable div', () => {
         renderCard();
         const el = card();
-        expect(el.getAttribute('tabindex')).toBe('0');
+        expect(el.tagName).toBe('BUTTON');
+        expect(el.tabIndex).toBe(0);
+        expect(el.querySelector('button')).toBeNull();
         // Name first, then type: the name is what tells one step from the next,
         // and a canvas of eleven "Send e-mail"s is no list at all.
         expect(el.getAttribute('aria-label')).toBe('Forecast, AI step');
+    });
+
+    it('announces an unchanged default label only once', () => {
+        renderCard({ name: 'AI step' });
+        expect(screen.getByRole('button', { name: 'AI step' })).toHaveAttribute('data-step-open', 's7');
     });
 
     it('falls back to the type, then to a plain word — never to no name at all', () => {
@@ -61,7 +51,8 @@ describe('a step card can be opened from the keyboard', () => {
         expect(screen.getByRole('button', { name: 'Step' })).toBeTruthy();
     });
 
-    it('Enter and Space click the card, which is what opens the step', () => {
+    it('Enter and Space click the card, which is what opens the step', async () => {
+        const user = userEvent.setup();
         const onClick = vi.fn();
         const { container } = render(
             <ReactFlowProvider>
@@ -78,19 +69,41 @@ describe('a step card can be opened from the keyboard', () => {
             </ReactFlowProvider>,
         );
         const el = screen.getByRole('button', { name: 'Forecast, AI step' });
-        fireEvent.keyDown(el, { key: 'Enter' });
+        el.focus();
+        await user.keyboard('{Enter}');
         expect(onClick).toHaveBeenCalledTimes(1);
-        fireEvent.keyDown(el, { key: ' ' });
+        await user.keyboard(' ');
         expect(onClick).toHaveBeenCalledTimes(2);
         // Anything else is left to the canvas — arrows pan, Del deletes, and
         // the five single-letter shortcuts live in DiagramPane.
-        fireEvent.keyDown(el, { key: 'ArrowRight' });
-        fireEvent.keyDown(el, { key: 'a' });
+        await user.keyboard('{ArrowRight}a');
         expect(onClick).toHaveBeenCalledTimes(2);
         expect(container).toBeTruthy();
     });
 
-    it('a key pressed on a control INSIDE the card does not re-open the step', () => {
+    it('offers the first step on a lone trigger without hover or focus', async () => {
+        const user = userEvent.setup();
+        const onAddAfter = vi.fn();
+        render(
+            <ReactFlowProvider>
+                <NodeRuntimeContext.Provider value={{
+                    primaryTriggerId: 'start',
+                    triggerIds: new Set(['start']),
+                    stepTypeById: new Map([['start', 'trigger']]),
+                }}>
+                    <StepNodeBase nodeId="start" icon={null} typeLabel="Trigger" name="Manual" onAddAfter={onAddAfter} />
+                </NodeRuntimeContext.Provider>
+            </ReactFlowProvider>,
+        );
+        const action = screen.getByRole('button', { name: 'Add next step' });
+        expect(action.textContent).toBe('Add next step');
+        await user.click(action);
+        expect(onAddAfter).toHaveBeenCalledWith('start');
+    });
+
+    it('an action beside the card does not re-open the step', async () => {
+        const user = userEvent.setup();
+        const onAddAfter = vi.fn();
         // The action buttons have their own handlers; Enter on "Delete step"
         // must delete, not open the step underneath it.
         const onClick = vi.fn();
@@ -101,13 +114,15 @@ describe('a step card can be opened from the keyboard', () => {
                         pinnedById: new Set(), disabledById: new Set(), triggerIds: new Set(), attachedIds: new Set(),
                         typeGroupById: new Map(), stepTypeById: new Map(), stepNumberById: new Map(),
                     }}>
-                        <StepNodeBase nodeId="s7" icon={null} typeLabel="AI step" name="Forecast" onAddAfter={() => {}} />
+                        <StepNodeBase nodeId="s7" icon={null} typeLabel="AI step" name="Forecast" onAddAfter={onAddAfter} />
                     </NodeRuntimeContext.Provider>
                 </div>
             </ReactFlowProvider>,
         );
         const inner = screen.getByRole('button', { name: 'Add next step' });
-        fireEvent.keyDown(inner, { key: 'Enter' });
+        inner.focus();
+        await user.keyboard('{Enter}');
+        expect(onAddAfter).toHaveBeenCalledOnce();
         expect(onClick).not.toHaveBeenCalled();
     });
 });

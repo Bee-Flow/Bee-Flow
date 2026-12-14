@@ -33,16 +33,17 @@ interface RunBannerProps {
     onOpenFormOverlay?: (() => void) | null;
 }
 
-const SECONDARY_BUTTON = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-default)] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition';
-const PRIMARY_BUTTON = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition hover:opacity-90 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]';
+const SECONDARY_BUTTON = 'inline-flex items-center justify-center min-h-9 shrink-0 whitespace-nowrap gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-default)] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition';
+const PRIMARY_BUTTON = 'inline-flex items-center justify-center min-h-9 shrink-0 whitespace-nowrap gap-1.5 px-2.5 py-1 rounded-lg font-semibold transition hover:opacity-90 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]';
 
 export default function RunBanner({
     runFocus, now, ticking, runIdentity = null, onDismissRun = null,
     onShowRun = null, formUrl = null, onOpenFormOverlay = null,
 }: RunBannerProps) {
     const { t, locale } = useTranslation();
-    const end = bannerElapsedEnd(runFocus, now, ticking);
-    const elapsed = runFocus.startedAt && end != null ? formatElapsed(runFocus.startedAt, end) : null;
+    const start = runIdentity?.startedAt ?? runFocus.startedAt;
+    const end = bannerElapsedEnd(runFocus, now, ticking, runIdentity?.finishedAt);
+    const elapsed = start && end != null && end >= Date.parse(start) ? formatElapsed(start, end) : null;
     const failed = runFocus.state === 'error';
     // A finished dry run: a notice, not a run in flight (no pulse, no counter).
     const dryDone = runFocus.state === 'dry_done';
@@ -62,65 +63,62 @@ export default function RunBanner({
     const done = Math.min(total, Math.max(0, Number(runFocus.done) || 0));
     return (
         <div
-            className="flex flex-col gap-1.5 pl-3.5 pr-2 py-2 rounded-xl bg-[var(--bg-card)] text-[12px] text-[var(--text-primary)]"
-            style={{ border: `1px solid ${tone}`, boxShadow: 'var(--shadow-popover)' }}
+            className="flex flex-col max-w-[56rem] min-w-0 gap-2 pl-4 pr-2.5 py-2.5 rounded-xl border bg-[var(--bg-card)] text-xs text-[var(--text-primary)]"
+            style={{ borderColor: `color-mix(in srgb, ${tone} 35%, var(--border-default))`, boxShadow: `inset 3px 0 ${tone}, var(--shadow-popover)` }}
             data-testid="canvas-run-banner"
             data-paused={parked ? '' : undefined}
         >
-            <div className="flex items-center gap-3">
-                <span className="relative flex h-2 w-2 shrink-0">
-                    {!failed && !parked && !dryDone && <span className="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping" style={{ background: tone }} />}
-                    <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: tone, boxShadow: `0 0 0 3px color-mix(in srgb, ${tone} 30%, transparent)` }} />
-                </span>
-                <span className="whitespace-nowrap">
-                    <b data-testid="canvas-run-title">{bannerTitle(runFocus, pause, t)}</b>
-                    {runFocus.label && !visitorPage && <span className="text-[var(--text-secondary)]"> · {runFocus.label}</span>}
-                    {total > 0 && failed && (
-                        <span className="text-[var(--text-tertiary)] tabular-nums" data-testid="canvas-run-steps-done">
-                            {' · '}{total === 1
-                                ? t('automations.canvas.run_steps_done_one', '{done} of {total} step completed', { done, total })
-                                : t('automations.canvas.run_steps_done_other', '{done} of {total} steps completed', { done, total })}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className={dryDone ? 'flex-auto min-w-0' : 'flex-1 min-w-[min(100%,16rem)]'}>
+                    <div className="flex min-w-0 items-center gap-2">
+                        <span className="relative flex h-2 w-2 shrink-0">
+                            {!failed && !parked && !dryDone && <span className="absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping motion-reduce:animate-none" style={{ background: tone }} />}
+                            <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: tone, boxShadow: `0 0 0 3px color-mix(in srgb, ${tone} 20%, transparent)` }} />
                         </span>
-                    )}
-                    {total > 0 && !failed && !dryDone && <span className="text-[var(--text-tertiary)] tabular-nums"> · {done}/{total}</span>}
-                    {/* WHICH run: a test run or a run, and when it started in absolute
-                        time — the relative age alone is easy to miss. Absent when
-                        the host already names the run elsewhere. */}
-                    {failed && runIdentity && (
-                        <span className="text-[var(--text-secondary)]" data-testid="canvas-run-identity" title={runIdentity.id || undefined}>
-                            {' · '}{runIdentity.kind === 'test' ? t('automations.canvas.run_kind_test', 'Test run') : t('automations.canvas.run_kind_run', 'Run')}
-                            {runIdentity.startedAt && ` ${formatDate(runIdentity.startedAt, { withTime: true, locale })}`}
+                        <span className="min-w-0 text-[13px] leading-5 [overflow-wrap:anywhere]">
+                            <b data-testid="canvas-run-title" role="status">{bannerTitle(runFocus, pause, t)}</b>
+                            {runFocus.label && !visitorPage && <span className="text-[var(--text-primary)] font-medium"> · {runFocus.label}</span>}
                         </span>
+                        {total > 0 && !dryDone && <ProgressSlots total={total} done={done} failed={failed} tone={tone} doneTone={doneTone} />}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 leading-[18px] text-[var(--text-secondary)] tabular-nums">
+                        {total > 0 && failed && (
+                            <span data-testid="canvas-run-steps-done">
+                                {total === 1
+                                    ? t('automations.canvas.run_steps_done_one', '{done} of {total} step completed', { done, total })
+                                    : t('automations.canvas.run_steps_done_other', '{done} of {total} steps completed', { done, total })}
+                            </span>
+                        )}
+                        {total > 0 && !failed && !dryDone && <span>{done}/{total}</span>}
+                        {failed && runIdentity && (
+                            <span data-testid="canvas-run-identity" title={runIdentity.id || undefined}>
+                                {runIdentity.kind === 'test' ? t('automations.canvas.run_kind_test', 'Test run') : t('automations.canvas.run_kind_run', 'Run')}
+                                {runIdentity.startedAt && ` ${formatDate(runIdentity.startedAt, { withTime: true, locale })}`}
+                            </span>
+                        )}
+                        {elapsed && (
+                            <span data-testid="canvas-run-elapsed">
+                                {parked && <Pause size={10} className="inline -mt-px mr-0.5" aria-hidden="true" />}{elapsed}
+                            </span>
+                        )}
+                    </div>
+                </div>
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 empty:hidden">
+                    {runFocus.stepId && onShowRun && (
+                        <button
+                            type="button"
+                            onClick={onShowRun}
+                            title={t('automations.canvas_south_bar.centre_the_canvas_on_this_step', 'Centre the canvas on this step')}
+                            className={SECONDARY_BUTTON}
+                        >
+                            <Crosshair size={14} /> {t('automations.canvas.run_show', 'Go to step')}
+                        </button>
                     )}
-                    {/* How long this has been going. It is the reason someone
-                        looks at the banner twice — "still running" and "running
-                        for twelve minutes" are different facts. A waiting run's
-                        clock stopped when it paused. */}
-                    {elapsed && (
-                        <span className="text-[var(--text-tertiary)] tabular-nums" data-testid="canvas-run-elapsed">
-                            {' · '}{parked && <Pause size={10} className="inline -mt-px mr-0.5" aria-hidden="true" />}{elapsed}
-                        </span>
-                    )}
-                </span>
-                {total > 0 && !dryDone && <ProgressSlots total={total} done={done} failed={failed} tone={tone} doneTone={doneTone} />}
-                {runFocus.stepId && onShowRun && (
-                    <button
-                        type="button"
-                        onClick={onShowRun}
-                        title={t('automations.canvas_south_bar.centre_the_canvas_on_this_step', 'Centre the canvas on this step')}
-                        className={SECONDARY_BUTTON}
-                    >
-                        <Crosshair size={12} /> {t('automations.canvas.run_show', 'Go to step')}
-                    </button>
-                )}
-                <PauseActions runFocus={runFocus} runIdentity={runIdentity} formUrl={formUrl} onOpenFormOverlay={onOpenFormOverlay} />
-                {failed && <FailureActions runIdentity={runIdentity} onDismissRun={onDismissRun} />}
-                {dryDone && (
-                    <FailureActions
-                        runIdentity={runIdentity} onDismissRun={onDismissRun}
-                        dismissLabel={t('automations.canvas.run_dry_dismiss', 'Dismiss the dry-run notice')}
-                    />
-                )}
+                    <PauseActions runFocus={runFocus} runIdentity={runIdentity} formUrl={formUrl} onOpenFormOverlay={onOpenFormOverlay} />
+                    {failed && <FailureActions runIdentity={runIdentity} onDismissRun={onDismissRun} />}
+                    {dryDone && <FailureActions runIdentity={runIdentity} onDismissRun={onDismissRun}
+                        dismissLabel={t('automations.canvas.run_dry_dismiss', 'Dismiss the dry-run notice')} />}
+                </div>
             </div>
             {parked && pause?.isTest && pause.versionBehind && <VersionBehindNotice runId={runIdentity?.id ?? null} pause={pause} />}
         </div>
@@ -130,7 +128,7 @@ export default function RunBanner({
 /** Where the run got to, one slot per step (at most twelve). */
 function ProgressSlots({ total, done, failed, tone, doneTone }: { total: number; done: number; failed: boolean; tone: string; doneTone: string }) {
     return (
-        <span className="flex items-center gap-[3px]" aria-hidden="true" data-testid="canvas-run-progress">
+        <span className="flex items-center min-w-0 flex-1 max-w-[9rem] gap-[3px] @max-[32rem]/canvas:hidden" aria-hidden="true" data-testid="canvas-run-progress">
             {Array.from({ length: Math.min(total, 12) }, (_, i) => {
                 const slot = total <= 12 ? i : Math.round((i / 11) * (total - 1));
                 const state = slot < done ? 'done' : slot === done && !failed ? 'current' : slot === done && failed ? 'failed' : 'todo';
@@ -139,7 +137,7 @@ function ProgressSlots({ total, done, failed, tone, doneTone }: { total: number;
                 const bg = state === 'done' ? doneTone
                     : (state === 'current' || state === 'failed') ? tone
                     : 'var(--bg-tertiary)';
-                return <span key={i} className="h-1.5 w-3.5 rounded-[3px]" style={{ background: bg }} />;
+                return <span key={i} className="h-1.5 flex-1 max-w-3.5 rounded-full" style={{ background: bg }} />;
             })}
         </span>
     );
@@ -206,14 +204,14 @@ function FormActions({ runIdentity, formUrl, onOpenFormOverlay }: Omit<PauseActi
                     data-testid="canvas-run-open-form-tab"
                     aria-label={t('automations.canvas.open_form_new_tab', 'Open in a new tab')}
                     title={t('automations.canvas.open_form_new_tab', 'Open in a new tab')}
-                    className="inline-flex items-center justify-center p-1.5 rounded-lg border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] transition"
+                    className="inline-flex items-center justify-center size-9 rounded-lg border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] transition"
                 >
                     <ExternalLink size={12} />
                 </a>
             )}
             {openRun && runId && (
                 <button type="button" onClick={() => openRun(runId)} data-testid="canvas-run-view" className={SECONDARY_BUTTON}>
-                    <Play size={12} /> {t('automations.canvas.run_view', 'View run')}
+                    <Play size={14} /> {t('automations.canvas.run_view', 'View run')}
                 </button>
             )}
         </>
@@ -241,7 +239,7 @@ function FailureActions({ runIdentity, onDismissRun, dismissLabel }: { runIdenti
         <>
             {openRunId && openRun && (
                 <button type="button" onClick={() => openRun(openRunId)} data-testid="canvas-run-view" className={SECONDARY_BUTTON}>
-                    <Play size={12} /> {t('automations.canvas.run_view', 'View run')}
+                    <Play size={14} /> {t('automations.canvas.run_view', 'View run')}
                 </button>
             )}
             {onDismissRun && (
@@ -251,7 +249,7 @@ function FailureActions({ runIdentity, onDismissRun, dismissLabel }: { runIdenti
                     data-testid="canvas-run-dismiss"
                     aria-label={dismissText}
                     title={dismissText}
-                    className="inline-flex items-center justify-center p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] transition"
+                    className="inline-flex items-center justify-center size-9 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] transition"
                 >
                     <X size={12} />
                 </button>
@@ -270,7 +268,7 @@ function VersionBehindNotice({ runId, pause }: { runId: string | null; pause: Ru
     const [keptFor, setKeptFor] = useState<string | null>(null);
     if (runId && keptFor === runId) return null;
     return (
-        <div className="flex items-center gap-2 border-t border-[var(--border-default)] pt-1.5 text-[var(--text-secondary)]" data-testid="canvas-run-version-behind">
+        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-default)] pt-1.5 text-[var(--text-secondary)]" data-testid="canvas-run-version-behind">
             <History size={12} className="shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">{t('automations.canvas.run_version_behind', 'This test started on an older version')}</span>
             <button type="button" onClick={() => setKeptFor(runId)} data-testid="canvas-run-keep-version" className={SECONDARY_BUTTON}>

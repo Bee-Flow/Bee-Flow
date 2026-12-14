@@ -6,6 +6,8 @@ import { runPhase, type RunPhaseInput } from '../runs/runPhase';
 export interface IdentifiableRun extends RunPhaseInput {
     id?: string;
     startedAt?: string | number | null;
+    finishedAt?: string | number | null;
+    durationMs?: number | null;
     /** A test of a version the working copy has moved past (server: pausedRunFacts.versionBehind). */
     versionBehind?: unknown;
     /** May the reader decide the approval it waits on (pausedRunFacts.pendingApprovalFor). */
@@ -25,6 +27,20 @@ function waitingOnOf(v: unknown): WaitingOn | null {
     };
 }
 
+function timestamp(value: string | number | null | undefined) {
+    if (value == null) return null;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function runTimes(run: IdentifiableRun | null | undefined) {
+    const startedAt = timestamp(run?.startedAt);
+    const duration = run?.durationMs;
+    const finishedAt = timestamp(run?.finishedAt)
+        ?? (startedAt && typeof duration === 'number' && duration >= 0 ? timestamp(Date.parse(startedAt) + duration) : null);
+    return { startedAt, finishedAt };
+}
+
 /**
  * Which run the canvas banner is about. `state.dryRun` holds the run the
  * builder follows (useFollowedRun: one started here, or my newest after a
@@ -35,9 +51,8 @@ function waitingOnOf(v: unknown): WaitingOn | null {
 export function runIdentityOf(run: IdentifiableRun | null | undefined, onOpen: ((runId: string) => void) | null, actions: RunPauseActions | null = null): RunIdentity {
     const known = run?.profile?.kind != null || run?.mode != null || run?.isTest != null;
     const isTest = !known || runPhase(run).isTest;
-    const startedAt = run?.startedAt == null ? null : new Date(run.startedAt).toISOString();
     const phase = runPhase(run);
-    return { kind: isTest ? 'test' : 'run', id: run?.id || null, startedAt, dryFinished: phase.isDry && phase.phase === 'done', onOpen, pause: pauseOf(run, isTest, actions) };
+    return { kind: isTest ? 'test' : 'run', id: run?.id || null, ...runTimes(run), dryFinished: phase.isDry && phase.phase === 'done', onOpen, pause: pauseOf(run, isTest, actions) };
 }
 
 /** The run's own facts about a wait (GET /runs/:id), with the canvas's actions. */

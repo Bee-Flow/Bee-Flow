@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import IntegrationLogo from './nodes/IntegrationLogo';
 import { buildStepGroups, buildSearchResults, gated } from './stepPalette';
@@ -7,18 +7,18 @@ import type { AddFn, AddStepMenuProps, RecoGroup } from './AddStepMenu.types';
 import type { SearchCandidate } from './stepPalette.types';
 import type { StepPayload } from './ribbon/ribbonCategories';
 import { denseInputClass } from './settings/formStyles';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { GroupBlock } from './GroupBlock';
+import { useStepSearch } from './useStepSearch';
 
 /**
  * Shared "add step" list content — rows, the apps category→app→action tree,
  * and search. Presentation only; positioning/outside-click are owned by the
  * caller (AddStepRibbon dropdown or the edge-drop popover in BuilderShell).
  */
-export default function AddStepMenu({ scope = {}, group = null, showSearch, onAdd, onAfterAdd, autoFocus = false }: AddStepMenuProps) {
+export default function AddStepMenu({ scope = {}, group = null, showSearch, onAdd, onAfterAdd, searchRef, autoFocus = false }: AddStepMenuProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
-    const searchRef = useRef<HTMLInputElement>(null);
     const searchable = showSearch ?? !group;
 
     const add = (payload?: StepPayload | null) => { if (!payload) return; onAdd?.(payload); onAfterAdd?.(); };
@@ -27,6 +27,8 @@ export default function AddStepMenu({ scope = {}, group = null, showSearch, onAd
         () => (query ? buildSearchResults(query, scope) : []),
         [query, scope],
     );
+    const search = useStepSearch(query, results, item => add(item.payload));
+    const searching = Boolean(query.trim());
     const groups = useMemo(
         () => (group ? [group] : buildStepGroups(scope)),
         [group, scope],
@@ -51,25 +53,10 @@ export default function AddStepMenu({ scope = {}, group = null, showSearch, onAd
     // yet, a "next step" cannot be placed at all, so suggesting one — above the
     // triggers, which is all the menu can accept — was noise the user had to
     // scroll past on their very first action.
-    const recoGroups = useMemo(() => {
-        if (group || scope.mode === 'trigger') return [];
-        const out: RecoGroup[] = [];
-        const seen = new Set<string>();
-        const take = (items?: SearchCandidate[] | null) => (Array.isArray(items) ? items : [])
-            .filter((r) => {
-                const id = recoIdentity(r);
-                if (seen.has(id)) return false;
-                seen.add(id);
-                return true;
-            })
-            .map(r => gated(r, scope.hasFormTrigger));
-
-        const suggested = take(scope.suggested);
-        if (suggested.length) out.push({ key: '__suggested', title: 'Suggested next', accent: true, items: suggested });
-        const frequent = take(scope.frequent);
-        if (frequent.length) out.push({ key: '__frequent', title: 'Frequently used', accent: false, items: frequent });
-        return out;
-    }, [group, scope]);
+    const recoGroups = useMemo(
+        () => group || scope.mode === 'trigger' ? [] : recommendations(scope, t),
+        [group, scope, t],
+    );
 
     return (
         <div className="flex flex-col min-h-0">
@@ -79,6 +66,13 @@ export default function AddStepMenu({ scope = {}, group = null, showSearch, onAd
                         <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
                         <input
                             ref={searchRef}
+                            role="combobox"
+                            aria-label={t('automations.add_step_menu.search_steps', 'Search steps…')}
+                            aria-expanded={searching && results.length > 0}
+                            aria-autocomplete="list"
+                            aria-controls={searching && results.length > 0 ? search.listId : undefined}
+                            aria-activedescendant={searching ? search.activeId : undefined}
+                            onKeyDown={search.onKeyDown}
                             type="text"
                             autoFocus={autoFocus}
                             value={query}
@@ -90,8 +84,15 @@ export default function AddStepMenu({ scope = {}, group = null, showSearch, onAd
                 </div>
             )}
             <div className="flex-1 overflow-y-auto custom-scrollbar min-h-0">
-                {query ? (
-                    <SearchResults results={results} q={query} onAdd={add} />
+                {searching ? (
+                    results.length === 0
+                        ? <div role="status" className="px-3 py-6 text-xs text-[var(--text-secondary)] text-center">{t('automations.add_step_menu.no_matches_for', 'No matches for “{query}”', { query })}</div>
+                        : <div id={search.listId} role="listbox" aria-label={t('automations.ribbon.search_results', 'Steps')} className="py-1">
+                            {results.map((r, i) => (
+                                <SearchResultRow key={`${r.key}:${i}`} result={r} q={query} onAdd={add}
+                                    id={search.optionId(i)} active={i === search.active} onHover={() => search.setActive(i)} />
+                            ))}
+                        </div>
                 ) : (
                     <>
                         {recoGroups.map(g => (
@@ -105,6 +106,25 @@ export default function AddStepMenu({ scope = {}, group = null, showSearch, onAd
             </div>
         </div>
     );
+}
+
+function recommendations(scope: NonNullable<AddStepMenuProps['scope']>, t: TranslateFn) {
+    const out: RecoGroup[] = [];
+    const seen = new Set<string>();
+    const take = (items?: SearchCandidate[] | null) => (Array.isArray(items) ? items : [])
+        .filter((r) => {
+            const id = recoIdentity(r);
+            if (seen.has(id)) return false;
+            seen.add(id);
+            return true;
+        })
+        .map(r => gated(r, scope.hasFormTrigger));
+
+    const suggested = take(scope.suggested);
+    if (suggested.length) out.push({ key: '__suggested', title: t('automation_library.suggested_next', 'Suggested next'), accent: true, items: suggested });
+    const frequent = take(scope.frequent);
+    if (frequent.length) out.push({ key: '__frequent', title: t('automations.ribbon.frequently_used', 'Frequently used'), accent: false, items: frequent });
+    return out;
 }
 
 /**
@@ -124,7 +144,7 @@ function recoIdentity(r: SearchCandidate) {
 function RecoBlock({ title, accent, items, onAdd }: { title: string; accent: boolean; items: SearchCandidate[]; onAdd: AddFn }) {
     return (
         <div className="border-b border-[var(--border-default)] last:border-b-0">
-            <div className={`px-3 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide ${accent ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'}`}>
+            <div className={`px-3 pt-2.5 pb-1 text-xs font-semibold uppercase tracking-wide ${accent ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'}`}>
                 {title}
             </div>
             <div className="py-1">
@@ -134,20 +154,14 @@ function RecoBlock({ title, accent, items, onAdd }: { title: string; accent: boo
     );
 }
 
-function SearchResults({ results, q, onAdd }: { results: SearchCandidate[]; q: string; onAdd: AddFn }) {
-    const { t } = useTranslation();
-    if (results.length === 0) {
-        return <div className="px-3 py-6 text-xs text-[var(--text-tertiary)] italic text-center">{t('automations.add_step_menu.no_matches_for', 'No matches for “{query}”', { query: q })}</div>;
-    }
-    return (
-        <div className="py-1">
-            {results.map((r, i) => <SearchResultRow key={`${r.key}:${i}`} result={r} q={q} onAdd={onAdd} />)}
-        </div>
-    );
-}
-
-function SearchResultRow({ result, q, onAdd }: { result: SearchCandidate; q: string; onAdd: AddFn }) {
-    const descId = useId();
+function SearchResultRow({ result, q, onAdd, id, active, onHover }: {
+    result: SearchCandidate;
+    q: string;
+    onAdd: AddFn;
+    id?: string;
+    active?: boolean;
+    onHover?: () => void;
+}) {
     const Icon = result.Icon;
     // Same rule as SimpleRow: a result the graph can't accept is findable and
     // explains itself rather than not being a result at all.
@@ -157,17 +171,18 @@ function SearchResultRow({ result, q, onAdd }: { result: SearchCandidate; q: str
         <div
             {...(disabled ? null : stepDragProps(result.payload))}
             onClick={add}
-            role="button"
-            aria-label={result.label}
-            aria-describedby={disabled || result.secondary ? descId : undefined}
+            id={id}
+            role={id ? 'option' : 'button'}
+            aria-selected={active}
+            onMouseEnter={onHover}
             aria-disabled={disabled || undefined}
-            tabIndex={0}
+            tabIndex={id ? -1 : 0}
             title={disabled ? result.disabledReason : undefined}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add(); } }}
-            className={`group flex items-center gap-3 px-3 py-2 select-none focus:outline-none ${
+            className={`group flex items-center gap-3 px-3 py-2 select-none focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] ${active ? 'bg-[var(--bg-tertiary)] ring-1 ring-inset ring-[var(--border-default)]' : ''} ${
                 disabled
                     ? 'cursor-not-allowed opacity-55'
-                    : 'cursor-pointer hover:bg-[var(--bg-secondary)] focus:bg-[var(--bg-secondary)]'
+                    : 'cursor-pointer hover:bg-[var(--bg-tertiary)] focus:bg-[var(--bg-tertiary)]'
             }`}
         >
             <div className="shrink-0 h-8 w-8 rounded-lg bg-[var(--bg-secondary)] flex items-center justify-center text-[var(--text-secondary)]">
@@ -176,10 +191,10 @@ function SearchResultRow({ result, q, onAdd }: { result: SearchCandidate; q: str
             <div className="min-w-0 flex-1">
                 <div className="text-sm text-[var(--text-primary)] truncate">{highlightMatch(result.label, q)}</div>
                 {disabled
-                    ? <div id={descId} className="text-xs text-[var(--text-tertiary)] italic line-clamp-2">{result.disabledReason}</div>
-                    : result.secondary && <div id={descId} className="text-xs text-[var(--text-tertiary)] truncate">{result.secondary}</div>}
+                    ? <div className="text-xs text-[var(--text-tertiary)] italic line-clamp-2">{result.disabledReason}</div>
+                    : result.secondary && <div className="text-xs text-[var(--text-tertiary)] truncate">{result.secondary}</div>}
             </div>
-            {result.context && <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--text-tertiary)]">{result.context}</span>}
+            {result.context && <span className="shrink-0 text-xs uppercase tracking-wide text-[var(--text-tertiary)]">{result.context}</span>}
         </div>
     );
 }

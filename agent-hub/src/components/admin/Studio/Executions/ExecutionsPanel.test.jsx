@@ -274,14 +274,11 @@ describe('ExecutionsPanel — adopting Back/Forward', () => {
         expect(tableWrapper().className).toBe('h-full min-h-0');
     });
 
-    it('ignores an initialStepId that changes on its own — the selected step is not adopted', () => {
-        // The adoption effect is guarded on initialRunId alone, so a URL that
-        // moves only ?step= (Back/Forward across step selections) does not
-        // reach the view.
+    it('adopts a step-only URL change within the same run', () => {
         const { rerender } = renderPanel({ initialRunId: 'r1', initialStepId: 's1' });
         expect(screen.getByTestId('view').getAttribute('data-initial-step')).toBe('s1');
         rerender(<ExecutionsPanel scope="global" initialRunId="r1" initialStepId="s4" />);
-        expect(screen.getByTestId('view').getAttribute('data-initial-step')).toBe('s1');
+        expect(screen.getByTestId('view').getAttribute('data-initial-step')).toBe('s4');
     });
 });
 

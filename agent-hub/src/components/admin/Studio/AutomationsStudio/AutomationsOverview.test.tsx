@@ -15,7 +15,8 @@ vi.mock('@/utils/scopedStorage', () => ({
 
 import AutomationsOverview from './AutomationsOverview';
 import { stub } from '@/test/mocks';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
+import { useOverviewSession } from './AutomationsOverview/useOverviewSession';
 
 const row = (over: { id?: unknown } = {}) => ({
     id: over.id || Math.random().toString(36).slice(2),
@@ -143,6 +144,7 @@ describe('AutomationsOverview', () => {
     it('filters by folder in any view once the library has folders', async () => {
         const user = userEvent.setup();
         render(<AutomationsOverview automations={stub<ComponentProps<typeof AutomationsOverview>['automations']>(LIB)} rowProps={stub<ComponentProps<typeof AutomationsOverview>['rowProps']>(rowProps)} folders={[{ id: 'f1', name: 'Finance' }]} />);
+        await user.click(screen.getByTestId('automations-overview-filter'));
         // Pills only exist with folders; every org folder keeps a pill, even at 0.
         expect(screen.getByTestId('automations-overview-folder-all').textContent).toBe('Any folder4');
         expect(screen.getByTestId('automations-overview-folder-f1').textContent).toBe('Finance1');
@@ -150,7 +152,8 @@ describe('AutomationsOverview', () => {
         expect(rowTitles()).toEqual(['d']);
         await user.click(screen.getByTestId('automations-overview-folder-__none'));
         expect(rowTitles()).toEqual(['b', 'c', 'a']);
-        // Folder narrowing joins the other pills under Clear.
+        await user.keyboard('{Escape}');
+        // Folder narrowing joins the other pills under Clear; the list stays filtered on dismissal.
         await user.click(screen.getByRole('button', { name: /Clear/ }));
         expect(rowTitles()).toHaveLength(4);
     });
@@ -158,6 +161,7 @@ describe('AutomationsOverview', () => {
     it('offers no folder pills without folders, and recovers when a filtered folder disappears', async () => {
         const user = userEvent.setup();
         const { rerender } = render(<AutomationsOverview automations={stub<ComponentProps<typeof AutomationsOverview>['automations']>(LIB)} rowProps={stub<ComponentProps<typeof AutomationsOverview>['rowProps']>(rowProps)} folders={[]} />);
+        await user.click(screen.getByTestId('automations-overview-filter'));
         expect(screen.queryByTestId('automations-overview-folder-all')).toBeNull();
         rerender(<AutomationsOverview automations={stub<ComponentProps<typeof AutomationsOverview>['automations']>(LIB)} rowProps={stub<ComponentProps<typeof AutomationsOverview>['rowProps']>(rowProps)} folders={[{ id: 'f1', name: 'Finance' }]} />);
         await user.click(screen.getByTestId('automations-overview-folder-f1'));
@@ -202,6 +206,24 @@ describe('AutomationsOverview', () => {
         expect(props.get('d').onMoveToFolder).toHaveBeenCalledTimes(1);
     });
 
+    it('offers useful first steps only when creation is allowed and keeps browsing separate from starting a draft', async () => {
+        const user = userEvent.setup();
+        const onCreate = vi.fn();
+        const onExplore = vi.fn();
+        const { rerender } = render(<AutomationsOverview onCreate={onCreate} onExplore={onExplore} hasCreateMenu />);
+        expect(screen.getByRole('heading', { name: 'Create your first automation' })).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Browse templates' }));
+        expect(onExplore).toHaveBeenLastCalledWith('templates');
+        await user.click(screen.getByRole('button', { name: /Find repeating work/ }));
+        expect(onExplore).toHaveBeenLastCalledWith('repeating');
+        expect(onCreate).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Start from scratch' }));
+        expect(onCreate).toHaveBeenCalledTimes(1);
+        rerender(<AutomationsOverview onCreate={onCreate} onExplore={onExplore} canCreate={false} hasCreateMenu />);
+        expect(screen.queryByRole('button')).toBeNull();
+        expect(screen.getByText('Automations shared with you will appear here.')).toBeVisible();
+    });
+
     it('tells "no automations" apart from "none match the filter"', async () => {
         const user = userEvent.setup();
         const onCreate = vi.fn();
@@ -232,5 +254,113 @@ describe('AutomationsOverview', () => {
         render(<AutomationsOverview automations={[]} loading rowProps={stub<ComponentProps<typeof AutomationsOverview>['rowProps']>(rowProps)} />);
         expect(screen.getByText('Loading…')).toBeTruthy();
         expect(screen.queryByText('No automations yet')).toBeNull();
+    });
+});
+
+describe('AutomationsOverview — navigation and recovery', () => {
+    beforeEach(() => { cleanup(); store.clear(); });
+
+    it('keeps the editor, previous runs and actions keyboard-independent in gallery cards', async () => {
+        const user = userEvent.setup();
+        const item = { id: 'm', title: 'Monthly invoice', isActive: true, lastStatus: 'error', lastRunAt: '2026-04-04T11:00:00Z' };
+        const actions = { automation: item, onOpenRuns: vi.fn(), onSelect: vi.fn(), onCopyId: vi.fn() };
+        render(<AutomationsOverview automations={[item]} rowProps={() => actions} />);
+        const more = screen.getByRole('button', { name: 'More options' });
+        more.focus();
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('menu')).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+        expect(more).toHaveFocus();
+        const runs = screen.getByRole('button', { name: /View runs for Monthly invoice/ });
+        runs.focus();
+        await user.keyboard(' ');
+        expect(actions.onOpenRuns).toHaveBeenCalledOnce();
+        expect(actions.onSelect).not.toHaveBeenCalled();
+        screen.getByRole('button', { name: /^Monthly invoice/ }).focus();
+        await user.keyboard('{Enter}');
+        expect(actions.onSelect).toHaveBeenCalledOnce();
+    });
+
+    it('labels reverse sorting for a screen reader and persists it', async () => {
+        store.set('automationsOverviewView', 'list');
+        const user = userEvent.setup();
+        const rows = [{ id: 'a', title: 'Alpha' }, { id: 'b', title: 'Beta' }];
+        const { unmount } = render(<AutomationsOverview automations={rows} />);
+        const header = screen.getByRole('columnheader', { name: 'Automation' });
+        await user.click(within(header).getByRole('button'));
+        expect(header).toHaveAttribute('aria-sort', 'ascending');
+        await user.click(within(header).getByRole('button'));
+        expect(header).toHaveAttribute('aria-sort', 'descending');
+        expect(rowTitles()).toEqual(['b', 'a']);
+        unmount();
+        render(<AutomationsOverview automations={rows} />);
+        expect(rowTitles()).toEqual(['b', 'a']);
+    });
+
+    it('shows matching blocks when the library is collapsed without reporting a failed search', () => {
+        render(<AutomationsOverview automations={[]} query="vendor" matchingBlocks={<button type="button">Vendor lookup</button>} />);
+        expect(screen.getByRole('button', { name: 'Vendor lookup' })).toBeVisible();
+        expect(screen.queryByText(/No automation matches/)).toBeNull();
+    });
+
+    it('warns about a failed refresh while keeping the last good results available', async () => {
+        const user = userEvent.setup();
+        const onRetry = vi.fn();
+        render(<AutomationsOverview automations={[{ id: 'x', title: 'Receipts' }]} loadFailed onRetry={onRetry} />);
+        expect(screen.getByRole('alert')).toHaveTextContent('out of date');
+        expect(screen.getByText('Receipts')).toBeVisible();
+        await user.click(within(screen.getByRole('alert')).getByRole('button'));
+        expect(onRetry).toHaveBeenCalledOnce();
+    });
+});
+
+function TripToBuilder({ remove = false }: { remove?: boolean }) {
+    const session = useOverviewSession();
+    const [page, setPage] = useState('library');
+    if (page === 'editor') return <button type="button" onClick={() => setPage('back')}>Back</button>;
+    const item = { id: 'm', title: 'Monthly invoice', isActive: true, lastStatus: 'error', lastRunAt: '2026-04-04T11:00:00Z' };
+    const other = { id: 'n', title: 'Old draft', isDraft: true, isActive: false };
+    const open = () => setPage('editor');
+    return (
+        <AutomationsOverview
+            session={session}
+            automations={page === 'back' && remove ? [other] : [item, other]}
+            rowProps={automation => ({ automation, onSelect: open, onOpenRuns: open })}
+        />
+    );
+}
+
+describe('return from an editor', () => {
+    beforeEach(() => { cleanup(); store.clear(); });
+
+    it.each(['cards', 'list', 'board'])('restores a filter and the focused run action on %s, only in the same visit', async view => {
+        store.set('automationsOverviewView', view);
+        const user = userEvent.setup();
+        const { unmount } = render(<TripToBuilder />);
+        await user.click(screen.getByTestId('automations-overview-state-failing'));
+        const action = () => screen.getByRole('button', { name: /View runs for Monthly invoice/ });
+        action().focus();
+        await user.keyboard('{Enter}');
+        await user.click(screen.getByText('Back'));
+        expect(action()).toHaveFocus();
+        expect(screen.queryByText('Old draft')).not.toBeInTheDocument();
+        unmount();
+        render(<TripToBuilder />);
+        expect(screen.getByText('Old draft')).toBeInTheDocument();
+    });
+
+    it('restores horizontal and per-lane scroll without focusing an unrelated item', async () => {
+        store.set('automationsOverviewView', 'board');
+        const user = userEvent.setup();
+        render(<TripToBuilder remove />);
+        const board = () => screen.getByTestId('automations-overview-board');
+        const lane = () => board().querySelector<HTMLElement>('[data-lane-scroll="draft"]')!;
+        board().scrollLeft = 125;
+        lane().scrollTop = 67;
+        await user.click(screen.getByRole('button', { name: /^Monthly invoice/ }));
+        await user.click(screen.getByText('Back'));
+        expect(board().scrollLeft).toBe(125);
+        expect(lane().scrollTop).toBe(67);
+        expect(screen.getByRole('button', { name: /^Old draft/ })).not.toHaveFocus();
     });
 });

@@ -1,5 +1,4 @@
 import { History, Package, Trash2 } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { StepIcon as StepIconJs } from '@/components/automation/Builder/flow/stepIcons';
@@ -57,44 +56,40 @@ export default function StepRow({ step, selected = false, onOpen, onOpenRuns, on
     // The name first (the sidebar may cut it short), then the description.
     const description = (step.description || '').trim();
     const meta = stepMeta(step, t);
-    const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onOpen?.(step.id);
-        }
-    };
     return (
         <div
-            role="button"
-            tabIndex={0}
-            onClick={() => onOpen?.(step.id)}
-            onKeyDown={onKeyDown}
             title={description && description !== title ? `${title}\n${description}` : title}
             data-testid="step-row"
-            className={`group flex items-center gap-2 px-2 py-2 rounded-lg cursor-pointer text-sm transition ${
+            className={`group relative flex items-center gap-2 pl-2 rounded-lg text-sm transition ${
                 selected
-                    ? 'bg-[var(--bg-secondary)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
+                    ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'
             }`}
         >
-            <span className="flex-shrink-0 text-[var(--text-tertiary)]">
-                <StepIcon name={step.icon} size={14} fallback={<Package size={14} aria-hidden="true" />} />
-            </span>
-            <div className="flex-1 min-w-0">
-                <div className="truncate">{title}</div>
-                <div className="text-[10.5px] text-[var(--text-tertiary)] truncate" title={meta}>{meta}</div>
-            </div>
-            <div className="flex items-center gap-0.5 flex-shrink-0">
+            <button
+                type="button"
+                onClick={() => onOpen?.(step.id)}
+                aria-current={selected || undefined}
+                className="flex flex-1 min-w-0 gap-2 items-center text-left py-2 rounded-lg"
+            >
+                <span className="shrink-0 text-[var(--text-secondary)]">
+                    <StepIcon name={step.icon} size={16} fallback={<Package size={16} aria-hidden="true" />} />
+                </span>
+                <span className="flex-1 min-w-0">
+                    <span className="block truncate text-[var(--text-primary)] font-medium">{title}</span>
+                    <span className="block text-xs text-[var(--text-secondary)] truncate" title={meta}>{meta}</span>
+                </span>
+            </button>
+            <div className="flex items-center shrink-0">
                 {onOpenRuns && (
                     <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onOpenRuns(step.id); }}
                         title={t('automations.library.blockRuns', 'View runs')}
                         aria-label={t('automations.library.blockRuns', 'View runs')}
-                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition"
+                        className="flex size-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition"
                     >
-                        <History size={13} aria-hidden="true" />
+                        <History size={15} aria-hidden="true" />
                     </button>
                 )}
                 {onDelete && (
@@ -103,9 +98,9 @@ export default function StepRow({ step, selected = false, onOpen, onOpenRuns, on
                         onClick={(e) => { e.stopPropagation(); onDelete(step); }}
                         title={t('automations.library.blockDelete', 'Delete building block')}
                         aria-label={t('automations.library.blockDelete', 'Delete building block')}
-                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 rounded text-[var(--text-tertiary)] hover:text-[var(--error)] transition"
+                        className="flex size-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--error-ink)] transition"
                     >
-                        <Trash2 size={13} aria-hidden="true" />
+                        <Trash2 size={15} aria-hidden="true" />
                     </button>
                 )}
             </div>

@@ -39,6 +39,8 @@ export interface UseBuilderChatPanelOptions {
     forcedTier?: string | null;
     /** A turn is in flight, so the transcript should follow it down. */
     running?: boolean;
+    /** A welcome screen starts at the top even if its examples overflow. */
+    hasMessages?: boolean;
 }
 
 /** Whether the assistant column is open, and who decided it (see the hook below). */
@@ -81,17 +83,15 @@ function useAssistantOpen(forceAssistantOpen: boolean | undefined, emptyDraft: b
  * an open or close by the person on this mount writes the preference.
  */
 export default function useBuilderChatPanel({
-    forceAssistantOpen, emptyDraft, initialChatInput, forcedTier, running,
+    forceAssistantOpen, emptyDraft, initialChatInput, forcedTier, running, hasMessages = true,
 }: UseBuilderChatPanelOptions): BuilderChatPanel {
     const { assistantOpen, setAssistantOpen } = useAssistantOpen(forceAssistantOpen, emptyDraft);
 
     // Resizable chat column — drag the gutter between chat and diagram.
-    // Persisted so the user's chosen width survives reloads. Bounds match
-    // AgentWizard/BuilderSplit's resize handle (240–600px).
+    // Persist the user's chosen width within the assistant column bounds.
     const [chatWidth, setChatWidth] = useState(() => {
         const raw = parseInt(scopedStorage.getItem('automationsChatWidth') || '', 10);
-        // 320 by default (design 1c) — a width the user chose is kept as is.
-        return Number.isFinite(raw) && raw >= 240 && raw <= 600 ? raw : 360;
+        return Number.isFinite(raw) && raw >= 240 && raw <= 600 ? Math.max(288, raw) : 360;
     });
     useEffect(() => {
         scopedStorage.setItem('automationsChatWidth', String(chatWidth));
@@ -107,7 +107,7 @@ export default function useBuilderChatPanel({
             // Gutter is on the RIGHT edge of the left-docked assistant, so
             // dragging right (positive delta) GROWS the panel.
             const delta = ev.clientX - dragStartX.current;
-            setChatWidth(Math.min(600, Math.max(240, dragStartW.current + delta)));
+            setChatWidth(Math.min(600, Math.max(288, dragStartW.current + delta)));
         };
         const onUp = () => {
             document.body.style.cursor = '';
@@ -147,6 +147,7 @@ export default function useBuilderChatPanel({
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
     const { onScroll: onMessagesScroll, forceStick: stickMessages } = useStickToBottom({
         containerRef: messagesContainerRef, contentRef: messagesBodyRef,
+        enabled: assistantOpen && (hasMessages || !!running),
     });
     useEffect(() => { if (running) stickMessages(); }, [running, stickMessages]);
 

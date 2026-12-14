@@ -58,10 +58,10 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
         // read at a glance is a schedule they can't check.
         sub = cron ? (
             <span className="inline-flex items-center gap-1">
-                <NodeChip title={cron}>{describeCron(cron)}</NodeChip>
+                <NodeChip title={cron}>{describeCron(cron, { t })}</NodeChip>
                 {tz && <NodeChip>{tz}</NodeChip>}
             </span>
-        ) : { muted: 'no schedule yet' };
+        ) : { muted: t('automation_library.no_schedule', 'no schedule yet') };
     } else if (kind === 'app_event') {
         const chips = filter && Object.keys(filter).length > 0 ? summariseFilter(filter, step.appEvent).slice(0, 2) : [];
         const eventId = step.appEvent ? `${step.appEvent.provider}.${step.appEvent.event}` : '';
@@ -80,7 +80,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
                 <span title={eventId}>{appEventText(step.appEvent)}</span>
                 {chips.map(({ key, label }) => <NodeChip key={key} title={key}>{label}</NodeChip>)}
             </span>
-        ) : { muted: 'no event chosen yet' };
+        ) : { muted: t('automation_library.no_event', 'no event chosen yet') };
     } else if (kind === 'agent_call') {
         const toolName = step.toolName || `automation_${step.id}`;
         const props = step.parametersSchema?.properties || {};
@@ -135,15 +135,16 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
         } else {
             sub = params.length > 0
                 ? <span className="inline-flex items-center gap-1">{paramChips}{overflow}</span>
-                : { muted: 'no inputs' };
+                : { muted: t('automation_library.no_inputs', 'no inputs') };
         }
     } else if (kind === 'form') {
         const n = Array.isArray(step.form?.fields) ? step.form.fields.length : 0;
-        sub = n ? `${step.form?.title ? `${step.form.title} · ` : ''}${n} question${n === 1 ? '' : 's'}` : { muted: 'no questions yet' };
+        const count = n === 1 ? t('automation_library.one_question', '1 question') : t('automation_library.questions', '{n} questions', { n });
+        sub = n ? [step.form?.title, count].filter(Boolean).join(' · ') : { muted: t('automation_library.no_questions', 'no questions yet') };
     } else if (kind === 'webhook') {
-        sub = 'Runs when a system calls its URL';
+        sub = t('automation_library.webhook_summary', 'Runs when a system calls its URL');
     } else if (kind === 'manual') {
-        sub = 'Runs on the Run button';
+        sub = t('automation_library.manual_summary', 'Starts when you run it');
     }
 
     const badges = (kind === 'app_event' && typeof onDiagnose === 'function') ? (

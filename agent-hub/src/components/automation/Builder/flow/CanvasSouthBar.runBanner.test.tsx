@@ -37,11 +37,23 @@ describe('CanvasSouthBar — the run banner', () => {
         expect(screen.getByTestId('canvas-run-elapsed').textContent).toContain('12m 33s');
     });
 
-    it('keeps the clock on a FAILED run — it says when it stopped, and stops ticking', () => {
-        const started = new Date(Date.now() - 9000).toISOString();
-        render(<CanvasSouthBar runFocus={stub<ComponentProps<typeof CanvasSouthBar>['runFocus']>(focus({ state: 'error', startedAt: started }))} />);
-        expect(screen.getByTestId('canvas-run-elapsed').textContent).toContain('9s');
+    it('shows the recorded duration of an old failure even when opened much later', () => {
+        const startedAt = '2026-10-15T10:03:00.000Z';
+        const runFocus = stub<ComponentProps<typeof CanvasSouthBar>['runFocus']>(focus({
+            state: 'error', startedAt, finishedAt: '2026-10-15T10:03:08.000Z',
+        }));
+        const { rerender } = render(<CanvasSouthBar runFocus={runFocus} />);
+        expect(screen.getByTestId('canvas-run-elapsed').textContent).toBe('8s');
+        const runIdentity = { kind: 'test' as const, id: 'run_1', startedAt, finishedAt: '2026-10-15T10:03:09.400Z' };
+        rerender(<CanvasSouthBar runFocus={runFocus} runIdentity={runIdentity} />);
+        expect(screen.getByTestId('canvas-run-elapsed').textContent).toBe('9s');
         expect(screen.getByTestId('canvas-run-banner').textContent).toContain('Step failed');
+    });
+
+    it('omits the clock for a historical failure without a recorded end', () => {
+        const startedAt = '2026-10-15T10:03:00.000Z';
+        render(<CanvasSouthBar runFocus={stub<ComponentProps<typeof CanvasSouthBar>['runFocus']>(focus({ state: 'error', startedAt }))} />);
+        expect(screen.queryByTestId('canvas-run-elapsed')).toBeNull();
     });
 
     it('names the run it belongs to and says the step, not the run, failed', () => {
@@ -130,7 +142,7 @@ describe('CanvasSouthBar — the run banner', () => {
     it('a finished dry run says that nothing was sent, without a counter, a clock or a pulse', async () => {
         const onDismissRun = vi.fn();
         const onOpen = vi.fn();
-        const runIdentity = { kind: 'test', id: 'run_9', startedAt: null, dryFinished: true, onOpen };
+        const runIdentity = { kind: 'test', id: 'run_9', startedAt: '2026-09-11T08:30:00Z', finishedAt: '2026-09-11T08:30:08Z', dryFinished: true, onOpen };
         render(
             <CanvasSouthBar
                 runFocus={stub<ComponentProps<typeof CanvasSouthBar>['runFocus']>(focus({ state: 'dry_done', stepId: null, label: '', done: 3, total: 3 }))}

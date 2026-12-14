@@ -51,6 +51,12 @@ describe('readEventStream', () => {
         expect(events).toEqual([['done', { ok: 1 }]]);
     });
 
+    it('handles the rejected cleanup of a fetch reader and preserves the original read error', async () => {
+        const error = new DOMException('The view closed', 'AbortError');
+        const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.error(error); } });
+        await expect(readEventStream(stream, () => {})).rejects.toBe(error);
+    });
+
     it('throws when the response has no readable body', async () => {
         await expect(readEventStream(stub<Parameters<typeof readEventStream>[0]>(null), () => {})).rejects.toThrow();
     });

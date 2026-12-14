@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { MoreHorizontal, RotateCcw, Ban, Check, X, ExternalLink, Copy, Eye, Link2, Loader2 } from 'lucide-react';
 import { statusLabel, tokenFor } from '@/components/shared/statusTokens';
 import { RunStatusIcon, DryRunBadge } from '../AutomationsStudio/RunStatusBits';
@@ -15,7 +15,7 @@ import { runLogSentence, sentenceTooltip } from './runLogSentence';
 import type { RunLogRow } from './runLogSentence';
 import { messageOf } from '@/utils/caughtError';
 import { mayStartRun, runStartRefusal } from '@/api/queries/automation/runAccess';
-import { logger } from '@/utils/logger';
+import { useRunClipboard } from './useRunClipboard';
 import { isRunningRun, isWaitingRun, stopDiscards } from './runStop';
 
 /**
@@ -30,7 +30,9 @@ import { isRunningRun, isWaitingRun, stopDiscards } from './runStop';
  */
 export const RUN_LOG_GRID = [
     'grid items-center gap-x-3',
-    'grid-cols-[minmax(7rem,9rem)_minmax(0,1fr)_6rem_2.25rem]',
+    'grid-cols-[minmax(4rem,24%)_minmax(0,1fr)_2.25rem]',
+    '@[28rem]/runlog:grid-cols-[minmax(6rem,20%)_minmax(0,1fr)_5rem_2.25rem]',
+    '@[42rem]/runlog:grid-cols-[minmax(7rem,9rem)_minmax(0,1fr)_6rem_2.25rem]',
     '@[76rem]/runlog:grid-cols-[minmax(7rem,9rem)_minmax(12rem,1fr)_minmax(16rem,2fr)_6.5rem_4.5rem_2.25rem]',
     '@[100rem]/runlog:grid-cols-[minmax(7rem,9rem)_minmax(14rem,1fr)_minmax(18rem,2fr)_8rem_6.5rem_4.5rem_10rem_2.25rem]',
 ].join(' ');
@@ -72,16 +74,6 @@ function whenText(run: RunLogRow, running: boolean) {
     };
 }
 
-function copyRunLink(runId: string) {
-    try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('view', 'runs');
-        url.searchParams.set('run', runId);
-        url.searchParams.delete('step');
-        navigator.clipboard?.writeText(url.toString());
-    } catch (err) { logger.debug('clipboard blocked: nothing useful to do', err); }
-}
-
 type MenuItem = { label: string; icon: React.ReactNode; onClick: () => void; danger?: boolean };
 
 /** "Discard this test run" for a waiting test, else "Stop it". */
@@ -94,6 +86,7 @@ function stopLabel(t: TranslateFn, run: RunLogRow): string {
 function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: ExecutionRowProps) {
     const { t } = useTranslation();
     const [pending, setPending] = useState(false);
+    const { copyRun, manualCopy } = useRunClipboard();
     const [actionError, setActionError] = useState<string | null>(null);
 
     const act = async (fn: () => Promise<unknown>, optimistic?: Record<string, unknown>) => {
@@ -132,11 +125,11 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
         isAwaitRun && { label: t('studio_misc.runrow.reject', 'Reject'), icon: <X size={14} />, onClick: () => act(() => api.approveRun(liveId, 'reject'), { status: 'cancelled' }), danger: true },
         isAwaitStep && { label: t('studio_misc.runrow.review_decide', 'Review & decide'), icon: <Eye size={14} />, onClick: onOpen },
         { label: t('studio_misc.runrow.open_run', 'Open this run'), icon: <Eye size={14} />, onClick: onOpen },
-        { label: t('studio_misc.runrow.copy_link', 'Copy a link to this run'), icon: <Link2 size={14} />, onClick: () => copyRunLink(run.id) },
+        { label: t('studio_misc.runrow.copy_link', 'Copy a link to this run'), icon: <Link2 size={14} />, onClick: () => copyRun(run.id, 'link') },
         automationId && { label: t('studio_misc.runrow.open_editor', 'Open in editor'), icon: <ExternalLink size={14} />, onClick: () => onOpenEditor?.(automationId) },
-        { label: t('studio_misc.runrow.copy_id', 'Copy run id'), icon: <Copy size={14} />, onClick: () => { navigator.clipboard?.writeText(run.id).catch(() => {}); } },
+        { label: t('studio_misc.runrow.copy_id', 'Copy run id'), icon: <Copy size={14} />, onClick: () => copyRun(run.id, 'id') },
     ];
-    return { menuItems: items.filter((i): i is MenuItem => !!i), pending, actionError };
+    return { menuItems: items.filter((i): i is MenuItem => !!i), pending, actionError, manualCopy };
 }
 
 /** Outcome: the dot reads the row's own token, one answer for "running". */
@@ -162,13 +155,13 @@ function WhatRanCell({ run, isGlobal, children }: { run: RunLogRow; isGlobal: bo
     const { isDry, isTest } = runPhase(run);
     return (
         <span className="min-w-0 flex flex-col gap-0.5">
-            <span className="min-w-0 flex items-center gap-2">
+            <span className="min-w-0 flex items-center gap-2 @max-[32rem]/runlog:flex-wrap">
                 <span className="text-sm text-[var(--text-primary)] truncate">
                     {isGlobal ? (run.automationTitle || t('studio_misc.runrow.untitled', 'Untitled')) : runTitle(run, undefined, t)}
                 </span>
                 {isDry && <DryRunBadge />}
                 {isTest && !isDry && (
-                    <span className="px-1.5 rounded-full bg-[var(--bg-tertiary)] text-[10px] font-semibold flex-shrink-0" data-testid="run-test-chip">
+                    <span className="px-1.5 rounded-full bg-[var(--bg-tertiary)] text-xs font-medium flex-shrink-0" data-testid="run-test-chip">
                         {t('runs.tab.test_chip', 'test')}
                     </span>
                 )}
@@ -185,26 +178,35 @@ function WhatRanCell({ run, isGlobal, children }: { run: RunLogRow; isGlobal: bo
  * every item is a route that 403s for anyone but the owner. The empty span
  * keeps the grid intact.
  */
-function ActionsCell({ canOpen, pending, onMenu }: { canOpen: boolean; pending: boolean; onMenu: (at: { x: number; y: number }) => void }) {
+function ActionsCell({ items, pending }: { items: MenuItem[]; pending: boolean }) {
     const { t } = useTranslation();
-    if (!canOpen) return <span aria-hidden="true" />;
+    const [open, setOpen] = useState(false);
+    const anchorRef = useRef<HTMLButtonElement>(null);
+    const close = useCallback(() => setOpen(false), []);
+    const label = t('studio_misc.runrow.actions', 'Actions');
     return (
-        <button
-            type="button"
-            data-testid="execution-row-actions"
-            onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); onMenu({ x: r.right - 8, y: r.bottom }); }}
-            className="p-1 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition justify-self-end"
-            title={t('studio_misc.runrow.actions', 'Actions')}
-        >
-            {pending ? <Loader2 size={14} className="animate-spin" /> : <MoreHorizontal size={16} />}
-        </button>
+        <>
+            <button
+                type="button"
+                ref={anchorRef}
+                data-testid="execution-row-actions"
+                onClick={() => setOpen(value => !value)}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                className="absolute right-4 top-1/2 -translate-y-1/2 size-9 flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] aria-expanded:bg-[var(--bg-tertiary)] transition"
+                title={label}
+            >
+                {pending ? <Loader2 size={16} className="animate-spin" /> : <MoreHorizontal size={17} />}
+            </button>
+            {open && <ContextMenu position="anchor" label={label} anchorRef={anchorRef} items={items} onClose={close} />}
+        </>
     );
 }
 
 function ExecutionRowImpl(props: ExecutionRowProps) {
     const { run, isGlobal, canOpen = true, onOpen } = props;
-    const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-    const { menuItems, pending, actionError } = useRowActions(props);
+    const Row = canOpen ? 'button' : 'div';
+    const { menuItems, pending, actionError, manualCopy } = useRowActions(props);
     const { t } = useTranslation();
     const running = run.status === 'running' || run.status === 'queued';
     const sentence = runLogSentence(t, run);
@@ -215,51 +217,51 @@ function ExecutionRowImpl(props: ExecutionRowProps) {
     const when = whenText(run, running);
 
     return (
-        <div
-            /* Not a button when there is nothing behind it: a row that still
-               takes focus and answers Enter is a promise the server refuses. */
-            role={canOpen ? 'button' : undefined}
-            tabIndex={canOpen ? 0 : undefined}
-            data-testid="execution-row"
-            data-can-open={canOpen ? 'true' : 'false'}
-            onClick={canOpen ? onOpen : undefined}
-            onKeyDown={canOpen ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } } : undefined}
-            className={`${RUN_LOG_GRID} px-4 py-2.5 border-b border-[var(--border-subtle,var(--border-default))] transition group ${canOpen ? 'hover:bg-[var(--bg-secondary)] cursor-pointer' : 'cursor-default'}`}
-        >
-            <OutcomeCell run={run} running={running} />
-            <WhatRanCell run={run} isGlobal={isGlobal}>
-                <span className={`@[76rem]/runlog:hidden text-xs truncate ${toneCls}`} title={sentenceTip}>{sentence.text}</span>
-            </WhatRanCell>
+        <>
+            <div className="relative">
+                <Row
+                    type={canOpen ? 'button' : undefined}
+                    data-testid="execution-row"
+                    data-can-open={canOpen ? 'true' : 'false'}
+                    onClick={canOpen ? onOpen : undefined}
+                    className={`${RUN_LOG_GRID} w-full text-left px-4 py-2.5 border-b border-[var(--border-default)] transition ${canOpen ? 'hover:bg-[var(--bg-tertiary)]/50' : 'cursor-default'}`}
+                >
+                    <OutcomeCell run={run} running={running} />
+                    <WhatRanCell run={run} isGlobal={isGlobal}>
+                        <span className={`@[76rem]/runlog:hidden text-xs truncate ${toneCls}`} title={sentenceTip}>{sentence.text}</span>
+                        <span className="@[28rem]/runlog:hidden text-xs text-[var(--text-secondary)] truncate" title={absoluteTime(run.startedAt)}>{when.started}</span>
+                    </WhatRanCell>
 
-            {/* What happened: the plain sentence; a raw server message only in the hover. */}
-            <span className={`${FROM_WIDE} text-xs truncate ${toneCls}`} title={sentenceTip}>{sentence.text}</span>
+                    {/* What happened: the plain sentence; a raw server message only in the hover. */}
+                    <span className={`${FROM_WIDE} text-xs truncate ${toneCls}`} title={sentenceTip}>{sentence.text}</span>
 
-            {/* Steps: one bar per step, where it stopped. */}
-            <span className={`${FROM_WIDEST} min-w-0 overflow-hidden`} title={steps || undefined}>
-                <StepBars statuses={stepBars(run)} />
-            </span>
+                    {/* Steps: one bar per step, where it stopped. */}
+                    <span className={`${FROM_WIDEST} min-w-0 overflow-hidden`} title={steps || undefined}>
+                        <StepBars statuses={stepBars(run)} />
+                    </span>
 
-            {/* Started: relative on screen, the real clock time in the hover. */}
-            <span className="text-xs text-[var(--text-secondary)] truncate" title={absoluteTime(run.startedAt)}>
-                {when.started}
-            </span>
+                    {/* Started: relative on screen, the real clock time in the hover. */}
+                    <span className="hidden @[28rem]/runlog:block text-xs text-[var(--text-secondary)] truncate" title={absoluteTime(run.startedAt)}>
+                        {when.started}
+                    </span>
 
-            <span className={`${FROM_WIDE} text-xs text-[var(--text-secondary)] tabular-nums truncate`}>
-                {when.took}
-            </span>
+                    <span className={`${FROM_WIDE} text-xs text-[var(--text-secondary)] tabular-nums truncate`}>
+                        {when.took}
+                    </span>
 
-            {/* Started by, and for an automation with several triggers WHICH entry point. */}
-            <span className={`${FROM_WIDEST} text-xs text-[var(--text-tertiary)] truncate`} title={[startedByText(t, run), entered || ''].filter(Boolean).join(' · ')}>
-                {startedByText(t, run)}
-                {entered && <span className="text-[var(--text-secondary)]"> · {entered}</span>}
-            </span>
-
-            <ActionsCell canOpen={canOpen} pending={pending} onMenu={setMenu} />
+                    {/* Started by, and for an automation with several triggers WHICH entry point. */}
+                    <span className={`${FROM_WIDEST} text-xs text-[var(--text-tertiary)] truncate`} title={[startedByText(t, run), entered || ''].filter(Boolean).join(' · ')}>
+                        {startedByText(t, run)}
+                        {entered && <span className="text-[var(--text-secondary)]"> · {entered}</span>}
+                    </span>
+                </Row>
+                {canOpen && <ActionsCell items={menuItems} pending={pending} />}
+            </div>
+            {manualCopy}
             {actionError && (
-                <div role="alert" className="col-span-full text-xs text-[var(--error-ink)]">{actionError}</div>
+                <div role="alert" className="px-4 py-2 text-xs text-[var(--error-ink)]">{actionError}</div>
             )}
-            <ContextMenu position={menu} items={menuItems} onClose={() => setMenu(null)} />
-        </div>
+        </>
     );
 }
 

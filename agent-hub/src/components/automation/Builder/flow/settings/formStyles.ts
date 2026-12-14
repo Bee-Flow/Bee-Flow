@@ -178,7 +178,7 @@ export function requiredMarkClass() {
 // blocking fields that used to look exactly as optional as everything else.
 // A word, not an asterisk: the asterisk convention is not universal knowledge.
 export function requiredChipClass() {
-    return 'inline-flex items-center shrink-0 rounded px-1 py-px text-[10px] font-semibold text-[var(--error)] border border-[var(--error)]/40 bg-[var(--error)]/10';
+    return 'inline-flex items-center shrink-0 rounded px-1 py-px text-xs font-medium text-[var(--error-ink)] border border-[var(--error)]/30 bg-[var(--error)]/10';
 }
 
 // The word "optional" beside a label, quietly.

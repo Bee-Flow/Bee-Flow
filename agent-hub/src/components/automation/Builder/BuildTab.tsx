@@ -46,7 +46,7 @@ export default function BuildTab(props: BuildTabProps) {
     useAdjustOnChange([state.proposal], () => { if (!state.proposal) setPreviewOpen(false); });
 
     return (
-        <div className="flex flex-col h-full min-h-0">
+        <div className="@container/build flex flex-col h-full min-h-0">
             {/* Command bar: back · Build▾ · ribbon tabs · title · run · assistant
                 — one Word-style row (tabs left, title to their right). */}
             {headerProps && (
@@ -57,8 +57,10 @@ export default function BuildTab(props: BuildTabProps) {
                 (2026-09-03). Collapsed it is one 48px row; the drawer caps
                 itself at calc(100% - 200px) and the canvas row keeps a 220px
                 minimum, so nothing is squeezed out. */}
+            {/* An empty automation already offers every trigger on the canvas.
+                Until a trigger exists there is no graph to drop a ribbon item on. */}
             {!readOnly && <BuildRibbon p={props} m={m} />}
-            <div className="flex flex-1 min-h-0">
+            <div className="relative flex flex-1 min-h-0">
                 {showChat && (
                     <AssistantColumn
                         state={state}
@@ -90,7 +92,7 @@ export default function BuildTab(props: BuildTabProps) {
                 {showChat && (
                     <div
                         onMouseDown={props.onChatResizeStart}
-                        className="w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--accent)]/40 active:bg-[var(--accent)]/60 transition-colors z-10"
+                        className="@max-[44rem]/build:hidden w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--accent)]/40 active:bg-[var(--accent)]/60 transition-colors z-10"
                     />
                 )}
                 <BuildDiagramColumn
@@ -125,6 +127,7 @@ function BuildSummary({ p }: { p: BuildTabProps }) {
  * undo/redo at the start and Search/auto-map at the end.
  */
 function BuildRibbon({ p, m }: { p: BuildTabProps; m: BuildTabModel }) {
+    if (p.mode !== 'step' && !p.scopedDef?.trigger) return null;
     const running = !!p.state.running;
     return (
         <AddStepRibbon

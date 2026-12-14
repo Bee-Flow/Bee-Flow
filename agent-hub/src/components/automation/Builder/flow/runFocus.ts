@@ -64,6 +64,7 @@ export interface RunFocus {
     /** 'dry_done': a dry run that finished without a failure. Nothing was sent, and the banner says so. */
     state: 'running' | 'error' | 'dry_done';
     startedAt: string | null;
+    finishedAt?: string;
     awaitingForm: boolean;
     awaitingApproval: boolean;
     /** When the step the run waits on began: the banner's clock stops there. Null while nothing waits. */
@@ -134,6 +135,7 @@ export function computeRunFocus({ runSteps, runInFlight = false, definition, dry
         // 1d, "12m 33s"). Null when no row carries one; the clock then simply
         // does not render rather than counting from the epoch.
         startedAt: earliestStart(rows),
+        ...(typeof failed?.finishedAt === 'string' && target === failed ? { finishedAt: failed.finishedAt } : {}),
         // About THE STEP THE BANNER NAMES, not about the run as a whole: with
         // something executing, "Open the form" would point at a pause the run
         // has already moved past.
