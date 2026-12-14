@@ -2,6 +2,8 @@
 'use strict';
 
 const { withTransaction, initDB } = require('./core');
+const { makeSharesStore } = require('./shares');
+const { lockDraft } = require('./draftLock');
 const { makeLifecycleStore } = require('./lifecycle');
 const { updateAutomationWith } = require('./automations');
 const { createSubscription, deleteSubscriptionsForAutomation } = require('./subscriptions');
@@ -14,8 +16,15 @@ const { upsertSchedule, deleteSchedulesExcept } = require('./schedules');
  * @param {import('pg').PoolClient} client
  */
 function liveStore(client) {
+    const { publishWorkingCopy, trashAutomation } = makeLifecycleStore(client);
+    const { transferAutomationOwner } = makeSharesStore({
+        query: (sql, params) => client.query(sql, params),
+        tx: fn => fn(client),
+    });
     return {
-        publishWorkingCopy: makeLifecycleStore(client).publishWorkingCopy,
+        publishWorkingCopy, trashAutomation, transferAutomationOwner,
+        /** @param {string} id @param {string} revision */
+        checkDraft: (id, revision) => lockDraft(client, id, revision),
         /** @type {typeof import('./automations').updateAutomation} */
         updateAutomation: (id, updates, actor, opts) => updateAutomationWith(client, id, updates, actor, opts),
         /** @type {typeof createSubscription} */

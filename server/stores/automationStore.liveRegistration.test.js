@@ -102,3 +102,30 @@ test('publishing preserves polling position for the same owner and leaves unrela
     assert.equal(after.filter.path, '/Review');
     assert.deepEqual(await store.listSchedulesForAutomation(a.id), [slot]);
 });
+
+test('an ownership change switches event accounts without copying a cursor, and an old tab cannot trash it', { skip: !enabled }, async t => {
+    const a = await fixture(t);
+    await start(a);
+    const live = await store.getAutomation(a.id);
+    const [sub] = await store.getSubscriptionsForAutomation(a.id);
+    const [slot] = await store.listSchedulesForAutomation(a.id);
+    await store.updateSubscription(sub.id, { lastCursor: 'private' });
+    const newOwner = randomUUID();
+    const { automation } = await commitLive(store, {
+        id: a.id, owner: newOwner, previousOwner: owner, action: 'transfer', definition, expectedRevision: draftRevision(live),
+    }, db => db.transferAutomationOwner(a.id, { fromUserId: owner, toUserId: newOwner, byUserId: owner }));
+    assert.equal(automation.userId, newOwner);
+    const [changed] = await store.getSubscriptionsForAutomation(a.id);
+    assert.equal(changed.userId, newOwner);
+    assert.equal(changed.lastCursor, null);
+    assert.deepEqual(await store.listSchedulesForAutomation(a.id), [slot]);
+    const trash = row => commitLive(store, {
+        id: a.id, owner: row.userId, action: 'pause', expectedRevision: draftRevision(row),
+    }, db => db.trashAutomation(a.id, row.userId));
+    await assert.rejects(trash(live), { code: 'automation_changed' });
+    assert.deepEqual(await rows(a.id), { active: true, events: [['files', null]], schedules: ['day'] });
+    await trash(automation);
+    assert.equal(await store.getAutomation(a.id), null);
+    assert.deepEqual(await store.listSchedulesForAutomation(a.id), []);
+    assert.deepEqual(await store.getSubscriptionsForAutomation(a.id), []);
+});

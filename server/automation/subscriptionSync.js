@@ -146,8 +146,8 @@ async function planAppEventSubscriptions(automationId, userId, def) {
 }
 
 /** Use exact, committed subscription IDs even if a newer activation has already happened. */
-async function reconcileRemoteSubscriptions(automationId, userId, removed, added) {
-    await revokeRemote(async () => removed.filter(s => !s.userId || s.userId === userId), userId, automationId);
+async function reconcileRemoteSubscriptions(automationId, userId, removed, added, priorOwner = userId) {
+    await revokeRemote(async () => removed.filter(s => !s.userId || s.userId === priorOwner), priorOwner, automationId);
     for (const sub of added) {
         if (sub.provider === 'msgraph' && sub.mode === 'webhook') await provisionGraphWebhook(sub, userId);
     }

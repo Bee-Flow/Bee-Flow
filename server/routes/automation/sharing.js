@@ -34,7 +34,11 @@ const { worded } = require('../../core/http/schemaParts');
 const log = require('../../telemetry/log');
 const { validate } = require('../../core/http/validate');
 const { HttpError } = require('../../core/http/errors');
-const { makeAutomationAccess, projectForViewer, RANK } = require('../../automation/access');
+const { isActiveAccount } = require('../../auth/accountStatusGate');
+const { editorDraft } = require('./editorDraft');
+const { commitLive } = require('../../automation/commitLive');
+const { draftRevision } = require('../../automation/draftRevision');
+const { makeAutomationAccess, RANK } = require('../../automation/access');
 const { fallback } = require('../../utils/bestEffort');
 
 const PRINCIPAL_TYPE_TEXT = 'principalType is "user" or "group".';
@@ -231,7 +235,7 @@ function makeSharingRouter(overrides = {}) {
 
         const orgId = await access.organisationOf(a);
         const target = await getUser(targetId).catch((e) => fallback('routes/automation/sharing:makeSharingRouter#2', e, null));
-        if (!target || !orgId || target.organizationId !== orgId) {
+        if (!isActiveAccount(target) || !orgId || target.organizationId !== orgId) {
             throw new HttpError(400, 'transfer_target_unknown', 'That person is not a member of this organisation.');
         }
         const targetAccess = await access.roleFor(a, targetId);
@@ -241,7 +245,12 @@ function makeSharingRouter(overrides = {}) {
         }
 
         const fromUserId = a.userId;
-        const moved = await store().transferAutomationOwner(a.id, { fromUserId, toUserId: targetId, byUserId: me });
+        const { definitionForRun } = require('../../core/automationRunner/definitionForRun');
+        const liveDef = a.liveVersion != null ? definitionForRun(a, { mode: 'live' }).definition : (a.definition || {});
+        const { automation: moved, registered } = await commitLive(store(), {
+            id: a.id, owner: targetId, previousOwner: fromUserId, action: 'transfer',
+            definition: a.isActive ? liveDef : undefined, expectedRevision: draftRevision(a),
+        }, db => db.transferAutomationOwner(a.id, { fromUserId, toUserId: targetId, byUserId: me }));
         if (!moved) throw new HttpError(409, 'owner_changed', 'The owner of this automation changed in the meantime. Reload and try again.');
 
         const warnings = [];
@@ -249,10 +258,8 @@ function makeSharingRouter(overrides = {}) {
         // account; dispatch skips a subscription that belongs to anyone else.
         // An active automation is re-registered under the new owner from the copy
         // that runs.
-        if (moved.isActive) {
+        if (moved.isActive && !registered) {
             try {
-                const { definitionForRun } = require('../../core/automationRunner/definitionForRun');
-                const liveDef = moved.liveVersion != null ? definitionForRun(moved, { mode: 'live' }).definition : (moved.definition || {});
                 const subs = subscriptions();
                 if (subs.hasAppEventTrigger(liveDef)) {
                     await subs.revokeRemoteSubscriptions(a.id, fromUserId);
@@ -285,7 +292,7 @@ function makeSharingRouter(overrides = {}) {
         const newOwner = { userId: targetId, name: nameOf(target) };
         const mine = await access.roleFor(moved, me, { session: req.session });
         res.json({
-            automation: projectForViewer(moved, mine),
+            automation: editorDraft(moved, mine),
             owner: newOwner,
             runsAs: newOwner,
             warnings,
