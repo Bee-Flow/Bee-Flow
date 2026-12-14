@@ -6,6 +6,8 @@
  * the replay nonce, and the pacing of the poll while the automation works.
  */
 
+import { randomBytes } from '@/core/crypto/random';
+
 /** Human file size. 1 decimal from MB up, none below — "0.9 kB" reads as noise. */
 export function fileSize(bytes: unknown): string {
     const n = Number(bytes);
@@ -44,22 +46,14 @@ export function resultFilename(title: unknown, extension: string): string {
     return `${base || 'result'}.${extension}`;
 }
 
-/**
- * One nonce per rendered page: a double tap reuses it and the server answers
- * "already got that" instead of running the automation twice. The server takes
- * `[A-Za-z0-9_-]{8,80}`.
- */
-export function newNonce(random: () => number = Math.random, now: () => number = Date.now): string {
-    const part = () => Math.floor(random() * 0xffffffff).toString(36);
-    return `n${now().toString(36)}${part()}${part()}`;
+/** Receipt recovery needs all 24 random bytes in hex. Reuse this nonce
+ * only while the same page is still waiting for acknowledgement. */
+export function newNonce(): string {
+    return Array.from(randomBytes(24), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * The server answers a submission sent within two seconds of the page being
- * handed out with a SILENT 200 that runs nothing (formPublic.js's bot check).
- * A person on a phone can tap a one-checkbox form faster than that, so the
- * send waits out the rest of the two seconds rather than being swallowed.
- */
+// Older servers still silently discard fast submissions. Give those
+// installations the remaining two seconds from the first page load.
 export const MIN_FORM_AGE_MS = 2000;
 export function submitDelay(receivedAt: number, now: number): number {
     return Math.max(0, receivedAt + MIN_FORM_AGE_MS - now);

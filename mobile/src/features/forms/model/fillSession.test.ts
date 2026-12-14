@@ -52,8 +52,8 @@ describe('a multi-page form', () => {
         expect(done.ending?.title).toBe('All done');
     });
 
-    it('ends on the thank-you when the take came back without a session to follow', () => {
-        expect(submitted(shown, { accepted: true, sessionId: null, duplicate: true }).status).toBe('done');
+    it('does not promise success when the original receipt is unrecoverable', () => {
+        expect(submitted(shown, { accepted: true, sessionId: null, duplicate: true }).status).toBe('error');
     });
 
     it('says so when the journey expired or failed', () => {
@@ -90,7 +90,7 @@ describe('pacing', () => {
     });
 
     it('mints nonces the server accepts', () => {
-        for (let i = 0; i < 20; i += 1) expect(newNonce()).toMatch(/^[A-Za-z0-9_-]{8,80}$/);
-        expect(newNonce(() => 0.5, () => 1)).not.toBe(newNonce(() => 0.25, () => 1));
+        for (let i = 0; i < 20; i += 1) expect(newNonce()).toMatch(/^[a-f0-9]{48}$/);
+        expect(newNonce()).not.toBe(newNonce());
     });
 });

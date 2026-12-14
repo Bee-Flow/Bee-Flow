@@ -86,6 +86,11 @@ export async function fetchSession(token: string | null, sid: string, signal: Ab
     return result;
 }
 
+const POLL_MIN_MS = 700;
+const POLL_MAX_MS = 2000;
+const POLL_STEP_MS = 200;
+const POLL_CEILING_MS = 5 * 60 * 1000;
+
 /** Poll serially, back off after dropped reads and stop timers and in-flight
  * requests when leaving. A hidden tab does not need subsecond updates. */
 export function pollJourney(token: string | null, sid: string, setState: SetState, setSession: SetSession) {
@@ -93,11 +98,11 @@ export function pollJourney(token: string | null, sid: string, setState: SetStat
     const { signal } = controller;
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout>;
-    let delay = 700;
+    let delay = POLL_MIN_MS;
     let failures = 0;
     const tick = async () => {
         if (signal.aborted) return;
-        if (Date.now() - started >= 300_000) {
+        if (Date.now() - started >= POLL_CEILING_MS) {
             setState(s => ({ ...s, status: 'slow' }));
             return;
         }
@@ -111,7 +116,7 @@ export function pollJourney(token: string | null, sid: string, setState: SetStat
             const patch = workingPatch(next);
             if (patch) setState(s => ({ ...s, ...patch }));
             failures = 0;
-            delay = Math.min(2000, delay + 200);
+            delay = Math.min(POLL_MAX_MS, delay + POLL_STEP_MS);
         } catch (error) {
             if (signal.aborted) return;
             failures += 1;
@@ -270,7 +275,10 @@ export async function postFormAnswers(token: string, sid: string | null, body: s
             : await formRequest('POST /api/automation/form/{token}', { params: { token }, init });
         if (response.status === 502 || response.status === 504) throw new PollError();
         const reply: FormReply = await response.json();
-        return { ok: response.ok, reply };
+        // Only a queued page (202) or a recognised receipt confirms a
+        // submission. A bare 200 can be a discarded anti-spam request.
+        const received = response.status === 202 || reply?.duplicate || reply?.sessionId;
+        return { ok: response.ok && Boolean(received), reply };
     };
     try {
         return await send();

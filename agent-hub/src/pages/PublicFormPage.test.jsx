@@ -111,6 +111,35 @@ describe('PublicFormPage', () => {
         expect(posted.issuedAt).toBeGreaterThan(0);
     });
 
+    it('preserves answers even when questions have delivery field names', async () => {
+        const user = userEvent.setup();
+        const answers = { website_url: 'https://example.test', csrf: 'Space', nonce: 'Time', issuedAt: 'Date' };
+        const fields = Object.keys(answers).map(name => ({ name, type: 'text', label: name }));
+        let posted;
+        vi.stubGlobal('fetch', mockFetch({
+            [`GET /${TOKEN}`]: async () => ({ body: { form: { ...FORM, fields }, csrf: 'signed', issuedAt: 456 } }),
+            [`POST /${TOKEN}`]: async init => { posted = JSON.parse(init.body); return { status: 202, body: { accepted: true } }; },
+        }));
+        render(<PublicFormPage token={TOKEN} />);
+        for (const [key, value] of Object.entries(answers)) await user.type(await screen.findByLabelText(key), value);
+        await user.click(screen.getByRole('button', { name: 'Send it' }));
+        await screen.findByText('Thanks — we got your answer.');
+        expect(posted).toEqual({ __answers: answers, csrf: 'signed', nonce: expect.stringMatching(/^[a-f0-9]{48}$/), issuedAt: 456, website_url: '' });
+    });
+
+    it('leaves a single-page form open when no delivery was confirmed', async () => {
+        const user = userEvent.setup();
+        vi.stubGlobal('fetch', mockFetch({
+            ...okLoad,
+            [`POST /${TOKEN}`]: async () => ({ status: 200, body: { accepted: true } }),
+        }));
+        render(<PublicFormPage token={TOKEN} />);
+        await user.type(await screen.findByLabelText(/Your email/), 'a@example.test');
+        await user.click(screen.getByRole('button', { name: 'Send it' }));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/could not confirm/i);
+        expect(screen.getByLabelText(/Your email/).value).toBe('a@example.test');
+    });
+
     it('per-field server errors land on the right fields', async () => {
         const user = userEvent.setup();
         vi.stubGlobal('fetch', mockFetch({

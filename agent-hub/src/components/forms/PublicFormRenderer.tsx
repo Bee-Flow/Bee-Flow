@@ -52,7 +52,7 @@ function useFocusOnSubmitError(errors: Record<string, string | null>, busy: bool
  * Props:
  *   form      — the server's renderConfig(): { title, description, submitLabel,
  *               successMessage, theme, fields }
- *   onSubmit(values) → Promise; resolves = success, rejects = show the message.
+ *   onSubmit(values, honeypot) → Promise; resolves = success, rejects = show the message.
  *               Omitted in preview mode, which makes the form inert.
  *   onUpload(file, field) → Promise<{ fileId, filename, size }>
  *   onSearchApp(field, query) → Promise<{ results, error }> — an `app_pick`
@@ -133,7 +133,7 @@ export default function PublicFormRenderer({ form, onSubmit = null, onUpload = n
         setBusy(true);
         setFormError(null);
         try {
-            await onSubmit({ ...submissionValues(fields, values, visible), website_url: honeypot });
+            await onSubmit(submissionValues(fields, values, visible), honeypot);
             if (showSuccess) setDone(true);
         } catch (err) {
             const perField = fieldErrorsOf(err);

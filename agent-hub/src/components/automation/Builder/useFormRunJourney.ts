@@ -76,7 +76,7 @@ export default function useFormRunJourney(o: FormRunJourneyOptions) {
     };
 
     /** Page one starts the run (through the shell); a later page continues the one that is paused. */
-    const submit = async ({ website_url: _honeypot, ...answers }: Record<string, unknown>, mode: FormRunMode) => {
+    const submit = async (answers: Record<string, unknown>, mode: FormRunMode) => {
         if (s.page.stepId) { continued(await continueRunForm(runId, s.page.stepId, answers), true); return; }
         const out = await o.onStartRun(answers, { mode });
         if (out.kind === 'declined') return;

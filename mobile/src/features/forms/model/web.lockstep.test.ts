@@ -122,7 +122,7 @@ describe('the public form renderer and PublicFormPage', () => {
     });
 
     it('keeps the web’s pacing and thresholds', () => {
-        const page = readWeb('pages/PublicFormPage.tsx');
+        const page = readWeb('pages/publicFormSession.ts');
         expect(POLL_MIN_MS).toBe(Number(constText(page, 'POLL_MIN_MS')));
         expect(POLL_MAX_MS).toBe(Number(constText(page, 'POLL_MAX_MS')));
         expect(POLL_STEP_MS).toBe(Number(constText(page, 'POLL_STEP_MS')));

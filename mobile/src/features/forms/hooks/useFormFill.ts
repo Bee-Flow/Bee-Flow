@@ -23,6 +23,7 @@ import {
     submitFillPage,
     uploadFillFile,
 } from '../api/fill';
+import { hostedSubmission } from '../mirror/hostedSubmission';
 import { answersBody } from '../model/contract';
 import { applySession, checkAgain, failedToStart, INITIAL_FILL, resuming, slowed, started, submitted, type FillState } from '../model/fillSession';
 import type { Answers, FillField, FillUploadFile, PickResults, UploadedFile } from '../model/fillTypes';
@@ -32,35 +33,41 @@ type SetFill = Dispatch<SetStateAction<FillState>>;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** A 404 (or any other answer) is "not available"; no answer at all is "could not reach the server". */
-const startFailure = (err: unknown): 'missing' | 'offline' => (err instanceof ApiError && typeof err.status === 'number' ? 'missing' : 'offline');
+function startFailure(err: unknown): 'missing' | 'offline' {
+    const status = err instanceof ApiError ? err.status : null;
+    return status === 403 || status === 404 || status === 410 ? 'missing' : 'offline';
+}
 
-/** Page one — or, with a session to resume, wherever that journey is. */
+/** A transient failure must not silently start a new form instead of
+ * restoring a journey the visitor already submitted. */
 function useFillLoad(token: string, resumeSid: string | null, setState: SetFill) {
     const resume = useRef(resumeSid && SESSION_RE.test(resumeSid) ? resumeSid : null);
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
-        let alive = true;
+        const abort = new AbortController();
+        const { signal } = abort;
         void (async () => {
             const sid = resume.current;
-            if (sid) {
-                const session = await getFillSession(token, sid);
-                if (!alive) return;
-                if (session) {
-                    setState((s) => applySession(resuming(s, sid), session, Date.now()));
+            try {
+                if (sid) {
+                    const session = await getFillSession(token, sid, signal);
+                    if (signal.aborted) return;
+                    const current = resuming(INITIAL_FILL, sid);
+                    setState(session ? applySession(current, session, Date.now()) : failedToStart(current, 'offline'));
                     return;
                 }
-            }
-            try {
-                const start = await getFillForm(token);
-                if (alive) setState((s) => started(s, start, Date.now()));
+                const start = await getFillForm(token, signal);
+                if (!signal.aborted) setState(started(INITIAL_FILL, start, Date.now()));
             } catch (err) {
-                if (alive) setState((s) => failedToStart(s, startFailure(err)));
+                if (!signal.aborted) setState((s) => failedToStart(s, startFailure(err)));
             }
         })();
-        return () => {
-            alive = false;
-        };
-    }, [token, setState]);
+        return () => abort.abort();
+    }, [token, setState, attempt]);
+    return () => {
+        setState(INITIAL_FILL);
+        setAttempt(n => n + 1);
+    };
 }
 
 /** While the automation works: poll, easing off, until it answers something other than "working". */
@@ -69,6 +76,7 @@ function useFillPoll(token: string, state: FillState, setState: SetFill) {
     useEffect(() => {
         if (status !== 'working' || !sessionId) return undefined;
         let alive = true;
+        const abort = new AbortController();
         let delay = POLL_MIN_MS;
         let timer: ReturnType<typeof setTimeout> | null = null;
         const startedAt = Date.now();
@@ -78,7 +86,7 @@ function useFillPoll(token: string, state: FillState, setState: SetFill) {
                 setState(slowed);
                 return;
             }
-            const next = await getFillSession(token, sessionId);
+            const next = await getFillSession(token, sessionId, abort.signal);
             if (!alive) return;
             // A dropped poll is not fatal: the automation keeps going either way.
             if (next) setState((s) => applySession(s, next, Date.now()));
@@ -89,6 +97,7 @@ function useFillPoll(token: string, state: FillState, setState: SetFill) {
         timer = setTimeout(() => void tick(), POLL_MIN_MS);
         return () => {
             alive = false;
+            abort.abort();
             if (timer) clearTimeout(timer);
         };
     }, [status, sessionId, token, setState]);
@@ -103,12 +112,13 @@ export interface FormFill {
     shareFile: (field: FillField) => Promise<void>;
     openInNotebooks: (field: FillField) => Promise<string | null>;
     saveToNotebook: () => Promise<string | null>;
+    retryLoad: () => void;
     checkAgain: () => void;
 }
 
 export function useFormFill(token: string, resumeSid: string | null = null): FormFill {
     const [state, setState] = useState<FillState>(INITIAL_FILL);
-    useFillLoad(token, resumeSid, setState);
+    const retryLoad = useFillLoad(token, resumeSid, setState);
     useFillPoll(token, state, setState);
     // One nonce per rendered page: a double tap is "already got that", a new page mints a new one.
     const nonce = useMemo(() => (state.page ? newNonce() : ''), [state.page]);
@@ -116,9 +126,9 @@ export function useFormFill(token: string, resumeSid: string | null = null): For
     return {
         state,
         submit: async (fields, values) => {
-            const wait = submitDelay(state.receivedAt, Date.now());
+            const wait = state.sessionId ? 0 : submitDelay(state.receivedAt, Date.now());
             if (wait) await sleep(wait);
-            const body = { ...answersBody(fields, values), csrf: state.csrf, issuedAt: state.issuedAt, nonce };
+            const body = hostedSubmission(answersBody(fields, values), { csrf: state.csrf, issuedAt: state.issuedAt, nonce });
             const ack = await submitFillPage(token, state.sessionId, body);
             setState((s) => submitted(s, ack));
         },
@@ -128,6 +138,7 @@ export function useFormFill(token: string, resumeSid: string | null = null): For
         shareFile: (field) => shareFillFile(token, fileSid, field),
         openInNotebooks: (field) => openFileInNotebooks(token, fileSid, field.fileId),
         saveToNotebook: () => saveEndingToNotebook(token, fileSid, state.ending?.description ?? '', state.ending?.title ?? ''),
+        retryLoad,
         checkAgain: () => setState(checkAgain),
     };
 }

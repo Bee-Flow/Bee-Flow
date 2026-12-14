@@ -89,12 +89,30 @@ test('the honeypot answers 200 and runs nothing — the bot learns no difference
     assert.strictEqual(state.executions.length, 0);
 });
 
-test('a submission posted faster than a human could type is silently dropped', async () => {
+test('a member can immediately confirm a prefilled question and gets a real receipt', async () => {
     const res = makeRes();
     await postSubmit(makeReq({ body: submissionBody({ issuedAt: Date.now() }) }), res);
     await flushAsync();
-    assert.strictEqual(res.statusCode, 200);
-    assert.strictEqual(state.executions.length, 0);
+    assert.strictEqual(res.statusCode, 202);
+    assert.ok(res.body.sessionId);
+    assert.strictEqual(state.executions.length, 1);
+});
+
+test('question names cannot leak a signed page token or silently replace user answers', async () => {
+    const answers = { website_url: 'https://example.test', csrf: 'A', nonce: 'B', issuedAt: 'C' };
+    const fields = Object.keys(answers).map(name => ({ name, type: 'text', required: true, label: name }));
+    state.definitionOverride = { trigger: { id: 'trg', type: 'trigger', kind: 'form', form: { title: 'Contact', fields } } };
+    const legacy = makeRes();
+    const envelope = { nonce: 'd'.repeat(48), website_url: '' };
+    await postSubmit(makeReq({ body: submissionBody(envelope) }), legacy);
+    assert.strictEqual(legacy.statusCode, 400);
+    assert.deepEqual(legacy.body.fields.map(f => f.field).sort(), Object.keys(answers).sort());
+    const res = makeRes();
+    await postSubmit(makeReq({ body: submissionBody({ ...envelope, __answers: answers }) }), res);
+    await flushAsync();
+    assert.strictEqual(res.statusCode, 202);
+    assert.strictEqual(state.executions.length, 1);
+    assert.deepEqual({ ...state.executions[0].opts.triggerPayload }, answers);
 });
 
 test('every missing/invalid answer comes back per field, with no run', async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hostedSubmission } from '../components/forms/hostedSubmission';
 import useFormResultActions from './useFormResultActions';
 import { FormSessionNotice, TestLinkBanner } from './PublicFormNotices';
 import PublicFormRenderer, { FormEndingView, FormWaitingView } from '../components/forms/PublicFormRenderer';
@@ -9,9 +10,8 @@ import type { FormDef } from '../components/forms/PublicFormRenderer.types';
 import { canvasVars, formWidthClass } from '../components/forms/formStyleVars';
 
 /**
- * The hosted page behind a form trigger's public URL (`/f/<token>`).
- *
- * Anonymous by design, so three rules apply:
+ * The hosted form view at `/app/forms/<token>` also serves links opened
+ * through `/f/<token>`. Membership and audience checks run on every request.
  *
  *   • formRequest uses the actual embed prefix and the session header when
  *     available. A refusal stays on this page without a login redirect.
@@ -19,7 +19,7 @@ import { canvasVars, formWidthClass } from '../components/forms/formStyleVars';
  *     palette; the light values live under `[data-theme="light"]`, which only
  *     applyThemeToDocument sets — and that never runs for an anonymous visitor.
  *     Without this every "light" form would render dark.
- *   • The token is the credential, so an unknown/paused/renamed form is one
+ *   • The token is private. An unknown, paused or inaccessible form is one
  *     indistinguishable "not found" — never a hint that the URL was once real.
  *
  * MULTI-PAGE. An automation can pause at a `form_page` step. The visitor never
@@ -157,9 +157,9 @@ function FormJourney({ token, authenticated = false, webpagesEnabled }: PublicFo
 
     const submission = useRef<AbortController | null>(null);
     useEffect(() => () => submission.current?.abort(), []);
-    const submit = useCallback(async (values: Record<string, unknown>) => {
+    const submit = useCallback(async (values: Record<string, unknown>, honeypot: string) => {
         const sid = sessionRef.current;
-        const posted = JSON.stringify({ ...values, csrf: state.csrf, issuedAt: state.issuedAt, nonce });
+        const posted = JSON.stringify(hostedSubmission(values, { csrf: state.csrf, issuedAt: state.issuedAt, nonce, website_url: honeypot }));
         const controller = new AbortController();
         submission.current = controller;
         const unconfirmed = t('forms.public_unconfirmed', 'We could not confirm receipt. Your answers are still here. Please try again.');

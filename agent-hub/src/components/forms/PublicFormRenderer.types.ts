@@ -100,7 +100,7 @@ export interface SubmitError {
 
 export interface PublicFormRendererProps {
     form: FormDef;
-    onSubmit?: ((values: Record<string, unknown>) => Promise<unknown>) | null;
+    onSubmit?: ((values: Record<string, unknown>, honeypot: string) => Promise<unknown>) | null;
     onUpload?: UploadHandler | null;
     onSearchApp?: SearchAppHandler | null;
     preview?: boolean;

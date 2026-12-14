@@ -12,7 +12,7 @@
  * nonce makes a deliberate second tap safe, an automatic retry is not needed.
  */
 
-import { api } from '@/core/api/client';
+import { api, ApiError } from '@/core/api/client';
 import { shareServerFile } from '@/core/api/shareFile';
 
 import { readFillAck, readFillSession, readFillStart, readNotebookId, readPickResults } from './fillReaders';
@@ -35,11 +35,12 @@ export async function submitFillPage(token: string, sessionId: string | null, bo
     return readFillAck(await api.post<unknown>(path, body, { retry: false }));
 }
 
-/** Where the journey is; `null` when the session is gone (404) or the poll did not get through. */
+/** A missing or expired session is terminal. A dropped poll may be retried. */
 export async function getFillSession(token: string, sid: string, signal?: AbortSignal): Promise<FillSession | null> {
     try {
         return readFillSession(await api.get<unknown>(sessionPath(token, sid), { signal, retry: false }));
-    } catch {
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return { state: 'expired' };
         // A dropped poll is not fatal — the automation keeps going either way.
         return null;
     }

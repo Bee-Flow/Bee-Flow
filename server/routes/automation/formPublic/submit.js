@@ -18,11 +18,35 @@ const { resolvePicks } = require('./picks');
 const { friendly } = require('./friendly');
 const { bestEffort } = require('../../../utils/bestEffort');
 
-// Bots post the instant the DOM exists. A human needs at least a couple of
-// seconds. Both this and the honeypot answer 200 — never a 4xx that tells the
-// bot which signal caught it.
+// A signed-in member may send a prefilled page almost immediately. Timing
+// is only a bot signal on an anonymous page. Both kinds still have a trap.
 const MIN_FORM_AGE_MS = 2000;
 const HONEYPOT_FIELD = 'website_url';
+
+/**
+ * The original wire format mixed answers and delivery fields. Never pass
+ * the actual CSRF or nonce to the runner as an answer. The renderer uses
+ * __answers (leading underscores are excluded from question names) when a
+ * declared name would otherwise collide. Other pages retain the flat body.
+ * @param {Record<string, unknown>} body
+ * @returns {Record<string, unknown>}
+ */
+function submittedValues(body) {
+    const { __answers: nested, csrf: _csrf, nonce: _nonce, website_url: _trap, issuedAt: _issued, ...flat } = body;
+    if (nested === undefined) return flat;
+    if (!nested || Array.isArray(nested) || typeof nested !== 'object') return {};
+    return Object.fromEntries(Object.entries(nested));
+}
+
+/** @param {Record<string, unknown>} body
+ * @param {string | null} visitorId */
+function isBot(body, visitorId) {
+    const trap = body[HONEYPOT_FIELD];
+    if (typeof trap === 'string' && trap.trim() !== '') return true;
+    if (visitorId) return false;
+    const issuedAt = Number(body.issuedAt || 0);
+    return Number.isFinite(issuedAt) && issuedAt > 0 && (Date.now() - issuedAt) < MIN_FORM_AGE_MS;
+}
 
 /**
  * Only a durably accepted page is a duplicate. A validation failure, busy
@@ -73,17 +97,15 @@ async function submitForm(req, res) {
     // Silent accept for the two bot signals. Answering 400 would tell a
     // scraper exactly which field is the trap; a 200 that runs nothing
     // costs it a submission with no feedback.
-    const honeypotFilled = typeof body[HONEYPOT_FIELD] === 'string' && body[HONEYPOT_FIELD].trim() !== '';
-    const issuedAt = Number(body.issuedAt || 0);
-    const tooFast = Number.isFinite(issuedAt) && issuedAt > 0 && (Date.now() - issuedAt) < MIN_FORM_AGE_MS;
-    if (honeypotFilled || tooFast) {
+    if (isBot(body, found.visitorId)) {
         return res.status(200).json({ accepted: true });
     }
 
-    const errors = submissionErrors(found, body);
+    const answers = submittedValues(body);
+    const errors = submissionErrors(found, answers);
     if (errors.length) return res.status(400).json({ error: 'Some answers need attention', fields: errors });
     return queueOnce(found, req, res, async () => {
-        const accepted = await acceptSubmission(found, body, {
+        const accepted = await acceptSubmission(found, answers, {
             userId: found.visitorId,
             userAgent: String(req.get('user-agent') || ''),
             readPicks: (picks, values) => resolvePicks(picks, values, req),
@@ -127,7 +149,7 @@ async function answerPage(req, res) {
             res.status(409).json({ code: 'form_page_changed', error: 'This form has moved to another page. Refresh to continue.' });
             return null;
         }
-        const { values, files, picks, errors } = coerceSubmission(normalizeFields(pending.form), body);
+        const { values, files, picks, errors } = coerceSubmission(normalizeFields(pending.form), submittedValues(body));
         if (errors.length) {
             res.status(400).json({ error: 'Some answers need attention', fields: errors });
             return null;

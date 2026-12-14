@@ -375,6 +375,12 @@
             "why": "Which text is a reference path and how it is spelled, binding <-> input text, the formula/condition text, autocomplete tokens, path walking and previews: the web builder and the phone's flow editor read paths and bindings with the same functions. model/pathGrammar.ts, model/route/bindingText.ts, bindings/{walkPath,conditionText,bindingHelpers}.ts re-export it."
         },
         {
+            "source": "agent-hub/src/components/forms/hostedSubmission.ts",
+            "target": "mobile/src/features/forms/mirror/hostedSubmission.ts",
+            "transform": "none",
+            "why": "Keep reserved transport names out of answers on every hosted form client."
+        },
+        {
             "source": "agent-hub/src/components/admin/Studio/Forms/answers/answersRange.ts",
             "target": "mobile/src/features/forms/mirror/answersRange.ts",
             "transform": "none",

@@ -158,9 +158,8 @@ export default function NodeDetailView({
     const canExecute = typeof onExecuteStep === 'function';
     const isPrimaryTrigger = isTrigger && !!definition?.trigger?.id && definition.trigger.id === step.id;
     // BFSF-408(a): the form trigger's preview submits as an inline test run.
-    // The honeypot is anti-bot plumbing, not an answer.
     const onTestSubmit = (canExecute && isTrigger && step.kind === 'form')
-        ? async ({ website_url: _honeypot, ...answers }: Record<string, unknown>) => { await onExecuteStep(step.id, { mode: 'only', triggerPayload: answers }); }
+        ? async (answers: Record<string, unknown>) => { await onExecuteStep(step.id, { mode: 'only', triggerPayload: answers }); }
         : null;
     // Renaming a question's binding name, bound to THIS page's base (null when the shell cannot rewrite).
     const onRenameField = (typeof onRenameBinding === 'function' && (isTrigger ? step.kind === 'form' : step.type === 'form_page'))
