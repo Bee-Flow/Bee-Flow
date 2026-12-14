@@ -174,7 +174,7 @@ export default function ErrorCard({ info, error, remediation = null, onRetry = n
     return (
         <div className="rounded-[10px] border border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[var(--bg-card)] overflow-hidden text-xs" role="group" aria-label={title} data-testid="output-error-card">
             <div className="px-3.5 py-3 flex flex-col gap-1.5 bg-[color-mix(in_srgb,var(--error)_6%,transparent)]">
-                <div className="flex items-center gap-2 font-semibold text-[13px] text-[var(--error)]">
+                <div className="flex items-center gap-2 font-semibold text-[13px] text-[var(--error-ink)]">
                     <ErrorIcon info={info} />
                     <span>{title}</span>
                 </div>

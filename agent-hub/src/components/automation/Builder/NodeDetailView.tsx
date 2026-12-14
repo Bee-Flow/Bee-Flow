@@ -189,6 +189,7 @@ export default function NodeDetailView({
         <NdvFooterInfo
             quick={quick}
             inSummary={inSummary}
+            status={String(runStep?.status || '')}
             outSummary={outSummary}
             isTrigger={isTrigger}
             onGoFull={goFull}
@@ -245,7 +246,7 @@ export default function NodeDetailView({
                     goNext={goNext}
                     pill={lastRunPill(runStep, outSummary, { pinned: outputPinned, edited: outputEdited }, t)}
                     save={{ state: saveStatus, lastSavedAt, onRetry: saveError ? retrySave : null }}
-                    onRetryStep={(retryFromHere && runStep?.status === 'error')
+                    onRetryStep={(retryFromHere && (runStep?.status === 'error' || runStep?.status === 'failed'))
                         ? () => retryFromHere(step.id) : null}
                     retryDisabled={runInFlight}
                     onTest={onTest}

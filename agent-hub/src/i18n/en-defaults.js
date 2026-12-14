@@ -40045,6 +40045,7 @@ const EN_DEFAULTS = {
     "automation_library.no_inputs": "no inputs",
     "automation_library.no_questions": "no questions yet",
     "automation_library.no_schedule": "no schedule yet",
+    "automation_library.no_step_output": "No output",
     "automation_library.off": "Off",
     "automation_library.older_failed": "Could not load older runs.",
     "automation_library.older_runs": "Show older runs",

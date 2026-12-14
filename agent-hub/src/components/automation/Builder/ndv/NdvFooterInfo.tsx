@@ -20,8 +20,9 @@ import InOutParts from './InOutParts';
  */
 const NARROW_FOLD = 'min-w-0 overflow-hidden @max-[480px]/ndvset:hidden';
 
-export default function NdvFooterInfo({ quick, inSummary, outSummary, isTrigger, onGoFull, modeLink, hiddenCount }: {
+export default function NdvFooterInfo({ quick, inSummary, outSummary, isTrigger, status, onGoFull, modeLink, hiddenCount }: {
     quick: boolean;
+    status?: string;
     inSummary: DataSummary | null;
     outSummary: DataSummary | null;
     isTrigger: boolean;
@@ -33,7 +34,7 @@ export default function NdvFooterInfo({ quick, inSummary, outSummary, isTrigger,
     if (!quick) {
         return (
             <span className={`inline-flex items-center gap-1.5 text-[var(--text-secondary)] ${NARROW_FOLD}`} data-testid="ndv-footer-inout">
-                <InOutParts t={t} inSummary={inSummary} outSummary={outSummary} isTrigger={isTrigger} valueClass="truncate font-medium text-[var(--text-primary)]" />
+                <InOutParts status={status} t={t} inSummary={inSummary} outSummary={outSummary} isTrigger={isTrigger} valueClass="truncate font-medium text-[var(--text-primary)]" />
             </span>
         );
     }
@@ -46,7 +47,7 @@ export default function NdvFooterInfo({ quick, inSummary, outSummary, isTrigger,
                 data-testid="ndv-footer-inout"
                 className={`inline-flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] ${NARROW_FOLD}`}
             >
-                <InOutParts t={t} inSummary={inSummary} outSummary={outSummary} isTrigger={isTrigger} valueClass="truncate" />
+                <InOutParts status={status} t={t} inSummary={inSummary} outSummary={outSummary} isTrigger={isTrigger} valueClass="truncate" />
             </button>
             {modeLink || (
                 <button type="button" onClick={onGoFull} className="inline-flex items-center gap-1 shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium">

@@ -1,6 +1,7 @@
 // The words the step drawer puts in its header and column headers (round 4,
 // artboards 4a/4b/4c). Pure and React-free, so every sentence has a test of
 // its own and the header component only arranges them.
+import { statusLabel, tokenFor } from '@/components/shared/statusTokens';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { actionDisplayLabel } from '../flow/displayHelpers';
 import { nodeDesc, nodeTypeLabel, stepFamily } from '../flow/nodeDefs';
@@ -91,10 +92,10 @@ export function lastRunPill(
 
 /** Tailwind classes per pill tone. The tint is the tone colour at 10%. */
 export const PILL_CLASS: Record<PillTone, string> = {
-    error: 'bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[var(--error)]',
-    success: 'bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-[var(--success)]',
+    error: 'bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[var(--error-ink)]',
+    success: 'bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-[var(--success-ink)]',
     running: 'bg-[color-mix(in_srgb,var(--type-ai)_12%,transparent)] text-[var(--type-ai)]',
-    warning: 'bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-[var(--warning)]',
+    warning: 'bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-[var(--warning-ink)]',
     muted: 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]',
     pinned: 'bg-[color-mix(in_srgb,var(--pinned)_12%,transparent)] text-[var(--pinned)]',
 };
@@ -148,6 +149,7 @@ export function continuesSummary(
     const status = String(runStep?.status || '');
     if (status === 'error' || status === 'failed') return t('automations.ndv.col_out_stopped', 'Nothing, the step stopped');
     if (!outSummary?.label) {
+        if (status) return outputState(status, t);
         return isTrigger
             ? t('automations.ndv.col_out_trigger_none', 'What the start passes on')
             : t('automations.ndv.col_out_not_run', 'Not run yet, this is what it will give');
@@ -189,4 +191,10 @@ export function incomingSummary(
     }
     const parts = [nearest.label, headline || inSummary?.label || null].filter(Boolean);
     return parts.join(' · ');
+}
+
+/** A recorded step can fail, be skipped or complete without returning data. */
+export function outputState(status: string, t: TranslateFn) {
+    if (status === 'success' || status === 'completed') return t('automation_library.no_step_output', 'No output');
+    return statusLabel(t, tokenFor(status));
 }

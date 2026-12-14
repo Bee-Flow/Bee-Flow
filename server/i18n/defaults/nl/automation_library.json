@@ -77,6 +77,7 @@
     "automation_library.no_inputs": "geen invoer",
     "automation_library.no_questions": "nog geen vragen",
     "automation_library.no_schedule": "nog geen planning",
+    "automation_library.no_step_output": "Geen uitvoer",
     "automation_library.off": "Uit",
     "automation_library.older_failed": "Oudere uitvoeringen konden niet worden geladen.",
     "automation_library.older_runs": "Oudere uitvoeringen tonen",
