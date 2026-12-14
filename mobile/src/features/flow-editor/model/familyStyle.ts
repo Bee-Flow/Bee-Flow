@@ -11,7 +11,7 @@
  */
 
 import type { Theme } from '@/core/theme/types';
-import { tint } from '@/shared/ui/tint';
+import { mixWithBlack, tint } from '@/shared/ui/tint';
 
 import { NODE_FAMILIES, stepFamily, type NodeFamily } from './nodeDefs';
 
@@ -180,7 +180,7 @@ function withStatus(out: CardChrome, theme: FamilyTheme, effective: string | nul
     const b = Object.prototype.hasOwnProperty.call(STATUS_BADGE, effective) ? STATUS_BADGE[effective] : undefined;
     return {
         ...out, borderColor: sc, borderWidth: 1.5, borderStyle: 'solid', ring: tint(sc, 22), pulse: effective === 'running',
-        badge: b ? { ...b, bg: sc, fg: '#fff' } : null,
+        badge: b ? { ...b, bg: mixWithBlack(sc, 72), fg: '#fff' } : null,
     };
 }
 
