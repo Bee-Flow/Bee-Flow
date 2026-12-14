@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import ExecutionsTable from './ExecutionsTable';
+import type { AutomationOption } from './RunLogFilterControls';
 import ExecutionView from './ExecutionView';
 import type { ExecutionRun } from './ExecutionBar';
 
@@ -38,6 +39,7 @@ interface ExecutionsPanelProps {
     automationId?: string | null;
     stepId?: string | null;
     runScope?: string;
+    libraryAutomations?: readonly AutomationOption[];
     onOpenEditor: (automationId: string) => void;
     initialRunId?: string | null;
     initialStepId?: string | null;
@@ -48,7 +50,7 @@ interface ExecutionsPanelProps {
 }
 
 export default function ExecutionsPanel({
-    scope, automationId, stepId, runScope = 'mine',
+    scope, automationId, stepId, runScope = 'mine', libraryAutomations,
     onOpenEditor, initialRunId = null, initialStepId = null,
     onRunIdChange, onRunStateChange, onEditingChange, active = true,
 }: ExecutionsPanelProps) {
@@ -104,6 +106,7 @@ export default function ExecutionsPanel({
             <div className={openRunId ? 'hidden' : 'h-full min-h-0'}>
                 <ExecutionsTable
                     scope={scope}
+                    libraryAutomations={libraryAutomations}
                     automationId={automationId}
                     stepId={stepId}
                     runScope={runScope}

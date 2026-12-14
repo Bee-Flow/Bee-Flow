@@ -158,7 +158,7 @@ export default function useExecutions({ scope, automationId, stepId, runScope = 
         return api.listRuns(automationId as string, q);
     }, [api, scope, automationId, stepId, activeRunScope, filters, scopedAutomationId, pageSize, tests]);
 
-    const { rows, setRows, loading, loadingMore, error, hasMore, loadMore, reload } = useExecutionPages(fetchPage, ready);
+    const { rows, setRows, loading, loadingMore, loadMoreFailed, error, hasMore, loadMore, reload } = useExecutionPages(fetchPage, ready);
     const [revision, setRevision] = useState(0);
     const refresh = useCallback(() => {
         setRevision(n => n + 1);
@@ -226,7 +226,7 @@ export default function useExecutions({ scope, automationId, stepId, runScope = 
     }, [setRows]);
 
     return {
-        rows, loading, loadingMore, error, hasMore,
+        rows, loading, loadingMore, loadMoreFailed, error, hasMore,
         loadMore, refresh,
         filters, setFilters,
         facets, applyEvent, patchRow,

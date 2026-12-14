@@ -59,6 +59,8 @@ interface AutomationsLauncherProps {
     onCreateStep?: (() => void) | null;
     onEditingChange?: ((editing: boolean) => void) | null;
     automations?: AutomationRecord[];
+    /** The full personal library, independent of the sidebar search. */
+    runAutomations?: AutomationRecord[];
     folders?: ProjectContextPillProject[];
     automationRowProps?: ((a: AutomationRecord) => AutomationRowProps) | null;
     onPickTemplate: (templateId: string) => Promise<void>;
@@ -112,7 +114,7 @@ export default function AutomationsLauncher({
     // The overview tab: the sidebar's (filtered) automations, the filter that
     // produced them, folders for the board's folder lanes, the live-run poll,
     // and the per-row callback builder the sidebar rows use.
-    automations = [], automationsQuery = '', automationsLoading = false, automationsLoadFailed = false, onRetryAutomations = null, folders = [], activeRunIds = null,
+    automations = [], runAutomations = automations, automationsQuery = '', automationsLoading = false, automationsLoadFailed = false, onRetryAutomations = null, folders = [], activeRunIds = null,
     automationRowProps = null, canCreateAutomation = true,
 }: AutomationsLauncherProps) {
     const prefix = useId();
@@ -171,6 +173,7 @@ export default function AutomationsLauncher({
                 {visited.includes('history') && <Suspense fallback={null}>
                     <ExecutionsPanel
                         scope="global" active={activeTab === 'history'}
+                        libraryAutomations={runAutomations}
                         initialRunId={runLocation?.runId} initialStepId={runLocation?.stepId}
                         onRunStateChange={(state, { replace }) => runLocation?.navigate({ view: 'runs', ...state, replace })}
                         onOpenEditor={onOpenAutomation}

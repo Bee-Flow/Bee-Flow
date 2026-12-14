@@ -44,16 +44,14 @@ function replaceHead(source: ReadPage, prior: List | null, page: Page): List {
 export function useExecutionPages(read: ReadPage, enabled: boolean) {
     const [list, setList] = useState<List | null>(null);
     const [error, setError] = useState<Error | null>(null);
-    const [loadingMore, setLoadingMore] = useState(false);
+    const [paging, setPaging] = useState<{ source: ReadPage; cursor: string; state: 'loading' | 'failed' } | null>(null);
     const generation = useRef<symbol | null>(null);
-    const paging = useRef(false);
+    const pendingPage = useRef<symbol | null>(null);
 
     const reload = useCallback(async () => {
         if (!enabled) return;
         const request = Symbol();
         generation.current = request;
-        paging.current = false;
-        setLoadingMore(false);
         setError(null);
         try {
             const page = await read(null) as Page;
@@ -68,33 +66,41 @@ export function useExecutionPages(read: ReadPage, enabled: boolean) {
     useEffect(() => {
         if (!enabled) return;
         let active = true;
-        queueMicrotask(() => { if (active) void reload(); });
+        queueMicrotask(() => {
+            if (!active) return;
+            setPaging(null);
+            void reload();
+        });
         return () => {
             active = false;
             generation.current = null;
+            pendingPage.current = null;
         };
     }, [enabled, reload]);
 
     const current = list?.source === read ? list : null;
     const cursor = current?.cursor;
+    // A background sync of the newest runs can overlap a slower page.
+    // Accept that page only while its query AND cursor are still current.
+    const pageState = paging?.source === read && paging.cursor === cursor ? paging.state : null;
     const loadMore = useCallback(async () => {
-        if (!enabled || !cursor || paging.current) return;
-        const request = generation.current;
-        paging.current = true;
-        setLoadingMore(true);
+        if (!enabled || !cursor || pendingPage.current) return;
+        const request = Symbol();
+        pendingPage.current = request;
+        setPaging({ source: read, cursor, state: 'loading' });
         try {
             const page = await read(cursor) as Page;
-            if (request !== generation.current) return;
+            if (request !== pendingPage.current) return;
             setList(prev => !prev || prev.source !== read || prev.cursor !== cursor ? prev : {
                 source: read, rows: append(prev.rows, page.runs || []), cursor: page.nextCursor || null,
             });
+            setPaging(null);
         } catch (err) {
+            if (request !== pendingPage.current) return;
             logger.debug('keep current page on a paging error', err);
+            setPaging({ source: read, cursor, state: 'failed' });
         } finally {
-            if (request === generation.current) {
-                paging.current = false;
-                setLoadingMore(false);
-            }
+            if (request === pendingPage.current) pendingPage.current = null;
         }
     }, [read, enabled, cursor]);
 
@@ -103,7 +109,8 @@ export function useExecutionPages(read: ReadPage, enabled: boolean) {
     }, [read]);
 
     return {
-        rows: current?.rows || [], setRows, loading: !current && !error, loadingMore,
+        rows: current?.rows || [], setRows, loading: !current && !error,
+        loadingMore: pageState === 'loading', loadMoreFailed: pageState === 'failed',
         error, hasMore: !!cursor, reload, loadMore,
     };
 }

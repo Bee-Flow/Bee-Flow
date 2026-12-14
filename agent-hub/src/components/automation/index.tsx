@@ -178,6 +178,7 @@ function DesignerRightPane({
             // per-row actions the sidebar draws, in list / cards /
             // board form.
             automations={visibleAutomations}
+            runAutomations={library.automations}
             automationsQuery={query}
             automationsLoading={library.automationsLoading}
             automationsLoadFailed={library.automationsLoadFailed}

@@ -317,6 +317,38 @@ describe('the filtered run log', () => {
         expect(apiMock.listRecentRuns).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'third' }));
     });
 
+    it('can retry a failed page without losing the list or picking up a new cursor', async () => {
+        apiMock.listRecentRuns.mockResolvedValueOnce({ runs: RUNS, nextCursor: 'next' })
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce({ runs: [{ id: 'old' }] });
+        const { result } = renderHook(() => useExecutions({ scope: 'global' }));
+        await waitFor(() => expect(result.current.hasMore).toBe(true));
+        await act(() => result.current.loadMore());
+        expect(result.current.loadMoreFailed).toBe(true);
+        expect(result.current.loadingMore).toBe(false);
+        expect(result.current.rows.map(row => row.id)).toEqual(['r1', 'r2']);
+        await act(() => result.current.loadMore());
+        expect(apiMock.listRecentRuns).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'next' }));
+        expect(result.current.loadMoreFailed).toBe(false);
+        expect(result.current.hasMore).toBe(false);
+        expect(result.current.rows.map(row => row.id)).toEqual(['r1', 'r2', 'old']);
+    });
+
+    it('keeps an older page in flight while live updates refresh the head with an unchanged cursor', async () => {
+        const page = Promise.withResolvers();
+        apiMock.listRecentRuns.mockResolvedValueOnce({ runs: RUNS, nextCursor: 'next' })
+            .mockReturnValueOnce(page.promise)
+            .mockResolvedValueOnce({ runs: [{ id: 'new' }, ...RUNS], nextCursor: 'next' });
+        const { result } = renderHook(() => useExecutions({ scope: 'global' }));
+        await waitFor(() => expect(result.current.hasMore).toBe(true));
+        act(() => { void result.current.loadMore(); });
+        await act(() => result.current.refresh());
+        expect(result.current.loadingMore).toBe(true);
+        await act(async () => page.resolve({ runs: [{ id: 'old' }] }));
+        expect(result.current.loadingMore).toBe(false);
+        expect(result.current.rows.map(row => row.id)).toEqual(['new', 'r1', 'r2', 'old']);
+    });
+
     it('coalesces a burst of live events into one sync of the current selection and counts', async () => {
         const { result } = renderHook(() => useExecutions({ scope: 'global' }));
         await waitFor(() => expect(result.current.loading).toBe(false));

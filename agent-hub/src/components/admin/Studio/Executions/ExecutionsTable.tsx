@@ -1,13 +1,25 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import ExecutionRow, { FROM_WIDE, FROM_WIDEST, RUN_LOG_GRID } from './ExecutionRow';
 import ExecutionsFilterBar from './ExecutionsFilterBar';
+import type { AutomationOption } from './RunLogFilterControls';
 import { canOpenRun, runStreamEnabled } from './runScope';
 import useExecutions from './useExecutions';
 import useRunStream from './useRunStream';
+import { EmptyRuns, MoreRuns } from './RunListFeedback';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import { useTranslation } from '@/hooks/useTranslation';
 import { dayBucketLabel } from '../AutomationsStudio/historyUtils';
 import type { RunLogRow } from './runLogSentence';
+
+// Imports can keep the original title. Use the same ID available under
+// Copy ID in the library only where the titles alone would be ambiguous.
+function sortedChoices(titles: ReadonlyMap<string, string>) {
+    const counts = new Map<string, number>();
+    for (const title of titles.values()) counts.set(title, (counts.get(title) || 0) + 1);
+    return Array.from(titles, ([id, title]) => ({
+        id, title: counts.get(title) === 1 ? title : `${title} · ${id.slice(0, 8)}`,
+    })).sort((a, b) => a.title.localeCompare(b.title));
+}
 
 /** A line of the list: a day header, or one run. */
 type RunLogEntry = { key: string; day: string; run?: undefined } | { key: string; run: RunLogRow; day?: undefined };
@@ -33,16 +45,17 @@ interface ExecutionsTableProps {
     automationId: string | null | undefined;
     stepId: string | null | undefined;
     runScope?: string;
+    libraryAutomations?: readonly AutomationOption[];
     active?: boolean;
     onOpenRun: (run: RunLogRow) => void;
     onOpenEditor: (automationId: string) => void;
 }
 
-export default function ExecutionsTable({ scope, automationId, stepId, runScope = 'mine', active = true, onOpenRun, onOpenEditor }: ExecutionsTableProps) {
+export default function ExecutionsTable({ scope, automationId, stepId, runScope = 'mine', libraryAutomations, active = true, onOpenRun, onOpenEditor }: ExecutionsTableProps) {
     const api = useAutomationApi();
     const { t } = useTranslation();
     const {
-        rows, loading, loadingMore, error, hasMore, loadMore, refresh,
+        rows, loading, loadingMore, loadMoreFailed, error, hasMore, loadMore, refresh,
         filters, setFilters, facets, applyEvent, patchRow,
         runScope: activeRunScope,
     } = useExecutions({ scope, automationId, stepId, runScope, enabled: active });
@@ -85,22 +98,18 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
         for (const r of rows) if (r.automationId && r.automationTitle) seenAutosRef.current.set(r.automationId, r.automationTitle);
     }
     const automationOptions = useMemo(
-        () => [...seenAutosRef.current.entries()].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title)),
+        () => {
+            const choices = new Map(seenAutosRef.current);
+            // A recent page may not include a quiet automation, especially
+            // under a persisted filter. The library is personal, never org.
+            if (isGlobal && activeRunScope === 'mine' && libraryAutomations) {
+                for (const { id, title } of libraryAutomations) if (title) choices.set(id, title);
+            }
+            return sortedChoices(choices);
+        },
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the ref's Map is rebuilt during render from rows/runScope; they are the invalidation signal
-        [rows, runScope],
+        [rows, runScope, activeRunScope, isGlobal, libraryAutomations],
     );
-
-    // Infinite scroll sentinel.
-    const sentinelRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        const el = sentinelRef.current;
-        if (!el || !hasMore) return undefined;
-        const io = new IntersectionObserver((entries) => {
-            if (entries.some(e => e.isIntersecting)) loadMore();
-        }, { rootMargin: '200px' });
-        io.observe(el);
-        return () => io.disconnect();
-    }, [hasMore, loadMore]);
 
     // Day buckets — 200 rows of "Started 3h ago" carry no shape without them.
     const rowsWithDays = useMemo(() => {
@@ -164,8 +173,8 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
                             {t('studio_misc.runtable.try_again', 'Try again')}
                         </button>
                     </div>
-                ) : rows.length === 0 ? (
-                    <EmptyState scope={scope} range={filters.range} onShowAllTime={() => setFilters(prev => ({ ...prev, range: 'all' }))} />
+                ) : rows.length === 0 && !hasMore ? (
+                    <EmptyRuns scope={scope} filters={filters} setFilters={setFilters} />
                 ) : (
                     <>
                         {rowsWithDays.map(entry => (entry.run ? (
@@ -194,46 +203,11 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
                                 {entry.day}
                             </div>
                         )))}
-                        {hasMore && (
-                            <div ref={sentinelRef} className="py-4 text-center text-xs text-[var(--text-tertiary)]">
-                                {loadingMore ? t('studio_misc.runtable.loading_more', 'Loading more…') : ' '}
-                            </div>
-                        )}
+                        {hasMore && <MoreRuns loading={loadingMore} failed={loadMoreFailed} onMore={loadMore} />}
                     </>
                 )}
                 </div>
             </div>
         </div>
-    );
-}
-
-interface EmptyStateProps {
-    scope: string;
-    range: string;
-    onShowAllTime: () => void;
-}
-
-function EmptyState({ scope, range, onShowAllTime }: EmptyStateProps) {
-    const { t } = useTranslation();
-    if (range && range !== 'all') {
-        return (
-            <div className="py-12 text-center px-6 space-y-2">
-                <div className="text-sm text-[var(--text-primary)]">{t('studio_misc.runtable.empty_range', 'No runs in this time range.')}</div>
-                <div className="text-xs text-[var(--text-secondary)]">{t('studio_misc.runtable.empty_range_hint', 'Older runs are still here — widen the time range to see them.')}</div>
-                <button
-                    type="button"
-                    onClick={onShowAllTime}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition"
-                >
-                    {t('studio_misc.runtable.show_all_time', 'Show all time')}
-                </button>
-            </div>
-        );
-    }
-    const msg = scope === 'step'
-        ? t('studio_misc.runtable.empty_step', 'No runs yet. Test this Step or call it from an automation to see its runs.')
-        : t('studio_misc.runtable.empty_automation', 'No runs yet. Run the automation to see what happened here, step by step.');
-    return (
-        <div className="py-12 text-center text-sm text-[var(--text-tertiary)] px-6">{msg}</div>
     );
 }

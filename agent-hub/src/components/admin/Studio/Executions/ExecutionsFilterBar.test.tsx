@@ -68,6 +68,13 @@ describe('ExecutionsFilterBar: automation picker', () => {
         expect(screen.getByRole('option', { name: 'Auto One' })).toBeTruthy();
     });
 
+    it('never displays All automations while filtering by a stored id without a visible name', () => {
+        renderBar({ filters: { ...baseFilters, automationId: 'quiet' }, showAutomationPicker: true });
+        const picker = screen.getByRole('combobox', { name: 'Filter by automation' });
+        expect(picker).toHaveValue('quiet');
+        expect(picker).toHaveDisplayValue('One automation');
+    });
+
     it('does not render the picker when showAutomationPicker is false', () => {
         renderBar({ showAutomationPicker: false, automationOptions: [{ id: 'a1', title: 'Auto One' }] });
         expect(screen.queryByRole('option', { name: 'Auto One' })).toBeNull();

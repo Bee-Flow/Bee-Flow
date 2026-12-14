@@ -304,6 +304,25 @@ describe('the automation picker follows the scope', () => {
         expect(titles).not.toContain('Payroll export');
     });
 
+    it('offers the full personal library even without matches and never adds it to the org picker', () => {
+        const libraryAutomations = [{ id: 'quiet', title: 'Quarterly report' }];
+        hookRunScope.current = 'mine';
+        const { rerender } = renderTable([], { libraryAutomations });
+        expect(filterBarProps.current.at(-1).automationOptions).toEqual(libraryAutomations);
+        hookRunScope.current = 'org';
+        rerender(<ExecutionsTable scope="global" runScope="org" libraryAutomations={libraryAutomations} />);
+        expect(filterBarProps.current.at(-1).automationOptions).toEqual([]);
+    });
+
+    it('disambiguates imported copies with identical titles and keeps unique names readable', () => {
+        hookRunScope.current = 'mine';
+        renderTable([run()], { libraryAutomations: [
+            { id: 'bb10fc5c-a340', title: 'Billing' }, { id: 'ad5350d9-be14', title: 'Billing' },
+        ] });
+        expect(filterBarProps.current.at(-1).automationOptions.map(o => o.title))
+            .toEqual(['Billing · ad5350d9', 'Billing · bb10fc5c', 'Weekly digest']);
+    });
+
     it('still accumulates WITHIN one scope — that is what the store is for', () => {
         filterBarProps.current = [];
         hookRunScope.current = 'mine';

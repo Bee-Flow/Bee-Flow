@@ -94,8 +94,17 @@ export function SecondarySelects({ p, stacked = false }: { p: SecondaryFilterPro
             ))}
             {p.showAutomationPicker && field(t('runs.log.filter_automation', 'Automation'), (
                 <SelectBox className={width('min-w-0 w-44')}>
-                    <select value={filters.automationId || ''} onChange={(e) => set({ automationId: e.target.value || null })} aria-label={t('runs.log.filter_automation_label', 'Filter by automation')} className={SELECT}>
+                    <select
+                        value={filters.automationId || ''}
+                        onChange={(e) => set({ automationId: e.target.value || null })}
+                        aria-label={t('runs.log.filter_automation_label', 'Filter by automation')}
+                        title={p.automationOptions.find(o => o.id === filters.automationId)?.title || undefined}
+                        className={SELECT}
+                    >
                         <option value="">{t('runs.log.all_automations', 'All automations')}</option>
+                        {filters.automationId && !p.automationOptions.some(o => o.id === filters.automationId) && (
+                            <option value={filters.automationId}>{t('runs.log.one_automation', 'One automation')}</option>
+                        )}
                         {p.automationOptions.map(o => <option key={o.id} value={o.id}>{o.title || t('runs.log.untitled', 'Untitled')}</option>)}
                     </select>
                 </SelectBox>
