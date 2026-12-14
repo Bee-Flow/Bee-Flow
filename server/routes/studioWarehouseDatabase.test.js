@@ -87,7 +87,8 @@ test('browsing lists the tables and views, or the columns of one; a refused host
     const refused = await call('POST', 'databases/browse', { engine: 'postgres', connection: 'refused' });
     assert.equal(refused.status, 422);
     assert.equal(refused.body.code, 'source_read_failed');
-    assert.equal(refused.body.details.problem.reason, 'source_settings');
+    assert.equal(refused.body.details.problem.reason, 'database_server');
+    assert.equal(refused.body.details.problem.key, 'studio_warehouse.problem.database_server');
 });
 
 test('making the inbox answers the address and the secret once; an unknown source is the 404 of a source', async () => {
