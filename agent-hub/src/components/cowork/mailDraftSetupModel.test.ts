@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
-import { canDraft, copyOf, emptySetup, isSetupReady, labelOverlaps, setupPayload, type SetupAgent } from './mailDraftSetupModel';
+import { isDraftAgent, copyOf, emptySetup, isSetupReady, labelOverlaps, setupPayload, type SetupAgent } from './mailDraftSetupModel';
 
 const t = ((key: string, fallback?: string, vars?: Record<string, unknown>) =>
     (fallback ?? key).replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? ''))) as TranslateFn;
@@ -23,6 +23,7 @@ describe('mail drafts per label', () => {
         const s = emptySetup(t);
         expect(s.trigger).toEqual({ provider: 'msgraph', event: 'mail.new', filter: { category: 'Bee' } });
         expect(s.instructions).toMatch(/Never send anything/);
+        expect(s.instructions).not.toMatch(/outlook_create_draft|replyToMessageId/);
         expect(isSetupReady(s)).toBe(false);
         expect(isSetupReady({ ...s, title: 'Brand A', agentId: 'A' })).toBe(true);
         expect(isSetupReady({ ...s, title: 'Brand A', agentId: 'A', trigger: { ...s.trigger, filter: { category: ' ' } } })).toBe(false);
@@ -33,10 +34,11 @@ describe('mail drafts per label', () => {
         expect(p).toMatchObject({ title: 'Brand A', agentId: 'A', triggerKind: 'app_event', repeatInterval: null, trigger: { provider: 'msgraph', filter: { category: 'Bee' } } });
     });
 
-    it('knows whether an agent may save Outlook drafts', () => {
-        expect(canDraft(agents[0])).toBe(true);
-        expect(canDraft(agents[1])).toBe(false);
-        expect(canDraft(undefined)).toBe(false);
+    it('requires an agent configured for drafts and human review', () => {
+        expect(isDraftAgent(agents[0])).toBe(true);
+        expect(isDraftAgent(agents[1])).toBe(false);
+        expect(isDraftAgent({ id: 'reply', config: { tools: { outlook: { mailAccess: 'send_reply' } } } })).toBe(false);
+        expect(isDraftAgent(undefined)).toBe(false);
     });
 
     it('warns when another mailbox is answered with an agent that reads the same knowledge base', () => {

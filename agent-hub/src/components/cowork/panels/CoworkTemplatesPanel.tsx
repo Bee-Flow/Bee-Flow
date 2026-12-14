@@ -12,6 +12,8 @@ import { useAddPackage, useCoworkTemplates, usePreviewPackage, type PackagePrevi
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { MayDo } from '../CoworkPlanCard';
+import MailDraftsEntry from '../MailDraftsEntry';
+import useCoworkList from '../useCoworkList';
 import { repeatLabel } from '../coworkSchedule';
 import { STAGGER } from '../coworkMotion';
 import { ALERT, BUTTON_SECONDARY } from '../coworkUi';
@@ -98,7 +100,9 @@ export default function CoworkTemplatesPanel({ open, fillComposer }: CoworkSheet
     const { t } = useTranslation();
     const guided = useContext(GuidedPanelContext);
     const list = useCoworkTemplates(true);
+    const assignments = useCoworkList();
     const templates = list.data ?? [];
+    const openTask = (id: string) => open({ kind: 'task', id });
     return (
         <PanelShell testId="cowork-templates-panel" title={t('cowork_panels.templates.title', 'Start from a template')} meta={t('cowork_panels.templates.meta', 'Made by colleagues. You get your own copy, with your own apps.')}>
             <PanelOverview>{list.isPending && <PanelLoading />}{list.isSuccess && templates.length === 0 && <p className={`m-0 ${META}`}>{guided ? t('cowork_panels.templates.none_guided', 'No templates yet. Open an assignment and ask Bee to save it as a template.') : t('cowork_panels.templates.none_yet', 'Your organisation has no templates yet. Save one from an assignment’s People section.')}</p>}
@@ -117,7 +121,8 @@ export default function CoworkTemplatesPanel({ open, fillComposer }: CoworkSheet
                     </li>
                 ))}
             </ul></PanelOverview>
-            <PackageSection onOpenTask={(id) => open({ kind: 'task', id })} />
+            {assignments.data && <MailDraftsEntry items={assignments.data.items} onOpenTask={openTask} />}
+            <PackageSection onOpenTask={openTask} />
         </PanelShell>
     );
 }

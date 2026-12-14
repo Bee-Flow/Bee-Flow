@@ -27,11 +27,15 @@ export function useCoworkCatalog(enabled: boolean) {
     const unavailable = catalog.isError || policy.isError || (policy.isSuccess && !policyKnown) || !!catalog.data?.degraded;
     const rows = catalog.data?.apps;
     const readOnly = policy.data?.readOnly;
+    const checking = catalog.isFetching || policy.isFetching;
+    const refreshTools = catalog.refetch;
+    const refreshPolicy = policy.refetch;
     return useMemo(() => {
         const permits = (id: string) => policyKnown && (allowed === null || !!allowed?.includes(id));
         const apps = known && rows ? rows.filter(app => app.available === true && permits(app.id)) : [];
-        return { apps, known, unavailable, permits, readOnly };
-    }, [known, unavailable, allowed, rows, readOnly, policyKnown]);
+        const refresh = () => { void refreshTools(); void refreshPolicy(); };
+        return { apps, known, unavailable, permits, readOnly, checking, refresh };
+    }, [known, unavailable, allowed, rows, readOnly, policyKnown, checking, refreshTools, refreshPolicy]);
 }
 
 export function useExampleAccess(enabled: boolean) {

@@ -13,9 +13,10 @@ import { useConfirmedCreate } from './useConfirmedCreate';
 import { useCoworkAgents } from '@/api/queries/coworkReads';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
-import { MailTriggerEditor, useMailAccess } from './MailTriggerPanel';
+import { MailTriggerEditor } from './MailTriggerPanel';
+import { useDraftMailbox } from './useDraftMailbox';
 import { saveErrorMessage } from './mailTrigger';
-import { canDraft, draftGrantMissing, isSetupReady, knowsAccess, labelOverlaps, setupPayload, type MailDraftSetup as Setup, type SetupAgent } from './mailDraftSetupModel';
+import { hasDraftGrant, isDraftAgent, isSetupReady, labelOverlaps, setupPayload, type MailDraftSetup as Setup, type SetupAgent } from './mailDraftSetupModel';
 import { BTN_PRIMARY, BTN_QUIET, FIELD, META, ROW_ACTIONS } from './task/taskUi';
 
 const LABEL = 'block text-[12px] mb-1 text-[var(--text-secondary)]';
@@ -26,6 +27,50 @@ interface Props {
     items: CoworkItem[];
     onCreated: (item: CoworkItem) => void;
     onCancel: () => void;
+}
+
+interface AgentFieldProps {
+    agents: SetupAgent[];
+    agent?: SetupAgent;
+    onChange: (id: string) => void;
+}
+
+function DraftAgentField({ agents, agent, onChange }: AgentFieldProps) {
+    const { t } = useTranslation();
+    return (
+        <div>
+            <label className={LABEL} htmlFor="mail-draft-agent">{t('cowork.mail_drafts.agent', 'Agent of this label')}</label>
+            <select id="mail-draft-agent" className={FIELD} value={agent?.id ?? ''} onChange={(e) => onChange(e.target.value)}>
+                <option value="">{t('cowork.mail_drafts.agent_pick', 'Choose an agent')}</option>
+                {agents.map(a => <option key={a.id} value={a.id}>{a.name || a.id}</option>)}
+            </select>
+            {agent && !isDraftAgent(agent) ? (
+                <p className="text-[13px] text-[var(--warning-ink)]" role="status" data-testid="mail-draft-no-access">
+                    {agent.config?.tools?.outlook?.mailAccess === 'send_reply'
+                        ? t('cowork_routines.mail.draft_only', 'This agent can send replies automatically. Choose an agent with Outlook set to “Draft” so you can review each reply.')
+                        : t('cowork.mail_drafts.no_draft_access', 'This agent may not save drafts in Outlook yet: in the agent, set Outlook to "Draft".')}
+                </p>
+            ) : <p className={META}>{t('cowork.mail_drafts.agent_hint', 'The agent holds what belongs to the label: its knowledge bases, tone of voice, instructions and connections.')}</p>}
+        </div>
+    );
+}
+
+function DraftGrantNotice({ status, granted }: { status: ReturnType<typeof useMicrosoft365Status>; granted: boolean }) {
+    const { t } = useTranslation();
+    if (status.isError) return (
+        <p className={META} role="status">
+            {t('cowork_routines.mail.error', 'Bee could not check which mailboxes you can use.')}
+            {' '}<button type="button" className="underline" disabled={status.isFetching} onClick={() => void status.refetch()}>{t('cowork_task.retry', 'Try again')}</button>
+        </p>
+    );
+    if (!status.isSuccess || granted) return null;
+    return (
+        <p className="text-[13px] text-[var(--warning-ink)]" role="status" data-testid="mail-draft-no-grant">
+            {t('cowork_routines.mail.draft_access', 'Your Microsoft 365 connection cannot write drafts to this mailbox. Reconnect Microsoft 365 or choose a mailbox with write access.')}
+            {' '}
+            <a className="underline" href="/app/settings/integrations" target="_blank" rel="noopener noreferrer">{t('cowork.mail_drafts.no_draft_grant_link', 'Open Connections')}</a>
+        </p>
+    );
 }
 
 export default function MailDraftSetup({ initial, items, onCreated, onCancel }: Props) {
@@ -42,8 +87,10 @@ export default function MailDraftSetup({ initial, items, onCreated, onCancel }: 
         mutationFn: () => save(setupPayload(setup, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')),
         onSuccess: (item) => { void client.invalidateQueries({ queryKey: ['cowork'] }); onCreated(item); },
     });
-    const access = useMailAccess(setup.trigger);
-    const ready = access.ready && isSetupReady(setup) && (overlaps.length === 0 || mixOk);
+    const access = useDraftMailbox(setup.trigger);
+    const grant = hasDraftGrant(msStatus.data, setup.trigger.filter?.mailbox);
+    const mayDraft = access.ready && isDraftAgent(agent) && msStatus.isSuccess && !msStatus.isFetching && grant;
+    const ready = mayDraft && isSetupReady(setup) && (overlaps.length === 0 || mixOk);
     const set = (patch: Partial<Setup>) => setSetup(s => ({ ...s, ...patch }));
 
     return (
@@ -58,32 +105,13 @@ export default function MailDraftSetup({ initial, items, onCreated, onCancel }: 
                     placeholder={t('cowork.mail_drafts.title_placeholder', 'For example: Customer service, brand A')}
                     onChange={(e) => set({ title: e.target.value })} />
             </div>
-            <div>
-                <label className={LABEL} htmlFor="mail-draft-agent">{t('cowork.mail_drafts.agent', 'Agent of this label')}</label>
-                <select id="mail-draft-agent" className={FIELD} value={setup.agentId} onChange={(e) => { set({ agentId: e.target.value }); setMixOk(false); }}>
-                    <option value="">{t('cowork.mail_drafts.agent_pick', 'Choose an agent')}</option>
-                    {agents.map(a => <option key={a.id} value={a.id}>{a.name || a.id}</option>)}
-                </select>
-                <p className={META}>{t('cowork.mail_drafts.agent_hint', 'The agent holds what belongs to the label: its knowledge bases, tone of voice, instructions and connections.')}</p>
-                {agent && knowsAccess(agent) && !canDraft(agent) && (
-                    <p className="text-[13px] text-[var(--warning-ink)]" role="status" data-testid="mail-draft-no-access">
-                        {t('cowork.mail_drafts.no_draft_access', 'This agent may not save drafts in Outlook yet: in the agent, set Outlook to "Draft".')}
-                    </p>
-                )}
-            </div>
-            {draftGrantMissing(msStatus.data) && (
-                <p className="text-[13px] text-[var(--warning-ink)]" role="status" data-testid="mail-draft-no-grant">
-                    {t('cowork.mail_drafts.no_draft_grant', 'Your Microsoft 365 connection cannot write to your mailbox, so drafts cannot be saved. Reconnect Microsoft 365 in Settings → Connections; your Microsoft administrator may need to approve it.')}
-                    {' '}
-                    <a className="underline" href="/app/settings/integrations" target="_blank" rel="noopener noreferrer">{t('cowork.mail_drafts.no_draft_grant_link', 'Open Connections')}</a>
-                </p>
-            )}
+            <DraftAgentField agents={agents} agent={agent} onChange={(agentId) => { set({ agentId }); setMixOk(false); }} />
             <div className="rounded-lg border border-[var(--border-subtle)]">
                 <MailTriggerEditor access={access} disabled={create.isPending} value={setup.trigger} onChange={(trigger) => { set({ trigger }); setMixOk(false); }} />
             </div>
             <div>
                 <label className={LABEL} htmlFor="mail-draft-instructions">{t('cowork.mail_drafts.instructions', 'Instructions for every draft')}</label>
-                <textarea id="mail-draft-instructions" className={`${FIELD} min-h-[120px]`} value={setup.instructions} maxLength={8000}
+                <textarea id="mail-draft-instructions" rows={5} className={`${FIELD} min-h-28! max-h-[50vh] [field-sizing:content] resize-y`} value={setup.instructions} maxLength={8000}
                     onChange={(e) => set({ instructions: e.target.value })} />
             </div>
             {overlaps.length > 0 && (
@@ -95,6 +123,7 @@ export default function MailDraftSetup({ initial, items, onCreated, onCancel }: 
                     </label>
                 </div>
             )}
+            {access.ready && <DraftGrantNotice status={msStatus} granted={grant} />}
             <p className={META}>{t('cowork.mail_drafts.never_sends', 'Bee only saves a draft in Outlook. A colleague reads it, changes it and sends it.')}</p>
             {create.error && <p role="alert" className="text-[13px] text-[var(--error-ink)]">{saveErrorMessage(create.error, t)}</p>}
             <div className={ROW_ACTIONS}>

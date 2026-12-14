@@ -13,8 +13,10 @@ export interface Microsoft365Status {
     connected: boolean;
     needsReauth?: boolean;
     sharedMailboxGranted?: boolean;
-    /** The connection may write drafts (mail write access). Missing = unknown. */
+    /** The connection may save drafts in the signed-in person's own mailbox. */
     draftGranted?: boolean;
+    /** Both shared mailbox access and permission to save drafts in shared mailboxes. */
+    sharedDraftGranted?: boolean;
     email?: string | null;
     /** Connected through the Microsoft login only (no vault connection). */
     viaSso?: boolean;

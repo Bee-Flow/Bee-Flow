@@ -128,8 +128,9 @@ and having steps made count against the limit too.
 
 ### Mail drafts per label
 
-**Prepare answers to customer mail** on the Cowork home sets up one task per label (a brand, a department,
-a team mailbox). Each label has:
+Open **Templates** in Cowork and choose **Prepare answers to customer mail**. The template is available
+when you can select agents and use Outlook for work that runs automatically. Set up one task per label,
+such as a brand, a department or a team mailbox. Each label has:
 
 - an **agent**: its knowledge bases, tone of voice, instructions and connections are the label's. The agent
   needs Outlook at **Draft**;
@@ -145,7 +146,12 @@ dates or promises that are not in the mail, the conversation or a source it look
 that the mail does not contain are listed under **Check** in the notification and in the task's **Drafts**.
 
 When two labels would read the same knowledge base for different mailboxes, the form says so and asks you
-to confirm. **Copy for another label** in a task's Drafts starts the next label from the same settings.
+to confirm. **Copy for another label** in an Outlook task's Drafts starts the next label from the same settings.
+
+For this template, set the agent's Outlook access to **Draft**. An agent that can only read mail cannot
+save the reply. An agent set to send replies can skip your review. Bee checks this setting and the
+selected mailbox before you start. Personal and shared mailboxes need separate write permissions.
+If access changes while the form is open, your instructions stay in the form.
 
 **Try with an example mail** writes the draft the task would save, as a run of the task, without touching
 Outlook. In a try the agent reads its knowledge bases only.

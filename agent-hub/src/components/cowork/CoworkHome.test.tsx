@@ -1,10 +1,11 @@
 // The Cowork home (./CoworkHome.tsx): the composer first, the notices only when they hold, Needs you at most three
 // with the rest behind "Show N more", Your tasks with their status and next run, Shared with you only when it has
 // something, and Teamwork always, as one quiet row. The network is the seam (a recording fetch); no module is mocked.
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderWithClient } from '@/test/render';
+import { makeTestQueryClient, renderWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import { EntitlementsProvider } from '../licensing/EntitlementsContext';
 import CoworkHome from './CoworkHome';
@@ -103,6 +104,28 @@ describe('CoworkHome', () => {
         serve({ mailProviders: ['msgraph'] });
         home();
         expect(await screen.findByTestId('cowork-mail-drafts')).toHaveTextContent('Outlook');
+    });
+
+    it('keeps an open label form when Outlook disappears, then lets the owner reconnect without losing their text', async () => {
+        const mailProviders = ['msgraph', 'gmail'];
+        serve({ mailProviders });
+        const client = makeTestQueryClient();
+        const user = userEvent.setup();
+        render(<QueryClientProvider client={client}><CoworkHome onOpenTask={vi.fn()} onOpenPanel={vi.fn()} /></QueryClientProvider>);
+        await user.click(await screen.findByTestId('cowork-mail-drafts'));
+        const label = screen.getByRole('textbox', { name: 'Label' });
+        await user.type(label, 'Returns');
+        expect(await screen.findByRole('radio', { name: 'My mailbox' })).toBeChecked();
+        mailProviders.shift();
+        await client.invalidateQueries({ queryKey: ['cowork', 'mail-providers'] });
+        await client.invalidateQueries({ queryKey: ['agentWizard', 'toolCatalog'] });
+        expect(await screen.findByTestId('mail-trigger-none')).toBeVisible();
+        expect(screen.getByTestId('mail-draft-save')).toBeDisabled();
+        expect(screen.getByRole('textbox', { name: 'Label' })).toHaveValue('Returns');
+        mailProviders.push('msgraph');
+        await user.click(within(screen.getByTestId('mail-trigger-none')).getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByRole('radio', { name: 'My mailbox' })).toBeChecked();
+        expect(screen.getByRole('textbox', { name: 'Label' })).toHaveValue('Returns');
     });
 
     it('teamwork is always there: for someone on no desk it says what it is for, and it opens the Teamwork page', async () => {

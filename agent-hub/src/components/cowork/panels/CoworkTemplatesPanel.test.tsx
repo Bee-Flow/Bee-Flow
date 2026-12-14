@@ -28,6 +28,24 @@ function serve(preview: object = PREVIEW, templates: object[] = TEMPLATES) {
 }
 
 describe('CoworkTemplatesPanel', () => {
+    it('opens the Outlook draft form under Templates without creating a live assignment', async () => {
+        const calls = stubRecordingFetch(({ url }) => {
+            if (url.endsWith('/api/cowork')) return jsonResponse({ schedules: [], maxSchedules: 10 });
+            if (url.endsWith('/api/cowork/policy/mine')) return jsonResponse({ unattendedApps: ['outlook'], readOnly: false });
+            if (url.endsWith('/agents/tool-catalog')) return jsonResponse({ apps: [{ id: 'outlook', available: true }] });
+            if (url.endsWith('/api/cowork/mail-providers')) return jsonResponse({ providers: ['msgraph'] });
+            return jsonResponse({});
+        });
+        renderWithClient(<CoworkTemplatesPanel {...panelProps({ kind: 'templates' })} />);
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: /Prepare answers to customer mail/ }));
+        expect(await screen.findByRole('textbox', { name: 'Label' })).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Start preparing drafts' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(screen.queryByTestId('mail-draft-setup')).toBeNull();
+        expect(calls.filter(c => c.method === 'POST')).toHaveLength(0);
+    });
+
     it('lists the organisation’s templates and "Use" hands the sentence over', async () => {
         serve();
         const onUseText = vi.fn();
