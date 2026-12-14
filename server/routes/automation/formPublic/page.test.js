@@ -128,14 +128,14 @@ test('a clean upload is stored and ledgered, and returns a fileId', async () => 
     assert.match(state.uploaded[0], /^automation-forms\/owner1\/auto1\//);
 });
 
-test('a dirty scan deletes the blob, writes no ledger row and answers 422', async () => {
+test('a failed scan never stores a blob or ledger row and answers 422', async () => {
     state.scanClean = false;
     const res = makeRes();
     await postUpload(uploadReq(), res);
     assert.strictEqual(res.statusCode, 422);
     assert.strictEqual(state.uploads.size, 0);
-    assert.strictEqual(state.deleted.length, 1);
-    assert.strictEqual(state.deleted[0], state.uploaded[0]);
+    assert.strictEqual(state.deleted.length, 0);
+    assert.strictEqual(state.uploaded.length, 0);
 });
 
 test('a file bigger than the field allows is refused', async () => {

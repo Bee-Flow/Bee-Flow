@@ -8,11 +8,10 @@
 
 const automationStore = require('../../../stores/automationStore');
 const { verifyCsrf } = require('../../../auth/publicShareToken');
-const { matchesPage } = require('./pageToken.mts');
+const { matchesPage, uploadScope } = require('./pageToken.mts');
 const { normalizeFields, coerceSubmission } = require('../../../automation/formTriggerContract');
-const { describeClaimedUpload } = require('../../../automation/formUploadText');
 const formQueue = require('../../../automation/formQueue');
-const { acceptSubmission, profileForFound, submissionErrors } = require('../../../automation/formSubmission.mts');
+const { acceptSubmission, describeUploads, profileForFound, submissionErrors } = require('../../../automation/formSubmission.mts');
 const { privateHeaders, loadForm, loadSession, pendingPageFor, PUBLIC_FORMS_ENABLED } = require('./access');
 const { visitorLimiter, tokenLimiter, sessionLimiter, contentLengthGuard } = require('./limits');
 const { resolvePicks } = require('./picks');
@@ -134,18 +133,14 @@ async function answerPage(req, res) {
             return null;
         }
         await resolvePicks(picks, values, req);
-        for (const { field, fileId } of files) {
-            const claimed = await automationStore.claimFormUpload(fileId, found.token);
-            if (!claimed) {
-                res.status(400).json({ error: 'Some answers need attention', fields: [{ field, message: 'That file is no longer available — please attach it again.' }] });
-                return null;
-            }
-            values[field] = await describeClaimedUpload(claimed);
+        const problems = await describeUploads(found.token, files, values, { visitorId: submitterId, sessionId: uploadScope(pending) });
+        if (problems.length) {
+            res.status(400).json({ error: 'Some answers need attention', fields: problems });
+            return null;
         }
-
         const { session, run, stepId } = pending;
         return {
-            session,
+            session, uploadIds: files.map(file => file.fileId),
             work: { kind: 'resume', parentRunId: run.id, stepId, values: { ...values }, submitterId, ...(session.isTest ? { isTest: true } : {}) },
         };
     });

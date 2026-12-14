@@ -161,12 +161,11 @@ mock(path.join(SERVER, 'stores/automationStore'), {
         state.uploads.set(id, { id, formPageId: pageId, ...row, claimedAt: null });
         return { id, ...row };
     },
-    claimFormUpload: async (id, pageId) => {
-        const row = state.uploads.get(id);
-        if (!row || row.formPageId !== pageId || row.claimedAt) return null;
-        row.claimedAt = new Date().toISOString();
-        return row;
-    },
+    prepareFormUploads: async (pageId, files, scope) => files.map(({ field, fileId }) => {
+        const row = state.uploads.get(fileId);
+        if (!row || row.formPageId !== pageId || row.claimedAt || row.field !== field) return null;
+        return row.visitorId === scope.visitorId && row.sessionId === (scope.sessionId ?? null) ? row : null;
+    }),
     // ── multi-page sessions ──
     createFormSession: async (formPageId, automationId, opts = {}) => {
         const id = `${'c'.repeat(40)}${String(state.sessions.size + 1).padStart(8, '0')}`;

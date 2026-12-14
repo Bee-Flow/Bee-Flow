@@ -11,7 +11,7 @@ const { HttpError } = require('../../../core/http/errors');
 const automationStore = require('../../../stores/automationStore');
 const storageStore = require('../../../stores/storageStore');
 const { uploadGuard, scanBuffer } = require('../../../middleware/uploadGuard');
-const { pageToken, matchesPage } = require('./pageToken.mts');
+const { pageToken, matchesPage, uploadScope } = require('./pageToken.mts');
 const { renderConfig, formTriggerFields, normalizeFields, MAX_UPLOAD_MB } = require('../../../automation/formTriggerContract');
 const { searchRecords } = require('../../../automation/formPickRecord');
 const { walkAllSteps } = require('../../../automation/portability');
@@ -30,8 +30,9 @@ const { bestEffort } = require('../../../utils/bestEffort');
 // Per-form upload quota inside a rolling window. There is no user to bill, so
 // the form itself carries the budget.
 const UPLOAD_QUOTA_WINDOW_MS = 60 * 60 * 1000;
-const UPLOAD_QUOTA_FILES = 40;
-const UPLOAD_QUOTA_BYTES = 200 * 1024 * 1024;
+const { envInt } = require('../../../utils/envNumber.mts');
+const UPLOAD_QUOTA_FILES = envInt('AUTOMATION_FORM_UPLOADS_PER_HOUR', 40, { min: 1 });
+const UPLOAD_QUOTA_BYTES = envInt('AUTOMATION_FORM_UPLOAD_MIB_PER_HOUR', 200, { min: 1 }) * 1024 * 1024;
 
 const guard = uploadGuard({ maxBytes: MAX_UPLOAD_MB * 1024 * 1024 });
 
@@ -82,7 +83,7 @@ async function renderForm(req, res) {
  * @param {import('express').Request<{ token: string }>} req
  * @param {import('express').Response} res
  */
-async function uploadFile(req, res) {
+async function questionPage(req, res) {
     privateHeaders(res);
     const found = await loadForm(req, res);
     if (!found) return undefined;
@@ -92,14 +93,35 @@ async function uploadFile(req, res) {
     const sid = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
     const loaded = sid ? await loadSession(found, sid) : null;
     const pending = (loaded && !loaded.expired) ? await pendingPageFor(loaded.session) : null;
-    if (sid && !pending) return res.status(404).json({ error: 'Not found' });
-
-    if (!matchesPage(String(req.body?.csrf || ''), found, pending)) {
-        return res.status(403).json({ error: 'This form expired — reload the page and try again.' });
+    if (sid && !pending) {
+        res.status(404).json({ error: 'Not found' });
+        return undefined;
     }
-    // Only forms that actually declare a file field accept uploads.
-    const declaredFields = pending ? normalizeFields(pending.form) : formTriggerFields(found.definition);
-    return storeUpload(req, res, found, declaredFields);
+    if (!matchesPage(String(req.body?.csrf || ''), found, pending)) {
+        res.status(403).json({ error: 'This form expired — reload the page and try again.' });
+        return undefined;
+    }
+    const fields = pending ? normalizeFields(pending.form) : formTriggerFields(found.definition);
+    return { found, fields, sessionId: pending ? uploadScope(pending) : null };
+}
+
+/**
+ * @param {import('express').Request<{ token: string }>} req
+ * @param {import('express').Response} res
+ */
+async function uploadFile(req, res) {
+    const page = await questionPage(req, res);
+    if (!page) return undefined;
+    return storeUpload(req, res, page.found, page.fields, page.sessionId);
+}
+
+/**
+ * @param {import('express').Request} req
+ * @param {Array<Record<string, any>>} fields
+ */
+function fileQuestion(req, fields) {
+    const name = String(req.body?.field || '');
+    return name ? fields.find(f => f.name === name) : fields[0];
 }
 
 /**
@@ -113,14 +135,16 @@ async function uploadFile(req, res) {
  * @param {import('express').Response} res
  * @param {{ token: string, automation: { id: string, userId: string } }} found
  * @param {Array<Record<string, any>>} declaredFields  the page's normalised fields
+ * @param {string | null} [sessionId] scope of the page the member saw
  */
-async function storeUpload(req, res, found, declaredFields) {
+async function storeUpload(req, res, found, declaredFields, sessionId = null) {
     const fileFields = declaredFields.filter(f => f.type === 'file');
     if (fileFields.length === 0) return res.status(400).json({ error: 'This form does not accept files' });
 
     const file = req.file; // guard guarantees a validated, in-memory buffer
     if (!file) return res.status(400).json({ error: 'No file uploaded' });
-    const declared = fileFields.find(f => f.name === String(req.body?.field || '')) || fileFields[0];
+    const declared = fileQuestion(req, fileFields);
+    if (!declared) return res.status(400).json({ error: 'This form has no such file question.' });
     if (file.size > declared.maxSizeMb * 1024 * 1024) {
         return res.status(413).json({ error: `That file is larger than ${declared.maxSizeMb} MB` });
     }
@@ -133,26 +157,19 @@ async function storeUpload(req, res, found, declaredFields) {
         return res.status(429).json({ error: 'This form has received too many files recently. Please try again later.' });
     }
 
-    // Stored under the automation OWNER's prefix (acts-as-owner, like App
-    // Studio and the public share bridge) — the visitor is anonymous, so
-    // there is no other tenant to attribute the bytes to.
-    const sha = crypto.createHash('sha256').update(file.buffer).digest('hex');
-    const key = storageStore.buildAutomationFileKey(found.automation.userId, found.automation.id, sha);
-
-    await storageStore.uploadFile(key, file.buffer, file.mimetype, file.sanitized ? { sanitized: 'true' } : null);
     const scan = await scanBuffer(file.buffer);
-    if (!scan.clean) {
-        // Quarantine: delete the bytes and never write the ledger row, so
-        // an unscanned blob can never be claimed by a submission.
-        try { await storageStore.deleteFile(key); } catch (err) { bestEffort('routes/automation/formPublic/page:uploadFile', err); /* best-effort */ }
-        return res.status(422).json({ error: 'That file failed a malware scan' });
-    }
+    if (!scan.clean) return res.status(422).json({ error: 'That file failed a malware scan' });
 
+    // Every upload has independent retention. Reaping an abandoned copy
+    // must not remove another person's attachment with identical bytes.
+    const key = storageStore.buildAutomationFileKey(found.automation.userId, found.automation.id, `upload-${crypto.randomUUID()}`);
+    await storageStore.uploadFile(key, file.buffer, file.mimetype, file.sanitized ? { sanitized: 'true' } : null);
     const row = await automationStore.recordFormUpload(found.token, {
-        storageKey: key,
-        filename: safeFilename(file.originalname),
-        mimeType: file.mimetype,
-        size: file.size,
+        storageKey: key, field: declared.name, sessionId, visitorId: req.session?.user?.id || null,
+        filename: safeFilename(file.originalname), mimeType: file.mimetype, size: file.size,
+    }, { windowMs: UPLOAD_QUOTA_WINDOW_MS, files: UPLOAD_QUOTA_FILES, bytes: UPLOAD_QUOTA_BYTES }).catch(async (error) => {
+        await storageStore.deleteFile(key).catch(e => bestEffort('routes/automation/formPublic/page:uploadFile', e));
+        throw error;
     });
     return res.json({ fileId: row.id, filename: row.filename, size: row.size, mimeType: row.mimeType });
 }
@@ -164,23 +181,9 @@ async function storeUpload(req, res, found, declaredFields) {
  * @param {import('express').Response} res
  */
 async function searchPick(req, res) {
-    privateHeaders(res);
-    const found = await loadForm(req, res);
-    if (!found) return undefined;
-
-    // Same page resolution as the upload route: a session-scoped search
-    // belongs to the form_page the run is paused on, whose fields (and
-    // whose CSRF binding) are not the trigger's.
-    const sid = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
-    const loaded = sid ? await loadSession(found, sid) : null;
-    const pending = (loaded && !loaded.expired) ? await pendingPageFor(loaded.session) : null;
-    if (sid && !pending) return res.status(404).json({ error: 'Not found' });
-    if (!matchesPage(String(req.body?.csrf || ''), found, pending)) {
-        return res.status(403).json({ error: 'This form expired — reload the page and try again.' });
-    }
-
-    const fields = pending ? normalizeFields(pending.form) : formTriggerFields(found.definition);
-    const field = declaredPickField(fields, req.body?.field);
+    const page = await questionPage(req, res);
+    if (!page) return undefined;
+    const field = declaredPickField(page.fields, req.body?.field);
     if (!field) return res.status(400).json({ error: 'This form has no such question' });
 
     const caller = await pickCaller(req);

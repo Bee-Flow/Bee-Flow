@@ -1758,11 +1758,6 @@
       "count": 1
     }
   },
-  "automation/formSubmission.mts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "automation/formTriggerContract.js": {
     "complexity": {
       "count": 4
@@ -7101,11 +7096,6 @@
   "routes/automation/events.js": {
     "complexity": {
       "count": 2
-    }
-  },
-  "routes/automation/formPublic/page.js": {
-    "complexity": {
-      "count": 1
     }
   },
   "routes/automation/formPublic/session.js": {

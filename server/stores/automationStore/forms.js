@@ -17,6 +17,7 @@
 const crypto = require('crypto');
 const { initDB, run, getOne, getAll, withTransaction } = require('./core');
 const { reserveFormReceipt, releaseFormReceipt, deleteExpiredFormReceipts } = require('./formReceipts.mts');
+const { questionHash, claimUploadIds, ensureUploadRoom } = require('./formUploadClaims.mts');
 const { acceptFormWork } = require('./queuedForm.mts');
 
 // How long an uploaded file may sit unclaimed before it is reaped. Long enough
@@ -61,6 +62,7 @@ const { makeFormTestPageStore } = require('./formTestPageStore.mts');
  * @property {boolean | null} [scanned]
  * @property {string | Date} created_at
  * @property {string | Date | null} [expires_at]
+ * @property {string | null} [question_hash]
  * @property {string | Date | null} [claimed_at]
  */
 /**
@@ -337,16 +339,21 @@ function rowToUpload(r) {
 /**
  * Only called AFTER a clean scan — an unscanned blob never gets a row.
  * @param {string} formPageId
- * @param {{ storageKey: string, filename: string, mimeType: string, size: number }} file
+ * @param {{ storageKey: string, filename: string, mimeType: string, size: number,
+ *     field?: string, visitorId?: string | null, sessionId?: string | null }} file
+ * @param {import('./formUploadClaims.mts').UploadQuota} [quota]
  */
-async function recordFormUpload(formPageId, { storageKey, filename, mimeType, size }) {
+async function recordFormUpload(formPageId, { storageKey, filename, mimeType, size, field, visitorId = null, sessionId }, quota) {
     await initDB();
+    const hash = field ? questionHash(formPageId, field, { visitorId, sessionId }) : null;
     const id = crypto.randomBytes(18).toString('hex');
-    await run(
-        `INSERT INTO automation_form_uploads (id, form_page_id, storage_key, filename, mime_type, size_bytes, scanned, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, TRUE, NOW() + ($7::bigint * INTERVAL '1 millisecond'))`,
-        [id, formPageId, storageKey, filename, mimeType, size, UPLOAD_TTL_MS],
-    );
+    await withTransaction(async db => {
+        if (quota) await ensureUploadRoom(db, formPageId, size, quota);
+        await db.query(
+            `INSERT INTO automation_form_uploads (id, form_page_id, storage_key, filename, mime_type, size_bytes, scanned, expires_at, question_hash)
+             VALUES ($1, $2, $3, $4, $5, $6, TRUE, NOW() + ($7::bigint * INTERVAL '1 millisecond'), $8)`,
+            [id, formPageId, storageKey, filename, mimeType, size, UPLOAD_TTL_MS, hash]);
+    });
     return { id, formPageId, storageKey, filename, mimeType, size };
 }
 
@@ -362,20 +369,30 @@ async function getFormUpload(id, formPageId) {
 }
 
 /**
- * Claim an upload for a submission. Returns the row only if this call was the
- * one that claimed it — a replayed submission cannot re-attach the same file.
- * @param {string} id
- * @param {string} formPageId
+ * Read only the clean, unexpired files supplied by this person for these
+ * questions. A builder test starts directly and must claim the batch now.
+ * Hosted forms bind the batch to their queued work in acceptFormWork.
+ * @param {string} pageId
+ * @param {import('./formUploadClaims.mts').UploadAnswer[]} files
+ * @param {import('./formUploadClaims.mts').UploadScope & { immediate?: boolean }} scope
  */
-async function claimFormUpload(id, formPageId) {
+async function prepareFormUploads(pageId, files, scope) {
     await initDB();
-    const { rowCount } = await run(
-        `UPDATE automation_form_uploads SET claimed_at = NOW(), expires_at = NULL
-          WHERE id = $1 AND form_page_id = $2 AND claimed_at IS NULL`,
-        [id, formPageId],
-    );
-    if (rowCount === 0) return null;
-    return getFormUpload(id, formPageId);
+    const ids = files.map(f => f.fileId);
+    const rows = await getAll(
+        `SELECT * FROM automation_form_uploads
+          WHERE form_page_id = $1 AND id = ANY($2::text[]) AND scanned
+            AND claimed_at IS NULL AND expires_at > clock_timestamp()`, [pageId, ids]);
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const available = files.map(({ fileId, field }) => {
+        const row = byId.get(fileId);
+        byId.delete(fileId);
+        return row?.question_hash === questionHash(pageId, field, scope) ? rowToUpload(row) : null;
+    });
+    if (scope.immediate && available.every(Boolean)) {
+        await withTransaction(db => claimUploadIds(db, pageId, ids));
+    }
+    return available;
 }
 
 /**
@@ -413,7 +430,7 @@ async function listExpiredFormUploads(limit = 200) {
 async function deleteFormUploads(ids) {
     if (!Array.isArray(ids) || ids.length === 0) return 0;
     await initDB();
-    const { rowCount } = await run(`DELETE FROM automation_form_uploads WHERE id = ANY($1::text[])`, [ids]);
+    const { rowCount } = await run(`DELETE FROM automation_form_uploads WHERE id = ANY($1::text[]) AND claimed_at IS NULL`, [ids]);
     return rowCount;
 }
 
@@ -646,7 +663,7 @@ module.exports = {
     rotateFormPage,
     recordFormUpload,
     getFormUpload,
-    claimFormUpload,
+    prepareFormUploads,
     formUploadUsage,
     listExpiredFormUploads,
     deleteFormUploads,

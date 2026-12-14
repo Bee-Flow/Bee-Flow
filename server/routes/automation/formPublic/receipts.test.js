@@ -3,7 +3,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-    state, resetState, makeReq, makeRes, postSubmit, submissionBody, flushAsync,
+    state, resetState, makeReq, makeRes, getForm, postUpload, uploadReq, postSubmit, submissionBody, flushAsync,
     startSession, awaitingRun, PAGE_2, getSession, postSession, putRun,
 } = require('./formPublic.testkit');
 
@@ -23,7 +23,9 @@ test('a lost 202 can be recovered from the same page without starting a second r
     const again = await send(body);
     assert.equal(again.body.duplicate, true);
     assert.equal(again.body.sessionId, first.body.sessionId);
-    const other = await send(submissionBody({ nonce: body.nonce }));
+    const refreshed = makeRes();
+    await getForm(makeReq(), refreshed);
+    const other = await send(submissionBody({ nonce: body.nonce, csrf: refreshed.body.csrf }));
     assert.equal(other.body.duplicate, true);
     assert.equal(other.body.sessionId, undefined);
     assert.equal(state.executions.length, 1);
@@ -64,4 +66,25 @@ test('a replay on page two is recognised even after a new page is being shown', 
     await postSession(makeReq({ sid, body }), again);
     assert.equal(again.body.duplicate, true);
     assert.equal(state.resumes.length, 1);
+});
+
+test('identical uploads have independent storage and only the uploader can claim each attachment', async () => {
+    const a = makeRes(), b = makeRes();
+    await postUpload(uploadReq(), a);
+    await postUpload(uploadReq(), b);
+    assert.equal(state.uploaded.length, 2);
+    assert.notEqual(state.uploaded[0], state.uploaded[1]);
+    const body = submissionBody({ nonce: 'f'.repeat(48), attachment: { kind: 'form_upload', fileId: a.body.fileId } });
+    const other = makeRes();
+    await postSubmit(makeReq({ body, session: { user: { id: 'colleague2', organizationId: 'org1' } } }), other);
+    assert.equal(other.statusCode, 400);
+    state.persistenceError = new Error('write failed');
+    await assert.rejects(send(body), e => e.code === 'submit_failed');
+    delete state.persistenceError;
+    assert.equal(state.touched, 0);
+    assert.equal(state.uploads.get(a.body.fileId).claimedAt, null);
+    assert.equal((await send(body)).statusCode, 202);
+    assert.ok(state.uploads.get(a.body.fileId).claimedAt);
+    assert.equal(state.uploads.get(b.body.fileId).claimedAt, null);
+    assert.equal(state.touched, 1);
 });

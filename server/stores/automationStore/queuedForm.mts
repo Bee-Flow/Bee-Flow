@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { confirmFormReceipt, type FormReceipt } from './formReceipts.mts';
+import { claimUploadIds } from './formUploadClaims.mts';
 import { JOURNEY_RUN_IDS } from './journeyScope.mts';
 
 /** A session can have many pages. Every acceptance and every recovery
@@ -45,9 +46,15 @@ export async function acceptFormWork(db: PoolClient, id: string, work: Work, lea
             AND (($1::text IS NULL AND run_id IS NULL AND pending_work IS NULL)
               OR ($1::text IS NOT NULL AND run_id IN (${JOURNEY_RUN_IDS})
                 AND (pending_work IS NULL OR pending_work->>'kind' = 'submit')))
-          RETURNING id`,
+          RETURNING form_page_id, is_test`,
         [resume ? work.parentRunId : null, JSON.stringify(work), leaseMs, id, work.automationId]);
     if (!saved.rows.length) return false;
+    const pageId = saved.rows[0].form_page_id;
+    if (delivery?.uploadIds?.length) await claimUploadIds(db, pageId, delivery.uploadIds);
+    if (!resume && !saved.rows[0].is_test) {
+        await db.query(`UPDATE automation_form_pages SET last_seen_at = NOW(), submissions = submissions + 1
+                         WHERE id = $1 AND is_test = FALSE`, [pageId]);
+    }
     if (delivery?.receipt) await confirmFormReceipt(db, delivery.receipt, id);
     return true;
 }

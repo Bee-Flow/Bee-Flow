@@ -371,3 +371,47 @@ test('16 simultaneous attempts produce one recoverable receipt, only at durable 
         assert.equal(rows.length, 0);
     });
 });
+
+test('only a complete batch of this member’s scanned files is consumed, with its queued request', { skip: !enabled }, async () => {
+    await withWait('form', async ({ automationId }) => {
+        const { id: token } = await store.createFormPage(automationId);
+        const session = await store.createFormSession(token, automationId, { visitorId: owner });
+        const put = field => store.recordFormUpload(token, {
+            field, visitorId: owner, storageKey: randomUUID(), filename: 'receipt.pdf', mimeType: 'application/pdf', size: 2,
+        });
+        const [one, two] = await Promise.all([put('a'), put('b')]);
+        const files = [{ field: 'a', fileId: one.id }, { field: 'b', fileId: two.id }];
+        const read = (visitorId, list = files) => store.prepareFormUploads(token, list, { visitorId });
+        assert.deepEqual(await read('other'), [null, null]);
+        assert.deepEqual(await read(owner, [{ ...files[0], field: 'b' }]), [null]);
+        assert.deepEqual((await read(owner)).map(row => row.id), [one.id, two.id]);
+        const first = { kind: 'submit', ownerId: owner, automationId, claimId: randomUUID(), version: 3 };
+        await pool.query(`UPDATE automation_form_uploads SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, [two.id]);
+        await assert.rejects(store.setFormSessionPending(session.id, first, 60_000, { uploadIds: [one.id, two.id] }),
+            error => error.code === 'form_file_changed');
+        assert.equal((await read(owner))[0].id, one.id);
+        assert.equal(await pending(session.id), null);
+        assert.equal((await store.getFormPage(token)).submissions, 0);
+        const second = await store.createFormSession(token, automationId, { visitorId: owner });
+        const submit = id => store.setFormSessionPending(id, { ...first, claimId: randomUUID() }, 60_000, { uploadIds: [one.id] });
+        const attempts = await Promise.allSettled([submit(session.id), submit(second.id)]);
+        assert.equal(attempts.filter(a => a.status === 'fulfilled' && a.value).length, 1);
+        assert.equal(attempts.filter(a => a.status === 'rejected' && a.reason.code === 'form_file_changed').length, 1);
+        assert.deepEqual(await read(owner), [null, null]);
+        assert.equal((await store.getFormPage(token)).submissions, 1);
+    });
+});
+
+test('concurrent uploads respect the per-form rolling storage quota', { skip: !enabled }, async () => {
+    await withWait('form', async ({ automationId }) => {
+        const { id } = await store.createFormPage(automationId);
+        const quota = { files: 10, bytes: 7, windowMs: 60_000 };
+        const upload = () => store.recordFormUpload(id, {
+            field: 'proof', visitorId: randomUUID(), storageKey: randomUUID(), filename: 'a.pdf', mimeType: 'application/pdf', size: 2,
+        }, quota);
+        const batch = await Promise.allSettled(Array.from({ length: 10 }, upload));
+        assert.equal(batch.filter(r => r.status === 'fulfilled').length, 3);
+        assert.equal(batch.filter(r => r.status === 'rejected' && r.reason.code === 'form_upload_quota').length, 7);
+        assert.deepEqual(await store.formUploadUsage(id, quota.windowMs), { files: 3, bytes: 6 });
+    });
+});

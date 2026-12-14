@@ -13,6 +13,10 @@ function scope(form: Form, page?: Page | null): [string, string] {
     return [key, hash];
 }
 
+export function uploadScope(page: Page) {
+    return JSON.stringify([page.session.id, page.run.id, page.stepId]);
+}
+
 export function pageToken(form: Form, page?: Page | null): string {
     return issueCsrf(...scope(form, page));
 }

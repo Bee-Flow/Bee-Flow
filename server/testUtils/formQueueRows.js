@@ -57,6 +57,7 @@ function receiptsFor(state) {
         async setFormSessionPending(id, work, leaseMs, { receipt, uploadIds }) {
             if (state.persistenceError) throw state.persistenceError;
             if (!reserve(state.sessions.get(id), work, leaseMs)) return false;
+            if (work.kind === 'submit' && !work.isTest) state.touched += 1;
             for (const uploadId of uploadIds || []) state.uploads.get(uploadId).claimedAt = new Date().toISOString();
             if (receipt) Object.assign(state.receipts.get(receipt.requestHash), { claimId: null, sessionId: id });
             return true;
