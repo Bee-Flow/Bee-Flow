@@ -573,7 +573,9 @@ test('scripted build: screen + components → drafts, tool_calls, done', async (
     // INSIDE the single user message that closes the request.
     const first = state.adapterCalls[0].messages;
     assert.strictEqual(first[0].role, 'system');
-    assert.ok(first[0].content.includes('STRUCTURED COMPONENT TREES'), 'identity present');
+    assert.ok(first[0].content.includes('You are the BeeFlow App Studio builder.'), 'builder identity present');
+    assert.ok(first[0].content.includes('Build complete working apps through the app_* tools.'), 'build the whole app with the provided tools');
+    assert.ok(first[0].content.includes('Bee Flow owns data access, actions and permissions.'), 'the host stays in charge of access');
     // The owner's automations ride the OWNER CONTEXT note in the folded user
     // message (since 2026-09-17), never the system prompt — which is what
     // keeps that prompt one text for every user of a box.
@@ -797,7 +799,14 @@ test('an EXPLICIT small tier is honoured (never overridden) and gets the core me
 
         const toolNames = state.adapterCalls[0].toolNames;
         const [{ APP_CORE_TOOL_NAMES }, { MEASURE_TOOL_NAMES }] = [require('../../appStudio/builderModelProfiles'), require('../../appStudio/builderPrompt/measuresMenu.mts')];
-        assert.deepStrictEqual([...toolNames].sort(), [...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES, 'app_crop_image', 'app_view_image'].sort(), 'the core subset (no app_screenshot), the measure and calendar tools, image cropping');
+        // Native app editing must still work when the organisation has disabled custom code.
+        const appEdits = [
+            'app_get_data_model', 'app_upsert_dataset', 'app_set_variables', 'app_get_action', 'app_update_step',
+            'app_find_nodes', 'app_get_node', 'app_update_screen', 'app_set_shell', 'app_set_nav_groups', 'app_dry_run',
+        ];
+        const expected = [...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES, ...appEdits, 'app_crop_image', 'app_view_image'];
+        assert.deepStrictEqual([...toolNames].sort(), expected.sort(), 'only the native editing, measure and image tools');
+        assert.match(JSON.stringify(state.adapterCalls[0].messages.at(-1)), /Code components are OFF for this app/);
         assert.match(JSON.stringify(state.adapterCalls[0].messages.at(-1)), /LANGUAGE — machine-generated/, 'the turn names the language the person reads in');
     } finally {
         state.tiers = DEFAULT_TIERS;
