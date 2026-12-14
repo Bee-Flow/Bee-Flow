@@ -1,6 +1,7 @@
 import { AlertCircle, AlertTriangle, ArrowDown, ArrowUp, Check, CornerDownLeft, Search, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import { useCanvasPopover } from './useCanvasPopover';
 import { modKeyLabel } from '@/utils/platform';
 import StepGlyph from '../ndv/StepGlyph';
 import { buildStepLabelMap, humanizeIssueText, humanizeToolName } from './displayHelpers';
@@ -177,11 +178,7 @@ function Results({ definition, stepNumberById, runByStep, issuesByStep, onFocusS
 
 export default function StepFinder({ children, ...props }: Props & { children: ReactNode }) {
     const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    const id = useId();
-    const root = useRef<HTMLDivElement>(null);
-    const trigger = useRef<HTMLButtonElement>(null);
-    const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
+    const { open, setOpen, root, trigger, id, close } = useCanvasPopover();
     useEffect(() => {
         const key = (e: globalThis.KeyboardEvent) => {
             if (e.defaultPrevented || (!e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return;
@@ -195,25 +192,7 @@ export default function StepFinder({ children, ...props }: Props & { children: R
         };
         document.addEventListener('keydown', key);
         return () => document.removeEventListener('keydown', key);
-    }, []);
-    useEffect(() => {
-        if (!open) return;
-        const dismiss = (e: globalThis.KeyboardEvent) => {
-            if (e.key !== 'Escape') return;
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        };
-        document.addEventListener('keydown', dismiss, true);
-        const outside = (e: Event) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-        document.addEventListener('pointerdown', outside, true);
-        document.addEventListener('focusin', outside, true);
-        return () => {
-            document.removeEventListener('keydown', dismiss, true);
-            document.removeEventListener('pointerdown', outside, true);
-            document.removeEventListener('focusin', outside, true);
-        };
-    }, [open]);
+    }, [root, setOpen]);
     const label = t('automation_library.find_step', 'Find a step');
     return (
         <div ref={root} className="relative">

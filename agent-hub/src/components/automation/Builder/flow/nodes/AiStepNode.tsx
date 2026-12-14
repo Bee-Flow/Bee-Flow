@@ -11,8 +11,8 @@ const VARIANT_ICON: Record<string, LucideIcon> = { agent: Bot, skill: Zap, instr
 
 /** The tool port's label: an invitation on a bare step, a count otherwise. */
 function toolPortLabel(toolState: { mode: string; tools: string[] }, variant: string, toolCount: number, t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string) {
-    if (toolState.mode !== 'none') return `tools · ${toolCount || 'all'}`;
-    return variant === 'instruction' ? 'Drop an app here to give it a tool' : t('automations.card.port_tools_none', 'tools');
+    if (toolState.mode !== 'none') return toolCount ? t('automation_canvas.tool_count', 'tools · {count}', { count: toolCount }) : t('automation_canvas.all_tools', 'tools · all');
+    return variant === 'instruction' ? t('automation_canvas.drop_tool', 'Drop an app here to give it a tool') : t('automations.card.port_tools_none', 'tools');
 }
 
 /**

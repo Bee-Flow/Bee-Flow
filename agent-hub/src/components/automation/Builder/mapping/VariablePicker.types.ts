@@ -44,7 +44,7 @@ export interface PickerGroupProps {
 }
 
 export interface PickerLeafProps {
-    field: GroupField;
+    field: LeafTextProps['field'];
     onPick?: (path: string, opts?: { raw?: boolean }) => void;
     onHoverField: React.Dispatch<React.SetStateAction<GroupField | null>>;
     depth: number;
