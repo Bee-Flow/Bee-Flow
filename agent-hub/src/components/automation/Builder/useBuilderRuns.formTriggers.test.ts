@@ -12,6 +12,26 @@ import { HOOK_SAMPLE, PRIMARY_FORM, SECOND_FORM, runDefinition } from '@/test/bu
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('useBuilderRuns — form triggers', () => {
+    it('uses the sample and revision returned by the final save for full and step tests', async () => {
+        const flushDraft = vi.fn(async () => ({ draftRevision: 'latest', definition: runDefinition({ naam: 'Just saved' }) }));
+        const h = renderBuilderRuns(runDefinition(), { flushDraft });
+        h.deps.api.dryRun.mockResolvedValue({ runId: 'first' });
+        await act(async () => { await h.result.current.onDryRun(); });
+        expect(h.deps.api.dryRun).toHaveBeenCalledWith('a1', expect.objectContaining({ expectedRevision: 'latest', triggerPayload: { naam: 'Just saved' } }));
+        expect(h.result.current.formTest).toBeNull();
+        await act(async () => { await h.result.current.handleExecuteStep('s1'); });
+        expect(h.deps.executeStep).toHaveBeenCalledWith('s1', expect.objectContaining({ expectedRevision: 'latest', triggerPayload: { naam: 'Just saved' } }));
+    });
+
+    it('does not fall through to a primary run when a secondary trigger has disappeared', async () => {
+        const h = renderBuilderRuns(runDefinition({ naam: 'Primary' }), {
+            flushDraft: async () => ({ definition: { ...runDefinition({ naam: 'Primary' }), triggers: [] } }),
+        });
+        await act(async () => { await h.result.current.onDryRun('hook'); });
+        expect(h.deps.api.dryRun).not.toHaveBeenCalled();
+        expect(h.deps.setError).toHaveBeenCalledWith(expect.stringContaining('removed'));
+    });
+
     it('"Test this form" on a SECONDARY form trigger opens that trigger\'s own form, and its submit names it', async () => {
         const h = renderBuilderRuns(runDefinition());
         await act(async () => { await h.result.current.handleExecuteStep('trg2', { openForm: true }); });

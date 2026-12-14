@@ -5544,9 +5544,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/components/automation/Builder/flow/TriggerProviderPicker.tsx": {

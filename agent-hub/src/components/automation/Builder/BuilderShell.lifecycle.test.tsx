@@ -28,7 +28,7 @@ let diagnose: any = null;
 let aiAct: any = null;
 let goLive: any = null;
 vi.mock('./BuilderHeader', () => ({ default: (p: any) => { header = p; return null; } }));
-vi.mock('./BuildTab', () => ({ default: (p: any) => { header = p.headerProps; return null; } }));
+vi.mock('./BuildTab', () => ({ default: (p: { headerProps: object; onVisualEditRoot: (graph: typeof DEF) => void }) => { header = p.headerProps; edit = p.onVisualEditRoot; return null; } }));
 vi.mock('./SettingsTab', () => ({ default: () => null }));
 vi.mock('./TriggerDiagnosePanel', () => ({ default: (p: any) => { diagnose = p; return null; } }));
 vi.mock('./settings/AiActQuestionsDialog', () => ({ default: (p: any) => { aiAct = p; return null; } }));
@@ -52,6 +52,7 @@ const DEF = {
 };
 
 let row: Record<string, any>;
+let edit: ((graph: typeof DEF) => void) | null;
 let calls: Array<{ method: string; url: string }>;
 let activateAnswers: Array<{ status: number; body: unknown }>;
 const json = (body: unknown, { ok = true, status = 200 } = {}) => ({
@@ -62,6 +63,10 @@ function server(url: string, opts: RequestInit = {}) {
     const method = opts.method || 'GET';
     calls.push({ method, url });
     if (url === '/api/automation/a1' && method === 'GET') return Promise.resolve(json({ automation: { ...row } }));
+    if (url === '/api/automation/a1' && method === 'PUT') {
+        row = { ...row, ...JSON.parse(String(opts.body)), version: row.version + 1, draftRevision: `rev${row.version + 1}` };
+        return Promise.resolve(json({ automation: { ...row } }));
+    }
     if (url === '/api/automation/a1/activate') {
         const next = activateAnswers.shift() || { status: 200, body: null };
         if (next.status !== 200) return Promise.resolve(json(next.body, { ok: false, status: next.status }));
@@ -168,6 +173,19 @@ describe('BuilderShell lifecycle (characterisation)', () => {
         expect(goLivePosts()).toEqual([]);
         expect(header.isActive).toBe(false);
         expect(header.statusLabel).toBe('Paused');
+    });
+
+    it('shows the saved version and sends only the approved revision even after a later change', async () => {
+        row = { ...row, version: 3, draftRevision: 'rev3', isActive: true, liveVersion: 2 };
+        await mountAutomation();
+        await act(async () => { edit?.({ ...DEF, steps: [{ ...DEF.steps[0], prompt: 'Ready' }] }); });
+        await press('publish');
+        expect(goLive.automation).toMatchObject({ version: 4, draftRevision: 'rev4' });
+        await act(async () => { edit?.({ ...DEF, steps: [{ ...DEF.steps[0], prompt: 'Later' }] }); });
+        await act(async () => { await goLive.onConfirm(); });
+        const post = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/publish'));
+        expect(row.version).toBe(5);
+        expect(JSON.parse(String(post?.[1]?.body))).toEqual({ version: 4, expectedRevision: 'rev4' });
     });
 
     it('Make vN live asks first, then posts /publish', async () => {

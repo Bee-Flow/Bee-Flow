@@ -1,6 +1,7 @@
+import useSettingsDraft from './useSettingsDraft';
 import { triggerName } from './triggerLabels';
 import { RotateCcw, Save } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { isPrivacyStep } from './privacyModel';
 import { isRouteStep } from './routeModel';
 import { sectionsWithErrors } from './sectionForIssue';
@@ -24,7 +25,7 @@ import { sampleFromRunOf, type FlattenDraft } from './settings/flattenEditorMode
 import FlattenFields from './settings/FlattenFields';
 import { useFormDensity, useFormMode } from './settings/formDensity';
 import { inputClass, controlSurfaceClass, hintTextClass, ValidationLine } from './settings/formPrimitives';
-import { defaultLabelPlaceholder, extractFormState, buildPatch, deepEqual, carryPendingRows } from './settings/formState';
+import { defaultLabelPlaceholder } from './settings/formState';
 import JsonConfigSection from './settings/JsonConfigEditor';
 import KnowledgeWriteFields from './settings/knowledgeWriteEditors';
 import ParseJsonFields from './settings/ParseJsonFields';
@@ -37,7 +38,6 @@ import { IconPicker } from './stepIcons';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import type { ActionCatalog } from './settings/actionEditors/integrationActionFields';
 import type { SettingsFormProps } from './SettingsForm.types';
-import { logger } from '@/utils/logger';
 
 /**
  * Whether the Condition node may offer "is about" (the topic classifier), read
@@ -121,26 +121,7 @@ export default function SettingsForm({
     // one that is fine (BFSF-363). Null everywhere else.
     runStep = null,
 }: SettingsFormProps) {
-    // Baseline ref tracks "what the server has". We diverge from baseline
-    // when the user edits; we resync whenever the parent passes back step
-    // content that matches a patch we just sent (= save round-tripped).
-    //
-    // The parent keys SettingsForm by step.id, so switching steps unmounts
-    // this instance (with its closures over the OUTGOING step intact) and
-    // mounts a fresh one — no in-component step-id transition to handle.
-    const [baseline, setBaseline] = useState(() => extractFormState(step));
-    const baselineRef = useRef(baseline);
-    useEffect(() => { baselineRef.current = baseline; }, [baseline]);
-    const [draft, setDraft] = useState(() => extractFormState(step));
-
-    // Latest-state refs so the unmount flusher always sees the current
-    // step+draft. Closures captured at mount would be stale.
-    const onPatchRef = useRef(onPatch);
-    const stepRef = useRef(step);
-    const draftRef = useRef(draft);
-    useEffect(() => { onPatchRef.current = onPatch; stepRef.current = step; draftRef.current = draft; });
-
-    const dirty = useMemo(() => !deepEqual(draft, baseline), [draft, baseline]);
+    const { draft, setDraft, set, setNested, dirty, reset, onSave } = useSettingsDraft({ step, onPatch, saving, saveError });
     const { density } = useFormDensity();
     const formMode = useFormMode();
     const { t } = useTranslation();
@@ -169,93 +150,6 @@ export default function SettingsForm({
         const schemaKnown = !tool || !!inputSchema;
         return emptySlotsIn({ ...step, ...draft }, { inputSchema, schemaKnown });
     }, [step, draft, catalog]);
-
-    // Same-id content sync: when the parent re-renders with new step
-    // content (e.g. server confirmed our last save, or chat updated the
-    // label), adopt the incoming state IF the user has no local edits.
-    // If the user IS mid-edit, just slide baseline forward so `dirty`
-    // stays accurate against the new server state — the user's edits
-    // remain in `draft` and the next autosave reconciles.
-    //
-    // We read `draft` via `draftRef.current` rather than including `draft`
-    // in deps: this effect must only react to step-content changes, not
-    // every keystroke. The ref read is intentional (not a dep), so we
-    // declare the dep array explicitly with just `step`.
-    useEffect(() => {
-        const incoming = extractFormState(step);
-        if (deepEqual(incoming, baselineRef.current)) return;
-        const userHasEdits = !deepEqual(draftRef.current, baselineRef.current);
-        baselineRef.current = incoming;
-        setBaseline(incoming);
-        // Adopt the incoming content, but never erase a row the user just
-        // added and has not filled in yet — a blank document binding, an
-        // approver seat naming nobody, a stage with no approvers. Those rows
-        // exist only in the draft (buildPatch rightly drops them from every
-        // save), so a save echo never carries them back; adopting the echo
-        // verbatim is what made "Add a document" vanish a second after the
-        // click.
-        if (!userHasEdits) setDraft(carryPendingRows(incoming, draftRef.current));
-    }, [step]);
-
-    // A function value is an updater on the current value (and the whole
-    // draft), for edits that must land after another one in the same event.
-    const set = (k: string, v: unknown) => setDraft(d => ({ ...d, [k]: typeof v === 'function' ? v(d[k], d) : v }));
-    const setNested = (parent: string, k: string, v: unknown) => setDraft(d => ({ ...d, [parent]: { ...(d[parent] || {}), [k]: v } }));
-
-    const flushNow = () => {
-        if (deepEqual(draftRef.current, baselineRef.current)) return false;
-        const sending = draftRef.current;
-        const patch = buildPatch(stepRef.current, sending);
-        // The draft can be ahead of the baseline in ways the wire cannot
-        // say — pending rows buildPatch drops (a blank attachment binding, an
-        // empty approver seat, a seatless stage). When the patch it builds is
-        // the very patch the baseline would build, there is nothing to tell
-        // the server: advance the baseline locally and keep the pending rows
-        // where they are. Saving anyway is what used to erase them — the
-        // save's echo came back without the row, read as fresh content over
-        // an edit-free draft, and the content sync adopted it.
-        if (deepEqual(patch, buildPatch(stepRef.current, baselineRef.current))) {
-            baselineRef.current = sending;
-            setBaseline(sending);
-            return false;
-        }
-        // Advance baseline only on success. If the PUT fails the form
-        // stays dirty so autosave (or manual Save) can retry. Concurrent
-        // flushes are coalesced upstream in StepInspector.persistStepPatch.
-        Promise.resolve(onPatchRef.current?.(patch))
-            .then(() => { baselineRef.current = sending; setBaseline(sending); })
-            .catch(() => {});
-        return true;
-    };
-
-    const onSave = async () => {
-        if (deepEqual(draft, baseline)) return;
-        const sending = draft;
-        const patch = buildPatch(step, sending);
-        try {
-            await onPatch(patch);
-            baselineRef.current = sending;
-            setBaseline(sending);
-        } catch (err) { logger.debug('Leave baseline alone — dirty stays true, user can retry.', err); }
-    };
-
-    const reset = () => setDraft(baseline);
-
-    // Debounced auto-save — 600ms after user stops typing. After a save
-    // failure we back off to 5s so a broken network doesn't get hammered
-    // 100 times/min; the user can still hit the manual Save button to
-    // retry immediately, and a new keystroke also restarts the timer.
-    useEffect(() => {
-        if (!dirty || saving) return;
-        const delay = saveError ? 5000 : 600;
-        const t = setTimeout(() => { flushNow(); }, delay);
-        return () => clearTimeout(t);
-    }, [draft, dirty, saving, saveError]);  
-
-    // Flush on unmount — covers step change (parent re-keys us), panel
-    // close, page navigation. Without this, clicking another node within
-    // 600ms of typing would silently discard the edit.
-    useEffect(() => () => { flushNow(); }, []);  
 
     // `@container/ndvset`: the footer fits itself to the settings column, not the window.
     // SlotListAsContext: how THIS step's run writes a list into its inputs'

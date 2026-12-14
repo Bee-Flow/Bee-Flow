@@ -4,6 +4,7 @@ import { makeBuilderSend } from './builderSend';
 import BuilderShellView from './BuilderShellView';
 import BuildTab from './BuildTab';
 import BuilderLoading from './BuilderLoading';
+import { EditorQueue } from './EditorQueue';
 import DraftRecovery from './DraftRecovery';
 import CoworkOwnedNotice from './CoworkOwnedNotice';
 import { isEmptyDraft } from './emptyDraft';
@@ -218,7 +219,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     });
     // Defined after the persistence hook it saves through; the auto-send effect above only calls it once mounted.
     const onSend = makeBuilderSend({
-        readOnlyRef, forceSaveNow: () => queue.dirty ? forceSaveNow() : null, state, serverAutomation, effectiveDef, ensureAutomationCreated, setError, workMode,
+        readOnlyRef, forceSaveNow: () => queue.hasChanges ? forceSaveNow() : null, state, serverAutomation, effectiveDef, ensureAutomationCreated, setError, workMode,
         alwaysPlanLarge, autoSendInput, forcedTier, tierForSend, assistantContext, ndvStepId, scopeKey, seedMetadata,
         turnBaseRef, send,
     });
@@ -316,6 +317,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     }
 
     return (
+        <EditorQueue.Provider value={queue}>
         <BuilderShellView
             onConflict={noteActionRefusal}
             BuildTab={BuildTab}
@@ -364,6 +366,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
                 onOpenEditor: (sid?: string | null) => { setTab('build'); if (sid) openNdv(sid); },
             })}
         />
+        </EditorQueue.Provider>
     );
 }
 

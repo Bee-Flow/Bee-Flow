@@ -34,7 +34,7 @@ export interface UseBuilderRunsOptions {
     /** Follow a journey (or its continuation) by any of its run ids. */
     continueRun: Stream['continueRun'];
     setRunResult: Stream['setRunResult'];
-    flushDraft?: () => Promise<{ draftRevision?: string } | null | undefined>;
+    flushDraft?: () => Promise<{ draftRevision?: string; definition?: FlowDefinition | null } | null | undefined>;
     ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
     noteManagedRefusal: (e: unknown) => boolean;
     /** The shell's own busy flag (a start request, a save, an activate). */
@@ -96,9 +96,19 @@ async function sendFormTest(api: UseBuilderRunsOptions['api'], mode: FormRunMode
     return started.declined ? 'declined' : started.result;
 }
 
-async function reviewedBody(body: RunStartBody, flush: UseBuilderRunsOptions['flushDraft']) {
+type StartInput = RunStartBody | ((saved: FlowDefinition | null) => RunStartBody | null);
+
+async function reviewedBody(input: StartInput, flush: UseBuilderRunsOptions['flushDraft'], current: FlowDefinition | null) {
     const saved = await flush?.();
-    return saved?.draftRevision ? { ...body, expectedRevision: saved.draftRevision } : body;
+    const body = typeof input === 'function' ? input(saved?.definition ?? current) : input;
+    if (body && saved?.draftRevision) return { ...body, expectedRevision: saved.draftRevision };
+    return body;
+}
+
+function resolveTrigger(def: FlowDefinition | null, id: string | null, t: TranslateFn) {
+    const tr = triggerById(def, id);
+    if (id && !tr) throw new Error(t('automation_testing.start.trigger_removed', 'That start was removed. Choose a start again.'));
+    return tr;
 }
 
 function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
@@ -180,12 +190,13 @@ export default function useBuilderRuns({
      * path, bounded to end after `untilStepId` when it names one). Throws a
      * refusal (the overlay shows it); the header callers swallow it after setError.
      */
-    const startRun = async (mode: FormRunMode, body: RunStartBody, viaForm: false | { untilStepId?: string | null } = false): Promise<FormRunStartResult> => {
+    const startRun = async (mode: FormRunMode, input: StartInput, viaForm: false | { untilStepId?: string | null } = false): Promise<FormRunStartResult> => {
         if (startingRef.current) return { kind: 'declined' };
         startingRef.current = true;
         setBusy(true); setError(null);
         try {
-            body = await reviewedBody(body, flushDraft);
+            const body = await reviewedBody(input, flushDraft, effectiveDef);
+            if (!body) return { kind: 'declined' };
             const aid = await ensureAutomationCreated();
             if (!aid) {
                 const message = t('automation_testing.start.needs_steps', 'Add a trigger and at least one step before running.');
@@ -207,36 +218,25 @@ export default function useBuilderRuns({
     const blocked = () => runBlocked || startingRef.current;
     const openSession = (session: FormTestSession) => { setTab('build'); setFormTest(session); };
 
-    /**
-     * Dry run from the header, the menu or Cmd+Enter. A bare form trigger has no
-     * data to run with, so its page opens over the canvas in dry mode instead
-     * (RUN-09); any other trigger runs with its own saved sample.
-     */
-    const onDryRun = async (fromTrigger: unknown = null) => {
+    const needsQuestion = () => toast.info(t('automation_testing.start.form_needs_question', 'Add at least one question to this form first.'));
+    // The form, sample and revision must come from the same saved draft.
+    // The form may have changed during the last 600ms of typing.
+    const fromHeader = async (mode: FormRunMode, fromTrigger: unknown) => {
         if (blocked()) return;
-        const tr = triggerById(effectiveDef, triggerIdArg(fromTrigger));
-        if (isBareForm(tr)) {
+        if (mode === 'live' && !await confirmLive(confirm, t)) return;
+        await startRun(mode, def => {
+            const tr = resolveTrigger(def, triggerIdArg(fromTrigger), t);
             const session = formSessionFor(tr);
-            if (session) openSession({ ...session, mode: 'dry' });
-            else toast.info(t('automation_testing.start.form_needs_question', 'Add at least one question to this form first.'));
-            return;
-        }
-        await startRun('dry', triggerInput(effectiveDef, tr)).catch(() => {});
+            if (isBareForm(tr) || (mode === 'live' && session)) {
+                if (session) openSession(mode === 'live' ? { ...session, mode, liveConfirmed: true } : { ...session, mode });
+                else needsQuestion();
+                return null;
+            }
+            return triggerInput(def, tr);
+        }).catch(() => {});
     };
-
-    /**
-     * Run live (a test run with real actions), behind its confirm. A form
-     * trigger opens its page instead, already confirmed for that session, and
-     * the submit starts the live run.
-     */
-    const onRunLive = async (fromTrigger: unknown = null) => {
-        if (blocked()) return;
-        if (!await confirmLive(confirm, t)) return;
-        const tr = triggerById(effectiveDef, triggerIdArg(fromTrigger));
-        const session = formSessionFor(tr);
-        if (session) { openSession({ ...session, mode: 'live', liveConfirmed: true }); return; }
-        await startRun('live', triggerInput(effectiveDef, tr)).catch(() => {});
-    };
+    const onDryRun = (fromTrigger: unknown = null) => fromHeader('dry', fromTrigger);
+    const onRunLive = (fromTrigger: unknown = null) => fromHeader('live', fromTrigger);
 
     /**
      * The overlay's Submit on page one (formRunContract.ts). The answers ARE the
@@ -252,8 +252,10 @@ export default function useBuilderRuns({
             if (!await confirmLive(confirm, t)) return { kind: 'declined' };
             setFormTest(f => (f ? { ...f, liveConfirmed: true } : f));
         }
-        const tr = triggerById(effectiveDef, session?.triggerStepId || null);
-        return startRun(mode, { triggerPayload: answers, ...(tr && !isPrimary(effectiveDef, tr) ? { triggerStepId: tr.id } : {}) }, { untilStepId: session?.untilStepId });
+        return startRun(mode, def => {
+            const tr = resolveTrigger(def, session?.triggerStepId || null, t);
+            return { triggerPayload: answers, ...(tr && !isPrimary(def, tr) ? { triggerStepId: tr.id } : {}) };
+        }, { untilStepId: session?.untilStepId });
     };
 
     /**
@@ -266,15 +268,16 @@ export default function useBuilderRuns({
      */
     const runStep = async (stepId: string, opts: ExecuteRequest = {}): Promise<ExecuteStepResult> => {
         if (blocked()) return null;
-        const start = stepStart(effectiveDef, state, stepId, opts);
-        if ('form' in start) {
-            if (start.form) openSession(start.form);
-            else toast.info(t('automation_testing.start.form_needs_question', 'Add at least one question to this form first.'));
-            return null;
-        }
         startingRef.current = true;
         try {
             const saved = await flushDraft?.();
+            const definition = saved?.definition ?? effectiveDef;
+            const start = stepStart(definition, state, stepId, opts);
+            if ('form' in start) {
+                if (start.form) openSession(start.form);
+                else needsQuestion();
+                return null;
+            }
             const merged = saved?.draftRevision ? { ...start.input, expectedRevision: saved.draftRevision } : start.input;
             const execute = async (confirmed: boolean) => {
                 const result = await executeStep(stepId, confirmed ? { ...merged, confirmSideEffects: true } : merged);
@@ -284,7 +287,7 @@ export default function useBuilderRuns({
             };
             const first = await execute(false);
             if (first?.kind !== 'needs_confirm') return first;
-            if (!await confirmUpstream(confirm, t, sideEffectNames(effectiveDef, first.steps))) return first;
+            if (!await confirmUpstream(confirm, t, sideEffectNames(definition, first.steps))) return first;
             return await execute(true);
         } catch (error) {
             if (!noteManagedRefusal(error)) setError((error as Error).message);

@@ -171,14 +171,19 @@ export default function useAutomationPersistence({
         return createInflightRef.current;
     }, [isStep, state.automationId, state.draft, serverAutomation, hydrate, apiCreateOne, adoptRow, unwrapRow, t]);
 
-    const { noteActionRefusal, applyVisualDraft, forceSaveNow, savePatch, saveSafely, savingState, failure, pendingTitle, discardPending, queue } = useVisualSave({
+    const { noteActionRefusal, applyVisualDraft, forceSaveNow: flushWrites, savePatch, savingState, failure, pendingTitle, discardPending, queue } = useVisualSave({
         updateOne: apiUpdateOne, unwrapRow, ensureAutomationCreated, currentRow, adoptRow, setDraft, markServerConfirmed,
         adoptSaveValidation, adoptSaveRejection, noteManagedRefusal, readOnlyRef, isStep,
         unavailable: t('automation_canvas.save_unavailable', 'Unable to save this draft. Check your access and try again.'),
     });
 
+    // Only external actions include the form. Its own write uses the base
+    // queue directly, avoiding a flush waiting for itself.
+    const forceSaveNow = useCallback(() => queue.beforeAction(flushWrites), [queue, flushWrites]);
+    const saveSafely = useCallback(() => { void forceSaveNow().catch(() => undefined); }, [forceSaveNow]);
+
     useLayoutEffect(() => {
-        if (!serverAutomation?.id || queue.dirty) return;
+        if (!serverAutomation?.id || queue.hasChanges) return;
         const old = currentRow.current;
         // A refresh after a run may be newer than the graph the user sees.
         // Never take a revision alone: that would silently overwrite a
@@ -192,7 +197,7 @@ export default function useAutomationPersistence({
     useEffect(() => {
         const handler = (e: BeforeUnloadEvent) => {
             const baseline = state.lastServerDraft || serverAutomation?.definition || null;
-            if (!queue.dirty && !state.running && (state.draft == null || deepEqual(state.draft, baseline))) return;
+            if (!queue.hasChanges && !state.running && (state.draft == null || deepEqual(state.draft, baseline))) return;
             e.preventDefault();
             e.returnValue = '';
         };

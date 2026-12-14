@@ -7,12 +7,42 @@
 type Patch = Record<string, unknown>;
 type Write = (patch: Patch) => Promise<void>;
 
+interface Editor {
+    pending: () => object | null;
+    flush: () => Promise<void>;
+    discard: () => void;
+}
+
 export default class DraftQueue {
+    private editor: Editor | null = null;
     private staged: Patch | null = null;
     private active: Promise<void> | null = null;
 
     get pending() { return this.staged; }
     get dirty() { return !!this.active || !!this.staged; }
+
+    get localEdit() { return this.editor?.pending() ?? null; }
+    get hasChanges() { return this.dirty || !!this.localEdit; }
+
+    attach(editor: Editor) {
+        this.editor = editor;
+        return () => { if (this.editor === editor) this.editor = null; };
+    }
+
+    /** Manual actions must also see edits inside the form's 600ms debounce.
+     * A new keystroke can arrive while the previous edit is saving. */
+    async flushEditor() {
+        while (this.editor?.pending()) await this.editor.flush();
+    }
+
+    async beforeAction<T>(flush: () => Promise<T>): Promise<T> {
+        let row: T;
+        do {
+            if (this.editor?.pending()) await this.flushEditor();
+            row = await flush();
+        } while (this.editor?.pending());
+        return row;
+    }
 
     stage(patch: Patch) {
         this.staged = { ...this.staged, ...patch };
@@ -22,20 +52,22 @@ export default class DraftQueue {
     discard() {
         if (this.active) return false;
         this.staged = null;
+        this.editor?.discard();
         return true;
     }
 
     /** Back may leave after a failed save only on explicit consent.
      * Any new edit during the question cancels that consent. */
     async canLeave(flush: () => Promise<unknown>, ask?: () => Promise<unknown>) {
-        if (!this.dirty) return true;
+        if (!this.hasChanges) return true;
         try {
             await flush();
-            return !this.dirty;
+            return !this.hasChanges;
         } catch {
             const atPrompt = this.pending;
+            const edit = this.editor?.pending();
             if (!atPrompt || !ask || !await ask()) return false;
-            return this.pending === atPrompt && this.discard();
+            return this.pending === atPrompt && this.editor?.pending() === edit && this.discard();
         }
     }
 

@@ -61,6 +61,37 @@ describe('the draft recovery bar', () => {
         expect(queue.dirty).toBe(false);
     });
 
+    it('includes the uncommitted field from the drawer even after a conflict', async () => {
+        const { user, queue, create, local, onOpenCopy } = display();
+        const edit = { label: 'Last name I typed' };
+        const discard = vi.fn();
+        queue.attach({
+            pending: () => edit, discard,
+            flush: async () => {
+                queue.stage({ definition: { ...local, steps: [{ ...local.steps[0], ...edit }] } });
+                throw Object.assign(new Error('Conflict'), { code: 'automation_changed' });
+            },
+        });
+        await user.click(screen.getByRole('button', { name: 'Save as a separate draft' }));
+        expect(create.mock.calls[0][0]).toMatchObject({ definition: { steps: [edit] } });
+        expect(onOpenCopy).toHaveBeenCalledWith('separate');
+        expect(discard).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the current editor open if another field changes during reload', async () => {
+        const { user, queue, reload, onReplace } = display();
+        let edit = { label: 'Pending' };
+        queue.attach({ pending: () => edit, flush: vi.fn(), discard: vi.fn() });
+        reload.mockImplementationOnce(async () => {
+            edit = { label: 'Newer edit' };
+            return { automation: { id: 'a', title: 'Remote', definition: { steps: [] } } };
+        });
+        await user.click(screen.getByRole('button', { name: 'Load saved version' }));
+        expect(reload).toHaveBeenCalledOnce();
+        expect(onReplace).not.toHaveBeenCalled();
+        expect(queue.hasChanges).toBe(true);
+    });
+
     it('saves the local edits to a separate draft, leaving the app button on the original', async () => {
         const { user, queue, create, local, onOpenCopy, onReplace } = display();
         await user.click(screen.getByRole('button', { name: 'Save as a separate draft' }));

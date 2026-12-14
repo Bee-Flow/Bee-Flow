@@ -8,7 +8,7 @@ import { readinessStamp } from '@/api/queries/automation/readiness';
 import { BuilderConfirmProvider } from './BuilderConfirmContext';
 import BuilderHeader from './BuilderHeader';
 import AiActQuestionsDialog from './settings/AiActQuestionsDialog';
-import GoLiveDialog, { type GoLiveKind } from './header/GoLiveDialog';
+import GoLiveDialog, { type GoLiveKind, type GoLiveRow } from './header/GoLiveDialog';
 import SettingsTab from './SettingsTab';
 import type { ReadinessActions } from './settings/ReadinessChecklist';
 import TriggerDiagnosePanel from './TriggerDiagnosePanel';
@@ -29,7 +29,7 @@ export interface BuilderShellLayoutProps extends ReadinessActions {
     setAiActGate: (gate: { action: GoLiveAction } | null) => void;
     retryAfterAiAct: () => void;
     /** Activate / Make live waiting for its confirmation (useBuilderLifecycle). */
-    goLive: { action: GoLiveKind } | null;
+    goLive: { action: GoLiveKind; automation?: GoLiveRow | null } | null;
     cancelGoLive: () => void;
     confirmGoLive: () => void;
     serverAutomation: any;
@@ -93,7 +93,7 @@ export default function BuilderShellLayout({
                 />
             )}
             {goLive && (
-                <GoLiveDialog automation={serverAutomation} action={goLive.action} onCancel={cancelGoLive} onConfirm={confirmGoLive} onReview={onReview} onOpenSection={onOpenSection} />
+                <GoLiveDialog automation={goLive.automation ?? serverAutomation} action={goLive.action} onCancel={cancelGoLive} onConfirm={confirmGoLive} onReview={onReview} onOpenSection={onOpenSection} />
             )}
             {/* On Build, BuildTab renders this same header (with the add-step
                 ribbon embedded in it); on the other tabs the shell renders it. */}
