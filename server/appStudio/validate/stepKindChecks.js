@@ -8,6 +8,7 @@
 
 const { isObject, pushDataRef } = require('./shared');
 const { checkCallAction } = require('./callChecks.mts');
+const { checkAnalysis } = require('./analysisChecks.mts');
 const { checkLoopExit, checkWhile, checkTry } = require('./controlFlowChecks.mts');
 const { checkParallel, validateStepBranches } = require('./parallelChecks.mts');
 const { someStepThroughCalls } = require('../actionCalls.mts');
@@ -362,8 +363,6 @@ function checkTransaction(step, path, ctx) {
         }
     });
 }
-// The schema needs the server's zod package. Keep unrelated definition checks dependency-free.
-function analysis(step, path, ctx) { return require('../analytics/settings.mts').checkAnalysis(step, path, ctx); }
 const KIND_CHECKS = {
     ai_generate: require('./aiLookupTablesChecks').checkAiStepTools,
     ai_extract: require('./aiLookupTablesChecks').checkAiStepTools,
@@ -387,7 +386,7 @@ const KIND_CHECKS = {
     try: checkTry,
     parallel: checkParallel,
     // Registry kinds (componentSpecs/steps/<kind>.js) whose fields need more than their types.
-    forecast: analysis, predict: analysis, detect_anomalies: analysis, optimize: analysis,
+    forecast: checkAnalysis, predict: checkAnalysis, detect_anomalies: checkAnalysis, optimize: checkAnalysis,
     code: require('./codeStepChecks.mts').checkCodeStep,
     http_request: require('./httpRequestChecks.mts').checkHttpRequest,
     open_url: checkOpenUrl,

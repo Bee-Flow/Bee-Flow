@@ -1,14 +1,9 @@
 /** Shape and reference checks for saved steps. No runtime, viewer or database dependencies. */
 import { analysisSchema, columns } from './options.mts';
 import { parseOptions } from './engine.mts';
-import { AnalysisError, isRow, missing, numeric, refuse, type Row } from './values.mts';
+import { isRow, missing, numeric, refuse, type AnalysisMapping, type Row } from './values.mts';
 
 type Resolve = (binding: unknown) => unknown;
-type Finding = { code: string; path: string; message: string; hint: string; severity: string };
-type Validation = {
-    pushE: (f: Finding) => void; pushW: (f: Finding) => void; dataRefsAsWarnings?: boolean;
-    dataTables?: Map<string, Set<string>> | null;
-};
 
 const optionNames = new Set(analysisSchema.options.flatMap((schema) => Object.keys(schema.shape)));
 const supported = new Set(['static', 'field', 'formula']);
@@ -42,18 +37,7 @@ export function settings(step: Row, resolve?: Resolve) {
     return parseOptions(options);
 }
 
-/** Apply the same mapping rules at publish time, without evaluating formulas or reading rows. */
-export function checkAnalysis(step: Row, path: string, ctx: Validation) {
-    try {
-        const source = sourceOf(step);
-        const opts = settings(step);
-        const known = source.kind === 'records' && ctx.dataTables?.get(String(source.tableId));
-        const unknown = known && columns(opts).find((key) => !known.has(key));
-        if (unknown) refuse('analysis_field', 'A mapped column is missing from this table. Check the column names.');
-    } catch (e) {
-        if (!(e instanceof AnalysisError)) throw e;
-        const finding = { code: 'action.' + e.code, path, message: e.message, hint: 'Check the source and settings in Data → Analysis.' };
-        if (ctx.dataRefsAsWarnings) ctx.pushW({ ...finding, severity: 'warning' });
-        else ctx.pushE({ ...finding, severity: 'error' });
-    }
-}
+export const analysisMapping: AnalysisMapping = (step) => ({
+    source: sourceOf(step),
+    fields: columns(settings(step)),
+});

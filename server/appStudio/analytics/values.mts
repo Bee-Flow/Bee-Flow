@@ -1,5 +1,6 @@
 /** Reject partial or ambiguous inputs rather than turning a missing number into zero. */
 export type Row = Record<string, unknown>;
+export type AnalysisMapping = (step: Row) => { source: Row; fields: string[] };
 export const MAX_ROWS = 5_000;
 export const MAX_DETAILS = 100;
 const LOCAL_KINDS = new Set(['forecast', 'predict', 'detect_anomalies', 'optimize']);
