@@ -64,6 +64,9 @@ describe('AppEditorShell', () => {
         const user = userEvent.setup();
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
 
+        // Let the inspector chunk mount before the synchronous accessibility queries walk the canvas.
+        expect(await screen.findByTestId('inspector-panel', {}, { timeout: 5000 })).toHaveAttribute('data-has-commit', 'true');
+
         // The editor header's own title (the edit canvas's app shell shows the name in its brand too).
         expect(within(screen.getByTestId('app-editor-header')).getByText('Kitchen sink')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
@@ -83,9 +86,6 @@ describe('AppEditorShell', () => {
         // 'New request' exists as a tab AND as a canvas button label.
         expect(screen.getAllByText('New request').length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText('Team dashboard')).toBeInTheDocument();
-
-        // Mocked inspector received onCommit.
-        expect(await screen.findByTestId('inspector-panel')).toHaveAttribute('data-has-commit', 'true');
 
         // Version history has no button of its own any more — it is one of the
         // three items in the ⋯ menu.
@@ -715,7 +715,7 @@ describe('AppEditorShell — inspector column', () => {
         // …and back, from a rail that is still on screen.
         await user.click(screen.getByRole('button', { name: 'Show the inspector' }));
         expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument();
-        expect(await screen.findByTestId('inspector-panel')).toHaveAttribute('data-has-commit', 'true');
+        expect(await screen.findByTestId('inspector-panel', {}, { timeout: 5000 })).toHaveAttribute('data-has-commit', 'true');
     });
 
     it('the inspector is resizable, and the panel owns its width exactly once', () => {

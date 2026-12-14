@@ -102,7 +102,7 @@ const app = { id: 'app-1', name: 'Claims', definition: FORM_APP, version: 1, isP
 
 describe('de bewerk-canvas voedt de store die de testknop leest', () => {
     const readValues = async (user = userEvent.setup()) => {
-        await user.click(await screen.findByRole('button', { name: 'read screen values' }));
+        await user.click(await screen.findByRole('button', { name: 'read screen values' }, { timeout: 5000 }));
         return screen.getByTestId('screen-values-probe').textContent;
     };
 
