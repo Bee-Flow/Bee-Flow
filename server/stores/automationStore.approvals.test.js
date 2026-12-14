@@ -268,3 +268,74 @@ test('approval notifications exclude inactive users, including through group mem
         assert.deepEqual(await panelRecipientIds([{ groupId: a }, { groupId: b }]), ids.slice(0, 2));
     } finally { await pool.query('DELETE FROM users WHERE id = ANY($1::text[])', [ids]); }
 });
+
+async function pending(id) {
+    const { rows } = await pool.query('SELECT pending_work FROM automation_form_sessions WHERE id = $1', [id]);
+    return rows[0].pending_work;
+}
+
+test('concurrent form submissions choose one answer and one child, including across lease recovery', { skip: !enabled }, async () => {
+    await withWait('form', async ({ id, child, automationId }) => {
+        const page = await store.createFormPage(automationId);
+        const session = await store.createFormSession(page.id, automationId);
+        await store.attachFormSessionRun(session.id, id);
+        const read = () => store.getFormSession(session.id, page.id);
+        const answer = n => ({
+            kind: 'resume', parentRunId: id, stepId: 'page', values: { n }, automationId, ownerId: owner, claimId: randomUUID(),
+        });
+        const proposals = Array.from({ length: 12 }, (_, i) => answer(i));
+        const saved = await Promise.all(proposals.map(work => store.setFormSessionPending(session.id, work, 60_000)));
+        assert.equal(saved.filter(Boolean).length, 1);
+        const selected = proposals[saved.indexOf(true)];
+        assert.deepEqual(await pending(session.id), selected);
+        const poll = await store.getFormSession(session.id, page.id);
+        assert.deepEqual(poll.pendingWork, { kind: 'resume', parentRunId: id });
+        await store.touchFormSession(session.id);
+        assert.deepEqual((await read()).updatedAt, poll.updatedAt, 'a fresh poll should not rewrite the session');
+        assert.equal(await store.createRun(child), null, 'an editor cannot replace an accepted visitor answer');
+        const old = { sessionId: session.id, claimId: selected.claimId };
+        await store.releaseFormSessionLeases([old]);
+        const reclaimed = await store.claimStaleFormSessionWork(25, 60_000);
+        const ticket = reclaimed.find(s => s.id === session.id);
+        assert.equal(ticket.pendingWork.values.n, selected.values.n);
+        assert.notEqual(ticket.pendingWork.claimId, selected.claimId);
+        await store.clearFormSessionPending(session.id, old.claimId);
+        await store.releaseFormSessionLeases([old]);
+        assert.equal(await store.createRun({ ...child, formLease: old }), null);
+        assert.equal((await store.getRun(id)).status, 'awaiting_form');
+        const next = { sessionId: session.id, claimId: ticket.pendingWork.claimId };
+        const outcomes = await Promise.all(Array.from({ length: 8 }, () => store.createRun({ ...child, formLease: next })));
+        assert.equal(outcomes.filter(Boolean).length, 1);
+        const visitor = await read();
+        assert.equal(visitor.runId, outcomes.find(Boolean).id);
+        assert.equal(visitor.pendingWork, null);
+        assert.equal((await store.getRun(id)).status, 'success');
+        assert.equal(await store.setFormSessionPending(session.id, answer(20), 60_000), false);
+    });
+});
+
+test('a first submission attaches once and its delayed cleanup leaves a newer form page intact', { skip: !enabled }, async () => {
+    await withWait('form', async ({ automationId }) => {
+        const page = await store.createFormPage(automationId);
+        const { id } = await store.createFormSession(page.id, automationId);
+        const formLease = { sessionId: id, claimId: randomUUID() };
+        const work = { kind: 'submit', claimId: formLease.claimId, automationId, ownerId: owner, version: 3 };
+        const args = { automationId, userId: owner, triggerKind: 'form', version: 3, formLease };
+        assert.equal(await store.setFormSessionPending(id, work, 60_000), true);
+        assert.equal(await store.setFormSessionPending(id, work, 60_000), false);
+        assert.equal(await store.createRun({ ...args, version: 4 }), null);
+        const runs = await Promise.all([store.createRun(args), store.createRun(args)]);
+        assert.equal(runs.filter(Boolean).length, 1);
+        const run = runs.find(Boolean);
+        assert.equal((await store.getFormSession(id, page.id)).runId, run.id);
+        await store.updateRun(run.id, { status: 'awaiting_form', awaitingStepId: 'page' });
+        const next = { ...work, kind: 'resume', claimId: randomUUID(), stepId: 'page', parentRunId: run.id };
+        assert.equal(await store.setFormSessionPending(id, next, 60_000), true);
+        await store.clearFormSessionPending(id, formLease.claimId);
+        assert.deepEqual(await pending(id), next);
+        assert.ok(await store.cancelFormWait(run.id, 'page', 'Stop'));
+        assert.equal(await store.setFormSessionPending(id, next, 60_000), false);
+        assert.equal(await store.createRun({ ...args, handoff: { kind: 'form', id: run.id, stepId: 'page' },
+            parentRunId: run.id, rootRunId: run.id, formLease: { sessionId: id, claimId: next.claimId } }), null);
+    });
+});

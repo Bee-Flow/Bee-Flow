@@ -13,47 +13,91 @@ const { withTransaction } = require('./core');
 const { rowToRun } = require('./rowMappers');
 const { updateAutomationWith } = require('./automations');
 
+const { ownsFormWork, attachQueuedRun } = require('./queuedForm.mts');
+
 /**
+ * @param {import('pg').PoolClient} db
+ * @param {RunArgs} args
+ */
+async function automationStillCurrent(db, { automationId, userId, version, handoff, formLease, isTest }) {
+    const submission = !!formLease && !handoff;
+    const current = await db.query(
+        `SELECT id FROM automations
+          WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
+            AND (NOT $3::boolean OR (needs_first_run_confirm AND COALESCE(live_version, version) = $4))
+            AND (NOT $5::boolean OR CASE WHEN $6::boolean THEN version = $4
+                    ELSE is_active AND NOT is_draft AND COALESCE(live_version, version) = $4 END)
+          FOR UPDATE`,
+        [automationId, userId, handoff?.kind === 'confirm', version, submission, !!isTest],
+    );
+    return current.rows.length > 0;
+}
+
+/** Lock the actual wait before checking for an already accepted visitor answer.
+ * A worker that finds its lease replaced must leave the wait untouched.
+ * @param {import('pg').PoolClient} db
+ * @param {RunArgs} args
+ * @param {Handoff} handoff
+ */
+async function lockWait(db, args, handoff) {
+    const confirming = handoff.kind === 'confirm';
+    const page = await db.query(
+        `SELECT id FROM automation_runs
+          WHERE id = $1 AND automation_id = $2 AND user_id = $3 AND version = $4
+            AND status = $5 AND cancel_requested IS NOT TRUE
+            AND ($6::text IS NULL OR awaiting_step_id = $6 OR ($7::boolean AND awaiting_step_id IS NULL))
+            AND (awaiting_step_expires_at IS NULL OR awaiting_step_expires_at > clock_timestamp())
+          FOR UPDATE`,
+        [handoff.id, args.automationId, args.userId, args.version, confirming ? 'awaiting_confirm' : 'awaiting_form',
+            confirming ? null : handoff.stepId, !!args.formLease],
+    );
+    if (!page.rows.length) return false;
+    if (confirming || args.formLease) return true;
+    const reserved = await db.query(
+        `SELECT 1 FROM automation_form_sessions WHERE run_id = $1 AND pending_work IS NOT NULL AND pending_work->>'kind' = 'resume'
+             AND pending_work->>'parentRunId' = $1 AND expires_at > clock_timestamp() LIMIT 1`,
+        [handoff.id]);
+    return !reserved.rows.length;
+}
+
+/**
+ * @param {import('pg').PoolClient} db
+ * @param {Handoff} handoff
+ * @param {string} id
+ */
+async function finishParent(db, handoff, id) {
+    const summary = handoff.kind === 'confirm' ? `Confirmed — see live run ${id}` : `Continued from the form — see run ${id}`;
+    await db.query(
+        `UPDATE automation_runs SET status = 'success', finished_at = NOW(), awaiting_step_id = NULL,
+                awaiting_step_expires_at = NULL, outcome_json = NULL, summary = $2 WHERE id = $1`,
+        [handoff.id, summary]);
+}
+
+/**
+ * Lock order for new submissions, continuations and cancellations is
+ * automation, waiting run (if any), visitor session (if any). No external
+ * request or step starts until the run and session pointer commit together.
  * @param {RunArgs} args
  * @param {typeof import('./runs').createRunWith} insert
  */
-async function startAfterPause(args, insert) {
-    const { handoff, automationId, userId, version, startedByUserId } = args;
-    if (!handoff?.id) return null;
-    const confirming = handoff.kind === 'confirm';
-    if (!confirming && (!handoff.stepId || args.parentRunId !== handoff.id)) return null;
+async function startGuardedRun(args, insert) {
+    const { handoff, formLease } = args;
+    if (!handoff?.id && !formLease) return null;
+    if (handoff?.kind === 'form' && (!handoff.stepId || args.parentRunId !== handoff.id)) return null;
     return withTransaction(async client => {
-        // Acquire locks in automation → run order. A transfer, deletion or a
-        // new publication cannot promote an older preview with other rights.
-        const current = await client.query(
-            `SELECT id FROM automations
-              WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
-                AND (NOT $3::boolean OR (needs_first_run_confirm AND COALESCE(live_version, version) = $4))
-              FOR UPDATE`,
-            [automationId, userId, confirming, version],
-        );
-        if (!current.rows.length) return null;
-        const claimed = await client.query(
-            `UPDATE automation_runs SET status = 'success', finished_at = NOW(), awaiting_step_id = NULL,
-                    awaiting_step_expires_at = NULL, outcome_json = NULL
-              WHERE id = $1 AND automation_id = $2 AND user_id = $3 AND version = $4
-                AND status = $5 AND ($6::text IS NULL OR awaiting_step_id = $6)
-                AND (awaiting_step_expires_at IS NULL OR awaiting_step_expires_at > clock_timestamp())
-              RETURNING id`,
-            [handoff.id, automationId, userId, version,
-                confirming ? 'awaiting_confirm' : 'awaiting_form', confirming ? null : handoff.stepId],
-        );
-        if (!claimed.rows.length) return null;
-        if (confirming) {
-            const cleared = await updateAutomationWith(client, automationId, { needsFirstRunConfirm: false }, startedByUserId || null);
+        if (!await automationStillCurrent(client, args)) return null;
+        if (handoff && !await lockWait(client, args, handoff)) return null;
+        if (formLease && !await ownsFormWork(client, formLease, args)) return null;
+        if (handoff?.kind === 'confirm') {
+            const cleared = await updateAutomationWith(client, args.automationId, { needsFirstRunConfirm: false }, args.startedByUserId || null);
             if (!cleared) throw new Error('Could not complete the first-run confirmation.');
         }
         const id = await insert((sql, values) => client.query(sql, values), args);
-        const summary = confirming ? `Confirmed — see live run ${id}` : `Continued from the form — see run ${id}`;
-        await client.query('UPDATE automation_runs SET summary = $2 WHERE id = $1', [handoff.id, summary]);
+        if (formLease) await attachQueuedRun(client, formLease, id, !!handoff);
+        if (handoff) await finishParent(client, handoff, id);
         const { rows } = await client.query('SELECT * FROM automation_runs WHERE id = $1', [id]);
         return rowToRun(rows[0]);
     });
 }
 
-module.exports = { startAfterPause };
+module.exports = { startGuardedRun };

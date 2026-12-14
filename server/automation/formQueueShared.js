@@ -13,7 +13,7 @@
  * @typedef {Record<string, any>} FormAutomation   an automation as the runner takes it
  * @typedef {Record<string, any>} FormRun   an automation run row
  * @typedef {Record<string, any>} FormWork   what sits in pending_work: { kind: 'submit' | 'resume', ... }
- * @typedef {{ automationId: string, sessionId: string, kind: string, thunk: () => Promise<any> }} FormQueueItem
+ * @typedef {{ automationId: string, sessionId: string, lease: import('../stores/automationStore/queuedForm.mts').FormLease, kind: string, thunk: () => Promise<any> }} FormQueueItem
  */
 
 const QUEUE_DEPTH = 25;

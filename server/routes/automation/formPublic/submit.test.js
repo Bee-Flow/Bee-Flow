@@ -436,7 +436,7 @@ test('completing a page finalises the parent run instead of leaving it awaiting_
     assert.strictEqual(parent.status, 'success',
         'the parent must not stay awaiting_form — the reaper would later call this a FormExpired failure');
     assert.strictEqual(parent.awaitingStepId, null, 'and it no longer advertises a step to resume from');
-    assert.match(parent.summary, /child run child1/, 'the summary points at the run carrying the continuation');
+    assert.match(parent.summary, /see run child1/, 'the summary points at the run carrying the continuation');
 });
 
 test('the session follows the CHILD run before the parent is closed out', async () => {

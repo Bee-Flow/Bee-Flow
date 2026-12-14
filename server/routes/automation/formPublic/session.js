@@ -194,11 +194,15 @@ async function pollSession(req, res) {
  * @returns {Promise<Record<string, unknown>>}
  */
 async function sessionState(found, session) {
-    await automationStore.touchFormSession(session.id).catch((e) => bestEffort('routes/automation/formPublic/session:pollSession', e));
+    // Keep active visitors alive without writing the session on every poll.
+    const renewBefore = Date.now() + automationStore.SESSION_TTL_MS - 5 * 60_000;
+    if (new Date(session.expiresAt).getTime() <= renewBefore) {
+        await automationStore.touchFormSession(session.id).catch((e) => bestEffort('routes/automation/formPublic/session:pollSession', e));
+    }
 
     // Queued behind other submissions, or the run row is not written yet.
     const automationId = found.automation.id;
-    if (!session.runId) return workingResponse(automationId);
+    if (!session.runId) return session.pendingWork ? workingResponse(automationId) : { state: 'error' };
     const run = await currentRunFor(session);
     if (!run) return workingResponse(automationId);
 
@@ -235,7 +239,7 @@ async function sessionState(found, session) {
     // A run that lost the per-automation race did nothing at all, and
     // runQueued is backing off to try it again. Reporting that as a failure
     // would end the visitor's journey over a collision they never caused.
-    if (lostToConcurrency(run)) return workingResponse(automationId);
+    if (lostToConcurrency(run) && session.pendingWork) return workingResponse(automationId);
     // error / cancelled. Never surface run.error — it is written for the
     // owner's diagnostics and can carry upstream API detail.
     return { state: 'error' };

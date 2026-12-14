@@ -11,6 +11,7 @@
  * require.cache before routes/automation/formPublic.js is required.
  */
 const assert = require('node:assert');
+const jobs = require('../../../testUtils/formQueueRows');
 const path = require('path');
 const Module = require('module');
 const SERVER = path.resolve(__dirname, '..', '..', '..');
@@ -191,24 +192,18 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     },
     touchFormSession: async () => {},
     // ── queued form work, persisted on the session (automation/formQueue.js) ──
-    setFormSessionPending: async (id, work, leaseMs) => {
-        const row = state.sessions.get(id);
-        if (row) Object.assign(row, { pendingWork: JSON.parse(JSON.stringify(work)), pendingAttempts: 0, leaseUntil: Date.now() + leaseMs });
-    },
-    clearFormSessionPending: async (id) => {
-        const row = state.sessions.get(id);
-        if (row) Object.assign(row, { pendingWork: null, pendingAttempts: 0, leaseUntil: null });
-    },
+    setFormSessionPending: async (id, work, leaseMs) => jobs.reserve(state.sessions.get(id), work, leaseMs),
+    clearFormSessionPending: async (id, claimId) => jobs.clear(state.sessions.get(id), claimId),
     renewFormSessionLeases: async () => {},
-    releaseFormSessionLeases: async (ids, delayMs = 0) => {
-        for (const id of ids) {
+    releaseFormSessionLeases: async (claims, delayMs = 0) => {
+        for (const { sessionId: id } of claims) {
             const row = state.sessions.get(id);
             if (row?.pendingWork) row.leaseUntil = Date.now() + delayMs;
         }
     },
     claimStaleFormSessionWork: async () => [...state.sessions.values()]
         .filter(r => r.pendingWork && (r.leaseUntil == null || r.leaseUntil < Date.now()))
-        .map(r => { r.pendingAttempts = (r.pendingAttempts || 0) + 1; r.leaseUntil = Date.now() + 120_000; return { ...r }; }),
+        .map(jobs.recover),
     getRun: async (id) => (state.runs.get(id) ? { ...state.runs.get(id) } : null),
     getLatestRunInChain: async (id) => { const r = latestInChain(id); return r ? { ...r } : null; },
     getRunsInChain: async (id) => {
@@ -317,12 +312,12 @@ mock(path.join(SERVER, 'core/automationRunner'), {
     executeAutomation: async (automation, opts) => {
         state.executions.push({ automation, opts });
         if (state.resolveRun) await state.resolveRun();
-        return nextRun();
+        return jobs.linkedRun(state, nextRun(), opts);
     },
     resumeFromStep: async (runId, stepId, opts) => {
         state.resumes.push({ runId, stepId, opts });
         if (state.resolveRun) await state.resolveRun();
-        return nextRun();
+        return jobs.linkedRun(state, nextRun(), opts, runId);
     },
 });
 

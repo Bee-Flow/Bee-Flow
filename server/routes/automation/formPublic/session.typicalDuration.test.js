@@ -44,7 +44,8 @@ test('a working answer carries the median of the recent legs, in seconds', async
 test('every working branch carries it: no run row yet, queued, lost race; a decision wait does not', async () => {
     legDurations.auto1 = [5000, 5000, 5000];
     const sid = await startSession();
-    // The session has no run yet.
+    // The queue has accepted the work and has not produced a run yet.
+    state.sessions.get(sid).pendingWork = { kind: 'submit' };
     state.sessions.get(sid).runId = null;
     assert.strictEqual((await poll(sid)).typicalSeconds, 5);
     // The run row is not written yet.

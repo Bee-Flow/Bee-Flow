@@ -190,7 +190,7 @@ async function loadSession(found, sid) {
     // Belt and braces: the session's automation must be the one this token
     // resolves to, even if a page row were ever re-pointed.
     if (session.automationId !== found.automation.id) return null;
-    if (session.expiresAt && new Date(session.expiresAt).getTime() < Date.now()) return { session, expired: true };
+    if (session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()) return { session, expired: true };
     return { session, expired: false };
 }
 
@@ -234,6 +234,10 @@ async function pendingPageFor(session, currentRun = null) {
     if (!session?.runId) return null;
     const run = currentRun || await currentRunFor(session);
     if (!run || run.status !== 'awaiting_form' || !run.awaitingStepId) return null;
+    // A durable reservation temporarily hides the answered page. On a
+    // failed handoff the reservation is released without rewriting the run.
+    const pending = session.pendingWork;
+    if (pending && typeof pending === 'object' && 'parentRunId' in pending && pending.parentRunId === run.id) return null;
     const steps = await automationStore.getRunSteps(run.id);
     const row = steps.find(s => s && s.stepId === run.awaitingStepId && s.status === 'awaiting_form');
 

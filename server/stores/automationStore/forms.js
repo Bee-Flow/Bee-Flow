@@ -15,7 +15,8 @@
  */
 
 const crypto = require('crypto');
-const { initDB, run, getOne, getAll } = require('./core');
+const { initDB, run, getOne, getAll, withTransaction } = require('./core');
+const { acceptFormWork } = require('./queuedForm.mts');
 
 // How long an uploaded file may sit unclaimed before it is reaped. Long enough
 // to fill in the rest of a long form, short enough that abandoned bytes do not
@@ -470,8 +471,14 @@ async function getFormSession(id, formPageId) {
     await initDB();
     // Scoped to the page for the same reason uploads are: a session minted on
     // form A must be meaningless against form B's token.
+    // Polls need to know that a page has been accepted, never the answers,
+    // upload data, receipt or queue worker's claim.
     return rowToSession(await getOne(
-        `SELECT * FROM automation_form_sessions WHERE id = $1 AND form_page_id = $2`, [id, formPageId],
+        `SELECT id, form_page_id, automation_id, run_id, root_step_id, trigger_headers, created_at, updated_at,
+                expires_at, is_test, pending_attempts, CASE WHEN pending_work IS NOT NULL THEN
+                    jsonb_build_object('kind', pending_work->>'kind', 'parentRunId', pending_work->>'parentRunId')
+                END AS pending_work
+           FROM automation_form_sessions WHERE id = $1 AND form_page_id = $2`, [id, formPageId],
     ));
 }
 
@@ -499,7 +506,8 @@ async function touchFormSession(id) {
     await run(
         `UPDATE automation_form_sessions SET updated_at = NOW(),
                 expires_at = GREATEST(expires_at, NOW() + ($2::bigint * INTERVAL '1 millisecond'))
-          WHERE id = $1 AND expires_at > clock_timestamp()`,
+          WHERE id = $1 AND expires_at > clock_timestamp()
+            AND expires_at < NOW() + ($2::bigint * INTERVAL '1 millisecond') - INTERVAL '5 minutes'`,
         [id, SESSION_TTL_MS],
     );
 }
@@ -511,67 +519,54 @@ async function touchFormSession(id) {
 // that queued it owns it; a lapsed lease is claimable by the sweep on any pod.
 
 /**
- * Persist the work and lease it to this pod for `leaseMs`.
+ * Persist the work and lease it only while this exact page is current.
  * @param {string} id
- * @param {unknown} work
+ * @param {Parameters<typeof acceptFormWork>[2]} work
  * @param {number} leaseMs
+ * @returns {Promise<boolean>}
  */
 async function setFormSessionPending(id, work, leaseMs) {
     await initDB();
-    await run(
-        `UPDATE automation_form_sessions
-            SET pending_work = $2::jsonb, pending_attempts = 0,
-                pending_lease_until = NOW() + ($3::bigint * INTERVAL '1 millisecond'),
-                updated_at = NOW()
-          WHERE id = $1`,
-        [id, JSON.stringify(work), leaseMs],
-    );
+    return withTransaction(db => acceptFormWork(db, id, work, leaseMs));
 }
 
 /**
- * The work is done with (its run exists, or it was given up on): drop the payload.
  * @param {string} id
+ * @param {string} claimId
  */
-async function clearFormSessionPending(id) {
+async function clearFormSessionPending(id, claimId) {
     await initDB();
     await run(
         `UPDATE automation_form_sessions
             SET pending_work = NULL, pending_lease_until = NULL, pending_attempts = 0
-          WHERE id = $1`,
-        [id],
+          WHERE id = $1 AND pending_work->>'claimId' = $2`,
+        [id, claimId],
     );
 }
 
 /**
- * Keep the lease on work this pod still holds.
- * @param {string[]} ids
+ * A renewal and a release both change only leases still held by this worker.
+ * @param {import('./queuedForm.mts').FormLease[]} claims
  * @param {number} leaseMs
  */
-async function renewFormSessionLeases(ids, leaseMs) {
-    if (!ids.length) return;
+async function renewFormSessionLeases(claims, leaseMs) {
+    if (!claims.length) return;
     await initDB();
     await run(
-        `UPDATE automation_form_sessions
+        `UPDATE automation_form_sessions s
             SET pending_lease_until = NOW() + ($2::bigint * INTERVAL '1 millisecond')
-          WHERE id = ANY($1::text[]) AND pending_work IS NOT NULL`,
-        [ids, leaseMs],
+           FROM jsonb_to_recordset($1::jsonb) AS c("sessionId" text, "claimId" text)
+          WHERE s.id = c."sessionId" AND s.pending_work->>'claimId' = c."claimId"`,
+        [JSON.stringify(claims), Math.max(0, leaseMs)],
     );
 }
 
 /**
- * Hand work back so the sweep may claim it after `delayMs` (0: at once).
- * @param {string[]} ids
+ * @param {import('./queuedForm.mts').FormLease[]} claims
  * @param {number} [delayMs]
  */
-async function releaseFormSessionLeases(ids, delayMs = 0) {
-    if (!ids.length) return;
-    await initDB();
-    await run(
-        `UPDATE automation_form_sessions
-            SET pending_lease_until = NOW() + ($2::bigint * INTERVAL '1 millisecond')
-          WHERE id = ANY($1::text[]) AND pending_work IS NOT NULL`,
-        [ids, Math.max(0, delayMs)],
-    );
+async function releaseFormSessionLeases(claims, delayMs = 0) {
+    return renewFormSessionLeases(claims, delayMs);
 }
 
 /**
@@ -585,17 +580,18 @@ async function claimStaleFormSessionWork(limit, leaseMs) {
     const rows = await getAll(
         `UPDATE automation_form_sessions
             SET pending_lease_until = NOW() + ($2::bigint * INTERVAL '1 millisecond'),
-                pending_attempts = pending_attempts + 1
+                pending_attempts = pending_attempts + 1,
+                pending_work = jsonb_set(pending_work, '{claimId}', to_jsonb($3::text))
           WHERE id IN (
                 SELECT id FROM automation_form_sessions
                  WHERE pending_work IS NOT NULL
                    AND (pending_lease_until IS NULL OR pending_lease_until < NOW())
                    AND expires_at > NOW()
-                 ORDER BY created_at
+                 ORDER BY created_at, id
                  LIMIT $1
                  FOR UPDATE SKIP LOCKED)
           RETURNING *`,
-        [limit, leaseMs],
+        [limit, leaseMs, crypto.randomUUID()],
     );
     return rows.map(rowToSession);
 }

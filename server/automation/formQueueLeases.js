@@ -14,16 +14,15 @@ const { LEASE_MS, LEASE_RENEW_MS } = require('./formQueueShared');
  * @param {{ automationStore: any, queues: Map<string, { items: import('./formQueueShared').FormQueueItem[], current: import('./formQueueShared').FormQueueItem | null }> }} deps
  */
 function createFormLeases({ automationStore, queues }) {
-    /** @type {NodeJS.Timeout | null} */
     /** @type {ReturnType<typeof setInterval> | null} */
     let renewTimer = null;
 
-    function heldSessionIds() {
-        /** @type {string[]} */
+    function heldLeases() {
+        /** @type {import('../stores/automationStore/queuedForm.mts').FormLease[]} */
         const ids = [];
         for (const q of queues.values()) {
-            if (q.current) ids.push(q.current.sessionId);
-            for (const it of q.items) ids.push(it.sessionId);
+            if (q.current) ids.push(q.current.lease);
+            for (const it of q.items) ids.push(it.lease);
         }
         return ids;
     }
@@ -31,7 +30,7 @@ function createFormLeases({ automationStore, queues }) {
     function ensureRenewal() {
         if (renewTimer) return;
         renewTimer = setInterval(() => {
-            const ids = heldSessionIds();
+            const ids = heldLeases();
             if (!ids.length) { clearInterval(renewTimer ?? undefined); renewTimer = null; return; }
             automationStore.renewFormSessionLeases(ids, LEASE_MS)
                 .catch(/** @param {Error} e */ e => log.warn('[automation/form] lease renewal failed:', e.message));
@@ -39,22 +38,20 @@ function createFormLeases({ automationStore, queues }) {
         renewTimer.unref?.();
     }
 
-    /** @param {string} sessionId */
-    const clearPending = (sessionId) => automationStore.clearFormSessionPending(sessionId)
+    /** @param {import('../stores/automationStore/queuedForm.mts').FormLease} lease */
+    const clearPending = ({ sessionId, claimId }) => automationStore.clearFormSessionPending(sessionId, claimId)
         .catch(/** @param {Error} e */ e => log.warn('[automation/form] could not clear finished form work:', e.message));
 
     /**
      * The work did not produce a run. A first submission goes back to the sweep
      * (after `delayMs`), so a collision or a crash does not cost the visitor their
-     * answers. A resume is dropped: its thunk has already put the page back up,
-     * so the visitor answers again rather than having the old answer replayed
-     * behind their back.
+     * answers. Releasing a failed resume makes its waiting page visible again.
      * @param {import('./formQueueShared').FormQueueItem} item
      * @param {number} delayMs
      */
     async function settleUnfinished(item, delayMs) {
-        if (item.kind === 'resume') return clearPending(item.sessionId);
-        return automationStore.releaseFormSessionLeases([item.sessionId], delayMs)
+        if (item.kind === 'resume') return clearPending(item.lease);
+        return automationStore.releaseFormSessionLeases([item.lease], delayMs)
             .catch(/** @param {Error} e */ e => log.warn('[automation/form] could not hand form work back:', e.message));
     }
 
@@ -62,7 +59,7 @@ function createFormLeases({ automationStore, queues }) {
         if (renewTimer) { clearInterval(renewTimer); renewTimer = null; }
     }
 
-    return { heldSessionIds, ensureRenewal, stopRenewal, clearPending, settleUnfinished };
+    return { ensureRenewal, stopRenewal, clearPending, settleUnfinished };
 }
 
 module.exports = { createFormLeases };

@@ -370,11 +370,31 @@ test('a run that lost the race reads as working, not as a failure', async () => 
     const sid = await startSession();
     const row = putRun('run1', 'cancelled', { steps: [] });
     row.error = 'Skipped: automation already running';
-    state.sessions.get(sid).runId = 'run1';
+    const session = state.sessions.get(sid);
+    session.runId = 'run1';
+    session.pendingWork = { kind: 'submit' };
 
     const res = makeRes();
     await getSession(makeReq({ sid }), res);
     assert.strictEqual(res.body.state, 'working');
+    session.pendingWork = null;
+    const exhausted = makeRes();
+    await getSession(makeReq({ sid }), exhausted);
+    assert.deepEqual(exhausted.body, { state: 'error' });
+});
+
+test('a submission with no run stops waiting when the queue exhausts its attempts', async () => {
+    const sid = await startSession();
+    const session = state.sessions.get(sid);
+    session.runId = null;
+    session.pendingWork = { kind: 'submit' };
+    const waiting = makeRes();
+    await getSession(makeReq({ sid }), waiting);
+    assert.equal(waiting.body.state, 'working');
+    session.pendingWork = null;
+    const done = makeRes();
+    await getSession(makeReq({ sid }), done);
+    assert.deepEqual(done.body, { state: 'error' });
 });
 
 // ── Downloading a document the run produced ──────────────────────────────────

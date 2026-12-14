@@ -9,9 +9,6 @@
 const automationStore = require('../../../stores/automationStore');
 const { verifyCsrf } = require('../../../auth/publicShareToken');
 const { normalizeFields, coerceSubmission } = require('../../../automation/formTriggerContract');
-// The answers table a form may collect into (never in the visitor's way —
-// every call below swallows its own errors).
-const formAnswers = () => require('../../../automation/formAnswers').write;
 const { describeClaimedUpload } = require('../../../automation/formUploadText');
 const formQueue = require('../../../automation/formQueue');
 const { acceptSubmission, queueSubmission, profileForFound, submissionErrors } = require('../../../automation/formSubmission.mts');
@@ -19,7 +16,6 @@ const { privateHeaders, loadForm, loadSession, pendingPageFor, PUBLIC_FORMS_ENAB
 const { ipLimiter, tokenLimiter, sessionLimiter, contentLengthGuard } = require('./limits');
 const { resolvePicks } = require('./picks');
 const { friendly } = require('./friendly');
-const { bestEffort } = require('../../../utils/bestEffort');
 
 // Bots post the instant the DOM exists. A human needs at least a couple of
 // seconds. Both this and the honeypot answer 200 — never a 4xx that tells the
@@ -152,51 +148,14 @@ async function answerPage(req, res) {
     await resolvePicks(picks, values, req);
 
     const { session, run, stepId } = pending;
-    // This page has now been ANSWERED — stop handing it back.
-    //
-    // The queue acks the visitor immediately and resumes in the background,
-    // so until the child run lands the session still points at THIS run,
-    // still `awaiting_form` on THIS step. The poll would serve the very
-    // page just submitted, the visitor would answer it again, and each
-    // resubmission started ANOTHER child from the same parent — an automation
-    // with two questions re-ran the first one, and its research, every
-    // time. On a long step the window was tens of seconds wide, which is
-    // exactly when a visitor tries again.
-    //
-    // Clearing the pointer (not the status) routes the poll onto the
-    // branch it already has for "paused, but the step row has not landed
-    // yet": keep waiting. The queued resume (formQueue's resumeThunk)
-    // restores it if the resume never happens, so an answer is never
-    // stranded on a run nobody can reach.
-    await formQueue.stopServingPage(run.id);
-
-    // This page's answers land on the SAME row page one made (its id rode
-    // in on the session's trigger headers). Best-effort, like page one.
-    const answersRef = session.triggerHeaders?.answers_row_id
-        ? { datatableId: /** @type {string} */ (session.triggerHeaders.answers_datatable_id) || null, rowId: /** @type {string} */ (session.triggerHeaders.answers_row_id) }
-        : null;
-    if (answersRef) {
-        await formAnswers().recordPageAnswers({ automation: found.automation, ...answersRef, pageStepId: stepId, values });
-    }
-
-    // Through the SAME queue as a first submission. resumeFromStep starts a
-    // fresh executeAutomation, which takes the per-automation running
-    // marker — a resume racing another visitor's run would come back
-    // "Skipped: automation already running", i.e. a silently lost answer.
-    // Persisted before the 202 like a first submission.
-    try {
-        await formQueue.accept({
-            automation: found.automation,
-            session,
-            // isTest: a test link's journey stays a test when the sweep recovers it.
-            work: { kind: 'resume', parentRunId: run.id, stepId, values: { ...values }, submitterId, ...(session.isTest ? { isTest: true } : {}) },
-        }, res);
-    } catch (e) {
-        // Not persisted, so not queued: the answer was never accepted, and
-        // the page goes back up for the visitor to send again.
-        await automationStore.updateRun(run.id, { awaitingStepId: stepId }).catch((e) => bestEffort('routes/automation/formPublic/submit:answerPage', e));
-        throw e;
-    }
+    // The database reserves this session and leg before acknowledgement.
+    // The run retains its waiting step until the child is created, so an
+    // expired page, a cancellation, or a second answer cannot resurrect it.
+    await formQueue.accept({
+        automation: found.automation,
+        session,
+        work: { kind: 'resume', parentRunId: run.id, stepId, values: { ...values }, submitterId, ...(session.isTest ? { isTest: true } : {}) },
+    }, res);
     return undefined;
 }
 
