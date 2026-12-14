@@ -27,7 +27,6 @@
         "cowork_guide.mail_steps": "Controleer na de test de stappen en eventuele ontvangers. Bee volgt bij elk nieuw bericht de stappen die jij goedkeurt.",
         "cowork_guide.mail_unavailable": "Ik kan voor deze opdracht geen mailbox gebruiken. Controleer bij Instellingen → Koppelingen of je mailbox gekoppeld is en of je die in Cowork mag gebruiken. Je kunt je verzoek ook aanpassen.",
         "cowork_guide.mail_web": "Open Cowork in de browser om te kiezen welke mailbox deze opdracht start.",
-        "cowork_guide.mailbox": "Mailbox",
         "cowork_guide.next_start": "Verder naar starten",
         "cowork_guide.no_apps": "Geen apps gebruiken",
         "cowork_guide.pause": "‘{title}’ pauzeren",
@@ -54,5 +53,5 @@
         "cowork_guide.unread": "Bee kon je verzoek niet lezen. Je tekst staat er nog. Probeer het opnieuw.",
         "cowork_guide.waiting": "Wacht op jou ({count})"
     },
-    "sameAsEnglish": []
+    "sameAsEnglish": ["cowork_guide.mailbox"]
 }
