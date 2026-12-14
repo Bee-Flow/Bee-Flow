@@ -130,7 +130,7 @@ export default function AutomationsLauncher({
                 {visited.includes('overview') && (
                     <AutomationsOverview
                         session={library?.session}
-                        automations={automations}
+                        automations={automations} libraryCount={runAutomations.length}
                         query={automationsQuery}
                         onClearQuery={library ? () => library.setSearchQuery('') : undefined}
                         search={search}

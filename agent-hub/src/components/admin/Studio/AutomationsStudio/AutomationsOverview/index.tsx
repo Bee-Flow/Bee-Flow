@@ -1,12 +1,13 @@
 import { CircleAlert, SearchX, Workflow } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
-import { GROUPS, NO_FOLDER, SORTS, TRIGGER_KINDS, VIEWS, countFolders, countStates, countTriggers, filterRows, folderLabel, groupRows, sortRows, statusLabelOf, triggerLabelOf } from '../overviewModel';
+import { GROUPS, NO_FOLDER, SORTS, TRIGGER_KINDS, VIEWS, accessRows, countFolders, countStates, countTriggers, filterRows, folderLabel, groupRows, sortRows, statusLabelOf, triggerLabelOf } from '../overviewModel';
 import OverviewToolbar, { type PillOption } from '../OverviewToolbar';
 import { useTranslation } from '@/hooks/useTranslation';
 import EmptyState from '@/components/shared/EmptyState';
 import Modal from '@/components/shared/Modal';
 import type { AutomationsOverviewProps, NewFolderDialogProps } from '../AutomationsOverview.types';
 import { VIEW_KEY, SORT_KEY, GROUP_KEY, REVERSE_KEY, FOLDER_GROUP_KEY, COLUMN, readStored, store } from './AutomationsOverview.helpers';
+import { useOverviewPage } from './OverviewPages';
 import { ListView } from './ListView';
 import { BoardView } from './BoardView';
 import { useOverviewPosition, useOverviewSession } from './useOverviewSession';
@@ -24,7 +25,7 @@ import { CardsView } from '../OverviewCards';
  *
  *   list    a sortable table (the Skills "All skills" idiom): one automation per
  *           row, trigger · status · last run · next run · updated in columns
- *           that join as the overview widens (LIST_GRID)
+ *           that join as the overview widens (listGrid)
  *   cards   a gallery (the Apps / Datatables idiom): title, description and
  *           the same facts in a card, for the library you browse by name
  *   board   lanes (Live · Paused · Draft, or per trigger kind, or per folder)
@@ -35,10 +36,9 @@ import { CardsView } from '../OverviewCards';
  *
  * ── ONE WIDTH, ITS OWN ───────────────────────────────────────────────
  * Everything here adapts to the overview's own width (`@container/overview`),
- * never the viewport's. A laptop gets fewer columns and the pills folded
- * into a Filter button (OverviewToolbar); an ultrawide gets every column in
- * one centred column (COLUMN), cards at a fixed-ish size in more columns,
- * and board lanes that share the width up to a readable maximum.
+ * never the viewport's. A laptop gets fewer columns and quick filters wrap
+ * to a second line. On a wide screen the toolbar and table share a maximum
+ * width, with room for more cards or wider lanes.
  *
  * ── THE ROWS ARRIVE FILTERED ─────────────────────────────────────────
  * `automations` is what the sidebar's filter box let through, and `query` is
@@ -54,7 +54,7 @@ import { CardsView } from '../OverviewCards';
  */
 
 export default function AutomationsOverview({
-    session, automations = [],
+    session, automations = [], libraryCount = automations.length,
     folders = [],
     query = '',
     onClearQuery, search, matchingBlocks, hasCreateMenu = false,
@@ -70,13 +70,16 @@ export default function AutomationsOverview({
     canCreate = true,
 }: AutomationsOverviewProps) {
     const { t } = useTranslation();
-    const [view, setViewState] = useState(() => readStored(VIEW_KEY, VIEWS, 'cards'));
+    const [preferredView, setViewState] = useState(() => readStored(VIEW_KEY, VIEWS, 'auto'));
+    const view = preferredView === 'auto' ? (libraryCount > 8 ? 'list' : 'cards') : preferredView;
     const [sort, setSortState] = useState(() => readStored(SORT_KEY, SORTS, 'updated'));
     const [groupBy, setGroupState] = useState(() => readStored(GROUP_KEY, GROUPS, 'status'));
     const [reverse, setReverse] = useState(() => readStored(REVERSE_KEY, ['yes', 'no'], 'no') === 'yes');
     const [cardGroup, setCardGroup] = useState(() => readStored(FOLDER_GROUP_KEY, ['none', 'folder'], 'none'));
     const local = useOverviewSession();
-    const { state, setState, trigger, setTrigger, folder, setFolder, position } = session ?? local;
+    const controls = session ?? local;
+    const { state, setState, trigger, setTrigger, folder, setFolder, access, setAccess, position } = controls;
+    const accessible = useMemo(() => accessRows(automations, access), [automations, access]);
     const scroller = useOverviewPosition(position);
     // "New folder" opens a small name dialog — the naming input the sidebar
     // hosts inline cannot sit in a toolbar menu.
@@ -100,29 +103,45 @@ export default function AutomationsOverview({
     // Each pill row counts over what the OTHER rows let through, so a number
     // on a pill is what clicking it shows.
     const stateCounts = useMemo(
-        () => countStates(filterRows(automations, { trigger, folder: effectiveFolder, folders, activeRunIds }), activeRunIds),
-        [automations, trigger, effectiveFolder, folders, activeRunIds],
+        () => countStates(filterRows(accessible, { trigger, folder: effectiveFolder, folders, activeRunIds }), activeRunIds),
+        [accessible, trigger, effectiveFolder, folders, activeRunIds],
     );
     const triggerCounts = useMemo(
-        () => countTriggers(filterRows(automations, { state, folder: effectiveFolder, folders, activeRunIds })),
-        [automations, state, effectiveFolder, folders, activeRunIds],
+        () => countTriggers(filterRows(accessible, { state, folder: effectiveFolder, folders, activeRunIds })),
+        [accessible, state, effectiveFolder, folders, activeRunIds],
     );
     const folderCounts = useMemo(
-        () => countFolders(filterRows(automations, { state, trigger, activeRunIds }), folders),
-        [automations, state, trigger, activeRunIds, folders],
+        () => countFolders(filterRows(accessible, { state, trigger, activeRunIds }), folders),
+        [accessible, state, trigger, activeRunIds, folders],
     );
     const rows = useMemo(
-        () => sortRows(filterRows(automations, { state, trigger, folder: effectiveFolder, folders, activeRunIds }), sort, reverse),
-        [automations, state, trigger, effectiveFolder, folders, activeRunIds, sort, reverse],
+        () => sortRows(filterRows(accessible, { state, trigger, folder: effectiveFolder, folders, activeRunIds }), sort, reverse),
+        [accessible, state, trigger, effectiveFolder, folders, activeRunIds, sort, reverse],
     );
     const lanes = useMemo(
         () => (view === 'board' ? groupRows(rows, groupBy, { folders, t }) : null),
         [view, rows, groupBy, folders, t],
     );
 
+    const { visible, pager } = useOverviewPage({
+        session: controls, scroller, rows,
+        grouped: view === 'board' || (view === 'cards' && cardGroup === 'folder'),
+        queryKey: JSON.stringify([query, state, trigger, effectiveFolder, access, view, sort, reverse, cardGroup]),
+    });
+
     const filtering = String(query || '').trim() !== '';
-    const narrowed = state !== 'all' || trigger !== 'all' || effectiveFolder !== 'all';
-    const clearFilters = () => { setState('all'); setTrigger('all'); setFolder('all'); };
+    const accessCounts = useMemo(() => {
+        const other = filterRows(automations, { state, trigger, folder: effectiveFolder, folders, activeRunIds });
+        const shared = accessRows(other, 'shared').length;
+        return { shared, total: other.length };
+    }, [automations, state, trigger, effectiveFolder, folders, activeRunIds]);
+    const accessOptions = [
+        { value: 'all', label: t('automation_library.everyone', 'All'), count: accessCounts.total },
+        { value: 'mine', label: t('automation_library.mine', 'Owned by me'), count: accessCounts.total - accessCounts.shared },
+        { value: 'shared', label: t('automation_library.shared', 'Shared with me'), count: accessCounts.shared },
+    ];
+    const narrowed = access !== 'all' || state !== 'all' || trigger !== 'all' || effectiveFolder !== 'all';
+    const clearFilters = () => { setState('all'); setTrigger('all'); setFolder('all'); setAccess('all'); };
 
     const clearAll = () => { clearFilters(); onClearQuery?.(); };
     const stateOptions: PillOption[] = [
@@ -136,6 +155,9 @@ export default function AutomationsOverview({
     // A trigger kind nobody uses is not a filter worth offering.
     if (stateCounts.waiting || state === 'waiting') {
         stateOptions.push({ value: 'waiting', label: t('automation_library.waiting', 'Waiting'), count: stateCounts.waiting, tone: 'warning' });
+    }
+    if (stateCounts.pending || state === 'pending') {
+        stateOptions.push({ value: 'pending', label: t('automation_library.changes', 'Unpublished changes'), count: stateCounts.pending });
     }
     const triggerOptions = [
         { value: 'all', label: t('studio_misc.overview.filter_any_trigger', 'Any trigger'), count: triggerCounts.all },
@@ -187,21 +209,21 @@ export default function AutomationsOverview({
             </div>
         );
     } else if (view === 'cards') {
-        body = <CardsView filtering={filtering || narrowed} grouped={cardGroup === 'folder'} rows={rows} folders={folders} rowProps={rowProps} activeRunIds={activeRunIds} column={COLUMN} />;
+        body = <CardsView batches={controls.batches} filtering={filtering || narrowed} grouped={cardGroup === 'folder'} rows={visible} folders={folders} rowProps={rowProps} activeRunIds={activeRunIds} column={COLUMN} />;
     } else if (view === 'board') {
-        body = <BoardView lanes={lanes} groupBy={groupBy} rowProps={rowProps} activeRunIds={activeRunIds} />;
+        body = <BoardView batches={controls.batches} lanes={lanes} groupBy={groupBy} rowProps={rowProps} activeRunIds={activeRunIds} />;
     } else {
-        body = <ListView rows={rows} rowProps={rowProps} activeRunIds={activeRunIds} sort={sort} reverse={reverse} onSort={setSort} />;
+        body = <ListView scheduled={sort === 'nextRun' || rows.some(a => a.isActive && !!a.nextRunAt)} rows={visible} rowProps={rowProps} activeRunIds={activeRunIds} sort={sort} reverse={reverse} onSort={setSort} />;
     }
 
     return (
         <div className="@container/overview h-full flex flex-col min-h-0 bg-[var(--bg-primary)]" data-testid="automations-overview" data-view={view}>
-            {/* One toolbar, not a header plus a filter row: the tab above
-                already says "All automations", so the row under it gets to
-                work — what to show on the left, how to show it on the right. */}
             <OverviewToolbar
                 hasRows={automations.length > 0 || filtering}
                 search={search}
+                access={access}
+                onAccess={setAccess}
+                accessOptions={accessOptions}
                 reverse={reverse}
                 state={state}
                 onState={setState}
@@ -241,6 +263,7 @@ export default function AutomationsOverview({
             <div ref={scroller} className={`flex-1 min-h-0 ${view === 'board' && rows.length ? 'overflow-hidden' : 'overflow-auto'} ${view === 'cards' ? 'bg-[var(--bg-tertiary)]/30' : ''}`}>
                 {body}
             </div>
+            {pager}
             {folderDialogOpen && (
                 <NewFolderDialog
                     onCreate={(name) => { setFolderDialogOpen(false); onCreateFolder?.(name); }}

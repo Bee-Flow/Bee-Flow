@@ -59,6 +59,7 @@ export function TriggerTile({ automation, size = 'md' }: { automation: Automatio
 export function StateMark({ state, size = 14 }: { state: string; size?: number }) {
     if (state === 'live') return <span aria-hidden="true" className="mx-0.5 h-2 w-2 rounded-full bg-[var(--success)]" />;
     if (state === 'paused') return <Pause aria-hidden="true" size={size} />;
+    if (state === 'pending') return <FilePenLine aria-hidden="true" size={size} className="text-[var(--warning-ink)]" />;
     if (state === 'draft') return <PencilLine aria-hidden="true" size={size} />;
     if (state === 'waiting') return <Clock3 aria-hidden="true" size={size} className="text-[var(--warning-ink)]" />;
     if (state === 'failing') return <CircleAlert aria-hidden="true" size={size} className="text-[var(--error-ink)]" />;
@@ -122,9 +123,10 @@ function OutcomeBit({ automation, liveRunning, when }: { automation: AutomationR
     }
     const tok = outcome === 'running' ? STATUS_TOKENS.running : tokenFor(automation.lastStatus);
     const Icon = tok.icon;
+    const badge = outcome === 'running' ? 'bg-[var(--type-ai)]/10 text-[var(--info-ink)]' : tok.badge;
     return (
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0" data-testid="overview-outcome" data-outcome={outcome}>
-            <span className={`inline-flex items-center gap-1 min-w-0 max-w-full text-xs px-1.5 py-0.5 rounded-md font-semibold ${tok.badge}`}>
+            <span className={`inline-flex items-center gap-1 min-w-0 max-w-full text-xs px-1.5 py-0.5 rounded-md font-semibold ${badge}`}>
                 <Icon className={`shrink-0 w-3 h-3 ${outcome === 'running' || tok.spin ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span className="text-left leading-4 [overflow-wrap:anywhere]">{statusLabel(t, tok)}</span>
             </span>
@@ -136,7 +138,8 @@ function OutcomeBit({ automation, liveRunning, when }: { automation: AutomationR
 }
 
 /** A scheduled date must never stand in for the time of a past run. */
-export function RunHistory({ automation, liveRunning, onOpenRuns }: {
+export function RunHistory({ automation, liveRunning, onOpenRuns, showEmpty = false }: {
+    showEmpty?: boolean;
     automation: AutomationRecord;
     liveRunning: boolean;
     onOpenRuns?: () => unknown;
@@ -144,10 +147,12 @@ export function RunHistory({ automation, liveRunning, onOpenRuns }: {
     const { t } = useTranslation();
     const format = useLocaleFormat();
     const { outcome } = cardStatusOf(automation, liveRunning);
-    if (!outcome) return null;
-    const when = outcome !== 'running' && outcome !== 'never' ? format.relative(automation.lastRunAt) : '';
-    const status = <OutcomeBit automation={automation} liveRunning={liveRunning} when={when} />;
-    if (!onOpenRuns || outcome === 'never') return status;
+    if (!outcome && !showEmpty) return null;
+    const when = outcome && outcome !== 'running' && outcome !== 'never' ? format.relative(automation.lastRunAt) : '';
+    const status = outcome
+        ? <OutcomeBit automation={automation} liveRunning={liveRunning} when={when} />
+        : <span className="text-xs">{t('automation_library.no_live_runs', 'No live runs')}</span>;
+    if (!onOpenRuns || (!showEmpty && outcome === 'never')) return status;
     const label = t('automation_library.view_runs', 'View runs for {title}', { title: titleOf(automation, t) });
     return (
         <button
@@ -172,16 +177,18 @@ export function useRowMenu(props: AutomationRowProps | null | undefined, isAutom
     const close = useCallback(() => setPos(null), []);
     const actions = allowedActions(props, isAutomation);
     const label = t('studio_misc.overview.more_options', 'More options');
-    const items = buildAutomationMenuItems({ isAutomation, isActive: !!props?.automation.isActive, ...actions, t });
+    // Only the open menu needs its icons, labels and item handlers.
+    const hasMenu = Object.values(actions).some(action => typeof action === 'function');
+    const items = pos ? buildAutomationMenuItems({ isAutomation, isActive: !!props?.automation.isActive, ...actions, t }) : [];
     const onContextMenu = (e: React.MouseEvent) => {
-        if (!items.length) return;
+        if (!hasMenu) return;
         e.preventDefault();
         setPos(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : 'anchor');
     };
     const menu = pos && (
         <ContextMenu position={pos} anchorRef={anchorRef} items={items} onClose={close} label={label} />
     );
-    const kebab = items.length > 0 && (
+    const kebab = hasMenu && (
         <button
             ref={anchorRef}
             type="button"

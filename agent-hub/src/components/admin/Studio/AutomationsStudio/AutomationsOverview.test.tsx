@@ -55,6 +55,89 @@ const rowTitles = () => screen.getAllByTestId('automations-overview-row').map(r 
 describe('AutomationsOverview', () => {
     beforeEach(() => { cleanup(); store.clear(); store.set('automationsOverviewView', 'list'); });
 
+    it('pages large libraries, counts across pages and clamps after removal', async () => {
+        store.clear();
+        const user = userEvent.setup();
+        const flows = Array.from({ length: 121 }, (_, i) => ({
+            id: `w${i}`, title: `Workflow ${i}`, isActive: true, pendingChanges: i % 30 === 0 ? 1 : 0,
+            updatedAt: 200000 - i,
+        }));
+        const { rerender } = render(<AutomationsOverview automations={flows} />);
+        expect(rowTitles()).toHaveLength(50);
+        expect(rowTitles()[0]).toBe('w0');
+        expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Next page' }));
+        expect(rowTitles()[0]).toBe('w50');
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Automation pages' }), '2');
+        expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+        expect(rowTitles()).toHaveLength(21);
+        expect(screen.getByText('101–121 of 121 automations')).toBeVisible();
+        rerender(<AutomationsOverview automations={flows.slice(0, 92)} />);
+        expect(rowTitles()).toHaveLength(42);
+        expect(rowTitles()[0]).toBe('w50');
+        const pending = screen.getByTestId('automations-overview-state-pending');
+        expect(pending).toHaveTextContent('Unpublished changes4');
+        await user.click(pending);
+        expect(rowTitles()).toEqual(['w0', 'w30', 'w60', 'w90']);
+        expect(screen.queryByRole('navigation')).toBeNull();
+        rerender(<AutomationsOverview automations={[flows[0]]} libraryCount={121} query="Work" />);
+        expect(rowTitles()).toEqual(['w0']);
+    });
+
+    it('filters by my access and excludes stale outcomes while a new execution is running', async () => {
+        const user = userEvent.setup();
+        const flows = [
+            { id: 'a', title: 'My workflow', isActive: true, pendingChanges: 1 },
+            { id: 'b', title: 'Shared workflow', isActive: true, myRole: 'view', lastStatus: 'failed' },
+            { id: 'c', title: 'New draft', isDraft: true, myRole: 'edit', pendingChanges: 3, lastStatus: 'awaiting_form' },
+        ];
+        render(<AutomationsOverview automations={flows} activeRunIds={new Set(['b', 'c'])} />);
+        expect(screen.queryByTestId('automations-overview-state-failing')).toBeNull();
+        expect(screen.queryByTestId('automations-overview-state-waiting')).toBeNull();
+        expect(screen.getByTestId('automations-overview-state-pending')).toHaveTextContent('Unpublished changes1');
+        await user.click(screen.getByTestId('automations-overview-filter'));
+        await user.click(screen.getByTestId('automations-overview-access-shared'));
+        expect(rowTitles().sort()).toEqual(['b', 'c']);
+        expect(screen.getByTestId('automations-overview-state-running')).toHaveTextContent('Running2');
+        expect(screen.queryByTestId('automations-overview-state-pending')).toBeNull();
+        await user.click(screen.getByTestId('automations-overview-access-mine'));
+        expect(rowTitles()).toEqual(['a']);
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('button', { name: /Clear/ }));
+        expect(rowTitles()).toHaveLength(3);
+    });
+
+    it('moves up and down in the same column without opening the automation', async () => {
+        const user = userEvent.setup();
+        const actions = { onOpenRuns: vi.fn(), onSelect: vi.fn(), onCopyId: vi.fn() };
+        render(<AutomationsOverview automations={[{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }]} rowProps={automation => ({ automation, ...actions })} />);
+        const [first, second] = screen.getAllByTestId('automations-overview-row');
+        within(first).getByRole('button', { name: /View runs/ }).focus();
+        await user.keyboard('{ArrowDown}');
+        expect(within(second).getByRole('button', { name: /View runs/ })).toHaveFocus();
+        await user.tab();
+        await user.keyboard('{ArrowUp}');
+        expect(within(first).getByRole('button', { name: 'More options' })).toHaveFocus();
+        expect(actions.onSelect).not.toHaveBeenCalled();
+        expect(actions.onOpenRuns).not.toHaveBeenCalled();
+    });
+
+    it('keeps history and menu separate from the rest of a clickable row', async () => {
+        const user = userEvent.setup();
+        const item = { id: 'a', title: 'Invoice intake', isDraft: true };
+        const actions = { automation: item, onSelect: vi.fn(), onOpenRuns: vi.fn(), onCopyId: vi.fn() };
+        render(<AutomationsOverview automations={[item]} rowProps={() => actions} />);
+        await user.click(screen.getByRole('button', { name: /View runs for Invoice intake/ }));
+        expect(actions.onOpenRuns).toHaveBeenCalledOnce();
+        await user.click(screen.getByRole('button', { name: 'More options' }));
+        await user.click(screen.getByText('Copy ID'));
+        expect(actions.onCopyId).toHaveBeenCalledOnce();
+        expect(actions.onSelect).not.toHaveBeenCalled();
+        await user.click(screen.getByTestId('overview-lifecycle'));
+        expect(actions.onSelect).toHaveBeenCalledOnce();
+        expect(screen.getByRole('button', { name: /^Invoice intake/ })).toHaveFocus();
+    });
+
     it('opens on the cards view until the user picks another, and cards show the flow strip', () => {
         store.clear();
         render(<AutomationsOverview automations={stub<ComponentProps<typeof AutomationsOverview>['automations']>(LIB)} rowProps={stub<ComponentProps<typeof AutomationsOverview>['rowProps']>(rowProps)} folders={[]} />);
@@ -68,8 +151,8 @@ describe('AutomationsOverview', () => {
         expect(screen.getByTestId('automations-overview').getAttribute('data-view')).toBe('list');
         expect(rowTitles()).toEqual(['d', 'b', 'c', 'a']);
         const table = screen.getByRole('table', { name: 'Automations' });
-        // Every column is in the DOM; which of them show is a container query
-        // (Trigger from 60rem, Next run from 76rem, Updated from 100rem).
+        // A scheduled run adds the Next run column. Which columns are
+        // visible at this width is a container query.
         for (const col of ['Automation', 'Trigger', 'Status', 'Last run', 'Next run', 'Updated']) {
             expect(within(table).getByText(col)).toBeTruthy();
         }
@@ -330,8 +413,45 @@ function TripToBuilder({ remove = false }: { remove?: boolean }) {
     );
 }
 
+function LargeLibrary() {
+    const session = useOverviewSession();
+    const [editing, setEditing] = useState(false);
+    if (editing) return <button type="button" onClick={() => setEditing(false)}>Back</button>;
+    const flows = Array.from({ length: 55 }, (_, i) => ({
+        id: `w${i}`, title: `Workflow ${i}`, isActive: true, updatedAt: 200000 - i,
+    }));
+    return <AutomationsOverview session={session} automations={flows} rowProps={automation => ({ automation, onSelect: () => setEditing(true) })} />;
+}
+
 describe('return from an editor', () => {
     beforeEach(() => { cleanup(); store.clear(); });
+
+    it('restores the active page and focus after opening a workflow below the fold', async () => {
+        const user = userEvent.setup();
+        render(<LargeLibrary />);
+        await user.click(screen.getByRole('button', { name: 'Next page' }));
+        await user.click(screen.getByText('Workflow 51'));
+        await user.click(screen.getByText('Back'));
+        expect(rowTitles()).toHaveLength(5);
+        expect(screen.getByRole('button', { name: /^Workflow 51/ })).toHaveFocus();
+    });
+
+    it('expands only the requested lane, restoring it and keyboard focus across a round trip', async () => {
+        store.set('automationsOverviewView', 'board');
+        const user = userEvent.setup();
+        render(<LargeLibrary />);
+        const cards = () => screen.getAllByTestId('automations-overview-card');
+        expect(cards()).toHaveLength(24);
+        await user.click(screen.getByRole('button', { name: 'Show 24 more' }));
+        expect(cards()).toHaveLength(48);
+        expect(within(cards()[24]).getByRole('button')).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'Show 7 more' }));
+        expect(cards()).toHaveLength(55);
+        expect(within(cards()[48]).getByRole('button')).toHaveFocus();
+        await user.keyboard('{Enter}');
+        await user.click(screen.getByText('Back'));
+        expect(within(cards()[48]).getByRole('button')).toHaveFocus();
+    });
 
     it.each(['cards', 'list', 'board'])('restores a filter and the focused run action on %s, only in the same visit', async view => {
         store.set('automationsOverviewView', view);

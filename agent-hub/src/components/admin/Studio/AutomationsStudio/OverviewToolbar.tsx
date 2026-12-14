@@ -47,6 +47,9 @@ const viewOptions = (t: TFn) => [
 
 export interface OverviewToolbarProps {
     search?: ReactNode;
+    access?: string;
+    onAccess?: (next: string) => void;
+    accessOptions?: PillOption[];
     reverse?: boolean;
     /** False for an empty library: the toolbar then only names the page. */
     hasRows: boolean;
@@ -86,37 +89,23 @@ function filterVisibility(props: OverviewToolbarProps) {
     const showTriggers = props.trigger !== 'all' || props.triggerOptions.length > 2;
     const showFolders = (props.folderOptions?.length ?? 0) > 1 && !!props.onFolder;
     const showGroup = props.view === 'board' || (props.view === 'cards' && showFolders);
-    return { showTriggers, showFolders, showGroup };
+    return { showTriggers, showFolders, showGroup, separateBar: props.search && props.hasRows };
 }
 
 export default function OverviewToolbar(props: OverviewToolbarProps) {
     const { t } = useTranslation();
     const { hasRows, view, sort, groupBy, onCreate, onCreateBlock, onCreateFolder, canCreate = true } = props;
-    const { showTriggers, showFolders, showGroup } = filterVisibility(props);
+    const { showTriggers, showFolders, showGroup, separateBar } = filterVisibility(props);
     const sortNames = sortLabels(t);
-    const stateOptions = props.stateOptions
-        .filter(o => !['running', 'failing'].includes(o.value) || o.count || props.state === o.value)
-        .map(({ value, label, count }) => ({
-            value, count,
-            label: <span className="flex items-center gap-1"><StateMark state={value} size={13} />{label}</span>,
-        }));
+    const stateOptions = props.stateOptions.filter(o => !['running', 'failing'].includes(o.value) || o.count || props.state === o.value);
     if (!hasRows && !onCreate && !props.search) return null;
     return (
         <div className="shrink-0 border-b border-[var(--border-default)]">
             <div className="mx-auto max-w-[110rem] flex flex-wrap items-center gap-x-2 gap-y-2 px-4 @[55rem]/overview:px-6 py-3">
-                {props.search && <div className="min-w-[12rem] flex-1 @[42rem]/overview:max-w-xs">{props.search}</div>}
+                {props.search && <div className="min-w-[12rem] flex-1 @[42rem]/overview:max-w-md">{props.search}</div>}
                 {hasRows ? (
                     <>
-                        <div className={props.search ? 'hidden @[84rem]/overview:block' : 'hidden @[54rem]/overview:block'}>
-                            <FilterPills
-                                value={props.state}
-                                onChange={props.onState}
-                                options={stateOptions}
-                                ariaLabel={t('studio_misc.toolbar.filter_by_state', 'Filter by state')}
-                                testId="automations-overview-state"
-                                className={`${pillLayout} gap-1.5 [&_button]:min-h-9 [&_button]:px-2.5`}
-                            />
-                        </div>
+                        {!props.search && <StateBar {...props} stateOptions={stateOptions} />}
                         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                             {props.narrowed && (
                                 <button
@@ -164,26 +153,67 @@ export default function OverviewToolbar(props: OverviewToolbarProps) {
                     <CreateMenuButton variant="label" onCreateAutomation={onCreate} onCreateBlock={onCreateBlock} onCreateFolder={onCreateFolder} testId="overview-create" />
                 )}
             </div>
+            {separateBar && (
+                <div className="hidden @[38rem]/overview:flex items-center gap-3 mx-auto max-w-[110rem] px-4 @[55rem]/overview:px-6 pb-2.5">
+                    <StateBar {...props} stateOptions={stateOptions} />
+                </div>
+            )}
         </div>
     );
 }
 
-function pickedLabels({ state, stateOptions, trigger, triggerOptions, folder, folderOptions }: Pick<OverviewToolbarProps, 'state' | 'stateOptions' | 'trigger' | 'triggerOptions' | 'folder' | 'folderOptions'>) {
+/** Keep the common status filters in reach. Their counts reflect the
+ * current search, folder, trigger and ownership filters. */
+function StateBar({ state, onState, stateOptions, search }: OverviewToolbarProps) {
+    const { t } = useTranslation();
+    return (
+        <div
+            role="group"
+            aria-label={t('studio_misc.toolbar.filter_by_state', 'Filter by state')}
+            className={`${search ? 'flex' : 'hidden @[54rem]/overview:flex'} flex-1 min-w-0 items-center gap-1 flex-wrap`}
+            data-testid="automations-overview-state"
+        >
+            {stateOptions.map(({ value, label, count }) => (
+                <button
+                    key={value}
+                    type="button"
+                    aria-pressed={state === value}
+                    onClick={() => onState(value)}
+                    data-testid={`automations-overview-state-${value}`}
+                    className={`inline-flex items-center shrink-0 gap-1.5 min-h-8 px-2.5 rounded-lg font-medium text-[13px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
+                        state === value
+                            ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]/60 hover:text-[var(--text-primary)]'
+                    }`}
+                >
+                    <StateMark state={value} size={13} />
+                    {label}
+                    {count != null && <span className={`tabular-nums text-xs leading-5 min-w-5 px-1 rounded-md ${
+                        state === value ? 'bg-[var(--bg-primary)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                    }`}>{count}</span>}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function pickedLabels({ access, accessOptions, state, stateOptions, trigger, triggerOptions, folder, folderOptions }: Pick<OverviewToolbarProps, 'access' | 'accessOptions' | 'state' | 'stateOptions' | 'trigger' | 'triggerOptions' | 'folder' | 'folderOptions'>) {
     return [
+        access && access !== 'all' ? accessOptions?.find(o => o.value === access)?.label : null,
         state !== 'all' ? stateOptions.find(o => o.value === state)?.label : null,
         trigger !== 'all' ? triggerOptions.find(o => o.value === trigger)?.label : null,
         folder && folder !== 'all' ? folderOptions?.find(o => o.value === folder)?.label : null,
     ].filter(Boolean);
 }
 
-function FilterMenu({ state, onState, stateOptions, trigger, onTrigger, triggerOptions, folder, onFolder, folderOptions, narrowed, onClear, showTriggers, showFolders }: OverviewToolbarProps & { showTriggers: boolean; showFolders: boolean }) {
+function FilterMenu({ access, accessOptions, onAccess, state, onState, stateOptions, trigger, onTrigger, triggerOptions, folder, onFolder, folderOptions, narrowed, onClear, showTriggers, showFolders }: OverviewToolbarProps & { showTriggers: boolean; showFolders: boolean }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement | null>(null);
     // Only read when showFolders (the parent includes onFolder in that flag).
     const folderValue = folder ?? 'all';
     const onFolderSafe = onFolder ?? (() => {});
-    const picked = pickedLabels({ state, stateOptions, trigger, triggerOptions, folder, folderOptions });
+    const picked = pickedLabels({ access, accessOptions, state, stateOptions, trigger, triggerOptions, folder, folderOptions });
     const filter = t('automations.overview.filter', 'Filter');
     const heading = 'text-sm font-semibold text-[var(--text-primary)]';
     const panel = useRef<HTMLDivElement>(null);
@@ -222,7 +252,7 @@ function FilterMenu({ state, onState, stateOptions, trigger, onTrigger, triggerO
                 width={400}
                 role="dialog"
                 aria-label={filter}
-                className="p-4 max-w-[calc(100vw-16px)]"
+                className="p-4 max-w-[calc(100vw-16px)] overflow-y-auto custom-scrollbar"
                 data-testid="automations-overview-filter-panel"
                 onBlur={event => {
                     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== anchorRef.current) close();
@@ -233,6 +263,12 @@ function FilterMenu({ state, onState, stateOptions, trigger, onTrigger, triggerO
                         <span className={heading}>{t('automations.overview.filterState', 'State')}</span>
                         <FilterPills className={pillLayout} value={state} onChange={onState} options={stateOptions} ariaLabel={t('studio_misc.toolbar.filter_by_state', 'Filter by state')} />
                     </div>
+                    {onAccess && accessOptions && (
+                        <div className="flex flex-col gap-1.5">
+                            <span className={heading}>{t('automation_library.access', 'Ownership')}</span>
+                            <FilterPills className={pillLayout} testId="automations-overview-access" value={access || 'all'} onChange={onAccess} options={accessOptions} ariaLabel={t('automation_library.access', 'Ownership')} />
+                        </div>
+                    )}
                     {showTriggers && (
                         <div className="flex flex-col gap-1.5">
                             <span className={heading}>{t('automations.overview.filterTrigger', 'Trigger')}</span>

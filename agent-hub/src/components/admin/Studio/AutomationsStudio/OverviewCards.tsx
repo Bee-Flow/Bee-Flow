@@ -5,6 +5,8 @@ import { folderSectionsOf, type FolderSection } from './folderSections';
 import { NO_FOLDER, folderLabel, isFailing, stepCountOf, stepSummaryOf, triggerTextOf, type AutomationRecord, type RunIdSet } from './overviewModel';
 import { RunHistory, StatusBadge, TriggerTile, titleOf, useRowMenu } from './OverviewBits';
 import StepStrip from './StepStrip';
+import { CardBatch } from './AutomationsOverview/OverviewPages';
+import type { OverviewSession } from './AutomationsOverview/useOverviewSession';
 import { cardStatusOf } from './cardStatus';
 import { triggerToneOf } from './triggerTone';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
@@ -25,6 +27,7 @@ import type { TreeFolder } from '@/components/automation/folderTree';
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-3 @[60rem]/overview:gap-4';
 
 interface CardsViewProps {
+    batches?: OverviewSession['batches'];
     rows: AutomationRecord[];
     folders?: readonly TreeFolder[] | null;
     rowProps?: RowPropsFn | null;
@@ -34,7 +37,7 @@ interface CardsViewProps {
     filtering?: boolean;
 }
 
-export function CardsView({ rows, folders, rowProps, activeRunIds, column, filtering = false, grouped = true }: CardsViewProps) {
+export function CardsView({ rows, batches, folders, rowProps, activeRunIds, column, filtering = false, grouped = true }: CardsViewProps) {
     const { t } = useTranslation();
     const sections = useMemo(() => grouped ? folderSectionsOf(rows, folders) : null, [rows, folders, grouped]);
     const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
@@ -64,7 +67,11 @@ export function CardsView({ rows, folders, rowProps, activeRunIds, column, filte
             {sections.map(s => (
                 <section key={s.id} data-testid="overview-folder-section" data-folder={s.id} aria-label={sectionName(s, t)}>
                     <SectionHeader section={s} open={!closed.has(s.id)} onToggle={() => toggle(s.id)} />
-                    {!closed.has(s.id) && <div className={GRID}>{cards(s.rows)}</div>}
+                    {!closed.has(s.id) && (
+                        <div className={GRID}>
+                            <CardBatch batches={batches} section={`gallery:${s.id}`} rows={s.rows}>{cards}</CardBatch>
+                        </div>
+                    )}
                 </section>
             ))}
         </div>
@@ -85,7 +92,7 @@ function SectionHeader({ section: s, open, onToggle }: { section: FolderSection;
     const leaf = cut > 0 ? name.slice(cut + 3) : name;
     const Icon = s.id === NO_FOLDER ? null : open ? FolderOpen : Folder;
     return (
-        <h3 className="sticky top-0 z-[1] m-0 bg-[var(--bg-primary)] pt-4 pb-2">
+        <h2 className="sticky top-0 z-[1] m-0 bg-[var(--bg-primary)] pt-4 pb-2">
             <button
                 type="button"
                 onClick={onToggle}
@@ -102,7 +109,7 @@ function SectionHeader({ section: s, open, onToggle }: { section: FolderSection;
                 <span className="shrink-0 rounded-full bg-[var(--bg-tertiary)] px-1.5 text-xs tabular-nums text-[var(--text-tertiary)]">{s.rows.length}</span>
                 <span className="flex-1 border-t border-[var(--border-subtle,var(--border-default))] ml-1" aria-hidden="true" />
             </button>
-        </h3>
+        </h2>
     );
 }
 

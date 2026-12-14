@@ -69,6 +69,7 @@ export type RowPropsFn = (a: AutomationRecord) => AutomationRowProps;
 export interface AutomationsOverviewProps {
     session?: OverviewSession;
     automations?: AutomationRecord[];
+    libraryCount?: number;
     folders?: ProjectContextPillProject[];
     query?: string;
     onClearQuery?: () => void;
@@ -110,6 +111,7 @@ export interface SortHeadProps {
 }
 
 export interface ListViewProps {
+    scheduled?: boolean;
     rows: AutomationRecord[];
     rowProps?: RowPropsFn | null;
     activeRunIds?: RunIdSet | null;
@@ -126,6 +128,7 @@ export interface NameCellProps {
 }
 
 export interface ListRowProps {
+    scheduled: boolean;
     automation: AutomationRecord;
     props?: AutomationRowProps | null;
     liveRunning: boolean;
@@ -141,6 +144,7 @@ export interface CardProps {
 }
 
 export interface BoardViewProps {
+    batches?: OverviewSession['batches'];
     lanes: OverviewLane[] | null;
     groupBy: string;
     rowProps?: RowPropsFn | null;

@@ -15,8 +15,14 @@ export function useOverviewSession() {
     const [state, setState] = useState('all');
     const [trigger, setTrigger] = useState('all');
     const [folder, setFolder] = useState('all');
+    const [access, setAccess] = useState('all');
+    const [page, setPage] = useState({ index: 0, key: '' });
+    const [groupSizes, setGroupSizes] = useState<ReadonlyMap<string, number>>(() => new Map());
+    const batches = { sizes: groupSizes, expand: (id: string, count: number) => {
+        setGroupSizes(previous => new Map(previous).set(id, count));
+    } };
     const position = useRef<Position | null>(null);
-    return { state, setState, trigger, setTrigger, folder, setFolder, position };
+    return { state, setState, trigger, setTrigger, folder, setFolder, access, setAccess, page, setPage, batches, position };
 }
 
 export type OverviewSession = ReturnType<typeof useOverviewSession>;

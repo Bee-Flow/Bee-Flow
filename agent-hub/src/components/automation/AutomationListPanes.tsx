@@ -88,7 +88,7 @@ export interface LibraryProps extends SearchProps {
     matchingBlocks?: ReactNode;
 }
 
-function LibrarySearch({ searchQuery, setSearchQuery, onOpenQuickSwitcher, filterRef }: SearchProps) {
+function LibrarySearch({ searchQuery, setSearchQuery, onOpenQuickSwitcher, filterRef, primary = false }: SearchProps & { primary?: boolean }) {
     const { t } = useTranslation();
     return (
         <div className="relative w-full">
@@ -96,7 +96,7 @@ function LibrarySearch({ searchQuery, setSearchQuery, onOpenQuickSwitcher, filte
                 ref={filterRef}
                 value={searchQuery}
                 onChange={setSearchQuery}
-                placeholder={t('automations.automation_page.filter', 'Filter…')}
+                placeholder={primary ? t('automation_library.find', 'Search automations…') : t('automations.automation_page.filter', 'Filter…')}
                 label={t('automation_library.search', 'Search automations and building blocks')}
                 className={onOpenQuickSwitcher && !searchQuery ? 'pr-16' : ''}
             />
@@ -171,15 +171,18 @@ const LIBRARY_KEY = 'automationsLibraryPanel';
 
 function useLibraryPanel() {
     const [ref, width] = useContainerWidth();
-    const [collapsed, setCollapsed] = useState(() => readStored(LIBRARY_KEY, ['open', 'closed'], 'open') === 'closed');
+    const [preference, setPreference] = useState(() => readStored(LIBRARY_KEY, ['open', 'closed'], 'auto'));
     const [drawer, setDrawer] = useState(false);
     const canPin = width === null || width >= 1120;
-    const pinned = canPin && !collapsed;
+    // Count the actual Studio pane. With the global navigation open, an
+    // extra 288px of duplicate rows costs most laptops their next-run column.
+    const pinned = canPin && (preference === 'open' || (preference === 'auto' && (width == null || width >= 1480)));
     const expanded = canPin ? pinned : drawer;
     const toggle = () => {
         if (!canPin) { setDrawer(!drawer); return; }
-        setCollapsed(!collapsed);
-        store(LIBRARY_KEY, collapsed ? 'open' : 'closed');
+        const next = pinned ? 'closed' : 'open';
+        setPreference(next);
+        store(LIBRARY_KEY, next);
         setDrawer(false);
     };
     return { ref, canPin, pinned, drawer, setDrawer, expanded, toggle };
@@ -235,7 +238,7 @@ export function AutomationHome({ library, tabs, children }: {
             </header>
             <div className="flex flex-1 min-h-0">
                 {pinned && <div className="w-[18rem] shrink-0">{list}</div>}
-                <div className="flex-1 min-w-0">{children(pinned ? undefined : search)}</div>
+                <div className="flex-1 min-w-0">{children(pinned ? undefined : <LibrarySearch {...library} primary />)}</div>
             </div>
             {!canPin && drawer && (
                 <Modal open onClose={() => setDrawer(false)} placement="left" variant="bare" size="auto" label={title} className="w-[21rem] max-w-full">

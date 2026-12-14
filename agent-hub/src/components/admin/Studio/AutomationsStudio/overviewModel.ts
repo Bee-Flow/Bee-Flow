@@ -13,7 +13,7 @@
  * overview asks "what is on, what is off, what is broken" — and broken is a
  * run outcome on an automation that is otherwise live.
  */
-import { isNeverLive } from './automationStatus';
+import { isNeverLive, isSharedWithMe } from './automationStatus';
 import { nodeTypeLabel, stepFamily } from '@/components/automation/Builder/flow/nodeDefs';
 import { describeCron } from '@/components/automation/Builder/flow/scheduleBuilderUtils';
 import { APP_EVENT_TYPE_LABEL } from '@/components/automation/Builder/flow/triggerLabels';
@@ -28,7 +28,7 @@ export type { AutomationDefinition, AutomationRecord, AutomationStep, OverviewLa
 export const VIEWS = Object.freeze(['list', 'cards', 'board']);
 export const SORTS = Object.freeze(['updated', 'name', 'lastRun', 'nextRun', 'status']);
 export const GROUPS = Object.freeze(['status', 'trigger', 'folder']);
-const STATE_FILTERS = Object.freeze(['all', 'live', 'paused', 'draft', 'failing', 'running', 'waiting']);
+const STATE_FILTERS = Object.freeze(['all', 'live', 'paused', 'draft', 'failing', 'running', 'waiting', 'pending']);
 const STANDARD_LANES = ['schedule', 'manual', 'webhook', 'app_event'];
 export const TRIGGER_KINDS = Object.freeze([...STANDARD_LANES, 'form', 'app_trigger', 'agent_call']);
 
@@ -209,12 +209,22 @@ function isWaiting(a: AutomationRecord | null | undefined) {
     return status === STATUS_TOKENS.awaiting_approval || status === STATUS_TOKENS.awaiting_form;
 }
 
+export function hasUnpublishedChanges(a: AutomationRecord | null) {
+    return !!a && !isNeverLive(a) && Number(a.pendingChanges) > 0;
+}
+
+export function accessRows(rows: AutomationRecord[], access: string) {
+    if (access === 'all') return rows;
+    return rows.filter(row => isSharedWithMe(row) === (access === 'shared'));
+}
+
 function matchesState(a: AutomationRecord | null, state: string, activeRunIds: RunIdSet | null | undefined) {
     switch (state) {
         case 'all': return true;
-        case 'failing': return isFailing(a);
+        case 'pending': return hasUnpublishedChanges(a);
+        case 'failing': return isFailing(a) && !isRunning(a, activeRunIds);
         case 'running': return isRunning(a, activeRunIds);
-        case 'waiting': return isWaiting(a);
+        case 'waiting': return isWaiting(a) && !isRunning(a, activeRunIds);
         default: return lifecycleOf(a) === state;
     }
 }
@@ -228,9 +238,9 @@ export function countStates(rows: AutomationRecord[], activeRunIds: RunIdSet | n
     for (const a of rows) {
         counts.all += 1;
         counts[lifecycleOf(a)] += 1;
-        if (isFailing(a)) counts.failing += 1;
-        if (isRunning(a, activeRunIds)) counts.running += 1;
-        if (isWaiting(a)) counts.waiting += 1;
+        for (const status of ['pending', 'failing', 'running', 'waiting']) {
+            if (matchesState(a, status, activeRunIds)) counts[status] += 1;
+        }
     }
     return counts;
 }
