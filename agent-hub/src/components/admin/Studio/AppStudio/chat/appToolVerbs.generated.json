@@ -1,4 +1,8 @@
 {
+    "app_add_analysis": {
+        "key": "studio_analysis.tool_added",
+        "en": "Added an analysis"
+    },
     "app_code_build": {
         "key": "studio_code.act_build",
         "en": "Built the code"
@@ -98,6 +102,10 @@
     "app_move_section": {
         "key": "studio_apps_tab.act_move_section",
         "en": "Moved a section"
+    },
+    "app_preview_analysis": {
+        "key": "studio_analysis.tool_checked",
+        "en": "Checked an analysis"
     },
     "app_preview_mailbox_import": {
         "key": "studio_mail_import.act_preview_mailbox_import",

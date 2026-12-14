@@ -28,7 +28,7 @@ import { ownerOnlyTable } from '../layerReadRole.mts';
 export const BUILDER_TURN_TOOLS: ReadonlySet<string> = new Set([
     // reads
     'app_get_draft', 'app_get_node', 'app_get_action', 'app_find_nodes', 'app_inspect_catalog', 'app_list_templates',
-    'app_get_data_model', 'app_query_data', 'app_list_connectors', 'app_query_measures', 'app_inspect_impact',
+    'app_get_data_model', 'app_query_data', 'app_list_connectors', 'app_query_measures', 'app_preview_analysis', 'app_inspect_impact',
     'app_list_assets', 'app_dry_run', 'app_screenshot', 'app_view_image',
     'app_code_list', 'app_code_read', 'app_code_types', 'app_list_tests',
     // the turn's own bookkeeping
@@ -38,7 +38,7 @@ export const BUILDER_TURN_TOOLS: ReadonlySet<string> = new Set([
     'app_add_screen', 'app_update_screen', 'app_remove_screen', 'app_reorder_screens',
     'app_add_section', 'app_update_section', 'app_move_section', 'app_remove_section',
     'app_add_components', 'app_update_component', 'app_move_node', 'app_remove_node', 'app_wrap_nodes', 'app_unwrap_node',
-    'app_set_action', 'app_remove_action', 'app_bind_action', 'app_update_step',
+    'app_set_action', 'app_add_analysis', 'app_remove_action', 'app_bind_action', 'app_update_step',
     // the data model: tables, fields and measures (saved per object)
     'app_upsert_table', 'app_remove_table', 'app_upsert_measure', 'app_remove_measure', 'app_set_calendar',
 ]);

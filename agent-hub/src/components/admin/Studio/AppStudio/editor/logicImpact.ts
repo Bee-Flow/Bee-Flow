@@ -3,6 +3,7 @@ import { isObject, ownAction, actionSites } from '../state/actionSteps';
 import type { AppAction, AppDefinition } from '../inspector/appDefinition';
 import { describeEffect } from '../inspector/describeEffect';
 import type { EffectLookups } from '../inspector/useEffectLookups';
+import { isAnalysis } from '../analytics/config';
 import type { LogicRow } from './logicRows.types';
 
 export const FILTERS = ['all', 'ai', 'write', 'calculate', 'communication', 'unlinked'] as const;
@@ -37,7 +38,7 @@ function noteStep(step: AppAction, effects: Set<Impact>) {
     if (READS.has(step.kind)) effects.add('read');
     if (COMMUNICATION.has(step.kind)) effects.add('communication');
     if (REVIEW.has(step.kind)) effects.add('review');
-    if (step.kind === 'code') effects.add('calculate');
+    if (step.kind === 'code' || isAnalysis(step.kind)) effects.add('calculate');
     if (step.kind === 'run_automation') effects.add('automation');
 }
 

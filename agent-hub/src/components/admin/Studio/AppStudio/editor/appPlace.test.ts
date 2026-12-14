@@ -14,7 +14,7 @@ describe('the place in an open app, in the address', () => {
         expect(appPlacePath('a b', { view: 'roles', tab: null })).toBe('studio/apps/a%20b/roles');
     });
 
-    it.each(['tables', 'sources', 'transform', 'measures', 'variables'])('can reopen the %s data workspace', (tab) => {
+    it.each(['tables', 'sources', 'transform', 'measures', 'analysis', 'variables'])('can reopen the %s data workspace', (tab) => {
         const path = appPlacePath('app-1', { view: 'data', tab });
         const [, , , view, sub] = path.split('/');
         expect(placeFromRoute(view, sub).tab ?? 'tables').toBe(tab);

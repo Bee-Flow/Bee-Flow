@@ -41,8 +41,8 @@ const specs = nodeRequire('../componentSpecs.js') as {
 /** A gloss in the index is at most this long: the index budget counts on it. */
 export const GLOSS_MAX_CHARS = 72;
 
-const HEADING = '### Extensions (newer catalog items: legal too, but NOT described in the sections above)';
-const RULE = 'Each line below only says that an item exists. BEFORE you use one, call app_inspect_catalog {extensions:["<name>", …]} (or {family:"<family>"} for a whole line) and write it from the full entry you get back.';
+const HEADING = '### Extensions';
+const RULE = 'BEFORE you use one, call app_inspect_catalog {extensions:["<name>"]} or {family:"<family>"} for its full entry.';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 

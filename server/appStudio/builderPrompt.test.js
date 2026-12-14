@@ -421,9 +421,9 @@ test('the core prompt never instructs a tool the core menu lacks', () => {
     const { APP_CORE_TOOL_NAMES } = require('./builderModelProfiles');
     const core = buildSystemPrompt({ toolset: 'core', catalogText: 'CATALOG' });
     const named = new Set(core.match(/\bapp_[a-z_]+/g) || []);
-    // Named ON PURPOSE, inside a clause that checks the menu first; the measure tools join every
+    // Named ON PURPOSE, inside a clause that checks the menu first; the numerical tools join every
     // menu (builderPrompt/measuresMenu.mts).
-    const CONDITIONAL = new Set(require('./builderPrompt/measuresMenu.mts').MEASURE_TOOL_NAMES);
+    const CONDITIONAL = new Set(require('./builderPrompt/measuresMenu.mts').NUMERICAL_TOOL_NAMES);
     const leaked = [...named].filter((t) => !APP_CORE_TOOL_NAMES.has(t) && !CONDITIONAL.has(t));
     assert.deepEqual(leaked, [], 'a NEW tool the core build cannot call leaked into its prompt');
     // app_screenshot spelled out: it is documented in TWO full-only pieces
@@ -858,8 +858,8 @@ test('the core prompt (with its real catalog) names no tool off the core menu', 
     const { APP_CORE_TOOL_NAMES } = require('./builderModelProfiles');
     const core = buildSystemPrompt({ toolset: 'core', catalogMode: 'filtered' });
     const named = [...new Set(core.match(/\bapp_[a-z_]+/g) || [])];
-    const { MEASURE_TOOL_NAMES } = require('./builderPrompt/measuresMenu.mts');
-    assert.deepEqual(named.filter((t) => !APP_CORE_TOOL_NAMES.has(t) && !MEASURE_TOOL_NAMES.includes(t)), [], 'an off-menu tool leaked into the core prompt or its catalog');
+    const { NUMERICAL_TOOL_NAMES } = require('./builderPrompt/measuresMenu.mts');
+    assert.deepEqual(named.filter((t) => !APP_CORE_TOOL_NAMES.has(t) && !NUMERICAL_TOOL_NAMES.includes(t)), [], 'an off-menu tool leaked into the core prompt or its catalog');
     // And every mutating tool on the menu is at least mentioned — a tool the
     // prompt never names is one a small model never reaches for.
     for (const t of ['app_set_meta', 'app_set_theme', 'app_add_screen', 'app_add_components', 'app_update_component', 'app_set_action', 'app_bind_action', 'app_link_datatable', 'app_upsert_table', 'app_seed_records', 'app_query_data', 'app_set_plan', 'app_finalize', 'app_inspect_catalog', 'app_read_document']) {

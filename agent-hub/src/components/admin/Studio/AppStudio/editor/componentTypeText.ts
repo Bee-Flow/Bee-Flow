@@ -73,6 +73,7 @@ const TYPES: Record<string, readonly [Text, Text]> = {
     carousel: [['studio_editor.components.carousel.label', 'Carousel'], ['studio_editor.components.carousel.description', 'Slides that people browse one at a time.']],
     code_component: [['studio_editor.components.code_component.label', 'Code component'], ['studio_editor.components.code_component.description', 'A component written in code.']],
     custom_block: [['studio_editor.components.custom_block.label', 'Custom block'], ['studio_editor.components.custom_block.description', 'A block built for this app.']],
+    analysis_result: [['studio_analysis.component', 'Analysis results'], ['studio_analysis.component_help', 'Shows a forecast, predicted values, unusual values or a recommended plan.']],
     gauge: [['studio_editor.components.gauge.label', 'Gauge'], ['studio_editor.components.gauge.description', 'A dial that shows a number against a goal.']],
     radio: [['studio_editor.components.radio.label', 'Radio group'], ['studio_editor.components.radio.description', 'Options to choose one from, all visible at once.']],
     rating: [['studio_editor.components.rating.label', 'Rating'], ['studio_editor.components.rating.description', 'Stars to give a score.']],

@@ -8,6 +8,7 @@
 
 const { isObject, pushDataRef } = require('./shared');
 const { checkCallAction } = require('./callChecks.mts');
+const { checkAnalysis } = require('./analysisChecks.mts');
 const { checkLoopExit, checkWhile, checkTry } = require('./controlFlowChecks.mts');
 const { checkParallel, validateStepBranches } = require('./parallelChecks.mts');
 const { someStepThroughCalls } = require('../actionCalls.mts');
@@ -362,9 +363,7 @@ function checkTransaction(step, path, ctx) {
         }
     });
 }
-
 const KIND_CHECKS = {
-    // The tools an AI step asks for: web search behind the app's switch, the tables of lookup_table.
     ai_generate: require('./aiLookupTablesChecks').checkAiStepTools,
     ai_extract: require('./aiLookupTablesChecks').checkAiStepTools,
     transaction: checkTransaction,
@@ -387,13 +386,13 @@ const KIND_CHECKS = {
     try: checkTry,
     parallel: checkParallel,
     // Registry kinds (componentSpecs/steps/<kind>.js) whose fields need more than their types.
+    forecast: checkAnalysis, predict: checkAnalysis, detect_anomalies: checkAnalysis, optimize: checkAnalysis,
     code: require('./codeStepChecks.mts').checkCodeStep,
     http_request: require('./httpRequestChecks.mts').checkHttpRequest,
     open_url: checkOpenUrl,
     switch: checkSwitchCases,
 };
 
-// The browser steps that name a component (focus, scroll_to, set_ui, set_form_field).
 Object.assign(KIND_CHECKS, require('./uiStepChecks.mts').UI_STEP_CHECKS);
 module.exports = { containsSendEmail, KIND_CHECKS, validateStepBranches };
 

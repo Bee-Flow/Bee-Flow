@@ -17,7 +17,10 @@
  *            step (actionExecutor/steps/http_request.mts). And `sanctions_screen`: a read of the
  *            public lists stored on this server, nothing about the person leaves it. And
  *            `generate_document`: the app's own text rendered into a PDF or Word file and kept as
- *            an attachment of the app, like generate_file. A trigger kind that must not call out
+ *            an attachment of the app, like generate_file. The local analysis steps (forecast,
+ *            predict, detect_anomalies and optimize) only read the owner's permitted selection
+ *            and return a bounded result. They need no page, external provider or write access.
+ *            A trigger kind that must not call out
  *            (a record change or a webhook may decide so) lists it in its `refusedKinds`.
  *
  *   MAY NOT  - anything that needs a page: navigate, open_url, the modal steps, reset_form,

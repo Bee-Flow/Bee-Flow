@@ -10,7 +10,7 @@
  * model for a calendar and a measure "Revenue" with the variants "previous year" and "share of the
  * total" was told that this builder has no such object, and the model changed the app's language
  * and date format instead, the one setting on its menu that sounded like a calendar. Now every
- * band carries the five tools; the full menu already listed them, so it is returned unchanged.
+ * band carries those tools plus schema inspection and local analysis; the full menu already listed them, so it is returned unchanged.
  *
  * Prompt-cache discipline: the menu for a given input list and toolset is one frozen array, the
  * same object every turn.
@@ -25,11 +25,15 @@ type Tool = { function?: { name?: string } };
 
 const nameOf = (t: unknown): string => String((t as Tool | null)?.function?.name ?? '');
 
+// The same compact-model upgrade carries the local numerical tools, even without code components.
+export const ANALYSIS_TOOL_NAMES = Object.freeze(['app_preview_analysis', 'app_add_analysis']);
+export const NUMERICAL_TOOL_NAMES = Object.freeze([...MEASURE_TOOL_NAMES, ...ANALYSIS_TOOL_NAMES, 'app_get_data_model']);
+
 const menus = new WeakMap<readonly unknown[], Map<string, readonly unknown[]>>();
 
 /**
  * The turn's tool menu with the measure tools: `menu` is what the profile picked (selectToolMenu),
- * `all` the full schema list they are taken from. Core: the measure tools appended once. Full:
+ * `all` the full schema list they are taken from. Core: the numerical tools appended once. Full:
  * `menu` unchanged (it is the whole list).
  */
 export function measureToolMenu<T>(menu: readonly T[], all: readonly T[], toolset: 'core' | 'full'): readonly T[] {
@@ -38,7 +42,7 @@ export function measureToolMenu<T>(menu: readonly T[], all: readonly T[], toolse
     const hit = byKey?.get(toolset);
     if (hit) return hit as readonly T[];
     const have = new Set(menu.map(nameOf));
-    const frozen = Object.freeze([...menu, ...all.filter((t) => MEASURE_TOOL_NAMES.includes(nameOf(t)) && !have.has(nameOf(t)))]);
+    const frozen = Object.freeze([...menu, ...all.filter((t) => NUMERICAL_TOOL_NAMES.includes(nameOf(t)) && !have.has(nameOf(t)))]);
     if (!byKey) {
         byKey = new Map();
         menus.set(menu, byKey);

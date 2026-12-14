@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-apps`
 
-229 routes, 194 with a request schema. Back to the [endpoint reference](../reference.md).
+230 routes, 195 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -613,6 +613,20 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `confirmDrops` | boolean |  |  |
+
+### `POST /api/studio-apps/:id/data/analysis`
+
+**Access:** Signed-in user · Permission `use_apps` or `manage_apps` · Capability `app_studio` · middleware `trainingGate`, `requireJson` · the handler also checks who the caller is
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `tableId` | string | yes | min length 1; max length 200 |
+| `analysis` | object | yes |  |
+| `where` | object |  | no other keys |
+| `where.field` | string | yes | min length 1; max length 200 |
+| `where.value` | string or number or boolean | yes |  |
 
 ### `POST /api/studio-apps/:id/data/attachments`
 

@@ -93,6 +93,11 @@ work — the optimistic-concurrency check reports the conflict instead.
 `app_screenshot` returns a real image, so the agent can look at what it built and
 fix what is visibly wrong before finalising.
 
+For [forecasts, predictions, anomaly detection and optimization](./apps-analysis.md#set-up-the-analysis-through-mcp),
+use `app_preview_analysis` to check a mapping with read access. With write access,
+`app_add_analysis` can add a working form and results to a page or create a
+returning action for a custom screen.
+
 `app_run_action` runs an action on the server to test it (a dry run by default). A
 step that fails and has an `onError` handler is reported as `handled: true`, its
 handler steps (paths `steps[0].onError.steps[0]`) run with `error.*` in scope, and

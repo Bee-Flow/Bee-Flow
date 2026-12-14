@@ -19,7 +19,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const Database = require('better-sqlite3');
-const { directoryModel, insertTaskRow, norm, canReadStudioApp, canWriteStudioApp, baseModel } = require('../testUtils/studioAppDataHarness');
+const { directoryModel, insertTaskRow, norm, appFixtureStore, baseModel } = require('../testUtils/studioAppDataHarness');
 const stub = (path, exports) => { const filename = require.resolve(path); require.cache[filename] = { id: filename, filename, loaded: true, exports }; };
 const apps = new Map();
 const models = new Map();      // appId → { model, modelVersion }
@@ -40,18 +40,10 @@ const memdb = new Database(':memory:'); // one shared engine, per-app-namespaced
 memdb.exec(`CREATE TABLE tasks (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, created_by TEXT,
     org_id TEXT, title TEXT, region TEXT, amount INTEGER)`);
 
-
-stub('../stores/studioAppStore', {
-    getStudioApp: async (id) => apps.get(id) || null,
-    canReadStudioApp,
-    // Project widening (canReadStudioAppAsync): no fixture here is filed into
-    // a Studio Project, so the async predicate is the sync one — which is
-    // exactly what the real store answers for project_id NULL.
-    canReadStudioAppAsync: async (...a) => canReadStudioApp(...a),
-    canWriteStudioApp,
-});
+stub('../stores/studioAppStore', appFixtureStore(apps));
 
 stub('../stores/studioAppDataStore', {
+    listDatasets: async () => [],
     getDataModel: async (appId, ownerId) => {
         const m = models.get(appId);
         if (!m) return null;
@@ -499,6 +491,7 @@ test('POST /data/query aggregate folds only the viewer\'s rows', async () => {
     assert.strictEqual(r.body.rows[0].total, 30, 'only alice 10+20, not bob 100');
 });
 
+require('./studioAppData.analysis.testkit')({ dispatch, ORG, OWNER, makeApp, membership, seedRow, dbCalls, userRows });
 // ── Owner-only schema + members ─────────────────────────────────────
 
 test('non-owner (readable viewer) cannot GET/PUT schema or touch members → 403', async () => {

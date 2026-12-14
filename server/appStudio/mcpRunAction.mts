@@ -24,7 +24,7 @@
  *   - data bindings (record / records / aggregate) are READ on the server, like a click
  *     (runBindings.mts): a loop over a records binding iterates the rows.
  *   - caps: a per-user rate limit (a live run is charged up front; a dry run only when a step
- *     first reaches the executor, so a fully mocked dry run is free), a free hygiene window per
+ *     needs a paid step, so local calculations and fully mocked dry runs are free), a free hygiene window per
  *     call, a read cap, a step count, a loop-iteration cap, a time budget, a trimmed report (no
  *     big payloads, secret-looking keys redacted).
  */
@@ -42,7 +42,8 @@ import type { ReadData } from './runBindings.mts';
 import { checkMock } from './appTests/mockStep.mts';
 import { ownAction } from './actionCalls.mts';
 import { mcpToolRefusal, roleOfApp } from './mcpOwnerOnly.mts';
-import { dryRunNote, emptyCapture, hostFor } from './mcpRunHost.mts';
+import { dryRunNote } from './mcpRunReport.mts';
+import { emptyCapture, hostFor } from './mcpRunHost.mts';
 import { backgroundActionProblems, backgroundLimits, readRunOptions } from './backgroundRunPolicy.mts';
 import { lockedMessage, resolveLockKey } from './backgroundRun.mts';
 import { newRunId } from '../stores/studioAppData/runPolicy.mts';

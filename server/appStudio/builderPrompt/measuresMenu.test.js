@@ -14,7 +14,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { MEASURE_TOOL_NAMES, MEASURES_CORE_LINE, MEASURES_PROMPT_LINE, measureToolMenu } = require('./measuresMenu.mts');
+const { NUMERICAL_TOOL_NAMES, MEASURES_CORE_LINE, MEASURES_PROMPT_LINE, measureToolMenu } = require('./measuresMenu.mts');
 const { buildSystemPrompt } = require('../builderPrompt');
 const profiles = require('../builderModelProfiles');
 const { TOOL_SCHEMAS } = require('../builderTools/schemas');
@@ -27,11 +27,11 @@ function menuFor(toolset, model) {
     return { base, menu: measureToolMenu(base, TOOL_SCHEMAS, toolset) };
 }
 
-test('every band is offered the measure tools and the calendar tool, once, in the same menu object every turn', () => {
+test('every band is offered the analysis, measure and calendar tools, once, in the same menu object every turn', () => {
     for (const { toolset, model } of [{ toolset: 'core', model: 'claude-haiku-4-5' }, { toolset: 'full', model: 'claude-sonnet-5' }]) {
         const { base, menu } = menuFor(toolset, model);
         const names = menu.map((tool) => tool.function.name);
-        for (const name of MEASURE_TOOL_NAMES) assert.ok(names.includes(name), `${toolset}: ${name} is on the menu`);
+        for (const name of NUMERICAL_TOOL_NAMES) assert.ok(names.includes(name), `${toolset}: ${name} is on the menu`);
         assert.equal(new Set(names).size, menu.length, `${toolset}: no tool twice`);
         assert.equal(measureToolMenu(base, TOOL_SCHEMAS, toolset), menu, `${toolset}: the same menu object every turn (prompt cache)`);
     }

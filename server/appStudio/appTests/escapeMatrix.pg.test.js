@@ -116,6 +116,10 @@ const SAMPLES = {
     parallel: { step: () => ({ kind: 'parallel', branches: [{ steps: INNER_LOOP() }, { steps: INNER_LOOP() }] }), server: true, wrote: 2, wouldWrite: 2 },
     raise_error: { step: () => ({ kind: 'raise_error', message: lit('Stop') }), stops: true },
     return: { step: () => ({ kind: 'return', value: lit(1) }) },
+    forecast: { step: () => ({ kind: 'forecast', source: lit([]), dateField: 'date', valueField: 'amount' }), mock: { rows: [] } },
+    predict: { step: () => ({ kind: 'predict', source: lit([]), features: ['units'], valueField: 'amount' }), mock: { rows: [] } },
+    detect_anomalies: { step: () => ({ kind: 'detect_anomalies', source: { kind: 'records', tableId: 'tbl_orders' }, valueField: 'amount' }), mock: { count: 0, rows: [] } },
+    optimize: { step: () => ({ kind: 'optimize', mode: 'budget', source: lit([]), labelField: 'item', costField: 'cost', valueField: 'amount', capacity: lit(20) }), mock: { rows: [] } },
     sanctions_screen: { step: () => ({ kind: 'sanctions_screen', name: lit('Someone') }), mock: { hits: 0 } },
     scroll_to: { step: () => ({ kind: 'scroll_to', nodeId: 'cmp_field1' }) },
     set_form_field: { step: () => ({ kind: 'set_form_field', form: 'order', field: 'amount', value: lit(3) }) },
@@ -146,7 +150,7 @@ function definition() {
         actions[actionIdOf(kind)] = { kind: 'sequence', steps: [sample.step()], ...(sample.server ? { runOn: 'server' } : {}) };
     }
     return {
-        schemaVersion: 5, meta: { name: 'Escape app' }, theme: {}, homeScreenId: 'scr_escape', aiBrowsing: { enabled: true },
+        schemaVersion: 6, meta: { name: 'Escape app' }, theme: {}, homeScreenId: 'scr_escape', aiBrowsing: { enabled: true },
         screens: [{ id: 'scr_escape', name: 'Home', sections: [{ id: 'sec_escape', children: [
             { id: 'cmp_form01', type: 'form', props: { name: 'order' }, children: [
                 { id: 'cmp_field1', type: 'input_number', props: { name: 'amount', label: 'Amount' } },

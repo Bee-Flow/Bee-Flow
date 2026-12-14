@@ -798,6 +798,7 @@ test('an explicit small tier gets native app editing without screenshots or disa
     const { MEASURE_TOOL_NAMES } = require('../../appStudio/builderPrompt/measuresMenu.mts');
     const expected = [
         ...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES, 'app_crop_image', 'app_view_image',
+        'app_preview_analysis', 'app_add_analysis',
         'app_get_data_model', 'app_upsert_dataset', 'app_set_variables', 'app_get_action', 'app_update_step',
         'app_find_nodes', 'app_get_node', 'app_update_screen', 'app_set_shell', 'app_set_nav_groups', 'app_dry_run',
     ];
@@ -2224,4 +2225,8 @@ test('a follow-up turn that changes the app adds "AI change"; one that changes n
     assert.deepStrictEqual(eventsOf(failed, 'error').map((e) => e.data.code), ['transient_upstream']);
     assert.strictEqual(state.apps.get(appId).versions.length, rows, 'no row for the reply without changes, nor for the failed turn');
     state.pendingSectionId = null;
+});
+
+require('./appStudioBuilder.analysis.testkit')({
+    mockStudioAppStore, dataState, state, turn, eventsOf, toolResultFor,
 });

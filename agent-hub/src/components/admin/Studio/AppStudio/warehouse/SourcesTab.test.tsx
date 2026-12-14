@@ -180,7 +180,7 @@ describe('DataView', () => {
 
     it('gives the owner direct access to sources and transformations', async () => {
         renderWithClient(dataView(fakeApi(VIEW())));
-        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Sources', 'Transform', 'Measures', 'Variables']));
+        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Sources', 'Transform', 'Measures', 'Analysis', 'Variables']));
         expect(screen.getByRole('tab', { name: 'Variables' })).toHaveAttribute('aria-selected', 'true');
     });
 
@@ -198,23 +198,26 @@ describe('DataView', () => {
         expect(reportDataTab).toHaveBeenLastCalledWith('variables');
         await user.click(screen.getByRole('tab', { name: 'Measures' }));
         expect(reportDataTab).toHaveBeenLastCalledWith('measures');
+        await user.click(screen.getByRole('tab', { name: 'Analysis' }));
+        expect(reportDataTab).toHaveBeenLastCalledWith('analysis');
+        expect(screen.getByRole('tab', { name: 'Analysis' })).toHaveAttribute('aria-selected', 'true');
     });
 
     it('does not advertise owner tools to a builder or when the warehouse is switched off', async () => {
         const owner = fakeApi(VIEW({ available: { ok: false, code: 'warehouse_off', message: null } }));
         const page = renderWithClient(dataView(owner));
         await waitFor(() => expect(owner.overview).toHaveBeenCalled());
-        expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
+        expect(tabs()).toEqual(['Tables', 'Measures', 'Analysis', 'Variables']);
         page.unmount();
         const builder = fakeApi(VIEW());
         renderWithClient(asBuilder(dataView(builder)));
-        expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
+        expect(tabs()).toEqual(['Tables', 'Measures', 'Analysis', 'Variables']);
         expect(builder.overview).not.toHaveBeenCalled();
     });
 
     it('without a query client only the offline tabs show', () => {
         render(dataView(fakeApi(VIEW())));
-        expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
+        expect(tabs()).toEqual(['Tables', 'Measures', 'Analysis', 'Variables']);
     });
 });
 

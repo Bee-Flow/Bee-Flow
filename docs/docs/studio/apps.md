@@ -88,6 +88,8 @@ The AI builds it end to end:
   relation, file, …), relations between tables, and per-role access rules.
 - **Sample data** — the owner can explicitly ask for linked fictional records in app
   tables. Raw tables are filled by source loads and model tables by refreshes.
+- **[Analysis](./apps-analysis.md)** — forecast demand, estimate numeric values,
+  detect anomalies and plan budgets, assignments or routes from your tables.
 - **Screens & components** — forms, tables, data grids, charts, kanban boards,
   calendars, record-detail views, stats, and more, wired to your data.
 - **Actions** — buttons and forms that create/update records, run one of your

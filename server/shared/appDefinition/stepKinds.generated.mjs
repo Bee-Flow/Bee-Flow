@@ -41,10 +41,20 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
         "retrySafe": true,
         "server": false
     },
+    "detect_anomalies": {
+        "childSlots": [],
+        "retrySafe": true,
+        "server": true
+    },
     "focus": {
         "childSlots": [],
         "retrySafe": true,
         "server": false
+    },
+    "forecast": {
+        "childSlots": [],
+        "retrySafe": true,
+        "server": true
     },
     "generate_document": {
         "childSlots": [],
@@ -52,6 +62,11 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
         "server": true
     },
     "http_request": {
+        "childSlots": [],
+        "retrySafe": true,
+        "server": true
+    },
+    "optimize": {
         "childSlots": [],
         "retrySafe": true,
         "server": true
@@ -65,6 +80,11 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
         ],
         "retrySafe": true,
         "server": false
+    },
+    "predict": {
+        "childSlots": [],
+        "retrySafe": true,
+        "server": true
     },
     "raise_error": {
         "childSlots": [],

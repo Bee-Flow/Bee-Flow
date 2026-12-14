@@ -50,7 +50,7 @@ export const ABOUT_CLAIMS: Readonly<Record<string, Claim>> = Object.freeze({ dat
 /** Tools that only read: every agent has them. */
 export const READ_TOOLS: ReadonlySet<string> = new Set([
     'app_get_draft', 'app_get_node', 'app_get_action', 'app_find_nodes', 'app_inspect_catalog',
-    'app_get_data_model', 'app_query_data', 'app_query_measures', 'app_list_connectors', 'app_list_documents',
+    'app_get_data_model', 'app_query_data', 'app_query_measures', 'app_preview_analysis', 'app_list_connectors', 'app_list_documents',
     'app_search_documents', 'app_read_document', 'app_list_assets', 'app_list_automations', 'app_inspect_automation',
     'app_inspect_impact', 'app_dry_run', 'app_code_list', 'app_code_read', 'app_code_types', 'app_list_tests',
     // The agent's own checklist: it changes nothing in the app.
@@ -61,7 +61,7 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
 export const SCREEN_TOOLS: ReadonlySet<string> = new Set([
     'app_update_screen', 'app_code_screen', 'app_add_section', 'app_update_section', 'app_move_section', 'app_remove_section',
     'app_add_components', 'app_update_component', 'app_move_node', 'app_remove_node', 'app_wrap_nodes', 'app_unwrap_node',
-    'app_set_action', 'app_remove_action', 'app_bind_action', 'app_update_step', 'app_edit_block', 'app_edit_react_block',
+    'app_set_action', 'app_add_analysis', 'app_remove_action', 'app_bind_action', 'app_update_step', 'app_edit_block', 'app_edit_react_block',
 ]);
 
 /** Tools that change the app's own settings or its list of screens: the coordinator's. */

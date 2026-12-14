@@ -29,6 +29,7 @@ const FIXTURES = [
             // The app's data API and datasets. A member of org A gets "App not found" on each; the owner gets past
             // the app gate (a 200, the 400 of an empty body, or "App has no data model").
             'GET /api/studio-apps/:id/data/export', 'POST /api/studio-apps/:id/data/query', 'GET /api/studio-apps/:id/data/tables',
+            'POST /api/studio-apps/:id/data/analysis',
             'GET /api/studio-apps/:id/data/tables/:tableId/records', 'POST /api/studio-apps/:id/data/tables/:tableId/records',
             'DELETE /api/studio-apps/:id/data/tables/:tableId/records/:recordId',
             'GET /api/studio-apps/:id/data/tables/:tableId/records/:recordId',
@@ -44,6 +45,9 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/data/field-changes/:changeId/switch', 'POST /api/studio-apps/:id/data/field-changes/:changeId/finish',
             'POST /api/studio-apps/:id/data/field-changes/:changeId/cancel',
         ],
+        bodies: {
+            'POST /api/studio-apps/:id/data/analysis': { tableId: 'tasks', analysis: { kind: 'detect_anomalies', valueField: 'amount' } },
+        },
     },
     {
         // The runtime routes of an App Studio app (routes/studioAppsRun.js): background jobs and

@@ -426,6 +426,8 @@ ${documentsSection}
 TESTS guard the app's actions: before you change an app that has tests (app_list_tests), read the four rules of ${askTopic('testing')}.
 MEASURES define a total, count or ratio once in the data model so every stat, chart and answer gives the same number: read ${askTopic('measures')} before you define or bind one.
 ${MEASURES_PROMPT_LINE}
+
+For forecasts, predictions, anomalies or optimization, use app_preview_analysis and app_add_analysis (topic:ai_actions). Infer settings from the schema. Ask only for a missing business decision.
 ${DASHBOARD_GUIDE}
 ${discovery}
 
