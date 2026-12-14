@@ -49,6 +49,7 @@ for (const analysis of examples) test('one assistant call wires a valid ' + (ana
     const out = await add(d, { analysis, where: { field: 'team', value: 'North' } });
     assert.ok(out.created, JSON.stringify(out));
     assert.deepEqual(validateAppDefinition(d.def, { dataModel }).errors, []);
+    assert.equal(d.def.schemaVersion, 6, 'older Studio releases must refuse a panel they cannot read');
     assert.equal(d.def.screens[0].id, screen.id);
     assert.equal(d.def.screens[0].sections.length, 1);
     const [button, result] = d.def.screens[0].sections[0].children;
@@ -93,6 +94,7 @@ test('custom code gets a returning action without a panel. MCP dry runs compute 
     const created = await applyToolCall('app_add_analysis', { title: 'Choose', output: 'event', analysis: budget, dynamicInput: true }, d);
     assert.ok(created.returns, JSON.stringify(created));
     assert.deepEqual(d.def.screens, before);
+    assert.equal(d.def.schemaVersion, 6, 'an action alone also needs version 6');
     const stored = d.def.actions[created.actionId];
     const repeat = await applyToolCall('app_add_analysis', { title: 'Choose', output: 'event', analysis: budget, dynamicInput: true }, d);
     assert.equal(repeat.actionId, created.actionId);

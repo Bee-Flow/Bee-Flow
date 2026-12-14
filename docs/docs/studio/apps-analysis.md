@@ -9,6 +9,10 @@ calculate a plan. The calculations run on the Bee Flow server and need no model
 provider. The optional AI builder can design a screen around them using the
 organisation's configured AI service.
 
+An app that saves an analysis action or results component needs App Studio schema
+version 6. Upgrade older installations before importing it. Previewing a calculation
+leaves the app's stored version unchanged.
+
 ## Ask the assistant to set it up
 
 Tell the app assistant what decision the app should support. For example, “Predict

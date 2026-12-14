@@ -2,7 +2,7 @@
 'use strict';
 
 module.exports = {
-    since: 5,
+    since: 6,
     mobile: { reason: 'Interactive analysis results are available in the web app.' },
     parts: ['root'], label: 'Analysis results', category: 'Data',
     description: 'Visualizes an analysis step result. Bind value to the whole result of a forecast, predict, detect_anomalies or optimize step, e.g. {kind:"formula",expr:"vars.analysis"}. Show a button that runs the action.',

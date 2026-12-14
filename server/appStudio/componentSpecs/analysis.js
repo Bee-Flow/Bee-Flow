@@ -12,7 +12,7 @@ const column = (/** @type {string} */ description, required = false) => ({ type:
  */
 function analysis(kind, fields, description) {
     return {
-        kind, since: 5, side: 'server', budget: 'heavy', handler: 'file', childSlots: [], retrySafe: true, noLoop: true,
+        kind, since: 6, side: 'server', budget: 'heavy', handler: 'file', childSlots: [], retrySafe: true, noLoop: true,
         policy: { click: 'step', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'run', mcpDryRun: 'mock', public: 'refuse', test: 'mock', egress: 'internal' },
         fields: {
             source: { type: 'binding', required: true, description: 'Records binding (tableId, optional filter and match only) or a static, field or formula binding to an array of objects.' },

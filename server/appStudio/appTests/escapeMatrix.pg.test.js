@@ -150,7 +150,7 @@ function definition() {
         actions[actionIdOf(kind)] = { kind: 'sequence', steps: [sample.step()], ...(sample.server ? { runOn: 'server' } : {}) };
     }
     return {
-        schemaVersion: 5, meta: { name: 'Escape app' }, theme: {}, homeScreenId: 'scr_escape', aiBrowsing: { enabled: true },
+        schemaVersion: 6, meta: { name: 'Escape app' }, theme: {}, homeScreenId: 'scr_escape', aiBrowsing: { enabled: true },
         screens: [{ id: 'scr_escape', name: 'Home', sections: [{ id: 'sec_escape', children: [
             { id: 'cmp_form01', type: 'form', props: { name: 'order' }, children: [
                 { id: 'cmp_field1', type: 'input_number', props: { name: 'amount', label: 'Amount' } },
