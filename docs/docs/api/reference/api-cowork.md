@@ -893,6 +893,7 @@ No request schema.
 | `monthlyBudget` | number or null |  |  |
 | `habitsAllowed` | boolean |  |  |
 | `autoFix` | boolean |  |  |
+| `orbDefault` | one of `"auto"`, `"large"`, `"compact"`, `"off"` |  |  |
 
 ### `GET /api/cowork/policy/:orgId/audit`
 

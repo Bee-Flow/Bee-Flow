@@ -1440,6 +1440,7 @@ No request schema.
 | `memorySensitiveOptIn` | boolean |  |  |
 | `hasSeenIntroTour` | boolean |  |  |
 | `coworkView` | one of `"orb"`, `"chat"`, `"advanced"` |  |  |
+| `coworkOrb` | one of `"inherit"`, `"auto"`, `"large"`, `"compact"`, `"off"` |  |  |
 | `lastUsedChat` | object |  | no other keys |
 | `lastUsedChat.mode` | one of `"direct-chat"`, `"agent"` | yes |  |
 | `lastUsedChat.agentId` | string or null |  |  |
@@ -1457,9 +1458,8 @@ No request schema.
 | `menuLayout.pinned[].items` | array of object |  | max items 100 |
 | `menuLayout.groups` | array of object | yes | max items 30 |
 | `menuLayout.groups[].id` | string | yes | min length 1; max length 64 |
-| `menuLayout.groups[].label` | string | yes | min length 1; max length 60 |
 
-6 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
+7 more fields: see the full schema in [openapi.json](pathname:///openapi.json).
 
 ## `voice`
 
