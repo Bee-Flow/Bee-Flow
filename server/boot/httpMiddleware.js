@@ -244,6 +244,10 @@ function applyBodyParsers(app) {
     // stream first, so the signature was checked against an empty body and every
     // connector→SaaS call 401'd. Storing the raw string here (a no-op for parsing)
     // makes `req.rawBody` available to those verifiers.
+    // A hosted form has at most 40 fields. Bound inflated and chunked
+    // requests before the generic parser allocates a much larger body.
+    // Multipart uploads still go to the guarded file route.
+    app.use('/api/automation/form', express.json({ limit: '256kb' }));
     const json = express.json({ limit: '20mb', verify: (req, _res, buf) => { if (needsRawBody(req)) req.rawBody = buf.toString('utf8'); } });
     app.use((req, res, next) => (parsesOwnBody(req) ? next() : json(req, res, next)));
 }

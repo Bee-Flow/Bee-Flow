@@ -33,10 +33,8 @@
  * would turn a 400 into an HTML page.
  *
  * Defences, in the order a request meets them:
- *   1. two rate-limit buckets — per IP and per token
- *   2. an explicit Content-Length guard (bodyParser.json({limit:'20mb'}) runs
- *      GLOBALLY in index.js before this router, so a route-local express.json
- *      limit would never fire)
+ *   1. per-member budgets (per IP for anonymous traffic), plus limits by form and session
+ *   2. a 256 KiB JSON parser before the global one, plus a Content-Length check
  *   3. HMAC CSRF bound to the token (auth/publicShareToken)
  *   4. a honeypot field + a minimum form age, both answering a SILENT 200 so a
  *      bot learns nothing from the difference

@@ -19,7 +19,7 @@ const { endingFrom } = require('../../../automation/formResult');
 const { lostToConcurrency } = require('../../../automation/formQueue');
 const { typicalSeconds } = require('../../../automation/formTypicalDuration');
 const { privateHeaders, loadForm, loadSession, currentRunFor, journeyRunIds, pendingPageFor } = require('./access');
-const { ipLimiter, sessionLimiter } = require('./limits');
+const { visitorLimiter, pollLimiter, sessionLimiter } = require('./limits');
 const { friendly } = require('./friendly');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
 
@@ -302,8 +302,8 @@ async function downloadFile(req, res, next) {
  * @param {Router} router
  */
 function register(router) {
-    router.get('/form/:token/s/:sid', ipLimiter, sessionLimiter, friendly(pollSession, 'poll_failed', 'Could not check this form'));
-    router.get('/form/:token/s/:sid/file/:fileId', ipLimiter, sessionLimiter, friendly(downloadFile, 'download_failed', 'Could not fetch this file'));
+    router.get('/form/:token/s/:sid', pollLimiter, sessionLimiter, friendly(pollSession, 'poll_failed', 'Could not check this form'));
+    router.get('/form/:token/s/:sid/file/:fileId', visitorLimiter, sessionLimiter, friendly(downloadFile, 'download_failed', 'Could not fetch this file'));
 }
 
 module.exports = { register };

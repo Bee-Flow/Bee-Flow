@@ -187,6 +187,7 @@ const EXPECTED = [
     // "Make vN live": the working copy becomes the live version.
     'POST /:id/publish',
     'POST /:id/deactivate',
+    'GET /:id/run-start',
     'POST /:id/run',
     'POST /:id/diagnose-trigger',
     'GET /:id/caller-notice',

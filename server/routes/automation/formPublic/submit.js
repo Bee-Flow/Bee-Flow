@@ -13,7 +13,7 @@ const { describeClaimedUpload } = require('../../../automation/formUploadText');
 const formQueue = require('../../../automation/formQueue');
 const { acceptSubmission, queueSubmission, profileForFound, submissionErrors } = require('../../../automation/formSubmission.mts');
 const { privateHeaders, loadForm, loadSession, pendingPageFor, PUBLIC_FORMS_ENABLED } = require('./access');
-const { ipLimiter, tokenLimiter, sessionLimiter, contentLengthGuard } = require('./limits');
+const { visitorLimiter, tokenLimiter, sessionLimiter, contentLengthGuard } = require('./limits');
 const { resolvePicks } = require('./picks');
 const { friendly } = require('./friendly');
 
@@ -164,7 +164,7 @@ async function answerPage(req, res) {
  * @param {import('express').Router} router
  */
 function registerSubmit(router) {
-    router.post('/form/:token', ipLimiter, tokenLimiter, contentLengthGuard, friendly(submitForm, 'submit_failed', 'Could not accept this submission'));
+    router.post('/form/:token', visitorLimiter, tokenLimiter, contentLengthGuard, friendly(submitForm, 'submit_failed', 'Could not accept this submission'));
 }
 
 /**
@@ -172,7 +172,7 @@ function registerSubmit(router) {
  * @param {import('express').Router} router
  */
 function registerResume(router) {
-    router.post('/form/:token/s/:sid', ipLimiter, sessionLimiter, contentLengthGuard, friendly(answerPage, 'submit_failed', 'Could not accept this submission'));
+    router.post('/form/:token/s/:sid', visitorLimiter, sessionLimiter, contentLengthGuard, friendly(answerPage, 'submit_failed', 'Could not accept this submission'));
 }
 
 module.exports = { registerSubmit, registerResume, MIN_FORM_AGE_MS, HONEYPOT_FIELD };

@@ -16,7 +16,7 @@ const { renderConfig, formTriggerFields, normalizeFields, MAX_UPLOAD_MB } = requ
 const { searchRecords } = require('../../../automation/formPickRecord');
 const { walkAllSteps } = require('../../../automation/portability');
 const { privateHeaders, loadForm, loadSession, pendingPageFor } = require('./access');
-const { ipLimiter, tokenLimiter, uploadLimiter, pickLimiter, contentLengthGuard } = require('./limits');
+const { visitorLimiter, tokenLimiter, uploadLimiter, pickLimiter, contentLengthGuard } = require('./limits');
 const { pickCaller, declaredPickField } = require('./picks');
 const { friendly } = require('./friendly');
 const { validate } = require('../../../core/http/validate');
@@ -209,9 +209,9 @@ function safeFilename(name) {
  * @param {import('express').Router} router
  */
 function register(router) {
-    router.get('/form/:token', ipLimiter, tokenLimiter, friendly(renderForm, 'form_load_failed', 'Could not load this form'));
-    router.post('/form/:token/upload', ipLimiter, uploadLimiter, guard, friendly(uploadFile, 'upload_failed', 'Upload failed'));
-    router.post('/form/:token/pick', ipLimiter, pickLimiter, contentLengthGuard, validate({ body: PickBody }), friendly(searchPick, 'pick_failed', 'That app could not be searched'));
+    router.get('/form/:token', visitorLimiter, tokenLimiter, friendly(renderForm, 'form_load_failed', 'Could not load this form'));
+    router.post('/form/:token/upload', visitorLimiter, uploadLimiter, guard, friendly(uploadFile, 'upload_failed', 'Upload failed'));
+    router.post('/form/:token/pick', visitorLimiter, pickLimiter, contentLengthGuard, validate({ body: PickBody }), friendly(searchPick, 'pick_failed', 'That app could not be searched'));
 }
 
 module.exports = { register, storeUpload, UPLOAD_QUOTA_WINDOW_MS, UPLOAD_QUOTA_FILES, UPLOAD_QUOTA_BYTES };
