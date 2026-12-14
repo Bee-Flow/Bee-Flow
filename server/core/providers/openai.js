@@ -115,10 +115,11 @@ class OpenAIProvider extends BaseProvider {
      * REFUSES tool calls on Chat Completions, so for that model this is not a
      * preference but a requirement — `requiresResponsesApi` overrides an opt-out.
      */
-    shouldUseResponsesApi(model, options = {}) {
-        if (requiresResponsesApi(model, options)) return true;
-        if (options.useChatCompletions) return false;
-        return true;
+    shouldUseResponsesApi(model, options = {}, messages = []) {
+        if (!options.useChatCompletions || requiresResponsesApi(model, options)) return true;
+        // Responses file IDs and audio data URLs cannot be sent as Chat parts.
+        return describeOpenAIModel(model).audio && messages.some(m =>
+            m.role === 'user' && Array.isArray(m.content) && m.content.some(part => part?.type === 'input_audio'));
     }
 
     /**
@@ -206,7 +207,7 @@ class OpenAIProvider extends BaseProvider {
 
     /**
      * @param {OpenAIMessage[]} messages
-     * @param {{ replayModel?: string }} [options] `replayModel`: the model
+     * @param {{ replayModel?: string, allowAudio?: boolean }} [options] `replayModel`: the model
      *   this request goes to; encrypted reasoning written by another one is left out
      */
     toResponsesInput(messages, options = {}) {
@@ -253,7 +254,7 @@ class OpenAIProvider extends BaseProvider {
             if (Array.isArray(content)) {
                 // Every part is rebuilt for the Responses API (see openaiContent.js):
                 // a part forwarded as-is 400s the whole turn.
-                content = content.map(part => toResponsesPart(part, role)).filter(Boolean);
+                content = content.map(part => toResponsesPart(part, role, options.allowAudio)).filter(Boolean);
                 if (content.length === 0) content = '';
             } else if (typeof content === 'string' && role === 'user') {
                 content = [{ type: 'input_text', text: content }];
@@ -305,6 +306,8 @@ class OpenAIProvider extends BaseProvider {
     /** Shared Responses request body for both the streaming and non-streaming paths. */
     _buildResponsesParams(model, messages, options = {}) {
         const params = { model, store: this.responsesStore };
+        const caps = describeOpenAIModel(model);
+        const allowAudio = caps.audio && caps.cat !== 'Audio';
 
         // Chain from a prior response only when storage is enabled (chaining
         // requires server-side state). Azure runs store:false → always full history.
@@ -314,10 +317,10 @@ class OpenAIProvider extends BaseProvider {
             // AND any tool results that followed it. Sending only the user
             // message drops the tool output the model is waiting for.
             const newMessages = chainedTail(messages);
-            params.input = this.toResponsesInput(newMessages);
+            params.input = this.toResponsesInput(newMessages, { allowAudio });
         } else {
             // `model` is already the capability model here (Azure maps before calling in).
-            params.input = this.toResponsesInput(messages, { replayModel: describeOpenAIModel(model).id || model });
+            params.input = this.toResponsesInput(messages, { replayModel: caps.id || model, allowAudio });
         }
 
         // Note: the Responses API takes no temperature on reasoning models, and
@@ -431,7 +434,7 @@ class OpenAIProvider extends BaseProvider {
         const client = this.createClient(apiKey, { ...options, baseUrl });
         messages = await this._prepareMessages(messages);
 
-        if (this.shouldUseResponsesApi(model, options)) {
+        if (this.shouldUseResponsesApi(model, options, messages)) {
             return this._chatResponses(client, model, messages, options);
         }
         return this._chatCompletions(client, model, messages, options);
@@ -524,7 +527,7 @@ class OpenAIProvider extends BaseProvider {
         const client = this.createClient(apiKey, { ...options, baseUrl });
         messages = await this._prepareMessages(messages);
 
-        if (this.shouldUseResponsesApi(model, options)) {
+        if (this.shouldUseResponsesApi(model, options, messages)) {
             return this._streamResponses(client, model, messages, options, onEvent);
         }
         return this._streamCompletions(client, model, messages, options, onEvent);

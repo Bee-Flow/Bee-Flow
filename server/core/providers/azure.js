@@ -159,9 +159,9 @@ class AzureProvider extends OpenAIProvider {
     /**
      * @param {string} model
      */
-    shouldUseResponsesApi(model, options = {}) {
+    shouldUseResponsesApi(model, options = {}, messages = []) {
         if (this._completionsOnly.has(model)) return false;
-        return super.shouldUseResponsesApi(this._modelFor(model), options);
+        return super.shouldUseResponsesApi(this._modelFor(model), options, messages);
     }
 
     // ─── SDK client (v1 GA) ──────────────────────────────────────

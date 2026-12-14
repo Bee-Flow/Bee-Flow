@@ -13,6 +13,7 @@
  * never forwarded as-is.
  *
  *   Responses:         input_text | input_image | input_file   (user/developer)
+ *                      input_audio                             (supported models, user only)
  *                      output_text                             (assistant)
  *   Chat Completions:  text | image_url | file
  */
@@ -21,6 +22,7 @@ const log = require('../../telemetry/log');
 
 /** `image_url` is either a bare string or `{ url, detail }`. */
 function _imageUrlOf(part) {
+    if (part.type === 'input_image') return { url: part.image_url || '', detail: part.detail };
     const img = part.image_url;
     if (typeof img === 'string') return { url: img, detail: undefined };
     return { url: img?.url || '', detail: img?.detail };
@@ -77,11 +79,23 @@ function _drop(part, api) {
     return null;
 }
 
+// Responses accepts uploaded files or inline data URLs, never arbitrary remote URLs.
+function _responsesAudio(part, role, allowAudio) {
+    if (!allowAudio || role !== 'user') return _drop(part, 'Responses');
+    if (typeof part.file_id === 'string' && part.file_id.trim()) {
+        return { type: 'input_audio', file_id: part.file_id.trim() };
+    }
+    if (typeof part.audio_url === 'string' && /^data:audio\/[a-z0-9.+-]+;base64,./i.test(part.audio_url)) {
+        return { type: 'input_audio', audio_url: part.audio_url };
+    }
+    return _drop(part, 'Responses');
+}
+
 /**
  * One part for a Responses `input` message. Returns null for a part that has
  * to go. `role` is the Responses role ('developer' | 'user' | 'assistant').
  */
-function toResponsesPart(part, role) {
+function toResponsesPart(part, role, allowAudio = false) {
     if (!part || typeof part !== 'object') return null;
 
     const text = _textOf(part);
@@ -91,10 +105,9 @@ function toResponsesPart(part, role) {
     }
     if (role === 'assistant') return _drop(part, 'Responses (assistant)');
 
+    if (part.type === 'input_audio') return _responsesAudio(part, role, allowAudio);
     if (part.type === 'image_url' || part.type === 'input_image') {
-        const { url, detail } = part.type === 'input_image'
-            ? { url: part.image_url || '', detail: part.detail }
-            : _imageUrlOf(part);
+        const { url, detail } = _imageUrlOf(part);
         if (!url) return _drop(part, 'Responses');
         // `detail` is REQUIRED on a Responses input_image, unlike the Chat
         // Completions image_url block where it is optional.
@@ -151,9 +164,7 @@ function _completionsPart(part, role) {
     if (role === 'assistant') return _drop(part, 'Chat Completions (assistant)');
 
     if (part.type === 'image_url' || part.type === 'input_image') {
-        const { url, detail } = part.type === 'input_image'
-            ? { url: part.image_url || '', detail: part.detail }
-            : _imageUrlOf(part);
+        const { url, detail } = _imageUrlOf(part);
         if (!url) return _drop(part, 'Chat Completions');
         const clean = part.type === 'image_url' && _onlyKeys(part, ['type', 'image_url'])
             && typeof part.image_url === 'object' && _onlyKeys(part.image_url, ['url', 'detail']);

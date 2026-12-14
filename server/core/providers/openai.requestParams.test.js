@@ -277,3 +277,43 @@ test('the user goes as a keyed hash in safety_identifier, never as the raw id in
         if (saved === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = saved;
     }
 });
+
+test('GPT-6.3 Astra uses Responses for tools and only accepts fixed efforts from low to max', async () => {
+    const provider = new OpenAIProvider();
+    const captured = capture(provider);
+    const model = 'gpt-6.3-astra';
+    const caps = require('./openaiModels').describeOpenAIModel(model);
+    assert.ok(caps.known && caps.vision && caps.tools);
+    assert.deepStrictEqual([caps.context, caps.maxInput, caps.maxOutput], [1050000, 922000, 128000]);
+    assert.deepStrictEqual(caps.efforts, ['low', 'medium', 'high', 'xhigh', 'max']);
+    const tools = [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object', properties: {} } } }];
+    await provider.chat('k', null, model, MSGS, {
+        useChatCompletions: true, tools, reasoningEffort: 'none', temperature: 0.4, verbosity: 'low',
+    });
+    const body = captured.responses;
+    assert.strictEqual(body.model, model);
+    assert.strictEqual(body.tools[0].name, 'lookup');
+    assert.strictEqual(body.reasoning.effort, 'low');
+    assert.strictEqual(body.temperature, undefined);
+    assert.strictEqual(body.text?.verbosity, undefined);
+    assert.deepStrictEqual(body.prompt_cache_options, { ttl: '30m' });
+});
+
+test('Astra 6.3 accepts user audio in full and chained Responses input without leaking extra fields', async () => {
+    const provider = new OpenAIProvider();
+    const captured = capture(provider);
+    const file = { type: 'input_audio', file_id: 'file-abc' };
+    const inline = { type: 'input_audio', audio_url: 'data:audio/mpeg;base64,YQ==' };
+    const text = { type: 'input_text', text: 'Compare' };
+    const messages = [{ role: 'user', content: [
+        text, { ...file, extra: true }, inline, { type: 'input_audio', audio_url: 'https://example.org/a.mp3' },
+    ] }];
+    for (const store of [false, true]) {
+        provider.responsesStore = store;
+        await provider.chat('k', null, 'gpt-6.3-astra', messages, { useChatCompletions: true, previousResponseId: 'resp_prev', reasoningEffort: 'max' });
+        assert.deepStrictEqual(captured.responses.input[0].content, [text, file, inline]);
+        assert.strictEqual(captured.responses.reasoning.effort, 'max');
+    }
+    await provider.chat('k', null, 'gpt-6.2-astra', messages);
+    assert.deepStrictEqual(captured.responses.input[0].content, [text]);
+});

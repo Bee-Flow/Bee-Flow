@@ -511,3 +511,11 @@ test('inferProviderType reads the adapter family from the id and the served-mode
     registerScalewayModel('qwen3.6-35b-a3b');
     assert.strictEqual(costs.inferProviderType('qwen3.6-35b-a3b'), 'scaleway');
 });
+
+test('GPT-6.3 Astra uses its published standard and long-context rates', () => {
+    const model = 'gpt-6.3-astra';
+    assert.deepStrictEqual(costs.getModelCost(model), { input: 8, output: 40, cacheRead: 0.40 });
+    const usage = { model, provider: 'openai', completion_tokens: 1000, prompt_includes_cache: true };
+    near(costs.rateUsage({ ...usage, prompt_tokens: 272_000 }).cost, 0.272 * 8 + 0.001 * 40);
+    near(costs.rateUsage({ ...usage, prompt_tokens: 300_000 }).cost, 0.3 * 16 + 0.001 * 60);
+});

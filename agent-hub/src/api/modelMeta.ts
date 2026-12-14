@@ -102,7 +102,8 @@ const MISTRAL_MODEL_META: Record<string, ModelMeta> = {
     // --- OpenAI: Flagship ---
     // Newest first. Pricing is indicative for cost estimation; verify against
     // the Azure/OpenAI pricing pages for billing-grade figures.
-    'gpt-6-astra': { name: 'GPT-6 Astra', desc: 'Most capable model, built for hard end-to-end work', cat: 'Reasoning', input: 10.0, output: 50.0 },
+    'gpt-6.3-astra': { name: 'GPT-6.3 Astra', desc: 'Complex coding, visual design and research', cat: 'Reasoning', input: 8.0, output: 40.0 },
+    'gpt-6-astra': { name: 'GPT-6 Astra', desc: 'Built for hard end-to-end work', cat: 'Reasoning', input: 10.0, output: 50.0 },
     'gpt-5.6-sol': { name: 'GPT-5.6 Sol', desc: 'Frontier model for complex reasoning and agentic work', cat: 'Reasoning', input: 4.0, output: 20.0 },
     'gpt-5.6-terra': { name: 'GPT-5.6 Terra', desc: 'Balances intelligence and cost', cat: 'Reasoning', input: 2.0, output: 12.0 },
     'gpt-5.6-luna': { name: 'GPT-5.6 Luna', desc: 'Optimised for cost-sensitive workloads', cat: 'Reasoning', input: 0.20, output: 1.20 },
@@ -162,6 +163,7 @@ const VISIBLE_MODELS = new Set<string>([
     'mistral-embed',
     'mistral-small-latest',
     // OpenAI
+    'gpt-6.3-astra',
     'gpt-6-astra',
     'gpt-5.6-sol',
     'gpt-5.6-terra',
