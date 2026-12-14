@@ -4,6 +4,7 @@ import { makeBuilderSend } from './builderSend';
 import BuilderShellView from './BuilderShellView';
 import BuildTab from './BuildTab';
 import BuilderLoading from './BuilderLoading';
+import { WebhookActions } from './webhooks/webhookContext';
 import { EditorQueue } from './EditorQueue';
 import DraftRecovery from './DraftRecovery';
 import CoworkOwnedNotice from './CoworkOwnedNotice';
@@ -225,9 +226,10 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     });
     const {
         formTest, handleExecuteStep, handleRetryFromStep, onDryRun, onRunLive, onFormTestRun, onFollowRun, closeFormTest,
-        openFormOverlay, runBlocked, onRestartWithAnswers,
+        openFormOverlay, runBlocked, onRestartWithAnswers, onWebhookTest,
     } = useBuilderRuns({
-        canvasVisible: tab === 'build' && !scopeKey && !ndvStepId,
+        // Both drawer layouts leave the canvas and its outcome banner visible.
+        canvasVisible: tab === 'build' && !scopeKey,
         api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
         ensureAutomationCreated, flushDraft: forceSaveNow, noteManagedRefusal: noteActionRefusal, busy, setBusy, setError, confirm, setTab,
     });
@@ -318,6 +320,10 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
 
     return (
         <EditorQueue.Provider value={queue}>
+        <WebhookActions.Provider value={{
+            canEdit: !viewOnly, blocked: runBlocked || savingState === 'error',
+            test: onWebhookTest, openRun: openRunInRuns, prepare: forceSaveNow,
+        }}>
         <BuilderShellView
             onConflict={noteActionRefusal}
             BuildTab={BuildTab}
@@ -366,6 +372,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
                 onOpenEditor: (sid?: string | null) => { setTab('build'); if (sid) openNdv(sid); },
             })}
         />
+        </WebhookActions.Provider>
         </EditorQueue.Provider>
     );
 }

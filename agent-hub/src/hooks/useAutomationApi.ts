@@ -123,7 +123,8 @@ export default function useAutomationApi() {
         // `respond: 'created'` (RunStartBody) answers 202 { runId } at once; the
         // builder follows every run it starts by that id.
         run: <T = unknown>(id: string, body?: RunStartBody) => start<T>(id, `/${id}/run`, body || {}),
-        dryRun: <T = unknown>(id: string, body?: RunStartBody) => start<T>(id, `/${id}/dry-run`, body || {}),
+        dryRun: <T = unknown>(id: string, body?: RunStartBody, webhookId?: string) =>
+            start<T>(id, webhookId ? `/${id}/webhook/${encodeURIComponent(webhookId)}/test` : `/${id}/dry-run`, body || {}),
         // The form test overlay's page one: answers, uploads and picks go through the form's own submission path.
         formTest: <T = unknown>(id: string, body: FormTestBody) => start<T>(id, `/${id}/form-test`, body),
         // "Execute step": one step, the step and what follows, or the flow up to it.
@@ -240,12 +241,10 @@ export default function useAutomationApi() {
         // Omitted → the primary trigger, the pre-existing behaviour.
         // `authMode`: 'hmac' (signed, the server's default) or 'header_token'
         // for a caller that cannot sign. Omitted → the server's default.
-        createWebhook: (id: string, triggerStepId: string | null = null, authMode: 'hmac' | 'header_token' | null = null) =>
-            send('POST', `/${id}/webhook`, { ...(triggerStepId ? { triggerStepId } : {}), ...(authMode && authMode !== 'hmac' ? { authMode } : {}) }),
+        createWebhook: (id: string, triggerStepId: string | null = null, authMode: 'hmac' | 'header_token' | null = null, expectedRevision?: string) =>
+            send('POST', `/${id}/webhook`, { ...(expectedRevision ? { expectedRevision } : {}), ...(triggerStepId ? { triggerStepId } : {}), ...(authMode && authMode !== 'hmac' ? { authMode } : {}) }),
         listWebhooks: (id: string) => get(`/${id}/webhooks`),
-        // Webhook secret rotation invalidates the previous secret
-        // immediately. The new secret is returned ONCE — surface it in the
-        // UI so the user copies it before navigating away.
+        // The new credential is returned once. The previous one may have an overlap window.
         rotateWebhook: (id: string, slug: string) => send('POST', `/${id}/webhook/${slug}/rotate`),
         deleteWebhook: (id: string, slug: string) => send('DELETE', `/${id}/webhook/${slug}`),
         // Hosted form pages (trigger kind 'form'). Unlike a webhook there is no

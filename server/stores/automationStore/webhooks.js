@@ -136,7 +136,7 @@ async function getWebhooksForAutomation(automationId) {
     const rows = await getAll(
         `SELECT id, automation_id, allow_methods, last_seen_at, created_at, trigger_step_id, auth_mode,
                 CASE WHEN prev_secret IS NOT NULL AND prev_valid_until > NOW() THEN prev_valid_until END AS prev_valid_until
-           FROM automation_webhooks WHERE automation_id = $1`,
+           FROM automation_webhooks WHERE automation_id = $1 ORDER BY created_at DESC, id DESC`,
         [automationId],
     );
     return rows.map(r => ({

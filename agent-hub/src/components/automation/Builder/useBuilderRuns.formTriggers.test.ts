@@ -23,6 +23,19 @@ describe('useBuilderRuns — form triggers', () => {
         expect(h.deps.executeStep).toHaveBeenCalledWith('s1', expect.objectContaining({ expectedRevision: 'latest', triggerPayload: { naam: 'Just saved' } }));
     });
 
+    it('flushes the latest draft and follows the exact dry test of the selected webhook address', async () => {
+        const h = renderBuilderRuns(runDefinition(), { flushDraft: async () => ({ draftRevision: 'latest', definition: runDefinition() }) });
+        h.deps.api.dryRun.mockResolvedValue({ runId: 'sample' });
+        await act(async () => {
+            expect(await h.result.current.onWebhookTest('hook2', { order: 123 })).toEqual({ kind: 'started', runId: 'sample' });
+        });
+        expect(h.deps.api.dryRun).toHaveBeenCalledWith('a1', {
+            triggerPayload: { order: 123 }, pauses: 'real', respond: 'created', expectedRevision: 'latest',
+        }, 'hook2');
+        expect(h.deps.followRun).toHaveBeenCalledWith('sample', { kind: 'full', testMode: 'dry' });
+        expect(h.deps.api.run).not.toHaveBeenCalled();
+    });
+
     it('does not fall through to a primary run when a secondary trigger has disappeared', async () => {
         const h = renderBuilderRuns(runDefinition({ naam: 'Primary' }), {
             flushDraft: async () => ({ definition: { ...runDefinition({ naam: 'Primary' }), triggers: [] } }),

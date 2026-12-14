@@ -23,8 +23,7 @@ const { startCapped, pendingRunBody } = require('../../core/automationRunner/sta
 const { refuseUnpublished, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
 const { runStartId } = require('../../automation/runStartId.mts');
 const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
-const { answersFromRun } = require('./dryRunAnswers.mts');
-const { dryRunWarnings } = require('../../automation/testing/dryRunWarnings.mts');
+const { runDry } = require('./runDry');
 const { envInt } = require('../../utils/envNumber.mts');
 
 // Per-user throttle for the expensive run-trigger endpoints (each spins up a
@@ -146,33 +145,12 @@ router.use(require('./callerNoticeRoutes.mts').makeCallerNoticeRouter());
  * (automation/testing/dryRunWarnings.mts).
  */
 router.post('/:id/dry-run', runTriggerLimiter, validate({ body: DryRunBody }), async (req, res) => {
-    const userId = req.session.user.id;
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
     // A dry run previews the WORKING copy: an editor's tool, like a Test.
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
     assertCurrentDraft(a, req.body.expectedRevision);
-    const runner = require('../../core/automationRunner');
-    const entered = resolveTriggerStepId(await entryDefinitionOf(a), req.body.triggerStepId);
-    if (entered.error) return res.status(400).json({ error: entered.error });
-    const fromRun = req.body.answersFromRunId ? await answersFromRun(req, res, a, req.body.answersFromRunId) : null;
-    if (req.body.answersFromRunId && !fromRun) return undefined;
-    const triggerPayload = req.body.triggerPayload ?? fromRun?.triggerPayload ?? null;
-    const pausesRequested = req.body.pauses === 'real';
-    const outcome = await startCapped((onRunCreated) => runner.executeAutomation(a, {
-        triggerKind: 'dry_run', triggerPayload, mode: 'dry_run',
-        rootStepId: entered.rootStepId, startedByUserId: userId, onRunCreated,
-        pausesRequested, startRequestId: req.body.startRequestId,
-        ...(pausesRequested ? { origin: 'builder' } : {}),
-        ...(fromRun ? { harness: fromRun.harness } : {}),
-    }), { respond: req.body.respond, label: 'automation/dry-run' });
-    if (outcome.kind === 'pending') return res.status(202).json(pendingRunBody(outcome.runId));
-    // An imported draft remembers a clean dry run of this version (its activation gate reads it).
-    await require('../../automation/importGate.mts').noteDryRun(a, outcome.run, automationStore);
-    const steps = await automationStore.getRunSteps(outcome.run.id);
-    // The payload the run entered with (a pinned trigger sample included).
-    const warnings = dryRunWarnings({ steps, definition: a.definition, trigger: entered.trigger, triggerPayload: outcome.run.triggerPayload ?? triggerPayload });
-    res.json({ run: { ...outcome.run, warnings }, steps });
+    return runDry(req, res, a, req.session.user.id);
 });
 
 /**

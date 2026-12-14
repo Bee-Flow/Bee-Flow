@@ -1,6 +1,9 @@
 // §WS5 #4 — webhook management + run details/retry/approve/cancel/agent-invoke,
 // extracted verbatim from routes/automation.js.
 const express = require('express');
+const { assertCurrentDraft } = require('../../automation/draftRevision');
+const { liveHasTrigger } = require('../../core/automationRunner/definitionForRun');
+const { runDry } = require('./runDry');
 const { Respond } = require('./runSchemas');
 const { refuseUnpublished } = require('../../usecases/automation/runStart.mts');
 const router = express.Router();
@@ -31,7 +34,7 @@ const RUN_TRIGGER_RPM = envInt('AUTOMATION_RUN_TRIGGER_RPM', 30, { min: 1 });
 const runTriggerLimiter = perUserRateLimit({ windowMs: 60_000, max: RUN_TRIGGER_RPM });
 
 const {
-    TriggerStepBody, WebhookCreateBody, ApproveStepBody, ApproveRunBody, CancelRunBody, FormPickBody, AgentInvokeBody, FullOutputQuery, RunFormBody,
+    TriggerStepBody, WebhookCreateBody, WebhookTestBody, ApproveStepBody, ApproveRunBody, CancelRunBody, FormPickBody, AgentInvokeBody, FullOutputQuery, RunFormBody,
 } = require('./runOpsSchemas');
 const { fallback } = require('../../utils/bestEffort');
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
@@ -43,6 +46,7 @@ router.post('/:id/webhook', validate({ body: WebhookCreateBody }), async (req, r
     if (!a) return res.status(404).json({ error: 'Not found' });
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
 
+    assertCurrentDraft(a, req.body.expectedRevision);
     // Optional triggerStepId (scoped multi-trigger slice): which trigger
     // node this webhook URL fires. Omitted → the primary trigger (today's
     // sole behavior). When provided, it must name an ACTUAL webhook-kind
@@ -62,6 +66,7 @@ router.post('/:id/webhook', validate({ body: WebhookCreateBody }), async (req, r
     // Absolute, not a relative path: the client shows
     // this URL for the user to paste into an external system, so a
     // path-only value is unusable.
+    res.set('Cache-Control', 'private, no-store');
     res.json({ webhook: { ...wh, url: webhookUrlForSlug(wh.id, req) }, url: webhookUrlForSlug(wh.id, req) });
 });
 
@@ -73,7 +78,16 @@ router.get('/:id/webhooks', async (req, res) => {
     // The absolute URL on every row (the panel never rebuilds the origin), and its
     // newest deliveries: what became of each, a size and a short hash, never a body.
     const log = await automationStore.recentWebhookDeliveries(list.map(w => w.id), 20);
-    res.json({ webhooks: list.map(w => ({ ...w, url: webhookUrlForSlug(w.id, req), deliveries: (log[w.id] || []).map(d => ({ ...d, bodyHash: d.bodyHash ? d.bodyHash.slice(0, 12) : null })) })) });
+    res.set('Cache-Control', 'private, no-store');
+    const webhooks = list.map(w => {
+        const published = !w.triggerStepId || liveHasTrigger(a, w.triggerStepId, 'webhook');
+        const state = a.isDraft || !published ? 'unpublished' : a.isActive ? 'active' : 'paused';
+        return {
+            ...w, state, url: webhookUrlForSlug(w.id, req),
+            deliveries: (log[w.id] || []).map(d => ({ ...d, bodyHash: d.bodyHash ? d.bodyHash.slice(0, 12) : null })),
+        };
+    });
+    res.json({ webhooks });
 });
 
 /**
@@ -88,6 +102,7 @@ router.post('/:id/webhook/:slug/rotate', validate({ body: bodyOf({}, 'Rotating a
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
     const rotated = await automationStore.rotateWebhookSecret(req.params.slug, a.id);
     if (!rotated) return res.status(404).json({ error: 'Webhook not found' });
+    res.set('Cache-Control', 'private, no-store');
     res.json({ webhook: rotated });
 });
 
@@ -654,25 +669,20 @@ router.post('/:id/agent-invoke', runTriggerLimiter, validate({ body: AgentInvoke
     res.json({ ok: true, output: result?.lastOutput ?? null });
 });
 
-/**
- * §14b — Webhook playground. Signs and posts a user-supplied payload
- * through the real webhook handler path (bypassing the nonce-replay
- * check via a single-use test token) and returns the full
- * request/response for display. Phase 2 lands the full implementation;
- * this is the route surface so the UI can target a stable URL.
- */
-router.post('/:id/webhook/:slug/test', validate({ body: bodyOf({}, 'Testing a webhook') }), async (req, res) => {
+// A sample tests the flow without sending to the public webhook or
+// touching its delivery history. The real route alone verifies a sender.
+router.post('/:id/webhook/:slug/test', runTriggerLimiter, validate({ body: WebhookTestBody }), async (req, res) => {
     const automation = await automationStore.getAutomation(req.params.id);
     if (!automation) return res.status(404).json({ error: 'Not found' });
     if (!await automationAccess.guard(req, res, automation, 'edit')) return;
-    // Phase 2: actually sign the supplied payload, dispatch through
-    // the webhook ingestion path, capture the response. Until then
-    // we acknowledge the endpoint so the UI can light up.
-    res.json({
-        accepted: true,
-        playground: true,
-        note: 'Webhook playground full implementation arrives in Phase 2.',
-    });
+    assertCurrentDraft(automation, req.body.expectedRevision);
+    if (Buffer.byteLength(JSON.stringify(req.body.triggerPayload ?? {})) > 256 * 1024) {
+        return res.status(413).json({ error: 'Webhook samples are limited to 256 KiB.', code: 'sample_too_large' });
+    }
+    const addresses = await automationStore.getWebhooksForAutomation(automation.id);
+    const webhook = addresses.find(row => row.id === req.params.slug);
+    if (!webhook) return res.status(404).json({ error: 'Webhook not found' });
+    return runDry(req, res, automation, req.session.user.id, webhook);
 });
 
 module.exports = router;

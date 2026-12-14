@@ -204,6 +204,7 @@ const LEGACY_HOW: Record<string, string> = {
 
 /** Map the legacy triggerKind onto the handoff-5 howStarted vocabulary. */
 function howStartedOf(run: RunRowData): string {
+    if (run.triggerKind === 'webhook' && run.mode === 'dry_run') return 'webhook_sample';
     if (run.howStarted) return run.howStarted;
     return LEGACY_HOW[String(run.triggerKind || '').toLowerCase()] || 'manual';
 }
@@ -217,6 +218,7 @@ const HOW: Record<string, HowWords> = {
     email: { key: 'runs.how.email', en: 'email received', keyBy: 'runs.how.email_by', enBy: 'email from {who}' },
     app: { key: 'runs.how.app', en: 'an app event' },
     webhook: { key: 'runs.how.webhook', en: 'called by another system' },
+    webhook_sample: { key: 'automation_webhook_log.started', en: 'with a webhook sample', keyBy: 'automation_webhook_log.started_by', enBy: 'with a webhook sample by {who}' },
     agent: { key: 'runs.how.agent', en: 'asked from chat', keyBy: 'runs.how.agent_by', enBy: 'asked from chat by {who}' },
     app_button: { key: 'runs.how.app_button', en: 'app button', keyBy: 'runs.how.app_button_by', enBy: 'app button by {who}' },
     manual: { key: 'runs.how.manual', en: 'manually', keyBy: 'runs.how.manual_by', enBy: 'manually by {who}' },

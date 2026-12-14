@@ -636,6 +636,15 @@ X-BeeFlow-Signature: sha256=hex(HMAC_SHA256(secret, nonce + "\n" + body))
   The answer and the webhook row say until when (`previousValidUntil`). Deleting the webhook makes
   the URL stop accepting deliveries.
 
+Use **Test with sample data** in the builder to check the steps before sending
+a real event. An editor can also call `POST /api/automation/{automationId}/webhook/{slug}/test`
+with `{"triggerPayload":{"order":"1042"}}`. Use a JSON object or array of up to 256 KiB,
+without credentials or personal data. The sample appears in test history. The dry
+run enters the saved draft at that address's trigger and simulates writes. Reads
+may use real connections. The sample never contacts the webhook URL or verifies
+the sender's signature. Use a signed request and the delivery log to check the
+external sender after publication.
+
 The **Copy as signed cURL** button next to a webhook gives this recipe with
 the URL and the secret filled in and an empty `{}` body (it works while the
 secret is on screen, right after you create or rotate the webhook):

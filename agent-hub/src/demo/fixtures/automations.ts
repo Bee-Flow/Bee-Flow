@@ -774,6 +774,13 @@ export const ROUTES = {
 
     // Dry run: the same rows, but the sending step is held back and says so,
     // and the run is recorded as a dry run so the Runs tab can open it.
+    'POST /api/automation/:id/webhook/:slug/test': ({ state, params, body }: Ctx) => {
+        const hook = state.webhooks.find(w => w.id === params.slug && w.automationId === params.id);
+        if (!hook || !find(state.automations, params.id)) return notFound();
+        const run = recordRun(state, params.id, true, true);
+        const sample = { ...rowOf(run), triggerKind: 'webhook', triggerPayload: body?.triggerPayload ?? {}, rootStepId: hook.triggerStepId || null };
+        return { run: sample, steps: stepsFor(state, run, stepRow), dryRun: true };
+    },
     'POST /api/automation/:id/dry-run': ({ state, params }: Ctx) => {
         if (!find(state.automations, params.id)) return notFound();
         const run = recordRun(state, params.id, true, true);

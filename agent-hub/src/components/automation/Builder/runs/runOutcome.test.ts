@@ -61,6 +61,8 @@ describe('meta line', () => {
         expect(howStartedText(t, run({ howStarted: 'manual', startedBy: { name: 'admin' } }))).toBe('manually by admin');
         expect(howStartedText(t, run({ howStarted: 'file', startedBy: { name: 'm.jansen' } }))).toBe('new file from m.jansen');
         expect(howStartedText(t, run({ triggerKind: 'cron' }))).toBe('on a schedule');
+        expect(howStartedText(t, run({ triggerKind: 'webhook', mode: 'dry_run', howStarted: 'webhook', startedBy: { name: 'Jo' } }))).toBe('with a webhook sample by Jo');
+        expect(howStartedText(t, run({ triggerKind: 'webhook', mode: 'live' }))).toBe('called by another system');
     });
     it('formats durations and waits', () => {
         expect(formatSeconds(t, 8900)).toBe('8.9 s');

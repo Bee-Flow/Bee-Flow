@@ -1890,11 +1890,18 @@ export interface ApiOperations {
     }>;
     'POST /api/automation/{id}/webhook': Op<{ id: string | number }, UndeclaredQuery, {
         authMode?: 'hmac' | 'header_token';
+        expectedRevision?: string;
         triggerStepId?: string | null;
     }>;
     'DELETE /api/automation/{id}/webhook/{slug}': Op<{ id: string | number; slug: string | number }>;
     'POST /api/automation/{id}/webhook/{slug}/rotate': Op<{ id: string | number; slug: string | number }, UndeclaredQuery, Record<string, never>>;
-    'POST /api/automation/{id}/webhook/{slug}/test': Op<{ id: string | number; slug: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/automation/{id}/webhook/{slug}/test': Op<{ id: string | number; slug: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
+        pauses?: 'real';
+        respond?: 'created' | 'finished';
+        startRequestId?: string;
+        triggerPayload?: Record<string, unknown> | Array<unknown>;
+    }>;
     'GET /api/automation/{id}/webhooks': Op<{ id: string | number }>;
     'GET /api/billing/offered-plans': Op;
     'GET /api/billing/public-plans': Op;

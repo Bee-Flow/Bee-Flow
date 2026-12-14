@@ -154,8 +154,11 @@ export default function useBuilderRuns({
     const toastSettled = useRunNotice(canvasVisible && !formTest, effectiveDef, t);
 
     /** The start request itself: a dry run pauses for real; a live run is a test run of the working copy. */
-    const sendStart = async (mode: FormRunMode, aid: string, body: RunStartBody): Promise<RunStartReply | null | 'declined'> => {
-        if (mode === 'dry') return api.dryRun<RunStartReply>(aid, { ...body, pauses: 'real', respond: 'created' });
+    const sendStart = async (mode: FormRunMode, aid: string, body: RunStartBody, webhookId?: string): Promise<RunStartReply | null | 'declined'> => {
+        if (mode === 'dry') {
+            const request = { ...body, pauses: 'real', respond: 'created' } as const;
+            return webhookId ? api.dryRun<RunStartReply>(aid, request, webhookId) : api.dryRun<RunStartReply>(aid, request);
+        }
         // `test: true` runs the working copy (what is on the canvas). The first
         // run on the caller's own connections waits for a one-time notice
         // (callerNotice.ts); declining starts nothing.
@@ -190,7 +193,7 @@ export default function useBuilderRuns({
      * path, bounded to end after `untilStepId` when it names one). Throws a
      * refusal (the overlay shows it); the header callers swallow it after setError.
      */
-    const startRun = async (mode: FormRunMode, input: StartInput, viaForm: false | { untilStepId?: string | null } = false): Promise<FormRunStartResult> => {
+    const startRun = async (mode: FormRunMode, input: StartInput, viaForm: false | { untilStepId?: string | null } = false, webhookId?: string): Promise<FormRunStartResult> => {
         if (startingRef.current) return { kind: 'declined' };
         startingRef.current = true;
         setBusy(true); setError(null);
@@ -203,7 +206,7 @@ export default function useBuilderRuns({
                 setError(message);
                 return { kind: 'skipped', message };
             }
-            const reply = viaForm ? await sendFormTest(api, mode, aid, body, { confirm, t, untilStepId: viaForm.untilStepId }) : await sendStart(mode, aid, body);
+            const reply = viaForm ? await sendFormTest(api, mode, aid, body, { confirm, t, untilStepId: viaForm.untilStepId }) : await sendStart(mode, aid, body, webhookId);
             return reply === 'declined' ? { kind: 'declined' } : startedFrom(reply, mode);
         } catch (e: unknown) {
             if (noteManagedRefusal(e)) throw e;
@@ -235,8 +238,10 @@ export default function useBuilderRuns({
             return triggerInput(def, tr);
         }).catch(() => {});
     };
-    const onDryRun = (fromTrigger: unknown = null) => fromHeader('dry', fromTrigger);
-    const onRunLive = (fromTrigger: unknown = null) => fromHeader('live', fromTrigger);
+    const onWebhookTest = async (addressId: string, triggerPayload: object): Promise<FormRunStartResult> => {
+        if (blocked() || !addressId) return { kind: 'declined' };
+        return startRun('dry', { triggerPayload }, false, addressId);
+    };
 
     /**
      * The overlay's Submit on page one (formRunContract.ts). The answers ARE the
@@ -316,8 +321,10 @@ export default function useBuilderRuns({
     };
 
     return {
-        formTest, handleExecuteStep, handleRetryFromStep, onDryRun, onRunLive, onFormTestRun, onFollowRun,
-        onRestartWithAnswers, closeFormTest, openFormOverlay, runBlocked,
+        formTest, handleExecuteStep, handleRetryFromStep, onFormTestRun, onFollowRun,
+        onDryRun: (fromTrigger: unknown = null) => fromHeader('dry', fromTrigger),
+        onRunLive: (fromTrigger: unknown = null) => fromHeader('live', fromTrigger),
+        onRestartWithAnswers, onWebhookTest, closeFormTest, openFormOverlay, runBlocked,
     };
 }
 

@@ -708,6 +708,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `triggerStepId` | string or null |  |  |
 | `authMode` | one of `"hmac"`, `"header_token"` |  |  |
 
@@ -727,7 +728,15 @@ No request schema.
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
 
-**Body:** object (no other keys)
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+| `startRequestId` | string |  | pattern `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[...` |
+| `respond` | one of `"created"`, `"finished"` |  |  |
+| `pauses` | `"real"` |  |  |
+| `triggerPayload` | object or array of any |  |  |
 
 ### `GET /api/automation/:id/webhooks`
 
@@ -1359,7 +1368,7 @@ No request schema.
 
 ### `GET /api/automation/form/:token/s/:sid`
 
-**Access:** Signed-in user · Licence feature `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · middleware `trainingGate`, `pollLimiter`
 
 No request schema.
 
