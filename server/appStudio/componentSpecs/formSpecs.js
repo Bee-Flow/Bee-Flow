@@ -103,6 +103,7 @@ const FORM_SPECS = {
             required: { type: 'boolean', default: false },
             rows: { type: 'int', min: 2, max: 10, default: 4 },
             valueFrom: VALUE_FROM,
+            dictation: { type: 'boolean', default: false, since: 5, description: 'Let signed-in users dictate into this field. Microphone starts on request. Local Bee Flow transcription only. The user can edit the text before submitting.' },
             // Slash-snippets. A saved-reply table is only useful if it is
             // reachable while typing; a modal picker three clicks away is not
             // what anyone means by "shortcut".

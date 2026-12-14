@@ -151,6 +151,17 @@ test('an installed Solution starts with its sources paused; the owner\'s confirm
     assert.equal((await runNow()).status, 202);
 });
 
+test('settings show the first dependent rollup and the same minimum as validation', async () => {
+    const group = { layer: 'model', key: 'orders_count', name: 'Monthly orders', recipe: {
+        refresh: 'after_upstream', steps: [{ from: 'orders_raw' }, { group: { by: ['status'] } }],
+    } };
+    const getModel = async () => ({ ...MODEL, tables: [...MODEL.tables, group] });
+    const view = await service.warehouseOverview(app, { ...serviceDeps, getModel });
+    const limit = require('../dataModel/groupGate.mts').groupSchedules(await getModel()).get('conn_orders');
+    assert.deepEqual(view.sources[0].groupSchedule, limit);
+    assert.equal((await overview()).sources[0].groupSchedule, undefined);
+});
+
 test('with the warehouse turned off its tables stay listed with their rows', async () => {
     world.on = false;
     const view = await overview();

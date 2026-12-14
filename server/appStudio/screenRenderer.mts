@@ -34,7 +34,7 @@ export function screenProbe(): ScreenProbe | null {
     return typeof fn === 'function' ? fn : null;
 }
 
-/** Headless renders one builder turn may start, app_screenshot and app_code_render together. */
+/** Shared by screenshots, component renders and automatic checks of saved component tests. */
 export const MAX_RENDERS_PER_TURN = 8;
 export const TURN_RENDERS_SPENT = `That is all ${MAX_RENDERS_PER_TURN} screenshots for this turn — the budget refills on the next one, so nothing is lost. Keep building: make the edits you already know you need, and open the next turn by shooting the screen you changed to confirm it.`;
 

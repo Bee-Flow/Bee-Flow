@@ -62,36 +62,161 @@ A check that is stopped is not retried in another way: there is no older compile
 
 ## Code components
 
-A code component is a typed TSX component of several files that the AI builder writes for one app
-and the owner places like any other part. It is off by default: `STUDIO_APP_CODE_COMPONENTS_ENABLED=1`
-turns it on, and it works only while `STUDIO_APP_CODE_ENABLED` is on. An app with code components is
-a version 4 definition.
+Choose **Custom with AI** when you want the builder to design an entire workflow.
+The same component can fill a screen or appear in several places with different settings.
+To add it to an existing app, ask for a new screen and name the tables, roles and actions
+the screen needs. A blank home page can become the first custom screen.
 
-- **The code** lives in the app's code tree (`components/<Name>/…`, `lib/…`), stored by content
-  hash. The builder writes it with the `app_code_*` tools (list, read, write, edit, delete,
-  component, build, types, promote_block) and declares each component with `app_code_component`:
-  its props (a value, or a `records` binding of a declared shape), its events, variables and
-  targets. A component's props never reach a raw table.
-- **The build** runs on the server: TypeScript 7 checks the tree against the app's data model and
-  esbuild bundles it. A component may import React 19, `@beeflow/app` (`emit`, `useTheme`),
-  `@beeflow/ui` (a virtualised table, form fields, buttons), the vendor libraries this server offers
-  (see `STUDIO_APP_CODE_VENDORS_OFF`) and its own files; any other import fails the build. A
-  green build is pinned in the definition (`code`), and a build a saved version pins is kept, so
-  restoring that version draws again without a rebuild.
-- **In the editor** the palette has a group with the app's declared components, plus "Open
-  code" and "All files", which show the files and the build state read only in a panel on the
-  right. The inspector of an instance turns that instance on or off, sets a fixed value for each
-  simple prop, and shows the component's code.
-- **In the browser** an instance is drawn from the pinned bundle in the same sealed frame as a React
-  block, with the frame runtime of code components. An instance turned off draws nothing; without a
-  green build, or with code components off, a viewer sees nothing and the editor says why.
-- **Publishing** an app with code components needs a green build made for the current schemas and
-  data model; a red, stale or missing build is refused under every review policy.
+If a page contains just one custom component in a single section, choose **Fill screen**.
+**Use in a page** brings back the component bar so you can put content above or below it.
+The component keeps its actions, data and access rules. For a page with several controls,
+create a separate screen or move the other controls first. Choose **Change with AI** to
+prepare an edit for that component. You can read its implementation under **Open code**.
+
+The server setting `STUDIO_APP_CODE_COMPONENTS_ENABLED=1` enables this option when
+`STUDIO_APP_CODE_ENABLED` and the organisation's policy allow it. Code components
+require schema version 4 or later. A code screen requires sign-in. It can run in a
+desktop or phone browser. Open it on the web when using the native mobile client.
+
+### Connect a custom screen
+
+A screen's interface stays in an isolated frame. Bind records to props for small lists
+or declare a query with parameters for larger lists. Use app tables or models that
+the viewer can read. A raw warehouse table cannot be a component's data source.
+
+For example, declare a component called `Stock` with a `find` query, a table row
+shape and the parameters `term` (string) and `cursor` (cursor). On the instance,
+set the query to read the articles table with a filter on its name using
+`{ "param": "term" }`. The generated row type is `Stock_find_Row`.
+
+```tsx
+import { useState } from 'react'
+import { useQuery } from '@beeflow/app'
+
+export default function Stock() {
+    const [term, setTerm] = useState('')
+    const page = useQuery<Stock_find_Row>('find', { term })
+    return <main>
+        <label>Article <input value={term} onChange={e => setTerm(e.target.value)} /></label>
+        {page.loading && <p role="status">Loading…</p>}
+        {page.error && <button onClick={page.refresh}>Try again</button>}
+        <ul>{page.rows.map(row => <li key={row.id}>{row.name}</li>)}</ul>
+        {page.hasMore && <button disabled={page.loadingMore} onClick={page.loadMore}>More</button>}
+    </main>
+}
+```
+
+Changing the search text starts a new read. A delayed result for the previous search
+cannot replace the current one. Use the returned `total` or a measure for totals.
+Pass `null` as the query name to pause a read. Use `query` for one-off reads.
+
+Wire a named event to an app action and pass a value such as `{ id, quantity }` to
+`await emit('receive', value)`. The action can read `value.id` and `value.quantity`.
+Check `ok` before showing success. On success refresh the table or call
+`page.refresh()` for a query. An update of one record can pass its `updated_at`
+stamp to `expectedUpdatedAt` to detect competing changes.
+
+**Logic** lists every event declared by a custom component. Filter by **Not linked**
+to find the missing actions. As the app owner, choose an existing action and
+press **Link**, or use **Set up with AI** to describe the behaviour. The builder
+can link local actions while a separate request for an outbound action awaits
+your decision. Check the destination and the data the action needs before you agree.
+
+A computation or AI action can return a result for the user to review. Declare the
+event with `returns: true`, set a `resultShape` on its sequence and use a **Return**
+step. With `{ "fields": { "title": "string" } }`, only `title` is handed back.
+An absent or mistyped field becomes null. A JSON field can contain a whole object,
+so prefer named fields when you know what the screen needs. Ask for explicit confirmation
+before a separate save action writes the proposal.
+
+### Choose the AI technique
+
+Describe the decision a person needs to make and the information they may use.
+A single app can use several techniques.
+
+| Task | What to request | What to check |
+| --- | --- | --- |
+| Sort requests | Return a category, summary and a short quote from the message using structured output. | Restrict categories to the allowed list and compare the quote with the input. |
+| Read an attachment | Extract rows into an editable preview, with quantities and units in separate fields. | Flag an incomplete extraction and let someone review it before writing rows. |
+| Answer a question | Search a selected knowledge base as the viewer and show sources beside the answer. | Try a question with no matching source and a user without access. |
+| Look up products | Let the AI step search selected app tables under the viewer's access rules. | Use the returned ids to look up current prices. Calculate totals with a formula or a code step. |
+| Record a field note | Add dictation to a multiline input when local transcription is enabled. | Let the user correct or discard the text before submission. |
+
+Keep read, suggest and save actions separate. Review an AI connection when Studio
+asks for permission. A component test can simulate a reply while the real connection
+still awaits approval. For a classification, an allowed-values check with zero repair
+rounds rejects an unexpected category immediately. Additional rounds can use the
+model again and incur costs.
+
+### Build, review and publish
+
+- The builder can declare, write and build a new TSX component in one
+  `app_code_component` call. It can also split files across `components/<Name>/` and
+  `lib/`. `app_code_screen` connects a page to the navigation and role rules.
+- TypeScript checks the code against the app's model. Imports include React,
+  `@beeflow/app`, `@beeflow/ui`, the enabled vendor libraries and the app's own files.
+  App variables, navigation and actions use declared names. Bee Flow resolves them for
+  the particular instance and viewer.
+- Review the files and build status in **Open code**. Use **Logic** to see events and
+  their actions without reading source. Ask the builder to test components with
+  fictional inputs and mocked actions. Try both a wide and narrow screen in **Preview**.
+- A successful build pins a bundle to the draft version. Existing saved versions retain
+  their bundles. Publishing requires a successful build against the current schemas and
+  data model even when a review policy is disabled.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `STUDIO_APP_CODE_BYTES` | `16777216` | The most bytes the code files of one app may hold together. `0` = no limit. |
 | `STUDIO_APP_CODE_VENDORS_OFF` | (empty) | Vendor libraries this server does not offer to code components. |
+
+### Test what happens after a click
+
+In **Tests**, choose **New test** and **Code component**. Pick a window size,
+supply fictional values and add up to eight steps. Use the exact name of a
+button or tab, or a field's label or placeholder. A dropdown takes the visible
+option name. For repeated buttons, give each a unique accessible name such as
+**Review order 42**. A missing, disabled or ambiguous control stops the test.
+
+Select **Phone** and **Check that the page fits without horizontal scrolling**
+to check the width after the last step. Studio compares the content with the space
+inside the component. A table with its own horizontal scrollbar can still fit.
+If the page is wider, the test reports both widths in pixels. The builder gets
+the same measurements from `app_code_render` and can save the check with
+`{ "path": "layout", "op": "fits" }` in `expect`.
+
+Tick the events you expect. For an event that returns a value, enter a sample
+answer and the text the screen should show. A test can then detect a component
+that requested a proposal but displayed only a success message. The component
+runs against simulated answers in its own frame. Check real permissions and
+record changes separately in a draft with test data.
+
+The builder can try the same steps with `app_code_render`. When the builder
+saves a component test with `app_upsert_test`, Studio tries that revision in
+isolation and returns the failing step or check to the builder. The builder
+can repair the component and run the test again. If the renderer is unavailable
+or the turn has run out of renders, the test stays saved without a new pass.
+The assistant shows the outcome below the response. Use **Open tests** to review
+the steps and run them again after changes.
+
+Here is a component test for the mobile layout.
+
+```json
+{
+  "viewport": "mobile",
+  "values": { "title": "Stock review" },
+  "mocks": { "events": { "suggest": "Order 25" } },
+  "journey": [
+    { "fill": "Find article", "value": "A12" },
+    { "click": "Review A12" },
+    { "waitFor": { "text": "Order 25" } }
+  ],
+  "expect": [
+    { "path": "calls", "op": "contains", "value": "emit:suggest" },
+    { "path": "text", "op": "contains", "value": "Order 25" },
+    { "path": "errors", "op": "isEmpty" }
+  ]
+}
+```
 
 ## Turning code in apps off
 

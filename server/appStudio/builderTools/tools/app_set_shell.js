@@ -25,7 +25,7 @@ module.exports = {
     schema: {
         type: 'object',
         properties: {
-            style: { type: ['string', 'null'], enum: [...NAV_STYLES, null], description: 'The navigation style; null goes back to tabs.' },
+            style: { type: ['string', 'null'], enum: [...NAV_STYLES, null], description: 'Use workspace for a grouped sidebar with screen search and shortcuts from items. Null goes back to tabs.' },
             header: { type: ['string', 'null'], enum: ['bar', 'hidden', null], description: 'hidden: no top bar.' },
             items: { type: ['array', 'null'], items: ITEM_SCHEMA, maxItems: 10, description: 'The whole list of links; [] or null removes them.' },
             footerText: { type: ['string', 'null'], description: 'One line under every screen (≤120 characters).' },

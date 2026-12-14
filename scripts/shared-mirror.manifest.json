@@ -387,6 +387,116 @@
             "why": "Which events a component type may carry (a mirror of each type's `events` in the server's COMPONENT_SPECS): the inspector and the phone read one list; core/logic/events.ts re-exports it, and catalogLockstep.test.js still pins it against the server spec."
         },
         {
+            "source": "agent-hub/src/components/admin/Studio/AppStudio/inspector/operationEvents.ts",
+            "target": "mobile/src/features/app-studio/mirror/operationEvents.ts",
+            "transform": "none",
+            "why": "Give the same names to queue, planner and estimate events on both clients."
+        },
+        {
+            "source": "server/shared/appDefinition",
+            "target": "mobile/src/features/app-studio/mirror/definition",
+            "transform": "none",
+            "include": [
+                "clientTriggers.mjs",
+                "stepFlow.mjs",
+                "stepKinds.generated.mjs",
+                "actionRefs.mjs"
+            ],
+            "why": "Read ordered event bindings and walk nested action steps in exactly the same order as the server. No action runs in this read-only model."
+        },
+        {
+            "source": "server/shared/blockTemplate",
+            "target": "mobile/src/features/app-studio/mirror/blockTemplate",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../expr/index.mjs",
+                    "@/shared/expr"
+                ]
+            ],
+            "why": "The action reference reader inspects the cleaned template to exclude stale event mappings. Use the same parser as the server and web editor."
+        },
+        {
+            "source": "agent-hub/src/components/admin/Studio/AppStudio/state/codeDeclarations.ts",
+            "target": "mobile/src/features/app-studio/mirror/codeDeclarations.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../inspector/appDefinition",
+                    "../core/types"
+                ]
+            ],
+            "why": "Show declared events even before they are connected, without importing the web editor or runtime."
+        },
+        {
+            "source": "agent-hub/src/components/admin/Studio/AppStudio/state/actionSteps.ts",
+            "target": "mobile/src/features/app-studio/mirror/actionSteps.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@shared/appDefinition/stepFlow.mjs",
+                    "./definition/stepFlow.mjs"
+                ],
+                [
+                    "../inspector/appDefinition",
+                    "../core/types"
+                ]
+            ],
+            "why": "Keep the step paths in the Logic view aligned, including conditional branches and error handlers."
+        },
+        {
+            "source": "agent-hub/src/components/admin/Studio/AppStudio/editor/logicTriggers.ts",
+            "target": "mobile/src/features/app-studio/mirror/logicTriggers.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "../state/codeDeclarations",
+                    "./codeDeclarations"
+                ],
+                [
+                    "@shared/appDefinition/actionRefs.mjs",
+                    "./definition/actionRefs.mjs"
+                ],
+                [
+                    "@shared/appDefinition/clientTriggers.mjs",
+                    "./definition/clientTriggers.mjs"
+                ],
+                [
+                    "@/hooks/useTranslation",
+                    "@/core/i18n"
+                ],
+                [
+                    "../inspector/appDefinition",
+                    "../core/types"
+                ],
+                [
+                    "../state/actionSteps",
+                    "./actionSteps"
+                ],
+                [
+                    "../state/triggerOps",
+                    "../core/logic/triggerInputs"
+                ],
+                [
+                    "../state/serverTriggerOps",
+                    "../core/logic/triggerInputs"
+                ],
+                [
+                    "./logicRows.helpers",
+                    "../core/logic/events"
+                ],
+                [
+                    "./logicRows.types",
+                    "../core/logic/rows"
+                ],
+                [
+                    "./logicRows.types2",
+                    "../core/logic/rows"
+                ]
+            ],
+            "why": "Use one traversal for named component events, action lists, screen and app triggers, and nested action calls. The mobile inputs are metadata only."
+        },
+        {
             "source": "agent-hub/src/components/admin/Studio/AppStudio/runtime/reportClauses.ts",
             "target": "mobile/src/features/app-studio/mirror/reportClauses.ts",
             "transform": "none",

@@ -56,7 +56,7 @@ export interface DatabaseDeps extends Reads {
     /** The owner's saved PostgreSQL connection by id, or null (not theirs, revoked, or gone). */
     postgresCreds(ownerId: string, connectionId: string): Promise<PostgresCreds | null>;
     /** The owner's Firebird connection, or null. */
-    firebirdCreds(ownerId: string): Promise<FirebirdCreds | null>;
+    firebirdCreds(ownerId: string, connectionId?: string): Promise<FirebirdCreds | null>;
     /** The host a source was confirmed with (sourceState.mts), or null. */
     confirmedHost(appId: string, sourceId: string): Promise<string | null>;
 }
@@ -183,7 +183,7 @@ async function readWith(config: DatabaseConfig, q: { ownerId: string; built: Bui
         assertSameHost(creds.host, q.host);
         return deps.postgres(creds, built.sql, built.values, { maxRows, timeZone: zone });
     }
-    const creds = await deps.firebirdCreds(ownerId);
+    const creds = await deps.firebirdCreds(ownerId, config.connection);
     if (!creds) throw new DatabaseReadError('connection_unavailable', 'The Firebird connection is not set: add it in Settings → Connections.');
     assertSameHost(creds.host, q.host);
     return deps.firebird(creds, built.sql, built.values, { maxRows });
@@ -195,7 +195,7 @@ export function realDatabaseDeps(): DatabaseDeps {
     const firebird = () => (nodeRequire('../../core/sourceDatabases/firebirdPort.mts') as typeof import('../../core/sourceDatabases/firebirdPort.mts')).firebirdPort();
     return {
         postgresCreds: async (ownerId, connectionId) => (nodeRequire('./databaseConnections.mts') as typeof import('./databaseConnections.mts')).postgresCredsOf(ownerId, connectionId),
-        firebirdCreds: async (ownerId) => firebird().credsOf(ownerId),
+        firebirdCreds: async (ownerId, connectionId) => (nodeRequire('./databaseConnections.mts') as typeof import('./databaseConnections.mts')).firebirdCredsOf(ownerId, connectionId),
         confirmedHost: async (appId, sourceId) => (await (nodeRequire('./sourceState.mts') as typeof import('./sourceState.mts')).sourceStates().statesOf(appId)).get(sourceId)?.confirmedHost ?? null,
         postgres: (creds, sql, values, o) => readPostgres(creds, sql, values, o),
         firebird: async (creds, sql, values, o) => {

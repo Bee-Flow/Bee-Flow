@@ -1,6 +1,8 @@
-import { Clock, Eraser, Link2, Loader2, Plug, Plus, Rows3, Share2, Table2, Trash2, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { Clock, Database, Workflow, Eraser, Link2, Loader2, Plug, Plus, Rows3, Share2, Table2, Trash2, UserRound } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
 import type { LucideIcon } from 'lucide-react';
-import { tableSourceOf } from './tablesManagerModel';
+import { isWarehouseTable, tableSourceOf } from './tablesManagerModel';
 import type { ModelTable, TableSource } from './tablesManagerModel';
 import type { ManagerTab } from './useDataModel';
 import useTranslation from '@/hooks/useTranslation';
@@ -16,14 +18,16 @@ interface TabBarProps {
 /** Tabs: Tables ↔ Rows ↔ Relationships ↔ Connectors ↔ People — all over the one model. */
 export function ManagerTabBar({ activeTab, onTab, selected, selectedSaved, selectedSource }: TabBarProps) {
     const { t } = useTranslation();
+    const managed = isWarehouseTable(selected);
+    const layerHint = t('studio_workspace.rows_layer', 'View loaded rows in Sources or Transform.');
     const tabs: Array<{ id: ManagerTab; label: string; Icon: LucideIcon; disabled?: boolean; title?: string }> = [
         { id: 'tables', label: t('studio_apps_tables.manager.tab_tables', 'Tables'), Icon: Table2 },
         {
             id: 'rows',
             label: t('studio_apps_tables.manager.tab_rows', 'Rows'),
             Icon: Rows3,
-            disabled: !selectedSaved || !!selectedSource,
-            title: selectedSource
+            disabled: !selectedSaved || !!selectedSource || managed,
+            title: managed ? layerHint : selectedSource
                 ? t('app_studio.tables.rows_linked_title', 'These rows live in a Studio table — open it there to edit them.')
                 : t('studio_apps_tables.manager.rows_unsaved_title', 'Save the table first — until then there is nowhere to keep its rows.'),
         },
@@ -32,7 +36,7 @@ export function ManagerTabBar({ activeTab, onTab, selected, selectedSaved, selec
         { id: 'people', label: t('studio_apps_tables.manager.tab_people', 'People'), Icon: UserRound },
     ];
     return (
-        <div className="mb-3 flex items-center gap-1 border-b border-[var(--border-default)]">
+        <div className="studio-table-tabs mb-3 flex items-center gap-1 border-b border-[var(--border-default)]">
             {tabs.map((tab) => (
                 <button
                     key={tab.id}
@@ -41,18 +45,13 @@ export function ManagerTabBar({ activeTab, onTab, selected, selectedSaved, selec
                     disabled={tab.disabled}
                     title={tab.disabled ? tab.title : undefined}
                     className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm -mb-px border-b-2 ${tab.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-                    style={{
-                        borderColor: activeTab === tab.id ? 'var(--accent-primary)' : 'transparent',
-                        color: activeTab === tab.id ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                        fontWeight: activeTab === tab.id ? 600 : 400,
-                    }}
                     aria-current={activeTab === tab.id ? 'page' : undefined}
                 >
                     <tab.Icon className="h-3.5 w-3.5" aria-hidden="true" />
                     {tab.label}
                 </button>
             ))}
-            {selectedSource ? (
+            {activeTab !== 'tables' ? null : managed ? <span className="ml-auto pr-1 text-xs text-[var(--ui-text-muted)]">{layerHint}</span> : selectedSource ? (
                 <span className="ml-auto pr-1 text-xs text-[var(--text-tertiary)]">
                     {t('app_studio.tables.rows_linked_hint', 'Rows come from a Studio table.')}
                 </span>
@@ -121,34 +120,38 @@ function HeldMark() {
 }
 
 /** One table in the list, with its kind's icon, badge and delete button. */
-function TableListRow({ tbl, selected, isSaved, held = false, onSelect, onDelete, onEmpty }: { tbl: ModelTable; selected: boolean; isSaved: boolean; held?: boolean; onSelect: () => void; onDelete: () => void; onEmpty?: () => void }) {
-    const { t } = useTranslation();
+function tablePresentation(tbl: ModelTable, isSaved: boolean, onEmpty?: () => void) {
     // The kind decides the icon, the label and — for a linked table — the
     // row's accessible name. A table with its own storage keeps exactly the
     // name it had: that is the existing kind, and it keeps working.
     const src = tableSourceOf(tbl);
-    const SourceIcon = src ? Link2 : Table2;
+    const SourceIcon = tbl.layer === 'raw' ? Database : tbl.layer === 'model' ? Workflow : src ? Link2 : Table2;
+    return { icon: <SourceIcon className="h-4 w-4 shrink-0" aria-hidden />, src, canEmpty: !!onEmpty && isSaved && !src && !isWarehouseTable(tbl), canDelete: !isWarehouseTable(tbl) };
+}
+
+function TableListRow({ tbl, selected, isSaved, held = false, onSelect, onDelete, onEmpty }: { tbl: ModelTable; selected: boolean; isSaved: boolean; held?: boolean; onSelect: () => void; onDelete: () => void; onEmpty?: () => void }) {
+    const { t } = useTranslation();
+    const { icon, src, canEmpty, canDelete } = tablePresentation(tbl, isSaved, onEmpty);
     const name = tbl.name || tbl.key;
     return (
-        <div className="group flex items-center gap-1">
+        <div className="studio-table-choice group flex items-center gap-1" data-selected={selected}>
             <button
+                title={name}
+                aria-pressed={selected}
                 type="button"
                 onClick={onSelect}
                 aria-label={src
                     ? t('app_studio.tables.source_row_label', '{name} — linked to a Studio table', { name })
                     : undefined}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm"
-                style={{
-                    background: selected ? 'var(--bg-tertiary)' : 'transparent',
-                    color: 'var(--text-primary)',
-                }}
             >
-                <SourceIcon
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: src ? 'var(--accent-primary)' : 'var(--text-tertiary)' }}
-                    aria-hidden="true"
-                />
-                <span className="truncate">{name}</span>
+                {icon}
+                <span className="min-w-0 flex-1">
+                    <span className="block truncate">{name}</span>
+                    <span aria-hidden className="block truncate text-xs text-[var(--ui-text-muted)]">
+                        {tbl.key}{tbl.key ? ' · ' : ''}{tbl.fields?.length || 0}
+                    </span>
+                </span>
                 {held ? <HeldMark /> : null}
                 {src ? (
                     <span className="ml-auto shrink-0 text-[9px] uppercase tracking-wide text-[var(--text-tertiary)]">
@@ -158,7 +161,7 @@ function TableListRow({ tbl, selected, isSaved, held = false, onSelect, onDelete
                     <span className="ml-auto text-[9px] uppercase tracking-wide text-[var(--accent-primary)]">{t('studio_apps_tables.manager.new_badge', 'New')}</span>
                 ) : null}
             </button>
-            {onEmpty && isSaved && !src ? (
+            {canEmpty ? (
                 <button
                     type="button"
                     aria-label={t('studio_apps_tables.empty.empty_named', 'Empty {name}', { name })}
@@ -169,8 +172,9 @@ function TableListRow({ tbl, selected, isSaved, held = false, onSelect, onDelete
                     <Eraser className="h-3.5 w-3.5" />
                 </button>
             ) : null}
-            <button
+            {canDelete && <button
                 type="button"
+                title={t('studio_apps_tables.manager.delete_named', 'Delete {name}', { name })}
                 aria-label={t('studio_apps_tables.manager.delete_named', 'Delete {name}', { name })}
                 onClick={onDelete}
                 // Always visible. A destructive action hidden behind hover is
@@ -180,7 +184,7 @@ function TableListRow({ tbl, selected, isSaved, held = false, onSelect, onDelete
                 className="p-1 rounded opacity-60 hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--bg-card-hover)] transition-opacity text-[var(--error)]"
             >
                 <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            </button>}
         </div>
     );
 }
@@ -188,29 +192,36 @@ function TableListRow({ tbl, selected, isSaved, held = false, onSelect, onDelete
 /** The app's tables, left of the designer. */
 export function TableList({ tables, selectedId, savedIds, onSelect, onDelete, onAdd, onEmpty, onEmptyAll, heldIds }: TableListProps) {
     const { t } = useTranslation();
+    const [query, setQuery] = useState('');
+    const match = query.trim().toLocaleLowerCase();
+    const shown = tables.filter((t) => [t.name, t.key].some((v) => v?.toLocaleLowerCase().includes(match)));
     return (
-        <div className="w-56 shrink-0 border-r pr-3 flex flex-col gap-1 border-[var(--border-default)]">
+        <div className="studio-table-rail">
+            <SearchField wrapperClassName="studio-search" value={query} onChange={setQuery} label={t('studio_workspace.table_search', 'Search tables')} />
+            <div className="studio-table-choices">
             {tables.length === 0 ? (
                 <p className="px-1 py-2 text-xs text-[var(--text-tertiary)]">
                     {t('studio_apps_tables.manager.no_tables', 'No tables yet. Add one to store records.')}
                 </p>
-            ) : tables.map((tbl) => (
+            ) : shown.map((tbl) => (
                 <TableListRow key={tbl.id} tbl={tbl} selected={tbl.id === selectedId} isSaved={savedIds.has(tbl.id)} held={!!heldIds?.has(tbl.id)}
                     onSelect={() => onSelect(tbl.id)} onDelete={() => onDelete(tbl.id)} onEmpty={onEmpty ? () => onEmpty(tbl.id) : undefined} />
             ))}
+            {query && !shown.length ? <span role="status" className="text-sm">{t('studio_workspace.no_match', 'No matching tables.')}</span> : null}
+            </div>
             <button
                 type="button"
-                onClick={onAdd}
-                className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-dashed px-2 py-1.5 text-xs border-[var(--border-default)] text-[var(--text-secondary)]"
+                onClick={() => { setQuery(''); onAdd(); }}
+                className="studio-table-new mt-1 inline-flex items-center gap-1.5 rounded-md border border-dashed px-2 py-1.5 text-xs border-[var(--border-default)] text-[var(--text-secondary)]"
             >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('studio_apps_tables.manager.new_table', 'New table')}
             </button>
-            {onEmptyAll && tables.some((tbl) => savedIds.has(tbl.id)) ? (
+            {onEmptyAll && tables.some((tbl) => savedIds.has(tbl.id) && !isWarehouseTable(tbl) && !tableSourceOf(tbl)) ? (
                 <button
                     type="button"
                     onClick={onEmptyAll}
-                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-[var(--error)] hover:bg-[var(--bg-card-hover)]"
+                    className="studio-table-empty inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-[var(--error)] hover:bg-[var(--bg-card-hover)]"
                 >
                     <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
                     {t('studio_apps_tables.empty.empty_all', 'Empty all tables')}

@@ -33,11 +33,12 @@ const ROWS = [{ id: 'r1', title: 'One' }, { id: 'r2', title: 'Two' }, { id: 'r3'
 
 describe('pagination: the pure part', () => {
     it('offers exactly the modes the spec declares, per type', () => {
-        for (const [type, spec] of Object.entries(COMPONENT_SPECS as Record<string, { props: Record<string, { values?: unknown[]; since?: number }> }>)) {
+        for (const [type, spec] of Object.entries(COMPONENT_SPECS as Record<string, { since?: number; props: Record<string, { values?: unknown[]; since?: number }> }>)) {
             const prop = spec.props.pagination;
             if (!prop) { expect(PAGINATION_MODES[type]).toBeUndefined(); continue; }
             expect(PAGINATION_MODES[type]).toEqual(prop.values);
-            expect(prop.since).toBe(3);
+            // On new component types, pagination ships and defaults with the type.
+            expect(prop.since ?? spec.since).toBe(['table', 'list', 'data_grid'].includes(type) ? 3 : 5);
         }
     });
 
@@ -133,6 +134,30 @@ const tableNode = (props: Record<string, unknown>) => ({
 }) as NodeProps['node'];
 
 describe('a paged list and table', () => {
+    const options = { match: 'any', fields: ['title', 'client'], expand: [{ field: 'client' }], orderBy: [{ field: 'title', dir: 'desc' }] };
+    const withNames = () => mount(<AppTable node={tableNode({ source: { ...SOURCE, ...options }, pagination: 'loadMore' })} />);
+
+    it('sends the same display fields, order and match on every page, including linked labels', async () => {
+        withNames();
+        await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+        await screen.findByText('Three');
+        expect(reads).toMatchObject([options, { ...options, cursor: 'c2' }]);
+    });
+
+    it('keeps the query intact when the host only serves individual requests', async () => {
+        let query = new URLSearchParams();
+        vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+            if (String(url).includes('/data/batch')) return Response.json({}, { status: 404 });
+            query = new URL(String(url), window.location.href).searchParams;
+            return Response.json({ records: ROWS });
+        });
+        withNames();
+        await screen.findByText('Two');
+        for (const [key, value] of Object.entries(options)) {
+            expect(query.get(key)).toBe(typeof value === 'string' ? value : JSON.stringify(value));
+        }
+    });
+
     it('loadMore: page one with its total, then the next page joined under it', async () => {
         mount(<AppList node={listNode({ pagination: 'loadMore' })} />);
         expect(await screen.findByText('Two')).toBeTruthy();

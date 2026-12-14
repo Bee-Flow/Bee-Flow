@@ -102,9 +102,9 @@ const CLIENT_STEPS: Record<string, ClientStepHandler> = {
             window.open(url, step.newTab === false ? '_self' : '_blank', 'noopener,noreferrer');
         }
     },
-    open_modal: (_env, step) => { if (step.modalId) openAppModal(step.modalId); },
-    close_modal: (_env, step) => { if (step.modalId) closeAppModal(step.modalId); },
-    reset_form: (_env, step) => { if (typeof step.form === 'string' && step.form) resetAppForm(step.form); },
+    open_modal: (env, step) => { if (step.modalId) openAppModal(step.modalId, env.ctx.ui); },
+    close_modal: (env, step) => { if (step.modalId) closeAppModal(step.modalId, env.ctx.ui); },
+    reset_form: (env, step) => { if (typeof step.form === 'string' && step.form) resetAppForm(env.ctx.ui?.channel(step.form) ?? step.form); },
     download_file: downloadFile,
     confirm: async ({ ctx, liveBag }, step, st) => {
         const ask = ctx.live.current.confirm || ((st2: RunStep) => defaultConfirm(st2, ctx.tr));

@@ -10,6 +10,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { Checkbox, Select, TextField } from '@/ui/fields';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import Labeled from './Labeled';
+import ScheduleField from './ScheduleField';
 import PreviewGrid, { profilesOf } from './query/PreviewGrid';
 import { dateOrderText, decimalText, personalKindText, strategyNoteText, strategyText, typeText } from './sourcesModel';
 import { WIZARD_FIELD_TYPES, needsFormat, polls, setField, toggleField, toggleKey, togglePersonal } from './sourceWizardModel';
@@ -23,6 +24,30 @@ type Set = (fn: (s: WizardState) => WizardState) => void;
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
 const NOTE = 'text-xs text-[var(--text-secondary)]';
 
+function KeyPicker({ state: s, set, candidates, t }: { state: WizardState; set: Set; candidates: string[][]; t: T }) {
+    const available = new Set(s.fields.map((f) => f.key));
+    const suggestions = candidates.filter((key) => key.length && key.every((part) => available.has(part))).slice(0, 3);
+    return (
+        <fieldset className="studio-key-picker">
+            <legend className="mb-1 text-xs font-medium text-[var(--text-primary)]">{t('studio_warehouse.wizard.key', 'Which columns identify a row?')}</legend>
+            <p className={NOTE}>{t('studio_workspace.key_note', 'Pick a stable identifier such as an order number. Select multiple columns if only the combination is unique.')}</p>
+            {suggestions.length ? <div className="studio-key-suggestions">
+                <span>{t('studio_workspace.recommended_keys', 'Suggested from this sample')}</span>
+                {suggestions.map((key) => (
+                    <button key={key.join('+')} type="button" onClick={() => set((x) => ({ ...x, key: [...key] }))}>
+                        {t('studio_workspace.key_recommendation', 'Use {keys}', { keys: key.join(' + ') })}
+                    </button>
+                ))}
+            </div> : null}
+            <div className="studio-key-options">{s.fields.map((f) => (
+                <label key={f.key} className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <Checkbox checked={s.key.includes(f.key)} onChange={() => set((x) => toggleKey(x, f.key))} />{f.key}
+                </label>
+            ))}</div>
+        </fieldset>
+    );
+}
+
 export function PreviewStep({ inspection: insp, state: s, set, t }: { inspection: WizardInspection; state: WizardState; set: Set; t: T }) {
     const strategies = (['full', 'incremental', 'append'] as const).map((id) => ({ id, label: strategyText(id, t) }));
     const unchecked = insp.scanUnavailable?.columns ?? [];
@@ -33,34 +58,45 @@ export function PreviewStep({ inspection: insp, state: s, set, t }: { inspection
             {(insp.renamed ?? []).map((r) => <p key={r.from} className={NOTE} role="status">{t('studio_warehouse.wizard.renamed', 'The column "{from}" is kept as "{to}": the table uses "{from}" for itself.', { from: r.from, to: r.to })}</p>)}
             {s.skipped.length ? <p className={NOTE} role="status">{t('studio_warehouse.wizard.skipped', 'These columns cannot be kept under their name and are left out: {columns}.', { columns: s.skipped.join(', ') })}</p> : null}
             <PreviewGrid columns={profilesOf(insp.columns, insp.personalColumns, insp.read, unchecked)} rows={insp.rows} maxRows={20} />
-            <fieldset className="flex flex-col gap-1">
-                <legend className="mb-1 text-xs font-medium text-[var(--text-primary)]">{t('studio_warehouse.wizard.key', 'Which columns identify a row?')}</legend>
-                {s.fields.map((f) => (
-                    <label key={f.key} className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                        <Checkbox checked={s.key.includes(f.key)} onChange={() => set((x) => toggleKey(x, f.key))} />{f.key}
-                    </label>
-                ))}
-            </fieldset>
+            <KeyPicker state={s} set={set} candidates={insp.keyCandidates} t={t} />
             {s.kind === 'push' ? <VersionChoice state={s} set={set} t={t} /> : (
                 <>
                     <SegmentedControl options={strategies} value={s.strategy} label={t('studio_warehouse.wizard.strategy', 'What each load does')} onChange={(strategy: Strategy) => set((x) => ({ ...x, strategy }))} />
                     <p className={MUTED}>{strategyNoteText(s.strategy, t)}</p>
                 </>
             )}
-            {s.kind === 'database' && s.strategy === 'incremental' ? (
+            {s.strategy === 'incremental' && <CursorChoice state={s} set={set} candidates={insp.cursorCandidates} t={t} />}
+        </>
+    );
+}
+
+/** Suggestions are a short list. A wide source can have many valid change columns. */
+function CursorChoice({ state: s, set, candidates, t }: { state: WizardState; set: Set; candidates: string[]; t: T }) {
+    const fields = s.fields.filter((f) => f.include && ['number', 'date', 'datetime', 'text'].includes(f.type));
+    const suggested = candidates.filter((key) => fields.some((f) => f.key === key));
+    const others = fields.filter((f) => !suggested.includes(f.key));
+    const selected = fields.find((f) => f.key === s.cursor);
+    return (
+        <div className="space-y-2">
+            <Labeled label={t('studio_workspace.change_column', 'Change column')}>{(id) => (
+                <Select id={id} value={s.cursor} onChange={(e) => { const cursor = e.target.value; set((x) => ({ ...x, cursor })); }}>
+                    <option value="">{t('studio_warehouse.wizard.choose', 'Choose…')}</option>
+                    {suggested.length > 0 && <optgroup label={t('studio_workspace.recommended_keys', 'Suggested from this sample')}>
+                        {suggested.map((key) => <option key={key} value={key}>{key}</option>)}
+                    </optgroup>}
+                    {others.length > 0 && <optgroup label={t('studio_workspace.other_columns', 'Other columns')}>
+                        {others.map((f) => <option key={f.key} value={f.key}>{f.key}</option>)}
+                    </optgroup>}
+                </Select>
+            )}</Labeled>
+            <p className={NOTE}>{t('studio_workspace.change_note', 'Use a version number or modification date that increases with every update. Rows with the same value are checked again.')}</p>
+            {selected && s.key.includes(selected.key) && <p className={NOTE} role="status">{t('studio_workspace.key_as_change', 'A fixed row ID can miss updates to existing rows. Choose a value that also changes when you edit a row.')}</p>}
+            {s.kind === 'database' && (selected?.type === 'datetime' || selected?.type === 'date') && (
                 <Labeled label={t('studio_warehouse.db.timezone', 'Time zone of the source, for its change column (empty: UTC)')}>{(id) => (
                     <TextField id={id} value={s.database.timezone} placeholder="Europe/Amsterdam" onChange={(e) => { const timezone = e.target.value; set((x) => ({ ...x, database: { ...x.database, timezone } })); }} />
                 )}</Labeled>
-            ) : null}
-            {s.strategy === 'incremental' ? (
-                <Labeled label={t('studio_warehouse.wizard.cursor', 'Change column: a column whose value goes up with every change (for example "changed on")')}>{(id) => (
-                    <Select id={id} value={s.cursor} onChange={(e) => { const cursor = e.target.value; set((x) => ({ ...x, cursor })); }}>
-                        <option value="" />
-                        {(insp.cursorCandidates.length ? insp.cursorCandidates : s.fields.map((f) => f.key)).map((k) => <option key={k} value={k}>{k}</option>)}
-                    </Select>
-                )}</Labeled>
-            ) : null}
-        </>
+            )}
+        </div>
     );
 }
 
@@ -79,11 +115,12 @@ function VersionChoice({ state: s, set, t }: { state: WizardState; set: Set; t: 
     );
 }
 
-export function TableStep({ state: s, set, t }: { state: WizardState; set: Set; t: T }) {
+export function TableStep({ state: s, set, t, minimum }: { state: WizardState; set: Set; t: T; minimum: number }) {
     return (
         <>
             <Labeled label={t('studio_warehouse.wizard.table_key', 'Technical name of the table')}>{(id) => <TextField id={id} value={s.tableKey} onChange={(e) => { const tableKey = e.target.value; set((x) => ({ ...x, tableKey })); }} />}</Labeled>
-            <ul className="flex flex-col gap-2" aria-label={t('studio_warehouse.wizard.columns', 'Columns')}>
+            <p className="text-sm font-semibold">{keptLabel(s, t)}</p>
+            <ul className="studio-import-columns" aria-label={t('studio_warehouse.wizard.columns', 'Columns')}>
                 {s.fields.map((f) => <ColumnRow key={f.key} field={f} set={set} t={t} />)}
             </ul>
             {s.strategy === 'full' ? (
@@ -94,7 +131,7 @@ export function TableStep({ state: s, set, t }: { state: WizardState; set: Set; 
             ) : null}
             {s.kind === 'file' ? <p className={MUTED}>{t('studio_warehouse.wizard.file_no_schedule', 'An uploaded file does not change, so it loads only when you choose. To load new rows, add the new file as a source.')}</p> : null}
             {s.kind === 'push' ? <p className={MUTED}>{t('studio_warehouse.push.no_schedule', 'A source that is sent rows loads them within seconds of their arrival; it has no schedule.')}</p> : null}
-            {polls(s) ? <Labeled label={t('studio_warehouse.wizard.schedule', 'Load every … minutes (empty: only when you choose)')}>{(id) => <TextField id={id} value={s.everyMinutes} inputMode="numeric" onChange={(e) => { const everyMinutes = e.target.value.trim(); set((x) => ({ ...x, everyMinutes })); }} />}</Labeled> : null}
+            {polls(s) && <ScheduleField value={s.everyMinutes} minimum={minimum} onChange={(everyMinutes) => set((x) => ({ ...x, everyMinutes }))} />}
             <Labeled label={t('studio_warehouse.wizard.freshness', 'How far behind may the table be? Minutes (empty: no goal)')}>{(id) => <TextField id={id} value={s.freshnessMinutes} inputMode="numeric" onChange={(e) => { const freshnessMinutes = e.target.value.trim(); set((x) => ({ ...x, freshnessMinutes })); }} />}</Labeled>
             <p className={MUTED}>{t('studio_warehouse.wizard.freshness_note', 'You get one message when the table falls behind this goal, and one when it is up to date again.')}</p>
         </>
@@ -145,9 +182,39 @@ function PersonalMark({ field: f, set, t }: { field: WizardField; set: Set; t: T
     );
 }
 
-export function ReviewStep({ trial, t }: { trial: WizardTrial | null; t: T }) {
+function keptLabel(state: WizardState, t: T) {
+    return t('studio_workspace.kept', '{kept} of {total} columns', {
+        kept: state.fields.filter((f) => f.include).length, total: state.fields.length,
+    });
+}
+
+function LoadSummary({ state: s, t }: { state: WizardState; t: T }) {
+    const count = s.fields.filter((f) => f.include && f.marked).length;
+    const frequency = s.kind === 'push' ? t('studio_workspace.review_sent', 'When rows arrive')
+        : polls(s) && s.everyMinutes ? t('studio_workspace.review_every', 'Every {minutes} minutes', { minutes: s.everyMinutes })
+            : t('studio_workspace.review_manual', 'On request');
+    const changes = s.reconcile ? t('studio_workspace.review_reconcile', 'Mark missing rows as deleted')
+        : t('studio_workspace.review_keep', 'Keep missing rows');
+    const summary = [
+        [t('studio_workspace.review_target', 'Destination'), s.name.trim() ? `${s.name.trim()} · ${s.tableKey}` : s.tableKey],
+        [t('studio_workspace.review_key', 'Row identifier'), s.key.join(' + ')],
+        [t('studio_warehouse.wizard.columns', 'Columns'), keptLabel(s, t)],
+        [t('studio_workspace.review_personal', 'Marked as personal'), count === 1 ? t('studio_workspace.review_1', '1 column') : t('studio_workspace.review_scan', '{count} columns', { count })],
+        [t('studio_workspace.review_method', 'Load method'), strategyText(s.strategy, t)],
+        [t('studio_workspace.review_frequency', 'Load frequency'), frequency],
+        ...(s.strategy === 'full' ? [[t('studio_workspace.review_changes', 'Changes'), changes]] : []),
+    ];
+    return (
+        <dl aria-label={t('studio_workspace.review_load', 'Load settings')} className="studio-load-summary">
+            {summary.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
+    );
+}
+
+export function ReviewStep({ trial, state, t }: { trial: WizardTrial | null; state: WizardState; t: T }) {
     return (
         <>
+            <LoadSummary state={state} t={t} />
             {trial ? <TrialSummary trial={trial} where="wizard" /> : <p className={NOTE}>{t('studio_warehouse.push.no_trial', 'A source that is sent rows has no test load. After you add and confirm it, make its address and secret in its settings; the other system sends its rows there.')}</p>}
             <p className={MUTED}>{t('studio_warehouse.wizard.draft_note', 'The source is added as a draft. It loads nothing until you confirm it on the Sources tab.')}</p>
         </>

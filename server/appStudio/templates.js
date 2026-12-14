@@ -166,6 +166,9 @@ const TEMPLATES = [
     // (the module header names the automations to connect).
     // ------------------------------------------------------------------
     require('./templates/appBomPricing'),
+
+    // Schema 5, installed with an illustrative schedule for the current week.
+    require('./templates/projectDesk/template.mts').template,
 ];
 
 /**
@@ -181,9 +184,11 @@ function templateVersion(t) {
 }
 
 function listTemplates() {
-    // Gallery view — everything except the heavy fields (definition, dataModel,
-    // seed rows, dataset descriptors and the files). The gallery only needs the metadata.
-    return TEMPLATES.map(({ definition, dataModel, seed, datasets, assets, ...meta }) => ({ ...meta, version: templateVersion(meta) }));
+    // Keep installation settings, sample people, rows and files out of gallery responses.
+    return TEMPLATES.map(t => ({
+        id: t.id, title: t.title, description: t.description, category: t.category,
+        icon: t.icon, tags: t.tags, version: templateVersion(t),
+    }));
 }
 
 /**
@@ -200,5 +205,5 @@ function getTemplate(id) {
 module.exports = { TEMPLATES, listTemplates, getTemplate, templateVersion };
 
 /**
- * @typedef {{ id: string, version?: number, title: string, description: string, category: string, icon: string, tags: string[], definition: Record<string, unknown>, dataModel?: Record<string, unknown>, seed?: Record<string, Record<string, unknown>[]>, datasets?: Record<string, unknown>[], assets?: Array<{ id: string, mime: string, sha256: string, size: number, data: string }> }} Template
+ * @typedef {{ id: string, version?: number, title: string, description: string, category: string, icon: string, tags: string[], definition: Record<string, unknown>, dataModel?: Record<string, unknown>, seedWeek?: string, seed?: Record<string, Record<string, unknown>[]>, datasets?: Record<string, unknown>[], assets?: Array<{ id: string, mime: string, sha256: string, size: number, data: string }> }} Template
  */

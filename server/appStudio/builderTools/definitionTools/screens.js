@@ -19,20 +19,7 @@ const { idHint, adoptCanonical } = require('../shared');
 const { sectionKeyPatch, SECTION_KEY_NAMES } = require('./sectionKeyArgs.mts');
 
 
-/**
- * The untouched default screen a new app starts with: the only screen, still
- * called Home, and nothing on it. A build's FIRST screen takes its place
- * (measured 2026-09-14: every playbook app kept an empty "Home" beside the
- * screens the model added — the person opened the app on a blank page).
- */
-function untouchedDefaultScreen(def) {
-    const screens = Array.isArray(def?.screens) ? def.screens : [];
-    if (screens.length !== 1) return null;
-    const scr = screens[0];
-    if (!scr || String(scr.name || '').trim().toLowerCase() !== 'home') return null;
-    const empty = (scr.sections || []).every((sec) => !sec || !Array.isArray(sec.children) || sec.children.length === 0);
-    return empty ? scr : null;
-}
+const { untouchedDefaultScreen } = require('../../../shared/appDefinition/definitionOps.mjs');
 
 function applyAddScreen(draftWrap, args) {
     const maxScreens = appBudgets().screens;
@@ -73,6 +60,7 @@ function applyAddScreen(draftWrap, args) {
     if (typeof args?.icon === 'string') patch.icon = args.icon;
     if (typeof args?.showInNav === 'boolean') patch.showInNav = args.showInNav;
     if (args?.maxWidth !== undefined) patch.maxWidth = args.maxWidth;
+    if (args?.dashboard) patch.kind = 'dashboard';
     // Unlike applyUpdateScreen (which walks SCREEN_SPEC), this path is an
     // explicit allowlist — a new screen field has to be added here too or the
     // model can set it on update but not on create.

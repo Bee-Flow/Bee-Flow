@@ -9,6 +9,8 @@ const { FORMAT_LIMITS } = require('../../shared/format/formatClean.mjs');
 const { NAV_STYLES, MAX_NAV_GROUPS, STYLE_KNOBS, SCREEN_SPEC, EVENT_NAMES, LIMITS } = require('../componentSpecs');
 const { MAX_COMPONENTS_PER_CALL, TEMP_ID_MAX, MAX_BATCH_PATCHES_PER_CALL, orList, PRESET_IDS, STYLE_HINT, BASE_STYLE_KNOBS, SECTION_HEIGHT_MODES, BASE_SECTION_HEIGHT_MODES, unitList, SIZING_HINT, ADD_NODE_LOGIC_PROPS, UPDATE_COMPONENT_PATCH_PROPS, ACTION_OBJECT_SCHEMA, batchHint } = require('./schemaFragments');
 
+const { dashboard } = require('./dashboardSchema.mts');
+
 const actionIds = {
     type: 'array', minItems: 1, maxItems: LIMITS.MAX_ACTIONS_PER_EVENT, items: { type: 'string' },
     description: 'Action ids in order. Runs the next action after the previous one succeeds. Use instead of actionId.',
@@ -104,11 +106,12 @@ const TOOL_SCHEMAS_PART_1 = [
         type: 'function',
         function: {
             name: 'app_add_screen',
-            description: 'Add a new screen (a page). Returns { screenId, sectionId } — the sectionId is the screen\'s first (empty) section, ready for app_add_components. Navigation is automatic: every screen with showInNav appears in the app\'s nav.',
+            description: 'Add a new screen (a page). Returns { screenId, sectionId } for app_add_components. With dashboard the section is already built and ids maps each component to its editable id. Navigation is automatic: every screen with showInNav appears in the app\'s nav.',
             parameters: {
                 type: 'object',
                 properties: {
                     name: { type: 'string', description: 'Screen name (labels the nav entry).' },
+                    dashboard,
                     icon: { type: 'string', description: 'Lucide icon name for the nav entry.' },
                     description: { type: 'string', description: 'One line (≤120 chars) saying what the screen is for — shown in the mega menu, the mobile drawer and the collapsed sidebar. Write it for every screen.' },
                     showInNav: { type: 'boolean', description: 'Show in the app navigation (default true). Use false for detail/thanks screens reached via actions.' },
@@ -344,7 +347,7 @@ const TOOL_SCHEMAS_PART_1 = [
                 type: 'object',
                 properties: {
                     nodeId: { type: 'string', description: 'The component id carrying the event (e.g. a button for onClick, a form for onSubmit, a kanban for onCardMove).' },
-                    event: { type: 'string', enum: [...EVENT_NAMES] },
+                    event: { type: 'string', description: `A declared event name for a code_component (one action only). Otherwise one of ${EVENT_NAMES.join(', ')}.` },
                     // `type: ['string','null']` renders as the literal list
                     // ['STRING', 'NULL'] on Gemma's template; `nullable` is the
                     // form every template renders.
@@ -357,7 +360,7 @@ const TOOL_SCHEMAS_PART_1 = [
                             type: 'object',
                             properties: {
                                 nodeId: { type: 'string', description: 'The component id carrying the event.' },
-                                event: { type: 'string', enum: [...EVENT_NAMES] },
+                                event: { type: 'string', description: `A declared event name for a code_component (one action only). Otherwise one of ${EVENT_NAMES.join(', ')}.` },
                                 actionId: { type: 'string', nullable: true, description: 'Action id (act_…); null to unwire.' },
                                 actionIds,
                             },

@@ -108,3 +108,10 @@ describe('AppInputRelation filter', () => {
         expect(seen[0]).toBe(`records:tbl_qiline:${JSON.stringify({ filter: null, limit: CANDIDATE_LIMIT, sort: null })}`);
     });
 });
+
+it('preselects a related record when opened from a planning slot', () => {
+    const { container } = renderRelation({ valueFrom: { kind: 'formula', expr: 'vars.slot' } }, { vars: { slot: 'l2' } });
+    expect(container.textContent).toContain(LINES[1].basisnaam);
+    expect(optionText(container)).not.toContain(LINES[1].basisnaam);
+    expect(optionText(container)).toContain(LINES[0].basisnaam);
+});

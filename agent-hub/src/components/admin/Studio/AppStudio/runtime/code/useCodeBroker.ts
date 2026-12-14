@@ -6,6 +6,7 @@ import { stableStringify } from '../resolveBinding.helpers';
 import { contextFor, type ReportFilter } from '../reportClauses';
 import { createBroker, type Broker, type BrokerLimits, type BrokerPorts, type MeasuresAnswer, type RecordsPage, type RecordsRead, type Reply } from './capabilityBroker';
 import { kindOfReply, pinnedBuild, reportCodeError } from './codeErrorReport';
+import { actionResult } from './actionResult';
 import { createFakeBroker, fakeVars } from './fakeBroker';
 import { headlessCalls, headlessCode } from './headlessCode';
 
@@ -75,7 +76,8 @@ export function runtimePorts(appId: string, rt: () => RuntimeValue): BrokerPorts
         runAction: (actionId, value) => new Promise((resolve) => {
             const now = rt();
             const index = typeof now.scope.index === 'number' ? now.scope.index : undefined;
-            const done = (ok: boolean, result?: unknown) => resolve({ ok, result });
+            const shape = now.actionResults?.get(actionId);
+            const done = (ok: boolean, result?: unknown) => resolve({ ok, result: ok ? actionResult(shape, result) : null });
             Promise.resolve(now.runAction(actionId, { value, item: now.scope.item, index, onSettled: done })).catch(() => done(false));
         }),
         readRecords: (read) => readRecordsVia(appId, read),

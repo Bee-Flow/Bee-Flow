@@ -18,15 +18,7 @@ const STEP_SPECS_STUB = {
     set_variable: { fields: { name: { type: 'string', required: true }, value: { type: 'binding', required: true } } },
 };
 
-/**
- * A multi-step action was AI-only: the inspector edits four of ten action kinds
- * and none of the eighteen step kinds. These pin that the canvas can now build
- * one — and, more importantly, that what it hands back is still the strict tree
- * the runtime and the server both walk to find the step to run.
- */
-
-// jsdom has no layout, so React Flow renders its nodes at zero size; the tests
-// below query the node CONTENT rather than the canvas geometry.
+/** Edits through the outline must preserve the order the runtime uses. */
 const DEFINITION = {
     schemaVersion: 2,
     meta: { name: 'T' },
@@ -62,7 +54,23 @@ function renderFlow(initial: unknown) {
 const seq = (steps: unknown[]) => ({ kind: 'sequence', steps });
 
 describe('ActionFlowEditor — reading an action', () => {
-    it('draws one node per step', () => {
+    it('shows the purpose of a calculation, keeping its source out of the steps', () => {
+        renderFlow(seq([{ kind: 'code', purpose: 'Totals tasks by week', code: 'function main() { return 7 }' }]));
+        expect(screen.getByText('Totals tasks by week')).toBeInTheDocument();
+        expect(screen.getByRole('list', { name: 'Actions in order' })).not.toHaveTextContent('function main');
+    });
+
+    it('searches and inserts within the current branch without rewiring its neighbours', async () => {
+        const user = userEvent.setup();
+        const { last } = renderFlow(seq([{ kind: 'condition', expr: 'true', then: [{ kind: 'toast', message: 'A' }], else: [] }]));
+        await user.click(screen.getByRole('button', { name: 'Insert after Show a message' }));
+        await user.type(screen.getByRole('searchbox', { name: 'Find an action' }), 'Go to screen');
+        await user.click(screen.getByText('Go to screen'));
+        expect(last().steps[0].then.map((s: {kind: string}) => s.kind)).toEqual(['toast', 'navigate']);
+        expect(last().steps[0].else).toEqual([]);
+    });
+
+    it('draws one row per step', () => {
         renderFlow(seq([{ kind: 'toast', message: 'saved' }, { kind: 'navigate', screenId: 'scr_b' }]));
         expect(screen.getByText('Show a message')).toBeTruthy();
         expect(screen.getByText('Go to screen')).toBeTruthy();
@@ -246,18 +254,7 @@ describe('ActionFlowEditor — editing a step', () => {
     });
 });
 
-/**
- * THE SAME TOOLS AS THE AUTOMATION BUILDER.
- *
- * The steps draw with StepNodeBase and take their actions from
- * NodeRuntimeContext — the same component and the same context the automations
- * canvas uses — so duplicate, delete, add-after and the right-click menu behave
- * identically in both places. What is NOT shared is the model: an automation is
- * a DAG whose runner gates fan-in, an app action is a strict tree because the
- * server derives `stepIndex` by walking it. So reordering is a move, not a
- * re-drag of the edges.
- */
-describe('ActionFlowEditor — the automation builder’s tools', () => {
+describe('ActionFlowEditor — step operations', () => {
     const seqOf = (...msgs: string[]) => seq(msgs.map((m) => ({ kind: 'toast', message: m })));
 
     it('right-click offers duplicate and delete', () => {

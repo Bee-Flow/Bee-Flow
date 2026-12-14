@@ -53,7 +53,7 @@ const MACHINE_PREFIXES = [
  * copy of it, never this one. A reply of a team run keeps the run as the chat showed it (`teamRun`,
  * ./team/teamRun.mts TeamSnapshot).
  * @param {unknown} history
- * @returns {Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown, teamRun?: unknown, receipt?: unknown }>}
+ * @returns {Array<{ role: string, content: string, toolCalls?: unknown[], changes?: unknown, teamRun?: unknown, receipt?: unknown, testOutcome?: unknown }>}
  */
 function keptHistory(history) {
     if (!Array.isArray(history)) return [];
@@ -61,13 +61,15 @@ function keptHistory(history) {
         .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
         .filter((m) => !MACHINE_PREFIXES.some((p) => m.content.startsWith(p)))
         .map((m) => {
-            /** @type {{ role: string, content: string, toolCalls?: unknown[], changes?: unknown, teamRun?: unknown, receipt?: unknown }} */
+            /** @type {{ role: string, content: string, toolCalls?: unknown[], changes?: unknown, teamRun?: unknown, receipt?: unknown, testOutcome?: unknown }} */
             const out = { role: m.role, content: m.content };
-            if (m.role === 'assistant' && Array.isArray(m.toolCalls) && m.toolCalls.length) out.toolCalls = m.toolCalls;
-            if (m.role === 'assistant' && m.changes && typeof m.changes === 'object') out.changes = m.changes;
-            if (m.role === 'assistant' && m.teamRun && typeof m.teamRun === 'object') out.teamRun = m.teamRun;
+            if (m.role !== 'assistant') return out;
+            if (Array.isArray(m.toolCalls) && m.toolCalls.length) out.toolCalls = m.toolCalls;
+            if (m.changes && typeof m.changes === 'object') out.changes = m.changes;
+            if (m.teamRun && typeof m.teamRun === 'object') out.teamRun = m.teamRun;
             // The receipt under an answer in the Data area (./turnReceipt.mts).
-            if (m.role === 'assistant' && m.receipt && typeof m.receipt === 'object') out.receipt = m.receipt;
+            if (m.receipt && typeof m.receipt === 'object') out.receipt = m.receipt;
+            if (m.testOutcome && typeof m.testOutcome === 'object') out.testOutcome = m.testOutcome;
             return out;
         });
 }

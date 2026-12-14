@@ -71,13 +71,8 @@ describe('appRuntimeHeadless screenshot mode', () => {
         await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     }
 
-    it('without the screenshot object input_dataset still crashes (the compat gate mounts it that way)', async () => {
-        await render(definitionWith([DATASET_INPUT]));
-        expect(container.querySelector('[data-app-node-error="input_dataset"]')).toBeTruthy();
-    });
-
-    it('with it, input_dataset renders and nothing is fetched', async () => {
-        await render(definitionWith([DATASET_INPUT]), {});
+    it.each([undefined, {}])('renders dataset input without a network request in headless mode %j', async (view) => {
+        await render(definitionWith([DATASET_INPUT]), view);
         expect(container.querySelector('[data-app-node-error]')).toBeNull();
         expect(container.querySelector('[data-node-id="cmp_ds"]')?.textContent).toContain('Genome file');
         expect(fetchSpy).not.toHaveBeenCalled();

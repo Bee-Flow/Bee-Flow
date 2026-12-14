@@ -2,6 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
+import { sampleGrid, typedRows } from './componentRows';
+import { formOf, withForm } from './componentSpec';
 import TestsView from './TestsView';
 import type { TestsApi, TestSummary, TestWrite } from './testsApi';
 
@@ -11,7 +13,7 @@ import type { TestsApi, TestSummary, TestWrite } from './testsApi';
  * wrong type is said before anything is sent, and the save sends typed values.
  */
 
-const PLANNER = { name: 'Planner', label: 'Week planner', props: [{ name: 'title', type: 'string', required: true }, { name: 'count', type: 'int', required: false }] };
+const PLANNER = { events: [{ name: 'advice', label: 'Advice', returns: true }], name: 'Planner', label: 'Week planner', props: [{ name: 'title', type: 'string', required: true }, { name: 'count', type: 'int', required: false }] };
 const SAVED: TestSummary = {
     id: 't_c', kind: 'component', target: { component: 'Planner' }, label: 'Code component "Planner"', name: 'shows the week',
     status: 'not_run', revision: 1, origin: 'person', intent: null, confirmed: false, coverage: 'unconfirmed', lastRunAt: null, lastRunId: null,
@@ -55,4 +57,57 @@ describe('component tests in the Tests view', () => {
             spec: { values: { title: 'Week 12', count: 3 }, expect: [{ path: 'text', op: 'contains', value: 'Week 12' }] },
         })));
     });
+});
+
+it('saves an isolated phone interaction with an expected event and simulated answer', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([]);
+    renderWithClient(<TestsView appId="app1" actionIds={[]} api={api} />);
+    await user.click(await screen.findByRole('button', { name: 'New test' }));
+    const form = within(await screen.findByTestId('test-detail-new-component'));
+    await user.type(form.getByLabelText('Name'), 'review');
+    await user.type(form.getByLabelText('title (required)'), 'Week 12');
+    await user.click(form.getByRole('radio', { name: 'Phone' }));
+    await user.click(form.getByRole('checkbox', { name: /fits without horizontal scrolling/ }));
+    await user.click(form.getByRole('button', { name: 'Add a step' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.create).not.toHaveBeenCalled();
+    await user.type(form.getByLabelText('Button or field label'), 'Review');
+    await user.click(form.getByRole('checkbox', { name: 'Advice' }));
+    await user.type(form.getByLabelText('Sample answer for Advice'), 'Plan tomorrow');
+    await user.type(form.getByLabelText('Text it shows'), 'Plan tomorrow');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith('app1', expect.objectContaining({
+        spec: {
+            values: { title: 'Week 12' }, viewport: 'mobile', journey: [{ click: 'Review' }],
+            mocks: { events: { advice: 'Plan tomorrow' } },
+            expect: [{ path: 'text', op: 'contains', value: 'Plan tomorrow' }, { path: 'calls', op: 'contains', value: 'emit:advice' }, { path: 'layout', op: 'fits' }],
+        },
+    })));
+});
+
+it('preserves typed answers and other assertions when editing a saved component test', () => {
+    const spec = {
+        values: { title: 'Week' }, journey: [{ waitFor: { node: 'Save', text: 'Ready' } }],
+        mocks: { events: { advice: { next: 'Monday' } }, vars: { week: 1 } },
+        expect: [{ path: 'text', op: 'contains', value: 'Title' }, { path: 'text', op: 'contains', value: 'Count' }],
+    };
+    expect(withForm(spec, PLANNER, formOf(spec))).toEqual({ spec });
+});
+
+const columns = [
+    { key: 'name', name: 'Item', type: 'string' }, { key: 'amount', name: 'Amount', type: 'number' },
+    { key: 'ready', name: 'Ready', type: 'boolean' },
+];
+
+it('gives a shaped sample grid new ids and saves empty fields and decimal commas without changing other rows', () => {
+    const rows = [{ id: 'keep', name: 'item', amount: 0, ready: true, extra: { note: 'test' } }];
+    const grid = sampleGrid(JSON.stringify(rows), columns, 'ID')!;
+    const added = sampleGrid(grid.changed([...grid.cells, []]), columns, 'ID')!;
+    const input = added.changed([added.cells[0], ['', '12,50', 'false', 'row_2']]);
+    expect(typedRows(input, columns)).toEqual({ value: [...rows, { id: 'row_2', amount: 12.5, ready: false, name: null }] });
+    const final = sampleGrid(input, columns, 'ID')!;
+    expect(typedRows(final.changed([final.cells[0]]), columns)).toEqual({ value: rows });
+    expect(typedRows('[{"name":"new","amount":"no"}]', columns)).toEqual({ bad: true });
+    expect(sampleGrid('not a list', columns, 'ID')).toBeNull();
 });

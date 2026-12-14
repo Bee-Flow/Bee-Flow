@@ -1,5 +1,8 @@
+import useContainerWidth from '@/components/shared/useContainerWidth';
 import { appDesignProps, NAV_STYLES, NAV_DEFAULT_STYLE, type AppDesign } from './appDesign';
 import './app-tokens.css';
+import WorkspaceBar from './shell/WorkspaceBar';
+import { roleAllows } from './roleGate';
 import Brand from './shell/Brand';
 import MobileNav from './shell/MobileNav';
 import NavMega from './shell/NavMega';
@@ -28,6 +31,7 @@ import type React from 'react';
  *   nav.style 'sidebar' — NavSidebar (brand on top, grouped items,
  *     collapsible) next to the content column; no top bar on desktop, a
  *     brand+drawer bar on mobile.
+ *   nav.style 'workspace' — an expanded sidebar, a screen finder and a shortcut bar.
  *   nav.style 'rail' — the same sidebar, permanently icon-only.
  *   nav.style 'mega' — top bar where each nav GROUP opens a panel of screens
  *     with descriptions. With no groups declared it falls back to NavTabs, so
@@ -64,9 +68,15 @@ interface AppShellProps {
      * link to a screen this role may not open is left out. Null/'owner' shows everything.
      */
     previewRole?: string | null;
-    /** The editor canvas's say over a sidebar's collapse (NavSidebar collapsedDefault); the run view passes none. */
-    sidebarCollapsed?: boolean;
+    /** The edit canvas follows its own width, separate from the viewer's navigation preferences. */
+    editorSidebar?: boolean;
     children?: React.ReactNode;
+}
+
+/** The toolbar already offers the first three screen shortcuts. */
+function secondaryItems(items: ReturnType<typeof shellOptions>['items']) {
+    const top = new Set(items.filter(item => item.screenId).slice(0, 3));
+    return items.filter(item => !top.has(item));
 }
 
 export default function AppShell({
@@ -77,16 +87,21 @@ export default function AppShell({
     appId = null,
     onExit = null,
     previewRole = null,
-    sidebarCollapsed,
+    editorSidebar,
     children,
 }: AppShellProps) {
     const screens = definition?.screens || [];
-    const activeScreen = screens.find((s: { id: string; }) => s.id === screenId) || null;
+    const activeScreen = screens.find((s) => s.id === screenId && roleAllows(s, previewRole)) || null;
     const model = navModel(definition, previewRole);
     const showNav = model.flat.length > 1;
     const navStyle = NAV_STYLES.includes(definition?.nav?.style)
         ? ((definition as ShellDefinition).nav as { style?: string; }).style
         : NAV_DEFAULT_STYLE;
+    // Measure the shell, which can be much narrower than the window when embedded.
+    // Automatic folding never replaces the viewer's saved preference for larger screens.
+    const workspace = navStyle === 'workspace';
+    const [shellRef, width] = useContainerWidth(navStyle === 'sidebar' || workspace);
+    const narrow = width !== null && width < 880;
     // Design layer (App Design v2) — identity in, nothing out.
     const design = appDesignProps(definition);
 
@@ -125,23 +140,27 @@ export default function AppShell({
         );
     }
 
-    if (navStyle === 'sidebar' || navStyle === 'rail') {
+    if (workspace || navStyle === 'sidebar' || navStyle === 'rail') {
         return (
-            <div className={rootClass('flex-row')} data-app-appearance={appearance} style={rootStyle}>
+            <div ref={shellRef} className={rootClass(workspace ? 'flex-row app-workspace' : 'flex-row')} data-app-appearance={appearance} style={rootStyle}>
                 <NavSidebar
                     definition={definition}
                     model={model}
                     screenId={screenId}
                     onNavigate={onNavigate}
-                    viewer={viewer}
+                    viewer={workspace && !opts.headerHidden ? null : viewer}
+                    workspace={workspace}
                     appId={appId}
                     onExit={onExit}
                     railed={navStyle === 'rail'}
-                    items={opts.items}
-                    collapsedDefault={sidebarCollapsed}
+                    items={workspace && !opts.headerHidden ? secondaryItems(opts.items) : opts.items}
+                    collapsedDefault={editorSidebar || narrow ? narrow : undefined}
                 />
                 <div className={`flex flex-col flex-1 min-w-0 min-h-0${opts.headerHidden ? ' relative' : ''}`}>
-                    {opts.headerHidden ? <div className="sm:hidden">{corner(true)}</div> : (
+                    {opts.headerHidden ? <div className="sm:hidden">{corner(true)}</div> : workspace ? (
+                        <WorkspaceBar model={model} screen={activeScreen} items={opts.items} viewer={viewer}
+                            onNavigate={onNavigate} onExit={onExit} editor={editorSidebar} />
+                    ) : (
                         <MobileNav
                             variant="bar"
                             model={model}

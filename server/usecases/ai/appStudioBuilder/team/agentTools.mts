@@ -59,7 +59,7 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
 
 /** Tools that fill a screen and write its actions: checked by the parts their change touched. */
 export const SCREEN_TOOLS: ReadonlySet<string> = new Set([
-    'app_update_screen', 'app_add_section', 'app_update_section', 'app_move_section', 'app_remove_section',
+    'app_update_screen', 'app_code_screen', 'app_add_section', 'app_update_section', 'app_move_section', 'app_remove_section',
     'app_add_components', 'app_update_component', 'app_move_node', 'app_remove_node', 'app_wrap_nodes', 'app_unwrap_node',
     'app_set_action', 'app_remove_action', 'app_bind_action', 'app_update_step', 'app_edit_block', 'app_edit_react_block',
 ]);

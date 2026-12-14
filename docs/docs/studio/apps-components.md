@@ -26,6 +26,30 @@ reads their full description before it uses one.
 The inputs work like the other inputs of a form (`name`, `label`, `required`, a default or a value
 from a binding) and fire `onChange`.
 
+## Build an operational workspace
+
+You can ask the builder for a custom page, use these controls in the visual editor,
+or import their React equivalents from `@beeflow/ui`. Use **Workspace** navigation
+for a grouped sidebar. **Ctrl+K** or **Cmd+K** opens a search across the screens
+available to the viewer.
+
+| Control | Bind | Wire to an action |
+| --- | --- | --- |
+| Work queue (`work_queue`) | A list of tasks, with due date, priority and status | Open the selected item or complete the task. |
+| Resource planner (`resource_planner`) | People or other resources and dated bookings | Open, create or move a booking. A keyboard alternative is available for dragging. |
+| Estimate sheet (`estimate_sheet`) | Line items with quantities, unit prices or labour hours and rates | Review a provisional total before saving a changed line. |
+
+Map each control's fields in the inspector. Use permissions on the underlying tables
+and columns to limit updates and access to prices. The planner uses an eight-hour
+workday to show capacity. On small screens its day strip lets you focus on one day.
+If the data spans several pages, use the page controls before interpreting a partial
+list as a complete plan.
+
+A relationship field can take an initial selection from a binding. Type part of a
+name to find a record outside the first page. For long notes a text area can offer
+dictation when the signed-in user has access to Bee Flow's transcription service.
+Review the transcription before inserting it.
+
 ## More chart types
 
 A chart can now be `scatter`, `funnel`, `radar` or `combo` as well as bar, line, area, pie and

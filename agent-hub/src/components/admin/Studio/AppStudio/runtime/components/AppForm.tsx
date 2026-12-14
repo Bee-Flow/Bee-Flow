@@ -5,7 +5,7 @@ import type { FocusEvent, FormEvent } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { NodeStyle, ValidationRule } from '../../inspector/appDefinition';
-import { FormContext, registerFormReset, useFormFieldSetter } from '../formContext';
+import { FormContext, useFormActions } from '../formContext';
 import type { FormFieldMeta } from '../formContext';
 import { resolveBinding } from '../resolveBinding';
 import { useRuntime } from '../RuntimeContext';
@@ -278,11 +278,7 @@ function FormBody({ node, children }: NodeProps<FormProps>) {
         setErrors({});
     }, []);
 
-    // The `reset_form` action step reaches this form by NAME through the
-    // module-level bus — the same key the runtime files form values under.
-    useEffect(() => registerFormReset(formName, handleReset), [formName, handleReset]);
-    // …and the `set_form_field` step reaches one field the same way (formContext useFormFieldSetter).
-    useFormFieldSetter(formName, fieldsRef, setValue);
+    useFormActions(formName, fieldsRef, setValue, handleReset);
 
     const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();

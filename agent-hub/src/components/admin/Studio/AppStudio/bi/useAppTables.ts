@@ -25,6 +25,7 @@ export interface AppTable {
     key: string;
     name?: string;
     fields?: TableColumn[];
+    aiLookupEligible?: boolean;
     [key: string]: unknown;
 }
 

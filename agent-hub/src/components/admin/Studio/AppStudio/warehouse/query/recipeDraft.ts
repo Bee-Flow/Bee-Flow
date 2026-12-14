@@ -12,6 +12,8 @@ const PREFIX = 'beeflow:studio:recipeDraft:';
 
 export interface RecipeDraft {
     steps: RecipeStep[];
+    base?: string;
+    conflict?: boolean;
     /** When it was last changed (ms since the epoch). */
     at: number;
 }
@@ -24,8 +26,9 @@ export function readDraft(appId: string, tableId: string): RecipeDraft | null {
     try {
         const raw: unknown = JSON.parse(sessionStorage.getItem(keyOf(appId, tableId)) || 'null');
         if (!raw || typeof raw !== 'object') return null;
-        const { steps, at } = raw as { steps?: unknown; at?: unknown };
-        return Array.isArray(steps) && steps.length && steps.every(isStep) ? { steps, at: typeof at === 'number' ? at : 0 } : null;
+        const { steps, at, base, conflict } = raw as Partial<RecipeDraft>;
+        if (!Array.isArray(steps) || !steps.length || !steps.every(isStep)) return null;
+        return { steps, at: typeof at === 'number' ? at : 0, ...(typeof base === 'string' && { base }), ...(conflict === true && { conflict }) };
     } catch {
         return null;
     }

@@ -112,10 +112,16 @@ describe('InspectorPanel — selection modes', () => {
 
     it('without Advanced mode the Behaviour tab is a summary, with no Actions or Logic accordions', async () => {
         await renderPanel({ nodeId: 'cmp_refre1' });
-        fireEvent.click(screen.getByRole('radio', { name: 'Behaviour' }));
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('radio', { name: 'Behaviour' }));
         expect(screen.getByTestId('behaviour-summary')).toBeInTheDocument();
         expect(screen.queryByText('Actions')).toBeNull();
         expect(screen.queryByText('Logic')).toBeNull();
+        const toggle = screen.getByRole('switch', { name: 'Advanced mode' });
+        await user.click(toggle);
+        expect(await screen.findByText('Actions')).toBeInTheDocument();
+        await user.click(toggle);
+        expect(screen.queryByText('Actions')).toBeNull();
     });
 
     it('selecting a section (sec_*) shows the section style knobs', async () => {

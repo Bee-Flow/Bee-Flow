@@ -54,6 +54,35 @@ test('the type check is an error at publish and a warning on a save', () => {
     assert.ok(save.warnings.some((w) => w.code === 'formula.text_as_number'));
 });
 
+test('planner mappings follow the resource table even when bookings have fields of the same name', () => {
+    const { readCorpus } = require('../compat/corpus.mts');
+    const { definition, dataModel } = readCorpus('template-project-desk');
+    const refs = fieldRefsOf(definition, dataModel).filter(r => r.screenId === 'scr_pdplan' && r.via === 'prop');
+    const fields = Object.fromEntries(refs.map(r => [r.field, r.table]));
+    assert.equal(fields.planned, 'tasks');
+    const staff = dataModel.tables.find(table => table.fields.some(field => field.key === 'discipline'));
+    for (const key of ['name', 'discipline', 'capacity']) assert.equal(fields[key], staff.key);
+    const { missingFields } = require('./rollback.mts');
+    const changed = structuredClone(dataModel);
+    const team = changed.tables.find(table => table.key === staff.key);
+    team.fields = team.fields.filter(f => f.key !== 'capacity');
+    assert.deepEqual(missingFields(definition, dataModel, changed), [{ table: staff.key, field: 'capacity' }]);
+});
+
+test('an optional default names a field only if present while an explicit mapping must exist', () => {
+    const { missingFields } = require('./rollback.mts');
+    const { readCorpus } = require('../compat/corpus.mts');
+    const { dataModel } = readCorpus('template-project-desk');
+    const costs = dataModel.tables.find(t => t.key === 'costs');
+    const def = { screens: [{ id: 's', sections: [{ children: [{ id: 'e', type: 'estimate_sheet',
+        props: { source: { kind: 'records', tableId: costs.id }, subgroupKey: 'subgroup', groupKey: 'wrong_field' },
+    }] }] }] };
+    assert.deepEqual(missingFields(def, null, dataModel), [{ table: 'costs', field: 'wrong_field' }]);
+    const published = structuredClone(dataModel);
+    published.tables.find(t => t.key === 'costs').fields.push({ key: 'subgroup', id: 'fld_subgroup', type: 'text' });
+    assert.deepEqual(missingFields(def, published, dataModel), [{ table: 'costs', field: 'subgroup' }]);
+});
+
 test('every definition of the compatibility corpus, read against its own model, names only fields its tables have', () => {
     // A publication made before the model was stamped on it is read against the model of today:
     // a reference to something that was never a field (a chart's output column, a thread's events

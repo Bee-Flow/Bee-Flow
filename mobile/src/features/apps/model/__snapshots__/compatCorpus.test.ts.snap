@@ -10791,6 +10791,1184 @@ exports[`compat corpus: what the phone plans for every stored app template-proce
 }
 `;
 
+exports[`compat corpus: what the phone plans for every stored app template-project-desk 1`] = `
+{
+  "defaultScreen": "scr_pdhome",
+  "navigable": [
+    "scr_pdhome",
+    "scr_pdjobs",
+    "scr_pdprojects",
+    "scr_pdplan",
+    "scr_pdcosts",
+    "scr_pdpeople",
+    "scr_pdreport",
+    "scr_pdnotes",
+  ],
+  "screens": [
+    {
+      "id": "scr_pdhome",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdhomehdr",
+                "kind": "page_header",
+                "subtitle": "Open een werkbon voor de opdracht of rond hem direct af.",
+                "title": "Dagstart",
+              },
+            ],
+            "screen": "scr_pdhome",
+            "unsupported": [
+              "stat",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "planner",
+            "team",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdjobs",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdjobshdr",
+                "kind": "page_header",
+                "subtitle": "Klik op de omschrijving om de opdracht en de planning te bekijken.",
+                "title": "Werkbonnen",
+              },
+            ],
+            "screen": "scr_pdjobs",
+            "unsupported": [
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "planner",
+            "team",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdprojects",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdprojshdr",
+                "kind": "page_header",
+                "subtitle": "Selecteer een project om de werkzaamheden te bekijken.",
+                "title": "Projecten",
+              },
+            ],
+            "screen": "scr_pdprojects",
+            "unsupported": [
+              "data_grid",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdprojshdr",
+                "kind": "page_header",
+                "subtitle": "Selecteer een project om de werkzaamheden te bekijken.",
+                "title": "Projecten",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdnewproject",
+                  "kind": "navigate",
+                  "label": "Nieuw project",
+                  "runnable": false,
+                },
+                "id": "cmp_pdnewpr",
+                "kind": "button",
+              },
+            ],
+            "screen": "scr_pdprojects",
+            "unsupported": [
+              "data_grid",
+            ],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdplan",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdhomehdr",
+                "kind": "page_header",
+                "subtitle": "Open een werkbon voor de opdracht of rond hem direct af.",
+                "title": "Dagstart",
+              },
+            ],
+            "screen": "scr_pdhome",
+            "unsupported": [
+              "stat",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdplanhdr",
+                "kind": "page_header",
+                "subtitle": "Sleep werk naar een andere plek of gebruik de verplaatsknop. Met het plusje plan je nieuw werk in.",
+                "title": "Capaciteitsplanning",
+              },
+            ],
+            "screen": "scr_pdplan",
+            "unsupported": [
+              "resource_planner (browser-only)",
+            ],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdcosts",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdhomehdr",
+                "kind": "page_header",
+                "subtitle": "Open een werkbon voor de opdracht of rond hem direct af.",
+                "title": "Dagstart",
+              },
+            ],
+            "screen": "scr_pdhome",
+            "unsupported": [
+              "stat",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdcostshdr",
+                "kind": "page_header",
+                "subtitle": "Bedragen exclusief btw. Open een groep of bewerk een regel om de kosten opnieuw te berekenen.",
+                "title": "Calculatie",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdnewcost",
+                  "kind": "navigate",
+                  "label": "Regel toevoegen",
+                  "runnable": false,
+                },
+                "id": "cmp_pdnewline",
+                "kind": "button",
+              },
+            ],
+            "screen": "scr_pdcosts",
+            "unsupported": [
+              "estimate_sheet (browser-only)",
+            ],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdpeople",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdhomehdr",
+                "kind": "page_header",
+                "subtitle": "Open een werkbon voor de opdracht of rond hem direct af.",
+                "title": "Dagstart",
+              },
+            ],
+            "screen": "scr_pdhome",
+            "unsupported": [
+              "stat",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdpeoplehdr",
+                "kind": "page_header",
+                "subtitle": "De planning gebruikt de capaciteit per werkdag.",
+                "title": "Team",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdadduser",
+                  "kind": "sequence",
+                  "label": "Submit",
+                  "runnable": false,
+                },
+                "description": null,
+                "id": "cmp_pdpersonfm",
+                "inputs": [
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Naam",
+                    "max": null,
+                    "min": null,
+                    "name": "name",
+                    "nodeId": "cmp_pdpname",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Vakgebied",
+                    "max": null,
+                    "min": null,
+                    "name": "discipline",
+                    "nodeId": "cmp_pdpskill",
+                    "options": [],
+                    "placeholder": null,
+                    "required": false,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": 8,
+                    "inputType": "text",
+                    "label": "Uren per werkdag",
+                    "max": 24,
+                    "min": 0,
+                    "name": "capacity",
+                    "nodeId": "cmp_pdpcap",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_number",
+                  },
+                ],
+                "kind": "form",
+                "submitLabel": "Toevoegen",
+                "title": "person",
+              },
+            ],
+            "screen": "scr_pdpeople",
+            "unsupported": [
+              "data_grid",
+            ],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdreport",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdreporthdr",
+                "kind": "page_header",
+                "subtitle": "Uren per werkdag en het aantal werkbonnen per status.",
+                "title": "Werkverdeling",
+              },
+            ],
+            "screen": "scr_pdreport",
+            "unsupported": [
+              "chart",
+              "data_grid",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "planner",
+            "team",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdnotes",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdnoteshdr",
+                "kind": "page_header",
+                "subtitle": "Teamleden zien hier alleen hun eigen notities. De app-eigenaar heeft toegang tot alle rijen.",
+                "title": "Notities",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdnote",
+                  "kind": "sequence",
+                  "label": "Submit",
+                  "runnable": false,
+                },
+                "description": null,
+                "id": "cmp_pdnotefm",
+                "inputs": [
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Aandachtspunt",
+                    "max": null,
+                    "min": null,
+                    "name": "body",
+                    "nodeId": "cmp_pdnbody",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_textarea",
+                  },
+                  {
+                    "initial": "2026-01-15",
+                    "inputType": "text",
+                    "label": "Datum",
+                    "max": null,
+                    "min": null,
+                    "name": "day",
+                    "nodeId": "cmp_pdndate",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_date",
+                  },
+                ],
+                "kind": "form",
+                "submitLabel": "Notitie toevoegen",
+                "title": "note",
+              },
+            ],
+            "screen": "scr_pdnotes",
+            "unsupported": [
+              "data_grid",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "planner",
+            "team",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdwork",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdworkhdr",
+                "kind": "page_header",
+                "subtitle": "Opdracht en uitvoering",
+                "title": "Werkbon",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdjobs",
+                  "kind": "navigate",
+                  "label": "Werkbonnen",
+                  "runnable": false,
+                },
+                "id": "cmp_pdbackjob",
+                "kind": "button",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdstatus",
+                  "kind": "sequence",
+                  "label": "Submit",
+                  "runnable": false,
+                },
+                "description": null,
+                "id": "cmp_pdstatusfm",
+                "inputs": [
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Status",
+                    "max": null,
+                    "min": null,
+                    "name": "status",
+                    "nodeId": "cmp_pdsetstate",
+                    "options": [
+                      {
+                        "label": "Gepland",
+                        "value": "Gepland",
+                      },
+                      {
+                        "label": "Bezig",
+                        "value": "Bezig",
+                      },
+                      {
+                        "label": "Gereed",
+                        "value": "Gereed",
+                      },
+                    ],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_select",
+                  },
+                ],
+                "kind": "form",
+                "submitLabel": "Status opslaan",
+                "title": "status",
+              },
+            ],
+            "screen": "scr_pdwork",
+            "unsupported": [
+              "record_detail",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "planner",
+            "team",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdproject",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdprojecthdr",
+                "kind": "page_header",
+                "subtitle": "Projectdossier",
+                "title": "Project",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdprojects",
+                  "kind": "navigate",
+                  "label": "Projecten",
+                  "runnable": false,
+                },
+                "id": "cmp_pdbackpr",
+                "kind": "button",
+              },
+            ],
+            "screen": "scr_pdproject",
+            "unsupported": [
+              "tabs",
+              "tab",
+              "record_detail",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdprojecthdr",
+                "kind": "page_header",
+                "subtitle": "Projectdossier",
+                "title": "Project",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdprojects",
+                  "kind": "navigate",
+                  "label": "Projecten",
+                  "runnable": false,
+                },
+                "id": "cmp_pdbackpr",
+                "kind": "button",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdprojectjob",
+                  "kind": "navigate",
+                  "label": "Werkbon toevoegen",
+                  "runnable": false,
+                },
+                "id": "cmp_pdforjob",
+                "kind": "button",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdprcost",
+                  "kind": "navigate",
+                  "label": "Regel toevoegen",
+                  "runnable": false,
+                },
+                "id": "cmp_pdforline",
+                "kind": "button",
+              },
+            ],
+            "screen": "scr_pdproject",
+            "unsupported": [
+              "tabs",
+              "tab",
+              "record_detail",
+              "work_queue (browser-only)",
+              "estimate_sheet (browser-only)",
+            ],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdaddjob",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdhomehdr",
+                "kind": "page_header",
+                "subtitle": "Open een werkbon voor de opdracht of rond hem direct af.",
+                "title": "Dagstart",
+              },
+            ],
+            "screen": "scr_pdhome",
+            "unsupported": [
+              "stat",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdaddjobhdr",
+                "kind": "page_header",
+                "subtitle": "Controleer de opdracht en kies de inzet.",
+                "title": "Werkbon inplannen",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdjobs",
+                  "kind": "navigate",
+                  "label": "Terug",
+                  "runnable": false,
+                },
+                "id": "cmp_pdcanceljob",
+                "kind": "button",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdaddjob",
+                  "kind": "sequence",
+                  "label": "Submit",
+                  "runnable": false,
+                },
+                "description": null,
+                "id": "cmp_pdjobfm",
+                "inputs": [
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Werkzaamheden",
+                    "max": null,
+                    "min": null,
+                    "name": "title",
+                    "nodeId": "cmp_pdtitle",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": "Normaal",
+                    "inputType": "text",
+                    "label": "Prioriteit",
+                    "max": null,
+                    "min": null,
+                    "name": "priority",
+                    "nodeId": "cmp_pdpriority",
+                    "options": [
+                      {
+                        "label": "Normaal",
+                        "value": "Normaal",
+                      },
+                      {
+                        "label": "Hoog",
+                        "value": "Hoog",
+                      },
+                      {
+                        "label": "Spoed",
+                        "value": "Spoed",
+                      },
+                    ],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_select",
+                  },
+                  {
+                    "initial": "2026-01-15",
+                    "inputType": "text",
+                    "label": "Werkdag",
+                    "max": null,
+                    "min": null,
+                    "name": "planned",
+                    "nodeId": "cmp_pdwhen",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_date",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Aanvang",
+                    "max": null,
+                    "min": null,
+                    "name": "start_time",
+                    "nodeId": "cmp_pdstart",
+                    "options": [],
+                    "placeholder": "08:00",
+                    "required": false,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": 1,
+                    "inputType": "text",
+                    "label": "Geplande uren",
+                    "max": 24,
+                    "min": 0.25,
+                    "name": "duration",
+                    "nodeId": "cmp_pdduration",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_number",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Toelichting",
+                    "max": null,
+                    "min": null,
+                    "name": "description",
+                    "nodeId": "cmp_pddescr",
+                    "options": [],
+                    "placeholder": null,
+                    "required": false,
+                    "rows": 4,
+                    "type": "input_textarea",
+                  },
+                ],
+                "kind": "form",
+                "submitLabel": "Werkbon inplannen",
+                "title": "job",
+              },
+            ],
+            "screen": "scr_pdaddjob",
+            "unsupported": [
+              "callout",
+              "input_relation",
+            ],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdaddproject",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdhomehdr",
+                "kind": "page_header",
+                "subtitle": "Open een werkbon voor de opdracht of rond hem direct af.",
+                "title": "Dagstart",
+              },
+            ],
+            "screen": "scr_pdhome",
+            "unsupported": [
+              "stat",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdaddprhdr",
+                "kind": "page_header",
+                "subtitle": "Na het aanmaken kun je werkbonnen en calculatieregels toevoegen.",
+                "title": "Nieuw project",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdprojects",
+                  "kind": "navigate",
+                  "label": "Terug",
+                  "runnable": false,
+                },
+                "id": "cmp_pdcancelpr",
+                "kind": "button",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdaddproject",
+                  "kind": "sequence",
+                  "label": "Submit",
+                  "runnable": false,
+                },
+                "description": null,
+                "id": "cmp_pdprojectfm",
+                "inputs": [
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Projectnaam",
+                    "max": null,
+                    "min": null,
+                    "name": "name",
+                    "nodeId": "cmp_pdprname",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Opdrachtgever",
+                    "max": null,
+                    "min": null,
+                    "name": "client",
+                    "nodeId": "cmp_pdclient",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Plaats",
+                    "max": null,
+                    "min": null,
+                    "name": "city",
+                    "nodeId": "cmp_pdplace",
+                    "options": [],
+                    "placeholder": null,
+                    "required": false,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": "Voorbereiding",
+                    "inputType": "text",
+                    "label": "Fase",
+                    "max": null,
+                    "min": null,
+                    "name": "phase",
+                    "nodeId": "cmp_pdphase",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Oplevering",
+                    "max": null,
+                    "min": null,
+                    "name": "deadline",
+                    "nodeId": "cmp_pddeadline",
+                    "options": [],
+                    "placeholder": null,
+                    "required": false,
+                    "rows": 4,
+                    "type": "input_date",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Budget in euro",
+                    "max": null,
+                    "min": 0,
+                    "name": "budget",
+                    "nodeId": "cmp_pdbudget",
+                    "options": [],
+                    "placeholder": null,
+                    "required": false,
+                    "rows": 4,
+                    "type": "input_number",
+                  },
+                ],
+                "kind": "form",
+                "submitLabel": "Project aanmaken",
+                "title": "project",
+              },
+            ],
+            "screen": "scr_pdaddproject",
+            "unsupported": [],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdaddcost",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdhomehdr",
+                "kind": "page_header",
+                "subtitle": "Open een werkbon voor de opdracht of rond hem direct af.",
+                "title": "Dagstart",
+              },
+            ],
+            "screen": "scr_pdhome",
+            "unsupported": [
+              "stat",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdaddcosthdr",
+                "kind": "page_header",
+                "subtitle": "Vul de prijs en uren per stuk in.",
+                "title": "Calculatieregel",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdcosts",
+                  "kind": "navigate",
+                  "label": "Terug",
+                  "runnable": false,
+                },
+                "id": "cmp_pdcancell",
+                "kind": "button",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdaddcost",
+                  "kind": "sequence",
+                  "label": "Submit",
+                  "runnable": false,
+                },
+                "description": null,
+                "id": "cmp_pdcostfm",
+                "inputs": [
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Onderdeel",
+                    "max": null,
+                    "min": null,
+                    "name": "category",
+                    "nodeId": "cmp_pdlcat",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Omschrijving",
+                    "max": null,
+                    "min": null,
+                    "name": "title",
+                    "nodeId": "cmp_pdltitle",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": 1,
+                    "inputType": "text",
+                    "label": "Aantal",
+                    "max": null,
+                    "min": 0.01,
+                    "name": "quantity",
+                    "nodeId": "cmp_pdlqty",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_number",
+                  },
+                  {
+                    "initial": "st",
+                    "inputType": "text",
+                    "label": "Eenheid",
+                    "max": null,
+                    "min": null,
+                    "name": "unit",
+                    "nodeId": "cmp_pdlunit",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_text",
+                  },
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Stukprijs in euro",
+                    "max": null,
+                    "min": 0,
+                    "name": "price",
+                    "nodeId": "cmp_pdlcost",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_number",
+                  },
+                  {
+                    "initial": 0,
+                    "inputType": "text",
+                    "label": "Uren per stuk",
+                    "max": null,
+                    "min": 0,
+                    "name": "time_per_unit",
+                    "nodeId": "cmp_pdlhour",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_number",
+                  },
+                  {
+                    "initial": 0,
+                    "inputType": "text",
+                    "label": "Uurtarief in euro",
+                    "max": null,
+                    "min": 0,
+                    "name": "hourly_rate",
+                    "nodeId": "cmp_pdlrate",
+                    "options": [],
+                    "placeholder": null,
+                    "required": true,
+                    "rows": 4,
+                    "type": "input_number",
+                  },
+                ],
+                "kind": "form",
+                "submitLabel": "Regel toevoegen",
+                "title": "cost",
+              },
+            ],
+            "screen": "scr_pdaddcost",
+            "unsupported": [
+              "input_relation",
+            ],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+    {
+      "id": "scr_pdintake",
+      "plans": [
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdhomehdr",
+                "kind": "page_header",
+                "subtitle": "Open een werkbon voor de opdracht of rond hem direct af.",
+                "title": "Dagstart",
+              },
+            ],
+            "screen": "scr_pdhome",
+            "unsupported": [
+              "stat",
+              "work_queue (browser-only)",
+            ],
+          },
+          "roles": [
+            "(no role)",
+            "team",
+          ],
+        },
+        {
+          "plan": {
+            "blocks": [
+              {
+                "divider": false,
+                "id": "cmp_pdassisthdr",
+                "kind": "page_header",
+                "subtitle": "AI stelt werkzaamheden en prioriteit voor. Je controleert het voorstel en kiest zelf het project en de medewerker.",
+                "title": "Van melding naar werkbon",
+              },
+              {
+                "action": {
+                  "actionId": "act_pdintake",
+                  "kind": "sequence",
+                  "label": "Submit",
+                  "runnable": false,
+                },
+                "description": null,
+                "id": "cmp_pdintakefm",
+                "inputs": [
+                  {
+                    "initial": null,
+                    "inputType": "text",
+                    "label": "Melding of toelichting",
+                    "max": null,
+                    "min": null,
+                    "name": "message",
+                    "nodeId": "cmp_pdmessage",
+                    "options": [],
+                    "placeholder": "Plak de aanvraag of beschrijf het werk.",
+                    "required": true,
+                    "rows": 6,
+                    "type": "input_textarea",
+                  },
+                ],
+                "kind": "form",
+                "submitLabel": "Concept maken met AI",
+                "title": "intake",
+              },
+            ],
+            "screen": "scr_pdintake",
+            "unsupported": [
+              "input_file",
+              "text",
+            ],
+          },
+          "roles": [
+            "planner",
+          ],
+        },
+      ],
+    },
+  ],
+}
+`;
+
 exports[`compat corpus: what the phone plans for every stored app template-quote-intake 1`] = `
 {
   "defaultScreen": "scr_qiinbox",

@@ -11,6 +11,12 @@
  * `recipe.steps` with `from`, `join.table`, `union`, `group`; `recipe.refresh` (or `table.refresh`).
  */
 
+import { createRequire } from 'node:module';
+
+const nodeRequire = createRequire(import.meta.url);
+const { envInt } = nodeRequire('../../utils/envNumber.mts') as { envInt: (name: string, dflt: number, o?: { min?: number }) => number };
+
+const groupMinimum = () => envInt('STUDIO_WH_GROUP_MIN_UPSTREAM_MINUTES', 15, { min: 0 });
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -55,24 +61,10 @@ function rawInputs(table: Obj, byName: Map<string, Obj>, seen = new Set<Obj>()):
     return out;
 }
 
-/** The sentence for one group model that refreshes after a source that loads too often, or null. */
-function sentenceOf(table: Obj, byName: Map<string, Obj>, sourceOf: Map<unknown, Obj>, minMinutes: number): string | null {
-    const recipe = isObject(table.recipe) ? table.recipe : null;
-    if (table.layer !== 'model' || !recipe || !groups(recipe) || !afterUpstream(table, recipe)) return null;
-    for (const raw of rawInputs(table, byName)) {
-        const source = sourceOf.get(raw.id);
-        const every = source ? everyOf(source) : null;
-        if (!source || every === null || every >= minMinutes) continue;
-        const how = every === 0 ? 'takes pushed events all the time' : `loads every ${every} minute${every === 1 ? '' : 's'}`;
-        return `The table "${String(table.name || table.key)}" groups its rows and refreshes after its input loads, but the source "${String(source.name || source.id)}" ${how}. `
-            + `Until refreshes by period exist this is only allowed for a source that loads every ${minMinutes} minutes or less often: `
-            + 'let the table refresh on a schedule instead, or load the source less often (STUDIO_WH_GROUP_MIN_UPSTREAM_MINUTES sets the limit).';
-    }
-    return null;
-}
+type Group = { table: Obj; sources: Obj[] };
 
-/** One sentence per group model that refreshes after a source that loads more often than `minMinutes`. */
-export function groupNearLiveErrors(model: unknown, minMinutes: number): string[] {
+/** Traverse the same dependencies for the owner-facing settings and for save validation. */
+function groupedInputs(model: unknown, minMinutes: number): Group[] {
     if (!isObject(model) || !(minMinutes > 0)) return [];
     const tables = arr(model.tables).filter(isObject);
     const byName = new Map<string, Obj>();
@@ -82,5 +74,44 @@ export function groupNearLiveErrors(model: unknown, minMinutes: number): string[
     }
     const sourceOf = new Map<unknown, Obj>();
     for (const c of arr(model.connectors)) if (isObject(c) && isObject(c.load)) sourceOf.set(c.load.target, c);
-    return tables.flatMap((t) => sentenceOf(t, byName, sourceOf, minMinutes) ?? []);
+    const out: Group[] = [];
+    for (const table of tables) {
+        const recipe = isObject(table.recipe) ? table.recipe : null;
+        if (table.layer !== 'model' || !recipe || !groups(recipe) || !afterUpstream(table, recipe)) continue;
+        const sources = rawInputs(table, byName).map((raw) => sourceOf.get(raw.id)).filter(isObject);
+        out.push({ table, sources });
+    }
+    return out;
+}
+
+export type GroupSchedule = { minutes: number; table: string };
+
+/** One affected table is enough to explain the minimum next to each source's schedule. */
+export function groupSchedules(model: unknown, minutes = groupMinimum()): Map<string, GroupSchedule> {
+    const limits = new Map<string, GroupSchedule>();
+    for (const { table, sources } of groupedInputs(model, minutes)) {
+        for (const source of sources) {
+            if (typeof source.id === 'string' && !limits.has(source.id)) {
+                limits.set(source.id, { minutes, table: String(table.name || table.key) });
+            }
+        }
+    }
+    return limits;
+}
+
+function sentenceOf({ table, sources }: Group, minMinutes: number): string | null {
+    for (const source of sources) {
+        const every = everyOf(source);
+        if (every === null || every >= minMinutes) continue;
+        const how = every === 0 ? 'takes pushed events all the time' : `loads every ${every} minute${every === 1 ? '' : 's'}`;
+        return `The table "${String(table.name || table.key)}" groups its rows and refreshes after its input loads, but the source "${String(source.name || source.id)}" ${how}. `
+            + `Until refreshes by period exist this is only allowed for a source that loads every ${minMinutes} minutes or less often: `
+            + 'let the table refresh on a schedule instead, or load the source less often (STUDIO_WH_GROUP_MIN_UPSTREAM_MINUTES sets the limit).';
+    }
+    return null;
+}
+
+/** One sentence per grouping whose upstream schedule is too frequent. */
+export function groupNearLiveErrors(model: unknown, minMinutes = groupMinimum()): string[] {
+    return groupedInputs(model, minMinutes).flatMap((group) => sentenceOf(group, minMinutes) ?? []);
 }

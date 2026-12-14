@@ -21,6 +21,8 @@ export type StyleKnobs = NodeStyle & {
 
 /** The part of a node (or a section) these helpers read. */
 export interface StyledNode {
+    type?: string;
+    props?: unknown;
     style?: StyleKnobs | null;
     children?: StyledNode[] | null;
 }

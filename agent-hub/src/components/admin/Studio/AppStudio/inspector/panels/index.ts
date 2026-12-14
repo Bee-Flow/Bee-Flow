@@ -43,6 +43,7 @@ import './RepeaterInspector';
 // SpecPanel via registry.getInspectorForType.
 import './FilterBarInspector';
 import './KanbanInspector';
+import './OperationInspector';
 import './RecordDetailInspector';
 // AI — needs the shared model-tier + knowledge-base pickers SpecPanel can't render.
 import './AiChatInspector';

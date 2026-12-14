@@ -34,6 +34,7 @@ import type { MeasureDraft } from './measureEdit';
 import { previewNumbers } from './measureApi';
 import { previewPlan } from './measurePreview';
 import { clauseSentences, roleNames, ruleInWords } from './ruleWords';
+import MeasureDisplay from './MeasureDisplay';
 import MeasureForm, { fnLabel } from './MeasureForm';
 import NumbersPreview from './NumbersPreview';
 import VariantsSection from './VariantsSection';
@@ -89,12 +90,13 @@ function useDraftPreview(appId: string | null, draft: MeasureDraft, model: Measu
 }
 
 /** The numbers of the draft, or why there are none yet. */
-function DraftNumbers({ appId, measure, model, draft, waiting }: { appId: string | null; measure: Measure | null; model: MeasureModel | null | undefined; draft: MeasureDraft; waiting: string | null }) {
+function DraftNumbers({ appId, measure, model, draft, waiting, definition }: { definition: unknown; appId: string | null; measure: Measure | null; model: MeasureModel | null | undefined; draft: MeasureDraft; waiting: string | null }) {
     const { t } = useTranslation();
     const preview = useDraftPreview(appId, draft, model, measure);
     return (
         <NumbersPreview
             preview={preview.data}
+            format={draft.format} definition={definition}
             loading={preview.isFetching}
             error={preview.isError ? previewErrorText(preview.error, t) : null}
             waiting={waiting}
@@ -168,9 +170,10 @@ function EditBody({ appId, measure, model, definition, draft, editable, onDraft 
     return (
         <>
             <MeasureForm appId={appId} draft={draft} model={model} disabled={!editable} onChange={onDraft} />
+            <MeasureDisplay format={draft.format} disabled={!editable} definition={definition} onChange={(format) => onDraft({ ...draft, format })} />
             <KeptRule measure={measure} model={model} />
             {problems.includes('name') && !blocking ? <p className="text-xs text-[var(--ui-text-muted)]">{problemText('name', t)}</p> : null}
-            <DraftNumbers appId={appId} measure={measure} model={model} draft={draft} waiting={blocking ? problemText(blocking, t) : null} />
+            <DraftNumbers definition={definition} appId={appId} measure={measure} model={model} draft={draft} waiting={blocking ? problemText(blocking, t) : null} />
             <TimeVariantSwitches measure={measure} model={model} draft={draft} definition={definition} disabled={!editable} onDraft={onDraft} />
         </>
     );
@@ -192,12 +195,12 @@ function FiguresAndRows({ appId, measure, model, draft, byForm, drill, onDrill }
 }
 
 /** A measure the form cannot show as it is (a calculation, a row expression, the last value…): its rule, changed through the builder, and its numbers as the screens show them. */
-function ReadOnlyBody({ appId, measure, model }: { appId: string | null; measure: Measure; model: MeasureModel | null | undefined }) {
+function ReadOnlyBody({ appId, measure, model, definition }: { definition: unknown; appId: string | null; measure: Measure; model: MeasureModel | null | undefined }) {
     const { t } = useTranslation();
     return (
         <>
             <RuleFacts measure={measure} model={model} />
-            <DraftNumbers appId={appId} measure={measure} model={model} draft={draftOf(measure, model)} waiting={null} />
+            <DraftNumbers definition={definition} appId={appId} measure={measure} model={model} draft={draftOf(measure, model)} waiting={null} />
         </>
     );
 }
@@ -238,7 +241,7 @@ function SavedParts({ appId, measure, model, definition, disabled, onAddVersion,
     return (
         <>
             <KindLine measure={measure} />
-            {formCanExpress(measure, model) ? children : <ReadOnlyBody appId={appId} measure={measure} model={model} />}
+            {formCanExpress(measure, model) ? children : <ReadOnlyBody definition={definition} appId={appId} measure={measure} model={model} />}
             {onAddVersion && !measure.versionOf && !measure.calc && formCanExpress(measure, model) ? (
                 <div><Button size="sm" variant="secondary" disabled={disabled} onClick={() => onAddVersion(measure)}>{t('studio_measures.add_version', 'Add a version of this measure')}</Button></div>
             ) : null}

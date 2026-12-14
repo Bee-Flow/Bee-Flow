@@ -12,10 +12,11 @@ export function openWizard(tune: (api: ReturnType<typeof fakeApi>) => void = () 
     const api = fakeApi(VIEW());
     tune(api);
     const onClose = vi.fn();
-    renderWithClient(<SourceWizard appId="app-1" api={api} onClose={onClose} onSaved={vi.fn()} />);
+    const onSaved = vi.fn();
+    renderWithClient(<SourceWizard appId="app-1" api={api} onClose={onClose} onSaved={onSaved} />);
     const wizard = within(screen.getByTestId('source-wizard'));
     const next = () => screen.getByRole('button', { name: 'Next' });
-    return { user, api, onClose, wizard, next };
+    return { user, api, onClose, onSaved, wizard, next };
 }
 
 export const planned = (api: ReturnType<typeof fakeApi>): Array<[string, string, SourceArgs]> => api.planSpy.mock.calls as Array<[string, string, SourceArgs]>;

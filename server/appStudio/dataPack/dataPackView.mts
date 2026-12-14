@@ -45,12 +45,28 @@ export const DATA_PACKS: Readonly<Record<DataView, readonly string[]>> = Object.
 });
 
 /** The packs a request may add, and the words (English and Dutch) that call for each. */
-const ROUTES: ReadonlyArray<{ tools: readonly string[]; words: readonly string[]; views?: readonly DataView[] }> = Object.freeze([
+const ROUTES: ReadonlyArray<{ tools: readonly string[]; words: readonly string[]; views?: readonly DataView[]; replaceTail?: boolean }> = Object.freeze([
     {
         // How fast a model table answers: only where a model table is in front (its Speed panel is there).
         tools: ['app_table_speed', 'app_propose_speed'],
         words: ['slow', 'fast', 'speed', 'index', 'takes long', 'traag', 'snel', 'snelheid', 'duurt lang'],
         views: ['table'],
+        // The table pack is already full. Trade the last two modelling tools for the speed pair.
+        replaceTail: true,
+    },
+    {
+        // Offer the existing owner tool only for sample rows requested in the app table views.
+        tools: ['app_seed_records'],
+        views: ['tables', 'links'],
+        words: ['example row', 'sample row', 'demo row', 'test row', 'example record', 'sample record', 'demo record',
+            'sample data', 'test data', 'demo data', 'example data', 'fictional', 'seed data', 'mock data', 'dummy data',
+            'voorbeeldrij', 'voorbeeldregel', 'voorbeeldrecord', 'voorbeelddata', 'voorbeeldgegevens', 'voorbeelden in', 'testrij',
+            'demogegevens', 'testgegevens', 'demodata', 'testdata', 'fictie', 'nepdata'],
+    },
+    {
+        tools: ['app_inspect_source', 'app_upsert_source', 'app_run_data_job'],
+        views: ['tables'],
+        words: ['data source', 'connect a', 'load a file', 'import csv', 'gegevensbron', 'bron koppelen', 'bestand laden', 'bron toevoegen'],
     },
     {
         tools: ['app_query_measures', 'app_upsert_measure', 'app_set_calendar'],
@@ -96,6 +112,7 @@ export function dataPackToolNames(view: DataView, message: unknown = ''): string
     const names = [...DATA_PACKS[view]];
     for (const route of ROUTES) {
         if ((route.views && !route.views.includes(view)) || !route.words.some((w) => text.includes(w))) continue;
+        if (route.replaceTail) names.splice(DATA_PACK_MAX_TOOLS - route.tools.length);
         for (const n of route.tools) if (!names.includes(n) && names.length < DATA_PACK_MAX_TOOLS) names.push(n);
     }
     return names;

@@ -66,6 +66,17 @@ test('making a flat table into a model: on a model table always, on the list of 
     assert.equal(dataPackToolNames('sources', 'Maak een model van deze platte tabel').some((n) => pair.includes(n)), false, 'not on the sources view');
 });
 
+test('a speed request fits both tools on a model table and source setup fits on the overview', () => {
+    for (const msg of ['Why is this so slow?', 'Welke index maakt dit sneller?']) {
+        const tools = dataPackToolNames('table', msg);
+        assert.ok(tools.includes('app_table_speed') && tools.includes('app_propose_speed'));
+        assert.equal(tools.length, DATA_PACK_MAX_TOOLS);
+        assert.ok(!dataPackToolNames('tables', msg).includes('app_table_speed'));
+    }
+    const source = dataPackToolNames('tables', 'Ik wil een bron toevoegen');
+    assert.ok(['app_inspect_source', 'app_upsert_source', 'app_run_data_job'].every((name) => source.includes(name)));
+});
+
 test('the Data view gets only its scoped tools, as the same frozen array every turn', () => {
     const menu = dataPackMenu(TOOL_SCHEMAS, dataPackToolNames('table'));
     assert.deepEqual(names(menu).sort(), [...DATA_PACKS.table].sort());

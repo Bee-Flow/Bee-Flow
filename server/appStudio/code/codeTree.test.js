@@ -291,3 +291,46 @@ test('library pins that arrive with an import name this organisation\'s own rele
         assert.equal(saved, 0);
     }
 });
+
+test('from blank to a custom data-backed screen through the builder, in a single build', needsTsc, async () => {
+    const { applyToolCall } = require('../builderTools');
+    const { emptyDefinition } = require('../componentSpecs');
+    await kit.query("INSERT INTO studio_apps (id, user_id) VALUES ('app_first', 'u_owner')");
+    const wrap = wrapFor('app_first', emptyDefinition('Orders'));
+    const call = (name, args) => applyToolCall(name, args, wrap);
+    const component = 'OrderDesk';
+    const setup = {
+        name: component, label: 'Order desk',
+        props: { orders: { type: 'binding', shape: { table: 'tbl_orders' } } },
+        events: { open: {} },
+        queries: { find: { params: { q: 'string' }, shape: { table: 'tbl_orders' } } },
+        source: [
+            'export default function OrderDesk({orders, emit}: OrderDeskProps) {',
+            '    return <main><h1>Review</h1>{orders?.map(o =>',
+            '        <button key={o.id} onClick={() => void emit("open", {id:o.id})}>{o.name}</button>)}</main>;',
+            '}',
+        ].join('\n'),
+    };
+    const made = await call('app_code_component', setup);
+    assert.equal(made.error, undefined);
+    assert.equal(made.build.status, 'ok', JSON.stringify(made.build.diagnostics));
+    assert.deepEqual(made.schema.queries, setup.queries);
+    const home = wrap.def.homeScreenId;
+    const screen = { screenId: home, component, name: 'Orders', values: { orders: { kind: 'records', tableId: 'tbl_orders' } } };
+    const unwired = await call('app_code_screen', { ...screen, events: { open: 'act_missing' } });
+    assert.match(unwired.error, /act_missing/);
+    const toast = await call('app_set_action', { action: { kind: 'sequence', steps: [{ kind: 'toast', message: 'Selected' }] } });
+    assert.ok(toast.actionId, toast.error);
+    const wired = await call('app_code_screen', { ...screen, events: { open: toast.actionId } });
+    assert.equal(wired.screenId, home, wired.error);
+    assert.equal(wrap.def.screens.length, 1);
+    assert.equal(wrap.def.code.build, made.build.buildId);
+    assert.deepEqual(require('../validate').validateAppDefinition(wrap.def, { dataModel: ORDERS_MODEL }).errors, []);
+    assert.equal(await gate('app_first', wrap.def), null);
+    const changed = await call('app_code_component', { ...setup, source: 'export default function X() { return null; }' });
+    assert.match(changed.error, /already declared/);
+    assert.equal((await kit.store.readFile('app_first', made.path)).text, setup.source);
+    const broken = await call('app_code_component', { name: 'Broken', props: { bad: { type: 'other' } }, source: setup.source });
+    assert.match(broken.error, /schema/);
+    assert.equal((await kit.store.listFiles('app_first')).length, 1);
+});

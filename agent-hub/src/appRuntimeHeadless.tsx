@@ -14,7 +14,7 @@ import { setHeadlessCode } from './components/admin/Studio/AppStudio/runtime/cod
 declare global {
     interface Window { __bfFrameLog?: FrameLogEntry[] }
 }
-import { mergeRecord, ScreenshotFrame } from './appRuntimeScreenshot';
+import { FrozenReads, mergeRecord, ScreenshotFrame } from './appRuntimeScreenshot';
 import { HeadlessGround, headlessVars, type HeadlessScreenProps } from './appRuntimeGround';
 export { mountProbe } from './appRuntimeProbe';
 
@@ -36,10 +36,8 @@ export { mountProbe } from './appRuntimeProbe';
  * ZERO NETWORK by construction, not by luck:
  *   - no data scope app id: every self-fetching component (AppInputRelation's
  *     CandidateLoader, the person picker, documents, dataset lists) needs one,
- *     so nothing ever reaches useAppDataSource's authFetch. The plain mount
- *     also has no QueryClientProvider; screenshot mode (appRuntimeScreenshot.tsx,
- *     the `screenshot` payload the render service sends) adds one with every
- *     query disabled, so input_dataset renders there instead of crashing.
+ *     so nothing ever reaches useAppDataSource's authFetch. The inert query provider lets
+ *     components read the supplied data without starting background queries.
  *   - runAction is a no-op — a screenshot must never fire an action.
  *   - AppFontLoader is deliberately NOT rendered, so the frozen screenshots
  *     keep their look. The self-hosted families are declared by the imported
@@ -67,7 +65,11 @@ function HeadlessScreen({ definition, screenId, dataState, currentUser, previewR
     // `state.vars` lands on top, and the service keys its data the same way.
     const vars = headlessVars({ definition, screenId, currentUser, screenshot });
     if (!screenshot) {
-        return <HeadlessGround definition={definition} screenId={screenId} dataState={dataState} currentUser={currentUser} previewRole={previewRole} vars={vars} />;
+        return (
+            <FrozenReads>
+                <HeadlessGround definition={definition} screenId={screenId} dataState={dataState} currentUser={currentUser} previewRole={previewRole} vars={vars} />
+            </FrozenReads>
+        );
     }
     const viewer = currentUser ? { name: currentUser.name, email: currentUser.email || undefined, roleKey: currentUser.roleKey, isOwner: currentUser.roleKey === 'owner' } : null;
     const renderer = (

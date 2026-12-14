@@ -278,7 +278,7 @@ function namedFieldSlots(m: SlotModel, src: Source, ref: PropRef): Slot[] {
         if (!target || !tail || tail === vocabulary().EXPAND_LABEL_KEY) return [];
         return [{ table: target, field: tail, via, path: ref.path, set: (k) => ref.set(`${head}.${k}`) }];
     }
-    if (ref.computed && !fieldOf(src.table, ref.value)) return [];
+    if ((ref.computed || ref.optionalDefault) && !fieldOf(src.table, ref.value)) return [];
     return [{ table: src.table, field: ref.value, via, path: ref.path, set: ref.set }];
 }
 

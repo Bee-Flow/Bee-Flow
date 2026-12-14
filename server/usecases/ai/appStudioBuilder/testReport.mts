@@ -23,7 +23,7 @@ const { TEST_REPORT_PREFIX } = nodeRequire('./turnLoop') as { TEST_REPORT_PREFIX
 type Obj = Record<string, unknown>;
 
 /** The last test round of the turn, as the loop saw it. */
-export type TurnTestRun = { verdict: string; summary: Record<string, number>; failures: string[]; mutationsBefore: number };
+export type TurnTestRun = { verdict: string; scope?: 'component' | 'full'; summary: Record<string, number>; failures: string[]; mutationsBefore: number };
 type TurnLike = { testRun?: TurnTestRun | null; mutatingToolCalls: number; builtThisTurn: boolean };
 
 const MAX_FAILURES = 5;
@@ -38,12 +38,27 @@ function failureLine(f: Obj): string {
     return `${name}: ${text(f.code, 60) || 'error'}`;
 }
 
-/** After a tool call: keep the outcome of an app_run_tests round on the turn. */
+/** Keep the same bounded report for the latest isolated check. A successful write is not a pass. */
+function noteComponentCheck(turn: TurnLike, result: Obj): void {
+    const v = result.verification;
+    if (!isObj(result.test) || result.test.kind !== 'component' || !isObj(v) || typeof v.status !== 'string') return;
+    if (!['passed', 'failed', 'infra', 'error', 'not_run'].includes(v.status)) return;
+    const failures = (Array.isArray(v.failed) ? v.failed : []).filter(isObj).slice(0, MAX_FAILURES);
+    const name = result.test.name;
+    turn.testRun = {
+        scope: 'component', verdict: v.status, summary: { total: 1, [v.status === 'not_run' ? 'notRun' : v.status]: 1 },
+        failures: failures.map(f => failureLine({ test: name, path: f.path })), mutationsBefore: turn.mutatingToolCalls,
+    };
+}
+
+/** After a tool call, keep the latest verification separate from the save status. */
 export function noteTestRun(turn: TurnLike, name: string, result: unknown): void {
-    if (name !== 'app_run_tests' || !isObj(result) || result.error || typeof result.verdict !== 'string') return;
+    if (!isObj(result) || result.error) return;
+    if (name === 'app_upsert_test') return noteComponentCheck(turn, result);
+    if (name !== 'app_run_tests' || typeof result.verdict !== 'string') return;
     const summary = isObj(result.summary) ? Object.fromEntries(Object.entries(result.summary).filter(([, n]) => typeof n === 'number')) as Record<string, number> : {};
     const failures = (Array.isArray(result.failures) ? result.failures : []).filter(isObj).map(failureLine).slice(0, MAX_FAILURES);
-    turn.testRun = { verdict: result.verdict, summary, failures, mutationsBefore: turn.mutatingToolCalls };
+    turn.testRun = { verdict: result.verdict, summary, failures, mutationsBefore: turn.mutatingToolCalls, ...(result.tier === 'full' ? { scope: 'full' } : {}) };
 }
 
 function counts(summary: Record<string, number>): string {
@@ -62,7 +77,8 @@ export function renderTestReport(turn: TurnLike): string | null {
 function reportLines(turn: TurnLike, framed: boolean): string[] | null {
     const run = turn.testRun ?? null;
     if (!run) return turn.builtThisTurn ? ['The app changed this turn and no test ran after the change.'] : null;
-    const lines = [`The fast round ran this turn: ${run.verdict} (${counts(run.summary)}).`];
+    const scope = run.scope === 'component' ? 'Latest isolated component check' : run.scope === 'full' ? 'Full-tier test selection' : 'The fast round ran this turn';
+    const lines = [`${scope}: ${run.verdict} (${counts(run.summary)}).`];
     if (run.failures.length) {
         const failures = run.failures.map((f) => `- ${f}`).join('\n');
         lines.push(framed ? `The first failures:\n${frameAppData('app_run_tests', failures)}` : failures);
@@ -71,8 +87,13 @@ function reportLines(turn: TurnLike, framed: boolean): string[] | null {
     return lines;
 }
 
+/** Only the verdict and counts go into the saved chat entry. */
+export function testOutcome(run: TurnTestRun, mutations: number): Obj {
+    return { scope: run.scope || 'fast', verdict: run.verdict, summary: run.summary, changed: mutations > run.mutationsBefore };
+}
+
 /** What the chat shows of it (`test_report` event): the same report, without the frame tags. */
 export function testReportEvent(turn: TurnLike): Obj {
     const run = turn.testRun ?? null;
-    return { text: (reportLines(turn, false) ?? []).join('\n'), verdict: run ? run.verdict : null, summary: run ? run.summary : null };
+    return { text: (reportLines(turn, false) ?? []).join('\n'), ...(run ? testOutcome(run, turn.mutatingToolCalls) : { verdict: null, summary: null }) };
 }

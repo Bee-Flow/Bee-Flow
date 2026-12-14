@@ -62,6 +62,34 @@ describe('cms react runtime (built bundle in jsdom)', () => {
         dom.window.close();
     });
 
+    it('keeps focus and local state while the host installs or removes font faces in a sealed document', async () => {
+        const { dom } = loadFrame(await compile(COUNTER), {}, 'public', 'sealed');
+        const doc = dom.window.document;
+        const send = (data: unknown, fromParent = true) => dom.window.dispatchEvent(new dom.window.MessageEvent('message', {
+            data, source: fromParent ? dom.window : null,
+        }));
+        send({ type: 'bf-react-props', props: { label: 'Clicks' } });
+        await until(() => doc.querySelector('button') !== null);
+        const button = doc.querySelector('button') as HTMLButtonElement;
+        button.focus();
+        button.click();
+        await until(() => button.textContent === 'Clicks: 1');
+        const css = '@font-face{font-family:"Frame";src:url(data:font/woff2;base64,d09GMg==)}';
+        const type = 'bf-react-fonts';
+        const present = () => Array.from(doc.head.querySelectorAll('style')).filter(el => el.textContent === css);
+        send({ type, css }, false);
+        expect(present()).toHaveLength(0);
+        send({ type, css });
+        send({ type, css });
+        expect(present()).toHaveLength(1);
+        expect(doc.activeElement).toBe(button);
+        send({ type, css: '' });
+        expect(present()).toHaveLength(0);
+        expect(doc.querySelector('button')).toBe(button);
+        expect(button.textContent).toBe('Clicks: 1');
+        dom.window.close();
+    });
+
     it('ignores a props message that does not come from the parent window', async () => {
         const { dom } = loadFrame(await compile(COUNTER), { label: 'Clicks' });
         const doc = dom.window.document;

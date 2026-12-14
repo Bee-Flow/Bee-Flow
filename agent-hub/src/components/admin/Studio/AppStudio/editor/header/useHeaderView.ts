@@ -4,6 +4,7 @@ import { PANEL_VIEWS } from './headerModel';
 import type { HeaderView, PanelView } from './headerModel';
 import type { AppEditorAction, EditorMode } from '../../state/appEditorState';
 import { useAppPlace } from '../appPlace';
+import { useEditorChrome } from '../EditorChromeContext';
 
 export interface ViewOpts {
     /** The Data view's subtab to open (⌘K "Open Variables" lands on Variables); for Logic, 'runs' opens the run log alone. */
@@ -102,6 +103,9 @@ export function useHeaderView(
         }
         applyView(next, opts);
     }, [applyView]);
+
+    const registerOpenTests = useEditorChrome()?.registerOpenTests;
+    useLayoutEffect(() => registerOpenTests?.(() => selectView('tests')), [registerOpenTests, selectView]);
 
     const leaveRolesAnyway = () => {
         const target = pendingView;

@@ -35,6 +35,63 @@ describe('SourcesTab', () => {
         expect(screen.getByText(/Orders \(raw\) · 1000 rows/)).toBeInTheDocument();
     });
 
+    it('shows only the current source columns, keeps unconnected tables findable and collapses wide schemas', async () => {
+        const user = userEvent.setup();
+        const base = VIEW().tables[0];
+        const fields = Array.from({ length: 10 }, (_, index) => ({ key: 'column_' + index, type: 'number' }));
+        const api = fakeApi(VIEW({ tables: [
+            { ...base, fields },
+            { ...base, id: 'tbl_items', key: 'items', name: 'Items', fields: [{ key: 'description', type: 'text' }] },
+        ] }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        expect(await screen.findByText('column_7')).toBeVisible();
+        expect(screen.queryByText('column_8')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show 2 more' }));
+        expect(screen.getByText('column_9')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Show less' }));
+        expect(screen.queryByText('column_9')).toBeNull();
+        expect(screen.getByText('description')).toBeVisible();
+        await user.type(screen.getByRole('searchbox'), 'Orders');
+        expect(screen.queryByText('description')).toBeNull();
+    });
+
+    it('keeps the load history on a visible source when searching or filtering by status', async () => {
+        const user = userEvent.setup();
+        const api = fakeApi(VIEW({ sources: [
+            SOURCE({ lastRun: RUN({ rejected: 0 }) }),
+            SOURCE({ id: 'products', name: 'Products', kind: 'file', lastRun: RUN({ status: 'failed' }),
+                origin: { file: 'Catalogue.csv', host: null, integration: null, tool: null, connection: null } }),
+            SOURCE({ id: 'stock', name: 'Stock', paused: true, block: 'paused', lastRun: null }),
+        ] }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        const search = await screen.findByRole('searchbox', { name: /Find a source/ });
+        await user.click(screen.getByRole('button', { name: 'Needs attention 1' }));
+        expect(screen.getByText('Loads of Products')).toBeVisible();
+        expect(screen.queryByText('Orders')).toBeNull();
+        await user.type(search, 'catalogue');
+        expect(screen.getByText('Products')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Paused 1' }));
+        expect(screen.queryByText('Loads of Products')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+        expect(screen.getByText('Loads of Orders')).toBeVisible();
+        expect(search).toHaveValue('');
+    });
+
+    it('shows the timestamp of a manual file load and prevents a duplicate load while running', async () => {
+        const user = userEvent.setup();
+        const api = fakeApi(VIEW({ sources: [
+            SOURCE({ kind: 'file', everyMinutes: null, freshness: { lagSeconds: 1000, state: 'none', targetMinutes: null } }),
+            SOURCE({ id: 'totals', name: 'Totals', lastRun: RUN({ status: 'running' }) }),
+        ] }));
+        renderWithClient(<SourcesTab appId="app-1" api={api} />);
+        const orders = await screen.findByRole('button', { name: /^Orders/ });
+        expect(orders).toHaveTextContent('Loaded ');
+        expect(orders).not.toHaveTextContent('behind');
+        expect(screen.getAllByRole('button', { name: 'Load now' })[1]).toBeDisabled();
+        await user.click(screen.getByText('Totals'));
+        expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Load now' })).toBeDisabled();
+    });
+
     it('a builder is told that the owner adds and loads the sources, and reads nothing of them', async () => {
         const api = fakeApi(VIEW());
         renderWithClient(asBuilder(<SourcesTab appId="app-1" api={api} />));
@@ -121,16 +178,16 @@ describe('DataView', () => {
     const dataView = (api: ReturnType<typeof fakeApi>) => <DataView app={{ id: 'app-1', name: 'Orders' } as never} definition={null} screenId={null} onCommit={() => {}} dispatch={() => {}} initialTab="variables" warehouse={api} />;
     const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent?.trim());
 
-    it('has one Tables tab in place of Tables, Sources, Models and Map, beside Measures and Variables', async () => {
+    it('gives the owner direct access to sources and transformations', async () => {
         renderWithClient(dataView(fakeApi(VIEW())));
-        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']));
+        await waitFor(() => expect(tabs()).toEqual(['Tables', 'Sources', 'Transform', 'Measures', 'Variables']));
         expect(screen.getByRole('tab', { name: 'Variables' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('a link that asks for the former Sources subtab opens the sources inside Tables', async () => {
+    it('a link to Sources opens the sources and selects their tab', async () => {
         const api = fakeApi(VIEW());
         renderWithClient(<DataView app={{ id: 'app-1', name: 'Orders' } as never} definition={null} screenId={null} onCommit={() => {}} dispatch={() => {}} initialTab="sources" warehouse={api} />);
-        expect(screen.getByRole('tab', { name: 'Tables' })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByRole('tab', { name: 'Sources' })).toHaveAttribute('aria-selected', 'true');
         expect(await screen.findByTestId('warehouse-sources')).toBeInTheDocument();
     });
 
@@ -143,7 +200,19 @@ describe('DataView', () => {
         expect(reportDataTab).toHaveBeenLastCalledWith('measures');
     });
 
-    it('without a query client the tabs are the same', () => {
+    it('does not advertise owner tools to a builder or when the warehouse is switched off', async () => {
+        const owner = fakeApi(VIEW({ available: { ok: false, code: 'warehouse_off', message: null } }));
+        const page = renderWithClient(dataView(owner));
+        await waitFor(() => expect(owner.overview).toHaveBeenCalled());
+        expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
+        page.unmount();
+        const builder = fakeApi(VIEW());
+        renderWithClient(asBuilder(dataView(builder)));
+        expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
+        expect(builder.overview).not.toHaveBeenCalled();
+    });
+
+    it('without a query client only the offline tabs show', () => {
         render(dataView(fakeApi(VIEW())));
         expect(tabs()).toEqual(['Tables', 'Measures', 'Variables']);
     });

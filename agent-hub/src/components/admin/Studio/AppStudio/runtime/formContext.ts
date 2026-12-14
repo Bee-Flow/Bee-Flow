@@ -1,3 +1,4 @@
+import { useUiStore } from './uiState';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 /** What an input registers: AppForm keeps it per field name for validation. */
@@ -87,7 +88,7 @@ const resetters = new Map<string, Set<() => void>>();
  * @param {() => void} fn
  * @returns {() => void}
  */
-export function registerFormReset(name: string, fn: () => void) {
+function registerFormReset(name: string, fn: () => void) {
     if (!name || typeof fn !== 'function') return () => {};
     let set = resetters.get(name);
     if (!set) { set = new Set(); resetters.set(name, set); }
@@ -129,7 +130,9 @@ export function registerFormFieldSetter(name: string, fn: FieldSetter) {
  * AppForm's side of the bus: the `set_form_field` step reaches one field of the form `name` through
  * `setValue`, and only a field the form has (`fields`): a step never adds a value the form would not submit.
  */
-export function useFormFieldSetter(name: string, fields: { current: Map<string, unknown> }, setValue: (field: string, value: unknown) => void) {
+export function useFormActions(formName: string, fields: { current: Map<string, unknown> }, setValue: (field: string, value: unknown) => void, reset: () => void) {
+    const name = useUiStore().channel(formName);
+    useEffect(() => registerFormReset(name, reset), [name, reset]);
     useEffect(() => registerFormFieldSetter(name, (field, value) => {
         if (fields.current.has(field)) setValue(field, value);
     }), [name, fields, setValue]);

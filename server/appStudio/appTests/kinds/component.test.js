@@ -21,6 +21,8 @@ const { makeTestStore } = require('../../../stores/studioApp/tests.mts');
 require('../../../stores/studioApp/deps').install({ db: { exec: async () => {} }, log: { warn() {}, info() {}, error() {} } });
 const { APP_TESTS_DDL } = require('../../../stores/studioApp/schema.js');
 const { upsertTest, runTests, listTests } = require('../runTests.mts');
+const { builderUpsertTest } = require('../../builderTools/runTools.mts');
+const { MAX_RENDERS_PER_TURN } = require('../../screenRenderer.mts');
 const { TEST_KIND_NAMES } = require('../kinds.mts');
 const { resetRunWindows } = require('../../mcpRunAction.mts');
 const { _setComponentRenderer, judgeDrawn } = require('./component.mts');
@@ -70,6 +72,54 @@ beforeEach(async () => {
         return { ok: true, png: Buffer.from(''), dataUrl: '', width: 1, height: 1, text: `${input.values.title} (${(input.values.orders || []).length})`, calls: [], frameLog: [], errors: [] };
     });
     resetRunWindows();
+});
+
+const builderSave = (wrap, input = TITLE_TEST, tests = deps()) => builderUpsertTest(wrap, input, { run: tests.run, tests });
+
+test('a builder save verifies only the exact component revision, even if a different test is named after its id', async () => {
+    const wrap = { appId: appRow.id, userId: OWNER };
+    const first = await upsert(TITLE_TEST);
+    await upsert({ ...TITLE_TEST, name: first.test.id });
+    const out = await builderSave(wrap);
+    assert.equal(out.ok, true);
+    assert.equal(out.verification.status, 'passed');
+    assert.equal(out.test.status, 'passed');
+    assert.equal(wrap._screenshotsThisTurn, 1);
+    assert.equal(drawn.length, 1);
+    const written = await store.listTests(appRow.id);
+    assert.equal(written.find(t => t.id === first.test.id).lastStatus, 'passed');
+    assert.notEqual(written.find(t => t.name === first.test.id).lastStatus, 'passed');
+    const stale = await runTests({ appId: appRow.id, tier: 'full' }, OWNER, deps(), { id: out.test.id, revision: out.test.revision + 1 });
+    assert.equal(stale.verdict, 'not_run');
+    assert.equal(drawn.length, 1);
+});
+
+test('a broken interaction returns actionable feedback to the builder without leaking the rendered text or reply', async () => {
+    const wrap = { appId: appRow.id, userId: OWNER };
+    _setComponentRenderer(async () => ({ ok: true, text: 'sample result', interaction: { index: 0, target: 'Open orders' } }));
+    const out = await builderSave(wrap, { ...TITLE_TEST, spec: { ...TITLE_TEST.spec, journey: [{ click: 'Open orders' }] } });
+    assert.equal(out.ok, true);
+    assert.equal(out.verification.status, 'failed');
+    assert.deepEqual(out.verification.failed, [{ path: 'journey[0]', op: 'fits' }]);
+    assert.match(out.verification.hint, /app_code_edit.*app_run_tests/);
+    assert.doesNotMatch(JSON.stringify(out.verification), /sample result|Open orders/);
+});
+
+test('saving still works without a render budget and a lost check never reports success', async () => {
+    const wrap = { appId: appRow.id, userId: OWNER };
+    const spent = await builderSave({ ...wrap, _screenshotsThisTurn: MAX_RENDERS_PER_TURN });
+    assert.equal(spent.ok, true);
+    assert.equal(spent.verification.status, 'not_run');
+    assert.equal(drawn.length, 0);
+    const failed = await builderSave(wrap, TITLE_TEST, { ...deps(), store: () => ({
+        ...store, recordTestStatuses: async () => { throw new Error('test store unavailable'); },
+    }) });
+    assert.equal(failed.ok, true);
+    assert.equal(failed.verification.status, 'not_run');
+    assert.equal(drawn.length, 1);
+    const denied = await builderSave({ ...wrap, userId: 'other' });
+    assert.ok(denied.error);
+    assert.equal(drawn.length, 1);
 });
 
 test('the catalogue of test kinds knows component, and the list offers it', async () => {
@@ -147,7 +197,26 @@ test('a write is checked against the component: an unknown component, a wrong va
     assert.match((await upsert({ ...TITLE_TEST, target: { component: 'Nope' } })).error, /no code component "Nope"/);
     assert.match((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, values: { title: 3 } } })).error, /takes a string|"title"/);
     assert.match((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, mocks: { events: { reject: true } } } })).error, /no event "reject"/);
-    assert.match((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, expect: [{ path: 'vars', op: 'is', value: 1 }] } })).error, /text, calls or errors/);
+    assert.match((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, expect: [{ path: 'vars', op: 'is', value: 1 }] } })).error, /text, calls, errors or layout/);
+});
+
+test('the fit check uses the inner document after interaction and never passes without a measurement', async () => {
+    const widthTest = { ...TITLE_TEST, spec: { ...TITLE_TEST.spec, viewport: 'mobile', expect: [{ path: 'layout', op: 'fits' }] } };
+    assert.ok((await upsert(widthTest)).test);
+    const check = async layout => {
+        _setComponentRenderer(async input => {
+            assert.equal(input.viewport, 'mobile');
+            return { ok: true, width: 390, height: 844, text: '', errors: [], calls: [], layout };
+        });
+        return (await runAll({ tier: 'full' })).tests[0];
+    };
+    assert.equal((await check()).status, 'infra');
+    const tooWide = await check({ available: 358, content: 380 });
+    assert.equal(tooWide.status, 'failed');
+    assert.equal(tooWide.failures[0].path, 'layout');
+    assert.equal(tooWide.failures[0].expected, 358);
+    assert.equal(tooWide.failures[0].actual, 380);
+    assert.equal((await check({ available: 358, content: 359 })).status, 'passed');
 });
 
 test('the AI cannot loosen a saved component test: its values and mocks stay', async () => {
@@ -256,4 +325,52 @@ test('a server without a renderer: the test is infra with the code no_renderer, 
         assert.equal(pending.need, 'wait', `${policy}: the rule is unchanged, publishing waits`);
         assert.match(pending.text, /no headless screen renderer/);
     }
+});
+
+test('a saved interaction runs in its own viewport and fails on a missing target even if the text matches', async () => {
+    const journey = [{ fill: 'Find item', value: 'A' }, { click: 'Save A' }, { waitFor: { text: 'Open orders' } }];
+    const spec = { ...TITLE_TEST.spec, journey, viewport: 'mobile' };
+    const saved = await upsert({ ...TITLE_TEST, spec });
+    assert.equal(saved.ok, true);
+    assert.equal((await runAll()).verdict, 'passed');
+    assert.deepEqual(drawn[0].journey, journey);
+    assert.equal(drawn[0].viewport, 'mobile');
+    for (const patch of [{ journey: [] }, { viewport: 'desktop' }]) {
+        const refused = await upsert({ ...TITLE_TEST, spec: { ...spec, ...patch } });
+        assert.match(refused.error, /would change/);
+    }
+    _setComponentRenderer(async () => ({
+        ok: true, text: 'Open orders (1)', calls: [], errors: [], interaction: { index: 1, target: 'Save A' },
+    }));
+    const [report] = (await runAll({ tier: 'full' })).tests;
+    assert.equal(report.status, 'failed');
+    assert.deepEqual(report.failures[0].reasonMsg, { key: 'studio_tests.component_step_failed', values: { n: 2, target: 'Save A' } });
+});
+
+test('component steps accept bounded labels and values only', async () => {
+    for (const journey of [[{ click: ' ' }], [{ click: 'Save', value: 'extra' }], [{ fill: 'Search', value: 'x'.repeat(501) }],
+        [{ waitFor: {} }], [{ click: 'a'.repeat(161) }], Array(9).fill({ click: 'A' })]) {
+        const result = await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, journey } });
+        assert.ok(result.error);
+    }
+    assert.ok((await upsert({ ...TITLE_TEST, spec: { ...TITLE_TEST.spec, viewport: 'big' } })).error);
+    assert.equal(drawn.length, 0);
+});
+
+test('the sample grid gets declared columns and labels but no data or raw table schema', () => {
+    const { sampleColumns } = require('../../code/componentValues.mts');
+    const prop = { type: 'binding', shape: { table: 'items' } };
+    const table = { key: 'items', fields: [{ key: 'quantity', name: 'In stock', type: 'number', default: 300 }] };
+    assert.deepEqual(sampleColumns(prop, { tables: [table] }), [{ key: 'quantity', name: 'In stock', type: 'number' }]);
+    assert.equal(sampleColumns(prop, { tables: [{ ...table, layer: 'raw' }] }), undefined);
+    assert.deepEqual(sampleColumns({ type: 'binding', shape: { fields: { value: 'number' } } }), [{ key: 'value', name: 'value', type: 'number' }]);
+});
+
+test('contains matches a formatted currency label with either kind of non-breaking space', () => {
+    const { judgeDrawn } = require('./component.mts');
+    const rendered = { text: 'West €\u00a015.150 / Zuid €\u202f22.100', errors: [], calls: [] };
+    const check = value => judgeDrawn(rendered, [{ path: 'text', op: 'contains', value }]).pass;
+    assert.equal(check('west € 15.150'), true);
+    assert.equal(check('Zuid € 22.100'), true);
+    assert.equal(check('Zuid € 22.101'), false);
 });

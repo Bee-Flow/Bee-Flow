@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 
 describe('nav entries follow the screen role gate', () => {
-    for (const style of ['tabs', 'sidebar', 'rail', 'mega']) {
+    for (const style of ['tabs', 'sidebar', 'rail', 'mega', 'workspace']) {
         it(`${style}: a member sees no entry, group or link for a manager-only screen`, () => {
             renderAs(style, 'member');
             const nav = screen.getAllByRole('navigation', { name: 'App screens' })[0];

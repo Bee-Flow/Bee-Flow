@@ -11,13 +11,14 @@ import type { AppDefinition } from './appDefinition';
 
 export interface AiCapabilityUsage {
     knowledgeBases: number;
+    lookupTables: number;
     webSearchSteps: number;
     browseSteps: number;
     automations: number;
 }
 
 const AI_KB_KINDS = new Set(['ai_generate', 'ai_extract', 'kb_query']);
-const WEB_SEARCH_KINDS = new Set(['ai_generate', 'ai_extract']);
+const TOOL_KINDS = new Set(['ai_generate', 'ai_extract']);
 
 type Node = Record<string, unknown>;
 
@@ -32,18 +33,24 @@ function eachStep(value: unknown, visit: (step: Node) => void, depth = 0): void 
     for (const child of Object.values(node)) eachStep(child, visit, depth + 1);
 }
 
+function addReferences(set: Set<string>, ids: unknown) {
+    if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string' && id) set.add(id);
+}
+
 export function aiCapabilityUsage(definition: AppDefinition | null | undefined): AiCapabilityUsage {
     const kbs = new Set<string>();
     const automations = new Set<string>();
+    const lookups = new Set<string>();
     let webSearchSteps = 0;
     let browseSteps = 0;
     eachStep(definition?.actions, (step) => {
-        if (AI_KB_KINDS.has(step.kind as string) && Array.isArray(step.knowledgeBaseIds)) {
-            for (const id of step.knowledgeBaseIds) if (typeof id === 'string' && id) kbs.add(id);
+        if (AI_KB_KINDS.has(step.kind as string)) addReferences(kbs, step.knowledgeBaseIds);
+        if (TOOL_KINDS.has(step.kind as string)) {
+            if (step.webSearch === true) webSearchSteps += 1;
+            addReferences(lookups, step.lookupTables);
         }
-        if (WEB_SEARCH_KINDS.has(step.kind as string) && step.webSearch === true) webSearchSteps += 1;
         if (step.kind === 'ai_browse') browseSteps += 1;
         if (step.kind === 'run_automation' && typeof step.automationId === 'string' && step.automationId) automations.add(step.automationId);
     });
-    return { knowledgeBases: kbs.size, webSearchSteps, browseSteps, automations: automations.size };
+    return { knowledgeBases: kbs.size, lookupTables: lookups.size, webSearchSteps, browseSteps, automations: automations.size };
 }

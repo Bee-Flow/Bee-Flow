@@ -2,12 +2,12 @@ import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { effectiveMeasures } from '../resolveBinding';
 import type { DataBinding } from '../resolveBinding.types';
-import { byAlias, clauseForBy, drillDepth, drillLevels, type ContextClause, type DrillLevel, type ReportFilter } from '../reportClauses';
+import { byAlias, clauseForBy, drillContext, drillDepth, drillLevels, type ContextClause, type DrillLevel, type ReportFilter } from '../reportClauses';
 import { drillStepsOf } from '../reportOwners';
 import type { RowsRead } from '../reportReads';
 import { useRuntime } from '../RuntimeContext';
 import { openScreenWithFilters } from '../reportNavigation';
-import { clearReportFilter, setDrill, setReportFilter, getUiSnapshot } from '../uiState';
+import { useUiStore, type UiStore } from '../uiState';
 import DrillBreadcrumb from './DrillBreadcrumb';
 import RowsBehindPanel, { humanize } from './RowsBehindPanel';
 import VisualMenu, { type VisualMenuItem } from './VisualMenu';
@@ -48,6 +48,7 @@ function byName(entry: unknown, level: (l: string) => string, columns?: Columns)
 
 /** Everything the menu of a chart reads: the chart, the screen and the words. */
 interface Ctx {
+    ui: UiStore;
     nodeId: string;
     screenId: string;
     by: unknown[];
@@ -65,15 +66,30 @@ interface Ctx {
 }
 
 const filterKeyOf = (ctx: Ctx) => `xf:${ctx.nodeId}`;
-const valueOf = (ctx: Ctx, row: Obj) => ctx.by.map((b) => ctx.label(row[byAlias(b)])).join(', ');
+const valueOf = (ctx: Ctx, row: Obj) => [
+    ...ctx.steps.slice(0, ctx.depth).map((value) => ctx.label(value)),
+    ctx.by.map((b) => ctx.label(row[byAlias(b)])).join(', '),
+].join(' › ');
 const nameOf = (ctx: Ctx) => ctx.by.map((b) => byName(b, ctx.levelWord, ctx.columns)).filter(Boolean).join(', ');
-const clausesOf = (ctx: Ctx, row: Obj) => ctx.by.map((b) => clauseForBy(b, row[byAlias(b)], byName(b, ctx.levelWord, ctx.columns))).filter((c): c is ContextClause => c !== null);
+function clausesOf(ctx: Ctx, row: Obj) {
+    const point = ctx.by.map((b) => clauseForBy(b, row[byAlias(b)], byName(b, ctx.levelWord, ctx.columns)))
+        .filter((c): c is ContextClause => c !== null);
+    return point.length ? [...drillContext(ctx.levels, ctx.steps), ...point] : [];
+}
+
+function samePoint(filter: ReportFilter | undefined, point: ContextClause[]) {
+    if (!filter || filter.context.length !== point.length) return false;
+    return point.every(({ path, date, level, op, value }, i) => {
+        const c = filter.context[i];
+        return c.path === path && c.date === date && c.level === level && c.op === op && c.value === value;
+    });
+}
 
 /** A click on a bar as a filter of the screen: the other visuals follow it, this one keeps all its bars. */
 function filterOthers(ctx: Ctx, row: Obj): void {
     const context = clausesOf(ctx, row);
     if (!context.length) return;
-    setReportFilter(ctx.screenId, { key: filterKeyOf(ctx), name: nameOf(ctx) || ctx.nodeId, source: ctx.nodeId, ...(ctx.skip.length ? { skip: ctx.skip } : {}), value: valueOf(ctx, row), context });
+    ctx.ui.setReportFilter(ctx.screenId, { key: filterKeyOf(ctx), name: nameOf(ctx) || ctx.nodeId, source: ctx.nodeId, ...(ctx.skip.length ? { skip: ctx.skip } : {}), value: valueOf(ctx, row), context });
 }
 
 /** The read of the rows one number counted: the visual's own query, narrowed to the bar. */
@@ -92,7 +108,7 @@ function rowsReadOf(ctx: Ctx, row: Obj, measure: string): RowsRead {
 function openTarget(ctx: Ctx, row: Obj): void {
     const clicked = clausesOf(ctx, row);
     const extra: ReportFilter | null = clicked.length ? { key: `dt:${ctx.nodeId}`, name: nameOf(ctx), source: `dt:${ctx.nodeId}`, value: valueOf(ctx, row), context: clicked } : null;
-    openScreenWithFilters({ from: ctx.screenId, target: ctx.drillTarget, navigate: ctx.navigate, leave: filterKeyOf(ctx), extra });
+    openScreenWithFilters({ ui: ctx.ui, from: ctx.screenId, target: ctx.drillTarget, navigate: ctx.navigate, leave: filterKeyOf(ctx), extra });
 }
 
 function nextLevelWord(ctx: Ctx): string {
@@ -103,18 +119,18 @@ function nextLevelWord(ctx: Ctx): string {
 /** What a click on this bar offers. */
 function menuItemsOf(ctx: Ctx, p: ChartPoint, showRows: (read: RowsRead, title: string) => void): VisualMenuItem[] {
     const items: VisualMenuItem[] = [];
-    const held = getUiSnapshot().filters[ctx.screenId]?.[filterKeyOf(ctx)];
-    const here = ctx.by.length ? ctx.label(p.row[byAlias(ctx.by[0])]) : '';
-    const stands = !!held && ctx.by.every((b) => held.context.some((c) => JSON.stringify(c.value) === JSON.stringify(p.row[byAlias(b)])));
+    const held = ctx.ui.getUiSnapshot().filters[ctx.screenId]?.[filterKeyOf(ctx)];
+    const here = ctx.by.length ? valueOf(ctx, p.row) : '';
+    const stands = samePoint(held, clausesOf(ctx, p.row));
     if (ctx.by.length && ctx.screenId) {
         items.push(stands
-            ? { id: 'unfilter', label: ctx.say('studio_reports.menu.stop_filtering', 'Stop filtering the other visuals'), run: () => clearReportFilter(ctx.screenId, filterKeyOf(ctx)) }
+            ? { id: 'unfilter', label: ctx.say('studio_reports.menu.stop_filtering', 'Stop filtering the other visuals'), run: () => ctx.ui.clearReportFilter(ctx.screenId, filterKeyOf(ctx)) }
             : { id: 'filter', label: ctx.say('studio_reports.menu.filter_others', 'Filter the other visuals by {name}', { name: here }), run: () => filterOthers(ctx, p.row) });
     }
     const measure = plainMeasureOf(ctx.effective?.measures, p.seriesKey);
     if (measure) items.push({ id: 'rows', label: ctx.say('studio_reports.menu.show_rows', 'Show the rows behind this number'), run: () => showRows(rowsReadOf(ctx, p.row, measure), here) });
     if (ctx.levels.length && ctx.depth < ctx.levels.length - 1 && ctx.by.length) {
-        items.push({ id: 'drill', label: ctx.say('studio_reports.menu.drill_down', 'Drill down to {level}', { level: nextLevelWord(ctx) }), run: () => setDrill(ctx.nodeId, [...ctx.steps, p.row[byAlias(ctx.by[0])]]) });
+        items.push({ id: 'drill', label: ctx.say('studio_reports.menu.drill_down', 'Drill down to {level}', { level: nextLevelWord(ctx) }), run: () => ctx.ui.setDrill(ctx.nodeId, [...ctx.steps, p.row[byAlias(ctx.by[0])]], ctx.screenId) });
     }
     if (ctx.drillTarget && ctx.navigate) items.push({ id: 'open', label: ctx.say('studio_reports.menu.open_target', 'Open the linked screen with these filters'), run: () => openTarget(ctx, p.row) });
     return items;
@@ -130,14 +146,14 @@ interface Args {
 }
 
 /** The chart's side of the screen: its split, its drill and its words, as the menu reads them. */
-function chartCtx({ node, effective, steps, screenId, navigate, label, columns, t }: {
-    node: Args['node']; effective: Obj | null; steps: readonly unknown[]; screenId: string; navigate: Ctx['navigate']; label: Ctx['label']; columns: Columns; t: Say;
+function chartCtx({ ui, node, effective, steps, screenId, navigate, label, columns, t }: {
+    ui: UiStore; node: Args['node']; effective: Obj | null; steps: readonly unknown[]; screenId: string; navigate: Ctx['navigate']; label: Ctx['label']; columns: Columns; t: Say;
 }): Ctx {
     const props = (node.props ?? {}) as Obj;
     const levels = drillLevels(props.drill);
     const interactions = Array.isArray(props.interactions) ? props.interactions as Obj[] : [];
     return {
-        nodeId: node.id, screenId, by: Array.isArray(effective?.by) ? effective.by as unknown[] : [], effective, levels, steps, depth: drillDepth(levels, steps),
+        ui, nodeId: node.id, screenId, by: Array.isArray(effective?.by) ? effective.by as unknown[] : [], effective, levels, steps, depth: drillDepth(levels, steps),
         skip: interactions.filter((i) => i?.mode === 'none' && typeof i.target === 'string').map((i) => String(i.target)),
         drillTarget: typeof props.drillTarget === 'string' ? props.drillTarget : '', columns, navigate, label,
         levelWord: (l) => t(`studio_reports.level.${l}`, l), say: t,
@@ -146,13 +162,13 @@ function chartCtx({ node, effective, steps, screenId, navigate, label, columns, 
 
 /** The line above the chart: the way down a drill, and the filter a click on this chart put on the others. */
 function ChartHeader({ ctx }: { ctx: Ctx }) {
-    const held = ctx.screenId ? getUiSnapshot().filters[ctx.screenId]?.[filterKeyOf(ctx)] : undefined;
+    const held = ctx.screenId ? ctx.ui.getUiSnapshot().filters[ctx.screenId]?.[filterKeyOf(ctx)] : undefined;
     return (
         <DrillBreadcrumb
             crumbs={ctx.steps.slice(0, ctx.depth).map((v) => ({ label: ctx.label(v) }))}
-            onBack={(d) => setDrill(ctx.nodeId, ctx.steps.slice(0, d))}
+            onBack={(d) => ctx.ui.setDrill(ctx.nodeId, ctx.steps.slice(0, d), ctx.screenId)}
             filter={held ? { name: held.name, value: String(held.value ?? '') } : null}
-            onClearFilter={() => clearReportFilter(ctx.screenId, filterKeyOf(ctx))}
+            onClearFilter={() => ctx.ui.clearReportFilter(ctx.screenId, filterKeyOf(ctx))}
         />
     );
 }
@@ -160,7 +176,7 @@ function ChartHeader({ ctx }: { ctx: Ctx }) {
 /** The menu of the clicked bar and the panel with the rows behind its number. */
 function ChartOverlay({ ctx, point, onClose }: { ctx: Ctx; point: ChartPoint | null; onClose: () => void }) {
     const [rows, setRows] = useState<{ read: RowsRead; title: string } | null>(null);
-    const title = point && ctx.by.length ? ctx.label(point.row[byAlias(ctx.by[0])]) : '';
+    const title = point && ctx.by.length ? valueOf(ctx, point.row) : '';
     return (
         <>
             {point ? <VisualMenu title={title} items={menuItemsOf(ctx, point, (read, label) => setRows({ read, title: label }))} x={point.x} y={point.y} onClose={onClose} /> : null}
@@ -179,7 +195,7 @@ export default function useChartReport({ node, source, label, columns }: Args) {
         if (isObj(row)) setPoint({ row, seriesKey: seriesKey ?? null, x, y });
     };
     const screenId = isObj(scope?.screen) && typeof scope.screen.id === 'string' ? scope.screen.id : '';
-    const ctx = chartCtx({ node, effective: active ? effectiveMeasures(binding, scope) as Obj | null : null, steps: drillStepsOf(scope, node.id), screenId, navigate, label, columns, t });
+    const ctx = chartCtx({ ui: useUiStore(), node, effective: active ? effectiveMeasures(binding, scope) as Obj | null : null, steps: drillStepsOf(scope, node.id), screenId, navigate, label, columns, t });
     return {
         active, onPoint,
         header: active ? <ChartHeader ctx={ctx} /> : null,

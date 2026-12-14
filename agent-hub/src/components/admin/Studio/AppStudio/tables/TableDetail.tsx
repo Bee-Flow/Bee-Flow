@@ -4,7 +4,8 @@ import type { LiveTypeChange } from './LiveTypeNotice';
 import DerivedFieldsSection from './derive/DerivedFieldsSection';
 import FieldChangesSection from './FieldChangesSection';
 import { InPlaceNotice } from './MigrationPreviewDialog';
-import { modeLabel, sourceIsWritable, sourceLabel } from './tablesManagerModel';
+import LayerDetail from './LayerDetail';
+import { isWarehouseTable, modeLabel, sourceIsWritable, sourceLabel } from './tablesManagerModel';
 import type { ModelTable, TableSource } from './tablesManagerModel';
 import type { FieldFocus } from './useEngineMove';
 import useTranslation from '@/hooks/useTranslation';
@@ -108,6 +109,8 @@ function Generators({ isSaved, source, onGenerate, onSave, saving, dirty }: Gene
 }
 
 interface TableDetailProps extends GeneratorsProps {
+    onOpenSources?: () => void;
+    onOpenModel?: (tableId: string) => void;
     table: ModelTable;
     tables: ModelTable[];
     savedTable: ModelTable | null;
@@ -128,8 +131,9 @@ interface TableDetailProps extends GeneratorsProps {
 
 /** The selected table: where its rows live, its fields, its derived fields, and the generators. */
 export default function TableDetail({ table, tables, savedTable, onChange, roles, derive = null, focusField = null, fieldChanges = null, live = null, changing = null, ...gen }: TableDetailProps) {
+    if (isWarehouseTable(table)) return <LayerDetail table={table} {...gen} />;
     return (
-        <div className="flex flex-col gap-4">
+        <div className="studio-table-detail flex flex-col gap-4">
             <SourceStrip source={gen.source} />
             <TableDesigner table={table} tables={tables} savedTable={savedTable} onChange={onChange} roles={roles} disabled={gen.saving} focusField={focusField}
                 live={live} changing={changing} />

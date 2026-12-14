@@ -323,6 +323,11 @@ async function installTemplate({ appId, ownerId, template, seedMode = 'all', ass
                 }
             }
 
+            if (typeof tpl.seedWeek === 'string') {
+                const zone = tpl.definition?.format?.timeZone || 'UTC';
+                const today = new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date());
+                seedRows = require('./seedCalendar.mts').dateSeedRows(seedRows, model, tpl.seedWeek, today);
+            }
             if (assetIds) seedRows = require('./seedAssets.mts').remapSeedAssets(seedRows, assetIds).seed;
             await writeSeedRows(app, model, seedRows, skipTableIds, ownerId);
         }

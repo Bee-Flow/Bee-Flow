@@ -3,6 +3,7 @@
  * mark, its profile (empty, distinct, range, most frequent), where it comes from, and what in the app
  * uses it. It takes the place of the steps in the right panel; closing it brings the steps back.
  */
+import type { ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import type { ModelTablesApi, RecipeColumn } from '@/api/studioWarehouseModels';
@@ -44,6 +45,7 @@ export interface ColumnDetailProps {
     tableName: (ref: string) => string;
     format: (n: number) => string;
     onClose: () => void;
+    actions?: ReactNode;
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -55,7 +57,7 @@ function Fact({ label, value }: { label: string; value: string }) {
     );
 }
 
-export default function ColumnDetail({ api, appId, tableId, profile: p, column, tableName, format, onClose }: ColumnDetailProps) {
+export default function ColumnDetail({ api, appId, tableId, profile: p, column, tableName, format, onClose, actions }: ColumnDetailProps) {
     const { t } = useTranslation();
     const impact = useFieldImpact(api, appId, tableId, p.key);
     const top = p.top ?? [];
@@ -68,6 +70,7 @@ export default function ColumnDetail({ api, appId, tableId, profile: p, column, 
             <p className="text-xs text-[var(--text-secondary)]">
                 {[p.type ? typeText(p.type, t) : null, p.personal ? t('studio_warehouse.grid.personal', 'Personal: {kind}', { kind: personalKindText(p.personal, t) }) : t('studio_table.column.not_personal', 'not personal')].filter(Boolean).join(' · ')}
             </p>
+            {actions}
             <dl className="flex flex-col gap-1">
                 {emptyOf(p) !== null ? <Fact label={t('studio_table.column.empty', 'Empty')} value={format(emptyOf(p) as number)} /> : null}
                 {p.distinct !== undefined ? <Fact label={t('studio_table.column.distinct', 'Different values')} value={format(p.distinct)} /> : null}

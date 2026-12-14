@@ -125,7 +125,7 @@ export function useTurnControls({
             selectedNodeIds: idList,
             boundTableId: boundTableIdFor(def, anchor || idList[idList.length - 1] || null),
             ...(dataView ? { dataView } : {}),
-            ...(extraContext && typeof extraContext === 'object' ? extraContext : {}),
+            ...(extraContext && typeof extraContext === 'object' ? extraContext : dataView && chromeRef.current?.dataFocus?.()),
         };
     }, [definitionRef, screenIdRef, chromeRef]);
 

@@ -25,6 +25,7 @@ import type { ComposerDraft } from './useComposerDraft';
 
 interface BuilderComposerProps {
     initialPrompt: string;
+    prepared?: boolean;
     busy: boolean;
     composerRef: RefObject<HTMLTextAreaElement | null>;
     /**
@@ -180,7 +181,7 @@ function useRefocusAfterTurn(busy: boolean, composerRef: RefObject<HTMLTextAreaE
 }
 
 export default function BuilderComposer({
-    initialPrompt, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
+    initialPrompt, prepared = false, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
     workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null, teamOption = null,
 }: BuilderComposerProps) {
     const { t } = useTranslation();
@@ -206,7 +207,7 @@ export default function BuilderComposer({
     }, [input, images, busy, onSend, setImages]);
 
     const onKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             handleSend();
         }
@@ -225,7 +226,12 @@ export default function BuilderComposer({
     return (
         <form
             className="shrink-0 p-3"
-            onSubmit={(e) => { e.preventDefault(); handleSend(); }}
+            onSubmit={(e) => {
+                e.preventDefault();
+                // Only the explicit Send control may submit. Picking a model must never spend a turn.
+                const trigger = (e.nativeEvent as SubmitEvent).submitter;
+                if (trigger?.hasAttribute('data-submit-turn')) void handleSend();
+            }}
             onKeyDownCapture={onShortcut}
         >
             <ComposerShell compact label={t('app_studio.builder.chat.composer_form', 'Assistant message box')} testId="app-builder-composer">
@@ -248,7 +254,7 @@ export default function BuilderComposer({
                         data-app-ai-composer=""
                         placeholder={busy ? t('app_studio.builder.chat.placeholder_busy', 'The AI is building…') : t('app_studio.builder.chat.placeholder', 'Describe a change, or paste a screenshot…')}
                         aria-label={t('app_studio.builder.chat.composer_aria', 'Message the AI builder')}
-                        className="max-h-[180px] w-full resize-none border-none bg-transparent py-1 text-[13.5px] leading-snug outline-none placeholder:text-[var(--text-muted)] disabled:opacity-60 [color:var(--text-primary)]!"
+                        className="min-h-10 max-h-[min(32dvh,260px)] w-full resize-y [field-sizing:content] border-none bg-transparent py-1 text-[13.5px] leading-snug outline-none placeholder:text-[var(--text-muted)] disabled:opacity-60 [color:var(--text-primary)]!"
                     />
                 </div>
 
@@ -276,9 +282,10 @@ export default function BuilderComposer({
                             >
                                 <Square size={16} fill="currentColor" aria-hidden="true" />
                             </button>
-                        ) : (
+                        ) : prepared ? null : (
                             <button
                                 type="submit"
+                                data-submit-turn=""
                                 disabled={nothingToSend}
                                 aria-label={t('app_studio.builder.chat.send', 'Send')}
                                 title={t('app_studio.builder.chat.send_title', 'Send (Enter)')}
@@ -289,6 +296,14 @@ export default function BuilderComposer({
                         )}
                     </div>
                 </div>
+                {prepared && !busy && (
+                    <div className="px-2 pb-2">
+                        <button type="submit" data-submit-turn="" disabled={nothingToSend}
+                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--text-primary)] px-3 py-2 text-[13px] font-medium text-[var(--bg-card)] active:scale-[.99] disabled:opacity-50">
+                            {t('studio_workspace.send_request', 'Send request')} <ArrowUp size={15} aria-hidden />
+                        </button>
+                    </div>
+                )}
             </ComposerShell>
         </form>
     );

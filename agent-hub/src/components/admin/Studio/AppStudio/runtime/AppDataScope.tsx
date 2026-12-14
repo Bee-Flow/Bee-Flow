@@ -8,7 +8,7 @@ import { dataCacheKey, effectiveMeasures, resolveBinding, resolveBindingFilters,
 import { ownerIdOf, registerNodeOwners } from './reportOwners';
 import type { BindingInput, ConnectorBinding, DataBinding as RecordsBinding } from './resolveBinding.types';
 import useAppDataSource, { MIN_REFRESH_MS } from './useAppDataSource';
-import { readsOwnPages } from './pagination';
+import { isPageableSource, paginationModeOf, readsOwnPages } from './pagination';
 import { definitionReadsUi, useUiScope } from './uiState';
 import { sectionHasGate, sectionLoadsData } from './sectionModel';
 import type { SectionModel } from './sectionModel';
@@ -131,6 +131,14 @@ function useFetchScope(scope: FetchScope | null | undefined, definition: ScopeDe
     }, [scope, definition, screenId, ui]);
 }
 
+function rememberPagedSources(value: ScreenNodeLike, pagedSources: Set<unknown>) {
+    if (readsOwnPages(value)) pagedSources.add((value.props as { source?: unknown } | undefined)?.source);
+    const props = value.props as { resources?: unknown; pagination?: unknown } | undefined;
+    if (value.type === 'resource_planner' && paginationModeOf(value.type, props?.pagination) && isPageableSource(props?.resources)) {
+        pagedSources.add(props.resources);
+    }
+}
+
 /**
  * Deep-scan a screen for the data bindings its components read (props.source,
  * a stat's value/trend, node.repeat/forEach, computed bindings — anywhere a
@@ -186,7 +194,7 @@ export function collectDataBindings(
             return; // a binding's own fields never hold nested data bindings we fetch
         }
         registerNodeOwners(value);
-        if (readsOwnPages(value)) pagedSources.add((value.props as { source?: unknown } | undefined)?.source);
+        rememberPagedSources(value, pagedSources);
         // A node's own liveSeconds applies to every binding underneath it, and
         // a child that asks for its own keeps it.
         const own = Number(value?.props?.liveSeconds) || 0;

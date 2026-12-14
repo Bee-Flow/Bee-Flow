@@ -117,7 +117,7 @@ export function shownStatus(test: Pick<TestSummary, 'id' | 'status'>, outcomes: 
 function failureLine(f: TestOutcome['failures'][number], t: TranslateFn): string {
     const what = pathLabel(t, f.path);
     // A line that already says what it is about (the buttons, a step of a journey, the look) is shown as it is.
-    if (f.reason && /^(reach\.|journey\[|snapshot$)/.test(f.path)) return sayMsg(t, f.reasonMsg, f.reason);
+    if (f.reason && /^(reach\.|journey\[|snapshot$|layout$)/.test(f.path)) return sayMsg(t, f.reasonMsg, f.reason);
     if (f.reason) return t('studio_tests.failure_reason', '{what}: {reason}', { what, reason: sayMsg(t, f.reasonMsg, f.reason) });
     const op = f.op ?? 'is';
     const actual = f.actual === undefined ? t('studio_tests.failure_nothing', 'nothing') : shownValue(f.actual);

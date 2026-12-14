@@ -51,6 +51,69 @@ async function publish(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('QueryEditor', () => {
+    it('can select several preview values without publishing or suggesting personal values', async () => {
+        const { user, api } = open();
+        await screen.findByText('1 to 5');
+        const email = screen.getByRole('button', { name: 'Sort or filter email' });
+        await user.click(email);
+        const hidden = within(screen.getByRole('dialog'));
+        expect(hidden.queryByRole('checkbox')).not.toBeInTheDocument();
+        await user.keyboard('{Escape}');
+        expect(email).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'Sort or filter amount' }));
+        const options = within(screen.getByRole('dialog'));
+        await user.click(await options.findByRole('checkbox', { name: '5' }));
+        await user.click(options.getByRole('checkbox', { name: '1' }));
+        await user.click(options.getByRole('button', { name: 'Add filter (2 selected)' }));
+        const filter = { filter: { match: 'any', filters: [{ field: 'amount', op: 'eq', value: 1 }, { field: 'amount', op: 'eq', value: 5 }] } };
+        await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith('app-1', expect.objectContaining({ steps: [FROM, filter] })));
+        expect(api.setRecipe).not.toHaveBeenCalled();
+    });
+
+    it('sorts the chosen column directly and opens a manual condition on that same column', async () => {
+        const { user, api } = open();
+        const trigger = () => screen.findByRole('button', { name: 'Sort or filter amount' });
+        await user.click(await trigger());
+        await user.click(screen.getByRole('button', { name: 'Descending' }));
+        await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith('app-1', expect.objectContaining({
+            steps: [FROM, { sort: [{ column: 'amount', desc: true }] }],
+        })));
+        await user.click(await trigger());
+        await user.click(screen.getByRole('button', { name: 'Filter by condition…' }));
+        expect(within(await screen.findByTestId('step-settings')).getByLabelText('Column')).toHaveValue('amount');
+    });
+
+    it('starts on the clicked column and undoes and redoes a filter without publishing', async () => {
+        const { user, api } = open();
+        const grid = await screen.findByTestId('preview-grid');
+        await user.click(within(grid).getByRole('button', { name: 'amount' }));
+        const panel = within(await screen.findByTestId('column-detail'));
+        await user.click(panel.getByRole('button', { name: 'Filter' }));
+        const form = within(await screen.findByTestId('step-settings'));
+        expect(form.getByLabelText('Column')).toHaveValue('amount');
+        await user.selectOptions(form.getByLabelText('Condition'), 'gte');
+        await user.type(form.getByLabelText('Value'), '3');
+        await user.click(form.getByRole('button', { name: 'Add this step' }));
+        const phrase = 'Keep the rows where amount is at least 3';
+        expect(await screen.findByText(phrase)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Undo step change' }));
+        expect(screen.queryByText(phrase)).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Redo step change' }));
+        expect(await screen.findByText(phrase)).toBeInTheDocument();
+        expect(api.setRecipe).not.toHaveBeenCalled();
+    });
+
+    it('turns the cleanup of a text column into an editable, reviewable formula', async () => {
+        const { user, api } = open();
+        const grid = await screen.findByTestId('preview-grid');
+        await user.click(within(grid).getByRole('button', { name: 'email' }));
+        await user.click(screen.getByRole('button', { name: 'Trim whitespace' }));
+        const form = within(await screen.findByTestId('step-settings'));
+        expect(form.getByDisplayValue('trim(email)')).toBeInTheDocument();
+        expect(form.getByDisplayValue('email_trim')).toBeInTheDocument();
+        expect(api.setRecipe).not.toHaveBeenCalled();
+    });
+
     it('shows the steps as sentences with the rows each leaves, in the session language', async () => {
         const { api } = open([FROM, FILTER]);
         expect(await screen.findByText('Start with Contacts (raw)')).toBeInTheDocument();
@@ -111,8 +174,9 @@ describe('QueryEditor', () => {
             await user.selectOptions(within(f).getByLabelText('Add columns from'), 'tbl_raw002');
             await user.selectOptions(within(f).getByLabelText('Column here'), 'email');
             await user.selectOptions(within(f).getByLabelText('Matches this column there'), 'email');
-            // Everything the other table has is brought, unless unticked: e-mail is a column here already.
-            await user.click(within(f).getByRole('checkbox', { name: 'email' }));
+            expect(within(f).queryByRole('checkbox', { name: 'email' })).toBeNull();
+            expect(within(f).getByRole('checkbox', { name: 'city' })).toBeChecked();
+            expect(within(f).getByRole('radio', { name: /All left rows/ })).toBeChecked();
         });
         await addStep(user, 'Group the rows and add up', async (f) => {
             await user.type(within(f).getByLabelText('Name of the figure'), 'Total');

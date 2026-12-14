@@ -7587,6 +7587,13 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/warehouse/databases/test": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/warehouse/key-map": {
       "gate": "permission",
       "anyOf": [
@@ -7616,6 +7623,13 @@
       ]
     },
     "POST /api/studio-apps/:id/warehouse/models/:tableId/bridge": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/checks": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -7812,6 +7826,13 @@
       ]
     },
     "POST /api/studio-apps/:id/warehouse/query/profile": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/file": {
       "gate": "permission",
       "anyOf": [
         "all",

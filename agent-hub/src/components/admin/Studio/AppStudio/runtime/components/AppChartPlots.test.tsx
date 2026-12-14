@@ -20,10 +20,34 @@ describe('chartPlot', () => {
         expect(chartPlot(args()).type).toBe(BarChart);
     });
 
+    it('keeps a single point visible and a single bar narrow in a large chart', () => {
+        const series = (o: Partial<PlotArgs>) => chartPlot(args(o)).props.children.flat().find((c: { props?: object }) => c?.props)?.props;
+        expect(series({ chartType: 'line' }).dot).toBe(true);
+        expect(series({ chartType: 'area' }).dot).toBe(true);
+        expect(series({ chartType: 'bar' }).maxBarSize).toBeLessThan(50);
+    });
+
     it('lays a horizontal bar chart down', () => {
         const el = chartPlot(args({ horizontal: true }));
         expect(el.type).toBe(BarChart);
         expect(el.props.layout).toBe('vertical');
+    });
+
+    it('reserves the space a formatted amount needs and keeps the plot readable when narrow', () => {
+        const large = { horizontal: true, fmt: () => '€ 12.345,67' };
+        const bars = chartPlot(args(large));
+        expect(bars.props.margin.right).toBeGreaterThan(75);
+        expect(chartPlot(args({ ...large, width: 148 })).props.margin.right).toBeLessThan(30);
+        expect(chartPlot(args({ ...large, stacked: true })).props.margin.right).toBeLessThan(30);
+    });
+
+    it('uses the second line of a sparse chart to preserve distinct category names', () => {
+        const labels = ['Transport contract 2026', 'Transport contract 2027'];
+        const data = labels.map((label, v) => ({ label, v }));
+        const bars = chartPlot(args({ horizontal: true, width: 410, data }));
+        const category = bars.props.children.find((c: { props?: { type?: string } }) => c?.props?.type === 'category');
+        expect(labels.map((label) => category.props.tickFormatter(label))).toEqual(labels);
+        expect(category.props.tick.maxLines).toBe(2);
     });
 
     it('names period categories on a horizontal bar chart and on the slices of a pie', () => {

@@ -10,6 +10,7 @@
 import type { RecipeColumn, RecipeStep } from '@/api/studioWarehouseModels';
 import { columnNameOf, filterStep, opWithoutValue, partsOf, splitAggregate } from '../models/modelTablesModel';
 import { COLUMN_STEP_KINDS, columnDraftOf, columnDraftReady, columnStepOf, newColumnDraft, type ColumnStepDraft, type ColumnStepKind } from './columnStepModel';
+import { joinReady, startJoin } from './joinModel';
 import { newPivotDraft, pivotDraftOf, pivotDraftReady, pivotStepOf, type PivotDraft } from './pivotStepModel';
 import { newWindowDraft, windowDraftOf, windowDraftReady, windowStepOf, type WindowDraft } from './windowStepModel';
 
@@ -52,7 +53,7 @@ export type StepDraft =
     | WindowDraft
     | PivotDraft;
 
-export interface RawTableInfo { id: string; name: string; fields: Array<{ key: string; name: string; type: string }> }
+export interface RawTableInfo { id: string; key?: string; name: string; fields: Array<{ key: string; name: string; type: string }> }
 
 const isColumnKind = (kind: string): kind is ColumnStepKind => (COLUMN_STEP_KINDS as readonly string[]).includes(kind);
 
@@ -63,7 +64,7 @@ export function newDraft(kind: StepChoice, columns: readonly RecipeColumn[], raw
     switch (kind) {
         case 'filter': return { kind, match: 'all', clauses: [{ field: first, op: 'eq', value: '' }] };
         case 'derive': return { kind, items: [{ name: '', formula: '' }] };
-        case 'join': return { kind, table: other, on: [[first, '']], cardinality: 'n:1', fields: null };
+        case 'join': return startJoin(columns, raws);
         case 'group': return { kind, by: first ? [first] : [], aggregates: [{ name: '', fn: 'count', column: '' }] };
         case 'union': return { kind, table: other };
         case 'dedupe': return { kind, by: first ? [first] : [], latest: columns[1]?.key ?? first };
@@ -136,7 +137,7 @@ export function draftReady(draft: StepDraft, columns: readonly RecipeColumn[]): 
     switch (draft.kind) {
         case 'filter': return draft.clauses.length > 0 && draft.clauses.every((c) => c.field && c.op && (opWithoutValue(c.op) || c.value.trim() !== ''));
         case 'derive': return deriveReady(draft.items, columns);
-        case 'join': return !!draft.table && draft.on.length > 0 && draft.on.every(([a, b]) => a && b) && (draft.fields === null || draft.fields.length > 0);
+        case 'join': return joinReady(draft, columns);
         case 'group': return draft.by.length > 0 && draft.aggregates.every((a) => a.fn === 'count' || a.column) && distinct(draft.aggregates.map((a) => columnNameOf(a.name)));
         case 'union': return !!draft.table;
         case 'dedupe': return draft.by.length > 0 && !!draft.latest;

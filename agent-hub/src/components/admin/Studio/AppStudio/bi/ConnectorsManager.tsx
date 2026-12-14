@@ -6,7 +6,7 @@ import type { CreateImportTable, CreateTables } from './connectors/ConnectorEdit
 import type { ModelTable } from '../tables/tablesManagerModel';
 import { KindChooser } from './connectors/ConnectorFields';
 import ConnectorList from './connectors/ConnectorList';
-import { groupConnectors, newConnectorId } from './connectors/connectorModel';
+import { groupConnectors, loadsIntoApp, newConnectorId } from './connectors/connectorModel';
 import type { Connector } from './connectors/connectorModel';
 import type { HookAction } from './connectors/mailboxHook';
 import useIntegrationCatalogJs from './useIntegrationCatalog';
@@ -57,6 +57,8 @@ export { connectorProblem } from './connectors/connectorModel';
  *   <ConnectorsManager connectors={model.connectors} onChange={next => …} />
  */
 export interface ConnectorsManagerProps {
+    /** Entered from Add data or Sources. Show the choices even if an existing source is listed. */
+    startAdding?: boolean;
     connectors: Connector[] | undefined;
     onChange: (connectors: Connector[]) => void;
     disabled?: boolean;
@@ -102,12 +104,12 @@ function PickPrompt({ onPick, disabled }: { onPick: () => void; disabled?: boole
 }
 
 export default function ConnectorsManager({
-    connectors, onChange, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, onSplitColumn = null, saved = true, onSave = null, actions = null, onOpenSources,
+    connectors, onChange, startAdding = false, disabled = false, appId = null, tables = [], onCreateTable, onCreateImportTable, onSplitColumn = null, saved = true, onSave = null, actions = null, onOpenSources,
 }: ConnectorsManagerProps) {
     const { t } = useTranslation();
     const list = useMemo(() => (Array.isArray(connectors) ? connectors : []), [connectors]);
     const [selectedId, setSelectedId] = useState<string | null>(list[0]?.id || null);
-    const [adding, setAdding] = useState(false);
+    const [adding, setAdding] = useState(startAdding);
     const [picking, setPicking] = useState(false);
     const selected = list.find((c) => c.id === selectedId) || null;
     const catalog = useIntegrationCatalog();
@@ -124,7 +126,7 @@ export default function ConnectorsManager({
     };
     const updateSelected = (next: Connector) => onChange(list.map((c) => (c.id === next.id ? next : c)));
     const removeConnector = (id: string) => {
-        const next = list.filter((c) => c.id !== id);
+        const next = list.filter((c) => c.id !== id || loadsIntoApp(c));
         onChange(next);
         if (selectedId === id) setSelectedId(next[0]?.id || null);
     };
@@ -137,7 +139,7 @@ export default function ConnectorsManager({
      */
     const applyPicker = ({ add, remove }: PickerSelection) => {
         const removeSet = new Set(remove || []);
-        const kept = list.filter((c) => !removeSet.has(c.id));
+        const kept = list.filter((c) => !removeSet.has(c.id) || loadsIntoApp(c));
         const created: Connector[] = (add || []).map((a) => ({
             id: newConnectorId(),
             kind: 'integration_tool',
@@ -157,10 +159,10 @@ export default function ConnectorsManager({
     const choosing = adding || list.length === 0;
 
     return (
-        <div className="flex gap-4 min-h-[22rem]">
-            <ConnectorList list={list} grouped={grouped} selectedId={selectedId} adding={adding} choosing={choosing} catalog={catalog}
+        <div className="studio-connection-split flex gap-4 min-h-[22rem]">
+            {list.length ? <ConnectorList grouped={grouped} selectedId={selectedId} adding={adding} choosing={choosing} catalog={catalog}
                 disabled={disabled} onSelect={(id) => { setAdding(false); setSelectedId(id); }} onRemove={removeConnector}
-                onPick={() => setPicking(true)} onAdd={() => setAdding(true)} />
+                onPick={() => setPicking(true)} onAdd={() => setAdding(true)} /> : null}
 
             {/* Editor */}
             <div className="min-w-0 flex-1">
@@ -168,7 +170,7 @@ export default function ConnectorsManager({
                     <KindChooser
                         onCreate={createConnector}
                         onCancel={list.length ? () => setAdding(false) : null}
-                        onPickApps={() => { setAdding(false); setPicking(true); }}
+                        onPickApps={() => setPicking(true)}
                         disabled={disabled}
                     />
                 ) : selected ? (
@@ -191,7 +193,7 @@ export default function ConnectorsManager({
             </div>
 
             {picking ? (
-                <ConnectorPicker connectors={list} onApply={applyPicker} onClose={() => setPicking(false)} />
+                <ConnectorPicker connectors={list.filter((c) => !loadsIntoApp(c))} onApply={applyPicker} onClose={() => setPicking(false)} />
             ) : null}
         </div>
     );

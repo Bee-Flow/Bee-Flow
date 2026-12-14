@@ -13,6 +13,18 @@ const COLUMNS = {
 const EUROS = { currency: 'EUR' };
 
 describe('a chart on measures', () => {
+    it('uses the single measure’s currency and precision unless the chart sets its own', () => {
+        const appFormat = { language: 'nl', currency: 'USD' };
+        const columns = { won: { ...COLUMNS.won, format: { style: 'currency', currency: 'EUR', decimals: 2 } } };
+        const input = { appFormat, columns, seriesKeys: ['won'], formatOptions: undefined, unit: null };
+        const report = chartFormatters(input);
+        expect(report.axis(7900)).toMatch(/€\s?7\.900,00/);
+        expect(report.tooltip(7900, 'won', undefined)).toBe(report.axis(7900));
+        expect(chartFormatters({ ...input, valueFormat: 'auto' }).axis(7900)).toBe(report.axis(7900));
+        expect(chartFormatters({ ...input, columns: undefined, valueFormat: 'auto' }).axis(7900)).toBe('7.900');
+        expect(chartFormatters({ ...input, valueFormat: 'number' }).axis(7900)).toBe('7.900');
+    });
+
     it('a change in % reads as a percentage, not in euros', () => {
         const appFormat = chartAppFormat(EUROS, COLUMNS, 'nl');
         const only = chartFormatters({ valueFormat: 'currency', appFormat, formatOptions: undefined, unit: null, columns: COLUMNS, seriesKeys: ['won_pp_change_pct'] });

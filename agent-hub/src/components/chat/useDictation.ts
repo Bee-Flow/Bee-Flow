@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { errorName, messageOf } from '../../utils/caughtError';
 import { logger } from '../../utils/logger';
 import { errorBody, RefusedError } from '../../api/mutate';
@@ -31,6 +31,31 @@ function pickMimeType(): string {
     return '';
 }
 
+function release(stream: MediaStream) {
+    for (const track of stream.getTracks()) {
+        try { track.stop(); } catch (err) { logger.debug('already ended', err); }
+    }
+}
+
+async function transcript(blob: Blob, language: string) {
+    const form = new FormData();
+    const ext = (blob.type || '').includes('ogg') ? 'ogg' : (blob.type || '').includes('mp4') ? 'm4a' : 'webm';
+    form.append('audio', blob, `dictation.${ext}`);
+    form.append('language', language || 'nl');
+
+    let res: Response;
+    try {
+        res = await apiRequest('POST /api/dictate', { init: { body: form } });
+    } catch (err) {
+        if (!(err instanceof RefusedError)) throw err;
+        const data = errorBody(err) ?? {};
+        throw new Error(data?.error || `Transcription failed (${err.status})`);
+    }
+    const data = await res.json().catch(() => ({}));
+
+    return String(data.text || '').trim();
+}
+
 export type DictationState = 'idle' | 'recording' | 'transcribing';
 
 export interface UseDictationOptions {
@@ -49,6 +74,10 @@ export default function useDictation({ onText, language = 'nl' }: UseDictationOp
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const cancelledRef = useRef(false);
     const mountedRef = useRef(true);
+    const request = useRef(0);
+    const [requesting, setRequesting] = useState(false);
+    const insert = useRef(onText);
+    useLayoutEffect(() => { insert.current = onText; }, [onText]);
 
     const supported = typeof navigator !== 'undefined'
         && !!navigator.mediaDevices?.getUserMedia
@@ -58,16 +87,26 @@ export default function useDictation({ onText, language = 'nl' }: UseDictationOp
         if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
         // Releasing the tracks is what turns the browser's recording indicator
         // off. Leaving them live reads as "this page is still listening".
-        if (streamRef.current) {
-            for (const track of streamRef.current.getTracks()) { try { track.stop(); } catch (err) { logger.debug('already ended', err); } }
-            streamRef.current = null;
+        const recorder = recorderRef.current;
+        if (recorder) {
+            recorder.ondataavailable = null;
+            recorder.onerror = null;
+            recorder.onstop = null;
         }
+        if (streamRef.current) release(streamRef.current);
+        streamRef.current = null;
         recorderRef.current = null;
         chunksRef.current = [];
         setSeconds(0);
     }, []);
 
-    useEffect(() => () => { mountedRef.current = false; cleanup(); }, [cleanup]);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            cleanup();
+        };
+    }, [cleanup]);
 
     const transcribe = useCallback(async (blob: Blob | null) => {
         if (!blob || blob.size < 1200) {          // a click, not speech
@@ -76,32 +115,17 @@ export default function useDictation({ onText, language = 'nl' }: UseDictationOp
         }
         if (mountedRef.current) setState('transcribing');
         try {
-            const form = new FormData();
-            const ext = (blob.type || '').includes('ogg') ? 'ogg' : (blob.type || '').includes('mp4') ? 'm4a' : 'webm';
-            form.append('audio', blob, `dictation.${ext}`);
-            form.append('language', language || 'nl');
-
-            let res: Response;
-            try {
-                res = await apiRequest('POST /api/dictate', { init: { body: form } });
-            } catch (err) {
-                if (!(err instanceof RefusedError)) throw err;
-                const data = errorBody(err) ?? {};
-                throw new Error(data?.error || `Transcription failed (${err.status})`);
-            }
-            const data = await res.json().catch(() => ({}));
-
-            const text = String(data.text || '').trim();
+            const text = await transcript(blob, language);
             if (!mountedRef.current) return;
             if (!text) { setError('No speech detected.'); setState('idle'); return; }
-            onText?.(text);
+            insert.current?.(text);
             setState('idle');
         } catch (err) {
             if (!mountedRef.current) return;
             setError(messageOf(err, 'Could not transcribe that.'));
             setState('idle');
         }
-    }, [language, onText]);
+    }, [language]);
 
     const stop = useCallback(() => {
         const rec = recorderRef.current;
@@ -111,8 +135,39 @@ export default function useDictation({ onText, language = 'nl' }: UseDictationOp
 
     const cancel = useCallback(() => {
         cancelledRef.current = true;
+        request.current++;
+        setRequesting(false);
         stop();
     }, [stop]);
+
+    const record = useCallback((stream: MediaStream) => {
+        streamRef.current = stream;
+
+        const mimeType = pickMimeType();
+        const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+        recorderRef.current = rec;
+        chunksRef.current = [];
+
+        rec.ondataavailable = (e: BlobEvent) => { if (e.data?.size) chunksRef.current.push(e.data); };
+        rec.onerror = () => { cleanup(); setState('idle'); setError('Recording failed.'); };
+        rec.onstop = () => {
+            const chunks = chunksRef.current;
+            const type = rec.mimeType || mimeType || 'audio/webm';
+            cleanup();
+            if (cancelledRef.current) { setState('idle'); return; }
+            transcribe(new Blob(chunks, { type }));
+        };
+
+        rec.start();
+        setState('recording');
+        setSeconds(0);
+        let elapsed = 0;
+        timerRef.current = setInterval(() => {
+            elapsed++;
+            setSeconds(elapsed);
+            if (elapsed >= MAX_SECONDS) stop();
+        }, 1000);
+    }, [cleanup, stop, transcribe]);
 
     const start = useCallback(async () => {
         if (!supported) {
@@ -121,6 +176,9 @@ export default function useDictation({ onText, language = 'nl' }: UseDictationOp
                 : 'This browser cannot record audio.');
             return;
         }
+        if (requesting || recorderRef.current || state !== 'idle') return;
+        const id = ++request.current;
+        setRequesting(true);
         setError(null);
         cancelledRef.current = false;
         try {
@@ -129,43 +187,20 @@ export default function useDictation({ onText, language = 'nl' }: UseDictationOp
                 // these three are for.
                 audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
             });
-            streamRef.current = stream;
-
-            const mimeType = pickMimeType();
-            const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-            recorderRef.current = rec;
-            chunksRef.current = [];
-
-            rec.ondataavailable = (e: BlobEvent) => { if (e.data?.size) chunksRef.current.push(e.data); };
-            rec.onerror = () => { cleanup(); setState('idle'); setError('Recording failed.'); };
-            rec.onstop = () => {
-                const chunks = chunksRef.current;
-                const type = rec.mimeType || mimeType || 'audio/webm';
-                cleanup();
-                if (cancelledRef.current) { setState('idle'); return; }
-                transcribe(new Blob(chunks, { type }));
-            };
-
-            rec.start();
-            setState('recording');
-            setSeconds(0);
-            timerRef.current = setInterval(() => {
-                setSeconds((s: number) => {
-                    const next = s + 1;
-                    // Hard stop rather than letting a forgotten open mic run:
-                    // the recording lives in memory until it is sent.
-                    if (next >= MAX_SECONDS) stop();
-                    return next;
-                });
-            }, 1000);
+            // A permission dialog can outlive the field or the page that opened it.
+            if (!mountedRef.current || request.current !== id) { release(stream); return; }
+            setRequesting(false);
+            record(stream);
         } catch (err) {
+            if (!mountedRef.current || request.current !== id) return;
+            setRequesting(false);
             cleanup();
             setState('idle');
             setError(errorName(err) === 'NotAllowedError'
                 ? 'Microphone access was blocked. Allow it in your browser settings.'
                 : (messageOf(err, 'Could not start recording.')));
         }
-    }, [supported, cleanup, transcribe, stop]);
+    }, [supported, cleanup, record, requesting, state]);
 
     const toggle = useCallback(() => {
         if (state === 'recording') stop();
@@ -173,7 +208,7 @@ export default function useDictation({ onText, language = 'nl' }: UseDictationOp
     }, [state, start, stop]);
 
     return {
-        supported, state, seconds, error, start, stop, cancel, toggle,
+        supported, requesting, state, seconds, error, start, stop, cancel, toggle,
         clearError: () => setError(null),
         // Test seam: jsdom has no MediaRecorder, so the upload half cannot be
         // reached through start()/stop(). Exposing it keeps the request shape

@@ -11,9 +11,29 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { noteTestRun, renderTestReport, testReportEvent } = require('./testReport.mts');
-const { TEST_REPORT_PREFIX, sanitizeHistory } = require('./turnLoop');
+const { TEST_REPORT_PREFIX, sanitizeHistory, keptHistory } = require('./turnLoop');
+const { assistantEntry } = require('./turnRecord.mts');
 
 const turn = (over = {}) => ({ mutatingToolCalls: 0, builtThisTurn: false, testRun: null, ...over });
+
+test('a saved component with a failed check reports the step separately and saves only the outcome on the reply', () => {
+    const t = turn({ builtThisTurn: true, mutatingToolCalls: 2 });
+    noteTestRun(t, 'app_upsert_test', {
+        ok: true, test: { name: 'Group by customer', kind: 'component' },
+        verification: { status: 'failed', failed: [{ path: 'journey[1]', op: 'fits' }] },
+    });
+    assert.match(renderTestReport(t), /Latest isolated component check: failed/);
+    assert.match(splitFrame(renderTestReport(t)).inside, /Group by customer: journey\[1\] failed/);
+    assert.equal(testReportEvent(t).changed, false);
+    t.mutatingToolCalls++;
+    const entry = assistantEntry(['Working on it'], t, null, null);
+    assert.deepEqual(keptHistory([entry])[0].testOutcome, { scope: 'component', verdict: 'failed', summary: { total: 1, failed: 1 }, changed: true });
+    assert.doesNotMatch(JSON.stringify(entry), /Group by customer|journey/);
+    noteTestRun(t, 'app_run_tests', { tier: 'full', verdict: 'passed', summary: { passed: 1 } });
+    assert.equal(testReportEvent(t).changed, false);
+    assert.equal(testReportEvent(t).scope, 'full');
+    assert.doesNotMatch(renderTestReport(t), /journey|component check/);
+});
 const RUN = {
     ok: false, verdict: 'failed', tier: 'fast',
     summary: { total: 3, passed: 1, failed: 1, error: 0, infra: 1, notRun: 0 },

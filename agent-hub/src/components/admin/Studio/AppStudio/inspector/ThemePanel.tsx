@@ -7,9 +7,11 @@ import SegmentedControl from '@/components/shared/SegmentedControl';
 import Toggle from '@/components/shared/Toggle';
 import { NAV_STYLES, NAV_DEFAULT_STYLE, DESIGN_ENUMS, DESIGN_DEFAULTS } from '../runtime/appDesign';
 import { APP_COLOR_PRESETS } from '../runtime/themeVars';
+import { applyAppPreset } from '@shared/appDefinition/definitionOps.mjs';
 import { updateTheme, updateMeta, updateScreen, updateNav, updateDesign, updateAiBrowsing } from '../state/definitionOps';
 import { updateAiWebSearch } from '../state/aiWebSearchOps';
 import DesignPresetGallery from './DesignPresetGallery';
+import { DashboardSettingsPanel } from './DashboardSettingsPanel';
 import AutomaticBehaviour from './AutomaticBehaviour';
 import ScreenTriggers from './ScreenTriggers';
 import { useAdvancedMode } from '../editor/advancedMode';
@@ -181,14 +183,13 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
     // One commit for the whole look: theme + design + nav together, so undo is
     // a single step and the app never renders half a preset.
     const applyPreset = (preset: DesignPreset) => {
-        let next = updateTheme(definition, preset.theme);
-        next = updateDesign(next, preset.design);
-        next = updateNav(next, { style: preset.navStyle });
+        const next = applyAppPreset(definition, preset);
         if (next !== definition) onCommit(next);
     };
 
     return (
         <div className="p-4 flex flex-col gap-4" data-testid="theme-panel">
+            <DashboardSettingsPanel definition={definition} onCommit={onCommit} disabled={disabled} screen={screen} appId={appId} />
             <ScreenSettings screen={screen} onCommit={commitScreen} disabled={disabled} />
             {advanced ? <ScreenTriggers definition={definition} screenId={screenId} onCommit={onCommit} disabled={disabled} /> : null}
             <AutomaticBehaviour definition={definition} appId={appId} disabled={disabled} />
@@ -257,11 +258,12 @@ export default function ThemePanel({ definition, onCommit, disabled = false, scr
                 <div className="flex flex-col gap-4">
                     <FormField
                         label={t('studio_apps_insp.theme.nav_style', 'Style')}
-                        hint={t('studio_apps_insp.theme.nav_style_hint', "Tabs along the top, a sidebar or an icon rail on the left, or Mega — a top bar whose groups open a panel with a description per screen. Group screens via the screen strip's menu; Mega needs at least one group.")}
+                        hint={nav?.style === 'workspace' ? t('studio_operations.workspace_hint', 'Group screens in a sidebar and use Ctrl+K to find them. The first three screen links appear in the top bar.') : t('studio_apps_insp.theme.nav_style_hint', "Tabs along the top, a sidebar or an icon rail on the left, or Mega — a top bar whose groups open a panel with a description per screen. Group screens via the screen strip's menu; Mega needs at least one group.")}
                     >
                         <SegmentedControl
                             value={nav?.style && NAV_STYLES.includes(nav.style) ? nav.style : NAV_DEFAULT_STYLE}
                             onChange={(v) => commitNav({ style: v })}
+                            className="grid! grid-cols-3"
                             options={(NAV_STYLES as string[]).map((v) => ({ value: v, label: navStyleLabels(t)[v] || v }))}
                             size="sm"
                             fullWidth

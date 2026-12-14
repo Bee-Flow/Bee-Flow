@@ -55,6 +55,7 @@ function StoragePill({ ratio }: { ratio?: number }) {
 interface CardBodyProps {
     app: StudioApp;
     onUpgrade?: (app: StudioApp) => void;
+    onOpen?: () => void;
 }
 
 function TemplateUpdatePill({ app, onUpgrade }: CardBodyProps) {
@@ -66,7 +67,7 @@ function TemplateUpdatePill({ app, onUpgrade }: CardBodyProps) {
             type="button"
             onClick={(e) => { e.stopPropagation(); onUpgrade(app); }}
             onKeyDown={(e) => e.stopPropagation()}
-            className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold transition-opacity hover:opacity-80 [background:rgba(59,130,246,0.12)] [color:#2563eb]!"
+            className="relative inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold transition-opacity hover:opacity-80 [background:rgba(59,130,246,0.12)] [color:#2563eb]!"
             title={t('studio_apps_bi.list.update_title', 'New template version available (v{from} → v{to})', { from: fromVersion, to: toVersion })}
         >
             {t('studio_apps_bi.list.update_available', 'Update available')}
@@ -74,11 +75,11 @@ function TemplateUpdatePill({ app, onUpgrade }: CardBodyProps) {
     );
 }
 
-function CardBody({ app, onUpgrade }: CardBodyProps) {
+function CardBody({ app, onUpgrade, onOpen }: CardBodyProps) {
     const { t } = useTranslation();
     return (
         <>
-            <div className="flex items-start gap-2.5 mb-2">
+            <div className="mb-3 flex items-start gap-3 pr-7">
                 <span
                     className="inline-flex h-9 w-9 items-center justify-center rounded-lg shrink-0"
                     style={accentTile(app.accentColor)}
@@ -86,8 +87,13 @@ function CardBody({ app, onUpgrade }: CardBodyProps) {
                     <AppIcon name={app.icon || 'LayoutGrid'} className="w-4.5 h-4.5" />
                 </span>
                 <div className="flex-1 min-w-0 pt-0.5">
-                    <div className="text-sm font-semibold truncate text-[var(--text-primary)]">
-                        {app.name}
+                    <div className="truncate text-sm font-semibold text-[var(--text-primary)]" title={app.name}>
+                        {onOpen ? (
+                            <button type="button" className="block w-full truncate text-left after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2"
+                                onClick={onOpen}>
+                                {app.name}
+                            </button>
+                        ) : app.name}
                     </div>
                     {app.description ? (
                         <div className="text-xs mt-0.5 line-clamp-2 text-[var(--text-secondary)]">
@@ -96,8 +102,12 @@ function CardBody({ app, onUpgrade }: CardBodyProps) {
                     ) : null}
                 </div>
             </div>
-            <div className="flex items-center gap-2 text-[10px] text-[var(--text-secondary)]">
-                {app.isPublished ? <PublishedBadge /> : null}
+            <div className="mt-auto flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+                {app.isPublished ? <PublishedBadge /> : (
+                    <span className="rounded-full bg-[var(--bg-tertiary)] px-2 py-0.5 text-[11px] font-medium">
+                        {t('studio_workspace.gallery_draft', 'Draft')}
+                    </span>
+                )}
                 <StoragePill ratio={app.usage?.dbRatio} />
                 <TemplateUpdatePill app={app} onUpgrade={onUpgrade} />
                 {formatUpdated(app.updatedAt) ? <span>{t('studio_apps_bi.list.updated', 'Updated {date}', { date: formatUpdated(app.updatedAt) })}</span> : null}

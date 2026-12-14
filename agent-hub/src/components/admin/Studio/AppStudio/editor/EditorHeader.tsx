@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { lazy } from '@/utils/lazyWithReload';
+import Spinner from '@/components/shared/Spinner';
 import CodeRebuildCue from '../code/CodeRebuildCue';
 import { useAdvancedMode } from './advancedMode';
 import { useEditorChrome } from './EditorChromeContext';
@@ -83,13 +84,12 @@ const VersionHistoryModal = lazy(() => import('./header/VersionHistoryModal'));
  * pane and inspector leave over — so it responds to its OWN width (a named
  * @container/edhead), not the viewport. The fit stages:
  *   wide      — every control with its text label
- *   <@6xl     — the five segments keep their icons and drop their words
- *               (sr-only, so their names survive) and the padding a word
- *               needed; "View as" keeps only the role name; the publish pill
- *               folds its own words (StatusActionPill, containerName="edhead")
- *   <@4xl     — the View-as capsule folds into the ⋯ menu; "n to check" keeps
+ *   <1160px   — preview folds secondary labels first to fit the device switch
+ *   <1370px   — View as keeps the role name and the publish pill folds its words
+ *   <830px    — secondary labels fold, then Preview, then Edit and Data below 565px
+ *   <@4xl     — View as keeps an eye icon for owners with roles, then folds into ⋯. The notice keeps
  *               its icon and number (the sentence is its name and tooltip)
- *   <@3xl     — the save chip keeps its icon (its words become the tooltip)
+ *   <955px    — the save chip keeps its icon (its words become the tooltip)
  *   <44rem    — the kind tile leaves, the gaps narrow, and a failed save keeps
  *               its icon and its action (the sentence is the tooltip)
  *   <36rem    — the save chip shows only while a save is under way
@@ -184,6 +184,17 @@ function useHeaderPending(appId: string, t: TranslateFn, onAppUpdated: EditorHea
     return usePendingPublication({ appId, t, onPublished: refreshApp });
 }
 
+function useRolePreview({ definition, previewRole, dispatch }: Pick<ReturnType<typeof useAppEditorState>, 'definition' | 'previewRole' | 'dispatch'>) {
+    // ---- roles (RBAC authoring + view-as-role preview) ---------------------
+    // The view-as selector + banner read the definition's mirrored role list
+    // ([{ id, name }]); the authoritative model roles are loaded (via useQuery)
+    // only inside the Roles view, so the header itself needs no data fetch.
+    const roles = listDefinitionRoles(definition) as DefinitionRole[];
+    const setPreviewRole = useCallback((roleKey: string | null) => dispatch({ type: 'set_preview_role', role: roleKey || null }), [dispatch]);
+    const previewRoleName = previewRole ? (roles.find((r) => r.id === previewRole)?.name || previewRole) : null;
+    return { roles, setPreviewRole, previewRoleName };
+}
+
 export default function EditorHeader({
     app, initialView = null, onAppUpdated, onClose, onCommit, canUndo, canRedo, onUndo, onRedo, saveStatus, saveError, saveErrorKind = null, saveNotices,
     onFlush, conflict, onConflictLoadLatest, onConflictOverwrite, onConflictDismiss, onServerDefinition,
@@ -200,12 +211,8 @@ export default function EditorHeader({
     const focusAiRef = useRef<(() => void) | null>(null);
     focusAiRef.current = chromeHandles?.focusAiChat || focusAiComposer;
 
-    // ---- roles (RBAC authoring + view-as-role preview) ---------------------
-    // The view-as selector + banner read the definition's mirrored role list
-    // ([{ id, name }]); the authoritative model roles are loaded (via useQuery)
-    // only inside the Roles view, so the header itself needs no data fetch.
-    const roles = listDefinitionRoles(definition) as DefinitionRole[];
-    const setPreviewRole = useCallback((roleKey: string | null) => dispatch({ type: 'set_preview_role', role: roleKey || null }), [dispatch]);
+    const { roles, setPreviewRole, previewRoleName } = useRolePreview({ definition, previewRole, dispatch });
+    const roleOptions = { roles, previewRole, setPreviewRole, builder: app.buildRole === 'builder' };
     // THE NUMBER COMES FROM THE SAME MODULE AS THE TABLE. This used to be
     // `countLogicMarks`, which counts only wired NODE_EVENTS, while the Logic
     // tab adds six action surfaces: a data_grid with all its logic in
@@ -214,14 +221,9 @@ export default function EditorHeader({
     const { logicCount, waitingCount } = useSegmentCounts(definition, app?.id);
     const { view, dataOpen, logicRunsOnly, pendingView, setPendingView, setRolesDirty, applyView, selectView, leaveRolesAnyway } = useHeaderView(mode, dispatch, onViewChange, initialView);
 
-    // Advanced mode: the Logic segment exists only while it is on, so turning it off
-    // while Logic is open goes back to the canvas. The run log alone (Run history) stays.
     const [advanced, setAdvanced] = useAdvancedMode();
-    useEffect(() => {
-        if (!advanced && view === 'logic' && !logicRunsOnly) applyView('edit');
-    }, [advanced, view, logicRunsOnly, applyView]);
     const openRuns = useCallback(() => selectView('logic', { tab: 'runs' }), [selectView]);
-    const openLogicFromRuns = useCallback(() => { setAdvanced(true); applyView('logic'); }, [setAdvanced, applyView]);
+    const openLogicFromRuns = useCallback(() => applyView('logic'), [applyView]);
 
     // ---- what the last save reported ---------------------------------------
     // Each entry keeps the node it points at so "Show me" can jump there; a
@@ -250,7 +252,8 @@ export default function EditorHeader({
     const commandActions = useCommandActions({ t, mode, definition, roles, isManaged, dispatch, selectView, setPreviewRole, openVersions, focusAiRef, openPublishRef, advanced, setAdvanced });
     const closeCommand = useCallback(() => onCommandOpenChange?.(false), [onCommandOpenChange]);
 
-    const previewRoleName = previewRole ? (roles.find((r) => r.id === previewRole)?.name || previewRole) : null;
+    const openAccess = () => { askForAccess(app.id); selectView('roles'); };
+
 
     return (
         <>
@@ -278,13 +281,13 @@ export default function EditorHeader({
                 <TestsStatusDot appId={app.id} disabled={streamLock} onOpen={() => selectView('tests')} />
             </div>
 
-            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} advanced={advanced} waitingCount={waitingCount} />
+            <ViewSegments view={view} onSelect={selectView} isManaged={isManaged} streamLock={streamLock} editing={mode === 'edit'} logicCount={logicCount} waitingCount={waitingCount} />
 
             {view === 'preview' ? <DeviceSwitch /> : null}
 
             <SaveNoticesControl status={saveStatus} error={saveError} errorKind={saveErrorKind} onRetry={onFlush} notices={notices} onShow={showNotice} />
 
-            <ViewAsMenu roles={roles} previewRole={previewRole} previewRoleName={previewRoleName} setPreviewRole={setPreviewRole} previewing={view === 'preview'} builder={app.buildRole === 'builder'} />
+            <ViewAsMenu {...roleOptions} previewRoleName={previewRoleName} previewing={view === 'preview'} />
 
             {mayDo(app, 'code_write') ? <CodeRebuildCue appId={app.id} /> : null}
 
@@ -295,7 +298,7 @@ export default function EditorHeader({
                 : <PublishPill publishState={publishState} pillStatus={pillStatus} isManaged={isManaged} disabled={streamLock || preparingPublish} onPublish={openPublish} />}
 
             {/* The versions and the run log are the owner's (collab/buildRights.ts): a builder's menu leaves them out. */}
-            <MoreMenu streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={mayDo(app, 'versions') ? openVersions : undefined} advanced={advanced} onAdvancedChange={setAdvanced} onOpenRuns={mayDo(app, 'run_log') ? openRuns : undefined} />
+            <MoreMenu roleOptions={roleOptions} streamLock={streamLock} onOpenCommand={() => onCommandOpenChange?.(true)} onOpenVersions={mayDo(app, 'versions') ? openVersions : undefined} advanced={advanced} onAdvancedChange={setAdvanced} onOpenRuns={mayDo(app, 'run_log') ? openRuns : undefined} />
 
             {/* ---- Publish modal ---- */}
             {/* Mounted only while open: PublishModal runs react-query
@@ -326,7 +329,7 @@ export default function EditorHeader({
             ) : null}
 
             {versionsOpen ? (
-                <Suspense fallback={null}>
+                <Suspense fallback={<Spinner className="pointer-events-none fixed inset-0 z-50 justify-center" label={t('app_studio.header.versions_loading', 'Loading versions…')} />}>
                     <VersionHistoryModal
                         open={versionsOpen}
                         onClose={() => setVersionsOpen(false)}
@@ -352,7 +355,8 @@ export default function EditorHeader({
         {/* A Solution stage manages this app: read-only, and where to change it. */}
         {isManaged ? <ManagedPartBanner managed={managedPart} notDeployed={refusal?.reason === 'not_deployed'} /> : null}
 
-        {previewRole ? <PreviewRoleBanner previewRole={previewRole} previewRoleName={previewRoleName} onExit={() => setPreviewRole(null)} /> : null}
+        {previewRole ? <PreviewRoleBanner app={app} onAccess={view === 'edit' || view === 'preview' ? openAccess : undefined}
+            previewRole={previewRole} previewRoleName={previewRoleName} onExit={() => setPreviewRole(null)} /> : null}
 
         <HeaderViewRows
             view={view} app={app} definition={definition} screenId={screenId} streamLock={streamLock} dispatch={dispatch}
@@ -364,7 +368,7 @@ export default function EditorHeader({
             )}
             onCommit={onCommit} canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo}
             onLeaveData={() => applyView('edit')}
-            onOpenAccess={() => { askForAccess(app.id); selectView('roles'); }}
+            onOpenAccess={openAccess}
             onRolesDirtyChange={(key, d) => setRolesDirty((prev) => (prev[key] === d ? prev : { ...prev, [key]: d }))}
         />
         </>

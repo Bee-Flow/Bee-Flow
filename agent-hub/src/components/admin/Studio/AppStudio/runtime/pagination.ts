@@ -1,7 +1,7 @@
 /**
  * App Studio runtime — server paging of a record list, the pure part.
  *
- * `table`, `list` and `data_grid` may carry `props.pagination` (schema 3,
+ * Record lists and operational views may carry `props.pagination` (schema 3,
  * server/appStudio/componentSpecs: recordListSpecs.js, analyticsSpecs.js) over
  * a `records` source. Such a component reads its pages itself (pagedSource.tsx):
  * page one with the source's own filter, sort and limit, every next page with
@@ -21,6 +21,9 @@ export const PAGINATION_MODES: Readonly<Record<string, readonly PaginationMode[]
     table: ['loadMore', 'prevNext'],
     list: ['loadMore', 'prevNext'],
     data_grid: ['loadMore'],
+    resource_planner: ['loadMore'],
+    estimate_sheet: ['loadMore'],
+    work_queue: ['loadMore'],
 });
 
 /** A node as far as paging reads it. */

@@ -1,0 +1,874 @@
+# template-project-desk
+## screen scr_pdhome (Overzicht)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdhome" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdhome" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdhomehdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Dagstart">
+                    "Dagstart"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Open een werkbon voor de opdracht of rond hem direct af." style="color: var(--text-secondary)">
+                    "Open een werkbon voor de opdracht of rond hem direct af."
+          <div class="app-node app-span-3 app-span-md-6 app-span-sm-6 cursor-pointer min-w-0" data-app-click="true" data-app-type="stat" data-node-id="cmp_pdopen" role="button" tabindex="0" style="grid-column: span 3 / span 3">
+            <div class="app-stat app-stat--tile flex gap-2.5 items-start" style="background: var(--bg-card); border-radius: var(--app-radius, 8px); border: 1px solid var(--app-hairline, var(--border-default)); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
+              <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
+                <svg class="h-4 lucide lucide-clipboard-list w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+              <div class="flex-1 min-w-0">
+                <div class="font-medium text-[var(--text-secondary)] text-xs">
+                  "Open werkbonnen"
+                <div class="flex gap-2 items-baseline min-w-0">
+                  <div class="font-semibold leading-tight text-2xl truncate" title="—">
+                    "—"
+          <div class="app-node app-span-3 app-span-md-6 app-span-sm-6 cursor-pointer min-w-0" data-app-click="true" data-app-type="stat" data-node-id="cmp_pdnow" role="button" tabindex="0" style="grid-column: span 3 / span 3">
+            <div class="app-stat app-stat--tile flex gap-2.5 items-start" style="background: var(--bg-card); border-radius: var(--app-radius, 8px); border: 1px solid var(--app-hairline, var(--border-default)); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
+              <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
+                <svg class="h-4 lucide lucide-calendar-days w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+              <div class="flex-1 min-w-0">
+                <div class="font-medium text-[var(--text-secondary)] text-xs">
+                  "Vandaag gepland"
+                <div class="flex gap-2 items-baseline min-w-0">
+                  <div class="font-semibold leading-tight text-2xl truncate" title="—">
+                    "—"
+          <div class="app-node app-span-3 app-span-md-6 app-span-sm-6 cursor-pointer min-w-0" data-app-click="true" data-app-type="stat" data-node-id="cmp_pdprio" role="button" tabindex="0" style="grid-column: span 3 / span 3">
+            <div class="app-stat app-stat--tile flex gap-2.5 items-start" style="background: var(--bg-card); border-radius: var(--app-radius, 8px); border: 1px solid var(--app-hairline, var(--border-default)); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
+              <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
+                <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+              <div class="flex-1 min-w-0">
+                <div class="font-medium text-[var(--text-secondary)] text-xs">
+                  "Spoed"
+                <div class="flex gap-2 items-baseline min-w-0">
+                  <div class="font-semibold leading-tight text-2xl truncate" title="—">
+                    "—"
+          <div class="app-node app-span-3 app-span-md-6 app-span-sm-6 cursor-pointer min-w-0" data-app-click="true" data-app-type="stat" data-node-id="cmp_pdhours" role="button" tabindex="0" style="grid-column: span 3 / span 3">
+            <div class="app-stat app-stat--tile flex gap-2.5 items-start" style="background: var(--bg-card); border-radius: var(--app-radius, 8px); border: 1px solid var(--app-hairline, var(--border-default)); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
+              <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
+                <svg class="h-4 lucide lucide-clock w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+              <div class="flex-1 min-w-0">
+                <div class="font-medium text-[var(--text-secondary)] text-xs">
+                  "Resterende uren"
+                <div class="flex gap-2 items-baseline min-w-0">
+                  <div class="font-semibold leading-tight text-2xl truncate" title="—">
+                    "—"
+          <div class="app-node app-span-12 min-w-0" data-app-type="work_queue" data-node-id="cmp_pddaily" style="grid-column: span 12 / span 12">
+            <section class="bfo bfo-queue" aria-busy="false" aria-label="Work queue">
+              <div class="bfo-tools">
+                <div class="bfo-filters">
+                  <button aria-pressed="true" data-filter="open" type="button">
+                    "Open"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="late" type="button">
+                    "Overdue"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="today" type="button">
+                    "Today"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="upcoming" type="button">
+                    "Next 7 days"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="done" type="button">
+                    "Completed"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="all" type="button">
+                    "All"
+                    <small>
+                      "0"
+                <label class="bfo-search">
+                  <svg class="lucide lucide-search" aria-hidden="true" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg">
+                  <input aria-label="Find a task" placeholder="Find a task" type="search" value="">
+              <p class="bfo-empty">
+                "No tasks match this view."
+## screen scr_pdjobs (Werkbonnen)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdjobs" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid" data-section-id="sec_pdjobs" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdjobshdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Werkbonnen">
+                    "Werkbonnen"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Klik op de omschrijving om de opdracht en de planning te bekijken." style="color: var(--text-secondary)">
+                    "Klik op de omschrijving om de opdracht en de planning te bekijken."
+          <div class="app-node app-span-12 min-w-0" data-app-type="work_queue" data-node-id="cmp_pdalljobs" style="grid-column: span 12 / span 12">
+            <section class="bfo bfo-queue" aria-busy="false" aria-label="Work queue">
+              <div class="bfo-tools">
+                <div class="bfo-filters">
+                  <button aria-pressed="false" data-filter="open" type="button">
+                    "Open"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="late" type="button">
+                    "Overdue"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="today" type="button">
+                    "Today"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="upcoming" type="button">
+                    "Next 7 days"
+                    <small>
+                      "0"
+                  <button aria-pressed="false" data-filter="done" type="button">
+                    "Completed"
+                    <small>
+                      "0"
+                  <button aria-pressed="true" data-filter="all" type="button">
+                    "All"
+                    <small>
+                      "0"
+                <label class="bfo-search">
+                  <svg class="lucide lucide-search" aria-hidden="true" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg">
+                  <input aria-label="Find a task" placeholder="Find a task" type="search" value="">
+              <p class="bfo-empty">
+                "No tasks match this view."
+## screen scr_pdprojects (Projecten)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdprojects" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid" data-section-id="sec_pdprojects" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdprojshdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Projecten">
+                    "Projecten"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Selecteer een project om de werkzaamheden te bekijken." style="color: var(--text-secondary)">
+                    "Selecteer een project om de werkzaamheden te bekijken."
+                <div class="flex flex-wrap items-center justify-end ml-auto" data-app-pageheader-actions="true" style="gap: calc(8px * var(--app-space, 1))">
+                  <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdnewpr" style="grid-column: span 3 / span 3">
+                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: var(--app-accent, var(--app-primary)); border-radius: var(--app-radius); color: var(--app-accent-contrast, var(--app-primary-contrast))">
+                      <svg class="h-3.5 lucide lucide-plus w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <span>
+                        "Nieuw project"
+          <div class="app-node app-span-12 app-surface min-w-0" data-app-type="data_grid" data-node-id="cmp_pdprojgrid" style="background: var(--bg-card); border-radius: var(--app-radius); box-shadow: var(--app-shadow-1, none); grid-column: span 12 / span 12; padding: calc(12px * var(--app-space, 1))">
+            <div class="w-full" data-app-datagrid="true">
+              <div class="flex flex-col gap-1.5 h-full items-center justify-center min-h-0 py-6 text-center">
+                <span class="mb-1 text-[var(--text-tertiary)]">
+                  <svg class="block" aria-hidden="true" fill="none" role="presentation" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 96 72" style="height: auto; opacity: 0.9; width: 5.5rem">
+                <span class="font-medium text-[var(--text-primary)] text-sm">
+                  "Nothing here yet"
+                <span class="max-w-xs text-[var(--text-muted)] text-sm">
+                  "Nog geen gegevens."
+## screen scr_pdplan (Planning)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdplan" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid" data-section-id="sec_pdplan" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdplanhdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Capaciteitsplanning">
+                    "Capaciteitsplanning"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Sleep werk naar een andere plek of gebruik de verplaatsknop. Met het plusje plan je nieuw werk in." style="color: var(--text-secondary)">
+                    "Sleep werk naar een andere plek of gebruik de verplaatsknop. Met het plusje plan je nieuw werk in."
+          <div class="app-node app-span-12 cursor-pointer min-w-0" data-app-click="true" data-app-type="resource_planner" data-node-id="cmp_pdschedule" role="button" tabindex="0" style="grid-column: span 12 / span 12">
+            <section class="bfo bfo-planner" aria-busy="false" aria-label="Resource planner">
+              <div class="bfo-tools">
+                <div class="bfo-period">
+                  <button aria-label="Previous period" type="button">
+                    <svg class="lucide lucide-chevron-left" aria-hidden="true" fill="none" height="17" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="17" xmlns="http://www.w3.org/2000/svg">
+                  <strong aria-live="polite">
+                    "12 jan – 16 jan 2026"
+                  <button aria-label="Next period" type="button">
+                    <svg class="lucide lucide-chevron-right" aria-hidden="true" fill="none" height="17" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="17" xmlns="http://www.w3.org/2000/svg">
+                  <button class="bfo-btn" type="button">
+                    "Today"
+                  <select aria-label="Period">
+                    <option value="1">
+                      "Day"
+                    <option value="5">
+                      "Work week"
+                    <option value="7">
+                      "Full week"
+                    <option value="month">
+                      "Month"
+                  <button aria-expanded="false" aria-label="Go to date" type="button">
+                    <svg class="lucide lucide-calendar-days" aria-hidden="true" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg">
+                <label class="bfo-search">
+                  <svg class="lucide lucide-search" aria-hidden="true" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg">
+                  <input aria-label="Find a resource" placeholder="Find a resource" type="search" value="">
+              <div class="bfo-summary" aria-live="polite">
+                <span>
+                  <strong>
+                    "0"
+                  "bookings"
+                <span>
+                  "Scheduled"
+                  <strong>
+                    "0 / 0 h"
+                <span>
+                  "Over capacity"
+                  <strong>
+                    "0"
+              <div class="bfo-day-strip">
+                <button aria-label="maandag 12 januari 2026" aria-pressed="false" type="button">
+                  <small>
+                    "ma"
+                  <strong>
+                    "12"
+                <button aria-label="dinsdag 13 januari 2026" aria-pressed="false" type="button">
+                  <small>
+                    "di"
+                  <strong>
+                    "13"
+                <button aria-label="woensdag 14 januari 2026" aria-pressed="false" type="button">
+                  <small>
+                    "wo"
+                  <strong>
+                    "14"
+                <button aria-label="donderdag 15 januari 2026" aria-pressed="true" type="button">
+                  <small>
+                    "do"
+                  <strong>
+                    "15"
+                <button aria-label="vrijdag 16 januari 2026" aria-pressed="false" type="button">
+                  <small>
+                    "vr"
+                  <strong>
+                    "16"
+              <p class="bfo-empty">
+                "No resources found."
+## screen scr_pdcosts (Calculatie)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdcosts" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid" data-section-id="sec_pdcosts" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdcostshdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Calculatie">
+                    "Calculatie"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Bedragen exclusief btw. Open een groep of bewerk een regel om de kosten opnieuw te berekenen." style="color: var(--text-secondary)">
+                    "Bedragen exclusief btw. Open een groep of bewerk een regel om de kosten opnieuw te berekenen."
+                <div class="flex flex-wrap items-center justify-end ml-auto" data-app-pageheader-actions="true" style="gap: calc(8px * var(--app-space, 1))">
+                  <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdnewline" style="grid-column: span 3 / span 3">
+                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: var(--app-accent, var(--app-primary)); border-radius: var(--app-radius); color: var(--app-accent-contrast, var(--app-primary-contrast))">
+                      <svg class="h-3.5 lucide lucide-plus w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <span>
+                        "Regel toevoegen"
+          <div class="app-node app-span-12 min-w-0" data-app-type="estimate_sheet" data-node-id="cmp_pdsheet" style="grid-column: span 12 / span 12">
+            <section class="bfo bfo-estimate" aria-busy="false" aria-label="Estimate">
+              <div class="bfo-totals">
+                <div class="bfo-grand">
+                  "Total"
+                  <strong>
+                    "€ 0,00"
+              <p class="bfo-empty">
+                "No estimate lines yet."
+## screen scr_pdpeople (Team)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdpeople" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdpeople" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdpeoplehdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Team">
+                    "Team"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="De planning gebruikt de capaciteit per werkdag." style="color: var(--text-secondary)">
+                    "De planning gebruikt de capaciteit per werkdag."
+          <div class="app-node app-span-8 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="data_grid" data-node-id="cmp_pdteamgrid" style="background: var(--bg-card); border-radius: var(--app-radius); box-shadow: var(--app-shadow-1, none); grid-column: span 8 / span 8; padding: calc(12px * var(--app-space, 1))">
+            <div class="w-full" data-app-datagrid="true">
+              <div class="flex flex-col gap-1.5 h-full items-center justify-center min-h-0 py-6 text-center">
+                <span class="mb-1 text-[var(--text-tertiary)]">
+                  <svg class="block" aria-hidden="true" fill="none" role="presentation" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 96 72" style="height: auto; opacity: 0.9; width: 5.5rem">
+                <span class="font-medium text-[var(--text-primary)] text-sm">
+                  "Nothing here yet"
+                <span class="max-w-xs text-[var(--text-muted)] text-sm">
+                  "Nog geen gegevens."
+          <div class="app-node app-span-4 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="card" data-node-id="cmp_pdteamcard" style="background: var(--bg-card); grid-column: span 4 / span 4; padding: calc(16px * var(--app-space, 1))">
+            <div class="app-card flex flex-col" style="gap: calc(8px * var(--app-space, 1))">
+              <div>
+                <div class="font-medium">
+                  "Medewerker toevoegen"
+              <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                <div class="app-node app-span-12 min-w-0" data-app-type="form" data-node-id="cmp_pdpersonfm" style="grid-column: span 12 / span 12">
+                  <form class="flex flex-col" novalidate="" style="gap: calc(12px * var(--app-space, 1))">
+                    <div class="app-grid app-grid--keep-sm" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdpname" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdpname-input">
+                            "Naam"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdpname-input" name="name" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdpskill" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdpskill-input">
+                            "Vakgebied"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_pdpskill-input" name="discipline" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_number" data-node-id="cmp_pdpcap" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdpcap-input">
+                            "Uren per werkdag"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" aria-valuemax="24" aria-valuemin="0" aria-valuenow="8" autocomplete="off" id="cmp_pdpcap-input" inputmode="decimal" name="capacity" role="spinbutton" spellcheck="false" type="text" value="8" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <div class="flex gap-2 items-center">
+                      <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
+                        <span>
+                          "Toevoegen"
+## screen scr_pdreport (Rapportage)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdreport" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdreport" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdreporthdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Werkverdeling">
+                    "Werkverdeling"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Uren per werkdag en het aantal werkbonnen per status." style="color: var(--text-secondary)">
+                    "Uren per werkdag en het aantal werkbonnen per status."
+          <div class="app-node app-span-6 app-span-sm-12 app-surface min-w-0" data-app-type="chart" data-node-id="cmp_pddays" style="background: var(--bg-card); border-radius: var(--app-radius); box-shadow: var(--app-shadow-1, none); grid-column: span 6 / span 6; height: 200px; overflow: auto; padding: calc(12px * var(--app-space, 1))">
+            <div class="flex h-full items-center justify-center min-h-0 py-1 text-[var(--text-muted)] text-center text-sm">
+              "No chart data yet."
+          <div class="app-node app-span-6 app-span-sm-12 app-surface min-w-0" data-app-type="chart" data-node-id="cmp_pdstate" style="background: var(--bg-card); border-radius: var(--app-radius); box-shadow: var(--app-shadow-1, none); grid-column: span 6 / span 6; height: 200px; overflow: auto; padding: calc(12px * var(--app-space, 1))">
+            <div class="flex h-full items-center justify-center min-h-0 py-1 text-[var(--text-muted)] text-center text-sm">
+              "No chart data yet."
+          <div class="app-node app-span-12 app-surface min-w-0" data-app-type="data_grid" data-node-id="cmp_pddetail" style="background: var(--bg-card); border-radius: var(--app-radius); box-shadow: var(--app-shadow-1, none); grid-column: span 12 / span 12; padding: calc(12px * var(--app-space, 1))">
+            <div class="w-full" data-app-datagrid="true">
+              <div class="flex flex-col gap-1.5 h-full items-center justify-center min-h-0 py-6 text-center">
+                <span class="mb-1 text-[var(--text-tertiary)]">
+                  <svg class="block" aria-hidden="true" fill="none" role="presentation" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 96 72" style="height: auto; opacity: 0.9; width: 5.5rem">
+                <span class="font-medium text-[var(--text-primary)] text-sm">
+                  "Nothing here yet"
+                <span class="max-w-xs text-[var(--text-muted)] text-sm">
+                  "Nog geen gegevens."
+## screen scr_pdnotes (Notities)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdnotes" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdnotes" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdnoteshdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Notities">
+                    "Notities"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Teamleden zien hier alleen hun eigen notities. De app-eigenaar heeft toegang tot alle rijen." style="color: var(--text-secondary)">
+                    "Teamleden zien hier alleen hun eigen notities. De app-eigenaar heeft toegang tot alle rijen."
+          <div class="app-node app-span-4 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="card" data-node-id="cmp_pdnotesfrm" style="background: var(--bg-card); grid-column: span 4 / span 4; padding: calc(16px * var(--app-space, 1))">
+            <div class="app-card flex flex-col" style="gap: calc(8px * var(--app-space, 1))">
+              <div>
+                <div class="font-medium">
+                  "Nieuwe notitie"
+              <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                <div class="app-node app-span-12 min-w-0" data-app-type="form" data-node-id="cmp_pdnotefm" style="grid-column: span 12 / span 12">
+                  <form class="flex flex-col" novalidate="" style="gap: calc(12px * var(--app-space, 1))">
+                    <div class="app-grid app-grid--keep-sm" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_textarea" data-node-id="cmp_pdnbody" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdnbody-input">
+                            "Aandachtspunt"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <div class="relative">
+                            <textarea class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 resize-y text-sm w-full" aria-required="true" id="cmp_pdnbody-input" name="body" rows="4" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_date" data-node-id="cmp_pdndate" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdndate-input">
+                            "Datum"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdndate-input" name="day" type="date" value="<date>" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <div class="flex gap-2 items-center">
+                      <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
+                        <span>
+                          "Notitie toevoegen"
+          <div class="app-node app-span-8 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="data_grid" data-node-id="cmp_pdnotelist" style="background: var(--bg-card); border-radius: var(--app-radius); box-shadow: var(--app-shadow-1, none); grid-column: span 8 / span 8; padding: calc(12px * var(--app-space, 1))">
+            <div class="w-full" data-app-datagrid="true">
+              <div class="flex flex-col gap-1.5 h-full items-center justify-center min-h-0 py-6 text-center">
+                <span class="mb-1 text-[var(--text-tertiary)]">
+                  <svg class="block" aria-hidden="true" fill="none" role="presentation" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 96 72" style="height: auto; opacity: 0.9; width: 5.5rem">
+                <span class="font-medium text-[var(--text-primary)] text-sm">
+                  "Nothing here yet"
+                <span class="max-w-xs text-[var(--text-muted)] text-sm">
+                  "Nog geen gegevens."
+## screen scr_pdwork (Werkbon)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdwork" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: 1280px">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdwork" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdworkhdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Werkbon">
+                    "Werkbon"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Opdracht en uitvoering" style="color: var(--text-secondary)">
+                    "Opdracht en uitvoering"
+                <div class="flex flex-wrap items-center justify-end ml-auto" data-app-pageheader-actions="true" style="gap: calc(8px * var(--app-space, 1))">
+                  <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdbackjob" style="grid-column: span 3 / span 3">
+                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
+                      <svg class="h-3.5 lucide lucide-arrow-left w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <span>
+                        "Werkbonnen"
+          <div class="app-node app-span-8 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="card" data-node-id="cmp_pdjobcard" style="background: var(--bg-card); grid-column: span 8 / span 8; padding: calc(16px * var(--app-space, 1))">
+            <div class="app-card flex flex-col" style="gap: calc(8px * var(--app-space, 1))">
+              <div>
+                <div class="font-medium">
+                  "Opdracht"
+              <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                <div class="app-node app-span-12 min-w-0" data-app-type="record_detail" data-node-id="cmp_pddetails" style="grid-column: span 12 / span 12">
+                  <div class="flex h-full items-center justify-center min-h-0 py-1 text-[var(--text-muted)] text-center text-sm">
+                    "No record selected."
+          <div class="app-node app-span-4 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="card" data-node-id="cmp_pdjobstate" style="background: var(--bg-card); grid-column: span 4 / span 4; padding: calc(16px * var(--app-space, 1))">
+            <div class="app-card flex flex-col" style="gap: calc(8px * var(--app-space, 1))">
+              <div>
+                <div class="font-medium">
+                  "Voortgang"
+              <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                <div class="app-node app-span-12 min-w-0" data-app-type="form" data-node-id="cmp_pdstatusfm" style="grid-column: span 12 / span 12">
+                  <form class="flex flex-col" novalidate="" style="gap: calc(12px * var(--app-space, 1))">
+                    <div class="app-grid app-grid--keep-sm" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_select" data-node-id="cmp_pdsetstate" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdsetstate-input">
+                            "Status"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <select class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdsetstate-input" name="status" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                            <option disabled="" value="">
+                              "Choose…"
+                            <option value="Gepland">
+                              "Gepland"
+                            <option value="Bezig">
+                              "Bezig"
+                            <option value="Gereed">
+                              "Gereed"
+                    <div class="flex gap-2 items-center">
+                      <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
+                        <span>
+                          "Status opslaan"
+## screen scr_pdproject (Project)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdproject" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: none">
+        <section class="app-grid" data-section-id="sec_pdproject" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdprojecthdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Project">
+                    "Project"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Projectdossier" style="color: var(--text-secondary)">
+                    "Projectdossier"
+                <div class="flex flex-wrap items-center justify-end ml-auto" data-app-pageheader-actions="true" style="gap: calc(8px * var(--app-space, 1))">
+                  <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdbackpr" style="grid-column: span 3 / span 3">
+                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
+                      <svg class="h-3.5 lucide lucide-arrow-left w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <span>
+                        "Projecten"
+          <div class="app-node app-span-12 min-w-0" data-app-type="tabs" data-node-id="cmp_pdtabs" style="grid-column: span 12 / span 12">
+            <div class="min-w-0 w-full" data-app-tabs="true">
+              <div class="app-scroll-x border-b flex gap-1 items-center overflow-x-auto" aria-label="Tabs" role="tablist" style="border-color: var(--border-default)">
+                <button class="-mb-px font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="true" role="tab" type="button" style="border-bottom: 2px solid var(--app-primary); color: var(--app-primary-text, var(--app-primary))">
+                  <svg class="h-3.5 lucide lucide-file-text w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                  <span>
+                    "Overzicht"
+                <button class="-mb-px font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="false" role="tab" type="button" style="border-bottom: 2px solid transparent; color: var(--text-secondary)">
+                  <svg class="h-3.5 lucide lucide-clipboard-list w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                  <span>
+                    "Werkbonnen"
+                <button class="-mb-px font-medium gap-1.5 inline-flex items-center px-3 py-2 shrink-0 text-sm whitespace-nowrap" aria-selected="false" role="tab" type="button" style="border-bottom: 2px solid transparent; color: var(--text-secondary)">
+                  <svg class="h-3.5 lucide lucide-calculator w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                  <span>
+                    "Calculatie"
+              <div class="pt-3" data-app-tabpanel="active" role="tabpanel">
+                <div class="app-node app-span-12 min-w-0" data-app-type="tab" data-node-id="cmp_pdoverview" style="grid-column: span 12 / span 12">
+                  <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                    <div class="app-node app-span-12 min-w-0" data-app-type="record_detail" data-node-id="cmp_pdproject" style="grid-column: span 12 / span 12">
+                      <div class="flex h-full items-center justify-center min-h-0 py-1 text-[var(--text-muted)] text-center text-sm">
+                        "No record selected."
+              <div class="pt-3" data-app-tabpanel="inactive" hidden="" role="tabpanel" style="display: none">
+                <div class="app-node app-span-12 min-w-0" data-app-type="tab" data-node-id="cmp_pdtabjobs" style="grid-column: span 12 / span 12">
+                  <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                    <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdforjob" style="grid-column: span 3 / span 3">
+                      <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: var(--app-accent, var(--app-primary)); border-radius: var(--app-radius); color: var(--app-accent-contrast, var(--app-primary-contrast))">
+                        <svg class="h-3.5 lucide lucide-plus w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                        <span>
+                          "Werkbon toevoegen"
+                    <div class="app-node app-span-12 min-w-0" data-app-type="work_queue" data-node-id="cmp_pdprwork" style="grid-column: span 12 / span 12">
+                      <section class="bfo bfo-queue" aria-busy="false" aria-label="Work queue">
+                        <div class="bfo-tools">
+                          <div class="bfo-filters">
+                            <button aria-pressed="false" data-filter="open" type="button">
+                              "Open"
+                              <small>
+                                "0"
+                            <button aria-pressed="false" data-filter="late" type="button">
+                              "Overdue"
+                              <small>
+                                "0"
+                            <button aria-pressed="false" data-filter="today" type="button">
+                              "Today"
+                              <small>
+                                "0"
+                            <button aria-pressed="false" data-filter="upcoming" type="button">
+                              "Next 7 days"
+                              <small>
+                                "0"
+                            <button aria-pressed="false" data-filter="done" type="button">
+                              "Completed"
+                              <small>
+                                "0"
+                            <button aria-pressed="true" data-filter="all" type="button">
+                              "All"
+                              <small>
+                                "0"
+                          <label class="bfo-search">
+                            <svg class="lucide lucide-search" aria-hidden="true" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg">
+                            <input aria-label="Find a task" placeholder="Find a task" type="search" value="">
+                        <p class="bfo-empty">
+                          "No tasks match this view."
+              <div class="pt-3" data-app-tabpanel="inactive" hidden="" role="tabpanel" style="display: none">
+                <div class="app-node app-span-12 min-w-0" data-app-type="tab" data-node-id="cmp_pdtabcost" style="grid-column: span 12 / span 12">
+                  <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                    <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdforline" style="grid-column: span 3 / span 3">
+                      <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: var(--app-accent, var(--app-primary)); border-radius: var(--app-radius); color: var(--app-accent-contrast, var(--app-primary-contrast))">
+                        <svg class="h-3.5 lucide lucide-plus w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                        <span>
+                          "Regel toevoegen"
+                    <div class="app-node app-span-12 min-w-0" data-app-type="estimate_sheet" data-node-id="cmp_pdprsheet" style="grid-column: span 12 / span 12">
+                      <section class="bfo bfo-estimate" aria-busy="false" aria-label="Estimate">
+                        <div class="bfo-totals">
+                          <div class="bfo-grand">
+                            "Total"
+                            <strong>
+                              "€ 0,00"
+                        <p class="bfo-empty">
+                          "No estimate lines yet."
+## screen scr_pdaddjob (Nieuwe werkbon)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdaddjob" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: 960px">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdaddjob" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdaddjobhdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Werkbon inplannen">
+                    "Werkbon inplannen"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Controleer de opdracht en kies de inzet." style="color: var(--text-secondary)">
+                    "Controleer de opdracht en kies de inzet."
+                <div class="flex flex-wrap items-center justify-end ml-auto" data-app-pageheader-actions="true" style="gap: calc(8px * var(--app-space, 1))">
+                  <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdcanceljob" style="grid-column: span 3 / span 3">
+                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
+                      <svg class="h-3.5 lucide lucide-arrow-left w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <span>
+                        "Terug"
+          <div class="app-node app-span-12 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="card" data-node-id="cmp_pdnewjob" style="background: var(--bg-card); grid-column: span 12 / span 12; padding: calc(16px * var(--app-space, 1))">
+            <div class="app-card flex flex-col" style="gap: calc(8px * var(--app-space, 1))">
+              <div>
+                <div class="font-medium">
+                  "Opdracht"
+              <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                <div class="app-node app-span-12 min-w-0" data-app-type="form" data-node-id="cmp_pdjobfm" style="grid-column: span 12 / span 12">
+                  <form class="flex flex-col" novalidate="" style="gap: calc(12px * var(--app-space, 1))">
+                    <div class="app-grid app-grid--keep-sm" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdtitle" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdtitle-input">
+                            "Werkzaamheden"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdtitle-input" name="title" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_relation" data-node-id="cmp_pdprojectid" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdprojectid-input">
+                            "Project"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <div class="flex flex-col gap-2">
+                            <div class="relative">
+                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none pr-7 px-2.5 py-1.5 text-sm w-full" aria-expanded="false" aria-label="Search Project" aria-required="true" autocomplete="off" id="cmp_pdprojectid-input" placeholder="Search records…" role="combobox" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                              <svg class="-translate-y-1/2 absolute h-4 lucide lucide-chevron-down pointer-events-none right-2 text-[var(--text-muted)] top-1/2 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_select" data-node-id="cmp_pdpriority" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdpriority-input">
+                            "Prioriteit"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <select class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdpriority-input" name="priority" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                            <option disabled="" value="">
+                              "Choose…"
+                            <option value="Normaal">
+                              "Normaal"
+                            <option value="Hoog">
+                              "Hoog"
+                            <option value="Spoed">
+                              "Spoed"
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_relation" data-node-id="cmp_pdperson" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdperson-input">
+                            "Medewerker"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <div class="flex flex-col gap-2">
+                            <div class="relative">
+                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none pr-7 px-2.5 py-1.5 text-sm w-full" aria-expanded="false" aria-label="Search Medewerker" aria-required="true" autocomplete="off" id="cmp_pdperson-input" placeholder="Search records…" role="combobox" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                              <svg class="-translate-y-1/2 absolute h-4 lucide lucide-chevron-down pointer-events-none right-2 text-[var(--text-muted)] top-1/2 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_date" data-node-id="cmp_pdwhen" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdwhen-input">
+                            "Werkdag"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdwhen-input" name="planned" type="date" value="<date>" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdstart" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdstart-input">
+                            "Aanvang"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_pdstart-input" name="start_time" placeholder="<time>" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_number" data-node-id="cmp_pdduration" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdduration-input">
+                            "Geplande uren"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" aria-valuemax="24" aria-valuemin="0.25" aria-valuenow="1" autocomplete="off" id="cmp_pdduration-input" inputmode="decimal" name="duration" role="spinbutton" spellcheck="false" type="text" value="1" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_textarea" data-node-id="cmp_pddescr" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pddescr-input">
+                            "Toelichting"
+                          <div class="relative">
+                            <textarea class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 resize-y text-sm w-full" id="cmp_pddescr-input" name="description" rows="4" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <div class="flex gap-2 items-center">
+                      <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
+                        <span>
+                          "Werkbon inplannen"
+## screen scr_pdaddproject (Nieuw project)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdaddproject" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: 960px">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdaddproject" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdaddprhdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Nieuw project">
+                    "Nieuw project"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Na het aanmaken kun je werkbonnen en calculatieregels toevoegen." style="color: var(--text-secondary)">
+                    "Na het aanmaken kun je werkbonnen en calculatieregels toevoegen."
+                <div class="flex flex-wrap items-center justify-end ml-auto" data-app-pageheader-actions="true" style="gap: calc(8px * var(--app-space, 1))">
+                  <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdcancelpr" style="grid-column: span 3 / span 3">
+                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
+                      <svg class="h-3.5 lucide lucide-arrow-left w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <span>
+                        "Terug"
+          <div class="app-node app-span-12 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="card" data-node-id="cmp_pdprcard" style="background: var(--bg-card); grid-column: span 12 / span 12; padding: calc(16px * var(--app-space, 1))">
+            <div class="app-card flex flex-col" style="gap: calc(8px * var(--app-space, 1))">
+              <div>
+                <div class="font-medium">
+                  "Projectgegevens"
+              <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                <div class="app-node app-span-12 min-w-0" data-app-type="form" data-node-id="cmp_pdprojectfm" style="grid-column: span 12 / span 12">
+                  <form class="flex flex-col" novalidate="" style="gap: calc(12px * var(--app-space, 1))">
+                    <div class="app-grid app-grid--keep-sm" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdprname" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdprname-input">
+                            "Projectnaam"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdprname-input" name="name" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdclient" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdclient-input">
+                            "Opdrachtgever"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdclient-input" name="client" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdplace" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdplace-input">
+                            "Plaats"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_pdplace-input" name="city" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdphase" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdphase-input">
+                            "Fase"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdphase-input" name="phase" type="text" value="Voorbereiding" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_date" data-node-id="cmp_pddeadline" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pddeadline-input">
+                            "Oplevering"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" id="cmp_pddeadline-input" name="deadline" type="date" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_number" data-node-id="cmp_pdbudget" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdbudget-input">
+                            "Budget in euro"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-valuemin="0" autocomplete="off" id="cmp_pdbudget-input" inputmode="decimal" name="budget" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <div class="flex gap-2 items-center">
+                      <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
+                        <span>
+                          "Project aanmaken"
+## screen scr_pdaddcost (Nieuwe regel)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdaddcost" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: 960px">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdaddcost" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdaddcosthdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Calculatieregel">
+                    "Calculatieregel"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="Vul de prijs en uren per stuk in." style="color: var(--text-secondary)">
+                    "Vul de prijs en uren per stuk in."
+                <div class="flex flex-wrap items-center justify-end ml-auto" data-app-pageheader-actions="true" style="gap: calc(8px * var(--app-space, 1))">
+                  <div class="app-node app-span-3 min-w-0" data-app-type="button" data-node-id="cmp_pdcancell" style="grid-column: span 3 / span 3">
+                    <button class="disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm transition-opacity" type="button" style="background: transparent; border-radius: var(--app-radius); color: var(--app-primary-text, var(--app-primary))">
+                      <svg class="h-3.5 lucide lucide-arrow-left w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <span>
+                        "Terug"
+          <div class="app-node app-span-12 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="card" data-node-id="cmp_pdcostcard" style="background: var(--bg-card); grid-column: span 12 / span 12; padding: calc(16px * var(--app-space, 1))">
+            <div class="app-card flex flex-col" style="gap: calc(8px * var(--app-space, 1))">
+              <div>
+                <div class="font-medium">
+                  "Regelgegevens"
+              <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                <div class="app-node app-span-12 min-w-0" data-app-type="form" data-node-id="cmp_pdcostfm" style="grid-column: span 12 / span 12">
+                  <form class="flex flex-col" novalidate="" style="gap: calc(12px * var(--app-space, 1))">
+                    <div class="app-grid app-grid--keep-sm" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_relation" data-node-id="cmp_pdlproj" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdlproj-input">
+                            "Project"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <div class="flex flex-col gap-2">
+                            <div class="relative">
+                              <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none pr-7 px-2.5 py-1.5 text-sm w-full" aria-expanded="false" aria-label="Search Project" aria-required="true" autocomplete="off" id="cmp_pdlproj-input" placeholder="Search records…" role="combobox" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                              <svg class="-translate-y-1/2 absolute h-4 lucide lucide-chevron-down pointer-events-none right-2 text-[var(--text-muted)] top-1/2 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdlcat" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdlcat-input">
+                            "Onderdeel"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdlcat-input" name="category" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdltitle" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdltitle-input">
+                            "Omschrijving"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdltitle-input" name="title" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_number" data-node-id="cmp_pdlqty" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdlqty-input">
+                            "Aantal"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" aria-valuemin="0.01" aria-valuenow="1" autocomplete="off" id="cmp_pdlqty-input" inputmode="decimal" name="quantity" role="spinbutton" spellcheck="false" type="text" value="1" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_text" data-node-id="cmp_pdlunit" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdlunit-input">
+                            "Eenheid"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" id="cmp_pdlunit-input" name="unit" type="text" value="st" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_number" data-node-id="cmp_pdlcost" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdlcost-input">
+                            "Stukprijs in euro"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" aria-valuemin="0" autocomplete="off" id="cmp_pdlcost-input" inputmode="decimal" name="price" role="spinbutton" spellcheck="false" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_number" data-node-id="cmp_pdlhour" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdlhour-input">
+                            "Uren per stuk"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" aria-valuemin="0" aria-valuenow="0" autocomplete="off" id="cmp_pdlhour-input" inputmode="decimal" name="time_per_unit" role="spinbutton" spellcheck="false" type="text" value="0" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-6 app-span-sm-12 min-w-0" data-app-type="input_number" data-node-id="cmp_pdlrate" style="grid-column: span 6 / span 6">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdlrate-input">
+                            "Uurtarief in euro"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 text-sm w-full" aria-required="true" aria-valuemin="0" aria-valuenow="0" autocomplete="off" id="cmp_pdlrate-input" inputmode="decimal" name="hourly_rate" role="spinbutton" spellcheck="false" type="text" value="0" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                    <div class="flex gap-2 items-center">
+                      <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
+                        <span>
+                          "Regel toevoegen"
+## screen scr_pdintake (AI-intake)
+<div class="app-design--edge-none app-design--surface-soft app-shell flex flex-col w-full" data-app-appearance="auto" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; background: var(--app-canvas, var(--bg-primary)); color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px; min-height: 100vh">
+  <main class="flex flex-1 flex-col min-h-0">
+    <div class="app-design--edge-none app-design--surface-soft app-runtime app-screen-enter w-full" data-app-appearance="auto" data-app-screen="scr_pdintake" data-app-screen-kind="page" style="--app-accent-contrast: #ffffff; --app-accent-soft: rgba(30, 92, 215, 0.1); --app-accent: #1E5CD7; --app-primary-contrast: #ffffff; --app-primary-soft: rgba(30, 92, 215, 0.1); --app-primary: #1E5CD7; --app-radius: 8px; --app-space: 1; color: var(--text-primary); font-family: "Inter", system-ui, -apple-system, sans-serif; font-size: 15px">
+      <div class="flex flex-col w-full" style="margin: 0px auto; max-width: 960px">
+        <section class="app-grid app-grid--keep-sm" data-section-id="sec_pdintake" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr)); padding: calc(16px * var(--app-space, 1))">
+          <div class="app-node app-span-12 min-w-0" data-app-type="page_header" data-node-id="cmp_pdassisthdr" style="grid-column: span 12 / span 12">
+            <header class="min-w-0 w-full" data-app-pageheader="true">
+              <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
+                <div class="basis-64 flex-1 min-w-0">
+                  <h1 class="font-semibold text-[var(--text-primary)] text-xl truncate" title="Van melding naar werkbon">
+                    "Van melding naar werkbon"
+                  <p class="line-clamp-2 mt-0.5 text-sm" title="AI stelt werkzaamheden en prioriteit voor. Je controleert het voorstel en kiest zelf het project en de medewerker." style="color: var(--text-secondary)">
+                    "AI stelt werkzaamheden en prioriteit voor. Je controleert het voorstel en kiest zelf het project en de medewerker."
+          <div class="app-node app-span-12 app-span-md-12 app-span-sm-12 app-surface min-w-0" data-app-type="card" data-node-id="cmp_pdintake" style="background: var(--bg-card); grid-column: span 12 / span 12; padding: calc(16px * var(--app-space, 1))">
+            <div class="app-card flex flex-col" style="gap: calc(8px * var(--app-space, 1))">
+              <div>
+                <div class="font-medium">
+                  "Melding"
+              <div class="app-grid" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                <div class="app-node app-span-12 min-w-0" data-app-type="form" data-node-id="cmp_pdintakefm" style="grid-column: span 12 / span 12">
+                  <form class="flex flex-col" novalidate="" style="gap: calc(12px * var(--app-space, 1))">
+                    <div class="app-grid app-grid--keep-sm" style="gap: calc(12px * var(--app-space, 1)); grid-template-columns: repeat(12, minmax(0, 1fr))">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_textarea" data-node-id="cmp_pdmessage" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pdmessage-input">
+                            "Melding of toelichting"
+                            <span class="[color:var(--error)]" aria-hidden="true">
+                              "*"
+                          <div class="relative">
+                            <textarea class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none px-2.5 py-1.5 resize-y text-sm w-full" aria-required="true" id="cmp_pdmessage-input" name="message" placeholder="Plak de aanvraag of beschrijf het werk." rows="6" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                      <div class="app-node app-span-12 app-span-sm-12 min-w-0" data-app-type="input_file" data-node-id="cmp_pddocument" style="grid-column: span 12 / span 12">
+                        <div class="flex flex-col gap-1 text-left">
+                          <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_pddocument-input">
+                            "Bijlage (optioneel)"
+                          <div class="flex flex-col gap-2">
+                            <label class="border cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--text-secondary)] focus-within:outline-offset-1 gap-2 inline-flex items-center px-3 py-1.5 relative text-sm w-fit" style="background: var(--bg-card); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary); opacity: 0.6">
+                              <svg class="h-3.5 lucide lucide-paperclip w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                              <span>
+                                "Choose a file"
+                              <input class="absolute h-px opacity-0 w-px" accept=".pdf,.jpg,.jpeg,.png" disabled="" id="cmp_pddocument-input" name="document" type="file">
+                      <div class="app-node app-span-12 min-w-0" data-app-type="text" data-node-id="cmp_pdhint" style="grid-column: span 12 / span 12">
+                        <p class="break-words leading-relaxed text-sm" style="color: var(--text-secondary)">
+                          "De ingevoerde melding en bijlage gaan naar het AI-model van je organisatie. Je maakt pas een werkbon aan als je het concept inplant."
+                    <div class="flex gap-2 items-center">
+                      <button class="[background:var(--app-accent,var(--app-primary))] [border-radius:var(--app-radius)] [color:var(--app-accent-contrast,var(--app-primary-contrast))]! disabled:opacity-60 font-medium gap-1.5 inline-flex items-center px-3.5 py-1.5 text-sm" type="submit">
+                        <span>
+                          "Concept maken met AI"

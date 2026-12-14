@@ -17,6 +17,8 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import ColumnMenu from './ColumnMenu';
+import { columnAction } from './recipeActions';
 import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import { dismissColumnProposal, useColumnProposals } from '@/hooks/appBuilderStream/columnProposals';
@@ -29,11 +31,12 @@ import AskAiButton from '../../inspector/AskAiButton';
 import useAskAi from '../../inspector/useAskAi';
 import { partsOf } from '../models/modelTablesModel';
 import { refusalText } from '../sourcesModel';
+import QualityControl from './QualityControl';
 import ChecksList from './ChecksList';
 import ColumnDetail from './ColumnDetail';
 import ColumnProposal from './ColumnProposal';
 import FormulaCheck from './FormulaCheck';
-import PreviewGrid from './PreviewGrid';
+import PreviewGrid, { type PreviewGridProps } from './PreviewGrid';
 import ProposedStep from './ProposedStep';
 import PublishSummary from './PublishSummary';
 import QuarantineList from './QuarantineList';
@@ -41,7 +44,9 @@ import StepList from './StepList';
 import StepEffect from './StepEffect';
 import StepSettings from './StepSettings';
 import { SHOWN_COLUMNS, askText, typedExamples } from './columnProposalModel';
-import { draftReady } from './stepModel';
+import { useDataFocus } from '../useDataFocus';
+import { ColumnTools, RecipeToolbar, useConflictReview } from './QueryTools';
+import { draftReady, stepOf } from './stepModel';
 import { useColumnPanel, type ColumnPanel } from './useColumnPanel';
 import { useQueryEditor } from './useQueryEditor';
 import type { ColumnProfile } from './ProfileHeader';
@@ -96,26 +101,27 @@ function draftTime(at: number | null, locale: string): string {
     return at === null ? '' : new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at);
 }
 
-interface DraftBarProps { e: Editor; table: ModelTableView; panel: ColumnPanel; heads: ColumnProfile[]; disabled: boolean; locale: string; format: (n: number) => string; onPublish: () => void; t: T }
+interface DraftBarProps { children: ReactNode; e: Editor; table: ModelTableView; panel: ColumnPanel; heads: ColumnProfile[]; disabled: boolean; locale: string; format: (n: number) => string; onPublish: () => void; t: T }
 
 /** The line above the screen: the draft and its two actions, and the one AI button. */
-function DraftBar({ e, table, panel, heads, disabled, locale, format, onPublish, t }: DraftBarProps) {
+function DraftBar({ e, table, panel, heads, disabled, locale, format, onPublish, t, children }: DraftBarProps) {
     const askAi = useAskAi();
     const kind = e.steps[e.selected] ? partsOf(e.steps[e.selected]).kind : '';
     const status = e.changed
         ? t('studio_table.draft.status', 'Draft · {n} changed · kept {time}', { n: format(e.changedSteps), time: draftTime(e.draftAt, locale) })
-        : t('studio_table.draft.published', 'Published');
+        : t('studio_workspace.stepsPublished', 'Steps published');
     return (
         <div className="flex flex-wrap items-center justify-between gap-2" data-testid="draft-bar">
             <span className={`${MUTED} whitespace-nowrap`} data-testid="draft-status">{status}</span>
             <div className="flex flex-wrap items-center gap-2">
                 {e.changed ? (
                     <>
-                        <Button size="sm" variant="ghost" onClick={e.undo}>{t('studio_table.draft.discard', 'Discard draft')}</Button>
-                        <Button size="sm" variant="primary" disabled={disabled} onClick={onPublish}>{t('studio_table.draft.publish', 'Publish changes')}</Button>
+                        <Button size="sm" variant="ghost" disabled={disabled || !!e.settings || e.save.isPending} onClick={e.discard}>{t('studio_table.draft.discard', 'Discard draft')}</Button>
+                        <Button size="sm" variant="primary" disabled={disabled || !!e.settings || e.save.isPending} onClick={onPublish}>{t('studio_table.draft.publish', 'Publish changes')}</Button>
                     </>
                 ) : null}
-                <AskAiButton disabled={disabled || e.changed || !kind} onClick={() => askAi(askFor(e, table, panel, heads, t), { kind: 'recipeStep', tableId: table.id, stepIndex: e.selected, stepKind: kind })}>
+                {children}
+                <AskAiButton disabled={disabled || !!e.settings || e.changed || !kind} onClick={() => askAi(askFor(e, table, panel, heads, t), { kind: 'recipeStep', tableId: table.id, stepIndex: e.selected, stepKind: kind })}>
                     {t('studio_query.edit', 'Edit')}
                 </AskAiButton>
             </div>
@@ -124,19 +130,21 @@ function DraftBar({ e, table, panel, heads, disabled, locale, format, onPublish,
     );
 }
 
-interface RowsProps { e: Editor; table: ModelTableView; format: (n: number) => string; heads: ColumnProfile[]; onOpenColumn: (key: string) => void; t: T }
+interface RowsProps { e: Editor; table: ModelTableView; format: (n: number) => string; heads: ColumnProfile[]; onOpenColumn: (key: string) => void; t: T; columnMenu?: PreviewGridProps['columnMenu'] }
 
-function RowsSection({ e, table, format, heads, onOpenColumn, t }: RowsProps) {
+function RowsSection({ e, table, format, heads, onOpenColumn, t, columnMenu }: RowsProps) {
     const rows = e.preview.data?.rows ?? [];
     const errors = e.preview.data?.errors ?? [];
     return (
         <section aria-label={t('studio_warehouse.models.preview_title', 'Rows of {name}', { name: table.name })} className="flex min-w-0 flex-col gap-1">
-            <h3 className="text-sm font-medium text-[var(--text-primary)]">{t('studio_table.preview.after', 'The table after step {n} of {of}', { n: e.selected + 1, of: e.steps.length })}</h3>
+            <h3 className="text-sm font-medium text-[var(--text-primary)]">{t('studio_workspace.stepPreview', 'Preview · Step {n} of {of}', { n: e.selected + 1, of: e.steps.length })}</h3>
+            {table.held ? <p className="studio-preview-held">{t('studio_workspace.previewHeld', 'This preview uses the latest inputs. The app keeps the previous data until you review the refresh.')}</p> : null}
+            {e.preview.isPending ? <p role="status" className={MUTED}>{t('studio_workspace.loading_sample', 'Reading sample rows…')}</p> : null}
             {errors.length ? <p className="text-xs text-[var(--text-secondary)]" role="status">{t('studio_warehouse.models.preview_errors', 'These steps cannot run yet: {errors}', { errors: errors.join(' ') })}</p> : null}
             {e.preview.error ? <p className="text-xs text-[var(--text-secondary)]" role="alert">{refusalText(e.preview.error, t)}</p> : null}
             {e.preview.data && !errors.length ? (
                 <>
-                    <PreviewGrid columns={heads} rows={rows} maxRows={PREVIEW_ROWS} onOpenColumn={onOpenColumn} />
+                    <PreviewGrid columns={heads} rows={rows} maxRows={PREVIEW_ROWS} onOpenColumn={e.settings ? undefined : onOpenColumn} columnMenu={columnMenu} />
                     <p className={MUTED}>{t('studio_warehouse.models.preview_note', '{n} rows shown{more}. Nothing is saved by looking.', { n: format(Math.min(rows.length, PREVIEW_ROWS)), more: e.preview.data.truncated || rows.length > PREVIEW_ROWS ? t('studio_warehouse.models.preview_more', ', there are more') : '' })}</p>
                     <p className={MUTED}>{t('studio_table.preview.header_hint', 'Click the name of a column for its panel: its figures, where it comes from and what uses it.')}</p>
                     <ProfileNote profile={e.profile.data} loading={e.profile.isFetching} format={format} t={t} />
@@ -151,11 +159,11 @@ interface SettingsBlockProps { api: ModelTablesApi; appId: string; table: ModelT
 /** The form of the step being added or changed, with what the server says of a formula as it is typed. */
 function SettingsBlock({ api, appId, table, e, disabled, format, pivotMax }: SettingsBlockProps) {
     if (!e.settings) return null;
-    const after = e.settings.index !== null ? e.settings.index - 1 : e.steps.length - 1;
+    const after = e.selected;
     return (
         <StepSettings draft={e.settings.draft} onChange={e.setDraft} columns={e.columns} rawTables={e.inputs} ready={draftReady(e.settings.draft, e.columns)} adding={e.settings.index === null}
             onApply={e.apply} onCancel={e.cancel} disabled={disabled} rows={e.preview.data?.rows ?? []} pivotMax={pivotMax}
-            extra={<><FormulaCheck api={api} appId={appId} tableId={table.id} steps={e.steps} after={after} draft={e.settings.draft} format={format} /><StepEffect api={api} appId={appId} tableId={table.id} steps={e.steps} after={after} draft={e.settings.draft} columns={e.columns} format={format} /></>} />
+            extra={<><FormulaCheck api={api} appId={appId} tableId={table.id} steps={e.steps} after={after} draft={e.settings.draft} format={format} /><StepEffect onChange={e.setDraft} disabled={disabled} api={api} appId={appId} tableId={table.id} steps={e.steps} after={after} draft={e.settings.draft} columns={e.columns} format={format} /></>} />
     );
 }
 
@@ -167,14 +175,14 @@ function StepsTab({ api, appId, table, e, panel, disabled, format, name, pivotMa
     const last = e.steps.length - 1;
     const at = (upTo: number | null) => Math.min(Math.max(upTo ?? 0, 0), last);
     const renderAfter = (i: number) => proposals.filter((p) => at(p.upTo) === i).map((p) => (
-        <ProposedStep key={p.at} proposal={{ step: p.step, after: i, rows: p.rows, filled: p.filled, capped: p.capped }} rawName={name} format={format} disabled={disabled}
+        <ProposedStep key={p.at} proposal={{ step: p.step, after: i, rows: p.rows, filled: p.filled, capped: p.capped }} rawName={name} format={format} disabled={disabled || !!e.settings}
             onApply={() => { e.insert(p.step, i); dismissColumnProposal(p); }} onDismiss={() => dismissColumnProposal(p)} />
     ));
     return (
         <div className="flex flex-col gap-3">
+            <SettingsBlock api={api} appId={appId} table={table} e={e} disabled={disabled || e.preview.isPending} format={format} pivotMax={pivotMax} />
             <StepList steps={e.steps} hasColumns={e.columns.length > 0} selected={e.selected} editing={e.settings?.index ?? null} measures={e.measure.data?.steps} format={format}
-                onSelect={e.select} onEdit={e.edit} onMove={e.move} onRemove={e.remove} onAdd={e.add} onExample={panel.show} rawName={name} disabled={disabled} renderAfter={renderAfter} onOpenPictures={onOpenPictures} />
-            <SettingsBlock api={api} appId={appId} table={table} e={e} disabled={disabled} format={format} pivotMax={pivotMax} />
+                onSelect={e.settings ? undefined : e.select} onEdit={e.edit} onMove={e.move} onRemove={e.remove} onAdd={e.add} onExample={panel.show} rawName={name} disabled={disabled || !!e.settings} renderAfter={renderAfter} onOpenPictures={onOpenPictures} />
             <ChecksList checks={table.checkList ?? []} tableName={name} format={format} />
         </div>
     );
@@ -184,6 +192,7 @@ interface PublishProps { api: ModelTablesApi; appId: string; table: ModelTableVi
 
 /** The publish summary, and the publish itself (with the question when it drops fields in use). */
 function Publish({ api, appId, table, e, disabled, format, onDone, t }: PublishProps) {
+    const conflict = useConflictReview(e, table, (ref) => e.inputs.find((x) => x.id === ref)?.name ?? ref);
     const send = (confirm = false) => e.save.mutate({ s: e.steps, confirm }, {
         onSuccess: () => { toast.success(t('studio_table.publish.done', 'Published. The table is refreshed with the new steps in a moment.')); onDone(); },
         // Steps that drop or rename fields other parts use: the list of what breaks, and the owner's choice.
@@ -191,9 +200,10 @@ function Publish({ api, appId, table, e, disabled, format, onDone, t }: PublishP
     });
     return (
         <>
+            {conflict.review}
             <ImpactConfirm items={e.inUse} onCancel={() => e.setInUse(null)} onConfirm={() => { e.setInUse(null); send(true); }} />
             <PublishSummary api={api} appId={appId} tableId={table.id} tableName={table.name} steps={e.steps} changedSteps={e.changedSteps} format={format}
-                busy={e.save.isPending} disabled={disabled} onPublish={() => send()} onBack={onDone} />
+                busy={e.save.isPending} disabled={disabled || conflict.blocked} onPublish={() => send()} onBack={onDone} />
         </>
     );
 }
@@ -203,7 +213,7 @@ const columnOf = (e: Editor, key: string) => e.preview.data?.columns.find((c) =>
 
 /** A table by its id or key: a raw table, another model table; the words for loaded data without one. */
 function namer(e: Editor, view: ModelTablesView, t: T): (ref: string) => string {
-    return (ref) => e.inputs.find((r) => r.id === ref)?.name ?? view.tables.find((m) => m.id === ref || m.key === ref)?.name ?? (ref || t('studio_table.words.loaded_data', 'Loaded data'));
+    return (ref) => [...e.inputs, ...(view.referenceTables ?? [])].find((r) => r.id === ref || r.key === ref)?.name ?? view.tables.find((m) => m.id === ref || m.key === ref)?.name ?? (ref || t('studio_table.words.loaded_data', 'Loaded data'));
 }
 
 interface SideProps { api: ModelTablesApi; appId: string; table: ModelTableView; e: Editor; panel: ColumnPanel; disabled: boolean; format: (n: number) => string; name: (ref: string) => string; pivotMax: number; sidePanels: SidePanel[]; t: T }
@@ -211,8 +221,9 @@ interface SideProps { api: ModelTablesApi; appId: string; table: ModelTableView;
 /** The tabs of the right-hand panel: Steps, then the ones the screen gives. */
 function SideTabs({ sidePanels, t, ...steps }: SideProps) {
     const [side, setSide] = useState('steps');
-    const tabs = [{ id: 'steps', label: t('studio_warehouse.mpanel.tab.steps', 'Steps') }, ...sidePanels.map((p) => ({ id: p.id, label: p.label }))];
-    const tab = tabs.some((x) => x.id === side) ? side : 'steps';
+    const tabs = [{ id: 'steps', label: t('studio_warehouse.mpanel.tab.steps', 'Steps') },
+        ...sidePanels.map((p) => ({ id: p.id, label: p.label, disabled: !!steps.e.settings }))];
+    const tab = !steps.e.settings && tabs.some((x) => x.id === side) ? side : 'steps';
     return (
         <>
             {/* Six tabs do not fit the panel on one line: they wrap, so every tab stays in sight. */}
@@ -229,9 +240,48 @@ function SideTabs({ sidePanels, t, ...steps }: SideProps) {
 /** How many values a pivot step may turn into columns (0 = no cap). */
 const pivotMaxOf = (view: ModelTablesView): number => view.pivotMax ?? 0;
 
+function useRecipeFocus(tableId: string, e: Editor) {
+    const current = e.steps[e.selected];
+    useDataFocus(e.changed || !current ? { tableId } : {
+        kind: 'recipeStep', tableId, stepIndex: e.selected, stepKind: partsOf(current).kind,
+    });
+}
+
+interface SidebarProps extends SideProps {
+    publishing: boolean;
+    opened?: ColumnProfile;
+    closePublish: () => void;
+    closeColumn: () => void;
+}
+
+function EditorChecks({ api, appId, table, e, name, format, disabled, view }: StepsTabProps & { view: ModelTablesView }) {
+    return <QualityControl api={api} table={table} appId={appId} inputs={[...e.inputs, ...(view.referenceTables ?? [])]} name={name} format={format}
+        changed={e.changed} disabled={disabled || !!e.settings || e.save.isPending} version={view.version} />;
+}
+
+function QuerySidebar({ publishing, opened, closePublish, closeColumn, ...props }: SidebarProps) {
+    const { api, appId, table, name, e, format, disabled, panel } = props;
+    if (publishing && e.changed) return <Publish {...props} onDone={closePublish} />;
+    if (!opened) return <SideTabs {...props} />;
+    const actions = <ColumnTools e={e} column={opened.key} disabled={disabled || panel.open}
+        onStart={(draft) => { closeColumn(); e.start(draft); }} />;
+    return <ColumnDetail api={api} appId={appId} tableId={table.id} profile={opened} column={columnOf(e, opened.key)}
+        tableName={name} format={format} actions={actions} onClose={closeColumn} />;
+}
+
+function columnActions({ e, disabled, publishing, panel, closeColumn }: Pick<SidebarProps, 'e' | 'disabled' | 'publishing' | 'panel' | 'closeColumn'>): RowsProps['columnMenu'] {
+    if (disabled || publishing || panel.open || e.settings || e.save.isPending) return undefined;
+    return (head, rows) => (
+        <ColumnMenu key={e.selected} column={head} rows={rows}
+            onAdd={(draft) => { closeColumn(); e.insert(stepOf(draft, e.columns), e.selected); }}
+            onConfigure={(key) => { closeColumn(); e.start(columnAction('filter', key, e.columns, e.inputs)); }} />
+    );
+}
+
 export default function QueryEditor({ api, appId, view, table, disabled = false, onChangedChange, sidePanels = [] }: QueryEditorProps) {
     const { t, resolvedLocale } = useTranslation();
     const e = useQueryEditor(api, appId, view, table);
+    useRecipeFocus(table.id, e);
     useEffect(() => { onChangedChange?.(e.changed); }, [onChangedChange, e.changed]);
     const panel = useColumnPanel(e.selected);
     const [column, setColumn] = useState<string | null>(null);
@@ -242,28 +292,30 @@ export default function QueryEditor({ api, appId, view, table, disabled = false,
     const heads = headsOf(e.preview.data?.columns ?? [], e.profile.data);
     const opened = column ? heads.find((h) => h.key === column) : undefined;
     const openColumn = (key: string) => { setPublishing(false); setColumn(key); };
-    // The right-hand panel: the publish summary, else a column's panel, else the tabs.
-    let right: ReactNode = <SideTabs api={api} appId={appId} table={table} e={e} panel={panel} disabled={disabled} format={format} name={name} pivotMax={pivotMaxOf(view)} sidePanels={sidePanels} t={t} />;
-    if (publishing && e.changed) right = <Publish api={api} appId={appId} table={table} e={e} disabled={disabled} format={format} onDone={() => setPublishing(false)} t={t} />;
-    else if (opened) right = <ColumnDetail api={api} appId={appId} tableId={table.id} profile={opened} column={columnOf(e, opened.key)} tableName={name} format={format} onClose={() => setColumn(null)} />;
+    const menu = columnActions({ e, disabled, publishing, panel, closeColumn: () => setColumn(null) });
+    const props = { api, appId, table, e, disabled, format, name, panel, t, sidePanels, pivotMax: pivotMaxOf(view) };
     return (
-        <div className="flex min-w-0 flex-col gap-3" data-testid="table-screen-body">
-            <DraftBar e={e} table={table} panel={panel} heads={heads} disabled={disabled} locale={resolvedLocale} format={format} onPublish={() => { setColumn(null); setPublishing(true); }} t={t} />
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+        <div className="studio-query flex min-w-0 flex-col gap-3" data-testid="table-screen-body">
+            <DraftBar e={e} table={table} panel={panel} heads={heads} disabled={disabled} locale={resolvedLocale} format={format} onPublish={() => { setColumn(null); setPublishing(true); }} t={t}>
+                <EditorChecks {...props} view={view} />
+            </DraftBar>
+            {e.conflict ? <p role="status" className="studio-recipe-conflict">{t('studio_workspace.published_changed', 'Someone changed the published steps while you were editing. Review your draft before publishing. Discarding it restores the latest version.')}</p> : null}
+            <RecipeToolbar e={e} disabled={disabled || publishing || panel.open} onAdd={(kind) => { setColumn(null); e.add(kind); }} />
+            <div className="studio-query-grid">
                 <div className="flex min-w-0 flex-col gap-3" data-testid="table-preview">
                     {panel.open ? (
                         <ColumnProposal api={api} appId={appId} tableId={table.id} steps={e.steps} selected={e.selected} rows={e.preview.data?.rows ?? []} heads={heads}
                             panel={panel} queryAi={view.queryAi} format={format} onUse={e.insert} disabled={disabled || e.changed} />
                     ) : null}
-                    <RowsSection e={e} table={table} format={format} heads={heads} onOpenColumn={openColumn} t={t} />
+                    <RowsSection e={e} table={table} format={format} heads={heads} onOpenColumn={openColumn} columnMenu={menu} t={t} />
                     <section aria-label={t('studio_query.quarantine.title', 'Rows that did not fit')} className="flex flex-col gap-1">
                         <h3 className="text-sm font-medium text-[var(--text-primary)]">{t('studio_query.quarantine.title', 'Rows that did not fit')}</h3>
                         {e.quarantine.data ? <QuarantineList view={e.quarantine.data} format={format} /> : null}
                         {e.quarantine.error ? <p className={MUTED} role="alert">{refusalText(e.quarantine.error, t)}</p> : null}
                     </section>
                 </div>
-                <aside className="flex min-w-0 flex-col gap-3 lg:border-l lg:pl-4 border-[var(--border-default)]" data-testid="table-side" aria-label={t('studio_table.side.aria', 'Steps and checks of {name}', { name: table.name })}>
-                    {right}
+                <aside className="studio-query-panel" data-testid="table-side" aria-label={t('studio_table.side.aria', 'Steps and checks of {name}', { name: table.name })}>
+                    <QuerySidebar {...props} publishing={publishing} opened={opened} closeColumn={() => setColumn(null)} closePublish={() => setPublishing(false)} />
                 </aside>
             </div>
         </div>

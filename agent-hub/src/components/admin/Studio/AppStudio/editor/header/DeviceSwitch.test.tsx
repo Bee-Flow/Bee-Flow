@@ -43,6 +43,18 @@ describe('previewDevice in the editor store', () => {
 });
 
 describe('DeviceSwitch', () => {
+    it('opens the compact menu and marks the active preview width in both controls', async () => {
+        const user = userEvent.setup();
+        render(<AppEditorProvider app={app}><DeviceSwitch /><Current /></AppEditorProvider>);
+        const trigger = screen.getByRole('button', { name: 'Preview width' });
+        await user.click(trigger);
+        expect(screen.getByRole('menuitemradio', { name: 'Fit to canvas' })).toHaveAttribute('aria-checked', 'true');
+        await user.click(screen.getByRole('menuitemradio', { name: /Phone, 390 px/ }));
+        expect(screen.getByRole('radio', { name: /Phone, 390 px/ })).toHaveAttribute('aria-checked', 'true');
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(trigger).toHaveFocus();
+    });
+
     it('switches the preview width', async () => {
         const user = userEvent.setup();
         render(<AppEditorProvider app={app}><DeviceSwitch /><Current /></AppEditorProvider>);

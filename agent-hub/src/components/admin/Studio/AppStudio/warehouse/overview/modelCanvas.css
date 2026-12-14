@@ -1,0 +1,89 @@
+.studio-model-frame {
+    display: flex; flex-direction: column; min-height: 430px; flex: 1 1 0;
+    border: var(--studio-rule); border-radius: 12px; overflow: hidden; background: var(--studio-surface);
+}
+.studio-model { position: relative; display: flex; flex: 1; min-height: 0; }
+.studio-plot, .studio-no-match {
+    position: relative; flex: 1; min-width: 0;
+    background-color: color-mix(in srgb, var(--studio-blue) 2.8%, var(--studio-surface));
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--ui-text) 15%, transparent) .82px, transparent .95px);
+    background-size: 18px 18px;
+}
+.studio-no-match { display: grid; justify-items: center; align-content: center; gap: 15px; }
+.studio-pan { position: absolute; inset: 0 0 53px; overflow: auto; display: flex; cursor: grab; padding-top: 5px; }
+.studio-pan:active { cursor: grabbing; }
+.studio-pan > svg { flex: none; margin: auto; color: var(--ui-text-muted); user-select: none; }
+.studio-pan [data-line=links] { color: color-mix(in srgb, var(--studio-blue) 70%, var(--ui-text-muted)); }
+.studio-pan [data-line=reads], .studio-pan [data-line=loads] { color: var(--studio-teal); }
+.studio-table-node {
+    display: flex; flex-direction: column; position: relative; height: 100%; border: 1px solid var(--ui-border-strong); border-radius: 11px; color: var(--ui-text);
+    background: var(--studio-surface); box-shadow: 0 2px 6px rgb(23 39 62 / .06);
+    font-size: 13px;
+}
+.studio-table-node[data-selected=true], .studio-table-node:hover, .studio-table-node:focus-within {
+    border-color: var(--studio-layer); box-shadow: 0 0 0 2px color-mix(in srgb,var(--studio-layer) 19%, transparent), 0 4px 10px rgb(23 39 62 / .09);
+}
+.studio-node-head { display: flex; align-items: center; gap: 6px; border-bottom: var(--studio-rule); padding-right: 7px; }
+.studio-node-open { display: flex; min-width: 0; align-items: center; flex: 1; text-align: left; gap: 9px; padding: 9px 0 9px 11px; }
+.studio-node-open strong { font-size: 14px; font-weight: 630; line-height: 1.4; }
+/* Extend the heading hit area through the field preview. Details and status have their own space. */
+.studio-node-open::after { content: ''; position: absolute; inset: 52px 0 34px; }
+.studio-node-open:focus-visible { outline-offset: -2px; border-radius: 9px; }
+.studio-node-fields { padding: 6px 12px; flex: 1; color: var(--ui-text-muted); font-size: 12px; }
+.studio-field-line { font-size: 12px; display: grid; gap: 8px; align-items: center; grid-template-columns: 14px minmax(0,1fr) auto; min-height: 22px; color: var(--ui-text); }
+.studio-field-line > :is(svg,span:last-child) { color: var(--ui-text-muted); }
+.studio-field-line > span:last-child { max-width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-node-foot {
+    width: 100%; display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 6px 11px;
+    color: var(--ui-text-muted); border-top: var(--studio-rule); height: 34px; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.studio-card-status { flex-shrink: 0; max-width: 50%; overflow: hidden; font-size: 12px; }
+.studio-card-status:hover { text-decoration: underline; }
+.studio-plain-icon, .studio-zoom button { display: inline-grid; place-items: center; border-radius: 6px; min-width: 30px; min-height: 30px; color: var(--ui-text-muted); }
+.studio-plain-icon:is(:hover, [aria-pressed=true]), .studio-zoom button:hover:not(:disabled) { color: var(--studio-blue); background: var(--studio-tint); }
+.studio-table-details {
+    display: flex; flex-direction: column; width: clamp(252px, 24cqw, 332px); flex-shrink: 0; gap: 18px; padding: 18px;
+    border-left: var(--studio-rule); overflow: auto; overflow-wrap: anywhere; background: var(--studio-surface);
+}
+.studio-table-details h3 { font-size: 15px; font-weight: 630; }
+.studio-table-details section { border-top: var(--studio-rule); padding-top: 16px; }
+.studio-table-details h4 { font-size: 13px; font-weight: 620; margin-bottom: 8px; }
+.studio-table-details .studio-field-line { min-height: 28px; font-size: 13px; }
+.studio-related {
+    display: grid; grid-template-columns: 16px 1fr auto; align-items: center; width: 100%; gap: 9px; text-align: left;
+    padding: 6px; border-radius: 6px; font-size: 13px;
+}
+.studio-related:hover { background: var(--studio-tint); }
+.studio-related strong { font-weight: 520; }
+.studio-related small { display: block; font-size: 12px; color: var(--ui-text-muted); }
+.studio-model-legend {
+    position: absolute; right: 16px; bottom: 19px; display: flex; gap: 12px; align-items: center;
+    font-size: 12px; line-height: 1.5; color: var(--ui-text-muted); pointer-events: none;
+    border-radius: 6px; background: var(--studio-surface); padding: 3px 8px; border: var(--studio-rule);
+}
+.studio-model-legend span { display: flex; align-items: center; gap: 6px; }
+.studio-model-legend span::before { content: ''; width: 23px; border-top: 2px dashed var(--studio-teal); }
+.studio-model-legend span + span::before { border-top: 2px solid var(--studio-blue); }
+@container studio-data (max-width: 660px) { .studio-model-legend { display: none; } }
+.studio-zoom {
+    position: absolute; bottom: 14px; left: 14px; padding: 2px; display: flex; align-items: center; gap: 2px;
+    border-radius: 8px; border: var(--studio-rule); background: var(--studio-surface); box-shadow: 0 2px 7px rgb(23 39 62 / .08);
+    font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.studio-zoom button:nth-child(2) { min-width: 48px; }
+@container studio-data (max-width: 900px) {
+    .studio-model[data-details=auto] .studio-table-details { display: none; }
+}
+/* Keep the plot's measured area clear, even with the assistant open. Below two readable
+   cards plus the inspector, dock details underneath and leave room for the zoom controls. */
+@container studio-data (max-width: 800px) {
+    .studio-model-frame:has(.studio-model[data-details=open]) { min-height: 640px; }
+    .studio-model[data-details=open] { flex-direction: column; }
+    .studio-model[data-details=open] .studio-table-details {
+        width: 100%; flex: 0 0 220px; gap: 12px; padding: 12px 16px;
+        border-left: none; border-top: var(--studio-rule);
+    }
+}
+@media (pointer: coarse) {
+    .studio-zoom button, .studio-plain-icon { min-width: 36px; min-height: 36px; }
+}

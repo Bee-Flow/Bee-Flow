@@ -19,7 +19,7 @@ type ModuleRecord = { exports: Record<string, unknown> };
 type Factory = (module: ModuleRecord, exports: Record<string, unknown>, require: (name: string) => unknown) => void;
 
 type Require = (name: string) => unknown;
-export type Emit = ReturnType<typeof createEmitter>['emit'];
+type Emit = ReturnType<typeof createEmitter>['emit'];
 /** The modules a frame provides: called once per mount with that mount's emit, then asked per name. */
 export type ResolveModule = (name: string, emit: Emit) => unknown;
 export type Mount = (factory: Factory, props: unknown, opts?: MountOptions) => void;
@@ -222,21 +222,39 @@ function asProps(value: unknown): Props {
     return value && typeof value === 'object' && !Array.isArray(value) ? (value as Props) : {};
 }
 
-/** The mount of a frame whose compiled code may require what `resolve` gives. */
-export function makeMount(resolve: ResolveModule): Mount {
-    return (factory, initialProps, opts) => mount(resolve, factory, initialProps, opts || {});
+type AppEmit = (event: string, value?: unknown) => Promise<{ ok: boolean }>;
+
+/** Only the sealed parent sends these rules, produced by frameFonts.ts from local font bytes. */
+function frameFonts() {
+    let style: HTMLStyleElement | undefined;
+    return (css: unknown) => {
+        if (typeof css !== 'string' || style?.textContent === css) return;
+        if (!css) {
+            style?.remove();
+            style = undefined;
+            return;
+        }
+        style ??= document.head.appendChild(document.createElement('style'));
+        style.textContent = css;
+    };
 }
 
-function mount(resolve: ResolveModule, factory: Factory, initialProps: unknown, opts: MountOptions): void {
+/** The app runtime supplies a brokered emit. Site frames and standalone React blocks keep their own emitter. */
+export function makeMount(resolve: ResolveModule, appEmit?: AppEmit): Mount {
+    return (factory, initialProps, opts) => mount(resolve, factory, initialProps, opts || {}, appEmit);
+}
+
+function mount(resolve: ResolveModule, factory: Factory, initialProps: unknown, opts: MountOptions, appEmit?: AppEmit): void {
     const mode: Mode = opts && opts.mode === 'editor' ? 'editor' : 'public';
     const sealed = Boolean(opts && opts.sealed);
     const { emit, settle } = createEmitter(post, reportError);
-    const withEmit = (value: unknown): Props => (sealed ? { ...asProps(value), emit } : asProps(value));
+    const withEmit = (value: unknown): Props => (sealed ? { ...asProps(value), emit: appEmit ?? emit } : asProps(value));
     // Before the component's code runs: what the frame's policy cannot cover (./seal.ts).
     if (sealed) sealWindow(window);
     if (sealed && opts && opts.log === true) forwardConsole();
     listenForErrors(mode);
     const measure = watchHeight();
+    const updateFonts = frameFonts();
     let Component: React.ElementType;
     try {
         Component = loadComponent(factory, (name) => resolve(name, emit));
@@ -261,8 +279,9 @@ function mount(resolve: ResolveModule, factory: Factory, initialProps: unknown, 
     };
     window.addEventListener('message', (e: MessageEvent) => {
         if (e.source !== window.parent) return;
-        const data = e.data as { type?: unknown; props?: unknown; id?: unknown; ok?: unknown } | null;
+        const data = e.data as { type?: unknown; css?: unknown; props?: unknown; id?: unknown; ok?: unknown } | null;
         if (!data) return;
+        if (sealed && data.type === 'bf-react-fonts') return updateFonts(data.css);
         if (sealed && data.type === 'bf-react-result') {
             settle(data);
             return;

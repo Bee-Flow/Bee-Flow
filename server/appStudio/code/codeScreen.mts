@@ -18,6 +18,8 @@
  * (mobile/src/features/apps/model/appDefinition.ts).
  */
 
+import { fillCodeScreen, singleCodeNode, publicScreenIds } from '../../shared/appDefinition/codeOps.mjs';
+export { publicScreenIds };
 import { createRequire } from 'node:module';
 import { isComponentName, isObject } from './codeComponents.mts';
 
@@ -35,20 +37,7 @@ const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** The one code_component node of a code screen, or null when the screen does not have that shape. */
 export function codeScreenNode(screen: unknown): Obj | null {
-    if (!isCodeScreen(screen)) return null;
-    const sections = listOf(screen.sections);
-    if (sections.length !== 1 || !isObject(sections[0])) return null;
-    const children = listOf(sections[0].children);
-    if (children.length !== 1 || !isObject(children[0]) || children[0].type !== 'code_component') return null;
-    return children[0];
-}
-
-/** The ids of the screens a public page shows: its entry screen and publicAccess.screenIds. */
-export function publicScreenIds(def: Obj): Set<string> {
-    const pa = isObject(def.publicAccess) ? def.publicAccess : {};
-    const ids = listOf(pa.screenIds).filter((s): s is string => typeof s === 'string');
-    if (typeof pa.entryScreenId === 'string') ids.push(pa.entryScreenId);
-    return new Set(ids);
+    return isCodeScreen(screen) ? singleCodeNode(screen) : null;
 }
 
 /** The validator's findings about the code screens of `def`. */
@@ -109,16 +98,39 @@ function screenKeys(a: CodeScreenArgs): { keys: Obj } | { error: string } {
  */
 type Problem = { error: string; _fixHint?: string };
 
-/** The code screen a call changes (screenId), or the new one it adds to `screens`. */
+function codeNode(component: unknown) {
+    return { id: newId('component'), type: 'code_component', props: { component, enabled: true }, style: { span: 12, height: 'fill' } };
+}
+
+/**
+ * Turn the blank Home page or a single existing instance into a full screen.
+ * Reusing an instance requires the same component, so a change of layout cannot replace its wiring.
+ */
+function fillPage(screen: Obj, component: unknown): boolean {
+    if (typeof component !== 'string') return false;
+    const sections = listOf(screen.sections);
+    if (sections.length !== 1 || !isObject(sections[0])) return false;
+    const section = sections[0];
+    if (!Array.isArray(section.children)) return false;
+    const page = section.children.length ? screen : { ...screen, sections: [{ ...section, children: [codeNode(component)] }] };
+    const full = fillCodeScreen(page, component);
+    if (!full) return false;
+    Object.assign(screen, full);
+    return true;
+}
+
+/** A named screen, or a fresh page that does not change any existing screen. */
 function screenFor(screens: Obj[], a: CodeScreenArgs, keys: Obj, component: unknown): { screen: Obj } | Problem {
     if (a.screenId !== undefined) {
         const screen = screens.find((s) => isObject(s) && s.id === a.screenId);
-        return screen && codeScreenNode(screen) ? { screen } : { error: `No code screen ${JSON.stringify(a.screenId)}.`, _fixHint: 'Leave screenId out to make a new code screen.' };
+        if (!screen) return { error: 'No code screen ' + JSON.stringify(a.screenId) + '.', _fixHint: 'Leave screenId out to make a new code screen.' };
+        if (codeScreenNode(screen) || fillPage(screen, component)) return { screen };
+        return { error: 'No code screen at this id. Choose an empty page or a page containing only this code component in a single section.',
+            _fixHint: 'Preserve this page. Add a code_component to its section, or leave screenId out to add a new screen.' };
     }
     if (component === undefined) return { error: 'A new code screen needs the component it shows (component).' };
     if (keys.name === undefined) return { error: 'A new code screen needs a name.' };
-    const node: Obj = { id: newId('component'), type: 'code_component', props: { component, enabled: true }, style: { span: 12, height: 'fill' } };
-    const screen: Obj = { id: newId('screen'), name: keys.name, kind: CODE_SCREEN_KIND, maxWidth: 'full', sections: [{ id: newId('section'), style: { height: 'fill' }, children: [node] }] };
+    const screen: Obj = { id: newId('screen'), name: keys.name, kind: CODE_SCREEN_KIND, maxWidth: 'full', sections: [{ id: newId('section'), style: { height: 'fill' }, children: [codeNode(component)] }] };
     screens.push(screen);
     return { screen };
 }
@@ -141,6 +153,9 @@ function wired(node: Obj, a: CodeScreenArgs, component: unknown): Obj {
 export function upsertCodeScreen(def: Obj, a: CodeScreenArgs): { def: Obj; screenId: string; nodeId: string; created: boolean } | Problem {
     const read = screenKeys(a);
     if ('error' in read) return read;
+    if (typeof a.screenId === 'string' && publicScreenIds(def).has(a.screenId)) {
+        return { error: 'A code screen is only available to signed-in users. Choose an internal screen.' };
+    }
     const next = structuredClone(def);
     const decls = isObject(next.codeComponents) ? next.codeComponents : {};
     const component = a.component;

@@ -13,13 +13,15 @@
 import type { SourceView, WarehouseView } from '@/api/studioWarehouse';
 import type { DataGraph, ModelTablesView, ModelTableView } from '@/api/studioWarehouseModels';
 import type { AppTable } from '../../bi/useAppTables';
+import type { TableColumn } from '../../inspector/aiFieldMatching';
 import { LAYOUT, layoutTables } from '../../tables/relationOps';
 import type { ModelTable } from '../../tables/tablesManagerModel';
+import { hasRunWarning } from '../sourcesModel';
 import { isLive } from '../warehouseQueries';
 
 export type CardKind = 'source' | 'raw' | 'model' | 'app';
 /** How a table is doing, from its runs: `empty` has never been filled, `behind` is older than its freshness goal. */
-export type CardStatus = 'fresh' | 'refreshing' | 'waiting' | 'failed' | 'behind' | 'empty';
+export type CardStatus = 'fresh' | 'refreshing' | 'waiting' | 'failed' | 'behind' | 'warning' | 'empty';
 
 export interface TableCard {
     id: string;
@@ -34,6 +36,12 @@ export interface TableCard {
     sourceId: string | null;
     /** How many columns a model table has. */
     columns?: number;
+    fields?: TableColumn[];
+    load?: Pick<SourceView, 'kind' | 'strategy' | 'everyMinutes'>;
+    screens?: string[];
+    linked?: boolean;
+    aiLookupEligible?: boolean;
+    steps?: number;
     /** A model table whose changed steps are kept as a draft, not published yet (query/recipeDraft.ts). */
     draft?: boolean;
 }
@@ -58,6 +66,7 @@ function modelStatus(table: ModelTableView): CardStatus {
     if (isLive(table.lastRun)) return 'refreshing';
     // A run a check held is not a failure: its rows wait only while `held` says so.
     if (table.lastRun?.status === 'failed' && table.lastRun.errorCode !== 'check_held') return 'failed';
+    if (hasRunWarning(table.lastRun)) return 'warning';
     if (table.rows === null && !table.refreshedAt && table.lastRun?.status !== 'done') return 'empty';
     if (table.freshness === 'behind' || table.freshness === 'late') return 'behind';
     return 'fresh';
@@ -69,6 +78,7 @@ function sourceStatus(source: SourceView): CardStatus {
     if (isLive(source.lastRun)) return 'refreshing';
     if (source.lastRun?.status === 'failed') return 'failed';
     if (!source.lastRun) return 'empty';
+    if (hasRunWarning(source.lastRun)) return 'warning';
     if (source.freshness?.state === 'late') return 'behind';
     return 'fresh';
 }
@@ -77,7 +87,8 @@ function sourceStatus(source: SourceView): CardStatus {
 function rawCard(base: TableCard, graph: DataGraph, warehouse?: WarehouseView | null): TableCard {
     const sourceId = graph.edges.find((e) => e.kind === 'loads' && e.to === base.id)?.from ?? null;
     const s = sourceId ? warehouse?.sources.find((x) => x.id === sourceId) : undefined;
-    const rows = base.rows ?? warehouse?.tables.find((x) => x.id === base.id)?.rows ?? null;
+    // The warehouse polls during a load. Its count is newer than the graph snapshot.
+    const rows = warehouse?.tables.find((x) => x.id === base.id)?.rows ?? base.rows;
     return { ...base, rows, sourceId, status: s ? sourceStatus(s) : null };
 }
 
@@ -85,17 +96,28 @@ function graphCard(node: DataGraph['nodes'][number], graph: DataGraph, models?: 
     const base: TableCard = { id: node.id, name: node.name, kind: node.kind, status: null, rows: node.rows ?? null, rowPer: null, sourceId: null };
     if (node.kind === 'model') {
         const m = models?.tables.find((x) => x.id === node.id);
-        return m ? { ...base, status: modelStatus(m), rows: m.rows, rowPer: rowPerOf(m), columns: m.fields.length } : base;
+        return m ? { ...base, status: modelStatus(m), rows: m.rows, rowPer: rowPerOf(m), columns: m.fields.length, fields: m.fields, steps: m.steps.length } : base;
     }
     if (node.kind === 'source') {
         const s = warehouse?.sources.find((x) => x.id === node.id);
-        return { ...base, status: s ? sourceStatus(s) : null };
+        if (!s) return base;
+        const { kind, strategy, everyMinutes } = s;
+        const rows = warehouse?.tables.find((table) => table.id === s.target)?.rows ?? base.rows;
+        return { ...base, status: sourceStatus(s), rows, load: { kind, strategy, everyMinutes } };
     }
-    return node.kind === 'raw' ? rawCard(base, graph, warehouse) : base;
+    if (node.kind !== 'raw') return base;
+    const raw = models?.rawTables?.find((x) => x.id === node.id);
+    return rawCard({ ...base, fields: raw?.fields }, graph, warehouse);
 }
 
-export function mapFromGraph(graph: DataGraph, models?: ModelTablesView | null, warehouse?: WarehouseView | null): TablesMap {
-    const cards = graph.nodes.map((node) => graphCard(node, graph, models, warehouse));
+export function mapFromGraph(graph: DataGraph, models?: ModelTablesView | null, warehouse?: WarehouseView | null, tables: AppTable[] = []): TablesMap {
+    const byId = new Map(tables.map((table) => [table.id, table]));
+    const cards = graph.nodes.map((node) => {
+        const card = graphCard(node, graph, models, warehouse);
+        const app = node.kind === 'app' ? byId.get(node.id) : null;
+        const screens = graph.screens.filter((s) => s.tables.includes(node.id)).map((s) => s.name);
+        return { ...card, screens, ...(app ? { fields: app.fields, linked: !!app.source, aiLookupEligible: app.aiLookupEligible } : {}) };
+    });
     const lines = graph.edges.map((e): CardLine => ({ from: e.from, to: e.to, kind: e.kind, field: e.field ?? null }));
     return { cards, lines };
 }
@@ -113,6 +135,7 @@ export function mapFromAppTables(tables: AppTable[]): TablesMap {
     const cards = tables.map((t): TableCard => ({
         id: t.id, name: t.name || t.key, kind: t.layer === 'raw' ? 'raw' : 'app', status: null,
         rows: typeof t.rowCount === 'number' ? t.rowCount : null, rowPer: null, sourceId: null,
+        fields: t.fields, linked: !!t.source, aiLookupEligible: t.aiLookupEligible,
     }));
     const lines: CardLine[] = [];
     const seen = new Set<string>();
@@ -138,21 +161,19 @@ export function visibleMap(map: TablesMap, flow: boolean): TablesMap {
 
 /** At most this many cards side by side; a longer row wraps. */
 const PER_ROW = 4;
-const GAP_X = 60;
-const GAP_Y = 70;
-const PAD = 24;
-export const CARD = { width: LAYOUT.NODE_W, height: 112 };
+export const READABLE_SCALE = 0.82;
+const GAP_X = 64;
+const GAP_Y = 80;
+const PAD = 32;
+export const CARD = { width: LAYOUT.NODE_W + 20, height: 172 };
 
 export interface Placed { x: number; y: number }
 
-/**
- * Where each card sits (top left, from 0,0), and the size of the whole. A table sits below the one it
- * links to, and below what it is made from or loaded by (the designer's layout, by depth); a row wider
- * than PER_ROW cards wraps.
- */
-export function placeCards(map: TablesMap): { at: Record<string, Placed>; width: number; height: number } {
+/** In lineage view, a foreign key connects tables. Only a read or a load determines their depth. */
+function levels(map: TablesMap, flow: boolean, perRow: number) {
     const parents = new Map<string, string[]>(map.cards.map((c) => [c.id, []]));
     for (const l of map.lines) {
+        if (flow && l.kind === 'links') continue;
         // The table holding a link sits below the one it points at; a table sits below what fills it.
         const [child, parent] = l.kind === 'links' ? [l.from, l.to] : [l.to, l.from];
         parents.get(child)?.push(parent);
@@ -164,32 +185,72 @@ export function placeCards(map: TablesMap): { at: Record<string, Placed>; width:
         const p = raw[c.id] ?? { x: 0, y: 0 };
         byDepth.set(p.y, [...(byDepth.get(p.y) ?? []), c.id]);
     }
-    const rows: string[][] = [];
+    const levels: string[][] = [];
+    // Keep an unrelated table out of the path between a parent and its children when wrapping.
+    const connected = new Set(map.lines.flatMap((line) => [line.from, line.to]));
+    const separate: string[] = [];
+    const append = (ids: string[]) => {
+        for (let i = 0; i < ids.length; i += perRow) levels.push(ids.slice(i, i + perRow));
+    };
     for (const y of [...byDepth.keys()].sort((a, b) => a - b)) {
         const ids = (byDepth.get(y) ?? []).sort((a, b) => (raw[a]?.x ?? 0) - (raw[b]?.x ?? 0));
-        for (let i = 0; i < ids.length; i += PER_ROW) rows.push(ids.slice(i, i + PER_ROW));
+        if (flow) levels.push(ids);
+        else {
+            append(ids.filter((id) => connected.has(id)));
+            separate.push(...ids.filter((id) => !connected.has(id)));
+        }
     }
-    const widest = Math.max(1, ...rows.map((r) => r.length));
-    const width = PAD * 2 + widest * CARD.width + (widest - 1) * GAP_X;
-    const at: Record<string, Placed> = {};
-    rows.forEach((ids, r) => {
-        const rowWidth = ids.length * CARD.width + (ids.length - 1) * GAP_X;
-        const left = (width - rowWidth) / 2;
-        ids.forEach((id, i) => { at[id] = { x: left + i * (CARD.width + GAP_X), y: PAD + r * (CARD.height + GAP_Y) }; });
-    });
-    return { at, width, height: PAD * 2 + rows.length * CARD.height + Math.max(0, rows.length - 1) * GAP_Y };
+    append(separate);
+    return { rows: levels, parents };
 }
 
-/** Where a line from the middle of card `a` towards the middle of card `b` leaves `a`'s edge. */
-export function edgePoint(a: Placed, b: Placed): Placed {
-    const ax = a.x + CARD.width / 2;
-    const ay = a.y + CARD.height / 2;
-    const dx = b.x + CARD.width / 2 - ax;
-    const dy = b.y + CARD.height / 2 - ay;
-    if (!dx && !dy) return { x: ax, y: ay };
-    const s = Math.min(dx ? (CARD.width / 2) / Math.abs(dx) : Infinity, dy ? (CARD.height / 2) / Math.abs(dy) : Infinity);
-    return { x: ax + dx * s, y: ay + dy * s };
+/** Place siblings in the same order as their inputs to avoid crossed relationship lines.
+ * The stable sort preserves catalogue order when the inputs coincide or form a cycle. */
+function byInputs(ids: string[], parents: Map<string, string[]>, at: Record<string, Placed>, axis: keyof Placed) {
+    const center = (id: string) => {
+        const inputs = (parents.get(id) ?? []).filter((p) => at[p]);
+        return inputs.reduce((sum, p) => sum + at[p][axis], 0) / (inputs.length || 1);
+    };
+    return [...ids].sort((a, b) => center(a) - center(b));
 }
+
+/** Lay out each source → loaded data → model chain left to right with its inputs on the same row. */
+function placeFlow(columns: string[][], parents: Map<string, string[]>) {
+    const at: Record<string, Placed> = {};
+    const tallest = Math.max(1, ...columns.map((col) => col.length));
+    const gap = 62;
+    const height = 2 * PAD + tallest * CARD.height + (tallest - 1) * gap;
+    const width = 2 * PAD + columns.length * CARD.width + (columns.length - 1) * GAP_X;
+    columns.forEach((column, i) => {
+        const top = PAD + (tallest - column.length) * (CARD.height + gap) / 2;
+        byInputs(column, parents, at, 'y').forEach((id, row) => {
+            at[id] = { x: PAD + i * (CARD.width + GAP_X), y: top + row * (CARD.height + gap) };
+        });
+    });
+    return { at, width, height, flow: true };
+}
+
+// Keep lanes stable in lineage view. Wrap relationship cards at a readable scale before adding a scrollbar.
+export function placeCards(map: TablesMap, available = Infinity) {
+    const flow = map.lines.some((l) => l.kind !== 'links');
+    const perRow = Math.max(1, Math.min(PER_ROW, Math.floor(available / ((CARD.width + 40) * READABLE_SCALE))));
+    const { rows, parents } = levels(map, flow, perRow);
+    if (flow) return placeFlow(rows, parents);
+    const widest = Math.max(1, ...rows.map((r) => r.length));
+    const compact = rows.length > 2 || widest * (CARD.width + GAP_X) * READABLE_SCALE > available;
+    const pad = compact ? 20 : PAD;
+    const xStep = CARD.width + (compact ? 40 : GAP_X);
+    const yGap = compact ? 48 : GAP_Y;
+    const width = widest * xStep;
+    const at: Record<string, Placed> = {};
+    rows.forEach((ids, r) => {
+        const left = pad + (widest - ids.length) * xStep / 2;
+        byInputs(ids, parents, at, 'x').forEach((id, i) => { at[id] = { x: left + i * xStep, y: pad + r * (CARD.height + yGap) }; });
+    });
+    return { at, width, height: pad * 2 + rows.length * CARD.height + Math.max(0, rows.length - 1) * yGap, flow: false };
+}
+
+export type MapLayout = ReturnType<typeof placeCards>;
 
 export type NextStep =
     | { kind: 'waiting' | 'failed' | 'link' | 'make_model'; card: TableCard }

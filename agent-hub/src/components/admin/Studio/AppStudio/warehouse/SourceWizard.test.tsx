@@ -37,10 +37,38 @@ describe('SourceWizard', () => {
         expect(api.uploadFile).not.toHaveBeenCalled();
     });
 
+    it('a rejected replacement cannot silently send the previous upload to preview', async () => {
+        const { user, api, wizard, next } = openWizard();
+        await user.click(wizard.getByRole('radio', { name: 'File' }));
+        const field = wizard.getByLabelText('File (CSV, Excel, OpenDocument or JSON)');
+        await user.upload(field, new File(['record\n1'], 'Orders.csv', { type: 'text/csv' }));
+        expect(await wizard.findByText('Uploaded: Orders.csv')).toBeInTheDocument();
+        expect(next()).toBeEnabled();
+        await user.upload(field, new File([], 'Empty.csv', { type: 'text/csv' }));
+        expect(next()).toBeDisabled();
+        expect(wizard.queryByText('Uploaded: Orders.csv')).not.toBeInTheDocument();
+        expect(api.uploadFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('the review identifies the destination, load and key without repeating the address', async () => {
+        const { user, wizard, next } = openWizard();
+        await user.type(wizard.getByLabelText('Name'), 'Orders');
+        await user.type(wizard.getByLabelText('Address of the rows'), 'https://inventory.example.test/orders');
+        await user.click(next());
+        await user.click(await wizard.findByRole('button', { name: /^Use / }));
+        await user.click(next());
+        await user.click(next());
+        const review = await wizard.findByLabelText('Load settings');
+        expect(review).toHaveTextContent('Orders · orders_raw');
+        expect(review).toHaveTextContent('Row identifier');
+        expect(review).toHaveTextContent('On request');
+        expect(review).not.toHaveTextContent('inventory.example.test');
+    });
+
     it('an integration is picked from the connected ones and their list actions, by name', async () => {
         const { user, api, wizard, next } = openWizard();
         await user.click(wizard.getByRole('radio', { name: 'Integration' }));
-        const integration = await wizard.findByLabelText('Integration');
+        const integration = await wizard.findByRole('combobox', { name: 'Integration' });
         await user.selectOptions(integration, 'Notes');
         expect(wizard.getByText('Notes has no action that lists rows, so it cannot be a source.')).toBeInTheDocument();
         await user.selectOptions(integration, 'Contacts');
@@ -53,6 +81,22 @@ describe('SourceWizard', () => {
         const { user, wizard } = openWizard((api) => { api.integrations.mockResolvedValue({ integrations: [] }); });
         await user.click(wizard.getByRole('radio', { name: 'Integration' }));
         expect(await wizard.findByText(/You have no integration connected yet/)).toBeInTheDocument();
+    });
+
+    it('keeps the source draft open while the person connects an account and refreshes the list', async () => {
+        const { user, api, wizard } = openWizard((source) => {
+            source.integrations.mockResolvedValueOnce({ integrations: [] });
+        });
+        expect(wizard.getByRole('link', { name: /Manage connections/ })).toHaveAttribute('href', '/app/settings/integrations#named-connections');
+        await user.click(wizard.getByRole('radio', { name: 'Integration' }));
+        await user.type(wizard.getByLabelText('Name'), 'Product list');
+        const link = await wizard.findByRole('link', { name: /Manage connections/ });
+        expect(link).toHaveAttribute('href', '/app/settings/integrations');
+        expect(link).toHaveAttribute('target', '_blank');
+        await user.click(wizard.getByRole('button', { name: 'Refresh list' }));
+        expect(await wizard.findByRole('option', { name: 'Contacts' })).toBeInTheDocument();
+        expect(wizard.getByLabelText('Name')).toHaveValue('Product list');
+        expect(api.planSpy).not.toHaveBeenCalled();
     });
 
     it('a renamed column is said; a column the scan could not check shows its values and can be unmarked', async () => {

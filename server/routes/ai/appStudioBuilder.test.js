@@ -573,7 +573,9 @@ test('scripted build: screen + components → drafts, tool_calls, done', async (
     // INSIDE the single user message that closes the request.
     const first = state.adapterCalls[0].messages;
     assert.strictEqual(first[0].role, 'system');
-    assert.ok(first[0].content.includes('STRUCTURED COMPONENT TREES'), 'identity present');
+    assert.ok(first[0].content.includes('You are the BeeFlow App Studio builder.'), 'builder identity present');
+    assert.ok(first[0].content.includes('Build complete working apps through the app_* tools.'), 'build the whole app with the provided tools');
+    assert.ok(first[0].content.includes('Bee Flow owns data access, actions and permissions.'), 'the host stays in charge of access');
     // The owner's automations ride the OWNER CONTEXT note in the folded user
     // message (since 2026-09-17), never the system prompt — which is what
     // keeps that prompt one text for every user of a box.
@@ -754,70 +756,59 @@ test('the brief is persisted on the snapshot and read from there when the store 
 
 // ── Model policy: auto tier ranking + profile-keyed tool menus ──────
 
-test('auto tier resolves to the MOST CAPABLE configured model and streams the FULL tool menu (app_screenshot included)', async () => {
+async function buildOnTiers(user, tiers, modelTier) {
+    const previous = state.tiers;
     state.adapterCalls = [];
-    state.tiers = {
+    state.tiers = tiers;
+    try {
+        state.script = [async (_messages, _options, send) => { send('text', { text: 'ok' }); send('done', {}); }];
+        const body = { message: 'Build me a CRM', ...(modelTier ? { modelTier } : {}) };
+        const res = await api('POST', '/stream', { user, body });
+        assert.strictEqual(res.status, 200);
+        const model = eventsOf(parseSSE(res.text), 'model_selected')[0].data;
+        const { messages, toolNames } = state.adapterCalls[0];
+        return { model, toolNames, turn: JSON.stringify(messages.at(-1)) };
+    } finally {
+        state.tiers = previous;
+    }
+}
+
+test('auto selects the most capable configured model and offers the full allowed menu', async () => {
+    const { model, toolNames, turn } = await buildOnTiers('u-auto1', {
         fast: { modelId: 'claude-haiku-4-5' },
         standard: { modelId: 'claude-sonnet-4-6' },
         thinking: { modelId: 'claude-opus-4-8' },
         smart: { modelId: 'claude-sonnet-5' },
-    };
-    try {
-        state.script = [
-            async (messages, options, onEvent) => { onEvent('text', { text: 'ok' }); onEvent('done', {}); },
-        ];
-        // No modelTier in the body → 'auto'.
-        const res = await api('POST', '/stream', { user: 'u-auto1', body: { message: 'Build me a CRM' } });
-        assert.strictEqual(res.status, 200);
-        const model = eventsOf(parseSSE(res.text), 'model_selected')[0];
-        assert.deepStrictEqual(model.data, { modelId: 'claude-sonnet-5', tier: 'smart' }, 'newest Claude generation ranked on top');
-
-        // The capable model streams with the FULL tool menu.
-        const toolNames = state.adapterCalls[0].toolNames;
-        assert.ok(toolNames.includes('app_screenshot'), `full menu carries app_screenshot: ${toolNames.join(',')}`);
-        assert.ok(toolNames.includes('app_propose_plan') && toolNames.includes('app_dry_run'), 'plan/dry-run tools present');
-        assert.deepStrictEqual([...toolNames].sort(), [...require('../../appStudio/builderTools/schemas').TOOL_SCHEMAS.map((tool) => tool.function.name).filter((n) => !n.startsWith('app_code_') && !require('../../appStudio/warehouse/recipeMenu.mts').RECIPE_TOOL_NAMES.includes(n)), 'app_crop_image', 'app_view_image'].sort(), 'code components and the query editor\'s assistant are off by default: every tool but the code and recipe tools');
-        assert.match(JSON.stringify(state.adapterCalls[0].messages), /Code components are OFF for this app/, 'and the note says how to tell the user');
-    } finally {
-        state.tiers = DEFAULT_TIERS;
-    }
+    });
+    assert.deepStrictEqual(model, { modelId: 'claude-sonnet-5', tier: 'smart' });
+    assert.ok(toolNames.includes('app_screenshot'));
+    assert.ok(toolNames.includes('app_propose_plan') && toolNames.includes('app_dry_run'));
+    const { TOOL_SCHEMAS } = require('../../appStudio/builderTools/schemas');
+    const { RECIPE_TOOL_NAMES } = require('../../appStudio/warehouse/recipeMenu.mts');
+    const allowed = TOOL_SCHEMAS.map(tool => tool.function.name).filter(name => !name.startsWith('app_code_') && !RECIPE_TOOL_NAMES.includes(name));
+    assert.deepStrictEqual([...toolNames].sort(), [...allowed, 'app_crop_image', 'app_view_image'].sort());
+    assert.match(turn, /Code components are OFF for this app/);
 });
 
-test('an EXPLICIT small tier is honoured (never overridden) and gets the core menu without app_screenshot', async () => {
-    state.adapterCalls = [];
-    state.tiers = { fast: { modelId: 'claude-haiku-4-5' }, smart: { modelId: 'claude-sonnet-5' } };
-    try {
-        state.script = [
-            async (messages, options, onEvent) => { onEvent('text', { text: 'ok' }); onEvent('done', {}); },
-        ];
-        const res = await api('POST', '/stream', { user: 'u-auto2', body: { message: 'Build me a CRM', modelTier: 'fast' } });
-        assert.strictEqual(res.status, 200);
-        const model = eventsOf(parseSSE(res.text), 'model_selected')[0];
-        assert.deepStrictEqual(model.data, { modelId: 'claude-haiku-4-5', tier: 'fast' }, 'explicit tier choice is never overridden');
-
-        const toolNames = state.adapterCalls[0].toolNames;
-        const [{ APP_CORE_TOOL_NAMES }, { MEASURE_TOOL_NAMES }] = [require('../../appStudio/builderModelProfiles'), require('../../appStudio/builderPrompt/measuresMenu.mts')];
-        assert.deepStrictEqual([...toolNames].sort(), [...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES, 'app_crop_image', 'app_view_image'].sort(), 'the core subset (no app_screenshot), the measure and calendar tools, image cropping');
-        assert.match(JSON.stringify(state.adapterCalls[0].messages.at(-1)), /LANGUAGE — machine-generated/, 'the turn names the language the person reads in');
-    } finally {
-        state.tiers = DEFAULT_TIERS;
-    }
+test('an explicit small tier gets native app editing without screenshots or disabled code tools', async () => {
+    const tiers = { fast: { modelId: 'claude-haiku-4-5' }, smart: { modelId: 'claude-sonnet-5' } };
+    const { model, toolNames, turn } = await buildOnTiers('u-auto2', tiers, 'fast');
+    assert.deepStrictEqual(model, { modelId: 'claude-haiku-4-5', tier: 'fast' });
+    const { APP_CORE_TOOL_NAMES } = require('../../appStudio/builderModelProfiles');
+    const { MEASURE_TOOL_NAMES } = require('../../appStudio/builderPrompt/measuresMenu.mts');
+    const expected = [
+        ...APP_CORE_TOOL_NAMES, ...MEASURE_TOOL_NAMES, 'app_crop_image', 'app_view_image',
+        'app_get_data_model', 'app_upsert_dataset', 'app_set_variables', 'app_get_action', 'app_update_step',
+        'app_find_nodes', 'app_get_node', 'app_update_screen', 'app_set_shell', 'app_set_nav_groups', 'app_dry_run',
+    ];
+    assert.deepStrictEqual([...toolNames].sort(), expected.sort());
+    assert.match(turn, /Code components are OFF for this app/);
+    assert.match(turn, /LANGUAGE — machine-generated/, 'the turn names the language the person reads in');
 });
 
-test('auto on a small-only org keeps the configured small model (no invented model, floor is a no-op)', async () => {
-    state.adapterCalls = [];
-    state.tiers = { fast: { modelId: 'claude-haiku-4-5' } };
-    try {
-        state.script = [
-            async (messages, options, onEvent) => { onEvent('text', { text: 'ok' }); onEvent('done', {}); },
-        ];
-        const res = await api('POST', '/stream', { user: 'u-auto3', body: { message: 'Build me a CRM' } });
-        assert.strictEqual(res.status, 200);
-        const model = eventsOf(parseSSE(res.text), 'model_selected')[0];
-        assert.deepStrictEqual(model.data, { modelId: 'claude-haiku-4-5', tier: 'fast' }, 'small-only org keeps its model');
-    } finally {
-        state.tiers = DEFAULT_TIERS;
-    }
+test('auto on a small-only org keeps the configured small model', async () => {
+    const { model } = await buildOnTiers('u-auto3', { fast: { modelId: 'claude-haiku-4-5' } });
+    assert.deepStrictEqual(model, { modelId: 'claude-haiku-4-5', tier: 'fast' });
 });
 
 // ── Wave 2A: editor context + data-aware turn ───────────────────────

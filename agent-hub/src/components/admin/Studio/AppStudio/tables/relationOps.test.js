@@ -28,7 +28,7 @@ describe('addRelation', () => {
         expect(tables[0].fields).toHaveLength(1);           // Messages untouched
         const added = tables[1].fields.at(-1);
         expect(added.type).toBe('relation');
-        expect(added.relation).toEqual({ table: 'tbl_msg' });
+        expect(added.relation).toEqual({ table: 'tbl_msg', displayField: 'subject' });
         expect(added.key).toBe('messages_ref');
         expect(added.name).toBe('Messages record');
         expect(added.id).toMatch(/^fld_[0-9a-f]{4,}$/);

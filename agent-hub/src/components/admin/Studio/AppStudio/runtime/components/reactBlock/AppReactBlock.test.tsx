@@ -166,13 +166,13 @@ describe('AppReactBlock', () => {
             const { container } = render(<DataProvider appId="app_1"><AppRenderer definition={definition} screenId="scr_case" mode="run" /></DataProvider>);
             await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
             expect(fetchSpy).not.toHaveBeenCalled();
-            expect(frameOf(container).getAttribute('srcdoc')).not.toContain('@font-face');
+            expect(frameOf(container).getAttribute('srcdoc')).not.toContain('@font-face{font-family:');
         } finally {
             fetchSpy.mockRestore();
         }
     });
 
-    it('embeds an uploaded font of the design as a data: rule the host read; the frame itself fetches nothing', async () => {
+    it('sends an uploaded font as a data rule without replacing the running frame', async () => {
         resetFrameFontCache();
         const bytes = new Uint8Array(32);
         bytes.set([0x77, 0x4f, 0x46, 0x32]);
@@ -180,12 +180,16 @@ describe('AppReactBlock', () => {
         try {
             const definition = withUploadedBodyFont();
             const { container } = render(withQueryClient(<DataProvider appId="app_1"><AppRenderer definition={definition} screenId="scr_case" mode="run" /></DataProvider>));
-            // The document with the font comes later and goes into a frame element of its own.
-            await vi.waitFor(() => expect(frameOf(container).getAttribute('srcdoc')).toContain('data:font/woff2;base64,d09GMg'));
             const frame = frameOf(container);
+            const post = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+            await vi.waitFor(() => expect(post).toHaveBeenCalledWith({
+                type: 'bf-react-fonts',
+                css: expect.stringContaining('@font-face{font-family:"app-font-font_1";src:url(data:font/woff2;base64,d09GMg'),
+            }, '*'));
+            expect(frameOf(container)).toBe(frame);
             expect(String(fetchSpy.mock.calls[0][0])).toContain('/api/studio-apps/app_1/assets/font_1');
             const inner = new DOMParser().parseFromString(frame.getAttribute('srcdoc') || '', 'text/html').getElementById('bf-inner')?.getAttribute('srcdoc') || '';
-            expect(inner).toContain('@font-face{font-family:"app-font-font_1";src:url(data:font/woff2;base64,');
+            expect(inner).not.toContain('data:font/woff2;base64,d09GMg');
             expect(inner.startsWith(`<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="${SEALED_FRAME_CSP}">`)).toBe(true);
         } finally {
             fetchSpy.mockRestore();

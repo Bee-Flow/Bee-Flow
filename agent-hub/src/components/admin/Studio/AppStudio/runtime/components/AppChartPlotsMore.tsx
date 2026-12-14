@@ -2,7 +2,7 @@ import {
     Area, Bar, Cell, ComposedChart, Funnel, FunnelChart, LabelList, Line, PolarAngleAxis, PolarGrid,
     PolarRadiusAxis, Radar, RadarChart, Scatter, ScatterChart, XAxis, YAxis,
 } from 'recharts';
-import { CHART_AXIS, resolveSeriesColor } from '../chartPalette';
+import { CHART_AXIS, MAX_BAR_SIZE, resolveSeriesColor } from '../chartPalette';
 import type { JSX } from 'react';
 import type { PlotArgs } from './AppChartPlots';
 import type { ChartRow, SeriesSpec } from './AppChart.types';
@@ -26,10 +26,10 @@ function num(v: unknown): number | null {
 /** One series of a combo chart: drawn as its own type, on the left or the second axis. */
 function comboSeries(s: SeriesSpec, i: number, palette: string[] | null, stacked: boolean) {
     const color = resolveSeriesColor(s.color, i, palette);
-    const common = { key: s.key, dataKey: s.key, name: s.label || s.key, isAnimationActive: false, ...(s.yAxis === SECOND_AXIS ? { yAxisId: SECOND_AXIS } : null) };
-    if (s.type === 'line') return <Line {...common} type="monotone" stroke={color} strokeWidth={2} dot={false} />;
-    if (s.type === 'area') return <Area {...common} type="monotone" stroke={color} fill={color} fillOpacity={0.2} strokeWidth={2} stackId={stacked ? 'area' : undefined} />;
-    return <Bar {...common} fill={color} radius={[3, 3, 0, 0]} stackId={stacked ? 'bar' : undefined} />;
+    const common = { dataKey: s.key, name: s.label || s.key, isAnimationActive: false, ...(s.yAxis === SECOND_AXIS ? { yAxisId: SECOND_AXIS } : null) };
+    if (s.type === 'line') return <Line key={s.key} {...common} type="monotone" stroke={color} strokeWidth={2} dot={false} />;
+    if (s.type === 'area') return <Area key={s.key} {...common} type="monotone" stroke={color} fill={color} fillOpacity={0.2} strokeWidth={2} stackId={stacked ? 'area' : undefined} />;
+    return <Bar key={s.key} {...common} fill={color} maxBarSize={MAX_BAR_SIZE} radius={[3, 3, 0, 0]} stackId={stacked ? 'bar' : undefined} />;
 }
 
 function comboPlot({ width, height, data, series, palette, stacked, clickable, chartClick, fmt, fmtSecond, parts }: PlotArgs) {
@@ -38,7 +38,7 @@ function comboPlot({ width, height, data, series, palette, stacked, clickable, c
         <ComposedChart width={width} height={height} data={data} onClick={chartClick} style={clickable ? { cursor: 'pointer' } : undefined}>
             {parts.xAxis}
             {parts.yAxis}
-            {second ? <YAxis yAxisId={SECOND_AXIS} orientation="right" tickFormatter={fmtSecond ?? fmt} {...CHART_AXIS} /> : null}
+            {second ? <YAxis width="auto" yAxisId={SECOND_AXIS} orientation="right" tickFormatter={fmtSecond ?? fmt} {...CHART_AXIS} /> : null}
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => comboSeries(s, i, palette, stacked))}
         </ComposedChart>
@@ -60,7 +60,7 @@ function scatterPlot({ width, height, data, xKey, series, palette, clickable, em
     return (
         <ScatterChart width={width} height={height}>
             <XAxis type="number" dataKey="x" name={xKey} domain={['auto', 'auto']} {...CHART_AXIS} />
-            <YAxis type="number" dataKey="y" tickFormatter={fmt} domain={valueDomain} {...CHART_AXIS} />
+            <YAxis type="number" width="auto" dataKey="y" tickFormatter={fmt} domain={valueDomain} {...CHART_AXIS} />
             {parts.grid}{parts.references}{parts.tooltip}{parts.legend}
             {series.map((s, i) => (
                 <Scatter

@@ -6,6 +6,7 @@ import { TEAM_EVENT_HANDLERS, waitingPlanId } from './team';
 import { proposalFromToolCall, publishColumnProposal } from './columnProposals';
 import { modelProposalFromToolCall, publishModelProposal } from './modelProposals';
 import { receiptOf } from './receipt';
+import { checkOutcome } from './checkOutcome';
 
 // The per-event handlers of the App Studio builder stream. Each takes the turn's
 // context (the hook's setters/refs plus this leg's options and outcome) and
@@ -351,6 +352,10 @@ const HANDLERS: Record<string, Handler> = {
     validation_errors: onValidationErrors,
     usage: onUsage,
     receipt: onReceipt,
+    test_report: (ctx, data) => {
+        const testOutcome = checkOutcome(data);
+        if (testOutcome) ctx.patchAssistant(m => ({ ...m, testOutcome }));
+    },
     done: onDone,
     error: onError,
     // A build by several agents under a coordinator (./team.ts): the run rides on the assistant message.

@@ -1,5 +1,6 @@
 import { persistKeyFor } from '@/components/admin/Studio/AppStudio/runtime/variables/persistedVariables';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import SurfaceUi from '@/components/admin/Studio/AppStudio/runtime/SurfaceUi';
 import AppDataScope from '../../components/admin/Studio/AppStudio/runtime/AppDataScope';
 import AppRenderer from '../../components/admin/Studio/AppStudio/runtime/AppRenderer';
 import AppShell from '../../components/admin/Studio/AppStudio/runtime/AppShell';
@@ -123,7 +124,13 @@ function RunBody({
     );
 }
 
-export function RunSurface({
+export function RunSurface(props: RunSurfaceProps) {
+    const { appId, draft, viewer } = props;
+    const key = JSON.stringify([appId, !!draft, persistKeyFor(appId, viewer, !!draft), previewRoleFor(viewer)]);
+    return <SurfaceUi key={key}><SessionView {...props} /></SurfaceUi>;
+}
+
+function SessionView({
     appId, draft, definition, screenId, viewer, onNavigate, versionBanner = null, hideExit = false, chrome = 'app', publicHeader = null,
     urlRoute = false, homeScreenId = null, initialScreenParams = null,
 }: RunSurfaceProps) {

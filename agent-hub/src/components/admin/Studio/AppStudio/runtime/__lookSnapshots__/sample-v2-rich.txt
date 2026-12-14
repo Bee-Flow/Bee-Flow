@@ -223,13 +223,15 @@
                           "Choose a file"
                         <input class="absolute h-px opacity-0 w-px" disabled="" id="cmp_rif1-input" name="file" type="file">
                 <div class="app-node app-span-12 min-w-0" data-app-type="input_dataset" data-node-id="cmp_rids1" style="grid-column: span 12 / span 12">
-                  <div class="[border-color:var(--border-default)]! [border-radius:var(--app-radius)] [color:var(--text-muted)]! border border-dashed flex gap-2 items-start px-3 py-2 text-sm" data-app-node-error="input_dataset" role="alert">
-                    <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
-                    <span class="flex flex-col gap-0.5 min-w-0 text-left">
-                      <span>
-                        "This component failed"
-                      <span class="text-xs" data-app-node-error-type="true">
-                        "input_dataset"
+                  <div class="flex flex-col gap-1 text-left">
+                    <label class="font-medium text-[var(--text-primary)] text-sm" for="cmp_rids1-input">
+                      "Genome file"
+                    <div class="flex flex-col gap-2">
+                      <label class="border cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--text-secondary)] focus-within:outline-offset-1 gap-2 inline-flex items-center px-3 py-1.5 relative text-sm w-fit" style="background: var(--bg-card); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary); opacity: 0.6">
+                        <svg class="h-3.5 lucide lucide-cloud-upload lucide-upload-cloud w-3.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                        <span>
+                          "Upload a genome file (.vcf / .vcf.gz)"
+                        <input class="absolute h-px opacity-0 w-px" accept=".vcf,.vcf.gz,.gz,text/plain,application/gzip" disabled="" id="cmp_rids1-input" name="genome" type="file">
                 <div class="app-node app-span-12 min-w-0" data-app-type="browser_view" data-node-id="cmp_rbv1" style="grid-column: span 12 / span 12">
                   <div class="[background:var(--bg-tertiary)] [border-color:var(--border-default)] [border-radius:var(--app-radius)] border overflow-hidden w-full" data-app-browser-view="act_rtoast">
                     <div class="[border-color:var(--border-default)]! [color:var(--text-secondary)]! border-b flex gap-1.5 items-center px-2.5 py-1.5 text-xs truncate">
@@ -336,7 +338,7 @@
                       "Owner"
                     <div class="flex flex-col gap-2">
                       <div class="relative">
-                        <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none pr-7 px-2.5 py-1.5 text-sm w-full" aria-controls="cmp_rirl1-input-listbox" aria-expanded="false" aria-label="Search Owner" autocomplete="off" id="cmp_rirl1-input" placeholder="Search records…" role="combobox" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                        <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none pr-7 px-2.5 py-1.5 text-sm w-full" aria-expanded="false" aria-label="Search Owner" autocomplete="off" id="cmp_rirl1-input" placeholder="Search records…" role="combobox" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                         <svg class="-translate-y-1/2 absolute h-4 lucide lucide-chevron-down pointer-events-none right-2 text-[var(--text-muted)] top-1/2 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                 <div class="app-node app-span-6 min-w-0" data-app-type="input_person" data-node-id="cmp_ripr1" style="grid-column: span 6 / span 6">
                   <div class="flex flex-col gap-1 text-left">
@@ -344,7 +346,7 @@
                       "Assignee"
                     <div class="flex flex-col gap-2">
                       <div class="relative">
-                        <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none pr-7 px-2.5 py-1.5 text-sm w-full" aria-controls="cmp_ripr1-input-listbox" aria-expanded="false" aria-label="Search Assignee" autocomplete="off" id="cmp_ripr1-input" placeholder="Search people…" role="combobox" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
+                        <input class="border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-secondary)] focus-visible:outline-offset-1 focus:outline-none pr-7 px-2.5 py-1.5 text-sm w-full" aria-expanded="false" aria-label="Search Assignee" autocomplete="off" id="cmp_ripr1-input" placeholder="Search people…" role="combobox" type="text" value="" style="background: var(--bg-primary); border-color: var(--border-default); border-radius: var(--app-radius); color: var(--text-primary)">
                         <svg class="-translate-y-1/2 absolute h-4 lucide lucide-chevron-down pointer-events-none right-2 text-[var(--text-muted)] top-1/2 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                 <div class="app-node app-span-6 min-w-0" data-app-type="input_multiselect" data-node-id="cmp_rims1" style="grid-column: span 6 / span 6">
                   <div class="flex flex-col gap-1 text-left">

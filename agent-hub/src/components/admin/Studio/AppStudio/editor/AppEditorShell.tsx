@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import CanvasJs from './Canvas';
 import canvasCollision from './collision';
@@ -21,8 +21,10 @@ import PartConflictDialog from '../collab/PartConflictDialog';
 import LostAccessDialog from '../collab/LostAccessDialog';
 import useEditorHotkeysJs from './useEditorHotkeys';
 import CanvasPlanPanelJs from '@/components/automation/Builder/CanvasPlanPanel';
-import InspectorPanelJs from '../inspector/InspectorPanel';
+import Spinner from '@/components/shared/Spinner';
+import { lazy } from '@/utils/lazyWithReload';
 import { readPresenter, writePresenter } from '@/components/shared/builder/presenterFlag';
+import { pageAfterLayoutEdit } from '../state/codeLayout';
 import useDraftHistory from '@/hooks/useDraftHistory';
 import type { UseDraftHistoryReturn } from '@/hooks/useDraftHistory';
 import useTranslation from '@/hooks/useTranslation';
@@ -61,6 +63,8 @@ export interface AppEditorShellProps {
     onClose?: () => void;
     onAppUpdated?: (app: HeaderApp) => void;
     chatSlot?: ReactNode;
+    /** A prefilled request should be the first thing the author can edit. */
+    startWithChat?: boolean;
     /** Open the app for use (as the people it is published to): offered when this person no longer builds it. */
     onOpenAsViewer?: () => void;
 }
@@ -68,9 +72,10 @@ export interface AppEditorShellProps {
 // Typed views of .jsx/.js siblings whose defaults would mistype their props.
 const Canvas = CanvasJs;
 const CanvasPlanPanel = CanvasPlanPanelJs;
-// inspector/InspectorPanel.tsx is TypeScript now; the alias keeps the compiled text.
-const InspectorPanel = InspectorPanelJs;
 const useEditorHotkeys = useEditorHotkeysJs;
+
+// Collapsed panels, previews and deep links to Data can open without loading the property editors.
+const InspectorPanel = lazy(() => import('../inspector/InspectorPanel'));
 
 // The context modules are TypeScript now; the aliases keep the compiled text.
 const ScreenValuesContext = ScreenValuesContextJs;
@@ -78,19 +83,28 @@ const EditorChromeContext = EditorChromeContextJs;
 const BuildCueContext = BuildCueContextJs;
 const DropHintContext = DropHintContextJs;
 
-export default function AppEditorShell({ app, initialView = null, onClose, onAppUpdated, chatSlot, onOpenAsViewer }: AppEditorShellProps) {
+export default function AppEditorShell({ app, initialView = null, onClose, onAppUpdated, chatSlot, startWithChat, onOpenAsViewer }: AppEditorShellProps) {
     // What this person may do here (collab/buildRights.ts): every panel reads it, none is handed the app for it.
     const rights = useMemo(() => ({ buildRole: app?.buildRole ?? null, rights: app?.rights }), [app?.buildRole, app?.rights]);
     return (
         <AppEditorProvider app={app}>
             <BuildRightsContext.Provider value={rights}>
-                <EditorChrome app={app} initialView={initialView} onClose={onClose} onAppUpdated={onAppUpdated} chatSlot={chatSlot} onOpenAsViewer={onOpenAsViewer} />
+                <EditorChrome app={app} initialView={initialView} onClose={onClose} onAppUpdated={onAppUpdated} chatSlot={chatSlot} startWithChat={startWithChat} onOpenAsViewer={onOpenAsViewer} />
             </BuildRightsContext.Provider>
         </AppEditorProvider>
     );
 }
 
-function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot, onOpenAsViewer }: AppEditorShellProps) {
+function useLayoutCommit(
+    commit: (next: AppDefinition | null) => void,
+    before: { current: AppDefinition | null },
+) {
+    return useCallback((next: AppDefinition | null) => {
+        commit(next && pageAfterLayoutEdit(before.current, next));
+    }, [commit, before]);
+}
+
+function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot, startWithChat, onOpenAsViewer }: AppEditorShellProps) {
     const { definition, version, screenId, mode, streamLock, dispatch } = useAppEditorState();
     const { t } = useTranslation();
 
@@ -109,7 +123,7 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
         [dispatch],
     );
     const history = useDraftHistory({ currentDraft: definition, apply });
-    const commitDefinition = history.commit;
+    const commitDefinition = useLayoutCommit(history.commit, definitionRef);
 
     // Set for the whole duration of a drag (it also drives the DragOverlay chip
     // below); declared up here because autosave has to see it.
@@ -174,9 +188,9 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
     // A narrow shell (a 1024px laptop next to the Studio sidebar) floats the
     // side panes over the canvas instead of squeezing it to a strip.
     const inspectorShown = mode === 'edit' && editorView === 'edit';
-    const { shellRef, floats, chatPane, inspectorPane } = useEditorPanes(!!chatSlot, inspectorShown);
+    const { shellRef, floats, chatPane, inspectorPane } = useEditorPanes(!!chatSlot, inspectorShown, startWithChat);
     const { chrome, buildCue } = useChromeHandles({
-        chatPane, commitTurn: drag.commitTurn, markSaved: save.markSaved, flush: save.flush,
+        chatPane, hasAssistant: !!chatSlot, commitTurn: drag.commitTurn, markSaved: save.markSaved, flush: save.flush,
         adoptServerDefinition: save.adoptServerDefinition, appId: app?.id ?? null, undo: history.undo,
     });
 
@@ -212,13 +226,13 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
             <LostAccessDialog open={save.lostAccess} appId={app?.id} onClose={onClose} onOpenAsViewer={onOpenAsViewer} />
 
             {/* RIGHT — inspector (edit mode only; preview gets the full width) */}
-            {inspectorShown
-                ? (
-                    <InspectorColumn pane={inspectorPane} floating={floats.inspector}>
+            {inspectorShown && (
+                <InspectorColumn pane={inspectorPane} floating={floats.inspector}>
+                    <Suspense fallback={<Spinner className="w-full justify-center py-4" label={t('studio_apps_bi.list.loading', 'Loading…')} />}>
                         <InspectorPanel onCommit={commitDefinition} onTestActionResult={onTestActionResult} />
-                    </InspectorColumn>
-                )
-                : null}
+                    </Suspense>
+                </InspectorColumn>
+            )}
         </div>
         </ScreenValuesContext.Provider>
         </EditorChromeContext.Provider>

@@ -179,3 +179,17 @@ describe('CodeComponentPanel', () => {
         expect(await screen.findByTestId('code-drawer')).toBeInTheDocument();
     });
 });
+
+it('only enables actions with declared results for events that return data', async () => {
+    const { user, committed } = panel({}, {
+        codeComponents: { OrderTable: { events: { advice: { label: 'Advice', returns: true } } } },
+        actions: {
+            act_empty: { name: 'Mark as done', kind: 'toast', message: 'Done' },
+            act_value: { name: 'Recommend', kind: 'sequence', steps: [], resultShape: { type: 'string' } },
+        },
+    });
+    const picker = screen.getByRole('combobox', { name: 'Advice' });
+    expect(screen.getByRole('option', { name: 'Mark as done' })).toBeDisabled();
+    await user.selectOptions(picker, 'act_value');
+    expect(committed().events).toEqual({ advice: 'act_value' });
+});

@@ -184,7 +184,7 @@ export function KindChooser({ onCreate, onCancel, onPickApps, disabled }: KindCh
     const [kind, setKind] = useState('integration_tool');
     const pickingApps = kind === 'integration_tool';
     return (
-        <div className="flex flex-col gap-3">
+        <div className="studio-connector-kinds flex flex-col gap-3">
             <div>
                 <p className="text-sm font-medium text-[var(--text-primary)]">{t('studio_apps_bi.connectors.where_data', 'Where should this get its data?')}</p>
                 <p className="text-xs text-[var(--text-tertiary)]">{t('studio_apps_bi.connectors.change_later', 'You can change this later.')}</p>

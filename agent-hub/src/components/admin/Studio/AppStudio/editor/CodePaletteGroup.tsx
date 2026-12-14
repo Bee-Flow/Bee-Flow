@@ -1,11 +1,10 @@
 import { useDraggable } from '@dnd-kit/core';
-import { useQuery } from '@tanstack/react-query';
 import { Code2, FileCode2, FolderOpen } from 'lucide-react';
 import { useState, type PointerEventHandler, type ReactNode } from 'react';
 import CmdButton from '@/components/shared/ribbon/CmdButton';
 import RibbonCluster from '@/components/shared/ribbon/RibbonCluster';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
-import { fetchCodeOverview } from '../code/appCodeApi';
+import { useCodeAvailable } from '../code/useCodeAvailable';
 import CodeDrawer from '../code/CodeDrawer';
 import { codePaletteDescription } from '../code/paletteText';
 import AskAiButton from '../inspector/AskAiButton';
@@ -76,9 +75,6 @@ function groupMatches(query: string, t: TranslateFn): boolean {
     return [t('studio_code.palette_group', 'Code components'), t('studio_code.palette_card_label', 'Code component'), 'code'].some((w) => w.toLowerCase().includes(q));
 }
 
-/** The code overview says whether code components are on; it changes rarely, so one read serves the palette for a while. */
-const OVERVIEW_STALE_MS = 5 * 60_000;
-
 /**
  * The group while the app has no code component yet: what one is, in one sentence, and the AI
  * button that drafts the request for the builder. Only while code components are on for the app
@@ -89,9 +85,9 @@ function AskForCodeComponent({ appId, query, disabled, orElse }: { appId: string
     const askAi = useEditorChrome()?.askAi;
     const matches = groupMatches(query, t);
     // Asked only when the group could show: in the editor (where the chat is) and for a matching search.
-    const overview = useQuery({ queryKey: ['app-code', appId], queryFn: () => fetchCodeOverview(appId), enabled: !!askAi && matches, staleTime: OVERVIEW_STALE_MS });
+    const available = useCodeAvailable(appId, !!askAi && matches);
     const caption = t('studio_code.palette_group', 'Code components');
-    if (!askAi || !matches || !overview.data || overview.data.off) return <>{orElse}</>;
+    if (!askAi || !available) return <>{orElse}</>;
     return (
         <RibbonCluster caption={caption}>
             <div className="flex items-center gap-2 px-1" data-code-palette-empty="true">

@@ -1,69 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { layoutGraph } from '../layout';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newStep, type ActionStep } from '../stepKinds';
-import { canConnect, graphToSteps, makeId, parseId, stepsToGraph, stripStepIds, withStepIds, type FlowStep, type GraphNode, type StepNode } from '../stepGraph';
+import { graphToSteps, makeId, parseId, stepsToGraph, stripStepIds, withStepIds, type FlowStep, type GraphNode, type StepNode } from '../stepGraph';
 import useStepReferences from '../useStepReferences';
-import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
-import { NodeRuntimeContext } from '@/components/automation/Builder/flow/NodeRuntimeContext';
-import toast from '@/components/shared/Toast';
+import useTranslation from '@/hooks/useTranslation';
 import type { BandItem } from '@/components/automation/Builder/flow/rowBands';
-import type { Connection } from '@xyflow/system';
 import type { FlowBodyProps } from '../ActionFlowEditor.types';
-import { indexAfter, dropScopeEdges, canMove, normalizeToSequence, summarise, duplicateInGraph, withNewStep } from './ActionFlowEditor.helpers';
-import { StepFlowNode } from './StepFlowNode';
-import { FlowBodySection } from './FlowBodySection';
+import { indexAfter, dropScopeEdges, canMove, normalizeToSequence, duplicateInGraph, withNewStep } from './ActionFlowEditor.helpers';
 import { PickOrAddStep, SelectedStepPanel, StepContextMenu, StepPalette } from './FlowStepPanels';
 
-const NODE_TYPES_KEY = 'appStudioStep';
-
-interface FlowNodesArgs {
-    nodes: GraphNode[];
-    positions: ReturnType<typeof layoutGraph>;
-    selectedId: string | null;
-    options: Parameters<typeof summarise>[1];
-    t: TranslateFn;
-    disabled: boolean;
-    setSelectedId: (id: string | null) => void;
-    setAdding: (adding: { prefix: string; after?: string } | null) => void;
-    setCtxMenu: (menu: BandItem | null) => void;
-}
-
-/** The React Flow nodes: derived positions (never draggable), each with its summary and its select / add / menu handlers. */
-function flowNodesFor({ nodes, positions, selectedId, options, t, disabled, setSelectedId, setAdding, setCtxMenu }: FlowNodesArgs) {
-    return nodes.map((n) => ({
-        id: n.id,
-        type: NODE_TYPES_KEY,
-        position: positions.get(n.id) || { x: 0, y: 0 },
-        draggable: false,       // position is derived; dragging would lie
-        selectable: !n.isEntry,
-        data: {
-            node: n,
-            selected: n.id === selectedId,
-            summary: summarise(n.step, options, t),
-            onSelect: () => setSelectedId(n.isEntry ? null : n.id),
-            onAdd: () => setAdding({ prefix: n.prefix }),
-            // The "+" on the node itself — add a step straight after this one,
-            // the same gesture the automation builder offers.
-            onAddAfter: n.isEntry ? null : () => setAdding({ prefix: n.prefix, after: n.id }),
-            onContextMenu: n.isEntry ? undefined : (e: React.MouseEvent) => {
-                e.preventDefault();
-                setSelectedId(n.id);
-                setCtxMenu({ id: n.id, x: e.clientX, y: e.clientY });
-            },
-            disabled,
-        },
-    }));
-}
+import ActionOutline from './ActionOutline';
 
 /** The run options of a sequence action, as written (none for any other kind). */
 function sequenceRunOptions(action: unknown): Record<string, unknown> {
     if (!action || typeof action !== 'object' || (action as { kind?: unknown }).kind !== 'sequence') return {};
-    const out: Record<string, unknown> = {};
-    for (const key of ['background', 'lockKey', 'progressVar', 'runOn']) {
-        const v = (action as Record<string, unknown>)[key];
-        if (v !== undefined) out[key] = v;
-    }
-    return out;
+    const { kind: _kind, steps: _steps, ...rest } = action as Record<string, unknown>;
+    return rest;
 }
 
 export function FlowBody({ action, onChange, definition, node = null, disabled = false, formFields = [], actionId = null }: FlowBodyProps) {
@@ -75,7 +26,6 @@ export function FlowBody({ action, onChange, definition, node = null, disabled =
     // Ids are editor-only: assigned on the way in, stripped on the way out.
     const withIds = useMemo(() => withStepIds(normalizeToSequence(action)), [action]);
     const graph = useMemo(() => stepsToGraph(withIds, t), [withIds, t]);
-    const positions = useMemo(() => layoutGraph(graph.nodes), [graph.nodes]);
 
     const screens = useMemo(() => definition?.screens || [], [definition?.screens]);
     const references = useStepReferences(definition, actionId);
@@ -105,7 +55,7 @@ export function FlowBody({ action, onChange, definition, node = null, disabled =
         if (added) setSelectedId(added.id);
     }, [graph]);
 
-    // The sequence's run options (background / lockKey / progressVar / runOn) ride along: a canvas
+    // The sequence's run options (background / lockKey / progressVar / runOn) ride along: an
     // edit changes the steps, never how the action runs.
     const commitSteps = useCallback((steps: FlowStep[]) => {
         onChange({ ...sequenceRunOptions(action), kind: 'sequence', steps: stripStepIds(steps) });
@@ -125,12 +75,6 @@ export function FlowBody({ action, onChange, definition, node = null, disabled =
         commitSteps(graphToSteps(nodes, edges));
     }, [graph, commitSteps]);
 
-    /**
-     * Put a new step in one scope — at `at` (0-based) or, by default, at the
-     * end. The automations canvas offers "+" on the node itself for exactly
-     * this, so a step can be added where it belongs rather than only at the
-     * bottom and then walked up.
-     */
     const addStep = useCallback((kind: string, prefix: string, at: number | null = null) => {
         // Editor-only and thrown away by the commit below; a counter rather than
         // a clock so two adds in the same millisecond cannot share an id.
@@ -162,24 +106,7 @@ export function FlowBody({ action, onChange, definition, node = null, disabled =
         commitSteps(graphToSteps(copy.nodes, copy.edges));
     }, [graph, commitSteps]);
 
-    /**
-     * Move a step one place within its own branch.
-     *
-     * Reordering was only ever offered as a drag between the node handles, and
-     * that could never succeed: the graph is re-derived from the tree on every
-     * render as a COMPLETE chain, so every node already has its one incoming
-     * and one outgoing edge and canConnect refused every pair — inside a branch
-     * on the fan-in rule, at the root on the cycle rule. There is also no
-     * edge-delete path (the canvas passes no onEdgesChange/deleteKeyCode), so
-     * there was nothing to disconnect first. Deleting a step and rebuilding it
-     * further down was the only way to reorder anything.
-     *
-     * The automations canvas reorders by dropping a step onto a connection,
-     * which its DAG model allows. An app action is a strict tree, so order
-     * lives in the ARRAY: this reorders one scope's nodes and drops that
-     * scope's edges, and graphToSteps reads the scope back in node order
-     * (orderScope falls through to `previousOrder` when nothing constrains it).
-     */
+    /** Reorder just this scope. Without its old edges graphToSteps follows the new array order. */
     const moveStep = useCallback((id: string, delta: number) => {
         const { prefix } = parseId(id);
         const scoped = graph.nodes.filter((n) => n.prefix === prefix && !n.isEntry);
@@ -200,65 +127,31 @@ export function FlowBody({ action, onChange, definition, node = null, disabled =
         commitSteps(graphToSteps(nodes, dropScopeEdges(graph.edges, prefix)));
     }, [graph, commitSteps]);
 
-    const onConnect = useCallback((connection: Connection) => {
-        const verdict = canConnect(connection.source, connection.target, graph.edges, graph.nodes, t);
-        if (!verdict.ok) { toast.info(verdict.reason); return; }
-        commitSteps(graphToSteps(graph.nodes, [
-            ...graph.edges,
-            { id: `${connection.source}->${connection.target}`, from: connection.source, to: connection.target },
-        ]));
-    }, [graph, commitSteps, t]);
-
-    const rfNodes = useMemo(
-        () => flowNodesFor({ nodes: graph.nodes, positions, selectedId, options: references.options, t, disabled, setSelectedId, setAdding, setCtxMenu }),
-        [graph.nodes, positions, selectedId, disabled, references.options, t],
-    );
-
-    /**
-     * The step actions StepNodeBase draws on hover. It reads them from this
-     * context in the automation builder too, so providing it here is all it takes
-     * for an app step to behave like an automation step.
-     */
-    const nodeRuntime = useMemo(() => ({
-        onDeleteNode: disabled ? null : removeStep,
-        onDuplicateNode: disabled ? null : duplicateStep,
-        // No partial execution, pinning, detaching or inline layers here — the
-        // context's own defaults cover every one of those.
-        attachedIds: new Set<string>(),
-    }), [disabled, removeStep, duplicateStep]);
-
-    const rfEdges = useMemo(() => graph.edges.map((e) => ({
-        id: e.id, source: e.from, target: e.to, type: 'smoothstep',
-    })), [graph.edges]);
-
-    const nodeTypes = useMemo(() => ({ [NODE_TYPES_KEY]: StepFlowNode }), []);
-    const rootEmpty = graph.nodes.filter((n) => n.prefix === '').length === 0;
-
     return (
-        <NodeRuntimeContext.Provider value={nodeRuntime}>
-        <div className="flex h-full min-h-[420px] w-full gap-3" data-action-flow>
-            <FlowBodySection rfNodes={rfNodes} rfEdges={rfEdges} nodeTypes={nodeTypes} disabled={disabled} onConnect={onConnect} setSelectedId={setSelectedId} setAdding={setAdding} rootEmpty={rootEmpty} t={t} />
+        <div className="studio-action-editor" data-action-flow>
+            <div className="studio-action-split">
+                <ActionOutline nodes={graph.nodes} selected={selectedId} options={references.options}
+                    select={(id) => { setSelectedId(id); setAdding(null); }}
+                    add={disabled ? undefined : setAdding} menu={disabled ? undefined : setCtxMenu} />
+                <aside aria-label={t('studio_logic.properties', 'Settings')}>
+                    {adding ? (
+                        <StepPalette
+                            onPick={(kind) => addStep(kind, adding.prefix, indexAfter(graph, adding.after))}
+                            onCancel={() => setAdding(null)}
+                        />
+                    ) : selected ? (
+                        <SelectedStepPanel
+                            t={t} selected={selected} disabled={disabled} canMoveEarlier={canMove(graph, selected.id, -1)} canMoveLater={canMove(graph, selected.id, 1)}
+                            onMove={(delta) => moveStep(selected.id, delta)} onRemove={() => removeStep(selected.id)} onPatch={(next) => patchStep(selected.id, next)}
+                            definition={definition} node={node} screens={screens} formFields={formFields} actionId={actionId}
+                        />
+                    ) : (
+                        <PickOrAddStep t={t} disabled={disabled} onAdd={() => setAdding({ prefix: '' })} />
+                    )}
+                </aside>
 
-            <aside className="w-[300px] shrink-0 overflow-y-auto rounded-md border border-[var(--border-subtle)] p-3">
-                {adding ? (
-                    <StepPalette
-                        onPick={(kind) => addStep(kind, adding.prefix, indexAfter(graph, adding.after))}
-                        onCancel={() => setAdding(null)}
-                    />
-                ) : selected ? (
-                    <SelectedStepPanel
-                        t={t} selected={selected} disabled={disabled} canMoveEarlier={canMove(graph, selected.id, -1)} canMoveLater={canMove(graph, selected.id, 1)}
-                        onMove={(delta) => moveStep(selected.id, delta)} onRemove={() => removeStep(selected.id)} onPatch={(next) => patchStep(selected.id, next)}
-                        definition={definition} node={node} screens={screens} formFields={formFields} actionId={actionId}
-                    />
-                ) : (
-                    <PickOrAddStep t={t} disabled={disabled} onAdd={() => setAdding({ prefix: '' })} />
-                )}
-            </aside>
-
-            {/* The automation builder's own right-click menu, unchanged. */}
+            </div>
             {ctxMenu ? <StepContextMenu menu={ctxMenu} disabled={disabled} onDuplicate={duplicateStep} onDelete={removeStep} onClose={() => setCtxMenu(null)} /> : null}
         </div>
-        </NodeRuntimeContext.Provider>
     );
 }

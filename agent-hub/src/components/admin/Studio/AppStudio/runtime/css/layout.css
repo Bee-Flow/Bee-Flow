@@ -147,13 +147,15 @@
     }
     /* A full-height section is a desktop affordance. On a phone the grid stacks,
        so keeping the fixed height would squash both panes of a split into a few
-       unreadable lines each — fall back to the ordinary flowing layout. */
-    .app-section-fill {
+       unreadable lines each — fall back to the ordinary flowing layout.
+       A code screen has one isolated frame which manages its own responsive layout.
+       Release its parent and the browser gives it just 150px of height. */
+    .app-section-fill:not(:where([data-app-screen-kind='code'] *)) {
         flex: none !important;
         min-height: 0 !important;
         grid-template-rows: none !important;
     }
-    .app-section-fill > .app-node {
+    .app-section-fill:not(:where([data-app-screen-kind='code'] *)) > .app-node {
         flex: none !important;
     }
     /* A horizontal pane is a sidebar-plus-detail, and on a phone there is no
@@ -384,4 +386,45 @@
     position: sticky;
     bottom: var(--app-sticky-offset, 0px);
     align-self: end;
+}
+
+/*
+ * A dashboard runs inside its own viewport. A wide browser can still leave it
+ * very little room beside the builder or navigation. Keep an automatic row of
+ * three metrics together and stack its chart and grid before labels get lost.
+ * Manual grids, authored breakpoints and the edit canvas keep their placements.
+ */
+.app-runtime[data-app-screen-kind='dashboard']:not([data-app-edit]) > div >
+    .app-grid:not(.app-grid--manual, [class*="app-cols-"], :has(> [class*="app-span-md-"], > [class*="app-span-sm-"])) {
+    container: studio-report / inline-size;
+}
+
+@container studio-report (max-width: 860px) {
+    .app-runtime > div > .app-grid > .app-span-5[data-app-type='chart']:has(+ .app-span-7[data-app-type='data_grid']),
+    .app-runtime > div > .app-grid > .app-span-5[data-app-type='chart'] + .app-span-7[data-app-type='data_grid'] {
+        grid-column: 1 / -1 !important;
+    }
+}
+
+@media (min-width: 640px) {
+    @container studio-report (min-width: 540px) {
+        .app-runtime > div > .app-grid:has(> .app-span-4 + .app-span-4 + .app-span-4) > [data-app-type='stat'].app-span-4 {
+            grid-column: span 4 / span 4 !important;
+        }
+    }
+}
+
+@container studio-report (max-width: 539.98px) {
+    .app-runtime > div > .app-grid > [data-app-type='stat']:is(.app-span-4, .app-span-6) {
+        grid-column: 1 / -1 !important;
+    }
+}
+
+.app-runtime[data-app-screen-kind='dashboard'] > div > .app-grid > .app-node[data-app-type='stat'] { container: studio-metric / inline-size; }
+@container studio-metric (max-width: 242px) {
+    /* AppStat keeps the optional icon beside one column containing the label and amount.
+       Leave the existing app markup and its public styling hooks intact. */
+    .app-stat > span:has(> svg) { display: none; }
+    .app-stat > div > :first-child { overflow-wrap: anywhere; }
+    .app-stat > div > .items-baseline > .truncate { font-size: clamp(16px, 9.5cqi, 22px); font-variant-numeric: tabular-nums; }
 }

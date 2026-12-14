@@ -71,7 +71,10 @@ test('the validator takes a database source by its words, refuses a query, a cre
     assert.ok(errors(connector(PG({ relation: 'a\nb' }))).some((e) => /relation/.test(e)));
     assert.ok(errors(connector(PG({ columns: ['a', 'a'] }))).some((e) => /twice/.test(e)));
     assert.ok(errors(connector(PG({ columns: [] }))).some((e) => /1 to 400 column names/.test(e)));
-    assert.ok(errors(connector({ engine: 'firebird', connection: CONN, relation: 'T', columns: ['A'] })).some((e) => /not used by a firebird source/.test(e)));
+    const firebird = { engine: 'firebird', relation: 'T', columns: ['A'] };
+    assert.deepEqual(errors(connector(firebird)), []);
+    assert.deepEqual(errors(connector({ ...firebird, connection: CONN })), []);
+    assert.ok(errors(connector({ ...firebird, connection: 'invalid' })).some((e) => e.includes('saved database connections')));
     assert.equal(isIdentifier('x'.repeat(129)), false);
     assert.equal(isIdentifier('with\u0000nul'), false);
     for (const name of HOSTILE) assert.equal(isIdentifier(name), true, `${name} is a name: quoting makes it harmless`);

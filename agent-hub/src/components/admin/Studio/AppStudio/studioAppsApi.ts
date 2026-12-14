@@ -8,7 +8,7 @@
 import { createJsonResource } from '@/api/client';
 import type { JsonResourceError } from '@/api/client';
 import { errorBodyRecord, errorMessage, errorStatus } from '@/utils/caughtError';
-import { apiJson, apiUrl } from '@/api/typedRequest';
+import { apiJson, apiUrl, type ApiBody } from '@/api/typedRequest';
 import { managedRefusalOf } from '@/utils/managedPart';
 import { fromError } from '@/components/shared/managedPart';
 import type { AppDefinition } from './inspector/appDefinition';
@@ -37,13 +37,7 @@ function goLiveResult(err: unknown): Record<string, unknown> | null {
 }
 
 /** The fields a new app can start with. */
-interface NewAppBody {
-    name?: string;
-    description?: string;
-    icon?: string;
-    accentColor?: string;
-    templateId?: string;
-}
+export type NewAppBody = ApiBody<'POST /api/studio-apps'>;
 
 interface AppExport {
     envelope: unknown;

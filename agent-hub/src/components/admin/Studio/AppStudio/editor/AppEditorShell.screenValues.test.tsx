@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render as rtlRender, screen, type RenderOptions } from '@testing-library/react';
+import { render as rtlRender, screen, type RenderOptions } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
@@ -100,29 +101,32 @@ const FORM_APP = {
 const app = { id: 'app-1', name: 'Claims', definition: FORM_APP, version: 1, isPublished: false };
 
 describe('de bewerk-canvas voedt de store die de testknop leest', () => {
-    const readValues = () => {
-        fireEvent.click(screen.getByRole('button', { name: 'read screen values' }));
+    const readValues = async (user = userEvent.setup()) => {
+        await user.click(await screen.findByRole('button', { name: 'read screen values' }, { timeout: 5000 }));
         return screen.getByTestId('screen-values-probe').textContent;
     };
 
-    it('publiceert de standaardwaarde zodra het formulier op de canvas staat', () => {
+    it('publiceert de standaardwaarde zodra het formulier op de canvas staat', async () => {
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
         // Neither `{}` nor `null`: the canvas is in edit mode and the form has announced itself with its seed.
-        expect(readValues()).toBe('{"title":"seed"}');
+        expect(await readValues()).toBe('{"title":"seed"}');
     });
 
-    it('…en wat er daarna getypt wordt, ook in bewerk-modus', () => {
+    it('…en wat er daarna getypt wordt, ook in bewerk-modus', async () => {
+        const user = userEvent.setup();
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
-        fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Typed on the canvas' } });
-        expect(readValues()).toBe('{"title":"Typed on the canvas"}');
+        const field = screen.getByLabelText('Title');
+        await user.clear(field);
+        await user.type(field, 'Typed on the canvas');
+        expect(await readValues(user)).toBe('{"title":"Typed on the canvas"}');
     });
 
-    it('een formulier dat NIET op de canvas staat blijft null — geen verzonnen lege waarden', () => {
+    it('een formulier dat NIET op de canvas staat blijft null — geen verzonnen lege waarden', async () => {
         // The counter-proof that keeps the two outcomes apart: `null` means "not on the screen" and `{}` means
         // "it is there and empty". Without this, the test above would also pass if readForm always returned
         // something.
         const other = { ...app, definition: { ...FORM_APP, screens: [{ ...FORM_APP.screens[0], sections: [{ ...FORM_APP.screens[0].sections[0], children: [] }] }] } };
         render(<AppEditorShell app={other} onClose={vi.fn()} />);
-        expect(readValues()).toBe('null');
+        expect(await readValues()).toBe('null');
     });
 });

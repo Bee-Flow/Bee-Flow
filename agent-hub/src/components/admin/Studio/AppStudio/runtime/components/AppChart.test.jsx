@@ -50,6 +50,14 @@ describe('AppChart', () => {
         expect(container.querySelector('svg.recharts-surface')).toBeTruthy();
     });
 
+    it('keeps an empty aggregate empty in a dashboard preview', () => {
+        const source = { kind: 'aggregate', tableId: 'tbl_sale01', aggregates: [{ fn: 'count', as: 'n' }] };
+        const dataState = { [dataCacheKey(source)]: { status: 'success', result: { rows: [] } } };
+        const { getByText, queryByText } = withRuntime(<AppChart node={chartNode({ source })} />, { mode: 'edit', dataState });
+        expect(getByText('No chart data yet.')).toBeTruthy();
+        expect(queryByText('Sample')).toBeNull();
+    });
+
     it('shows an empty state in run mode when unbound', () => {
         const node = chartNode({ source: { kind: 'static', value: [] }, series: [] });
         const { container, getByText } = withRuntime(<AppChart node={node} />, { mode: 'run' });
@@ -434,6 +442,25 @@ describe('AppChart - orientation', () => {
         // Value labels rendered by the LabelList.
         const labels = [...container.querySelectorAll('.recharts-label-list text')].map((t) => t.textContent);
         expect(labels).toContain('5');
+    });
+
+    it('shows every grouped amount, including the group with an empty category', () => {
+        const value = [{ label: 'East', open: 75 }, { label: null, open: 35 }];
+        const node = chartNode({ orientation: 'horizontal', source: { kind: 'static', value }, series: [{ key: 'open' }] });
+        const { container } = withRuntime(<AppChart node={node} />, { appDesign: { motion: 'none' } });
+        const ticks = container.querySelectorAll('.recharts-yAxis .recharts-cartesian-axis-tick');
+        expect(ticks.length).toBe(2);
+        expect(container.querySelectorAll('.recharts-bar-rectangle').length).toBe(2);
+        const amounts = [...container.querySelectorAll('.recharts-label-list text')].map((t) => t.textContent);
+        expect(amounts).toEqual(['75', '35']);
+    });
+
+    it('keeps missing and boolean groups when a maker switches to vertical columns', () => {
+        const value = [false, null, true].map((label, i) => ({ label, open: i + 1 }));
+        const node = chartNode({ source: { kind: 'static', value }, series: [{ key: 'open' }] });
+        const { container } = withRuntime(<AppChart node={node} />, { appDesign: { motion: 'none' } });
+        expect(container.querySelectorAll('.recharts-xAxis .recharts-cartesian-axis-tick')).toHaveLength(3);
+        expect(container.querySelectorAll('.recharts-bar-rectangle')).toHaveLength(3);
     });
 
     it('stacked horizontal bars stack and skip the per-segment labels', () => {

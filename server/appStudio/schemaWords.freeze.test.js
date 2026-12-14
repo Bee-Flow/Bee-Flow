@@ -47,18 +47,26 @@ const RELEASED = Object.freeze({
 
 /** The version being built: every word, in full. A new definition word of this release is added here. */
 const VERSION_5 = Object.freeze([
+    'componentTypes.estimate_sheet',
+    'componentTypes.resource_planner',
+    'componentTypes.work_queue',
     'itemShapes.filter_bar.fields.keys.measure',
     'itemShapes.filter_bar.fields.keys.path',
     'itemShapes.filter_bar.fields.values.type.dateRange',
     'itemShapes.filter_bar.fields.values.type.dimension',
     'itemShapes.filter_bar.fields.values.type.relativeDate',
     'keys.codePin.libraries',
+    'propValues.chart.valueFormat.auto',
+    'props.chart.framed',
     'props.chart.drill',
     'props.chart.drillTarget',
     'props.chart.interactions',
     'props.code_component.followFilters',
     'props.data_grid.exportable',
+    'props.data_grid.framed',
     'props.filter_bar.target',
+    'props.input_relation.valueFrom',
+    'props.input_textarea.dictation',
     'props.pivot.exportable',
     'props.pivot.matrixColumns',
     'props.pivot.matrixMeasures',
@@ -66,8 +74,10 @@ const VERSION_5 = Object.freeze([
     'props.pivot.subtotals',
     'props.stat.drillTarget',
     'stepFields.code.language',
+    'stepFields.code.purpose',
     'stepFields.send_view.guard',
     'stepKinds.send_view',
+    'values.nav.style.workspace',
     'values.screen.kind.code',
 ]);
 

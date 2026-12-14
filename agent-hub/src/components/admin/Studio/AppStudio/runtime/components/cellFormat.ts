@@ -12,6 +12,7 @@
  */
 
 import useTranslation from '@/hooks/useTranslation';
+import { measureFormatOptions } from '../measureBinding';
 import { LEGACY, formatContext, formatDate, formatNumber, localeDateArgs, useAppFormat } from '../appFormat';
 import { percentCellText, periodCellText } from './periodCell';
 import type { AppFormat } from '../appFormat';
@@ -51,9 +52,10 @@ function cellFormatters(app: AppFormat | null, options: unknown): CellFormatters
  * words of a cell of a measure answer (periodCell.ts): a period of a split column (`periodLevel`),
  * or a share or change in % as a percentage (`measurePercent`), in the app's language; else null.
  */
-export function useCellFormatters(col: { formatOptions?: unknown; periodLevel?: string; measurePercent?: boolean } | null | undefined): CellFormatters & { period: (value: unknown, format: string | undefined) => string | null } {
+export function useCellFormatters(col: { formatOptions?: unknown; periodLevel?: string; measurePercent?: boolean; measureFormat?: unknown } | null | undefined): CellFormatters & { period: (value: unknown, format: string | undefined) => string | null } {
     const app = useAppFormat();
     const { t, locale } = useTranslation();
     const periodLocale = localeDateArgs(app, {})[0] || locale || undefined;
-    return { ...cellFormatters(app, col?.formatOptions), period: (value, format) => periodCellText(value, format, col?.periodLevel, periodLocale, t) ?? percentCellText(value, format, col?.measurePercent, periodLocale) };
+    const options = col?.formatOptions ?? measureFormatOptions(col?.measureFormat, app?.currency);
+    return { ...cellFormatters(app, options), period: (value, format) => periodCellText(value, format, col?.periodLevel, periodLocale, t) ?? percentCellText(value, format, col?.measurePercent, periodLocale) };
 }

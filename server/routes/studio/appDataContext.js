@@ -19,6 +19,7 @@ const { queryWithComputed } = require('../../core/dataEngine/computedRead.mts');
 const { isQueryTimeout, QUERY_TIMEOUT } = require('../../core/dataEngine/queryTimeout.mts');
 const { fillLinkedRecords } = require('../../core/dataEngine/relationRead.mts');
 const rlsGateway = require('../../appStudio/rlsGateway');
+const { isLayerTable } = require('../../appStudio/warehouse/aiRowGate.mts');
 const dataReadRunner = require('../../appStudio/dataReadRunner');
 const datatableSource = require('../../appStudio/datatableSource');
 const { resolveAudienceContext } = require('../../auth/audience');
@@ -257,6 +258,8 @@ function publicTable(t, role) {
         key: t.key,
         name: t.name,
         icon: t.icon ?? null,
+        // AI step editors offer only these ids. Keep the model layer and all access rules private.
+        ...(role === 'owner' && !isLayerTable(t) ? { aiLookupEligible: true } : {}),
         ...(/** @type {{ layer?: unknown }} */ (t).layer === 'raw' ? { layer: 'raw' } : {}), // the editor never offers a raw table to a code component
         fields: (Array.isArray(t.fields) ? t.fields : []).filter((f) => rlsGateway.canReadField(t, role, f.key)).map((f) => ({
             id: f.id,

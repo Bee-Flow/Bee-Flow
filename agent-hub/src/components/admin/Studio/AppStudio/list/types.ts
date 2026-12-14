@@ -26,6 +26,7 @@ export interface StudioTemplate {
     title: string;
     description?: string;
     category?: string;
+    tags?: string[];
     icon?: string;
     /** 'captured' = made from one of the organisation's own apps. */
     source?: string;
@@ -34,9 +35,10 @@ export interface StudioTemplate {
 
 /** Passed through onCreated → onOpen so a remix can focus the AI builder. */
 export interface OpenOptions {
-    remix: boolean;
-    templateId: string;
+    remix?: boolean;
+    templateId?: string;
     prompt: string;
+    brief?: import('../creation/designBrief').PreparedBrief;
 }
 
 /** What a picked template file or app archive says about itself (importExport.filePreview). */

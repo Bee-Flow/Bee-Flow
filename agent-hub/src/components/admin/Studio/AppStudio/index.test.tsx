@@ -103,7 +103,7 @@ describe('AppStudioSection', () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         const onEditingChange = vi.fn();
-        render(
+        const { rerender } = render(
             <AppStudioSection onNavigate={onNavigate} onEditingChange={onEditingChange} />,
         );
 
@@ -127,6 +127,8 @@ describe('AppStudioSection', () => {
         // one was the odd man out.
         await waitFor(() => expect(onEditingChange).toHaveBeenLastCalledWith(true));
         expect(onNavigate).toHaveBeenCalledWith('studio/apps/app-1');
+        rerender(<AppStudioSection initialAppId="app-1" onNavigate={onNavigate} onEditingChange={onEditingChange} />);
+        expect(studioAppsApi.getApp).toHaveBeenCalledTimes(1);
     });
 
     it('auto-opens the editor for initialAppId (deep link)', async () => {

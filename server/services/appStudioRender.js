@@ -319,7 +319,7 @@ try {
  * deliberately has no route to this server, so EVERY url under the fake origin
  * is answered in-process; any other request goes through the host screen.
  */
-async function captureDocument({ doc, assets, viewport, fulfil = null, target = null }) {
+async function captureDocument({ doc, assets, viewport, fulfil = null, target = null, journey = [] }) {
     const browserProvider = require('./browserProvider');
     const consoleErrors = [], pageErrors = [];
     const frames = require('./appStudioRenderFrameLog.mts').frameConsoleCollector(); // the React block frames' console
@@ -365,11 +365,13 @@ async function captureDocument({ doc, assets, viewport, fulfil = null, target = 
                 { timeout: MOUNT_WAIT_MS, polling: 100 },
             ).catch((e) => bestEffort('services/appStudioRender:captureDocument#2', e));
             await require('./appStudioRenderCode.mts').settle(page, SETTLE_MS, MOUNT_WAIT_MS); // a code component on its own: until it drew
+            const interaction = await require('./appStudioRenderJourney.mts').playComponentJourney(page, journey);
             await waitForFonts(page);
 
             const mountError = await page.evaluate(() => window.__bfMountError || null).catch((e) => fallback('services/appStudioRender:captureDocument#3', e, null));
             const { png, note } = await shoot(page, target);
-            return { png, mountError, consoleErrors, pageErrors, frameLog: await frames.read(page), cropNote: note, code: await require('./appStudioRenderCode.mts').readCodeOutcome(page) };
+            const code = await require('./appStudioRenderCode.mts').readCodeOutcome(page);
+            return { png, mountError, consoleErrors, pageErrors, frameLog: await frames.read(page), cropNote: note, code: code && interaction ? { ...code, interaction } : code };
         },
     );
 }
@@ -466,9 +468,10 @@ function unavailable(reason, code) {
  *   model?: (Omit<DataModel, 'roles'> & { roles?: unknown }) | null, screenId?: string | null, asRole?: string | null,
  *   viewport?: 'desktop' | 'tablet' | 'mobile' | string | { width: number, height: number },
  *   deps?: Partial<ReturnType<typeof defaultDeps>> & { files?: Parameters<typeof makeFileFulfil>[1] } | null,
+ *   journey?: import('./appStudioProbe.mts').ProbeStep[],
  *   view?: Record<string, unknown> | null, code?: Record<string, unknown> | null, viewerId?: string | null }} [input]
  */
-async function renderAppScreenshot({ app = null, definition = null, model = null, screenId = null, asRole = null, viewport = 'desktop', deps = null, view: rawView = null, code = null, viewerId = null } = {}) {
+async function renderAppScreenshot({ app = null, definition = null, model = null, screenId = null, asRole = null, viewport = 'desktop', deps = null, view: rawView = null, code = null, viewerId = null, journey = [] } = {}) {
     try {
         const d = { ...defaultDeps(), ...(deps || {}) };
 
@@ -536,7 +539,7 @@ async function renderAppScreenshot({ app = null, definition = null, model = null
 
         const target = view && (view.nodeId || view.openModal) ? { nodeId: view.nodeId, fullPage: !!view.openModal } : null;
         const fulfil = makeFileFulfil(app && app.id ? app : null, (deps && deps.files) || {});
-        const shot = await require('./screenSlots.mts').withScreenSlot(() => withHardTimeout(d.capture({ doc, assets, viewport: vp, fulfil, target }), d.hardTimeoutMs));
+        const shot = await require('./screenSlots.mts').withScreenSlot(() => withHardTimeout(d.capture({ doc, assets, viewport: vp, fulfil, target, journey: code && !app ? journey : [] }), d.hardTimeoutMs));
         if (!shot || !shot.png) {
             return unavailable(shot && shot.mountError
                 ? `the screen failed to mount: ${shot.mountError}`

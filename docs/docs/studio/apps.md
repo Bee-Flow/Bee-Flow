@@ -4,13 +4,15 @@ title: App Studio
 
 # App Studio
 
-App Studio lets you build internal apps — trackers, dashboards, intake forms, small
-tools — inside Bee Flow, without writing code. Describe what you need and the AI
-builds the whole thing: a data model, sample data, the screens, and the logic that
-ties them together. Then you refine it visually. When a formula is not enough, a step can
-run a few lines of JavaScript over the data you hand it (see
-[Logic and steps](./apps-logic.md#run-code)); an app is otherwise a structured description,
-never free HTML or scripts on the page.
+Describe who will use your app, the decisions they need to make and the work they
+should be able to finish. The builder can create the tables, screens, reusable components
+and actions together. You can also start with your own data or a template and work visually.
+
+Bee Flow handles sign-in, data access, AI calls and publishing. When your organisation
+allows [code components](./apps-code.md#code-components), the builder can write
+complete React screens and place them in the app. You can use the app and refine it
+in plain language without opening the source. [Logic](./apps-logic.md) shows what
+happens when someone uses each control.
 
 URL: `/app/studio/apps` · end-users open a published app at `/app/apps/:id`.
 
@@ -42,7 +44,39 @@ Choose **Import app** in the Apps toolbar and select the JSON file. You can give
 
 ## Build with AI
 
-Open **Studio → Apps → New**, then describe the app in the builder chat:
+Open **Studio → Apps → Build with AI**. Describe the people and the task, select a visual
+direction and choose how to build.
+
+- **AI chooses** lets the builder combine visual components and custom screens.
+- **Visual editor** asks for standard components you can edit directly.
+- **Custom with AI** asks the builder to design and write the app, including its own
+  reusable components and logic. Your organisation must allow custom code for this option
+  to work. A custom screen still uses the app's tables, actions and permissions.
+
+For example, try “Build a sales pipeline with a column for each stage and a detail panel.
+Let me mark an opportunity as won. Create three fictional opportunities and show how the
+total changes. Show a compact list on a phone.” After the builder finishes, switch to
+**Preview**, change one record and reopen it. Use fictional data for this check as
+actions in Preview can change the app's records.
+
+Use **All styles** to see every preset, or leave **Let AI design it** selected to give the
+builder a free hand. **Continue to builder** creates a draft app with the selected colours,
+type and navigation. Your own request stays editable. Select **View instructions** to
+read the extra design and testing instructions. Clear **Include these instructions with
+my request** to send only your own words. Select **Send request** when ready. With **Just advise**,
+the assistant answers questions and leaves the draft unchanged. If you ask for a plan, review it before starting
+the build.
+
+When you come back to **Studio → Apps**, search by name or description. Use the
+access filter to separate your apps, apps you co-edit and apps you can run. You can
+also filter by publication status or sort by name. A shared app opens for use. A
+card you can edit opens the builder.
+
+For a new screen in an existing app, open **Data → Tables**,
+open the table's details and choose **Build a screen with AI**. The prepared message
+references the table by ID. It includes no sample records.
+
+Here is an example of a first request.
 
 > "Build a ticket tracker. Tickets have a title, status (open/in-progress/done),
 > priority, and an assignee. A kanban board grouped by status, a form to file a new
@@ -52,7 +86,8 @@ The AI builds it end to end:
 
 - **Data model** — it designs tables with typed fields (text, number, date, select,
   relation, file, …), relations between tables, and per-role access rules.
-- **Sample data** — it seeds realistic demo rows so the app isn't empty.
+- **Sample data** — the owner can explicitly ask for linked fictional records in app
+  tables. Raw tables are filled by source loads and model tables by refreshes.
 - **Screens & components** — forms, tables, data grids, charts, kanban boards,
   calendars, record-detail views, stats, and more, wired to your data.
 - **Actions** — buttons and forms that create/update records, run one of your
@@ -89,7 +124,7 @@ uses one of them, it reads the full description of that item. It can change one 
 action without sending the whole action again, move and remove sections, reorder screens, remove
 a dataset, list the files uploaded to the app, and set the shell, the variables and the
 triggers. It cannot write the signing secret of a webhook, the list of hosts a link may open,
-the setting for server steps, the watchers (in the Logic view, see Advanced mode below), or the credentials of a connector:
+the setting for server steps, the watchers (in the Logic view), or the credentials of a connector:
 you set those yourself.
 
 Every AI turn is one undo step, and the builder writes **checkpoints** you can revert
@@ -128,12 +163,13 @@ you hover or select it.
 ### Advanced mode
 
 By default the editor describes an app's behaviour in plain words and lets the AI builder change
-it. Open the **⋯** menu in the header and turn on **Advanced mode** ("Show the step-by-step logic
-editors") to get the step editors. The choice is remembered per user and is off until you turn it on.
+it. Turn on **Advanced mode** in a component's **Behaviour** tab or in the **⋯** menu in the
+header to access additional settings in the inspector. This choice applies throughout the editor
+and is remembered per user.
 
 With Advanced mode off:
 
-- The header has no **Logic** view.
+- The **Logic** view remains available. Search by screen, action or table and review the steps behind an interaction.
 - The **Behaviour** tab of the inspector shows one sentence per event of the selected component, for
   example "adds a row to Requests when it is clicked". **Change with AI** (or **Set up with AI**,
   when nothing is wired yet) writes a message in the builder chat for you to finish. It never sends it.
@@ -141,8 +177,7 @@ With Advanced mode off:
   when a screen opens, timers, watchers and table triggers.
 - **Run history** in the **⋯** menu opens the list of runs only (see [Runs](#runs-what-happened-when-an-action-ran)).
 
-With Advanced mode on, the Logic view, the **Actions** and **Logic** sections of the inspector and the
-triggers of a screen show as before. A React block or custom block shows a short summary in the
+Advanced mode adds the **Actions** and **Logic** sections to the inspector and shows the triggers of a screen. A React block or custom block shows a short summary in the
 inspector; its source and stylesheet are under **Advanced**.
 
 ### When a step fails
@@ -150,7 +185,7 @@ inspector; its source and stylesheet are under **Advanced**.
 A step that fails stops its action and shows the real reason: "Record not found",
 "The AI provider had a temporary problem", or, for an unexpected fault, a short
 reference you can quote to your administrator (it is also in the server log). Three
-settings change that, per step, in the action flow editor:
+settings in the action editor control how Bee Flow handles a failure.
 
 - **If it fails, try again** (`retry`): try the step up to 3 more times, with a wait
   in between (1 second by default). Only failures a retry can help are tried again,
@@ -159,7 +194,7 @@ settings change that, per step, in the action flow editor:
   automation, asking for an approval, browsing, copying a document) are never retried,
   because a second attempt would do it twice.
 - **If it still fails** (`onError`): run fallback steps in the step's **If it fails**
-  branch on the canvas, then carry on with the rest of the action ("Fallback, then go
+  branch, then carry on with the rest of the action ("Fallback, then go
   on"), or end the action quietly after them ("Fallback, then stop"). The fallback
   steps can read the failure as `error.message`, `error.step`, `error.code` and
   `error.attempts`; outside that branch `error` is empty. A handled failure shows no
@@ -252,6 +287,14 @@ tier, tokens and cost (an estimate in the price's own currency; billing is separ
 - The mobile app's runs appear as one run per server step for now.
 
 ## Data tables, roles & access
+
+Open **Data → Tables** to find fields and relationships, or **Sources** and **Transform**
+to [load and shape source data](./apps-warehouse.md). Use **Measures** to [define a
+calculation and create a report](./apps-measures.md).
+
+As the owner, choose a role under **View as**, then **Check data access**. The counts
+use the saved access rules, while the editor's visual preview still uses your own data.
+For rules that refer to a specific person, select a person under **Access and privacy**.
 
 Open **Data** to design the data model directly: add tables and fields, define
 relations, and set **access**:

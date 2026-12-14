@@ -73,9 +73,9 @@ beforeEach(() => {
 });
 
 /** "New app" is its own chunk, loaded when it is first opened: open it and wait for its dialog. */
-async function openNewApp(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: /New app/ }));
-    await screen.findByRole('dialog', {}, { timeout: 5000 });
+async function openNewApp(user: ReturnType<typeof userEvent.setup>, name: string | RegExp = /New app/) {
+    await user.click(await screen.findByRole('button', { name }));
+    return within(await screen.findByRole('dialog', {}, { timeout: 5000 }));
 }
 
 describe('AppList', () => {
@@ -97,6 +97,51 @@ describe('AppList', () => {
         const sharedCard = screen.getByText('Team portal').closest('a');
         expect(sharedCard).not.toBeNull();
         expect(sharedCard!.getAttribute('href')).toBe('/app/apps/app-shared');
+    });
+
+    it('searches names and descriptions and keeps owner, builder and shared actions separate', async () => {
+        const co = { ...SHARED_APP, id: 'app-collab', name: 'Café orders', description: 'Week overview', buildRole: 'builder', isPublished: false };
+        asMock(studioAppsApi.listMine).mockResolvedValue({ apps: [OWNED_APP, co] });
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        const query = await screen.findByRole('searchbox', { name: 'Search apps' });
+        await user.type(query, 'weEK cafe');
+        expect(screen.getByText('Café orders')).toBeVisible();
+        expect(screen.queryByText('Team portal')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Actions for Café orders' })).toBeNull();
+        await user.selectOptions(screen.getByLabelText('Filter apps by access'), 'Co-editing');
+        await user.selectOptions(screen.getByLabelText('Publication status'), 'Published apps');
+        expect(screen.getByText('No matching apps')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+        expect(query).toHaveValue('');
+        await user.selectOptions(screen.getByLabelText('Sort apps'), 'Name A–Z');
+        expect(screen.getByText('Café orders').compareDocumentPosition(screen.getByText('My tracker')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        await user.selectOptions(screen.getByLabelText('Filter apps by access'), 'Shared with me');
+        expect(screen.getByText('Team portal').closest('a')).toHaveAttribute('href', '/app/apps/app-shared');
+        expect(screen.queryByText('Café orders')).toBeNull();
+        await user.selectOptions(screen.getByLabelText('Filter apps by access'), 'My apps');
+        expect(screen.getByRole('button', { name: 'Actions for My tracker' })).toBeVisible();
+        expect(onOpen).not.toHaveBeenCalled();
+        expect(studioAppsApi.listMine).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the card action menu separate from opening an app, including from the keyboard', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        const menu = await screen.findByRole('button', { name: 'Actions for My tracker' });
+        menu.focus();
+        await user.keyboard('{Enter}');
+        expect(await screen.findByRole('menuitem', { name: 'Open' })).toHaveFocus();
+        await user.keyboard('{ArrowDown}');
+        expect(screen.getByRole('menuitem', { name: 'Rename' })).toHaveFocus();
+        await user.keyboard('{Escape}');
+        expect(menu).toHaveFocus();
+        expect(onOpen).not.toHaveBeenCalled();
+        screen.getByRole('button', { name: 'My tracker' }).focus();
+        await user.keyboard('{Enter}');
+        expect(onOpen).toHaveBeenCalledOnce();
     });
 
     it('calls onOpen with the app when an owned card is clicked', async () => {
@@ -123,6 +168,58 @@ describe('AppList', () => {
         expect(onOpen.mock.calls[0][0]).toMatchObject({ id: 'app-built' });
     });
 
+    it('creates a draft app and hands the chosen design brief to the editor only', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        const modal = await openNewApp(user, 'Build with AI');
+        const next = modal.getByRole('button', { name: 'Continue to builder' });
+        expect(next).toBeDisabled();
+        await user.type(modal.getByLabelText('Name'), 'Fictional sales');
+        await user.click(modal.getByRole('button', { name: 'Sales' }));
+        await user.click(modal.getByRole('button', { name: 'Dark console' }));
+        expect(studioAppsApi.createApp).not.toHaveBeenCalled();
+        await user.click(next);
+        await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
+        expect(studioAppsApi.createApp).toHaveBeenCalledWith({ name: 'Fictional sales', designPreset: 'midnight' });
+        expect(onOpen.mock.calls[0][1].prompt).toContain('CRM');
+        expect(onOpen.mock.calls[0][1].prompt).toContain('midnight');
+        expect(onOpen.mock.calls[0][1].prompt).toContain('entire screens');
+        expect(onOpen.mock.calls[0][1].brief).toMatchObject({ direction: 'midnight', method: 'auto', request: expect.stringContaining('CRM') });
+    });
+
+    it('can ask AI to author an entire app from scratch and review the brief before sending it', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        const modal = await openNewApp(user, 'Build with AI');
+        await user.click(modal.getByRole('button', { name: 'Service desk' }));
+        await user.click(modal.getByRole('radio', { name: 'Custom with AI' }));
+        expect(onOpen).not.toHaveBeenCalled();
+        await user.click(modal.getByRole('button', { name: 'Continue to builder' }));
+        await waitFor(() => expect(onOpen).toHaveBeenCalledOnce());
+        const prompt = onOpen.mock.calls[0][1].prompt;
+        expect(onOpen.mock.calls[0][1].brief.method).toBe('code');
+        for (const piece of ['service desk', 'complete app', 'React screens', 'reusable components', 'role checks', 'fix errors']) {
+            expect(prompt).toContain(piece);
+        }
+    });
+
+    it('keeps a style from the full gallery when it folds back into the short list', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        render(<AppList onOpen={onOpen} />);
+        const modal = await openNewApp(user, 'Build with AI');
+        await user.click(modal.getByRole('button', { name: /All styles/ }));
+        await user.click(modal.getByRole('button', { name: 'Ledger' }));
+        await user.click(modal.getByRole('button', { name: 'Show fewer styles' }));
+        expect(modal.getByRole('button', { name: 'Ledger' })).toHaveAttribute('aria-pressed', 'true');
+        await user.click(modal.getByRole('button', { name: 'Sales' }));
+        await user.click(modal.getByRole('button', { name: 'Continue to builder' }));
+        expect(studioAppsApi.createApp).toHaveBeenCalledWith({ designPreset: 'ledger' });
+        expect(onOpen.mock.calls[0][1].prompt).toContain('ledger');
+    });
+
     it('New app modal shows the template gallery and creates from a template', async () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();
@@ -140,6 +237,31 @@ describe('AppList', () => {
         await user.click(screen.getByText('Ticket tracker'));
         await waitFor(() => expect(studioAppsApi.createApp).toHaveBeenCalledWith({ templateId: 'tpl_ticket' }));
         await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ id: 'app-new', name: 'Ticket tracker' }));
+    });
+
+    it('finds a starter by its tags, narrows to our own templates and opens the right app', async () => {
+        const user = userEvent.setup();
+        asMock(studioAppsApi.listTemplates).mockResolvedValue({ templates: [
+            { id: 'utpl_ours', title: 'Café projects', category: 'Data', source: 'captured' },
+            { id: 'app-project-desk', title: 'Project desk', tags: ['capacity'], category: 'Data', source: 'builtin' },
+        ] });
+        render(<AppList onOpen={vi.fn()} />);
+        await screen.findByText('My tracker');
+        await openNewApp(user);
+        await user.click(screen.getByRole('tab', { name: 'From template' }));
+        const search = await screen.findByRole('searchbox', { name: 'Search templates' });
+        await user.type(search, 'CAPACITY project');
+        expect(screen.queryByText('Café projects')).toBeNull();
+        expect(screen.getByText('Use template')).toBeVisible();
+        await user.selectOptions(screen.getByLabelText('Template category'), 'Our templates');
+        await user.click(screen.getByText('Clear search and filters'));
+        expect(search).toHaveValue('');
+        await user.type(search, 'cafe');
+        expect(screen.getByText('Café projects')).toBeVisible();
+        expect(screen.queryByText('Use template')).toBeNull();
+        await user.clear(search);
+        await user.click(screen.getByText('Use template'));
+        expect(studioAppsApi.createApp).toHaveBeenCalledWith({ templateId: 'app-project-desk' });
     });
 
     it('says so when a template installs its screens but not its data', async () => {
@@ -408,6 +530,9 @@ describe('AppList', () => {
 
         expect(await screen.findByText('Build your first app')).toBeInTheDocument();
         expect(screen.getByText(/AI can build it for you/i)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Start with a request' }));
+        expect(await screen.findByRole('dialog')).toBeVisible();
+        expect(screen.getByText('How to build')).toBeInTheDocument();
     });
 
     // Importing a file (a template or an app archive) and exporting a gallery

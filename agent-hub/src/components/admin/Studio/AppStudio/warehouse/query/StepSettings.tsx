@@ -4,6 +4,7 @@
  * here: the draft becomes a step (stepModel.ts) that the server checks with its kind's own check.
  */
 import type { ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import type { RecipeColumn } from '@/api/studioWarehouseModels';
@@ -93,8 +94,15 @@ function Form(props: FormProps) {
 
 export default function StepSettings({ draft, onChange, columns, rawTables, ready, adding, onApply, onCancel, disabled, extra, rows, pivotMax }: StepSettingsProps) {
     const { t } = useTranslation();
+    const form = useRef<HTMLFormElement>(null);
+    useEffect(() => {
+        if (form.current) {
+            form.current.focus({ preventScroll: true });
+            form.current.scrollIntoView?.({ block: 'nearest' });
+        }
+    }, []);
     return (
-        <form className="flex flex-col gap-3 rounded-lg border p-3 border-[var(--border-default)]" data-testid="step-settings" onSubmit={(e) => { e.preventDefault(); if (ready) onApply(); }}>
+        <form ref={form} tabIndex={-1} aria-label={choiceTitle(draft.kind, t)} className="flex flex-col gap-3 rounded-lg border p-3 border-[var(--border-default)]" data-testid="step-settings" onSubmit={(e) => { e.preventDefault(); if (ready && !disabled) onApply(); }}>
             <h3 className="text-sm font-medium text-[var(--text-primary)]">{choiceTitle(draft.kind, t)}</h3>
             <Form draft={draft} onChange={onChange} columns={columns} rawTables={rawTables} disabled={disabled} rows={rows} pivotMax={pivotMax} />
             {extra}

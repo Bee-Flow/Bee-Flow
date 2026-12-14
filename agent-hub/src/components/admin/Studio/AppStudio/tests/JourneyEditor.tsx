@@ -34,56 +34,73 @@ function nodeLabels(nodes: ScreenNodeInfo[], t: TranslateFn): Map<string, string
 
 interface Props {
     steps: JourneyStep[];
-    nodes: ScreenNodeInfo[];
+    nodes?: ScreenNodeInfo[];
     disabled?: boolean;
     onChange: (steps: JourneyStep[]) => void;
 }
 
+interface TargetProps {
+    step: JourneyStep;
+    nodes?: ScreenNodeInfo[];
+    labels: Map<string, string>;
+    disabled?: boolean;
+    patch: (p: Partial<JourneyStep>) => void;
+}
+
+function Target({ step, nodes, labels, disabled, patch }: TargetProps) {
+    const { t } = useTranslation();
+    if (step.kind === 'waitText') {
+        return <TextField aria-label={t('studio_tests.step_text', 'Text')} value={step.value} maxLength={200} disabled={disabled} onChange={e => patch({ value: e.target.value })} />;
+    }
+    if (!nodes) {
+        const name = t('studio_tests.component_control', 'Button or field label');
+        return <TextField aria-label={name} placeholder={name} maxLength={160} value={step.node} disabled={disabled} onChange={e => patch({ node: e.target.value })} />;
+    }
+    return (
+        <Select wrapperClassName="w-full" aria-label={t('studio_tests.step_node', 'Part of the screen')} value={step.node} disabled={disabled} onChange={e => patch({ node: e.target.value })}>
+            <option value="">-</option>
+            {nodes.map(n => <option key={n.id} value={n.id}>{labels.get(n.id)}</option>)}
+            {step.node && !labels.has(step.node) ? <option value={step.node}>{t('studio_tests.step_node_gone', 'A part that is no longer on the screen')}</option> : null}
+        </Select>
+    );
+}
+
+/** Screen tests have a node catalogue. In an isolated component the AI or the owner names visible controls. */
 export default function JourneyEditor({ steps, nodes, disabled, onChange }: Props) {
     const { t } = useTranslation();
-    const labels = nodeLabels(nodes, t);
+    const labels = nodeLabels(nodes ?? [], t);
     const set = (i: number, patch: Partial<JourneyStep>) => onChange(steps.map((s, k) => (k === i ? { ...s, ...patch } : s)));
-    const add = () => onChange([...steps, { kind: 'click', node: nodes[0]?.id ?? '', value: '' }]);
+    const add = () => onChange([...steps, { kind: 'click', node: nodes?.[0]?.id ?? '', value: '' }]);
+    const full = nodes ? !nodes.length || steps.length >= 50 : steps.length >= 8;
     return (
-        <div className="flex flex-col gap-2" data-testid="journey-editor">
+        <div className="@container flex flex-col gap-2" data-testid="journey-editor">
             <p className="text-xs font-medium text-[var(--ui-text-muted)]">{t('studio_tests.journey_title', 'Steps')}</p>
+            {!nodes && <p className="text-xs text-[var(--ui-text-subtle)]">{t('studio_tests.component_journey', 'Use the exact button label, field label or placeholder. Each label must identify one control. You can add up to eight steps.')}</p>}
             {steps.length ? (
-                <table className="w-full text-xs">
-                    <tbody className="divide-y divide-[var(--border-default)]">
-                        {steps.map((s, i) => (
-                            <tr key={i} className="align-top text-[var(--text-primary)]" data-journey-step={i}>
-                                <td className="w-6 py-2 pr-2 text-[var(--text-tertiary)]">{i + 1}</td>
-                                <td className="py-2 pr-2">
-                                    <Select
-                                        wrapperClassName="min-w-[9.5rem]" aria-label={t('studio_tests.step_kind', 'What the step does')} value={s.kind} disabled={disabled}
-                                        onChange={(e) => set(i, { kind: e.target.value as StepKind })}
-                                    >
-                                        {STEP_WORDS.map(([kind, key, english]) => <option key={kind} value={kind}>{t(key, english)}</option>)}
-                                    </Select>
-                                </td>
-                                <td className="w-full py-2 pr-2">
-                                    {s.kind === 'waitText' ? (
-                                        <TextField aria-label={t('studio_tests.step_text', 'Text')} value={s.value} disabled={disabled} onChange={(e) => set(i, { value: e.target.value })} />
-                                    ) : (
-                                        <Select wrapperClassName="w-full" aria-label={t('studio_tests.step_node', 'Part of the screen')} value={s.node} disabled={disabled} onChange={(e) => set(i, { node: e.target.value })}>
-                                            <option value="">-</option>
-                                            {nodes.map((n) => <option key={n.id} value={n.id}>{labels.get(n.id)}</option>)}
-                                            {s.node && !nodes.some((n) => n.id === s.node) ? <option value={s.node}>{t('studio_tests.step_node_gone', 'A part that is no longer on the screen')}</option> : null}
-                                        </Select>
-                                    )}
-                                </td>
-                                <td className="py-2 pr-2">
-                                    {s.kind === 'fill' ? <TextField aria-label={t('studio_tests.step_value', 'What is typed')} value={s.value} disabled={disabled} onChange={(e) => set(i, { value: e.target.value })} /> : null}
-                                </td>
-                                <td className="py-2">
-                                    <IconButton icon={Trash2} label={t('studio_tests.step_remove', 'Remove this step')} size="sm" disabled={disabled} onClick={() => onChange(steps.filter((_, k) => k !== i))} />
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                <ol className="divide-y divide-[var(--border-default)] text-xs">
+                    {steps.map((s, i) => (
+                        <li key={i} className="flex items-start gap-2 py-2 text-[var(--text-primary)]" data-journey-step={i}>
+                            <span className="w-4 py-2 text-[var(--text-tertiary)]">{i + 1}</span>
+                            <div className="flex min-w-0 flex-1 flex-col gap-2 @min-[520px]:flex-row">
+                                <Select
+                                    wrapperClassName="min-w-[9.5rem]" aria-label={t('studio_tests.step_kind', 'What the step does')} value={s.kind} disabled={disabled}
+                                    onChange={(e) => set(i, { kind: e.target.value as StepKind, value: '' })}
+                                >
+                                    {STEP_WORDS.map(([kind, key, english]) => <option key={kind} value={kind}>{t(key, english)}</option>)}
+                                </Select>
+                                <div className="min-w-0 flex-1">
+                                    <Target step={s} nodes={nodes} labels={labels} disabled={disabled} patch={p => set(i, p)} />
+                                </div>
+                                {s.kind === 'fill' && <div className="min-w-0 flex-1">
+                                    <TextField aria-label={t('studio_tests.step_value', 'What is typed')} maxLength={500} value={s.value} disabled={disabled} onChange={(e) => set(i, { value: e.target.value })} />
+                                </div>}
+                            </div>
+                            <IconButton icon={Trash2} label={t('studio_tests.step_remove', 'Remove this step')} size="sm" disabled={disabled} onClick={() => onChange(steps.filter((_, k) => k !== i))} />
+                        </li>
+                    ))}
+                </ol>
             ) : <p className="text-xs text-[var(--ui-text-subtle)]">{t('studio_tests.journey_empty', 'No steps: the screen is only opened and read.')}</p>}
-            <div><Button size="sm" icon={Plus} onClick={add} disabled={disabled || !nodes.length}>{t('studio_tests.step_add', 'Add a step')}</Button></div>
+            <div><Button size="sm" icon={Plus} onClick={add} disabled={disabled || full}>{t('studio_tests.step_add', 'Add a step')}</Button></div>
         </div>
     );
 }

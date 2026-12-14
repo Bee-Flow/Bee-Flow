@@ -25,7 +25,7 @@ export const APPLY = 'Apply this change';
 export const SKIP = 'Leave it as it is';
 
 /** The card's words in the person's language, said once per turn (heldCardWords) and kept on the draft as `_cardWords`. */
-export type CardWords = { apply: string; skip: string; headers: Record<string, string> };
+export type CardWords = { apply: string; skip: string; headers: Record<string, string>; code: Record<string, string> };
 const HEADER_KEYS: Record<string, string> = {
     'Confirm change': 'studio_builder_lines.held_header',
     'Confirm change to the live app': 'studio_builder_lines.held_header_live',
@@ -39,10 +39,12 @@ export async function heldCardWords(locale: string | null | undefined, getTransl
     const say = (key: string) => sayTurnLine(locale, { key }, getTranslate);
     const headers: Record<string, string> = {};
     for (const [en, key] of Object.entries(HEADER_KEYS)) headers[en] = await say(key);
-    return { apply: await say('studio_builder_lines.held_apply'), skip: await say('studio_builder_lines.held_skip'), headers };
+    const code: Record<string, string> = {};
+    for (const key of ['live', 'ai', 'external', 'separate']) code[key] = await say('studio_builder_lines.code_' + key);
+    return { apply: await say('studio_builder_lines.held_apply'), skip: await say('studio_builder_lines.held_skip'), headers, code };
 }
 
-const wordsOf = (draft: unknown): CardWords | null => {
+export const wordsOf = (draft: unknown): CardWords | null => {
     const w = isObj(draft) ? draft._cardWords : null;
     return isObj(w) && typeof w.apply === 'string' && typeof w.skip === 'string' && isObj(w.headers) ? w as CardWords : null;
 };

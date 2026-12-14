@@ -11,6 +11,11 @@ const { COLOR_ROLES } = require('./styleKnobs');
 const { formatOptionsSpec } = require('./objectShapes');
 const { sharedColumnItemShape } = require('./columnItemShape');
 
+const framed = {
+    type: 'boolean', default: false, since: 5,
+    description: 'Show a panel with theme colours, corners and a subtle shadow.',
+};
+
 const ANALYTICS_SPECS = {
     // ── v2 data & visualization ──────────────────────────────────────────
     data_grid: {
@@ -19,6 +24,7 @@ const ANALYTICS_SPECS = {
         description: 'A powerful table over an array of objects: sortable/filterable columns, paging, selection, search and row actions.',
         events: ['onRowClick', 'onRowSelect'],
         props: {
+            framed,
             showViewOptions: { type: 'boolean', since: 3, description: 'False hides the View menu. Defaults to true.' },
             exportable: { type: 'boolean', default: false, since: 5, description: 'Offers a download of what this grid shows over measures. It is CSV or a spreadsheet, for the people who see it, under their own access. Off by default; switched on, it is a line of the check before publication.' },
             source: { type: 'binding', default: { kind: 'static', value: [] } },
@@ -217,6 +223,7 @@ const ANALYTICS_SPECS = {
         parts: ['root', 'title', 'plot'],
         description: 'A bar/line/area/pie/donut chart over an array of objects. x-axis from xKey, one or more series by key. xType:"time" spaces points by date rather than evenly, so a gap in the data reads as a gap. referenceLines/referenceBands draw a target or healthy range behind the series; unitLabel suffixes the axis and tooltip. onRowClick fires with the clicked row.',
         props: {
+            framed,
             // Schema 3 (package LK21b): combo (series[].type per series, series[].yAxis for a
             // second value axis), scatter (xKey numeric), funnel (series[0] per xKey stage) and
             // radar (one axis per row along xKey, one shape per series).
@@ -254,7 +261,8 @@ const ANALYTICS_SPECS = {
             stacked: { type: 'boolean', default: false },
             showLegend: { type: 'boolean', default: true },
             showGrid: { type: 'boolean', default: true },
-            valueFormat: { type: 'enum', values: ['number', 'percent', 'currency'], default: 'number' },
+            // Schema 5: auto uses a single measure's saved currency and decimals, otherwise a number.
+            valueFormat: { type: 'enum', values: ['number', 'percent', 'currency', 'auto'], valuesSince: { auto: 5 }, default: 'number' },
             // Null means "let the data decide". Pinning one end is what makes
             // two charts of the same measurement comparable at a glance.
             yMin: { type: 'number', default: null },

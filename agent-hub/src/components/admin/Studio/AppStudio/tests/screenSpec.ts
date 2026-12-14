@@ -31,12 +31,12 @@ export const VIEWPORTS = ['desktop', 'tablet', 'mobile'] as const;
 
 const isShows = (e: unknown): boolean => isObj(e) && e.path === 'dom.text' && e.op === 'contains';
 
-function stepOf(raw: unknown): JourneyStep | null {
+export function stepOf(raw: unknown): JourneyStep | null {
     if (!isObj(raw)) return null;
     if (typeof raw.click === 'string') return { kind: 'click', node: raw.click, value: '' };
     if (typeof raw.fill === 'string') return { kind: 'fill', node: raw.fill, value: typeof raw.value === 'string' ? raw.value : '' };
     if (isObj(raw.waitFor)) {
-        if (typeof raw.waitFor.node === 'string') return { kind: 'waitNode', node: raw.waitFor.node, value: '' };
+        if (typeof raw.waitFor.node === 'string') return { kind: 'waitNode', node: raw.waitFor.node, value: typeof raw.waitFor.text === 'string' ? raw.waitFor.text : '' };
         if (typeof raw.waitFor.text === 'string') return { kind: 'waitText', node: '', value: raw.waitFor.text };
     }
     return null;
@@ -56,15 +56,15 @@ export function screenFormOf(screenId: string, spec: Obj): ScreenForm {
     };
 }
 
-function stepSpec(s: JourneyStep): Obj {
+export function stepSpec(s: JourneyStep): Obj {
     if (s.kind === 'click') return { click: s.node };
     if (s.kind === 'fill') return { fill: s.node, value: s.value };
-    return s.kind === 'waitNode' ? { waitFor: { node: s.node } } : { waitFor: { text: s.value } };
+    return s.kind === 'waitNode' ? { waitFor: { node: s.node, ...(s.value ? { text: s.value } : {}) } } : { waitFor: { text: s.value } };
 }
 
 /** A step is done when it names its part (a wait for a text, the text). */
-function stepReady(s: JourneyStep): boolean {
-    return s.kind === 'waitText' ? !!s.value.trim() : !!s.node;
+export function stepReady(s: JourneyStep): boolean {
+    return s.kind === 'waitText' ? !!s.value.trim() : !!s.node.trim();
 }
 
 /** The spec with the form written into it, or why the form cannot be saved yet. */

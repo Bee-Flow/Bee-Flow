@@ -37,14 +37,14 @@ const log = require('../../../telemetry/log');
 const { fallback } = require('../../../utils/bestEffort');
 
 /**
- * The [TEST REPORT] of the last turn (./testReport.mts), for a menu with the test tools; the small band gets none.
+ * The [TEST REPORT] of the last turn, for any menu with the test runner.
  * @param {{ testReport?: unknown }|null|undefined} priorSnapshot
- * @param {{ toolset?: string }} profile
+ * @param {boolean} canRun
  * @returns {string|null}
  */
-function lastTestReport(priorSnapshot, profile) {
+function lastTestReport(priorSnapshot, canRun) {
     const note = priorSnapshot?.testReport;
-    if (profile.toolset === 'core' || typeof note !== 'string' || !note.startsWith(TEST_REPORT_PREFIX)) return null;
+    if (!canRun || typeof note !== 'string' || !note.startsWith(TEST_REPORT_PREFIX)) return null;
     return note.slice(0, 4000);
 }
 
@@ -282,7 +282,7 @@ async function assembleTurnPrompt({
         notes: dataTurn
             // A data turn: what is in view, the language, the work mode, a held change; no screens, no plan, no owner catalogue.
             ? [dataTurn.focusNote, renderLanguageNote(personLanguage), dataTurn.workModeNote, confirmationNote, imageNote]
-            : [renderDraftStateNote(draftWrap.def, draftWrap), ...designTurnNotes, builderTurn ? renderBuilderTurnNote() : renderOwnerContextNote(automationRows, documentRows), renderCodeComponentsNote(/** @type {NonNullable<typeof codeState>} */ (codeState)), renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, profile), imageNote],
+            : [renderDraftStateNote(draftWrap.def, draftWrap), ...designTurnNotes, builderTurn ? renderBuilderTurnNote() : renderOwnerContextNote(automationRows, documentRows), renderCodeComponentsNote(/** @type {NonNullable<typeof codeState>} */ (codeState), builderTurn), renderLanguageNote(personLanguage), approvedPlanNote, contextNote, planPolicyNote, workModeNote, confirmationNote, lastTestReport(priorSnapshot, toolNameSet.has('app_run_tests')), imageNote],
         userTurnContent,
     });
     const { messages } = composed;

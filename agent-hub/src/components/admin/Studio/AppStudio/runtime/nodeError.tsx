@@ -1,6 +1,22 @@
+import type { AppNode } from '../inspector/appDefinition';
 import { TriangleAlert } from 'lucide-react';
 import React from 'react';
 import useTranslation from '@/hooks/useTranslation';
+
+/**
+ * Cheap content signature for the error boundary: a node whose props/style
+ * change gets a fresh signature so a boundary that previously caught a crash
+ * resets and re-renders the corrected node. Children have their own boundaries,
+ * so they don't need to factor in here. Uses the SOURCE node (not the
+ * computed-props one) so the reset semantics match the authored definition.
+ */
+export function nodeSignature(node: AppNode) {
+    try {
+        return `${node.type} ${JSON.stringify(node.props)} ${JSON.stringify(node.style)}`;
+    } catch {
+        return String(node.id);
+    }
+}
 
 function NodeFailedText() {
     const { t } = useTranslation();

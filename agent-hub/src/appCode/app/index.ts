@@ -8,6 +8,7 @@
  *   emit(event, value)        runs the action wired to the event; { ok, result? } (result only for
  *                             an event declared returns: true); never rejects
  *   query(name, params)       the rows of a query of this instance; rejects with { code }
+ *   useQuery(name, params)    current page(s), changes to parameters, refresh and loadMore
  *   useVariable(name)         [value, set] of the app variable this instance maps the name to
  *   navigate(target, params)  opens the screen this instance maps the target to
  *   useTheme()                the app look, the frame's --bf-* variables by name without the prefix
@@ -17,8 +18,9 @@
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import type { Bridge } from './bridge';
+import { useBoundQuery } from './useQuery';
 
-export type Emit = (event: string, value?: unknown) => Promise<{ ok: boolean; result?: unknown }>;
+type Emit = (event: string, value?: unknown) => Promise<{ ok: boolean; result?: unknown }>;
 type Theme = Record<string, string>;
 export type QueryAnswer = { rows: Array<Record<string, unknown>>; cursor?: string; total?: number; asOf?: string };
 
@@ -43,9 +45,8 @@ function useTheme(): Theme {
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** The module for one mounted component: its prop emit, or the broker's when the frame has a bridge. */
-export function makeAppModule(emit: Emit, bridge?: Bridge) {
-    if (!bridge) return Object.freeze({ emit, useTheme });
+/** Every interaction in an app code frame goes through the same instance broker. */
+export function makeAppModule(bridge: Bridge) {
     const brokerEmit: Emit = async (event, value) => {
         const answer = await bridge.call('emit', event, value);
         if (!answer.ok || !isObj(answer.value)) return { ok: false };
@@ -56,10 +57,12 @@ export function makeAppModule(emit: Emit, bridge?: Bridge) {
         if (!answer.ok) throw Object.assign(new Error(`query ${name} failed: ${answer.error.code}`), { code: answer.error.code });
         return answer.value as QueryAnswer;
     };
+    const useQuery = (name: string | null, params?: Record<string, string | number | boolean | null>, cursorParam?: string) =>
+        useBoundQuery(query, name, params, cursorParam);
     const useVariable = (name: string): [unknown, (next: unknown) => void] => {
         const value = useSyncExternalStore(bridge.subscribe, () => bridge.state().vars[name] ?? null);
         return [value, (next) => { void bridge.call('setVar', name, next); }];
     };
     const navigate = (target: string, params?: Record<string, string | number>): void => { void bridge.call('navigate', target, params ?? {}); };
-    return Object.freeze({ emit: brokerEmit, query, useVariable, navigate, useTheme });
+    return Object.freeze({ emit: brokerEmit, query, useQuery, useVariable, navigate, useTheme });
 }

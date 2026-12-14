@@ -4,6 +4,8 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { findNode } from '../state/definitionOps';
 import { countComponents } from './builderPaneModel';
+import DataAssistantWelcome from './DataAssistantWelcome';
+import { useEditorChrome } from '../editor/EditorChromeContext';
 
 /** Where a pick came from: an idea is a small targeted ask, a brief is a whole app in words. */
 export type WelcomePickKind = 'idea' | 'brief';
@@ -132,7 +134,11 @@ function EmptyAppWelcome({ onPick, workMode, onWorkModeChange }: Pick<AppAssista
 /** The pane's invitation: an empty app asks what it should do, an existing one what to change. */
 export default function AppAssistantWelcome({ definition = null, selectedNodeId = null, tableCount = null, onPick, workMode, onWorkModeChange = null }: AppAssistantWelcomeProps) {
     const { t } = useTranslation();
+    const chrome = useEditorChrome();
     const selectedLabel = selectedLabelOf(definition, selectedNodeId);
+    if (chrome?.dataTab && chrome.askAi) {
+        return <DataAssistantWelcome tab={chrome.dataTab} draft={chrome.askAi} hasTables={!!tableCount} disabled={!onPick} />;
+    }
     if (isEmptyApp(definition, tableCount) && !selectedLabel) {
         return <EmptyAppWelcome onPick={onPick} workMode={workMode} onWorkModeChange={onWorkModeChange} />;
     }

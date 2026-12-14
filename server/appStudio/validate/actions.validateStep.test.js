@@ -173,6 +173,16 @@ test('call_action: an unknown target and a loop that calls a sender', () => {
     assert.deepEqual(run([loopOf({ kind: 'call_action', actionId: 'act_send' })], ctx), [`E action.send_email_in_loop @${P}[0].steps`]);
 });
 
+test('a warehouse lookup would fail at run time, so report it at the exact step before publishing', () => {
+    for (const layer of ['dataLayerTables', 'dataModelTables']) {
+        const steps = [generate({ lookupTables: ['tbl_a'] })];
+        const ctx = { [layer]: new Set(['tbl_a']) };
+        const failure = 'action.step_field_invalid @actions.act_1.steps[0].lookupTables[0]';
+        assert.deepEqual(run(steps, ctx), ['E ' + failure]);
+        assert.deepEqual(run(steps, { ...ctx, dataRefsAsWarnings: true }), ['W ' + failure]);
+    }
+});
+
 test('lookupTables: tables of the app pass; an unknown table, a fifth table or a non-list is an error with a hint', () => {
     assert.deepEqual(errorsOf([generate({ lookupTables: ['tbl_a'] }), extract([{ name: 'a', type: 'string' }])]), []);
     const [unknown] = errorsOf([generate({ lookupTables: ['tbl_b'] })]);

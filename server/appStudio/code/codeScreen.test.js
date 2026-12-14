@@ -104,3 +104,55 @@ test('app_update_screen never turns a screen into a code screen: that is app_cod
     assert.match(out.error, /made with app_code_screen/);
     assert.equal(wrap.def.screens[0].kind, undefined);
 });
+
+test('a custom first page keeps the entry point, section and role restrictions of the blank screen', () => {
+    const base = timelineApp([], { roles: ROLES.roles });
+    const home = base.screens[0];
+    home.visibleToRoles = ['admin'];
+    const section = home.sections[0].id;
+    const args = { name: 'Workspace', screenId: home.id, component: 'OrderTimeline', events: { approve: 'act_approve1' } };
+    const made = upsertCodeScreen(base, args);
+    assert.equal(made.created, false);
+    assert.equal(made.screenId, base.homeScreenId);
+    assert.equal(base.screens[0].sections[0].children.length, 0);
+    const { def } = canonicalizeAppDefinition(made.def);
+    assert.equal(def.screens.length, 1);
+    assert.equal(def.screens[0].sections[0].id, section);
+    assert.equal(codeScreenNode(def.screens[0]).props.component, 'OrderTimeline');
+    assert.equal(actionRoleAccess(def, 'act_approve1', 'reader').allowed, false);
+    assert.deepEqual(errorsOf(def), []);
+    const publicPage = { ...base, publicAccess: { enabled: true, entryScreenId: home.id } };
+    assert.match(upsertCodeScreen(publicPage, args).error, /signed-in/);
+    home.sections[0].children.push({ type: 'text', props: { text: 'Keep' } });
+    assert.match(upsertCodeScreen(base, args).error, /empty page/);
+    assert.equal(home.sections[0].children[0].props.text, 'Keep');
+});
+
+test('a single custom component can fill its page without changing ids, roles or the behaviour of its controls', () => {
+    const base = timelineApp([
+        { id: 'cmp_a0000001', values: { orders: { kind: 'records', tableId: 'tbl_orders', limit: 50 }, title: 'Priority' }, events: { approve: 'act_approve1' } },
+    ], { roles: ROLES.roles });
+    const page = base.screens[0];
+    page.visibleToRoles = ['admin'];
+    const section = page.sections[0];
+    const original = section.children[0];
+    const args = { screenId: page.id, component: 'OrderTimeline' };
+    const made = upsertCodeScreen(base, args);
+    const { def } = canonicalizeAppDefinition(made.def);
+    const node = codeScreenNode(def.screens[0]);
+    assert.equal(made.nodeId, original.id);
+    assert.deepEqual(node.props, original.props);
+    assert.equal(node.style.height, 'fill');
+    assert.equal(def.screens[0].maxWidth, 'full');
+    assert.equal(def.screens[0].sections[0].id, section.id);
+    assert.deepEqual(def.screens[0].visibleToRoles, ['admin']);
+    assert.equal(actionRoleAccess(def, 'act_approve1', 'reader').allowed, false);
+    assert.deepEqual(errorsOf(def), []);
+    assert.equal(page.kind, undefined);
+    const other = { ...base, codeComponents: { ...base.codeComponents, Other: {} } };
+    assert.match(upsertCodeScreen(other, { ...args, component: 'Other' }).error, /only this code component/);
+    const shared = { ...base, publicAccess: { screenIds: [page.id] } };
+    assert.match(upsertCodeScreen(shared, args).error, /signed-in/);
+    section.children.push({ type: 'text', props: { text: 'Keep me' } });
+    assert.match(upsertCodeScreen(base, args).error, /only this code component/);
+});

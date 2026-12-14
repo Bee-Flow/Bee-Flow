@@ -102,6 +102,20 @@ test('a data turn names no tool its menu lacks, in every view, and keeps to the 
     }
 });
 
+test('example rows in Data are actionable for the owner, never offered to another builder or for a plain schema request', async () => {
+    const context = { dataView: 'tables' };
+    const message = 'Make a few example tables for this app, linked where they belong, with some example rows in each.';
+    const data = await turn(context, message);
+    assert.ok(names(data).includes('app_seed_records'));
+    assert.match(data.sys, /returned record ids/);
+    assert.ok(names(await turn(context, 'Maak een CRM met voorbeeldrijen')).includes('app_seed_records'));
+    const builder = await turn(context, message, { draftWrap: { ...clientDeskDraft(), def: emptyDefinition('CRM'), buildRole: 'builder', orgId: TEST_ORG_ID } });
+    for (const other of [builder, await turn(context, 'Make CRM tables'), await turn({ dataView: 'sources' }, message)]) {
+        assert.ok(!names(other).includes('app_seed_records'));
+        assert.doesNotMatch(other.sys, /app_seed_records/);
+    }
+});
+
 test('the front stays the same bytes between two turns in one view', async () => {
     const a = await turn({ dataView: 'tables' }, 'Which tables have no rows?');
     const b = await turn({ dataView: 'tables' }, 'And which one is the largest?');

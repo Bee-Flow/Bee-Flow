@@ -1,9 +1,7 @@
+import './reportFilters.css';
 import { Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { useRuntime } from '../RuntimeContext';
-import { barKey, contextFor, filterFromField, type ReportFilter } from '../reportClauses';
-import { clearReportFilter, getUiSnapshot, setReportFilter } from '../uiState';
+import { useFilterBar, type FilterField, type FilterValue } from './useFilterBar';
 import { EmptyText, INPUT_CLASS, inputStyle } from '../uiBits';
 import type { NodeProps } from './appNode.types';
 import { REPORT_CONTROL_TYPES, ReportControl } from './ReportFilterControls';
@@ -31,94 +29,18 @@ import { REPORT_CONTROL_TYPES, ReportControl } from './ReportFilterControls';
  * either way, so a formula that reads it keeps working.
  */
 
-const noop = () => {};
-const PUBLISH_DEBOUNCE_MS = 300;
-
-interface FilterField {
-    name: string;
-    label?: string | null;
-    type?: string;
-    options?: { value?: string; label?: string; }[];
-    path?: string | null;
-    measure?: string | null;
-}
-
-type FilterValue = string | boolean | unknown[] | { from?: string; to?: string };
-type FilterValues = Record<string, FilterValue>;
-
-/** What the bar held when it mounted: the filters of the screen its controls set earlier (a screen keeps them while another is open, and a drill-through hands them over). */
-function heldValues(screenId: string | null, names: readonly string[]): FilterValues {
-    const held = screenId ? getUiSnapshot().filters[screenId] : undefined;
-    const out: FilterValues = {};
-    for (const name of names) {
-        const f = held?.[barKey(name)];
-        if (f) out[name] = f.value as FilterValue;
-    }
-    return out;
-}
-
 export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[]; target?: string; }>) {
     const { t } = useTranslation();
-    const runtime = useRuntime();
-    const setVar = typeof runtime.setVar === 'function' ? runtime.setVar : noop;
-    const disabled = runtime.mode === 'edit';
     const fields = (Array.isArray(node.props?.fields) ? node.props.fields : [])
         .filter((f: FilterField) => f && typeof f.name === 'string' && f.name);
-
-    const forScreen = node.props?.target === 'screen' && runtime.mode !== 'edit';
-    const screenId = typeof runtime.scope?.screen?.id === 'string' ? runtime.scope.screen.id : null;
-    const [values, setValues] = useState<FilterValues>(() => (forScreen ? heldValues(screenId, fields.map((f: FilterField) => f.name)) : {}));
-    const timerRef = useRef<NodeJS.Timeout>(null);
-    const pendingRef = useRef<FilterValues>(null);
-    // Read at fire time: setVar's identity changes with the runtime value.
-    const setVarRef = useRef(setVar);
-    useEffect(() => { setVarRef.current = setVar; });
-    useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
-
-    if (fields.length === 0) return <EmptyText text={t('studio_apps_runtime.filter_bar.empty', 'No filters configured yet.')} />;
-
-    const publish = (next: FilterValues, immediate: boolean) => {
-        if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-        if (immediate) { setVarRef.current('filters', next); return; }
-        pendingRef.current = next;
-        timerRef.current = setTimeout(() => {
-            timerRef.current = null;
-            setVarRef.current('filters', pendingRef.current);
-        }, PUBLISH_DEBOUNCE_MS);
-    };
-
-    const commit = (name: string, value: FilterValue, immediate: boolean = false) => {
-        const next = { ...values };
-        const empty = value === '' || value === null || value === undefined || (Array.isArray(value) && value.length === 0);
-        if (empty) delete next[name];
-        else next[name] = value;
-        setValues(next);
-        publish(next, immediate);
-        const field = fields.find((f: FilterField) => f.name === name);
-        if (forScreen && screenId && field) {
-            const filter = filterFromField(field, empty ? null : value, node.id);
-            if (filter) setReportFilter(screenId, filter);
-            else clearReportFilter(screenId, barKey(name));
-        }
-    };
-    // The other filters of the screen, for a list of values that narrows as they do.
-    const othersOf = (name: string) => {
-        const held = screenId ? getUiSnapshot().filters[screenId] : undefined;
-        const rest: Record<string, ReportFilter> = {};
-        for (const [k, f] of Object.entries(held ?? {})) if (k !== barKey(name)) rest[k] = f;
-        return contextFor(rest, null);
-    };
-    const clearAll = () => {
-        for (const f of fields) clearReportFilter(screenId ?? '', barKey(f.name));
-        setValues({});
-        publish({}, true);
-    };
+    const { values, commit, disabled, clearAll, dirty, othersOf } = useFilterBar(node.id, fields, node.props?.target);
+    if (!fields.length) return <EmptyText text={t('studio_apps_runtime.filter_bar.empty', 'No filters configured yet.')} />;
 
     const size = node.style?.size || 'md';
     const ctlCls = `${INPUT_CLASS} ${size === 'sm' ? 'text-xs px-2 py-1' : ''}`;
 
     return (
-        <div className="flex flex-wrap items-end gap-3 bfa-filter_bar__root" data-app-filterbar="true">
+        <div className="flex flex-wrap items-end gap-3 bfa-filter_bar__root" data-app-filterbar="true" data-report-fields={fields.some((f) => f.path) || undefined}>
             {fields.map((field) => {
                 const { name, label = null, type = 'search', options = [] } = field;
                 const value = values[name] as string;
@@ -196,7 +118,7 @@ export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[
                 })();
 
                 return (
-                    <div key={name} className="flex flex-col gap-1 min-w-0 bfa-filter_bar__field" data-app-filter={name}>
+                    <div key={name} className="flex flex-col gap-1 min-w-0 bfa-filter_bar__field" data-app-filter={name} data-report-control={field.path ? type : undefined}>
                         {label && type !== 'toggle' ? (
                             <label htmlFor={id} className="text-xs font-medium text-[var(--text-secondary)] bfa-filter_bar__label">
                                 {label}
@@ -206,7 +128,7 @@ export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[
                     </div>
                 );
             })}
-            {forScreen && Object.keys(values).length ? (
+            {dirty ? (
                 <button type="button" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1.5 py-1.5 self-end bfa-filter_bar__clear" onClick={clearAll}>
                     {t('studio_reports.filter.clear_all', 'Clear filters')}
                 </button>

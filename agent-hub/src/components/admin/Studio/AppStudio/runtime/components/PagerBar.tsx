@@ -37,16 +37,16 @@ function showsPager(paging: Paging | null): paging is Paging {
     return paging.canNext || paging.canPrev || paging.loading || paging.failed || paging.pages > 1;
 }
 
-export default function PagerBar({ paging }: { paging: Paging | null }) {
+export default function PagerBar({ paging, label }: { paging: Paging | null; label?: string }) {
     const { t } = useTranslation();
     if (!showsPager(paging)) return null;
     return (
         <nav
             className="flex items-center justify-between gap-2 pt-2 text-xs text-[var(--text-secondary)]"
-            aria-label={t('studio_apps_paging.nav_label', 'Pages')}
+            aria-label={label || t('studio_apps_paging.nav_label', 'Pages')}
             data-app-pager={paging.mode}
         >
-            <Status paging={paging} />
+            <span>{label && <strong className="mr-2">{label}</strong>}<Status paging={paging} /></span>
             {paging.mode === 'loadMore' ? (
                 paging.canNext ? (
                     <button type="button" className={BUTTON} onClick={paging.next} disabled={paging.loading}>

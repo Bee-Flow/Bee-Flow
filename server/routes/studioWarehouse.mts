@@ -30,11 +30,14 @@
  *   POST /:id/warehouse/sources/:sourceId/remove   { reason? }  200 { removed, sourceId, tableId, cancelledRuns }: the source and its
  *        raw table go in one save (the panel asked first); 409 source_in_use while a relation or a measure reads the table;
  *        422 reason_required when the table was part of the published app and no reason was given (overview: `wasLive`)
+ *   POST /:id/warehouse/sources/:sourceId/file  { action, attachmentId, format, fileName, expectedVersion? }
+ *        review a file against the current mapping or save the reviewed attachment for the next load
  *   POST /:id/warehouse/sources/:sourceId/settings { name?, everyMinutes?, fields?, formats?, subjectFields?, notPersonal? }
  *        200 the saved source: what the owner changes by hand in the source panel (wizard.mts wizardSettings)
  *   GET  /:id/warehouse/databases/connections   200 { connections }: the owner's saved database connections (id, label, engine, server, database; never a secret)
- *   POST /:id/warehouse/databases/connections   { label?, host, port?, database, user, password, sslmode? }  201 the saved connection
- *        (a PostgreSQL connection, sealed in the owner's connection vault; 422 connection_invalid)
+ *   POST /:id/warehouse/databases/test          Check catalogue access without saving. 200 { relations, limited }
+ *   POST /:id/warehouse/databases/connections   { engine?, label?, host, port?, database, user, password, sslmode?, charset? }  201 the saved connection
+ *        (a PostgreSQL or Firebird connection, sealed in the owner's connection vault; 422 connection_invalid)
  *   POST /:id/warehouse/databases/browse        { engine, connection?, schema?, relation? }  200 { relations } or, with a relation, { columns }:
  *        what a database source can read; the host is checked by the outbound guard; 422 source_read_failed
  *   POST /:id/warehouse/sources/:sourceId/inbox 200 { path, secret }: the address of a push source's inbox and a new secret,
@@ -51,7 +54,9 @@
  *        `from` (a raw table as it is), queued for its first refresh; it starts with the owner
  *   POST /:id/warehouse/models/preview          { tableId?, steps, upTo? }  200 { columns, rows, errors, truncated }:
  *        the rows of a recipe up to a step, read as the owner (for the owner's eyes, not the AI's); nothing is saved
- *   POST /:id/warehouse/models/:tableId/recipe  { steps, keep?, confirm?, publish? }  200 { tableId, jobId }: new steps, queued for a
+ *   POST /:id/warehouse/models/:tableId/checks  { action, check?, index?, expectedVersion }  200 { saved, failures? }
+ *        review a quality rule or add, change or remove one for the next refresh
+ *   POST /:id/warehouse/models/:tableId/recipe  { steps, keep?, confirm?, publish?, expectedVersion? }  200 { tableId, jobId }: new steps, queued for a
  *        refresh; 409 model_fields_in_use with `details.impact` when they drop or rename fields other parts use, until confirm;
  *        `publish`: the owner confirmed the summary of /compare, and the refresh it starts is not held for that change
  *   POST /:id/warehouse/models/:tableId/compare { steps }  200 { rowsLive, rowsNext, changed, added, removed, byGroup }: what
@@ -81,6 +86,7 @@
  * named limiter (STUDIO_WH_*_RPM).
  */
 
+import * as schema from './studioWarehouseSchemas.mts';
 import { createRequire } from 'node:module';
 import type { NextFunction, Request, Response } from 'express';
 import type { ServiceDeps, WhApp } from '../appStudio/warehouse/warehouseService.mts';
@@ -96,122 +102,17 @@ type CatalogApp = import('../appStudio/warehouse/integrationChoices.mts').Catalo
 
 const express = nodeRequire('express') as typeof import('express');
 const { validate } = nodeRequire('../core/http/validate.js') as { validate: (schemas: Record<string, unknown>) => Handler };
-const { z, bodyOf, queryOf, closedObject, worded, flag, wholeNumber, idList } = nodeRequire('../core/http/schemaParts.js') as typeof import('../core/http/schemaParts.js');
 
-const MAX_ERASE_KEYS = 10_000;
-const ID_TEXT = 'id is the app id.';
-const SOURCE_TEXT = 'sourceId is the id of a source (a connector with a load block) of the app.';
-const TABLE_TEXT = 'tableId is the id of a raw table of the app.';
-export const idOf = (message: string) => worded(message).min(1, message).max(200, message);
-export const AppParams = closedObject({ id: idOf(ID_TEXT) }, 'An app address');
-const SourceParams = closedObject({ id: idOf(ID_TEXT), sourceId: idOf(SOURCE_TEXT) }, 'A source address');
-const TableParams = closedObject({ id: idOf(ID_TEXT), tableId: idOf(TABLE_TEXT) }, 'A table address');
+export { idOf, AppParams, NoBody, EraseBody, ModelParams, steps } from './studioWarehouseSchemas.mts';
 
-export const NoBody = bodyOf({}, 'This request');
-const RunsQuery = queryOf({
-    sourceId: idOf(SOURCE_TEXT).optional(),
-    limit: wholeNumber('limit is a whole number from 1 to 200.', { min: 1, max: 200 }).optional(),
-}, 'The run log');
-const ConfirmBody = bodyOf({ sourceIds: idList('sourceIds lists at most 100 source ids.', 100).optional() }, 'Confirming sources');
-const PauseBody = bodyOf({ paused: flag('paused is true (pause the source) or false (resume it).') }, 'Pausing a source');
-const KEYS_TEXT = `keys lists at most ${MAX_ERASE_KEYS} source keys, each at most 500 characters.`;
-const SUBJECT_TEXT = 'subject is the value that identifies the person (an e-mail address, a customer number), at most 500 characters.';
-/** Also the body of erasing from a removed raw table's restore point (studio/appDataRestore.mts). */
-export const EraseBody = bodyOf({
-    keys: z.array(worded(KEYS_TEXT).min(1, KEYS_TEXT).max(500, KEYS_TEXT), { error: KEYS_TEXT }).min(1, KEYS_TEXT).max(MAX_ERASE_KEYS, KEYS_TEXT).optional(),
-    subject: worded(SUBJECT_TEXT).trim().min(1, SUBJECT_TEXT).max(500, SUBJECT_TEXT).optional(),
-}, 'Erasing rows').refine((b) => (b.keys === undefined) !== (b.subject === undefined), { message: 'Send either keys or subject, not both.' });
-
-const AiValuesBody = bodyOf({
-    objectId: idOf('objectId is the id of a source or a raw table of the app.'),
-    enabled: flag('enabled is true (the AI may read the values of its person columns) or false (only their profile).'),
-}, 'The AI values switch');
-const REASON_TEXT = 'reason says why the table of a source that was part of the published app goes, at most 500 characters.';
-const RemoveBody = bodyOf({ reason: worded(REASON_TEXT).trim().max(500, REASON_TEXT).optional() }, 'Removing a source');
-const NAME_TEXT = 'name is the name of the source, 1 to 200 characters.';
-const EVERY_TEXT = 'everyMinutes is a whole number of minutes from 1 to 10080, or null to load only by hand.';
-const FRESH_TEXT = 'freshnessMinutes is a whole number of minutes from 1 to 525600, or null for no goal.';
-const FIELD_TEXT = 'fields lists { key, type } for columns of the raw table, at most 1000.';
-const FORMATS_TEXT = 'formats names per column { date?: "dmy" | "mdy" | "ymd", decimal?: "," | "." }.';
-const SUBJECT_FIELDS_TEXT = 'subjectFields lists at most 20 column keys the owner marks as personal.';
-const NOT_PERSONAL_TEXT = 'notPersonal lists at most 200 column keys the owner decided hold no personal data.';
-const SettingsBody = bodyOf({
-    name: worded(NAME_TEXT).trim().min(1, NAME_TEXT).max(200, NAME_TEXT).optional(),
-    everyMinutes: wholeNumber(EVERY_TEXT, { min: 1, max: 10080 }).nullable().optional(),
-    freshnessMinutes: wholeNumber(FRESH_TEXT, { min: 1, max: 525_600 }).nullable().optional(),
-    fields: z.array(closedObject({ key: idOf(FIELD_TEXT), type: worded(FIELD_TEXT).min(1, FIELD_TEXT).max(20, FIELD_TEXT) }, 'A column'), { error: FIELD_TEXT }).max(1000, FIELD_TEXT).optional(),
-    formats: z.record(z.string().max(200), closedObject({
-        date: z.enum(['dmy', 'mdy', 'ymd'], { error: FORMATS_TEXT }).optional(),
-        decimal: z.enum([',', '.'], { error: FORMATS_TEXT }).optional(),
-    }, 'A column format'), { error: FORMATS_TEXT }).optional(),
-    subjectFields: idList(SUBJECT_FIELDS_TEXT, 20).optional(),
-    notPersonal: idList(NOT_PERSONAL_TEXT, 200).optional(),
-}, 'The settings of a source');
-const CONN_TEXT = 'A database connection is { label?, host, port?, database, user, password, sslmode? }, each a short text.';
-const connText = (max: number) => worded(CONN_TEXT).max(max, CONN_TEXT);
-const ConnectionBody = bodyOf({
-    label: connText(100).optional(), host: connText(253).min(1, CONN_TEXT), port: wholeNumber('port is a number from 1 to 65535.', { min: 1, max: 65535 }).optional(),
-    database: connText(128).min(1, CONN_TEXT), user: connText(128).min(1, CONN_TEXT), password: z.string({ error: CONN_TEXT }).min(1, CONN_TEXT).max(255, CONN_TEXT),
-    sslmode: z.enum(['disable', 'require', 'verify-full'], { error: 'sslmode is disable, require or verify-full.' }).optional(),
-}, 'A database connection');
-const BROWSE_TEXT = 'browse takes { engine: "postgres" | "firebird", connection?, schema?, relation? }.';
-const BrowseBody = bodyOf({
-    engine: z.enum(['postgres', 'firebird'], { error: BROWSE_TEXT }), connection: worded(BROWSE_TEXT).max(100, BROWSE_TEXT).optional(),
-    schema: worded(BROWSE_TEXT).max(128, BROWSE_TEXT).optional(), relation: worded(BROWSE_TEXT).max(128, BROWSE_TEXT).optional(),
-}, 'Browsing a database');
-const PLAN_TEXT ='step is "inspect" (read the first page), "trial" (map it onto the proposed raw table) or "save" (store the source as a draft).';
-const SOURCE_ARGS_TEXT = 'source holds what app_upsert_source takes: { name?, kind, connection, table, load }.';
-const PlanBody = bodyOf({
-    step: z.enum(['inspect', 'trial', 'save'], { error: PLAN_TEXT }),
-    source: z.record(z.string(), z.unknown(), { error: SOURCE_ARGS_TEXT }),
-}, 'Planning a source');
-
-const MODEL_TEXT = 'tableId is the id of a model table of the app.';
-export const ModelParams = closedObject({ id: idOf(ID_TEXT), tableId: idOf(MODEL_TEXT) }, 'A model table address');
-const FROM_TEXT = 'from is the id of a raw table of the app.';
-const MODEL_NAME_TEXT = 'name is the name of the model table, 1 to 120 characters.';
-const CreateModelBody = bodyOf({
-    from: idOf(FROM_TEXT),
-    name: worded(MODEL_NAME_TEXT).trim().min(1, MODEL_NAME_TEXT).max(120, MODEL_NAME_TEXT).optional(),
-}, 'A new model table');
-const STEPS_TEXT = 'steps lists the steps of the recipe, 1 to 100, each an object with one key: its kind.';
-export const steps = z.array(z.record(z.string().max(40), z.unknown(), { error: STEPS_TEXT }), { error: STEPS_TEXT }).min(1, STEPS_TEXT).max(100, STEPS_TEXT);
-const KEEP_TEXT = 'keep lists the columns of the recipe the model table keeps, at most 400.';
-const RECIPE_CONFIRM_TEXT = 'confirm is true when the owner saw what dropping or renaming fields breaks and saves anyway.';
-const RECIPE_PUBLISH_TEXT = 'publish is true when the owner saw the summary of what the steps change and publishes them.';
-const RecipeBody = bodyOf({ steps, keep: idList(KEEP_TEXT, 400).optional(), confirm: flag(RECIPE_CONFIRM_TEXT).optional(), publish: flag(RECIPE_PUBLISH_TEXT).optional() }, 'The recipe of a model table');
-const CompareBody = bodyOf({ steps }, 'Draft steps of a model table');
-const HELD_TEXT = 'decision is "approve" (the held rows take the table\'s place) or "reject" (they go).';
-const HeldBody = bodyOf({ decision: z.enum(['approve', 'reject'], { error: HELD_TEXT }) }, 'Held rows of a model table');
-const IMPACT_TABLE_TEXT = 'tableId is the id of a table of the app.';
-const IMPACT_FIELD_TEXT = 'field is the key of a field of that table (without it: the whole table).';
-const IMPACT_TO_TEXT = 'to is the new key of the field when it is renamed (without it: the field goes).';
-const ImpactBody = bodyOf({
-    tableId: idOf(IMPACT_TABLE_TEXT),
-    field: idOf(IMPACT_FIELD_TEXT).optional(),
-    to: idOf(IMPACT_TO_TEXT).optional(),
-}, 'What a change breaks');
-const LINK_TEXT = 'A link names field (a column of this model table), toTable (the id of a table of the app) and toField (its column).';
-const LinkCheckBody = bodyOf({ field: idOf(LINK_TEXT), toTable: idOf(LINK_TEXT), toField: idOf(LINK_TEXT) }, 'A link to check');
-const LinkBody = bodyOf({ field: idOf(LINK_TEXT), toTable: idOf(LINK_TEXT).optional(), toField: idOf(LINK_TEXT).optional(), remove: flag('remove is true to take the link away.').optional() }, 'A link of a model table');
-const UPTO_TEXT = 'upTo is the number of the step (from 0) the rows are shown after.';
-const PreviewBody = bodyOf({ tableId: idOf(MODEL_TEXT).optional(), steps, upTo: wholeNumber(UPTO_TEXT, { min: 0, max: 99 }).optional() }, 'A preview of a recipe');
-const ROLES_TEXT = 'roles lists the app roles that read the model table, at most 50.';
-const RULE_TEXT = 'rowFilters gives a row rule per role, each at most 2000 characters.';
-const FIELD_READ_TEXT = 'fieldRead names per field the roles that still read it, or null for every role that reads the table.';
-const CONFIRM_TEXT = 'confirmed is true: the owner confirmed who gets to read this table.';
-const ACKS_TEXT = 'goLiveAcks lists what the owner acknowledged of the check of the live app, at most 1000 items of at most 300 characters.';
-const AccessBody = bodyOf({
-    roles: idList(ROLES_TEXT, 50),
-    rowFilters: z.record(z.string().max(100), worded(RULE_TEXT).max(2000, RULE_TEXT), { error: RULE_TEXT }).optional(),
-    fieldRead: z.record(z.string().max(100), idList(FIELD_READ_TEXT, 50).nullable(), { error: FIELD_READ_TEXT }).optional(),
-    confirmed: z.literal(true, { error: CONFIRM_TEXT }),
-    goLiveAcks: z.array(worded(ACKS_TEXT).max(300, ACKS_TEXT), { error: ACKS_TEXT }).max(1000, ACKS_TEXT).optional(),
-}, 'Who reads a model table');
-
-export type LimiterName = 'read' | 'run' | 'change' | 'erase' | 'declaration' | 'view_as';
+export type LimiterName = 'read' | 'check' | 'catalog' | 'wizard' | 'run' | 'change' | 'erase' | 'declaration' | 'view_as';
 const LIMITS: Record<LimiterName, { env: string; fallback: number; name: string }> = {
     read: { env: 'STUDIO_WH_READ_RPM', fallback: 120, name: 'studio-wh-read' },
+    // Browsing relations must not consume the six loads available in the same minute.
+    check: { env: 'STUDIO_WH_DB_CHECK_RPM', fallback: 4, name: 'studio-wh-db-check' },
+    catalog: { env: 'STUDIO_WH_DB_CATALOG_RPM', fallback: 18, name: 'studio-wh-catalog' },
+    // The source wizard makes three round trips per table (inspect, trial and save).
+    wizard: { env: 'STUDIO_WH_WIZARD_RPM', fallback: 18, name: 'studio-wh-wizard' },
     run: { env: 'STUDIO_WH_RUN_RPM', fallback: 6, name: 'studio-wh-run' },
     change: { env: 'STUDIO_WH_CHANGE_RPM', fallback: 30, name: 'studio-wh-change' },
     erase: { env: 'STUDIO_WH_ERASE_RPM', fallback: 10, name: 'studio-wh-erase' },
@@ -293,34 +194,41 @@ function wizardRoutes(app: import('express').Router, deps: WarehouseRouteDeps, g
     const wd = deps.wizardDeps;
     const db = nodeRequire('../appStudio/warehouse/databaseApi.mts') as typeof import('../appStudio/warehouse/databaseApi.mts');
     const dbd = deps.databaseDeps;
-    app.get('/:id/warehouse/connections', ...gated('read'), validate({ params: AppParams }),
+    app.get('/:id/warehouse/connections', ...gated('read'), validate({ params: schema.AppParams }),
         owned(deps, async (a, _req, res) => { res.json(await w.wizardConnections(a, wd)); }));
-    app.get('/:id/warehouse/integrations', ...gated('read'), validate({ params: AppParams }),
+    app.get('/:id/warehouse/integrations', ...gated('read'), validate({ params: schema.AppParams }),
         owned(deps, async (_a, req, res) => { res.json({ integrations: await (deps.integrations ?? catalogIntegrations)(req) }); }));
-    app.post('/:id/warehouse/sources/plan', ...gated('run'), json, validate({ params: AppParams, body: PlanBody }),
+    app.post('/:id/warehouse/sources/plan', ...gated('wizard'), json, validate({ params: schema.AppParams, body: schema.PlanBody }),
         owned(deps, async (a, req, res) => {
             const b = req.body as { step: 'inspect' | 'trial' | 'save'; source: Record<string, unknown> };
             res.json(await w.wizardPlan(a, b.source, b.step, wd));
         }));
-    app.post('/:id/warehouse/sources/:sourceId/inspect', ...gated('run'), json, validate({ params: SourceParams, body: NoBody }),
+    app.post('/:id/warehouse/sources/:sourceId/inspect', ...gated('run'), json, validate({ params: schema.SourceParams, body: schema.NoBody }),
         owned(deps, async (a, req, res) => { res.json(await w.wizardInspect(a, String(req.params.sourceId), wd)); }));
-    app.post('/:id/warehouse/sources/:sourceId/trial', ...gated('run'), json, validate({ params: SourceParams, body: NoBody }),
+    app.post('/:id/warehouse/sources/:sourceId/trial', ...gated('run'), json, validate({ params: schema.SourceParams, body: schema.NoBody }),
         owned(deps, async (a, req, res) => { res.json(await w.wizardTrial(a, String(req.params.sourceId), wd)); }));
-    app.post('/:id/warehouse/sources/:sourceId/settings', ...gated('change'), json, validate({ params: SourceParams, body: SettingsBody }),
+    app.post('/:id/warehouse/sources/:sourceId/file', ...gated('change'), json, validate({ params: schema.SourceParams, body: schema.FileUpdateBody }),
+        owned(deps, async (a, req, res) => {
+            const files = nodeRequire('../appStudio/warehouse/fileUpdate.mts') as typeof import('../appStudio/warehouse/fileUpdate.mts');
+            res.json(await files.updateSourceFile(a, String(req.params.sourceId), req.body, wd));
+        }));
+    app.post('/:id/warehouse/sources/:sourceId/settings', ...gated('change'), json, validate({ params: schema.SourceParams, body: schema.SettingsBody }),
         owned(deps, async (a, req, res) => { res.json(await w.wizardSettings(a, String(req.params.sourceId), req.body as import('../appStudio/warehouse/wizard.mts').SettingsInput, wd)); }));
-    app.post('/:id/warehouse/sources/:sourceId/remove', ...gated('change'), json, validate({ params: SourceParams, body: RemoveBody }),
+    app.post('/:id/warehouse/sources/:sourceId/remove', ...gated('change'), json, validate({ params: schema.SourceParams, body: schema.RemoveBody }),
         owned(deps, async (a, req, res) => { res.json(await w.wizardRemove(a, String(req.params.sourceId), (req.body as { reason?: string }).reason, wd)); }));
-    app.get('/:id/warehouse/databases/connections', ...gated('read'), validate({ params: AppParams }),
+    app.get('/:id/warehouse/databases/connections', ...gated('read'), validate({ params: schema.AppParams }),
         owned(deps, async (a, _req, res) => { res.json(await db.databaseConnections(a, dbd)); }));
-    app.post('/:id/warehouse/databases/connections', ...gated('change'), json, validate({ params: AppParams, body: ConnectionBody }),
-        owned(deps, async (a, req, res) => { res.status(201).json(await db.saveDatabaseConnection(a, req.body as Record<string, unknown>, dbd)); }));
-    app.post('/:id/warehouse/databases/browse', ...gated('run'), json, validate({ params: AppParams, body: BrowseBody }),
+    app.post('/:id/warehouse/databases/test', ...gated('check'), json, validate({ params: schema.AppParams, body: schema.ConnectionBody }),
+        owned(deps, async (a, req, res) => { res.json(await db.checkDatabaseConnection(a, req.body, dbd)); }));
+    app.post('/:id/warehouse/databases/connections', ...gated('change'), json, validate({ params: schema.AppParams, body: schema.ConnectionBody }),
+        owned(deps, async (a, req, res) => { res.status(201).json(await db.saveDatabaseConnection(a, req.body, dbd)); }));
+    app.post('/:id/warehouse/databases/browse', ...gated('catalog'), json, validate({ params: schema.AppParams, body: schema.BrowseBody }),
         owned(deps, async (a, req, res) => { res.json(await db.browseSource(a, req.body as import('../appStudio/warehouse/databaseConnections.mts').BrowseInput, dbd)); }));
-    app.post('/:id/warehouse/sources/:sourceId/inbox', ...gated('change'), json, validate({ params: SourceParams, body: NoBody }),
+    app.post('/:id/warehouse/sources/:sourceId/inbox', ...gated('change'), json, validate({ params: schema.SourceParams, body: schema.NoBody }),
         owned(deps, async (a, req, res) => { res.json(await db.makeInbox(a, String(req.params.sourceId), dbd)); }));
-    app.get('/:id/warehouse/ai-values', ...gated('read'), validate({ params: AppParams }),
+    app.get('/:id/warehouse/ai-values', ...gated('read'), validate({ params: schema.AppParams }),
         owned(deps, async (a, _req, res) => { res.json(await w.aiValuesOf(a, wd)); }));
-    app.post('/:id/warehouse/ai-values', ...gated('change'), json, validate({ params: AppParams, body: AiValuesBody }),
+    app.post('/:id/warehouse/ai-values', ...gated('change'), json, validate({ params: schema.AppParams, body: schema.AiValuesBody }),
         owned(deps, async (a, req, res) => {
             const b = req.body as { objectId: string; enabled: boolean };
             res.json(await w.setAiValues(a, b.objectId, b.enabled, wd));
@@ -335,35 +243,40 @@ function modelRoutes(app: import('express').Router, deps: WarehouseRouteDeps, ga
     const m = deps.models ?? (nodeRequire('../appStudio/warehouse/modelTables.mts') as Models);
     const acc = deps.modelAccess ?? (nodeRequire('../appStudio/warehouse/modelAccess.mts') as ModelAccess);
     const md = deps.modelDeps;
-    app.get('/:id/warehouse/models', ...gated('read'), validate({ params: AppParams }),
+    app.get('/:id/warehouse/models', ...gated('read'), validate({ params: schema.AppParams }),
         owned(deps, async (a, _req, res) => { res.json(await m.modelTablesView(a, md)); }));
-    app.post('/:id/warehouse/models', ...gated('change'), json, validate({ params: AppParams, body: CreateModelBody }),
+    app.post('/:id/warehouse/models', ...gated('change'), json, validate({ params: schema.AppParams, body: schema.CreateModelBody }),
         owned(deps, async (a, req, res) => { res.status(201).json(await m.createModelTable(a, req.body as { from: string; name?: string }, userIdOf(req), md)); }));
     // A preview is a read: it follows every step the owner clicks, so it has the read limiter.
-    app.post('/:id/warehouse/models/preview', ...gated('read'), json, validate({ params: AppParams, body: PreviewBody }),
+    app.post('/:id/warehouse/models/preview', ...gated('read'), json, validate({ params: schema.AppParams, body: schema.PreviewBody }),
         owned(deps, async (a, req, res) => { res.json(await m.previewRecipe(a, req.body as { tableId?: string; steps: unknown[]; upTo?: number }, md)); }));
-    app.post('/:id/warehouse/models/:tableId/recipe', ...gated('change'), json, validate({ params: ModelParams, body: RecipeBody }),
-        owned(deps, async (a, req, res) => { res.json(await m.setModelRecipe(a, String(req.params.tableId), req.body as { steps: unknown[]; keep?: string[]; confirm?: boolean; publish?: boolean }, userIdOf(req), md)); }));
+    app.post('/:id/warehouse/models/:tableId/checks', ...gated('change'), json, validate({ params: schema.ModelParams, body: schema.CheckBody }),
+        owned(deps, async (a, req, res) => {
+            const checks = nodeRequire('../appStudio/warehouse/modelCheckEditor.mts') as typeof import('../appStudio/warehouse/modelCheckEditor.mts');
+            res.json(await checks.editModelCheck(a, String(req.params.tableId), req.body, md));
+        }));
+    app.post('/:id/warehouse/models/:tableId/recipe', ...gated('change'), json, validate({ params: schema.ModelParams, body: schema.RecipeBody }),
+        owned(deps, async (a, req, res) => { res.json(await m.setModelRecipe(a, String(req.params.tableId), req.body, userIdOf(req), md)); }));
     // A read like the preview: it counts the draft next to the live table.
-    app.post('/:id/warehouse/models/:tableId/compare', ...gated('read'), json, validate({ params: ModelParams, body: CompareBody }),
+    app.post('/:id/warehouse/models/:tableId/compare', ...gated('read'), json, validate({ params: schema.ModelParams, body: schema.CompareBody }),
         owned(deps, async (a, req, res) => {
             const pub = nodeRequire('../appStudio/warehouse/recipePublish.mts') as typeof import('../appStudio/warehouse/recipePublish.mts');
             res.json(await pub.compareModelRecipe(a, String(req.params.tableId), req.body as { steps: unknown[] }, md));
         }));
-    app.post('/:id/warehouse/models/:tableId/held', ...gated('change'), json, validate({ params: ModelParams, body: HeldBody }),
+    app.post('/:id/warehouse/models/:tableId/held', ...gated('change'), json, validate({ params: schema.ModelParams, body: schema.HeldBody }),
         owned(deps, async (a, req, res) => { res.json(await m.decideHeld(a, String(req.params.tableId), (req.body as { decision: 'approve' | 'reject' }).decision, userIdOf(req), md)); }));
-    app.post('/:id/warehouse/models/impact', ...gated('read'), json, validate({ params: AppParams, body: ImpactBody }),
+    app.post('/:id/warehouse/models/impact', ...gated('read'), json, validate({ params: schema.AppParams, body: schema.ImpactBody }),
         owned(deps, async (a, req, res) => { res.json(await m.modelImpact(a, req.body as { tableId: string; field?: string; to?: string }, md)); }));
-    app.get('/:id/warehouse/graph', ...gated('read'), validate({ params: AppParams }),
+    app.get('/:id/warehouse/graph', ...gated('read'), validate({ params: schema.AppParams }),
         owned(deps, async (a, _req, res) => { res.json(await m.modelGraphView(a, md)); }));
     const links = (): typeof import('../appStudio/warehouse/modelLinks.mts') => nodeRequire('../appStudio/warehouse/modelLinks.mts') as typeof import('../appStudio/warehouse/modelLinks.mts');
-    app.post('/:id/warehouse/models/:tableId/link-check', ...gated('read'), json, validate({ params: ModelParams, body: LinkCheckBody }),
+    app.post('/:id/warehouse/models/:tableId/link-check', ...gated('read'), json, validate({ params: schema.ModelParams, body: schema.LinkCheckBody }),
         owned(deps, async (a, req, res) => { res.json(await links().checkLink(a, String(req.params.tableId), req.body as import('../appStudio/warehouse/modelLinks.mts').LinkInput, md)); }));
-    app.post('/:id/warehouse/models/:tableId/link', ...gated('change'), json, validate({ params: ModelParams, body: LinkBody }),
+    app.post('/:id/warehouse/models/:tableId/link', ...gated('change'), json, validate({ params: schema.ModelParams, body: schema.LinkBody }),
         owned(deps, async (a, req, res) => { res.json(await links().saveLink(a, String(req.params.tableId), req.body as import('../appStudio/warehouse/modelLinks.mts').SaveLinkInput, userIdOf(req), md)); }));
-    app.post('/:id/warehouse/models/:tableId/refresh', ...gated('run'), json, validate({ params: ModelParams, body: NoBody }),
+    app.post('/:id/warehouse/models/:tableId/refresh', ...gated('run'), json, validate({ params: schema.ModelParams, body: schema.NoBody }),
         owned(deps, async (a, req, res) => { res.status(202).json(await m.refreshModelNow(a, String(req.params.tableId), userIdOf(req), md)); }));
-    app.post('/:id/warehouse/models/:tableId/access', ...gated('change'), json, validate({ params: ModelParams, body: AccessBody }),
+    app.post('/:id/warehouse/models/:tableId/access', ...gated('change'), json, validate({ params: schema.ModelParams, body: schema.AccessBody }),
         owned(deps, async (a, req, res) => { res.json(await acc.setModelAccess(a, String(req.params.tableId), req.body as import('../appStudio/warehouse/modelAccess.mts').ModelAccessInput, userIdOf(req), deps.accessDeps)); }));
 }
 
@@ -375,20 +288,20 @@ export function warehouseRouter({ deps = defaultDeps(), gates }: { deps?: Wareho
     const sd = deps.serviceDeps;
     const json = express.json({ limit: '1mb' });
 
-    app.get('/:id/warehouse', ...gated('read'), validate({ params: AppParams }),
+    app.get('/:id/warehouse', ...gated('read'), validate({ params: schema.AppParams }),
         owned(deps, async (a, _req, res) => { res.json(await s.warehouseOverview(a, sd)); }));
-    app.get('/:id/warehouse/runs', ...gated('read'), validate({ params: AppParams, query: RunsQuery }),
+    app.get('/:id/warehouse/runs', ...gated('read'), validate({ params: schema.AppParams, query: schema.RunsQuery }),
         owned(deps, async (a, req, res) => {
             const q = req.query as { sourceId?: string; limit?: number };
             res.json({ runs: await s.warehouseRuns(a, { sourceId: q.sourceId ?? null, limit: q.limit }, sd) });
         }));
-    app.post('/:id/warehouse/sources/confirm', ...gated('change'), json, validate({ params: AppParams, body: ConfirmBody }),
+    app.post('/:id/warehouse/sources/confirm', ...gated('change'), json, validate({ params: schema.AppParams, body: schema.ConfirmBody }),
         owned(deps, async (a, req, res) => { res.json(await s.confirmSources(a, (req.body as { sourceIds?: string[] }).sourceIds, sd)); }));
-    app.post('/:id/warehouse/sources/:sourceId/run', ...gated('run'), json, validate({ params: SourceParams, body: NoBody }),
+    app.post('/:id/warehouse/sources/:sourceId/run', ...gated('run'), json, validate({ params: schema.SourceParams, body: schema.NoBody }),
         owned(deps, async (a, req, res) => { res.status(202).json(await s.runSourceNow(a, String(req.params.sourceId), userIdOf(req), sd)); }));
-    app.post('/:id/warehouse/sources/:sourceId/pause', ...gated('change'), json, validate({ params: SourceParams, body: PauseBody }),
+    app.post('/:id/warehouse/sources/:sourceId/pause', ...gated('change'), json, validate({ params: schema.SourceParams, body: schema.PauseBody }),
         owned(deps, async (a, req, res) => { res.json(await s.pauseSource(a, String(req.params.sourceId), (req.body as { paused: boolean }).paused, sd)); }));
-    app.post('/:id/warehouse/tables/:tableId/erase', ...gated('erase'), json, validate({ params: TableParams, body: EraseBody }),
+    app.post('/:id/warehouse/tables/:tableId/erase', ...gated('erase'), json, validate({ params: schema.TableParams, body: schema.EraseBody }),
         owned(deps, async (a, req, res) => { res.json(await s.eraseFromTable(a, String(req.params.tableId), req.body as { keys?: string[]; subject?: string }, userIdOf(req), sd)); }));
     wizardRoutes(app, deps, gated, json);
     modelRoutes(app, deps, gated, json);

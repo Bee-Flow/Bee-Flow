@@ -196,13 +196,14 @@ export async function connectionRefusal(draft: Draft, source: Obj, deps: ToolDep
     return { error: `A connection is needed: the owner has no saved connection "${provider}".`, code: 'connection_required', _fixHint: 'Tell the user to connect it in Settings → Connections, then call this again. You never handle credentials.' };
 }
 
-/** A database source needs the owner's own saved connection: a PostgreSQL one by id, or the Firebird one of the settings. */
+/** A named source must match both engine and id. Only legacy Firebird sources omit the id. */
 async function databaseConnectionRefusal(draft: Draft, source: Obj, deps: ToolDeps): Promise<Refusal | null> {
     const db = isObject(source.database) ? source.database : {};
     const mine = await deps.databaseConnections(draft.userId);
-    const found = db.engine === 'firebird' ? mine.some((c) => c.engine === 'firebird') : mine.some((c) => c.engine === 'postgres' && c.id === db.connection);
+    const id = db.engine === 'firebird' && db.connection === undefined ? 'firebird' : db.connection;
+    const found = mine.some((c) => c.engine === db.engine && c.id === id);
     if (found) return null;
-    return { error: 'A connection is needed: the owner has no saved database connection for this source.', code: 'connection_required', _fixHint: 'Tell the user to connect the database in the source wizard (a Firebird database in Settings → Connections), then call this again. You never handle credentials.' };
+    return { error: 'A connection is needed: the owner has no saved database connection for this source.', code: 'connection_required', _fixHint: 'Tell the user to connect the database in the source wizard, then call this again. You never handle credentials.' };
 }
 
 const describe = (p: Plan): Obj => ({

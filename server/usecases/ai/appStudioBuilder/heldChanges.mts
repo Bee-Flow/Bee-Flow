@@ -52,7 +52,7 @@ import { asConfirmed, inBuilderCall } from '../../../appStudio/goLive/saveScope.
 import type { HeldRefusal } from '../../../appStudio/goLive/saveScope.mts';
 import { APPLY, MAX_HELD_ARGS_CHARS, SKIP, WAITS_MSG, appliedAs, isObj, localCard, oneLine } from './heldCard.mts';
 import type { ConfirmCard, HeldChange, Send, TurnLike } from './heldCard.mts';
-import { mayTouchCode } from '../../../appStudio/codeReachPolicy.mts';
+import { mayTouchCode, codeWidening } from '../../../appStudio/codeReachPolicy.mts';
 import { isBuilderTurn } from '../../../appStudio/builderTools/builderTurnRights.mts';
 import { REMOVE_IN_SOURCES, runAsBuilder, sourceTableRefusal } from './heldElsewhere.mts';
 import { holdCodeWidening } from './heldCode.mts';
@@ -77,7 +77,7 @@ import { PROPOSE_BASELINE, PROPOSE_EXPECTATION, isTestProposal } from './heldPro
 export { PROPOSE_BASELINE, PROPOSE_EXPECTATION, holdProposal } from './heldProposal.mts';
 export const PROPOSE_FIELD_CHANGE = 'app_propose_field_change';
 const { WAREHOUSE_CONFIRMABLE, warehouseConfirmPrompt, recipeNeedsConfirm } = nodeRequire('../../../appStudio/warehouse/heldSources.mts') as typeof import('../../../appStudio/warehouse/heldSources.mts');
-export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive', PROPOSE_EXPECTATION, PROPOSE_BASELINE, PROPOSE_FIELD_CHANGE, ...WAREHOUSE_CONFIRMABLE]);
+export const CONFIRMABLE_TOOLS: ReadonlySet<string> = new Set(['app_update_records', 'app_seed_records', 'app_set_mailbox_hook', 'app_upsert_table', 'app_set_roles', 'app_run_derive', PROPOSE_EXPECTATION, PROPOSE_BASELINE, PROPOSE_FIELD_CHANGE, ...WAREHOUSE_CONFIRMABLE]);
 
 const quoted = (t: unknown): string => `"${oneLine(t).slice(0, 80)}"`;
 const modelOf = (draft: Draft): Model => (isObj(draft.dataModel) ? draft.dataModel as Model : {});
@@ -193,6 +193,9 @@ export function confirmationPrompt(name: string, args: unknown, draft: Draft): s
     const a = isObj(args) ? args : {};
     switch (name) {
         case 'app_update_records': return updateRecordsPrompt(a, draft);
+        // Seeding by key can overwrite real rows, just like a record update.
+        case 'app_seed_records': return Array.isArray(a.matchOn) && a.matchOn.length
+            ? `Add rows to ${tableName(modelOf(draft), a.tableId)} and update existing rows that match ${quoted(a.matchOn.join(', '))}?` : null;
         case 'app_set_mailbox_hook': return mailboxHookPrompt(a, draft);
         case 'app_upsert_table': return upsertTablePrompt(a, draft);
         case 'app_set_roles': return setRolesPrompt(a, draft);
@@ -331,6 +334,17 @@ type ApplyProposal = (draftWrap: unknown, held: unknown) => Promise<Obj>;
  */
 async function applyHeld(held: HeldChange, draftWrap: DraftWrap, apply: (n: string, a: unknown, d: unknown) => Promise<unknown>, applyProposal?: ApplyProposal): Promise<unknown> {
     if (held.acks) return asConfirmed(String(draftWrap.userId ?? ''), held.acks, () => Promise.resolve(apply(held.name, held.args, draftWrap)));
+    if (held.widens) {
+        if (isBuilderTurn(draftWrap)) return { error: 'Only the owner can approve access for app code.' };
+        const before = structuredClone(draftWrap.def);
+        const result = await apply(held.name, held.args, draftWrap);
+        // The draft can change while a card is open. An approval covers only the access it described.
+        if (codeWidening(before, draftWrap.def).some(reason => !held.widens?.includes(reason))) {
+            draftWrap.def = before;
+            return { error: 'The access requested by this event changed. Ask the owner to review it again.' };
+        }
+        return result;
+    }
     if (!isTestProposal(held.name)) return apply(held.name, held.args, draftWrap);
     const tools = nodeRequire('../../../appStudio/builderTools/runTools.mts') as { applyHeldProposal: ApplyProposal; applyHeldBaseline: ApplyProposal };
     const run = applyProposal ?? (held.name === PROPOSE_BASELINE ? tools.applyHeldBaseline : tools.applyHeldProposal);

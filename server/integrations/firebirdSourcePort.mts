@@ -14,6 +14,7 @@ const nodeRequire = createRequire(import.meta.url);
 type Tools = { getFirebirdCredentials(u: string): Promise<Record<string, unknown> | null>; assertValidCredentials(raw: Record<string, unknown>): FirebirdCreds };
 
 setFirebirdPort({
+    validate: (raw) => (nodeRequire('./firebirdTools.js') as Tools).assertValidCredentials(raw),
     credsOf: async (userId) => {
         const tools = nodeRequire('./firebirdTools.js') as Tools;
         const raw = await tools.getFirebirdCredentials(userId);

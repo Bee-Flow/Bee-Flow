@@ -1,23 +1,23 @@
 import {
     ReactFlow, ReactFlowProvider, Background, Controls, Handle, MarkerType, Position,
-    useReactFlow,
-    type Node,
 } from '@xyflow/react';
 import { AlertTriangle, Database, LayoutGrid, Link2, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import '@xyflow/react/dist/style.css';
 
 import useTranslation, { TranslateParams } from '@/hooks/useTranslation';
 
-import { applyCanvasChanges, type CanvasState } from './canvasState';
+import { useCanvasLayout, FIT_VIEW } from './useRelationshipLayout';
 import {
-    addRelation, fillersOfRelation, layoutTables, LAYOUT,
+    addRelation, fillersOfRelation, LAYOUT,
     relationsOf, removeRelation, renameRelation, retargetRelation,
     type RelationEdge,
 } from './relationOps';
-import type { NodeChange } from '@xyflow/system';
 import type { Connector } from '../bi/connectors/connectorModel';
-import type { ModelField, ModelTable } from './tablesManagerModel';
+import { isWarehouseTable, type ModelField, type ModelTable } from './tablesManagerModel';
+import RelationshipPicker from './RelationshipPicker';
+import { fieldTypeWord } from './fieldTypeWords';
+import RelationDisplayField from './RelationDisplayField';
 import { useFieldRemoval } from './useFieldRemoval';
 
 /**
@@ -33,7 +33,7 @@ import { useFieldRemoval } from './useFieldRemoval';
  * An unlabelled arrow between two tables is read both ways, so the rule is fixed
  * and stated in the panel: the table holding the column is the MANY side, and the
  * arrow points at the ONE it belongs to. Dragging follows the same story —
- * from the bottom of the child, to the top of the parent.
+ * from the top of the child, to the bottom of the parent above it.
  *
  * ── WHAT IS NOT PERSISTED ───────────────────────────────────────────
  * Node positions. The data model has nowhere to keep x/y, so the layout is
@@ -62,15 +62,11 @@ function TableNode({ data }: { data: TableNodeData }) {
     const columns = (table.fields || []).filter((f: ModelField) => f.type !== 'relation');
     return (
         <div
-            className="rounded-lg border text-left"
-            style={{
-                width: LAYOUT.NODE_W,
-                borderColor: selected ? 'var(--accent-primary)' : 'var(--border-default)',
-                background: 'var(--bg-secondary)',
-                boxShadow: selected ? '0 0 0 1px var(--accent-primary)' : undefined,
-            }}
+            className="studio-relation-node rounded-lg border text-left"
+            data-selected={selected}
+            style={{ width: LAYOUT.NODE_W }}
         >
-            <Handle type="target" position={Position.Top} style={{ background: 'var(--accent-primary)' }} />
+            <Handle type="source" position={Position.Top} isConnectable={!isWarehouseTable(table)} />
             <button
                 type="button"
                 onClick={() => onOpen(table.id)}
@@ -89,8 +85,9 @@ function TableNode({ data }: { data: TableNodeData }) {
             </button>
             <div className="border-t px-3 py-1.5 border-[var(--border-default)]">
                 {columns.slice(0, 4).map((f) => (
-                    <p key={f.id} className="truncate text-[11px] text-[var(--text-secondary)]">
-                        {f.key}
+                    <p key={f.id} className="flex items-center gap-1 text-xs text-[var(--text-secondary)]">
+                        <span className="min-w-0 flex-1 truncate" title={f.key}>{f.name || f.key}</span>
+                        <span>{fieldTypeWord(t, f.type || 'text')}</span>
                         {f.unique ? <span className="text-[var(--text-tertiary)]"> {t('studio_apps_tables.rel.unique_suffix', '· unique')}</span> : null}
                     </p>
                 ))}
@@ -103,14 +100,12 @@ function TableNode({ data }: { data: TableNodeData }) {
                     {t('studio_apps_tables.rel.filled_by', 'filled by “{name}”', { name: fillerName })}
                 </p>
             ) : null}
-            <Handle type="source" position={Position.Bottom} style={{ background: 'var(--accent-primary)' }} />
+            <Handle type="target" position={Position.Bottom} isConnectable={table.layer !== 'raw'} />
         </div>
     );
 }
 
 const nodeTypes = { [NODE_TYPE]: TableNode };
-// A few cards are not blown up to fill the whole canvas.
-const FIT_VIEW = { padding: 0.2, maxZoom: 1 };
 
 interface CanvasProps {
     tables: ModelTable[];
@@ -133,49 +128,6 @@ function savedTypesOf(savedTables: ModelTable[] | undefined, tableId: string): M
 interface OnConnectArgs {
     source: string;
     target: string;
-}
-
-/**
- * Card positions and measured sizes. Positions are derived; dragging only
- * overrides them for this session. Sizes are what React Flow measured: handed
- * back on every rebuild of the nodes, or React Flow treats the cards as
- * unmeasured and hides them (and draws no edges).
- */
-function useCanvasLayout(tables: ModelTable[]) {
-    const [canvas, setCanvas] = useState<CanvasState>(() => ({ positions: layoutTables(tables), sizes: {} }));
-    const { fitView } = useReactFlow();
-    const [fitRequest, setFitRequest] = useState(0);
-    useEffect(() => {
-        if (!fitRequest) return undefined;
-        // After React Flow has adopted the new positions, not before.
-        const frame = requestAnimationFrame(() => { void fitView(FIT_VIEW); });
-        return () => cancelAnimationFrame(frame);
-    }, [fitRequest, fitView]);
-
-    // A table added or removed elsewhere (the designer, a connector proposal) has
-    // no position yet — re-derive rather than leaving it stacked at the origin.
-    // Only when the SET of tables changes — not on every field edit, which
-    // would yank a dragged node back.
-    const tableIds = useMemo(() => (tables || []).map((t) => t.id).join(','), [tables]);
-    const [laidOutIds, setLaidOutIds] = useState(tableIds);
-    if (laidOutIds !== tableIds) {
-        setLaidOutIds(tableIds);
-        setCanvas((prev) => {
-            const fresh = layoutTables(tables);
-            for (const id of Object.keys(fresh)) if (prev.positions[id]) fresh[id] = prev.positions[id];
-            return { positions: fresh, sizes: prev.sizes };
-        });
-    }
-
-    const onNodesChange = useCallback((changes: NodeChange<Node>[]) => {
-        setCanvas((prev) => applyCanvasChanges(prev, changes));
-    }, []);
-
-    const rearrange = () => {
-        setCanvas((prev) => ({ positions: layoutTables(tables), sizes: prev.sizes }));
-        setFitRequest((n) => n + 1);
-    };
-    return { positions: canvas.positions, sizes: canvas.sizes, onNodesChange, rearrange };
 }
 
 function Canvas({ tables, connectors, onChange, onOpenTable, disabled, savedTables, kept }: CanvasProps) {
@@ -217,9 +169,10 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled, savedTabl
         type: 'smoothstep',
         label: r.fieldKey,
         selected: r.id === selectedEdgeId,
-        markerEnd: { type: MarkerType.ArrowClosed },
-        style: { stroke: r.id === selectedEdgeId ? 'var(--accent-primary)' : 'var(--border-default)', strokeWidth: r.id === selectedEdgeId ? 2 : 1.5 },
-        labelStyle: { fill: 'var(--text-tertiary)', fontSize: 11 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--studio-blue)' },
+        labelBgStyle: { fill: 'var(--studio-surface)' },
+        style: { stroke: r.id === selectedEdgeId ? 'var(--studio-teal)' : 'var(--studio-blue)', strokeWidth: r.id === selectedEdgeId ? 3 : 1.6 },
+        labelStyle: { fill: 'var(--ui-text)', fontSize: 12 },
     })), [relations, selectedEdgeId]);
 
     const onConnect = useCallback(({ source, target }: OnConnectArgs) => {
@@ -229,9 +182,15 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled, savedTabl
             setError(tr('studio_apps_tables.rel.self_link', 'A table cannot be linked to itself here — add the field in the designer if you really need that.'));
             return;
         }
+        if (isWarehouseTable(tables.find((t) => t.id === source)) || tables.some((t) => t.id === target && t.layer === 'raw')) {
+            setError(tr('studio_workspace.link_layer', 'Use Transform to link model tables by key. A raw table must be transformed first.'));
+            return;
+        }
         const res = addRelation(tables, { fromTableId: source, toTableId: target }, tr);
         if (res.error) { setError(res.error); return; }
         onChange(res.tables);
+        const created = relationsOf(res.tables).find((link) => link.fromTableId === source && link.toTableId === target);
+        setSelectedEdgeId(created?.id ?? null);
     }, [tables, onChange, disabled, tr]);
 
     const selected = relations.find((r) => r.id === selectedEdgeId) || null;
@@ -265,8 +224,8 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled, savedTabl
     }
 
     return (
-        <div className="flex gap-3 min-h-[24rem]">
-            <div className="relative flex-1 rounded-lg border [border-color:var(--border-default)] h-[26rem]">
+        <div className="studio-relations">
+            <div className="studio-relation-canvas relative flex-1 rounded-lg border [border-color:var(--border-default)]">
                 <ReactFlow
                     nodes={nodes}
                     edges={edges}
@@ -293,14 +252,21 @@ function Canvas({ tables, connectors, onChange, onOpenTable, disabled, savedTabl
                 </button>
             </div>
 
-            <CanvasSection selected={selected} from={from} to={to} tr={tr} disabled={disabled} onChange={onChange} tables={tables} deleteSelected={deleteSelected} dangling={dangling} error={error} />
+            <aside className="studio-relation-sidebar">
+                <RelationshipPicker tables={tables} links={relations} selected={selected?.id} onSelect={(id) => { setError(null); setSelectedEdgeId(id); }}
+                    onAdd={onConnect} disabled={disabled} />
+                {isWarehouseTable(from) ? (
+                    <p className="text-sm">{tr('studio_workspace.link_layer', 'Use Transform to link model tables by key. A raw table must be transformed first.')}</p>
+                ) : <CanvasSection selected={selected} from={from} to={to} tr={tr} disabled={disabled} onChange={onChange} tables={tables} deleteSelected={deleteSelected} dangling={dangling} error={error} />}
+            </aside>
             {removal.confirmDialog}
         </div>
     );
 }
 
 function CanvasSection({ selected, from, to, tr, disabled, onChange, tables, deleteSelected, dangling, error }: { selected: RelationEdge | null; from: ModelTable | null | undefined; to: ModelTable | null | undefined; tr: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; disabled: boolean | undefined; onChange: (nextTables: ModelTable[]) => void; tables: ModelTable[]; deleteSelected: () => void; dangling: RelationEdge[]; error: string | null; }) {
-    return <div className="w-64 shrink-0 flex flex-col gap-2">
+    const link = from?.fields?.find((f) => f.id === selected?.fieldId);
+    return <div className="min-w-0 flex flex-col gap-2">
         {selected && from && to ? (
             <div className="rounded-lg border p-3 flex flex-col gap-2 border-[var(--border-default)] bg-[var(--bg-secondary)]">
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
@@ -336,11 +302,15 @@ function CanvasSection({ selected, from, to, tr, disabled, onChange, tables, del
                             tableId: selected.fromTableId, fieldId: selected.fieldId, toTableId: e.target.value,
                         }))}
                     >
-                        {(tables || []).filter((t) => t.id !== selected.fromTableId).map((t) => (
+                        {(tables || []).filter((t) => t.id !== selected.fromTableId && t.layer !== 'raw').map((t) => (
                             <option key={t.id} value={t.id}>{t.name || t.key}</option>
                         ))}
                     </select>
                 </label>
+                {link && <RelationDisplayField field={link} tables={tables} disabled={disabled}
+                    set={(patch) => onChange(tables.map((table) => table !== from ? table : {
+                        ...table, fields: table.fields?.map((field) => field === link ? { ...field, ...patch } : field),
+                    }))} />}
                 <button
                     type="button"
                     onClick={deleteSelected}
@@ -354,7 +324,7 @@ function CanvasSection({ selected, from, to, tr, disabled, onChange, tables, del
             <div className="rounded-lg border p-3 border-[var(--border-default)] bg-[var(--bg-secondary)]">
                 <p className="text-xs font-semibold text-[var(--text-secondary)]">{tr('studio_apps_tables.rel.link_two', 'Link two tables')}</p>
                 <p className="mt-1 text-xs text-[var(--text-tertiary)]">
-                    {tr('studio_apps_tables.rel.drag_help', 'Drag from the bottom of the table that has many, to the top of the one it belongs to — an attachment to its message. That adds a relation column to the first table.')}
+                    {tr('studio_workspace.link_drag', 'You can also drag from the top of the child table to the bottom of its parent.')}
                 </p>
                 <p className="mt-2 text-xs text-[var(--text-tertiary)]">
                     {tr('studio_apps_tables.rel.click_help', 'Click a line to rename, repoint or remove it. Connectors with follow-up steps draw their own links and keep them filled.')}

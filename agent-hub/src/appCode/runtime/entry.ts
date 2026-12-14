@@ -15,7 +15,7 @@
  * lets through what this frame provides, and anything else here is refused with a sentence.
  */
 import * as ReactVirtual from '@tanstack/react-virtual';
-import { makeMount, REACT_MODULES, type Emit } from '@/marketing/reactBlock/runtime/mountCore';
+import { makeMount, REACT_MODULES } from '@/marketing/reactBlock/runtime/mountCore';
 import { makeAppModule } from '../app';
 import { createBridge } from '../app/bridge';
 import * as ui from '../ui';
@@ -37,16 +37,13 @@ window.addEventListener('message', (e: MessageEvent) => {
     if (e.source === window.parent) bridge.receive(e.data);
 });
 
-const appModules = new WeakMap<Emit, unknown>();
+const app = makeAppModule(bridge);
 
-/** The module `name` for the component mounted with `emit`. */
-function resolveAppCodeModule(name: string, emit: Emit): unknown {
+function resolveAppCodeModule(name: string): unknown {
     if (!APP_CODE_FRAME_MODULES.includes(name)) {
         throw new Error(`"${name}" is not available to a code component. It may import only: ${APP_CODE_FRAME_MODULES.join(', ')}, and its own files.`);
     }
-    if (name !== '@beeflow/app') return STATIC[name];
-    if (!appModules.has(emit)) appModules.set(emit, makeAppModule(emit, bridge));
-    return appModules.get(emit);
+    return name === '@beeflow/app' ? app : STATIC[name];
 }
 
-window.__bfReactMount = makeMount(resolveAppCodeModule);
+window.__bfReactMount = makeMount(resolveAppCodeModule, app.emit);

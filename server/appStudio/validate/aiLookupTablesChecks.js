@@ -8,7 +8,7 @@
  * that does not exist would fail the step when it runs, so the builder hears it now. That the
  * value is a list of strings is the field type's own check (stringList).
  *
- * Only ctx.dataTables is read (no refs.js): this file sits below the validator, not in its loop.
+ * Only the table reference sets are read (no refs.js): this file sits below the validator, not in its loop.
  */
 
 const { MAX_AI_LOOKUP_TABLES } = require('../componentSpecs/aiLookupTablesField');
@@ -18,7 +18,7 @@ const { checkAiWebSearch } = require('./aiWebSearchChecks');
 /**
  * @typedef {{ code: string, severity: string, path: string, message: string, hint: string }} Finding
  * @typedef {{ pushE: (f: Record<string, string>) => void, pushW: (f: Record<string, string>) => void, dataRefsAsWarnings?: boolean,
- *   dataTables?: Map<string, unknown> | null, aiWebSearchEnabled?: boolean }} Ctx
+ *   dataTables?: Map<string, unknown> | null, dataLayerTables?: Set<string>, dataModelTables?: Set<string>, aiWebSearchEnabled?: boolean }} Ctx
  */
 
 /**
@@ -27,6 +27,19 @@ const { checkAiWebSearch } = require('./aiWebSearchChecks');
  * @param {Ctx} ctx
  */
 function checkTable(id, path, ctx) {
+    // Keep the editor and publish check aligned with aiTableLookup.listedTables.
+    // A model table can power a dashboard but its rows cannot enter an AI lookup.
+    if (ctx.dataLayerTables?.has(id) || ctx.dataModelTables?.has(id)) {
+        const warning = ctx.dataRefsAsWarnings;
+        const finding = {
+            code: 'action.step_field_invalid', severity: warning ? 'warning' : 'error', path,
+            message: 'A table lookup for an AI action cannot read a raw or model table.',
+            hint: 'Remove the reference or choose an app table in the AI action.',
+        };
+        if (warning) ctx.pushW(finding);
+        else ctx.pushE(finding);
+        return;
+    }
     if (!ctx.dataTables || ctx.dataTables.has(id)) return;
     const known = Array.from(ctx.dataTables.keys());
     const suggestion = pickClosestId(id, known);

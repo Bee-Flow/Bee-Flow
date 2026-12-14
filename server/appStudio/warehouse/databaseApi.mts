@@ -1,6 +1,6 @@
 /**
  * What the owner's database routes do (routes/studioWarehouse.mts), apart from the HTTP: the saved
- * database connections of the owner, saving a PostgreSQL connection, browsing a database for the
+ * database connections of the owner, testing and saving a connection, browsing a database for the
  * tables and views a source can read, and making the inbox of a push source. Every call is the
  * owner's own (the route's 404 for anyone else), is refused like the rest of the warehouse while it
  * is off for the organisation, and never answers a secret: a connection comes back as its id, its
@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 
 import { auditWarehouse } from './audit.mts';
 import { realDatabaseDeps } from './databaseSource.mts';
-import { browseDatabase, createPostgresConnection, listDatabaseConnections, type BrowseInput, type ConnectionView, type Relation, type BrowseColumn } from './databaseConnections.mts';
+import { browseDatabase, createDatabaseConnection, testConnection, listDatabaseConnections, type BrowseInput, type ConnectionView, type Relation, type BrowseColumn } from './databaseConnections.mts';
 import { DatabaseReadError } from '../../core/sourceDatabases/postgresSourceClient.mts';
 import { issueInbox } from './inbox.mts';
 import { refusalProblem, runProblem } from './runProblem.mts';
@@ -26,14 +26,17 @@ type Obj = Record<string, unknown>;
 export interface DatabaseApiDeps {
     availability: typeof warehouseAvailability;
     list: typeof listDatabaseConnections;
-    create: typeof createPostgresConnection;
+    create: typeof createDatabaseConnection;
+    test: (input: Obj) => ReturnType<typeof testConnection>;
     browse: (owner: string, input: BrowseInput) => ReturnType<typeof browseDatabase>;
     audit: typeof auditWarehouse;
     issue: typeof issueInbox;
 }
 
 export const realDatabaseApiDeps = (): DatabaseApiDeps => ({
-    availability: warehouseAvailability, list: listDatabaseConnections, create: createPostgresConnection, browse: (owner, input) => browseDatabase(owner, input, realDatabaseDeps()), audit: auditWarehouse, issue: issueInbox,
+    availability: warehouseAvailability, list: listDatabaseConnections, create: createDatabaseConnection,
+    test: (input) => testConnection(input, realDatabaseDeps()),
+    browse: (owner, input) => browseDatabase(owner, input, realDatabaseDeps()), audit: auditWarehouse, issue: issueInbox,
 });
 
 async function gate(app: WhApp, deps: DatabaseApiDeps): Promise<void> {
@@ -48,7 +51,15 @@ export async function databaseConnections(app: WhApp, deps: DatabaseApiDeps = re
     return { connections: await deps.list(app.userId) };
 }
 
-/** Save a PostgreSQL connection of the owner. A refused value is a 422 with a sentence; the password is never echoed. */
+/** A check uses the read policy but persists no account and exposes no catalogue names. */
+export async function checkDatabaseConnection(app: WhApp, input: Obj, deps: DatabaseApiDeps = realDatabaseApiDeps()): Promise<{ relations: number; limited: boolean }> {
+    await gate(app, deps);
+    const out = await readDatabase(() => deps.test(input));
+    if ('error' in out) throw new HttpError(422, 'connection_invalid', out.error);
+    return out;
+}
+
+/** Save a connection of the owner. A refused value is a 422 with a sentence; the password is never echoed. */
 export async function saveDatabaseConnection(app: WhApp, input: Obj, deps: DatabaseApiDeps = realDatabaseApiDeps()): Promise<ConnectionView> {
     await gate(app, deps);
     const out = await deps.create({ userId: app.userId, orgId: app.organizationId ?? null }, input);
@@ -60,8 +71,12 @@ export async function saveDatabaseConnection(app: WhApp, input: Obj, deps: Datab
 /** The tables and views a connection can read, or the columns of one. A refusal is a 422 with the sentence of ours and what went wrong. */
 export async function browseSource(app: WhApp, input: BrowseInput, deps: DatabaseApiDeps = realDatabaseApiDeps()): Promise<{ relations: Relation[] } | { columns: BrowseColumn[] }> {
     await gate(app, deps);
+    return readDatabase(() => deps.browse(app.userId, input));
+}
+
+async function readDatabase<T>(read: () => Promise<T>): Promise<T> {
     try {
-        return await deps.browse(app.userId, input);
+        return await read();
     } catch (e) {
         if (!(e instanceof DatabaseReadError)) throw e;
         const problem = runProblem(e.code, e.message);

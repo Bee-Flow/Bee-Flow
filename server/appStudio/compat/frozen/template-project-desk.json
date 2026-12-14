@@ -1,0 +1,1143 @@
+{
+  "corpus": "template-project-desk",
+  "canonical": {
+    "sha256": "0b8287d8ba15318633558c512dd27f0130141c4ce644b24bed5f708d5a0c1ff4",
+    "bytes": 46973,
+    "inputIsCanonical": true,
+    "idempotent": true,
+    "keys": [
+      "schemaVersion",
+      "meta",
+      "theme",
+      "roles",
+      "variables",
+      "screens",
+      "actions",
+      "design",
+      "nav",
+      "homeScreenId",
+      "format"
+    ],
+    "parts": {
+      "schemaVersion": "ef2d127de37b942b",
+      "meta": "67070dfe7f70ac9a",
+      "theme": "3cd1afe53479b4b0",
+      "roles": "e58378e03da4ca42",
+      "variables": "31e1b49003437ea2",
+      "screens[0] scr_pdhome": "cad43f11d85a406d",
+      "screens[1] scr_pdjobs": "389c254a89668aac",
+      "screens[2] scr_pdprojects": "4ed26113fb51edbe",
+      "screens[3] scr_pdplan": "54595901954f9337",
+      "screens[4] scr_pdcosts": "aadbd717eedd758b",
+      "screens[5] scr_pdpeople": "a83872b31a83cb11",
+      "screens[6] scr_pdreport": "1d8cb441720db411",
+      "screens[7] scr_pdnotes": "ae36972e70f81173",
+      "screens[8] scr_pdwork": "bee5ac11c394ac59",
+      "screens[9] scr_pdproject": "611de55b462b5611",
+      "screens[10] scr_pdaddjob": "7aa8be6bdda43854",
+      "screens[11] scr_pdaddproject": "a6139352b800287d",
+      "screens[12] scr_pdaddcost": "08b07800ceabecf0",
+      "screens[13] scr_pdintake": "aecdcd47dc1031ed",
+      "actions.act_pdjobs": "560cc043140cb951",
+      "actions.act_pdprojects": "bc55703685d5a027",
+      "actions.act_pdnewproject": "140022ff3c654846",
+      "actions.act_pdnewcost": "8803ae0597bded9c",
+      "actions.act_pdcosts": "0977b96d500f5725",
+      "actions.act_pdslot": "0157b51a4c177494",
+      "actions.act_pdprojectjob": "5fe4c1495cf744ff",
+      "actions.act_pdprcost": "11241ab331656442",
+      "actions.act_pdproject": "60a195e77663f6a0",
+      "actions.act_pdwork": "299de934534b938e",
+      "actions.act_pddone": "36431e80cc637550",
+      "actions.act_pdmove": "19e2222e8106d20c",
+      "actions.act_pdupdate": "37cebbd37e15fe08",
+      "actions.act_pdaddproject": "0322ec4cb2d30c23",
+      "actions.act_pdadduser": "4f814e990907d34e",
+      "actions.act_pdaddjob": "2b5b09ee77ae57c8",
+      "actions.act_pdaddcost": "c6116f711f164e13",
+      "actions.act_pdnote": "00097cc19aa85933",
+      "actions.act_pdstatus": "a19dfea473fc9363",
+      "actions.act_pdintake": "4a6b24a12dc821ca",
+      "design": "738328d12d135375",
+      "nav": "0840ec84b63c2ce6",
+      "homeScreenId": "e6232821835e43de",
+      "format": "f6184cd6fea43dbc"
+    }
+  },
+  "schemaVersion": {
+    "stored": 5,
+    "canonical": 5
+  },
+  "validation": {
+    "strict": {
+      "errors": [],
+      "warnings": []
+    },
+    "save": {
+      "errors": [],
+      "warnings": []
+    }
+  },
+  "ordinals": {
+    "stored": {
+      "act_pdjobs": [
+        "0 navigate"
+      ],
+      "act_pdprojects": [
+        "0 navigate"
+      ],
+      "act_pdnewproject": [
+        "0 navigate"
+      ],
+      "act_pdnewcost": [
+        "0 navigate"
+      ],
+      "act_pdcosts": [
+        "0 navigate"
+      ],
+      "act_pdslot": [
+        "0 navigate"
+      ],
+      "act_pdprojectjob": [
+        "0 navigate"
+      ],
+      "act_pdprcost": [
+        "0 navigate"
+      ],
+      "act_pdproject": [
+        "0 set_variable",
+        "1 set_variable",
+        "2 navigate"
+      ],
+      "act_pdwork": [
+        "0 set_variable",
+        "1 set_variable",
+        "2 set_variable",
+        "3 navigate"
+      ],
+      "act_pddone": [
+        "0 update_record",
+        "1 refresh",
+        "2 toast"
+      ],
+      "act_pdmove": [
+        "0 update_record",
+        "1 refresh",
+        "2 toast"
+      ],
+      "act_pdupdate": [
+        "0 update_record",
+        "1 refresh",
+        "2 toast"
+      ],
+      "act_pdaddproject": [
+        "0 create_record",
+        "1 refresh",
+        "2 reset_form",
+        "3 toast",
+        "4 navigate"
+      ],
+      "act_pdadduser": [
+        "0 create_record",
+        "1 refresh",
+        "2 reset_form",
+        "3 toast",
+        "4 navigate"
+      ],
+      "act_pdaddjob": [
+        "0 create_record",
+        "1 refresh",
+        "2 reset_form",
+        "3 toast",
+        "4 navigate"
+      ],
+      "act_pdaddcost": [
+        "0 create_record",
+        "1 refresh",
+        "2 reset_form",
+        "3 toast",
+        "4 navigate"
+      ],
+      "act_pdnote": [
+        "0 create_record",
+        "1 refresh",
+        "2 reset_form",
+        "3 toast"
+      ],
+      "act_pdstatus": [
+        "0 update_record",
+        "1 refresh",
+        "2 toast",
+        "3 navigate"
+      ],
+      "act_pdintake": [
+        "0 ai_generate",
+        "1 code",
+        "2 navigate"
+      ]
+    },
+    "canonical": "same as stored"
+  },
+  "installHash": {
+    "stored": "f5941c5d0f015d7ee7467cdf383826ecd2e848915244ab3d8e090ee318d65c4d",
+    "afterResave": "f5941c5d0f015d7ee7467cdf383826ecd2e848915244ab3d8e090ee318d65c4d"
+  },
+  "reads": [
+    {
+      "at": "cmp_pdopen.value",
+      "kind": "aggregate",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        },
+        "planner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        },
+        "team": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        },
+        "planner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        },
+        "team": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdnow.value",
+      "kind": "aggregate",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"planned\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "2026-01-15",
+            50
+          ]
+        },
+        "planner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"planned\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "2026-01-15",
+            50
+          ]
+        },
+        "team": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"planned\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "2026-01-15",
+            50
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"planned\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "2026-01-15",
+            50
+          ]
+        },
+        "planner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"planned\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "2026-01-15",
+            50
+          ]
+        },
+        "team": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"planned\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "2026-01-15",
+            50
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdprio.value",
+      "kind": "aggregate",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"priority\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "Spoed",
+            50
+          ]
+        },
+        "planner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"priority\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "Spoed",
+            50
+          ]
+        },
+        "team": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"priority\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "Spoed",
+            50
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"priority\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "Spoed",
+            50
+          ]
+        },
+        "planner": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"priority\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "Spoed",
+            50
+          ]
+        },
+        "team": {
+          "sql": "SELECT COUNT(*) AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? AND \"priority\" = ? LIMIT ?",
+          "params": [
+            "Gereed",
+            "Spoed",
+            50
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdhours.value",
+      "kind": "aggregate",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT SUM(\"duration\") AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        },
+        "planner": {
+          "sql": "SELECT SUM(\"duration\") AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        },
+        "team": {
+          "sql": "SELECT SUM(\"duration\") AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT SUM(\"duration\") AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        },
+        "planner": {
+          "sql": "SELECT SUM(\"duration\") AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        },
+        "team": {
+          "sql": "SELECT SUM(\"duration\") AS \"n\" FROM \"tasks\" WHERE (1=1) AND \"status\" != ? LIMIT ?",
+          "params": [
+            "Gereed",
+            50
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pddaily.source",
+      "kind": "records",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdalljobs.source",
+      "kind": "records",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdprojgrid.source",
+      "kind": "records",
+      "table": "tbl_pdprojects",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"projects\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"projects\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT \"id\", \"created_at\", \"updated_at\", \"created_by\", \"org_id\", \"name\", \"client\", \"city\", \"deadline\", \"phase\" FROM \"projects\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"projects\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"projects\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT \"id\", \"created_at\", \"updated_at\", \"created_by\", \"org_id\", \"name\", \"client\", \"city\", \"deadline\", \"phase\" FROM \"projects\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdschedule.source",
+      "kind": "records",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdschedule.resources",
+      "kind": "records",
+      "table": "tbl_pdpeople",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdsheet.source",
+      "kind": "records",
+      "table": "tbl_pdlines",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"costs\" WHERE (1=1) ORDER BY \"category\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"costs\" WHERE (1=1) ORDER BY \"category\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "note": "no read access for this role"
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"costs\" WHERE (1=1) ORDER BY \"category\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"costs\" WHERE (1=1) ORDER BY \"category\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "note": "no read access for this role"
+        }
+      }
+    },
+    {
+      "at": "cmp_pdteamgrid.source",
+      "kind": "records",
+      "table": "tbl_pdpeople",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"resources\" WHERE (1=1) ORDER BY \"name\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pddays.source",
+      "kind": "aggregate",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT \"planned\" AS \"planned\", SUM(\"duration\") AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"planned\" LIMIT ?",
+          "params": [
+            200
+          ]
+        },
+        "planner": {
+          "sql": "SELECT \"planned\" AS \"planned\", SUM(\"duration\") AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"planned\" LIMIT ?",
+          "params": [
+            200
+          ]
+        },
+        "team": {
+          "sql": "SELECT \"planned\" AS \"planned\", SUM(\"duration\") AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"planned\" LIMIT ?",
+          "params": [
+            200
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT \"planned\" AS \"planned\", SUM(\"duration\") AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"planned\" LIMIT ?",
+          "params": [
+            200
+          ]
+        },
+        "planner": {
+          "sql": "SELECT \"planned\" AS \"planned\", SUM(\"duration\") AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"planned\" LIMIT ?",
+          "params": [
+            200
+          ]
+        },
+        "team": {
+          "sql": "SELECT \"planned\" AS \"planned\", SUM(\"duration\") AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"planned\" LIMIT ?",
+          "params": [
+            200
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdstate.source",
+      "kind": "aggregate",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT \"status\" AS \"status\", COUNT(*) AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"status\" LIMIT ?",
+          "params": [
+            200
+          ]
+        },
+        "planner": {
+          "sql": "SELECT \"status\" AS \"status\", COUNT(*) AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"status\" LIMIT ?",
+          "params": [
+            200
+          ]
+        },
+        "team": {
+          "sql": "SELECT \"status\" AS \"status\", COUNT(*) AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"status\" LIMIT ?",
+          "params": [
+            200
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT \"status\" AS \"status\", COUNT(*) AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"status\" LIMIT ?",
+          "params": [
+            200
+          ]
+        },
+        "planner": {
+          "sql": "SELECT \"status\" AS \"status\", COUNT(*) AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"status\" LIMIT ?",
+          "params": [
+            200
+          ]
+        },
+        "team": {
+          "sql": "SELECT \"status\" AS \"status\", COUNT(*) AS \"result\" FROM \"tasks\" WHERE (1=1) GROUP BY \"status\" LIMIT ?",
+          "params": [
+            200
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pddetail.source",
+      "kind": "records",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdnotelist.source",
+      "kind": "records",
+      "table": "tbl_pdnotes",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"notes\" WHERE (1=1) ORDER BY \"day\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"notes\" WHERE (\"created_by\" = ?) ORDER BY \"day\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "usr_compat_planner",
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"notes\" WHERE (\"created_by\" = ?) ORDER BY \"day\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "usr_compat_team",
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"notes\" WHERE (1=1) ORDER BY \"day\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"notes\" WHERE (\"created_by\" = ?) ORDER BY \"day\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "usr_compat_planner",
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"notes\" WHERE (\"created_by\" = ?) ORDER BY \"day\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "usr_compat_team",
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pddetails.source",
+      "kind": "record",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdsetstate.valueFrom",
+      "kind": "record",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdproject.source",
+      "kind": "record",
+      "table": "tbl_pdprojects",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"projects\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"projects\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "team": {
+          "sql": "SELECT \"id\", \"created_at\", \"updated_at\", \"created_by\", \"org_id\", \"name\", \"client\", \"city\", \"deadline\", \"phase\" FROM \"projects\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"projects\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"projects\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        },
+        "team": {
+          "sql": "SELECT \"id\", \"created_at\", \"updated_at\", \"created_by\", \"org_id\", \"name\", \"client\", \"city\", \"deadline\", \"phase\" FROM \"projects\" WHERE (1=1) AND \"id\" = ? ORDER BY \"created_at\" DESC, \"id\" DESC LIMIT ?",
+          "params": [
+            "",
+            51
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdprwork.source",
+      "kind": "records",
+      "table": "tbl_pdtasks",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"project\" = ? ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"project\" = ? ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"project\" = ? ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"project\" = ? ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"project\" = ? ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        },
+        "team": {
+          "sql": "SELECT * FROM \"tasks\" WHERE (1=1) AND \"project\" = ? ORDER BY \"planned\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        }
+      }
+    },
+    {
+      "at": "cmp_pdprsheet.source",
+      "kind": "records",
+      "table": "tbl_pdlines",
+      "sqlite": {
+        "owner": {
+          "sql": "SELECT * FROM \"costs\" WHERE (1=1) AND \"project\" = ? ORDER BY \"category\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"costs\" WHERE (1=1) AND \"project\" = ? ORDER BY \"category\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        },
+        "team": {
+          "note": "no read access for this role"
+        }
+      },
+      "pg": {
+        "owner": {
+          "sql": "SELECT * FROM \"costs\" WHERE (1=1) AND \"project\" = ? ORDER BY \"category\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        },
+        "planner": {
+          "sql": "SELECT * FROM \"costs\" WHERE (1=1) AND \"project\" = ? ORDER BY \"category\" ASC, \"id\" ASC LIMIT ?",
+          "params": [
+            "",
+            101
+          ]
+        },
+        "team": {
+          "note": "no read access for this role"
+        }
+      }
+    }
+  ]
+}

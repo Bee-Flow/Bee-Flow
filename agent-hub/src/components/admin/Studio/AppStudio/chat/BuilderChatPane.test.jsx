@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
@@ -32,7 +33,6 @@ vi.mock('@/utils/imageResize', async (importOriginal) => {
     };
 });
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import toast from '@/components/shared/Toast';
 import { authFetch } from '@/utils/helpers';
 import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
@@ -41,6 +41,7 @@ import { AppEditorProvider, useAppEditor } from '../state/AppEditorContext';
 import { BLANK_APP, KITCHEN_SINK } from '../state/sampleDefinitions';
 import { studioAppsApi } from '../studioAppsApi';
 import BuilderChatPane from './BuilderChatPane';
+import { gatedStream, sse, sseResponse } from './builderStream.testkit';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -59,34 +60,6 @@ DRAFT_OTHER_SCREEN.screens[1].sections[0].children.push({
     props: { text: 'Extra hint', muted: true },
     style: { span: 12, align: 'start', color: null, weight: 'regular' },
 });
-
-const sse = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-const enc = new TextEncoder();
-
-/** SSE body that emits `first`, waits for release(), then emits `second`. */
-function gatedStream(first, second) {
-    let release;
-    const gate = new Promise((r) => { release = r; });
-    const stream = new ReadableStream({
-        async start(controller) {
-            controller.enqueue(enc.encode(first.join('')));
-            await gate;
-            controller.enqueue(enc.encode(second.join('')));
-            controller.close();
-        },
-    });
-    return { stream, release: () => release() };
-}
-
-function sseResponse(events) {
-    const stream = new ReadableStream({
-        start(controller) {
-            controller.enqueue(enc.encode(events.join('')));
-            controller.close();
-        },
-    });
-    return { ok: true, status: 200, body: stream };
-}
 
 // The pane fetches /ai/config/tiers-for-user on mount (model tier selector),
 // so order-based once-mocks would be consumed by the tier fetch. Route by URL
@@ -112,14 +85,14 @@ function Probe() {
     return null;
 }
 
-function renderPane({ chrome, queryClient, onAppUpdated, definition } = {}) {
+function renderPane({ chrome, queryClient, onAppUpdated, definition, initialBrief } = {}) {
     const c = chrome || { commitTurn: vi.fn(), markSaved: vi.fn() };
     const qc = queryClient || new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
         <QueryClientProvider client={qc}>
             <AppEditorProvider app={{ id: 'app-1', definition: definition || KITCHEN_SINK, version: 3 }}>
                 <EditorChromeContext.Provider value={c}>
-                    <BuilderChatPane appId="app-1" onAppUpdated={onAppUpdated || null} />
+                    <BuilderChatPane appId="app-1" initialBrief={initialBrief} onAppUpdated={onAppUpdated || null} />
                     <Probe />
                 </EditorChromeContext.Provider>
             </AppEditorProvider>
@@ -152,6 +125,38 @@ beforeEach(() => {
 });
 
 describe('BuilderChatPane', () => {
+    it.each([true, false])('keeps the author’s text editable and sends the visible settings only if selected (%s)', async (include) => {
+        const user = userEvent.setup();
+        const initialBrief = { request: 'Triage new requests', direction: 'free', method: 'code', intro: 'Start a draft.', instructions: ['Use assigned roles.'] };
+        const openTests = vi.fn();
+        mockAuthFetchStreams(sseResponse([
+            sse('message', { content: 'I built a review screen.' }),
+            sse('test_report', { scope: 'component', verdict: 'failed', summary: { total: 1, failed: 1 }, text: 'Example row' }),
+            sse('done', { appId: 'app-1', finalized: true }),
+        ]));
+        renderPane({ definition: BLANK_APP, initialBrief, chrome: { openTests } });
+        expect(screen.getByText('Review your request')).toBeVisible();
+        expect(screen.queryByTestId('app-assistant-example-brief')).toBeNull();
+        const box = screen.getByLabelText('Message the AI builder');
+        expect(box).toHaveValue(initialBrief.request);
+        await user.click(screen.getByText('View instructions'));
+        expect(screen.getByText('Use assigned roles.')).toBeVisible();
+        if (!include) await user.click(screen.getByRole('checkbox', { name: /Include these instructions/ }));
+        await user.type(box, ' today');
+        expect(streamCalls()).toHaveLength(0);
+        await user.click(screen.getByRole('button', { name: 'Send request' }));
+        await waitFor(() => expect(streamCalls()).toHaveLength(1));
+        const text = JSON.parse(streamCalls()[0][1].body).message;
+        const edited = 'Triage new requests today';
+        expect(text).toBe(include ? 'Start a draft.\n\n' + edited + '\n\nUse assigned roles.' : edited);
+        expect(await screen.findByText('Latest component test')).toBeVisible();
+        expect(screen.queryByText('Example row')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Open tests' }));
+        expect(openTests).toHaveBeenCalledOnce();
+        expect(screen.queryByText('Review your request')).toBeNull();
+        expect(streamCalls()).toHaveLength(1);
+    });
+
     it('shows the header and the welcome of a blank app before any conversation', () => {
         renderPane({ definition: BLANK_APP });
         expect(screen.getByText('Assistant')).toBeInTheDocument();
@@ -405,13 +410,16 @@ describe('BuilderChatPane', () => {
         await sendMessage('Build a task tracker with data');
         await waitFor(() => expect(ctxRef.current.streamLock).toBe(false));
 
-        // One invalidation per family, per data_model event (2 events × 5 families).
+        // One invalidation per family, per data_model event, including the open Data workspace.
         const families = [
             ['studio-app-tables', 'app-1'],
             ['studio-app-datasets', 'app-1'],
             ['studio-app-schema', 'app-1'],
             ['studio-app-members', 'app-1'],
             ['studio-app-data', 'app-1'],
+            ['studio-warehouse', 'app-1'],
+            ['studio-warehouse-models', 'app-1'],
+            ['studio-measure-current', 'app-1'],
         ];
         for (const queryKey of families) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey });
@@ -976,22 +984,5 @@ describe('BuilderChatPane', () => {
 
         expect(screen.getByRole('alert')).toHaveTextContent(/upgrade your plan/i);
         expect(screen.queryByText('Try again')).not.toBeInTheDocument();
-    });
-});
-
-// ── The validation notice groups what it says (2026-09-13) ──────────────────
-import { groupIssues } from './BuilderChatPane';
-
-describe('groupIssues', () => {
-    it('collapses records with the same hint and detail into one line with a count; the first record is the one to fix', () => {
-        const same = (nodeId) => ({ code: 'node.unknown_table', nodeId, message: `input_relation references table "tbl_suppliers_01" which does not exist in the app's data model.`, hint: 'The app has no data tables yet — create the table first.' });
-        const groups = groupIssues([same('cmp_1'), same('cmp_2'), { message: 'Button missing label' }, same('cmp_3'), same('cmp_4')]);
-        expect(groups.map((g) => [g.text, g.count])).toEqual([
-            ['The app has no data tables yet — create the table first.', 4],
-            ['Button missing label', 1],
-        ]);
-        expect(groups[0].rec.nodeId).toBe('cmp_1');
-        expect(groups[0].detail).toMatch(/input_relation references table/);
-        expect(groupIssues(null)).toEqual([]);
     });
 });

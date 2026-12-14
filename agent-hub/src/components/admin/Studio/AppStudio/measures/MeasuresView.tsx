@@ -10,6 +10,13 @@
  * Several measures selected get one switch on for all (BulkVariantBar).
  */
 import { useState } from 'react';
+import { CalendarDays, Plus, Sigma } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
+import { measureWriter } from './measureFormat';
+import MeasureReport from './MeasureReport';
+import type { DashboardSource } from '../creation/dashboardModel';
+import MeasureStarter from './MeasureStarter';
+import './measureWorkspace.css';
 import { useQuery } from '@tanstack/react-query';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
@@ -37,6 +44,8 @@ export interface MeasuresViewProps {
     /** The app's definition: which screens read a measure, a variant or the calendar. */
     definition?: unknown;
     disabled?: boolean;
+    onTables?: () => void;
+    onDashboard?: (source: DashboardSource) => void;
 }
 
 const GROUP_HEAD = 'px-2 py-1 text-sm font-semibold text-[var(--text-primary)]';
@@ -50,7 +59,7 @@ function EmptyGroup({ text, make, ask, disabled, testId }: { text: string; make:
             <p className="text-sm text-[var(--ui-text-muted)]">{text}</p>
             <div className="flex items-center gap-2">
                 <Button size="sm" variant="secondary" disabled={disabled} onClick={make.onClick}>{make.label}</Button>
-                <AskAiButton onClick={ask} disabled={disabled}>{t('studio_measures.edit', 'Edit')}</AskAiButton>
+                <AskAiButton onClick={ask} disabled={disabled}>{t('studio_workspace.draft_ai', 'Draft with AI')}</AskAiButton>
             </div>
         </div>
     );
@@ -61,8 +70,8 @@ function CalendarGroup({ calendar, disabled, onOpen }: { calendar: CalendarView 
     const { t, locale } = useTranslation();
     const askAi = useAskAi();
     return (
-        <section className="mb-4" data-testid="calendar-group">
-            <h3 className={GROUP_HEAD}>{t('studio_measures.calendar_group', 'Calendar')}</h3>
+        <section className="studio-measure-calendar" data-testid="calendar-group">
+            <h3 className={GROUP_HEAD}><CalendarDays size={17} aria-hidden />{t('studio_measures.calendar_group', 'Calendar')}</h3>
             {calendar ? (
                 <button type="button" onClick={onOpen} data-testid="calendar-row" className={ROW}>
                     <span className="min-w-0 flex-1 truncate text-sm text-[var(--text-primary)]">{calendar.timeZone}</span>
@@ -115,12 +124,13 @@ interface RowProps {
     depth: 0 | 1;
     model: MeasureModel | null | undefined;
     value: number | null | undefined;
+    definition?: unknown;
     selected: boolean;
     onSelect: (on: boolean) => void;
     onOpen: (drill: Drill | null) => void;
 }
 
-function MeasureRow({ m, depth, model, value, selected, onSelect, onOpen }: RowProps) {
+function MeasureRow({ m, depth, model, value, selected, onSelect, onOpen, definition }: RowProps) {
     const { t, locale } = useTranslation();
     const line = switchLine(m, model, t);
     const name = m.name || m.key;
@@ -137,14 +147,58 @@ function MeasureRow({ m, depth, model, value, selected, onSelect, onOpen }: RowP
             {typeof value === 'number' ? (
                 <button type="button" className="mt-1.5 shrink-0 text-sm tabular-nums text-[var(--text-primary)] hover:underline" data-testid="measure-now"
                     aria-label={t('studio_measures.now_rows', 'The rows behind {name}', { name })} onClick={() => onOpen(drill)}>
-                    {new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)}
+                    {measureWriter(m.format, locale, definition)(value)}
                 </button>
             ) : null}
         </li>
     );
 }
 
-export default function MeasuresView({ appId, definition, disabled = false }: MeasuresViewProps) {
+interface MeasureListProps {
+    onDashboard?: MeasuresViewProps['onDashboard'];
+    groups: ReturnType<typeof measuresByTable>;
+    model: RowProps['model'];
+    definition?: unknown;
+    selected: string[];
+    values?: Record<string, number | null>;
+    select: (key: string, on: boolean) => void;
+    openMeasure: (measure: Measure, drill: Drill | null) => void;
+}
+
+function MeasureList({ groups, model, definition, selected, values, select, openMeasure, onDashboard }: MeasureListProps) {
+    const { t } = useTranslation();
+    const [query, setQuery] = useState('');
+    const match = query.trim().toLocaleLowerCase();
+    const shown = groups.map((group) => ({
+        ...group,
+        measures: group.measures.filter((m) => [group.label, m.name, m.key, ruleInWords(m, model, t)].some((word) => word?.toLocaleLowerCase().includes(match))),
+    })).filter((g) => g.measures.length);
+    if (!groups.length) return null;
+    return (
+        <div className="studio-measure-list">
+            <SearchField wrapperClassName="studio-search" value={query} onChange={setQuery} label={t('studio_workspace.measure_search', 'Find a measure or table')} />
+            {!shown.length && <p role="status">{t('studio_workspace.no_measures', 'No matching measures.')}</p>}
+            {shown.map((group) => (
+                <section key={group.table ?? '__calc'} className="studio-measure-group">
+                    <header>
+                        <h4 className="min-w-0 truncate text-[var(--text-secondary)]">
+                            {group.table ? group.label : t('studio_measures.calcs', 'Calculations')}
+                        </h4>
+                        <MeasureReport group={group} model={model} onDashboard={onDashboard} />
+                    </header>
+                    <ul aria-label={t('studio_measures.list_aria', 'Measures of this app')} className="flex flex-col">
+                        {withVersionsUnder(group.measures).map(({ measure: m, depth }) => (
+                            <MeasureRow key={m.key} m={m} depth={depth} model={model} definition={definition} value={values?.[m.key]}
+                                selected={selected.includes(m.key)} onSelect={(on) => select(m.key, on)} onOpen={(rows) => openMeasure(m, rows)} />
+                        ))}
+                    </ul>
+                </section>
+            ))}
+        </div>
+    );
+}
+
+export default function MeasuresView({ appId, definition, disabled = false, onTables, onDashboard }: MeasuresViewProps) {
     const { t } = useTranslation();
     const askAi = useAskAi();
     const q = useMeasureModel(appId);
@@ -161,17 +215,20 @@ export default function MeasuresView({ appId, definition, disabled = false }: Me
     const openMeasure = (m: Measure, rows: Drill | null) => { setCreating(false); setTemplate(null); setDrill(rows); setOpen(m); };
     const select = (key: string, on: boolean) => setSelected(on ? [...selected, key] : selected.filter((k) => k !== key));
     return (
-        <div className="flex min-h-0 flex-1 flex-col" data-editor-view="models">
-            <div className="flex items-center gap-2 border-b border-[var(--border-default)] px-4 py-2">
-                <h2 className="flex-1 text-sm font-semibold text-[var(--text-primary)]">{t('studio_measures.models', 'Models')}</h2>
-                {q.isSuccess && groups.length ? <Button size="sm" variant="secondary" disabled={disabled} onClick={() => newMeasure()}>{t('studio_measures.new', 'New measure')}</Button> : null}
+        <div className="studio-data-content studio-measures" data-editor-view="models">
+            <div className="studio-command">
+                <div>
+                    <h2>{t('studio_table.map.measures_tab', 'Measures')}</h2>
+                    <p>{t('studio_workspace.measure_intro', 'Define a calculation once and reuse it across charts, reports and app screens.')}</p>
+                </div>
+                {q.isSuccess && groups.length ? <Button icon={Plus} variant="primary" disabled={disabled} onClick={() => newMeasure()}>{t('studio_measures.new', 'New measure')}</Button> : null}
             </div>
             {selected.length ? <BulkVariantBar appId={appId} selected={selected} model={q.data} definition={definition} disabled={disabled} onDone={() => setSelected([])} /> : null}
-            <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            <div className="studio-measure-layout">
                 {q.isLoading ? <p className="p-2 text-sm text-[var(--ui-text-muted)]">{t('studio_measures.loading', 'Loading…')}</p> : null}
                 {q.isError ? <p className="p-2 text-sm text-[var(--ui-danger)]" role="alert">{t('studio_measures.load_failed', 'The measures could not be read.')}</p> : null}
-                {q.isSuccess ? <CalendarGroup calendar={calendar} disabled={disabled} onOpen={() => setCalendarOpen(true)} /> : null}
-                {q.isSuccess ? <h3 className={GROUP_HEAD}>{t('studio_measures.group', 'Measures')}</h3> : null}
+                <section className="min-w-0">
+                {q.isSuccess ? <h3 className={GROUP_HEAD}><Sigma size={17} aria-hidden />{t('studio_workspace.measure_collection', 'Saved measures')}</h3> : null}
                 {q.isSuccess && groups.length === 0 ? (
                     <EmptyGroup
                         testId="measures-empty"
@@ -181,19 +238,13 @@ export default function MeasuresView({ appId, definition, disabled = false }: Me
                         disabled={disabled}
                     />
                 ) : null}
-                {groups.map((group) => (
-                    <section key={group.table ?? '__calc'} className="mb-3">
-                        <h4 className="px-2 py-1 text-xs font-medium text-[var(--text-secondary)]">
-                            {group.table ? group.label : t('studio_measures.calcs', 'Calculations')}
-                        </h4>
-                        <ul aria-label={t('studio_measures.list_aria', 'Measures of this app')} className="flex flex-col">
-                            {withVersionsUnder(group.measures).map(({ measure: m, depth }) => (
-                                <MeasureRow key={m.key} m={m} depth={depth} model={q.data} value={values.data?.[m.key]}
-                                    selected={selected.includes(m.key)} onSelect={(on) => select(m.key, on)} onOpen={(rows) => openMeasure(m, rows)} />
-                            ))}
-                        </ul>
-                    </section>
-                ))}
+                <MeasureList groups={groups} model={q.data} definition={definition} selected={selected} values={values.data} select={select} openMeasure={openMeasure}
+                    onDashboard={disabled ? undefined : onDashboard} />
+                </section>
+                {q.isSuccess && <aside>
+                    <MeasureStarter model={q.data} disabled={disabled} onNew={newMeasure} onTables={onTables} />
+                    <CalendarGroup calendar={calendar} disabled={disabled} onOpen={() => setCalendarOpen(true)} />
+                </aside>}
             </div>
             <MeasureDetail
                 key={panelKey(open, creating, template)}

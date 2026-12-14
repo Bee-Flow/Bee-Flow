@@ -17,13 +17,14 @@
  */
 
 import { cleanReceipt, type TurnReceipt } from './turnReceipt.mts';
+import { testOutcome, type TurnTestRun } from './testReport.mts';
 
 type Obj = Record<string, unknown>;
 
 /** `errorSaid`: `error` is a sentence written for the person (buildTools.js), so a reloaded chat shows it as it was. */
 export type SavedStep = { name: string; ok: boolean; summary: string; added?: Obj[]; error?: string; errorSaid?: true; arguments?: string };
 export type TurnChanges = { added: string[]; changed: string[] };
-type StepTurn = { steps?: SavedStep[]; receipt?: TurnReceipt | null };
+type StepTurn = { steps?: SavedStep[]; receipt?: TurnReceipt | null; testRun?: TurnTestRun | null; mutatingToolCalls?: number };
 
 export const MAX_STEPS = 60;
 export const MAX_IDS = 40;
@@ -117,7 +118,7 @@ function withinBytes(steps: SavedStep[]): SavedStep[] {
 }
 
 /** An assistant line of the saved conversation: its text, the step rows and what the turn changed. */
-export type AssistantEntry = { role: string; content: string; toolCalls?: unknown[]; changes?: ReturnType<typeof turnChanges>; receipt?: TurnReceipt };
+export type AssistantEntry = { role: string; content: string; toolCalls?: unknown[]; changes?: ReturnType<typeof turnChanges>; receipt?: TurnReceipt; testOutcome?: Obj };
 
 /**
  * The assistant line of the snapshot, or null when the turn wrote no text and ran no step. A turn
@@ -136,5 +137,6 @@ export function assistantEntry(parts: readonly string[], turn: StepTurn, start: 
     }
     const receipt = cleanReceipt(turn.receipt);
     if (receipt) entry.receipt = receipt;
+    if (turn.testRun) entry.testOutcome = testOutcome(turn.testRun, turn.mutatingToolCalls ?? 0);
     return content || entry.toolCalls || entry.changes ? entry : null;
 }

@@ -1,3 +1,4 @@
+import { useUiQueryScope } from './uiState';
 import { useQuery } from '@tanstack/react-query';
 import { NOT_BATCHED, queueRead, unwrapReadResult } from '@/api/dataBatchClient';
 import { useDataContext } from './DataContext';
@@ -17,10 +18,10 @@ import type { ContextClause } from './reportClauses';
 export interface ValuesAnswer { values: unknown[]; truncated: boolean; asOf?: string }
 
 /** A column of the rows behind a number. */
-export interface RowColumn { key: string; type: 'number' | 'date' | 'bool' | 'text'; label: string }
+export interface RowColumn { key: string; type: 'number' | 'date' | 'bool' | 'text'; label: string; withTime?: boolean }
 
 /** The answer of a rows read. */
-export interface RowsAnswer { columns: RowColumn[]; rows: Record<string, unknown>[]; total: number; truncated: boolean; asOf?: string; contextSkipped?: string[] }
+export interface RowsAnswer { columns: RowColumn[]; rows: Record<string, unknown>[]; total: number; truncated: boolean; asOf?: string; contextSkipped?: string[]; offset?: number; timeZone?: string }
 
 /** One cell or total of a matrix: the value of each measure column, by the column's key. */
 export type MatrixValues = Record<string, unknown>;
@@ -43,15 +44,16 @@ export type MatrixRead = {
 
 export type ValuesRead = { kind: 'measureValues'; measure: string; path: string; search?: string; context?: ContextClause[] };
 export type RowsRead = {
-    kind: 'measureRows'; measure: string; by?: unknown; at?: Record<string, unknown>; filters?: unknown; context?: ContextClause[]; range?: unknown;
+    kind: 'measureRows'; measure: string; pageSize?: number; offset?: number; by?: unknown; at?: Record<string, unknown>; filters?: unknown; context?: ContextClause[]; range?: unknown;
 };
 
 /** One read of the report, cached like the screen's own reads; null while `read` is null. */
 export function useReportRead<T>(read: ValuesRead | RowsRead | MatrixRead | null) {
     const { appId } = useDataContext();
+    const visit = useUiQueryScope();
     const key = read ? stableStringify(read) : null;
     return useQuery<T, Error>({
-        queryKey: ['studio-app-data', appId, 'report', key],
+        queryKey: ['studio-app-data', appId, 'report', key, ...visit],
         enabled: !!read && !!appId,
         staleTime: 30_000,
         queryFn: async () => {

@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2239 operations. */
+/** 2242 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5496,6 +5496,7 @@ export interface ApiOperations {
     'POST /api/studio-apps': Op<NoParams, UndeclaredQuery, {
         accentColor?: string | null;
         description?: string | null;
+        designPreset?: 'classic' | 'cloud' | 'atlas' | 'midnight' | 'field' | 'paper' | 'mono' | 'grove' | 'ember' | 'signal' | 'bloom' | 'ledger' | 'nocturne';
         icon?: string | null;
         name?: string | null;
         templateId?: string | null;
@@ -6142,7 +6143,20 @@ export interface ApiOperations {
     }>;
     'GET /api/studio-apps/{id}/warehouse/databases/connections': Op<{ id: string | number }>;
     'POST /api/studio-apps/{id}/warehouse/databases/connections': Op<{ id: string | number }, UndeclaredQuery, {
+        charset?: string;
         database: string;
+        engine?: 'postgres' | 'firebird';
+        host: string;
+        label?: string;
+        password: string;
+        port?: number;
+        sslmode?: 'disable' | 'require' | 'verify-full';
+        user: string;
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/databases/test': Op<{ id: string | number }, UndeclaredQuery, {
+        charset?: string;
+        database: string;
+        engine?: 'postgres' | 'firebird';
         host: string;
         label?: string;
         password: string;
@@ -6211,6 +6225,24 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/warehouse/models/{tableId}/bridge': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         bridge: boolean;
     }>;
+    'POST /api/studio-apps/{id}/warehouse/models/{tableId}/checks': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
+        action: 'review' | 'add' | 'edit' | 'remove';
+        check?: {
+            expr?: string;
+            field?: string;
+            fields?: Array<string>;
+            kind: 'not_null' | 'unique' | 'allowed_values' | 'row_count' | 'expression' | 'relationship';
+            max?: number;
+            min?: number;
+            name?: string;
+            severity: 'warn' | 'block';
+            table?: string;
+            toField?: string;
+            values?: Array<string | number | boolean>;
+        };
+        expectedVersion: number;
+        index?: number;
+    }>;
     'POST /api/studio-apps/{id}/warehouse/models/{tableId}/compare': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         steps: Array<Record<string, unknown>>;
     }>;
@@ -6268,6 +6300,7 @@ export interface ApiOperations {
     }>;
     'POST /api/studio-apps/{id}/warehouse/models/{tableId}/recipe': Op<{ id: string | number; tableId: string | number }, UndeclaredQuery, {
         confirm?: boolean;
+        expectedVersion?: number;
         keep?: Array<string>;
         publish?: boolean;
         steps: Array<Record<string, unknown>>;
@@ -6357,6 +6390,13 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/warehouse/sources/plan': Op<{ id: string | number }, UndeclaredQuery, {
         source: Record<string, unknown>;
         step: 'inspect' | 'trial' | 'save';
+    }>;
+    'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/file': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, {
+        action: 'review' | 'save';
+        attachmentId: string;
+        expectedVersion?: number;
+        fileName: string;
+        format: 'csv' | 'xlsx' | 'xls' | 'ods' | 'json';
     }>;
     'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/inbox': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/inspect': Op<{ id: string | number; sourceId: string | number }, UndeclaredQuery, Record<string, never>>;

@@ -1,0 +1,54 @@
+.studio-app-brief {
+    --brief-accent: color-mix(in srgb, #1975c6 73%, var(--ui-text));
+    --brief-tint: color-mix(in srgb, var(--brief-accent) 6%, var(--ui-bg-surface));
+    display: flex; flex-direction: column; gap: 14px; container: app-brief / inline-size;
+}
+.studio-app-brief label, .studio-app-brief legend { font-weight: 590; font-size: 14px; line-height: 1.45; color: var(--ui-text); }
+.studio-app-brief textarea {
+    display: block; width: 100%; background: var(--ui-bg-surface); padding: 12px 14px; resize: vertical; font-size: 14px;
+    font-weight: 400; line-height: 1.5; border: 1px solid var(--ui-border); border-radius: 9px; margin-top: 7px;
+}
+.studio-app-brief button:not(:disabled) { cursor: pointer; }
+.studio-app-brief :is(button,textarea):focus-visible { outline: 2px solid var(--brief-accent); outline-offset: 2px; }
+.studio-brief-ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--ui-text-muted); }
+.studio-brief-ideas > span { margin-right: 4px; }
+.studio-brief-ideas button { color: var(--ui-text); font-weight: 550; border: 1px solid var(--ui-border); border-radius: 7px; padding: 5px 10px; }
+.studio-brief-styles { min-width: 0; margin-top: 6px; }
+.studio-brief-styles > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-top: 9px; }
+.studio-brief-styles legend button { font-size: 13px; font-weight: 500; color: var(--brief-accent); }
+.studio-brief-styles legend button:hover { text-decoration: underline; }
+.studio-brief-styles [data-preset] {
+    display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; padding: 5px;
+    background: var(--ui-bg-surface); color: var(--ui-text); border: 1px solid var(--ui-border);
+}
+.studio-brief-styles button span { display: flex; align-items: center; text-align: left; justify-content: space-between; width: 100%; font-size: 13px; font-weight: 560; padding: 9px 5px 5px; gap: 4px; line-height: 1.35; }
+.studio-brief-styles button span svg { flex-shrink: 0; }
+.studio-app-brief button[aria-pressed]:hover, .studio-app-brief button[aria-pressed=true] {
+    color: var(--brief-accent); border-color: var(--brief-accent); background: var(--brief-tint);
+}
+.studio-brief-styles button[aria-pressed=true] { box-shadow: 0 0 0 1px var(--brief-accent); }
+.studio-brief-method { min-width: 0; }
+.studio-brief-method > div { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding-top: 6px; }
+.studio-brief-method [role=radiogroup] { max-width: 100%; flex-wrap: wrap; }
+.studio-brief-method p { flex: 1 1 260px; color: var(--ui-text-muted); font-size: 13px; line-height: 1.45; }
+.studio-brief-footer { border-top: 1px solid var(--ui-border); display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding-top: 16px; margin-top: 8px; }
+.studio-brief-footer p { max-width: 57ch; display: flex; align-items: center; gap: 10px; flex: 1 1 285px; font-size: 13px; color: var(--ui-text-muted); line-height: 1.45; }
+.studio-brief-footer p svg { flex-shrink: 0; color: var(--brief-accent); }
+@container app-brief (max-width: 580px) {
+    .studio-brief-styles > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .studio-brief-footer button { width: 100%; }
+}
+/* The name and tab strip also live in the modal's scroll area. Keep the primary action reachable. */
+.studio-brief-footer {
+    position: sticky; bottom: -1rem; z-index: 1;
+    background: var(--ui-bg-surface); padding-bottom: 1rem; margin-bottom: -1rem;
+}
+.studio-app-brief :is(button,textarea) { scroll-margin-block-end: 6rem; }
+@media (max-height: 870px) {
+    .studio-app-brief { gap: 9px; }
+    .studio-app-brief textarea { height: calc(3lh + 18px); padding: 8px 12px; }
+    .studio-brief-styles { margin-top: 1px; }
+    .studio-brief-styles > div { padding-top: 6px; }
+    .studio-brief-styles button > svg { max-height: 72px; }
+    .studio-brief-footer { margin-top: 2px; padding-top: 10px; }
+}

@@ -17,14 +17,16 @@
 import { createRequire } from 'node:module';
 import { componentDecl, isObject, schemaHash } from './codeComponents.mts';
 import { upsertCodeScreen } from './codeScreen.mts';
+import { widthOf, type ComponentWidth } from '../../shared/appCode/componentWidth.mts';
 import { screenRenderer } from '../screenRenderer.mts';
+import type { InteractionFailure, ProbeStep } from '../../services/appStudioProbe.mts';
 import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
 type Obj = Record<string, unknown>;
 export type RenderApp = { id: string; userId: string; organizationId?: string | null };
-export type CodeRenderInput = { app: RenderApp; def: Obj; component: string; values?: Obj; mocks?: Obj; viewport?: string };
+export type CodeRenderInput = { app: RenderApp; def: Obj; component: string; values?: Obj; mocks?: Obj; viewport?: string; journey?: ProbeStep[] };
 export type CodeCall = { op: string; name: string; args?: unknown };
 export type CodeRenderOk = {
     ok: true; png: Buffer; dataUrl: string; width: number; height: number;
@@ -35,6 +37,8 @@ export type CodeRenderOk = {
     frameLog: Array<{ level: string; text: string }>;
     /** Errors of the page and the frame: a component that throws while drawing. */
     errors: string[];
+    interaction?: InteractionFailure;
+    layout?: ComponentWidth;
 };
 /** `missing`: this server has no renderer that draws a component on its own (not a passing hiccup). */
 export type CodeRenderFail = { ok: false; reason: string; code: 'unknown_component' | 'no_build' | 'unavailable'; missing?: true };
@@ -82,7 +86,6 @@ async function bundleOf(app: RenderApp, def: Obj, store: CodeStore): Promise<{ r
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
-/** What the render service answered, as the outcome of a drawn component. */
 /**
  * What the render service answered, as the outcome of a drawn component. A page that says nothing
  * of the component (no outcome), or whose frame never said it drew, is not a drawing: unavailable,
@@ -93,11 +96,15 @@ function outcomeOf(shot: Obj): CodeRenderOutcome {
     if (!code) return { ok: false, code: 'unavailable', missing: true, reason: 'The page said nothing about the component: the app runtime bundle of this server does not draw code components on their own.' };
     if (!isObject(code.drawn)) return { ok: false, code: 'unavailable', reason: 'The component did not finish drawing in time.' };
     const frameLog = Array.isArray(shot.frameLog) ? shot.frameLog.filter(isObject).map((l) => ({ level: String(l.level), text: String(l.text) })) : [];
+    const interaction = isObject(code.interaction) && typeof code.interaction.index === 'number' && typeof code.interaction.target === 'string'
+        ? { index: code.interaction.index, target: code.interaction.target } : null;
     const failedDraw = code.drawn.ok === true ? [] : [`It could not be drawn: ${String(code.drawn.message ?? 'no message')}`];
     return {
         ok: true, png: shot.png as Buffer, dataUrl: String(shot.dataUrl), width: Number(shot.width), height: Number(shot.height),
         text: typeof code.text === 'string' ? code.text : '',
         calls: Array.isArray(code.calls) ? code.calls.filter(isObject).map((c) => ({ op: String(c.op), name: String(c.name), ...(c.args !== undefined ? { args: c.args } : {}) })) : [],
+        ...(interaction ? { interaction } : {}),
+        layout: widthOf(code.layout),
         frameLog,
         errors: [...failedDraw, ...strings(shot.pageErrors), ...(shot.mountError ? [String(shot.mountError)] : []), ...frameLog.filter((l) => l.level === 'error').map((l) => l.text)],
     };
@@ -111,7 +118,7 @@ export async function renderCodeComponent(input: CodeRenderInput, store: CodeSto
     const view = renderDefinition(def, component, isObject(input.values) ? input.values : {});
     const shot = await renderer({
         app: null, definition: view.def, model: null, screenId: view.screenId, viewport: input.viewport || 'desktop',
-        view: {},
+        view: {}, journey: input.journey,
         code: { appId: app.id, artifacts: { [bundle.ref]: bundle.text }, component, mocks: isObject(input.mocks) ? input.mocks : {} },
     });
     if (!shot || shot.ok !== true) return { ok: false, code: 'unavailable', reason: String(shot?.reason || 'The component could not be drawn.'), ...(shot?.missing === true || shot?.code === 'no_renderer' ? { missing: true as const } : {}) };

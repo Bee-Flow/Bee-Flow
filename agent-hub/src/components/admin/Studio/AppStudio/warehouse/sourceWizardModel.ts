@@ -33,6 +33,8 @@ export interface WizardState {
     file: { attachmentId: string; fileName: string; format: FileFormat; headerRow: 0 | 1; skipRows: number; sheet: string };
     /** A database source: the engine, the owner's saved connection (a PostgreSQL one), and what to read; never a query. */
     database: { engine: DatabaseEngine; connection: string; /** The host the connection points at, kept in the source so a move of the connection stops it. */ server: string; schema: string; relation: string; columns: string[]; timezone: string };
+    /** Local only. Each remaining relation still needs its own mapping, test and explicit save. */
+    pendingTables: Array<{ schema: string; relation: string }>;
     /** A push source: an example of what the other system sends, and the column that says which copy of a row is newer. */
     push: { sample: string; versionField: string };
     tableKey: string;
@@ -60,7 +62,17 @@ export const MAX_PERSONAL = 20;
  * core/dataEngine/dataModel/warehouseWords.mts) a column of a source maps onto directly.
  */
 export const WIZARD_FIELD_TYPES: readonly string[] = ['text', 'number', 'date', 'datetime', 'bool', 'json'];
-const KEY_RE = /^[a-z][a-z0-9_]{0,62}$/;
+/** Raw table and column keys start with a lowercase ASCII letter and fit in 63 bytes. */
+function isWarehouseKey(key: string): boolean {
+    if (typeof key !== 'string' || key.length === 0 || key.length > 63) return false;
+    for (let i = 0; i < key.length; i++) {
+        const c = key[i];
+        if (c >= 'a' && c <= 'z') continue;
+        if (i === 0 || (c !== '_' && (c < '0' || c > '9'))) return false;
+    }
+    return true;
+}
+
 const PARAM_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/;
 /** The schedule's bounds (server: MIN_LOAD_MINUTES and MAX_LOAD_MINUTES). */
 export const SCHEDULE_MINUTES = { min: 1, max: 7 * 24 * 60 } as const;
@@ -76,8 +88,32 @@ export function initialWizard(): WizardState {
         integration: { integrationId: '', tool: '', rowsPath: '' },
         file: { attachmentId: '', fileName: '', format: 'csv', headerRow: 1, skipRows: 0, sheet: '' },
         database: { engine: 'postgres', connection: '', server: '', schema: '', relation: '', columns: [], timezone: '' },
+        pendingTables: [],
         push: { sample: '', versionField: '' },
         tableKey: '', fields: [], skipped: [], key: [], cursor: '', strategy: 'full', reconcile: false, everyMinutes: '', freshnessMinutes: '',
+    };
+}
+
+/** Origin-specific choices stay in their own form. Never carry a push version, schedule or
+ * destructive reconciliation setting to another source. */
+export function chooseSource(s: WizardState, kind: SourceKind): WizardState {
+    if (s.kind === kind) return s;
+    const { fields, skipped, key, cursor, tableKey, strategy, reconcile, everyMinutes, freshnessMinutes } = initialWizard();
+    const name = s.kind === 'file' && s.name === fileLabel(s.file.fileName) ? '' : s.name;
+    return {
+        ...s, kind, name: name || (kind === 'file' ? fileLabel(s.file.fileName) : ''),
+        fields, skipped, key, cursor, tableKey, strategy, reconcile, everyMinutes, freshnessMinutes, pendingTables: [],
+    };
+}
+
+export const fileLabel = (name: string) => name.replace(/\.[^.]+$/, '');
+
+/** A replacement that fails to upload must not allow Next to inspect the previous file. */
+export function replaceFile(s: WizardState): WizardState {
+    const name = s.name === fileLabel(s.file.fileName) ? '' : s.name;
+    return {
+        ...s, name, tableKey: '', key: [], cursor: '', fields: [], strategy: 'full', reconcile: false,
+        file: { ...s.file, attachmentId: '', fileName: '', sheet: '' },
     };
 }
 
@@ -106,7 +142,9 @@ export function connectionOf(s: WizardState): Record<string, unknown> {
     if (s.kind === 'push') return {};
     if (s.kind === 'database') {
         const { engine, connection, server, schema, relation, columns } = s.database;
-        return clean({ engine, ...(engine === 'postgres' ? { connection, ...(server ? { server } : {}), ...(schema.trim() ? { schema: schema.trim() } : {}) } : {}), relation, columns });
+        const named = connection && connection !== 'firebird' ? { connection, ...(server ? { server } : {}) } : {};
+        const namespace = engine === 'postgres' && schema.trim() ? { schema: schema.trim() } : {};
+        return clean({ engine, ...named, ...namespace, relation, columns });
     }
     const { sheet, ...file } = s.file;
     const bySheet = sheet.trim() ? (/^\d+$/.test(sheet.trim()) ? Number(sheet.trim()) : sheet.trim()) : undefined;
@@ -125,7 +163,7 @@ export function tableKeyOf(name: string): string {
  * marked. A column the scan could not check (`unchecked`) starts marked, and the owner may unmark it.
  */
 function fieldsFromColumns(columns: readonly InspectColumn[], unchecked: readonly string[] = []): WizardField[] {
-    return columns.filter((c) => KEY_RE.test(c.key)).map((c) => ({
+    return columns.filter((c) => isWarehouseKey(c.key)).map((c) => ({
         key: c.key, type: WIZARD_FIELD_TYPES.includes(c.type) ? c.type : 'text', include: true,
         ...(c.personal ? { personal: c.personal, marked: true, found: !unchecked.includes(c.key) } : {}),
         ...(c.format ? { format: { ...c.format } } : {}), ...(c.formatAmbiguous ? { askFormat: true } : {}),
@@ -135,7 +173,8 @@ function fieldsFromColumns(columns: readonly InspectColumn[], unchecked: readonl
 /** After an inspection: the fields, and the first key candidate among them as the key when none was chosen. */
 export function withInspection(s: WizardState, columns: readonly InspectColumn[], keyCandidates: readonly string[][], unchecked: readonly string[] = []): WizardState {
     const fields = fieldsFromColumns(columns, unchecked);
-    const has = (k: string) => fields.some((f) => f.key === k);
+    const keys = new Set(fields.map((f) => f.key));
+    const has = (k: string) => keys.has(k);
     const keep = s.key.filter(has);
     const candidate = keyCandidates.find((c) => c.length > 0 && c.every(has)) ?? [];
     const key = keep.length ? keep : [...candidate];
@@ -180,10 +219,10 @@ export function toggleField(s: WizardState, key: string): WizardState {
  * change column are chosen on step 2, so that step asks for them; step 3 asks again, because
  * leaving out a column there can drop one.
  */
-export function stepProblems(s: WizardState, step: WizardStep): Problem[] {
+export function stepProblems(s: WizardState, step: WizardStep, minimum: number = SCHEDULE_MINUTES.min): Problem[] {
     if (step === 1) return connectionProblems(s);
     if (step === 2) return keyProblems(s);
-    return step === 3 ? mappingProblems(s) : [];
+    return step === 3 ? mappingProblems(s, minimum) : [];
 }
 
 function keyProblems(s: WizardState): Problem[] {
@@ -211,23 +250,27 @@ function sourceProblems(s: WizardState): Problem[] {
     return s.file.attachmentId ? [] : ['file'];
 }
 
+export function invalidInterval(value: string, minimum: number) {
+    const minutes = Number(value);
+    return value.trim() !== '' && !(Number.isInteger(minutes) && minutes >= minimum && minutes <= SCHEDULE_MINUTES.max);
+}
+
 /** The schedule (for a source that polls) and the freshness goal, when they are not whole minutes in range. */
-function timingProblems(s: WizardState): Problem[] {
+function timingProblems(s: WizardState, minimum: number): Problem[] {
     const out: Problem[] = [];
-    const every = Number(s.everyMinutes);
-    if (polls(s) && s.everyMinutes !== '' && !(Number.isInteger(every) && every >= SCHEDULE_MINUTES.min && every <= SCHEDULE_MINUTES.max)) out.push('schedule');
+    if (polls(s) && invalidInterval(s.everyMinutes, minimum)) out.push('schedule');
     const goal = Number(s.freshnessMinutes);
     if (s.freshnessMinutes !== '' && !(Number.isInteger(goal) && goal >= 1 && goal <= FRESHNESS_MAX_MINUTES)) out.push('freshness');
     return out;
 }
 
-function mappingProblems(s: WizardState): Problem[] {
+function mappingProblems(s: WizardState, minimum: number): Problem[] {
     const out: Problem[] = [];
     const included = s.fields.filter((f) => f.include);
-    if (!KEY_RE.test(s.tableKey)) out.push('table_key');
+    if (!isWarehouseKey(s.tableKey)) out.push('table_key');
     if (!included.length) out.push('fields');
     out.push(...keyProblems(s));
-    out.push(...timingProblems(s));
+    out.push(...timingProblems(s, minimum));
     if (s.kind === 'push' && !included.some((f) => f.key === s.push.versionField)) out.push('version');
     if (included.some(needsFormat)) out.push('format');
     if (included.filter((f) => f.marked).length > MAX_PERSONAL) out.push('personal_many');
@@ -297,7 +340,7 @@ function loadOf(s: WizardState): SourceLoad {
     const formats = formatsOf(s.fields);
     const freshness = freshnessOf(s);
     if (s.kind === 'push') return pushLoadOf(s, freshness, formats);
-    const zone = s.kind === 'database' && s.database.timezone.trim() ? { timezone: s.database.timezone.trim() } : {};
+    const zone = s.kind === 'database' && cursorKindOf(cursorType) === 'timestamp' && s.database.timezone.trim() ? { timezone: s.database.timezone.trim() } : {};
     return {
         strategy: s.strategy, key: [...s.key],
         ...(s.strategy === 'incremental' && s.cursor ? { cursor: { field: s.cursor, kind: cursorKindOf(cursorType), ...zone } } : {}),
@@ -327,7 +370,7 @@ const ID_LIKE = /(^|_)id$|^id(_|$)|^key$|number$|nr$/;
 /** The columns an example event proposes, as an inspection would: the type its values suggest, and the id-like columns as key candidates. */
 export function inspectionOfSample(text: string): { columns: InspectColumn[]; keyCandidates: string[][] } {
     const event = sampleEvent(text) ?? {};
-    const columns = Object.entries(event).filter(([name]) => KEY_RE.test(name)).map(([name, value]): InspectColumn => {
+    const columns = Object.entries(event).filter(([name]) => isWarehouseKey(name)).map(([name, value]): InspectColumn => {
         const type = typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'bool' : value && typeof value === 'object' ? 'json' : typeof value === 'string' && ISO_TIME.test(value) ? 'datetime' : 'text';
         return { key: name, type, filled: 1, distinct: 1, keyCandidate: ID_LIKE.test(name), cursorCandidate: false };
     });

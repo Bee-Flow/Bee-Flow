@@ -31,7 +31,7 @@ const json = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: a
 
 // One data table whose columns are what the write-to editor matches against.
 const INVOICES = {
-    id: 'tbl_inv', key: 'invoices', name: 'Invoices',
+    id: 'tbl_inv', key: 'invoices', name: 'Invoices', aiLookupEligible: true,
     fields: [
         { id: 'f1', key: 'invoice_number', name: 'Invoice Number', type: 'text' },
         { id: 'f2', key: 'amount', name: 'Amount', type: 'number' },
@@ -139,6 +139,17 @@ describe('ActionsSection — native AI actions', () => {
 
         await user.selectOptions(kindSelect, 'ai_generate');
         expect(lastAction()).toEqual({ kind: 'ai_generate', prompt: '', output: 'text', resultVar: 'result' });
+    });
+
+    it.each(['ai_generate', 'ai_extract'])('%s searches only the tables explicitly chosen by name', async (kind) => {
+        const user = userEvent.setup();
+        const { findByRole, lastAction } = renderControlled(formNode, { act1: { kind, resultVar: 'result', prompt: 'Check the document' } });
+        const row = await findByRole('checkbox', { name: 'Invoices' });
+        expect(row).not.toBeChecked();
+        await user.click(row);
+        expect(lastAction()).toMatchObject({ kind, lookupTables: ['tbl_inv'], resultVar: 'result' });
+        await user.click(row);
+        expect(lastAction().lookupTables).toBeUndefined();
     });
 
     it('ai_generate: edits the prompt and shows the schema editor only for structured output', () => {

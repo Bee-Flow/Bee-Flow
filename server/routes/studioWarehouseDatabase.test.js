@@ -27,6 +27,11 @@ const state = { audits: [], created: [], off: false };
 const databaseDeps = {
     availability: async () => (state.off ? { ok: false, code: 'warehouse_off', message: 'Off.' } : { ok: true, tier: 'managed', consent: null }),
     list: async (owner) => [{ id: 'c1', label: 'Orders db', engine: 'postgres', server: 'db.example.test', database: 'orders', owner }],
+    test: async (input) => {
+        if (input.host === 'bad host') return { error: 'Invalid address.' };
+        if (input.host === 'offline.example.test') throw new DatabaseReadError('connect_failed', 'Database unavailable.');
+        return { relations: 3, limited: false };
+    },
     create: async (owner, input) => {
         state.created.push({ owner, input });
         return input.host === 'bad host' ? { error: 'The server is a host name or an IP address, without a scheme or a path.' } : { id: 'c2', label: String(input.label || 'x'), engine: 'postgres', server: input.host, database: input.database };
@@ -46,7 +51,7 @@ const call = (method, tail, body, user = OWNER) => api.call(method, `/api/studio
 const CONNECTION = { label: 'Orders db', host: 'db.example.test', database: 'orders', user: 'reader', password: PASSWORD };
 
 test('someone other than the owner gets the app\'s 404 on each of the routes, and nothing is saved or issued', async () => {
-    for (const [method, tail, body] of [['GET', 'databases/connections'], ['POST', 'databases/connections', CONNECTION], ['POST', 'databases/browse', { engine: 'postgres', connection: 'c1' }], ['POST', 'sources/src_push/inbox', {}]]) {
+    for (const [method, tail, body] of [['GET', 'databases/connections'], ['POST', 'databases/connections', CONNECTION], ['POST', 'databases/test', CONNECTION], ['POST', 'databases/browse', { engine: 'postgres', connection: 'c1' }], ['POST', 'sources/src_push/inbox', {}]]) {
         const r = await call(method, tail, body, OTHER);
         assert.deepEqual([r.status, r.body.error], [404, 'App not found'], `${method} ${tail}`);
     }
@@ -82,7 +87,8 @@ test('browsing lists the tables and views, or the columns of one; a refused host
     const refused = await call('POST', 'databases/browse', { engine: 'postgres', connection: 'refused' });
     assert.equal(refused.status, 422);
     assert.equal(refused.body.code, 'source_read_failed');
-    assert.equal(refused.body.details.problem.reason, 'source_settings');
+    assert.equal(refused.body.details.problem.reason, 'database_server');
+    assert.equal(refused.body.details.problem.key, 'studio_warehouse.problem.database_server');
 });
 
 test('making the inbox answers the address and the secret once; an unknown source is the 404 of a source', async () => {
@@ -95,11 +101,27 @@ test('making the inbox answers the address and the secret once; an unknown sourc
 test('with the warehouse off for the organisation every one of them is refused like the rest of the warehouse', async () => {
     state.off = true;
     try {
-        for (const [method, tail, body] of [['GET', 'databases/connections'], ['POST', 'databases/connections', CONNECTION], ['POST', 'databases/browse', { engine: 'postgres' }], ['POST', 'sources/src_push/inbox', {}]]) {
+        for (const [method, tail, body] of [['GET', 'databases/connections'], ['POST', 'databases/connections', CONNECTION], ['POST', 'databases/test', CONNECTION], ['POST', 'databases/browse', { engine: 'postgres' }], ['POST', 'sources/src_push/inbox', {}]]) {
             const r = await call(method, tail, body);
             assert.deepEqual([r.status, r.body.code], [409, 'warehouse_off'], `${method} ${tail}`);
         }
     } finally {
         state.off = false;
     }
+});
+
+test('checking an unsaved account is owner-only, read-only and uses safe errors', async () => {
+    const before = [state.created.length, state.audits.length];
+    const request = (patch) => call('POST', 'databases/test', { ...CONNECTION, ...patch });
+    const check = await request({ engine: 'postgres' });
+    assert.equal(check.status, 200);
+    assert.deepEqual(check.body, { relations: 3, limited: false });
+    assert.equal((await request({ engine: 'firebird', charset: 'UTF8' })).status, 200);
+    assert.equal((await request({ sql: 'SELECT 1' })).status, 400);
+    assert.equal((await request({ engine: 'unknown' })).status, 400);
+    assert.equal((await request({ host: 'bad host' })).status, 422);
+    const failed = await request({ host: 'offline.example.test' });
+    assert.equal(failed.status, 422);
+    assert.ok(!JSON.stringify(failed.body).includes(CONNECTION.password));
+    assert.deepEqual([state.created.length, state.audits.length], before);
 });

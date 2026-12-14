@@ -25,7 +25,7 @@ export interface StepListProps {
     editing: number | null;
     measures?: StepMeasure[];
     format: (n: number) => string;
-    onSelect: (index: number) => void;
+    onSelect?: (index: number) => void;
     onEdit: (index: number) => void;
     onMove: (index: number, by: -1 | 1) => void;
     onRemove: (index: number) => void;
@@ -57,7 +57,7 @@ function StepRow({ i, step, props, t }: { i: number; step: RecipeStep; props: St
         <li className={`flex flex-col gap-1 rounded-lg border px-3 py-2 border-[var(--border-default)] ${i === selected ? 'ring-1 ring-[var(--accent-primary)]' : ''}`}>
             <div className="flex items-center gap-2">
                 <span className="w-5 shrink-0 text-xs text-[var(--text-tertiary)]">{i + 1}</span>
-                <button type="button" className="min-w-0 flex-1 text-left text-sm text-[var(--text-primary)]" aria-pressed={i === selected} onClick={() => props.onSelect(i)}>
+                <button type="button" className="min-w-0 flex-1 text-left text-sm text-[var(--text-primary)]" aria-pressed={i === selected} disabled={!props.onSelect} onClick={() => props.onSelect?.(i)}>
                     {stepText(step, props.rawName, t)}
                 </button>
                 <span className={`${MUTED} whitespace-nowrap`} data-testid="step-rows">{rowsText(m, format, t)}</span>
@@ -128,9 +128,11 @@ export default function StepList(props: StepListProps) {
     return (
         <div className="flex flex-col gap-2" data-testid="step-list">
             <p className={MUTED}>{t('studio_table.words.steps_intro', 'The steps run from top to bottom, from the loaded data to the rows of this table. Click a step to see the rows after it.')}</p>
+            <h4 className="text-sm font-semibold">{t('studio_workspace.applied_steps', 'Applied steps')}</h4>
             <ol className="flex flex-col gap-1">
                 {props.steps.map((s, i) => <Fragment key={i}><StepRow i={i} step={s} props={props} t={t} />{props.renderAfter?.(i)}</Fragment>)}
             </ol>
+            {props.onSelect && props.selected < props.steps.length - 1 ? <span className={MUTED}>{t('studio_workspace.add_after', 'Insert after step {n}', { n: props.selected + 1 })}</span> : null}
             <AddMenu {...props} t={t} />
         </div>
     );

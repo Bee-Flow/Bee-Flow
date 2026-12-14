@@ -14,6 +14,8 @@ import DeviceFrame from './DeviceFrame';
 import Marquee from './Marquee';
 import StreamLockShield from './StreamLockShield';
 import EditCanvasFrame from './EditCanvasFrame';
+import BlankAppStart from './BlankAppStart';
+import { useEditorChrome } from './EditorChromeContext';
 import SectionChips from './SectionChips';
 import AddSectionButton from './AddSectionButton';
 import { componentTypeLabel } from './componentTypeText';
@@ -34,7 +36,9 @@ import type { SectionDropZoneProps, CanvasBodyProps } from './Canvas.types';
 // through exactly the same path as click-to-add in the ribbon.
 const STARTER_CHIPS = ['heading', 'text', 'button'];
 
-function SectionDropZone({ sectionId, container, onAddStarter, disabled }: SectionDropZoneProps) {
+function SectionDropZone({ sectionId, container, onAddStarter, disabled, firstPage }: SectionDropZoneProps) {
+    const chrome = useEditorChrome();
+    const compose = firstPage && chrome?.hasAssistant && !disabled ? chrome.focusAiChat : undefined;
     const { t } = useTranslation();
     const { setNodeRef, isOver } = useDroppable({
         id: sectionDroppableId(sectionId),
@@ -53,10 +57,10 @@ function SectionDropZone({ sectionId, container, onAddStarter, disabled }: Secti
                 color: 'var(--text-tertiary)',
             }}
         >
-            <span className="flex items-center gap-2 text-center">
+            {compose ? <BlankAppStart onCompose={compose} /> : <span className="flex items-center gap-2 text-center">
                 <MousePointerClick className="w-4 h-4 shrink-0" aria-hidden="true" />
                 {t('studio_apps_edit.canvas.drop_hint', 'Drag a component from the strip above — or just click one to drop it here')}
-            </span>
+            </span>}
             <span className="flex flex-wrap items-center justify-center gap-1.5">
                 {STARTER_CHIPS.filter((type) => APP_COMPONENT_TYPES[type]).map((type) => (
                     <button
@@ -84,6 +88,7 @@ type EditorState = ReturnType<typeof useAppEditor>;
  * the edit surface (cleared outside edit mode).
  */
 interface EmptySectionDropZonesProps {
+    firstPage: boolean;
     sections: AppSection[];
     sectionEls: Map<string | null | undefined, Element>;
     ghostContainer: Element | null | undefined;
@@ -92,7 +97,7 @@ interface EmptySectionDropZonesProps {
 }
 
 /** A drop zone in every empty section of the screen being edited. */
-function EmptySectionDropZones({ sections, sectionEls, ghostContainer, onAddStarter, disabled }: EmptySectionDropZonesProps) {
+function EmptySectionDropZones({ sections, firstPage, sectionEls, ghostContainer, onAddStarter, disabled }: EmptySectionDropZonesProps) {
     return (
         <>
             {sections.map((section) => {
@@ -102,7 +107,7 @@ function EmptySectionDropZones({ sections, sectionEls, ghostContainer, onAddStar
                 // two placeholders for one spot.
                 if (ghostContainer && ghostContainer === container) return null;
                 return container
-                    ? <SectionDropZone key={section.id} sectionId={section.id as string} container={container} onAddStarter={onAddStarter} disabled={disabled} />
+                    ? <SectionDropZone key={section.id} firstPage={firstPage} sectionId={section.id as string} container={container} onAddStarter={onAddStarter} disabled={disabled} />
                     : null;
             })}
         </>
@@ -343,6 +348,7 @@ export function CanvasBody({
                     </SortableContext>
                     <EmptySectionDropZones
                         sections={emptySections}
+                        firstPage={definition?.screens?.length === 1 && screen?.sections?.length === 1}
                         sectionEls={sectionEls}
                         ghostContainer={ghost ? ghostContainer : null}
                         onAddStarter={addStarter}
