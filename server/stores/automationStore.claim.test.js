@@ -89,7 +89,7 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
         assert.strictEqual(found.runningInstanceId ?? null, null, 'reaper cleared instance id');
         assert.ok((found.attempts || 0) >= 1, 'reaper incremented attempts');
 
-        const post = (await pool.query('SELECT last_status, attempts FROM automations WHERE id = $1', [id])).rows[0];
+        const post = (await pool.query('SELECT last_status, attempts, is_active FROM automations WHERE id = $1', [id])).rows[0];
         assert.notStrictEqual(post.last_status, 'running', 'no longer marked running');
         assert.ok(post.attempts >= 1);
     });
@@ -105,9 +105,12 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
             [id],
         );
         await store.reapStuckAutomations({ staleAfterMs: 60_000, maxAttempts: 5 });
-        const post = (await pool.query('SELECT last_status, attempts FROM automations WHERE id = $1', [id])).rows[0];
+        const post = (await pool.query('SELECT last_status, attempts, is_active FROM automations WHERE id = $1', [id])).rows[0];
         assert.strictEqual(post.last_status, 'error', 'after max attempts, marked error');
-        assert.strictEqual(post.attempts, 5);
+        assert.strictEqual(post.attempts, 0, 'a later reactivation starts with a fresh budget');
+        assert.strictEqual(post.is_active, false, 'no interval between giving up and pausing');
+        const next = await store.claimDueAutomations('worker-after-pause');
+        assert.ok(!next.some(r => r?.id === id));
     });
 
     // ── Test 5: reaper window respects per-row run_timeout_ms ───────────

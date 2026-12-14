@@ -321,7 +321,8 @@ async function touchAutomationRunning(id, instanceId) {
 /**
  * Reset rows stuck in `running` for longer than `staleAfterMs` (a runner
  * crash, OOM, or process kill leaves them this way). The reset bumps
- * `attempts`; the caller decides what status to leave them in.
+ * `attempts`. The last allowed failure pauses the schedule and clears the
+ * counter in the same row lock, before another scheduler can claim it.
  *
  * Returns the rows that were reset so the runner can decide whether to
  * retry now, schedule a backoff, or notify the owner.
@@ -340,7 +341,9 @@ async function reapStuckAutomations({ staleAfterMs = 10 * 60_000, maxAttempts = 
                 END,
                 running_instance_id = NULL,
                 running_started_at = NULL,
-                attempts = attempts + 1
+                is_active = CASE WHEN attempts + 1 >= $2 THEN FALSE ELSE is_active END,
+                attempts = CASE WHEN attempts + 1 >= $2 THEN 0 ELSE attempts + 1 END,
+                updated_at = NOW()
           WHERE last_status = 'running'
             AND (
                 -- (a) the ordinary crash: the marker is still set and has

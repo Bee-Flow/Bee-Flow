@@ -3453,9 +3453,6 @@
   "core/automationRunner/scheduler/reapers.js": {
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "core/automationRunner/sessionResolution.js": {
