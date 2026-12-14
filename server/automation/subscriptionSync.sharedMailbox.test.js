@@ -15,23 +15,26 @@ const { syncAppEventSubscription, _setDepsForTests } = require('./subscriptionSy
 const created = [];
 /** @type {any[]} */
 const provisioned = [];
+let saveSucceeded = true;
+/** @type {string[]} */
+const revoked = [];
 // The store and the trigger bus go in through subscriptionSync's own seam, not the module cache.
 _setDepsForTests({
     automationStore: {
         getSubscriptionsForAutomation: async () => [],
         deleteSubscriptionsForAutomation: async () => {},
         createSubscription: async (/** @type {any} */ row) => { const sub = { id: `sub${created.length + 1}`, ...row }; created.push(sub); return sub; },
-        updateSubscription: async () => {},
+        updateSubscription: async () => saveSucceeded,
     },
     triggerBus: {
         getPublicBaseUrl: () => 'https://bee.example.test',
         loadSession: async () => ({ oauthProvider: 'microsoft', accessToken: 'ms-at' }),
         provisionSubscription: async (/** @type {any} */ sub) => { provisioned.push(sub.id); return { externalRef: 'g1', expiresAt: 'x', clientState: 'c' }; },
-        revokeSubscription: async () => true,
+        revokeSubscription: async (/** @type {{externalRef: string}} */ sub) => { revoked.push(sub.externalRef); return true; },
     },
 });
 test.after(() => _setDepsForTests());
-test.beforeEach(() => { created.length = 0; provisioned.length = 0; });
+test.beforeEach(() => { created.length = 0; provisioned.length = 0; saveSucceeded = true; revoked.length = 0; });
 
 const def = (/** @type {any} */ filter, event = 'mail.new') => ({ trigger: { id: 't1', kind: 'app_event', appEvent: { provider: 'msgraph', event, filter } } });
 
@@ -60,4 +63,11 @@ test('a selection (an Outlook category or folder) is polled even on the own inbo
     await syncAppEventSubscription('a2', 'u1', def({ mailbox: 'me', folder: 'Bee' }));
     assert.deepStrictEqual(created.map(s => s.mode), ['polling', 'polling']);
     assert.deepStrictEqual(provisioned, []);
+});
+
+test('Graph finishes after a pause retired the local row: revoke only the late webhook', async () => {
+    saveSucceeded = false;
+    await syncAppEventSubscription('a1', 'u1', def(null));
+    assert.deepStrictEqual(provisioned, ['sub1']);
+    assert.deepStrictEqual(revoked, ['g1']);
 });

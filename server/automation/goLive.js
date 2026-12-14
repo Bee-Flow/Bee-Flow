@@ -24,6 +24,7 @@
  * reaches the real call path.
  */
 'use strict';
+const { commitLive } = require('./commitLive');
 const log = require('../telemetry/log');
 const { HttpError } = require('../core/http/errors');
 const { fallback } = require('../utils/bestEffort');
@@ -367,24 +368,18 @@ async function activateCore({ automation, actorId, session = null, organizationI
     // First-run confirmation gate removed — activation runs live immediately.
     const updates = { isActive: true, needsFirstRunConfirm: false, ...plan.columns };
 
-    const revision = deps.expectedRevision ? { expectedRevision: deps.expectedRevision } : {};
-    let u;
-    if (neverLive && (a.kind || 'automation') === 'automation' && typeof store.publishWorkingCopy === 'function') {
-        u = await store.publishWorkingCopy(a.id, { expectedVersion: a.version, ...revision, columns: updates });
-        if (!u) return refuse(409, 'version_changed', 'The automation changed while it was being checked. Review it and activate again.');
-    } else {
-        // (A store without publishWorkingCopy, a handler test's double, keeps
-        // the plain write.)
-        u = await store.updateAutomation(a.id, updates, actorId, revision);
+    const revision = { expectedRevision: deps.expectedRevision ?? require('./draftRevision').draftRevision(a) };
+    const publish = neverLive && (a.kind || 'automation') === 'automation' && typeof store.publishWorkingCopy === 'function';
+    const { automation: u, registered } = await commitLive(store,
+        { id: a.id, owner: ownerId, action: 'activate', definition: def },
+        db => publish
+            ? db.publishWorkingCopy(a.id, { expectedVersion: a.version, ...revision, columns: updates })
+            : db.updateAutomation(a.id, updates, actorId, revision));
+    if (!u) return refuse(409, 'version_changed', 'The automation changed while it was being checked. Review it and activate again.');
+    if (!registered) {
+        await syncSubs(a.id, ownerId, def);
+        await syncScheds(a.id, def, { rearm: true });
     }
-
-    // App-event triggers need their automation_event_subscriptions row before
-    // the poller will see them; idempotent delete-then-create. From the copy
-    // that will RUN.
-    await syncSubs(a.id, ownerId, def);
-    // Extra schedule triggers, re-armed: a resumed automation fires at its NEXT
-    // slot rather than catching up on the first tick.
-    await syncScheds(a.id, def, { rearm: true });
 
     // Live once: the import gate is done for good (best-effort, never throws).
     await importGate.noteActivated(a.id, store);
@@ -402,10 +397,8 @@ async function activateCore({ automation, actorId, session = null, organizationI
 /**
  * Switch an automation off — POST /:id/deactivate after its access check.
  *
- * Remote subscriptions are revoked BEFORE the local rows are deleted, with the
- * OWNER's connection (whose account they were made on). Then the row goes
- * inactive and compliance is woken (the same coalescing queue, so on-off-on-off
- * is one review).
+ * Pause and detach the local listeners under the same lock. Only after that
+ * succeeds may the OWNER's remote subscriptions be revoked.
  *
  * @returns {Promise<{ok: true, automation: Awaited<ReturnType<typeof import('../stores/automationStore').updateAutomation>>}>}
  * @param {DeactivateCoreArgs} param0
@@ -413,10 +406,16 @@ async function activateCore({ automation, actorId, session = null, organizationI
 async function deactivateCore({ automation, actorId, deps = {} }) {
     const a = automation;
     const { store, wake } = writers(deps);
-    const revoke = deps.revokeRemoteSubscriptions || require('./subscriptionSync').revokeRemoteSubscriptions;
-    await revoke(a.id, a.userId || actorId);
-    await store.deleteSubscriptionsForAutomation(a.id);
-    const u = await store.updateAutomation(a.id, { isActive: false }, actorId);
+    const owner = a.userId || actorId;
+    const expectedRevision = deps.expectedRevision ?? require('./draftRevision').draftRevision(a);
+    const { automation: u, registered } = await commitLive(store,
+        { id: a.id, owner, action: 'pause' },
+        db => db.updateAutomation(a.id, { isActive: false }, actorId, { expectedRevision }));
+    if (u && !registered) {
+        const revoke = deps.revokeRemoteSubscriptions || require('./subscriptionSync').revokeRemoteSubscriptions;
+        await revoke(a.id, owner);
+        await store.deleteSubscriptionsForAutomation(a.id);
+    }
     wake(a, 'deactivation');
     return { ok: true, automation: u };
 }

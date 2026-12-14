@@ -17,17 +17,18 @@ const { buildUpdate } = require('../lib/sqlBuilder');
  * @param {{ automationId?: string | null, coworkScheduleId?: string | null, userId: string, provider: string, eventType: string, mode?: string,
  * externalRef?: string | null, expiresAt?: Date | string | null, lastCursor?: string | null,
  * filter?: Record<string, unknown> | null, clientState?: string | null, triggerStepId?: string | null }} opts
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client]
  */
-async function createSubscription({ automationId = null, coworkScheduleId = null, userId, provider, eventType, mode = 'webhook', externalRef = null, expiresAt = null, lastCursor = null, filter = null, clientState = null, triggerStepId = null }) {
-    await initDB();
+async function createSubscription({ automationId = null, coworkScheduleId = null, userId, provider, eventType, mode = 'webhook', externalRef = null, expiresAt = null, lastCursor = null, filter = null, clientState = null, triggerStepId = null }, client) {
+    if (!client) await initDB();
     const id = crypto.randomUUID();
-    await run(
+    const { rows } = await (client || pool).query(
         `INSERT INTO automation_event_subscriptions
             (id, automation_id, cowork_schedule_id, user_id, provider, event_type, mode, external_ref, expires_at, last_cursor, filter_json, client_state, trigger_step_id)
-         VALUES ($1,$2,$13,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+         VALUES ($1,$2,$13,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
         [id, automationId, userId, provider, eventType, mode, externalRef, expiresAt, lastCursor, filter ? JSON.stringify(filter) : null, clientState, triggerStepId, coworkScheduleId],
     );
-    return getSubscription(id);
+    return rowToSubscription(rows[0]);
 }
 
 /** @param {DbRow.AutomationEventSubscriptions | null} r */
@@ -147,10 +148,13 @@ async function deleteSubscriptionsForCoworkSchedule(scheduleId) {
  * (and /delete) so the poller stops firing for paused / removed
  * automations the moment the user toggles them off.
  * @param {string} automationId
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client] return the detached rows for post-commit cleanup
  */
-async function deleteSubscriptionsForAutomation(automationId) {
-    await initDB();
-    await run('DELETE FROM automation_event_subscriptions WHERE automation_id = $1', [automationId]);
+async function deleteSubscriptionsForAutomation(automationId, client) {
+    if (!client) await initDB();
+    const { rows } = await (client || pool).query(
+        'DELETE FROM automation_event_subscriptions WHERE automation_id = $1 RETURNING *', [automationId]);
+    return rows.map(rowToSubscription).filter(s => s !== null);
 }
 
 /**

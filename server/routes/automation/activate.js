@@ -16,6 +16,7 @@
  */
 
 const automationStore = require('../../stores/automationStore');
+const { commitLive } = require('../../automation/commitLive');
 const { syncSchedules } = require('../../automation/scheduleSync');
 const { syncAppEventSubscription } = require('../../automation/subscriptionSync');
 const { definitionForRun } = require('../../core/automationRunner/definitionForRun');
@@ -162,7 +163,9 @@ async function publishAutomation(/** @type {import('express').Request} */ req, /
     // An automation in a Solution stage reads its settings from the live copy too (D17).
     const previousLive = a.liveVersion == null ? null
         : definitionForRun(a, { mode: 'live', managed: await isManagedAutomation(a) }).definition;
-    const u = await store.publishWorkingCopy(a.id, { expectedVersion: a.version, expectedRevision: draftRevision(a), columns: plan.columns });
+    const { automation: u, registered } = await commitLive(store,
+        { id: a.id, owner: ownerId, action: 'publish', definition: a.isActive ? def : undefined, previousLive },
+        db => db.publishWorkingCopy(a.id, { expectedVersion: a.version, expectedRevision: draftRevision(a), columns: plan.columns }));
     if (!u) {
         return res.status(409).json({
             error: 'The automation changed while it was being checked. Review it and publish again.',
@@ -173,7 +176,7 @@ async function publishAutomation(/** @type {import('express').Request} */ req, /
     // The working copy was saved through PATCH, which already ran the
     // save-time syncs on this definition: `saveSyncs: false`.
     await convergeAfterPublish({
-        automation: a, definition: def, previousLive, isActive: !!u.isActive, ownerId,
+        automation: a, definition: def, previousLive, isActive: !registered && !!u.isActive, ownerId,
         reason: 'publish', saveSyncs: false,
         deps: {
             syncAppEventSubscription: deps.syncAppEventSubscription || syncAppEventSubscription,

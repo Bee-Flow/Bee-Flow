@@ -50,6 +50,7 @@ export const FILES = [
     // Approval decisions and Nextcloud Talk polling across workers.
     'stores/automationStore.approvals.test.js',
     'stores/automationStore.builderSessionSync.test.js',
+    'stores/automationStore.liveRegistration.test.js',
     // Upload/ingest state machine: exclusive ingest claims, the quota sum.
     'stores/datasetFileStore.test.js',
     // Knowledge-base sources: claimDue, stuck and stale claims, cascades.

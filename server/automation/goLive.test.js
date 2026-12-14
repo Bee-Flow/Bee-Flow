@@ -8,7 +8,7 @@
  *     that is or will be active, refuses a bad or unreachable cron with
  *     `invalid_schedule`, and carries runTimeoutMs and isDraft:false;
  *   - activateCore writes exactly the update set POST /:id/activate writes;
- *   - deactivateCore revokes remote subscriptions BEFORE deleting the rows;
+ *   - deactivateCore writes the pause before revoking remote subscriptions;
  *   - convergeAfterPublish re-registers triggers only on a fingerprint change
  *     of an active automation, runs the usage and KB-source syncs, and never
  *     throws;
@@ -265,12 +265,12 @@ test('activateCore holds the Windmill import gate for every caller (a Solution s
 
 // ── deactivateCore ──────────────────────────────────────────────────
 
-test('deactivateCore revokes (as the owner) before it deletes, then switches off', async () => {
+test('deactivateCore switches off before revoking (as the owner) and deleting', async () => {
     const a = automation({ userId: 'owner', isActive: true });
     const { deps, calls } = harness(a);
     const r = await deactivateCore({ automation: a, actorId: 'editor', deps });
     assert.strictEqual(r.ok, true);
-    assert.deepStrictEqual(calls.order, ['revoke:owner', 'delete', 'update']);
+    assert.deepStrictEqual(calls.order, ['update', 'revoke:owner', 'delete']);
     assert.deepStrictEqual(calls.update[0], { updates: { isActive: false }, actor: 'editor' });
     assert.deepStrictEqual(calls.woke, ['deactivation']);
     assert.strictEqual(r.automation.isActive, false);

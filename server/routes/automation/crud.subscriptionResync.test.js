@@ -33,7 +33,7 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     getAutomation: async (id) => AUTOMATIONS[id] || null,
     updateAutomation: async (id, updates) => { AUTOMATIONS[id] = { ...AUTOMATIONS[id], ...updates }; return AUTOMATIONS[id]; },
     getSubscriptionsForAutomation: async () => priorSubs,
-    deleteSubscriptionsForAutomation: async (id) => { deletedFor.push(id); },
+    deleteSubscriptionsForAutomation: async (id) => { deletedFor.push(id); return priorSubs; },
     createSubscription: async (opts) => { const row = { id: `sub-${subscriptionCalls.length}`, ...opts }; subscriptionCalls.push(row); return row; },
     updateSubscription: async () => true,
 });

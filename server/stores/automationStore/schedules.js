@@ -18,7 +18,7 @@
  */
 
 const crypto = require('crypto');
-const { initDB, run, getAll, withTransaction } = require('./core');
+const { initDB, run, pool, getAll, withTransaction } = require('./core');
 const { rowToAutomation } = require('./rowMappers');
 
 /** @param {DbRow.AutomationSchedules | null} r */
@@ -49,12 +49,13 @@ function rowToSchedule(r) {
  * does not fire a month's worth of catch-up on the first tick.
  * @param {{ automationId: string, triggerStepId: string, cron: string, tz: string,
  * nextRunAt?: Date | string | null, rearm?: boolean }} opts
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client]
  */
-async function upsertSchedule({ automationId, triggerStepId, cron, tz, nextRunAt = null, rearm = false }) {
-    await initDB();
+async function upsertSchedule({ automationId, triggerStepId, cron, tz, nextRunAt = null, rearm = false }, client) {
+    if (!client) await initDB();
     const id = 'sch_' + crypto.randomBytes(6).toString('hex');
     const next = nextRunAt ? new Date(nextRunAt).toISOString() : null;
-    const rows = await getAll(
+    const { rows } = await (client || pool).query(
         `INSERT INTO automation_schedules (id, automation_id, trigger_step_id, cron, tz, next_run_at)
          VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (automation_id, trigger_step_id) DO UPDATE
@@ -79,11 +80,12 @@ async function upsertSchedule({ automationId, triggerStepId, cron, tz, nextRunAt
  * Drop every schedule row of the automation whose trigger is no longer declared.
  * @param {string} automationId
  * @param {string[]} [keepTriggerStepIds]
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client]
  */
-async function deleteSchedulesExcept(automationId, keepTriggerStepIds = []) {
-    await initDB();
+async function deleteSchedulesExcept(automationId, keepTriggerStepIds = [], client) {
+    if (!client) await initDB();
     const keep = Array.isArray(keepTriggerStepIds) ? keepTriggerStepIds.filter(Boolean) : [];
-    await run(
+    await (client || pool).query(
         `DELETE FROM automation_schedules
           WHERE automation_id = $1
             AND NOT (trigger_step_id = ANY($2::text[]))`,

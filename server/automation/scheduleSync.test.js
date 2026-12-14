@@ -7,7 +7,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { syncSchedules, scheduleFingerprint, secondarySchedules } = require('./scheduleSync');
+const { planSecondarySchedules, syncSchedules, scheduleFingerprint, secondarySchedules } = require('./scheduleSync');
 
 const NEXT = new Date('2026-09-04T05:00:00.000Z');
 function stubStore() {
@@ -49,6 +49,13 @@ test('rearm passes through to every row, and a cron with no next slot parks the 
     await syncSchedules('auto-2', def, { rearm: true }, { automationStore: store, cron });
     assert.strictEqual(calls.upserts[0].rearm, true);
     assert.strictEqual(calls.upserts[0].nextRunAt, null);
+});
+
+test('changing just the holiday policy re-arms only the affected slot', () => {
+    const next = structuredClone(DEF);
+    next.triggers[0].schedule.skipHolidays = true;
+    const plans = planSecondarySchedules('a', next, false, stubStore().cron, DEF);
+    assert.deepStrictEqual(plans.map(p => p.rearm), [true, false]);
 });
 
 test('a store without the aggregate is a no-op, never a throw', async () => {

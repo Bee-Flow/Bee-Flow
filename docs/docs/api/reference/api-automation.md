@@ -181,7 +181,11 @@ No request schema.
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
 
-**Body:** object (no other keys)
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 
 ### `POST /api/automation/:id/diagnose-trigger`
 

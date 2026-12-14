@@ -38,6 +38,7 @@ module.exports = {
     // The migration report of an imported automation and its activation-gate facts.
     ...require('./automationStore/imports'),
     ...require('./automationStore/subscriptions'),
+    ...require('./automationStore/liveRegistration'),
     // Additional schedule triggers (automation_schedules, 2026-09).
     ...require('./automationStore/schedules'),
     // Handoff 5: publish (working copy → live), the trash, per-automation run

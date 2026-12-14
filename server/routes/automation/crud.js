@@ -681,20 +681,17 @@ const PublishBody = z.preprocess((v) => (v === undefined || v === null ? {} : v)
 router.post('/:id/publish', validate({ body: PublishBody }), (req, res) =>
     publishAutomation(req, res, { agentsFor, kbFindingsFor, wakeComplianceReview, ensureFormPages, access: automationAccess, aiActState }));
 
-router.post('/:id/deactivate', validate({ body: bodyOf({}, 'Switching an automation off') }), async (req, res) => {
+router.post('/:id/deactivate', validate({ body: bodyOf({ expectedRevision: ExpectedRevision }, 'Switching an automation off') }), async (req, res) => {
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
     const access = await automationAccess.guard(req, res, a, 'edit');
     if (!access) return;
 
-    // automation/goLive.deactivateCore: remote subscriptions revoked BEFORE
-    // the local rows are deleted (with the OWNER's connection), the row off,
-    // and compliance woken — switching OFF changes the posture too, and the
-    // same coalescing queue turns on-off-on-off into one review.
+    assertCurrentDraft(a, req.body?.expectedRevision);
     const { automation: u } = await deactivateCore({
         automation: a,
         actorId: req.session.user.id,
-        deps: { store: automationStore, revokeRemoteSubscriptions, wakeComplianceReview },
+        deps: { store: automationStore, expectedRevision: draftRevision(a), revokeRemoteSubscriptions, wakeComplianceReview },
     });
     res.json({ automation: u && editorDraft(u, access) });
 });

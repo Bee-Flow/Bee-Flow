@@ -1641,7 +1641,9 @@ export interface ApiOperations {
         items: Array<string>;
     }>;
     'GET /api/automation/{id}/counts': Op<{ id: string | number }>;
-    'POST /api/automation/{id}/deactivate': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/automation/{id}/deactivate': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
+    }>;
     'POST /api/automation/{id}/diagnose-trigger': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/automation/{id}/dry-run': Op<{ id: string | number }, UndeclaredQuery, {
         answersFromRunId?: string;
