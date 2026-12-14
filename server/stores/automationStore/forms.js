@@ -16,6 +16,7 @@
 
 const crypto = require('crypto');
 const { initDB, run, getOne, getAll, withTransaction } = require('./core');
+const { reserveFormReceipt, releaseFormReceipt, deleteExpiredFormReceipts } = require('./formReceipts.mts');
 const { acceptFormWork } = require('./queuedForm.mts');
 
 // How long an uploaded file may sit unclaimed before it is reaped. Long enough
@@ -526,11 +527,12 @@ async function touchFormSession(id) {
  * @param {string} id
  * @param {Parameters<typeof acceptFormWork>[2]} work
  * @param {number} leaseMs
+ * @param {import('./queuedForm.mts').Delivery} [delivery]
  * @returns {Promise<boolean>}
  */
-async function setFormSessionPending(id, work, leaseMs) {
+async function setFormSessionPending(id, work, leaseMs, delivery) {
     await initDB();
-    return withTransaction(db => acceptFormWork(db, id, work, leaseMs));
+    return withTransaction(db => acceptFormWork(db, id, work, leaseMs, delivery));
 }
 
 /**
@@ -602,6 +604,7 @@ async function claimStaleFormSessionWork(limit, leaseMs) {
 /** @param {number} [limit] */
 async function deleteExpiredFormSessions(limit = 500) {
     await initDB();
+    await deleteExpiredFormReceipts(limit);
     const { rowCount } = await run(
         `DELETE FROM automation_form_sessions
           WHERE id IN (SELECT id FROM automation_form_sessions WHERE expires_at < NOW() ORDER BY expires_at LIMIT $1)`,
@@ -619,6 +622,8 @@ module.exports = {
     ...testPages,
     UPLOAD_TTL_MS,
     SESSION_TTL_MS,
+    reserveFormReceipt,
+    releaseFormReceipt,
     createFormSession,
     getFormSession,
     attachFormSessionRun,

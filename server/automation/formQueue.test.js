@@ -81,6 +81,20 @@ beforeEach(() => {
     formQueue = createFormQueue({ store, runner, automationForRun: (stored) => ({ ...stored }) });
 });
 
+test('a queue can drain while another submission still prepares its data', async () => {
+    const gate = Promise.withResolvers();
+    const slow = formQueue.accept({ automation: { id: 'auto1' }, prepare: () => gate.promise }, makeRes());
+    await submit('fast');
+    await flush();
+    assert.strictEqual(formQueue._queues.get('auto1').running, false);
+    assert.strictEqual(formQueue._queues.get('auto1').reserved, 1);
+    gate.resolve({ session: session('second'), work: { kind: 'submit', payload: {} } });
+    await slow;
+    await flush();
+    assert.strictEqual(state.executions.length, 2);
+    assert.strictEqual(formQueue._queues.size, 0);
+});
+
 test('shutdown hands work still waiting back at once and starts nothing more', async () => {
     let release;
     state.gate = new Promise(r => { release = r; });

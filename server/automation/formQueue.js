@@ -54,6 +54,11 @@ const {
 const { createFormWork } = require('./formQueueWork');
 const { createFormLeases } = require('./formQueueLeases');
 const { createFormRecovery } = require('./formQueueRecovery');
+/**
+ * @typedef {{ session: { id: string }, work: object, uploadIds?: string[], reply?: Record<string, unknown> }} Prepared
+ * @typedef {{ automation: { id: string, userId?: string, version?: number },
+ *     receipt?: import('../stores/automationStore/formReceipts.mts').FormReceipt | null }} FormStart
+ */
 const { randomUUID } = require('node:crypto');
 
 /**
@@ -96,15 +101,7 @@ function createFormQueue(overrides = {}) {
         if (!q.running) drainQueue(item.automationId);
     }
 
-    /**
-     * Refuse now (503 form_busy) when this automation's queue has no room. The
-     * routes ask BEFORE a submission records its nonce, claims its uploads or
-     * writes its session: the 503 tells the visitor to try again, and a retry
-     * from the same page carries the same nonce, which would otherwise answer
-     * "already received" and run nothing. accept() keeps its own check for the
-     * burst that passes this one together.
-     * @param {string} automationId
-     */
+    /** @param {string} automationId */
     function assertRoom(automationId) {
         const q = queues.get(automationId);
         if (q && q.items.length + q.reserved >= QUEUE_DEPTH) {
@@ -113,48 +110,37 @@ function createFormQueue(overrides = {}) {
     }
 
     /**
-     * Accept a unit of form work: persist it, ack the visitor, queue it. The
-     * visitor never waits on the automation — only on the one write that makes
-     * the 202 true.
-     *
-     * Throws when the work cannot be persisted (500) or the queue is full (503 form_busy).
-     *
-     * @param {{ automation: { id: string, userId?: string, version?: number }, session: { id: string }, work: object }} unit
+     * Hold a place across preparation as well as the write. A burst must
+     * never create answer rows and sessions before hearing the queue is full.
+     * Null means the caller has already answered with a validation error.
+     * @param {FormStart & (Prepared | { prepare: () => Promise<Prepared | null> })} unit
      * @param {import('express').Response} res
-     * @param {Record<string, unknown>} [extra] merged into the 202 body
-     * @returns {Promise<undefined>}
+     * @param {Record<string, unknown>} [extra]
+     * @returns {Promise<boolean>}
      */
-    async function accept({ automation, session, work }, res, extra = {}) {
+    async function accept(unit, res, extra = {}) {
+        const { automation, receipt } = unit;
+        assertRoom(automation.id);
         const q = queueFor(automation.id);
-        if (q.items.length + q.reserved >= QUEUE_DEPTH) {
-            throw new HttpError(503, 'form_busy', 'This form is busy right now — please try again in a moment.');
-        }
-        // Hold the slot across the write, so a burst cannot all pass the depth
-        // check before any of them is queued.
-        const dropIfIdle = () => {
-            if (queues.get(automation.id) === q && !q.running && !q.items.length && !q.reserved) queues.delete(automation.id);
-        };
-        const job = { ...work, claimId: randomUUID(), automationId: automation.id, ownerId: automation.userId, version: automation.version };
         q.reserved += 1;
         try {
-            // While shutting down, the work is persisted with its lease already
-            // lapsed: another pod (or this one after its restart) runs it.
-            if (!await automationStore.setFormSessionPending(session.id, job, stopping ? 0 : LEASE_MS)) {
+            const ready = 'prepare' in unit ? await unit.prepare() : unit;
+            if (!ready) return false;
+            const { session, work, uploadIds, reply } = ready;
+            const job = { ...work, claimId: randomUUID(), automationId: automation.id, ownerId: automation.userId, version: automation.version };
+            const lease = stopping ? 0 : LEASE_MS;
+            if (!await automationStore.setFormSessionPending(session.id, job, lease, { receipt, uploadIds })) {
                 throw new HttpError(409, 'form_page_changed', 'This page was already answered or is no longer available. Refresh the form.');
             }
-        } catch (e) {
+            const item = makeItem(automation, session, job);
+            if (!stopping) push(item);
+            else if (lease) await automationStore.releaseFormSessionLeases([item.lease], 0);
+            res.status(202).json({ accepted: true, ...extra, ...reply });
+            return true;
+        } finally {
             q.reserved -= 1;
-            dropIfIdle();
-            throw e;
+            if (queues.get(automation.id) === q && !q.running && !q.items.length && !q.reserved) queues.delete(automation.id);
         }
-        q.reserved -= 1;
-        res.status(202).json({ accepted: true, ...extra });
-        if (stopping) {
-            dropIfIdle();
-            return undefined;
-        }
-        push(makeItem(automation, session, job));
-        return undefined;
     }
 
     /** @param {import('./formQueueShared').FormQueueItem} item */
@@ -207,7 +193,7 @@ function createFormQueue(overrides = {}) {
             // Only this queue's own entry: after a reset (tests) the id may name a newer one.
             if (queues.get(automationId) === q) {
                 if (!q.items.length && !q.reserved) queues.delete(automationId);
-                else if (!stopping) drainQueue(automationId);
+                else if (!stopping && q.items.length) drainQueue(automationId);
             }
         }
     }

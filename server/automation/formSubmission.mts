@@ -25,7 +25,7 @@
  * The caller-notice gate applies to all three: a tester meets what a real
  * submitter meets (critic gap 7). Test answers stay in the run row only.
  *
- * queueSubmission hands the work to the per-automation form queue and answers
+ * The hosted route hands the work to the per-automation form queue and answers
  * 202 { accepted, sessionId } (the visitor page polls the session);
  * startSubmission starts the same run at once, for a caller that follows it by
  * id (the builder, through startCapped).
@@ -84,7 +84,7 @@ export interface SubmitWork {
 /** Refused (400, the fields that need attention) or accepted (the session and the work to run). */
 export type Accepted =
     | { ok: false; status: 400; body: { error: string; fields: unknown[] }; session?: undefined; work?: undefined }
-    | { ok: true; session: Row; work: SubmitWork; status?: undefined; body?: undefined };
+    | { ok: true; session: Row & { id: string }; work: SubmitWork; status?: undefined; body?: undefined };
 
 /** The dependencies, injectable for a test; the defaults are the real modules. */
 export interface SubmissionDeps {
@@ -209,14 +209,6 @@ export async function acceptSubmission(found: FoundForm, body: Row, caller: Subm
  */
 export function stoppingAfter<A extends { work: SubmitWork }>(accepted: A, untilStepId: string | null | undefined): A {
     return untilStepId ? { ...accepted, work: { ...accepted.work, untilStepId } } : accepted;
-}
-
-/**
- * Persist the accepted work on its session, answer 202 { accepted, sessionId },
- * then run it through the per-automation form queue (automation/formQueue.js).
- */
-export async function queueSubmission(found: FoundForm, accepted: { session: Row; work: SubmitWork }, res: unknown, formQueue: Row = nodeRequire('./formQueue')): Promise<void> {
-    await formQueue.accept({ automation: found.automation, session: accepted.session, work: accepted.work }, res, { sessionId: accepted.session.id });
 }
 
 /**

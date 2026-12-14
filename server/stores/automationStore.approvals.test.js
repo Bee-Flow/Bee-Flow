@@ -339,3 +339,35 @@ test('a first submission attaches once and its delayed cleanup leaves a newer fo
             parentRunId: run.id, rootRunId: run.id, formLease: { sessionId: id, claimId: next.claimId } }), null);
     });
 });
+
+test('16 simultaneous attempts produce one recoverable receipt, only at durable acceptance', { skip: !enabled }, async () => {
+    await withWait('form', async ({ automationId }) => {
+        const { id: token } = await store.createFormPage(automationId);
+        const { id } = await store.createFormSession(token, automationId, { visitorId: owner });
+        const key = { token, visitorId: owner, nonce: '2'.repeat(48), csrf: randomUUID() };
+        const attempts = await Promise.all(Array.from({ length: 16 }, () => store.reserveFormReceipt(key)));
+        const wins = attempts.filter(a => a.state === 'new');
+        assert.equal(wins.length, 1);
+        assert.equal(attempts.filter(a => a.state === 'busy').length, 15);
+        const { receipt } = wins[0];
+        await store.releaseFormReceipt(receipt);
+        const retry = await store.reserveFormReceipt(key);
+        assert.equal(retry.state, 'new');
+        const work = { kind: 'submit', ownerId: owner, automationId, claimId: randomUUID(), version: 3 };
+        await assert.rejects(store.setFormSessionPending(id, work, 60_000, { receipt }), e => e.code === 'form_submitting');
+        assert.equal(await pending(id), null);
+        assert.equal(await store.setFormSessionPending(id, work, 60_000, { receipt: retry.receipt }), true);
+        await store.releaseFormReceipt(retry.receipt);
+        assert.deepEqual(await store.reserveFormReceipt(key), { state: 'received', sessionId: id });
+        assert.deepEqual(await store.reserveFormReceipt({ ...key, csrf: randomUUID() }), { state: 'received', sessionId: null });
+        const unrelated = await store.reserveFormReceipt({ ...key, visitorId: randomUUID() });
+        assert.equal(unrelated.state, 'new');
+        await store.releaseFormReceipt(unrelated.receipt);
+        await pool.query(`UPDATE automation_form_sessions SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [id]);
+        assert.deepEqual(await store.reserveFormReceipt(key), { state: 'received', sessionId: null });
+        await pool.query(`UPDATE automation_form_receipts SET created_at = NOW() - INTERVAL '25 hours' WHERE request_hash = $1`, [receipt.requestHash]);
+        await store.deleteExpiredFormSessions();
+        const { rows } = await pool.query('SELECT 1 FROM automation_form_receipts WHERE request_hash = $1', [receipt.requestHash]);
+        assert.equal(rows.length, 0);
+    });
+});

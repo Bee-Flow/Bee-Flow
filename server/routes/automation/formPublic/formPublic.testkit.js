@@ -53,7 +53,7 @@ function resetState() {
     Object.assign(state, {
         executions: [],
         resumes: [],
-        nonces: new Set(),
+        receipts: new Map(),
         uploads: new Map(),
         sessions: new Map(),
         runs: new Map(),
@@ -151,11 +151,7 @@ mock(path.join(SERVER, 'stores/automationStore'), {
         definition: state.definitionOverride || { trigger: { id: 'trg', type: 'trigger', kind: state.triggerKind, form: FORM } },
         ...(state.liveDefinition ? { liveVersion: 1, liveDefinition: state.liveDefinition } : {}),
     }),
-    checkAndStoreNonce: async (key) => {
-        if (state.nonces.has(key)) return false;
-        state.nonces.add(key);
-        return true;
-    },
+    ...jobs.receiptsFor(state),
     touchFormPage: async () => { state.touched += 1; },
     // Forms are signed-in only now; loadForm asks who the form belongs to.
     formPageAudience: async (id) => (id === TOKEN ? state.audience : (state.pages?.[id]?.who || null)),
@@ -192,7 +188,6 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     },
     touchFormSession: async () => {},
     // ── queued form work, persisted on the session (automation/formQueue.js) ──
-    setFormSessionPending: async (id, work, leaseMs) => jobs.reserve(state.sessions.get(id), work, leaseMs),
     clearFormSessionPending: async (id, claimId) => jobs.clear(state.sessions.get(id), claimId),
     renewFormSessionLeases: async () => {},
     releaseFormSessionLeases: async (claims, delayMs = 0) => {
@@ -486,7 +481,7 @@ module.exports = {
  * @typedef {{
  *   executions: Array<{ automation: unknown, opts: unknown }>,
  *   resumes: Array<{ runId: string, stepId: string, opts: unknown }>,
- *   nonces: Set<string>,
+ *   receipts: Map<string, object>, persistenceError?: Error,
  *   uploads: Map<string, KitUpload>,
  *   sessions: Map<string, KitSession>,
  *   runs: Map<string, KitRun>,

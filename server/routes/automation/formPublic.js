@@ -41,7 +41,7 @@
  *   3. HMAC CSRF bound to the token (auth/publicShareToken)
  *   4. a honeypot field + a minimum form age, both answering a SILENT 200 so a
  *      bot learns nothing from the difference
- *   5. nonce replay-dedup on the shared automation_webhook_seen_nonces table
+ *   5. a receipt confirmed atomically with the queue entry, so a lost acknowledgement can be retried
  *   6. per-field coercion against the DECLARED fields (never the body's keys)
  *   7. a per-automation FIFO queue, because automationRunner cancels a second
  *      concurrent run of the same automation with "already running" — without

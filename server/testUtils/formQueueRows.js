@@ -39,4 +39,29 @@ function linkedRun(state, run, opts, parentId = null) {
     return run;
 }
 
-module.exports = { reserve, clear, recover, linkedRun };
+function receiptsFor(state) {
+    return {
+        async reserveFormReceipt({ token, visitorId, sessionId, nonce, csrf }) {
+            const requestHash = JSON.stringify([token, visitorId, sessionId, nonce]);
+            const proof = /^[a-f0-9]{48}$/.test(nonce) ? csrf : null;
+            const row = state.receipts.get(requestHash);
+            if (row?.claimId) return { state: 'busy' };
+            if (row) return { state: 'received', sessionId: proof && proof === row.proof ? row.sessionId : null };
+            const claimId = randomUUID();
+            state.receipts.set(requestHash, { proof, claimId });
+            return { state: 'new', receipt: { requestHash, claimId } };
+        },
+        async releaseFormReceipt({ requestHash, claimId }) {
+            if (state.receipts.get(requestHash)?.claimId === claimId) state.receipts.delete(requestHash);
+        },
+        async setFormSessionPending(id, work, leaseMs, { receipt, uploadIds }) {
+            if (state.persistenceError) throw state.persistenceError;
+            if (!reserve(state.sessions.get(id), work, leaseMs)) return false;
+            for (const uploadId of uploadIds || []) state.uploads.get(uploadId).claimedAt = new Date().toISOString();
+            if (receipt) Object.assign(state.receipts.get(receipt.requestHash), { claimId: null, sessionId: id });
+            return true;
+        },
+    };
+}
+
+module.exports = { receiptsFor, reserve, clear, recover, linkedRun };

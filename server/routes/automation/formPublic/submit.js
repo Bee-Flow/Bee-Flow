@@ -12,11 +12,12 @@ const { matchesPage } = require('./pageToken.mts');
 const { normalizeFields, coerceSubmission } = require('../../../automation/formTriggerContract');
 const { describeClaimedUpload } = require('../../../automation/formUploadText');
 const formQueue = require('../../../automation/formQueue');
-const { acceptSubmission, queueSubmission, profileForFound, submissionErrors } = require('../../../automation/formSubmission.mts');
+const { acceptSubmission, profileForFound, submissionErrors } = require('../../../automation/formSubmission.mts');
 const { privateHeaders, loadForm, loadSession, pendingPageFor, PUBLIC_FORMS_ENABLED } = require('./access');
 const { visitorLimiter, tokenLimiter, sessionLimiter, contentLengthGuard } = require('./limits');
 const { resolvePicks } = require('./picks');
 const { friendly } = require('./friendly');
+const { bestEffort } = require('../../../utils/bestEffort');
 
 // Bots post the instant the DOM exists. A human needs at least a couple of
 // seconds. Both this and the honeypot answer 200 — never a 4xx that tells the
@@ -24,7 +25,37 @@ const { friendly } = require('./friendly');
 const MIN_FORM_AGE_MS = 2000;
 const HONEYPOT_FIELD = 'website_url';
 
-// ── POST /form/:token — a submission ──────────────────
+/**
+ * Only a durably accepted page is a duplicate. A validation failure, busy
+ * queue or database error must leave this page's nonce available for retry.
+ * @param {NonNullable<Awaited<ReturnType<typeof loadForm>>>} found
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {() => Promise<import('../../../automation/formQueue').Prepared | null>} prepare
+ */
+async function queueOnce(found, req, res, prepare) {
+    const { nonce, csrf } = req.body || {};
+    const valid = typeof nonce === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(nonce);
+    const result = valid ? await automationStore.reserveFormReceipt({
+        token: found.token, sessionId: String(req.params.sid || ''), visitorId: found.visitorId, nonce, csrf,
+    }) : null;
+    if (result?.state === 'received') {
+        return res.status(200).json({ accepted: true, duplicate: true, ...(result.sessionId ? { sessionId: result.sessionId } : {}) });
+    }
+    if (result?.state === 'busy') {
+        return res.status(409).json({ code: 'form_submitting', error: 'The first request is still being processed. Please try again in a moment.' });
+    }
+    const receipt = result?.receipt;
+    let submitted = false;
+    try {
+        submitted = await formQueue.accept({ automation: found.automation, prepare, receipt }, res);
+    } finally {
+        if (!submitted && receipt) {
+            await automationStore.releaseFormReceipt(receipt).catch((e) => bestEffort('formPublic:releaseReceipt', e));
+        }
+    }
+    return undefined;
+}
 
 /**
  * @param {import('express').Request<{ token: string }>} req
@@ -35,7 +66,6 @@ async function submitForm(req, res) {
     const found = await loadForm(req, res);
     if (!found) return undefined;
 
-    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- the only pattern run on this body is the nonce check, an anchored character class with a bounded length: linear
     const body = (req.body && typeof req.body === 'object') ? req.body : {};
     if (!matchesPage(String(body.csrf || ''), found)) {
         return res.status(403).json({ error: 'This form expired — reload the page and try again.' });
@@ -51,42 +81,21 @@ async function submitForm(req, res) {
         return res.status(200).json({ accepted: true });
     }
 
-    // Answers that need attention go back BEFORE the nonce is recorded. The
-    // page keeps one nonce while it is on screen, so recording it for a
-    // refused submission made the corrected one answer "already received"
-    // and run nothing.
     const errors = submissionErrors(found, body);
     if (errors.length) return res.status(400).json({ error: 'Some answers need attention', fields: errors });
-    // And "busy, try again" for the same reason, before anything is written.
-    formQueue.assertRoom(found.automation.id);
-
-    // Replay dedup on the shared nonce table (namespaced by token, exactly
-    // like the webhook route). A double-click or a refresh-resubmit is the
-    // common case here, not an attack.
-    const nonce = typeof body.nonce === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(body.nonce) ? body.nonce : null;
-    if (nonce) {
-        const fresh = await automationStore.checkAndStoreNonce(`form:${found.token}:${nonce}`);
-        if (!fresh) return res.status(200).json({ accepted: true, duplicate: true });
-    }
-
-    // Page one's handling (coerce, uploads, picks, the caller notice, the
-    // answers row, the headers, the session) is the same for a real visitor,
-    // a test link and the builder (automation/formSubmission.mts); a test
-    // link's row (found.test) makes it a test run of the working copy.
-    const accepted = await acceptSubmission(found, body, {
-        userId: req.session?.user?.id || null,
-        userAgent: String(req.get('user-agent') || ''),
-        readPicks: (picks, values) => resolvePicks(picks, values, req),
-        publicForm: PUBLIC_FORMS_ENABLED,
-    }, profileForFound(found));
-    if (!accepted.ok) return res.status(accepted.status).json(accepted.body);
-
-    // Persisted on the session BEFORE the 202, then queued: the visitor is
-    // told "received" only once a restart can no longer lose it. The run
-    // itself (and its onRunCreated/onRunFinished wiring) is built by
-    // formQueue from the session row and this payload alone.
-    await queueSubmission(found, accepted, res);
-    return undefined;
+    return queueOnce(found, req, res, async () => {
+        const accepted = await acceptSubmission(found, body, {
+            userId: found.visitorId,
+            userAgent: String(req.get('user-agent') || ''),
+            readPicks: (picks, values) => resolvePicks(picks, values, req),
+            publicForm: PUBLIC_FORMS_ENABLED,
+        }, profileForFound(found));
+        if (!accepted.ok) {
+            res.status(accepted.status).json(accepted.body);
+            return null;
+        }
+        return { ...accepted, reply: { sessionId: accepted.session.id } };
+    });
 }
 
 /**
@@ -101,66 +110,45 @@ async function answerPage(req, res) {
     const loaded = await loadSession(found, req.params.sid);
     if (!loaded || loaded.expired) return res.status(404).json({ error: 'Not found' });
 
-    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- the only pattern run on this body is the nonce check, an anchored character class with a bounded length: linear
     const body = (req.body && typeof req.body === 'object') ? req.body : {};
     const submitterId = req.session?.user?.id || null;
     if (!verifyCsrf(String(body.csrf || ''), `${found.token}:${req.params.sid}`)) {
         return res.status(403).json({ error: 'This form expired — reload the page and try again.' });
     }
 
-    // Coerce against the fields as RENDERED — that is literally what the
-    // visitor was shown, including the interpolated labels the error
-    // messages quote back at them. Answers that need attention go back
-    // BEFORE the nonce is recorded: the page keeps one nonce while it is on
-    // screen, so a recorded one would turn the corrected answers into
-    // "already received" with nothing resumed.
-    const pending = await pendingPageFor(loaded.session);
-    if (pending && !matchesPage(String(body.csrf || ''), found, pending)) {
-        return res.status(409).json({ code: 'form_page_changed', error: 'This form has moved to another page. Refresh to continue.' });
-    }
-    const coerced = pending ? coerceSubmission(normalizeFields(pending.form), body) : null;
-    if (coerced && coerced.errors.length) return res.status(400).json({ error: 'Some answers need attention', fields: coerced.errors });
-    // "Busy, try again" is said before the nonce is recorded too.
-    if (coerced) formQueue.assertRoom(found.automation.id);
-
-    // No honeypot / minimum-age here: this visitor already cleared both on
-    // page one. Replay dedup still applies, and it is answered BEFORE the "is
-    // the run still paused" 404 on purpose: by the time a double-click's
-    // second request lands, the first may already have resumed the run, and
-    // the visitor should see a benign ack rather than a 404.
-    const nonce = typeof body.nonce === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(body.nonce) ? body.nonce : null;
-    if (nonce) {
-        const fresh = await automationStore.checkAndStoreNonce(`form:${found.token}:${req.params.sid}:${nonce}`);
-        if (!fresh) return res.status(200).json({ accepted: true, duplicate: true });
-    }
-
-    if (!pending || !coerced) return res.status(404).json({ error: 'Not found' });
-    const { values, files, picks } = coerced;
-
-    for (const { field, fileId } of files) {
-        const claimed = await automationStore.claimFormUpload(fileId, found.token);
-        if (!claimed) {
-            return res.status(400).json({ error: 'Some answers need attention', fields: [{ field, message: 'That file is no longer available — please attach it again.' }] });
+    // Check for an accepted replay before consulting the next page. A
+    // response can be lost even after a new page has replaced this one.
+    return queueOnce(found, req, res, async () => {
+        const pending = await pendingPageFor(loaded.session);
+        if (!pending) {
+            res.status(404).json({ error: 'Not found' });
+            return null;
         }
-        // Same descriptor as page one — through the same function, so a
-        // file attached on a later page reads exactly like one attached on
-        // the first.
-        values[field] = await describeClaimedUpload(claimed);
-    }
+        if (!matchesPage(String(body.csrf || ''), found, pending)) {
+            res.status(409).json({ code: 'form_page_changed', error: 'This form has moved to another page. Refresh to continue.' });
+            return null;
+        }
+        const { values, files, picks, errors } = coerceSubmission(normalizeFields(pending.form), body);
+        if (errors.length) {
+            res.status(400).json({ error: 'Some answers need attention', fields: errors });
+            return null;
+        }
+        await resolvePicks(picks, values, req);
+        for (const { field, fileId } of files) {
+            const claimed = await automationStore.claimFormUpload(fileId, found.token);
+            if (!claimed) {
+                res.status(400).json({ error: 'Some answers need attention', fields: [{ field, message: 'That file is no longer available — please attach it again.' }] });
+                return null;
+            }
+            values[field] = await describeClaimedUpload(claimed);
+        }
 
-    // Same read as page one, through the same function.
-    await resolvePicks(picks, values, req);
-
-    const { session, run, stepId } = pending;
-    // The database reserves this session and leg before acknowledgement.
-    // The run retains its waiting step until the child is created, so an
-    // expired page, a cancellation, or a second answer cannot resurrect it.
-    await formQueue.accept({
-        automation: found.automation,
-        session,
-        work: { kind: 'resume', parentRunId: run.id, stepId, values: { ...values }, submitterId, ...(session.isTest ? { isTest: true } : {}) },
-    }, res);
-    return undefined;
+        const { session, run, stepId } = pending;
+        return {
+            session,
+            work: { kind: 'resume', parentRunId: run.id, stepId, values: { ...values }, submitterId, ...(session.isTest ? { isTest: true } : {}) },
+        };
+    });
 }
 
 /**

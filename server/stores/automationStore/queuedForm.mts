@@ -1,9 +1,11 @@
 import type { PoolClient } from 'pg';
+import { confirmFormReceipt, type FormReceipt } from './formReceipts.mts';
 import { JOURNEY_RUN_IDS } from './journeyScope.mts';
 
 /** A session can have many pages. Every acceptance and every recovery
  * acquires a new lease, so an old worker cannot acknowledge the next page. */
 export type FormLease = { sessionId: string; claimId: string };
+export type Delivery = { receipt?: FormReceipt | null; uploadIds?: string[] };
 type Work = {
     claimId: string;
     automationId: string;
@@ -20,7 +22,7 @@ type Start = {
 /** Reserve the actual waiting leg, which can follow a separate approval.
  * Keep the step on the run so a cancellation or an expiry still closes it.
  * All contenders lock the run before the session. */
-export async function acceptFormWork(db: PoolClient, id: string, work: Work, leaseMs: number): Promise<boolean> {
+export async function acceptFormWork(db: PoolClient, id: string, work: Work, leaseMs: number, delivery?: Delivery): Promise<boolean> {
     if (!work.claimId || !work.automationId || !work.ownerId) return false;
     const resume = work.kind === 'resume';
     if (resume) {
@@ -45,7 +47,9 @@ export async function acceptFormWork(db: PoolClient, id: string, work: Work, lea
                 AND (pending_work IS NULL OR pending_work->>'kind' = 'submit')))
           RETURNING id`,
         [resume ? work.parentRunId : null, JSON.stringify(work), leaseMs, id, work.automationId]);
-    return saved.rows.length === 1;
+    if (!saved.rows.length) return false;
+    if (delivery?.receipt) await confirmFormReceipt(db, delivery.receipt, id);
+    return true;
 }
 
 /** The same transaction inserts the run and attaches it to the form.

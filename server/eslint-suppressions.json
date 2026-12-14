@@ -7113,11 +7113,6 @@
       "count": 2
     }
   },
-  "routes/automation/formPublic/submit.js": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "routes/automation/formScenarios.js": {
     "max-lines-per-function": {
       "count": 1
