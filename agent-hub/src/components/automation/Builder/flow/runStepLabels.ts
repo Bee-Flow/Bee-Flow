@@ -21,7 +21,7 @@ export function buildStepLabelMap(definition: Definition): Map<string, string> {
     const m = new Map<string, string>();
     const def = asDefinition(definition);
     if (!def) return m;
-    const all = [def.trigger, ...(def.steps || [])].filter(Boolean) as FlowStep[];
+    const all = [def.trigger, ...(def.triggers || []), ...(def.steps || [])].filter(Boolean) as FlowStep[];
     for (const s of all) m.set(s.id, s.label || s.id);
     return m;
 }

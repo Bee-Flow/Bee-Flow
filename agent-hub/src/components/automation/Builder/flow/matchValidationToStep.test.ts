@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { composeInlineGraph } from './inlineFlowlets';
-import { buildIssuesByStep, matchValidationToStep } from './matchValidationToStep';
+import { buildIssuesByStep, matchValidationToStep, validationForDrawer, validationForLayer } from './matchValidationToStep';
 import { stub } from '@/test/mocks';
 
 /**
@@ -87,5 +87,29 @@ describe('buildIssuesByStep — loop bodies', () => {
         const sc = composeInlineGraph(withLayer, withLayer, new Set(['cl1'])).sidecar;
         const v = { errors: [err('layers.enrich.steps[s1].fields')], warnings: [] };
         expect(buildIssuesByStep(v, withLayer, stub<Parameters<typeof buildIssuesByStep>[2]>(sc)).get('cl1/s1')?.errors).toHaveLength(1);
+    });
+});
+
+describe('exact validator paths', () => {
+    it('never sends a user to an unrelated step with a short id or a name used by a field', () => {
+        const def = { trigger: { id: 'start' }, triggers: [{ id: 'in' }], steps: [{ id: 'to' }, { id: 'total' }, { id: 'steps' }] };
+        const errors = [err('steps[total].inputs.to'), err('trigger.schedule.cron'), err('triggers[in].kind')];
+        const issues = buildIssuesByStep({ errors }, def);
+        expect([...issues.keys()]).toEqual(['start', 'in', 'total']);
+        expect(issues.get('in')?.errors).toEqual([errors[2]]);
+        expect(matchValidationToStep({ errors }, 'to').errors).toEqual([]);
+        expect(matchValidationToStep({ errors }, 'start', 'start').errors).toEqual([errors[1]]);
+    });
+
+    it('keeps the active flowlet, a loop and a same-named root step apart', () => {
+        const { graph, sidecar } = composeInlineGraph(DEF, DEF, new Set(['lp1']));
+        const scoped = validationForLayer({ errors: [
+            err('steps[b].fields'), err('layers.data.steps[lp1].body.steps[b].title'),
+            err('layers.more.steps[lp1].body.steps[b].inputs'),
+        ] }, 'data');
+        const validation = validationForDrawer(scoped, graph, sidecar, 'lp1/b');
+        expect(validation?.errors?.map(e => e.path)).toEqual(['steps[lp1/b].title']);
+        expect(buildIssuesByStep(scoped, { steps: [{ id: 'b' }] }).size).toBe(0);
+        expect(matchValidationToStep(validation, 'lp1/b').errors).toHaveLength(1);
     });
 });

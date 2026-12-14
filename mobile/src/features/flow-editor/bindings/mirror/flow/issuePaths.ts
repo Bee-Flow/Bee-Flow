@@ -1,0 +1,94 @@
+/** The validator uses structural paths. Never look for an id in a field
+ * name (e.g. "to" in "steps[total].inputs.to") or in another scope. */
+type RecordWithPath = { path?: string };
+type NodeRef = { id?: string };
+type Graph = { trigger?: NodeRef | null; triggers?: NodeRef[]; steps?: NodeRef[] };
+type Scope = { kind?: string; callStepId?: string; layerKey?: string; childIds?: string[]; triggerId?: string | null };
+type Records<T> = { errors?: T[]; warnings?: T[] };
+
+const INDEXED = /^(?:steps|triggers)\[([^\]]+)\](?:\.|$)/;
+const PRIMARY = /^trigger(?:\.|$)/;
+
+function pathOwner(path: unknown, triggerId?: string | null) {
+    if (typeof path !== 'string') return null;
+    if (PRIMARY.test(path)) return triggerId || null;
+    return INDEXED.exec(path)?.[1] || null;
+}
+
+export function fieldTail(path: unknown, stepId?: string) {
+    if (typeof path !== 'string') return '';
+    // A detail panel for an expanded step receives the server path, with
+    // the local id (and sometimes several containing loops) still in it.
+    if (stepId?.includes('/')) {
+        const marker = `[${stepId.split('/').at(-1)}]`;
+        const i = path.lastIndexOf(marker);
+        if (i >= 0) return path.slice(i + marker.length).replace(/^\./, '');
+    }
+    return path.replace(INDEXED, '').replace(PRIMARY, '');
+}
+
+export function issueOwner(path: unknown, def: Graph | null | undefined) {
+    if (!def || typeof path !== 'string') return null;
+    const id = pathOwner(path, def.trigger?.id);
+    if (!id) return null;
+    if (PRIMARY.test(path)) return id;
+    const nodes = path.startsWith('triggers[') ? def.triggers : def.steps;
+    return nodes?.some(s => s?.id === id) || def.trigger?.id === id ? id : null;
+}
+
+export function issuesForStep<T extends RecordWithPath>(validation: Records<T> | null | undefined, id?: string | null, triggerId?: string) {
+    const matches = (rec: T) => !!id && pathOwner(rec?.path, triggerId) === id;
+    return {
+        errors: (validation?.errors || []).filter(matches),
+        warnings: (validation?.warnings || []).filter(matches),
+    };
+}
+
+function scopePath(prefix: string, scopes: Map<string, Scope>): string {
+    let path = '';
+    const chain = prefix.split('/');
+    for (const [index, part] of chain.entries()) {
+        const parent = scopes.get(chain.slice(0, index + 1).join('/'));
+        path = parent?.kind === 'loop'
+            ? `${path}steps[${parent.callStepId || part}].body.`
+            : `layers.${parent?.layerKey}.`;
+    }
+    return path;
+}
+
+/** Index by validation scope, independent of the number of fields. Repeated calls to a flowlet
+ * share a definition and hence the same issues, with separate canvas ids. */
+export function indexStepIssues<T extends RecordWithPath>(
+    validation: Records<T> | null | undefined, def: Graph | null | undefined,
+    sidecar?: Iterable<[string, Scope]> | null,
+) {
+    const result = new Map<string, { errors: T[]; warnings: T[] }>();
+    if (!def || (!validation?.errors?.length && !validation?.warnings?.length)) return result;
+    const primary = def.trigger?.id;
+    const scopes = new Map(sidecar);
+    const add = (prefix: string, ids: Array<string | undefined>, trigger?: string | null) => {
+        const base = prefix ? scopePath(prefix, scopes) : '';
+        const entries = new Map<string, { errors: T[]; warnings: T[] }>();
+        for (const key of ['errors', 'warnings'] as const) {
+            for (const record of validation[key] || []) {
+                const path = record?.path;
+                if (typeof path !== 'string' || !path.startsWith(base)) continue;
+                const id = pathOwner(path.slice(base.length), trigger);
+                if (!id) continue;
+                const items = entries.get(id) || { errors: [], warnings: [] };
+                items[key].push(record);
+                entries.set(id, items);
+            }
+        }
+        for (const id of ids) {
+            if (!id) continue;
+            const items = entries.get(prefix ? id.slice(prefix.length + 1) : id);
+            if (items) result.set(id, items);
+        }
+    };
+    add('', [primary, ...(def.triggers || []).map(s => s?.id), ...(def.steps || []).map(s => s?.id)], primary);
+    for (const [prefix, scope] of scopes) {
+        add(prefix, scope.childIds || [], scope.triggerId?.slice(prefix.length + 1));
+    }
+    return result;
+}

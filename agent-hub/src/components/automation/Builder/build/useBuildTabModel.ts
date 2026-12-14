@@ -19,6 +19,7 @@ import { layerKeysThatReach, listLayers } from '../flow/flowletScope';
 import { isInlineId, parseInlineId } from '../flow/inlineFlowlets';
 import type { PaletteLayer } from '../flow/stepPalette.types';
 import type { FlowDefinition, FlowStep } from '../flow/types';
+import { validationForDrawer, validationForLayer } from '../flow/matchValidationToStep';
 import { buildRealOutputMap } from '../mapping/realOutputs';
 
 /** The tool/step catalog as the server sends it (GET /automations/catalog). */
@@ -149,7 +150,6 @@ export default function useBuildTabModel(p: BuildTabProps) {
     // The ribbon's root element, handed to the canvas so the build film can
     // deal each card FROM the ribbon command that would have added it.
     const ribbonRootRef = useRef<HTMLDivElement | null>(null);
-    const { highlightedStepId, onFocusStep } = useStepFocus(diagramRef, p.openNdv, p.ndvStepId, p.ndvDensity || 'full');
 
     const builderApi = useAutomationApi() as { getCatalog: () => Promise<unknown>; summariseLayer: (layer: unknown) => Promise<{ summary?: string } | null> };
     const { t } = useTranslation();
@@ -191,7 +191,8 @@ export default function useBuildTabModel(p: BuildTabProps) {
     const edits = useStepGraphEdits({
         rootDef, flatDef, running: !!state.running, inlineSidecar, onVisualEditRoot, onVisualEditFlat, onSaveStep: p.onSaveStep, t,
     });
-    const drawer = useStepDrawer(p, flatDef, ctx.palette.open, ctx.closePalette);
+    const drawer = useStepDrawer(p, flowlets, ctx.palette.open, ctx.closePalette);
+    const { highlightedStepId, onFocusStep } = useStepFocus(diagramRef, drawer.onNodeClickWrapped, p.ndvStepId, p.ndvDensity || 'full');
     const { paletteScope, contextScope } = paletteScopes({
         catalog, paletteLayers, scopeKey, scopedDef, flatDef, palette: ctx.palette, isBlockRoot: mode === 'step', smart, t,
     });
@@ -214,7 +215,7 @@ export type BuildTabModel = ReturnType<typeof useBuildTabModel>;
  * dozens of controls, and a version that renders them live while
  * persistStepPatch silently no-ops is worse than no panel at all.
  */
-function useStepDrawer(p: BuildTabProps, flatDef: FlowDefinition | null, paletteOpen: boolean, closePalette: () => void) {
+function useStepDrawer(p: BuildTabProps, { flatDef, inlineSidecar }: ReturnType<typeof useExpandedFlowletGraph>, paletteOpen: boolean, closePalette: () => void) {
     const { state, ndvStepId, openNdv, closeNdv, stepById, runStepById } = p;
     const { t } = useTranslation();
     const editsLocked = !!state.running;
@@ -259,5 +260,10 @@ function useStepDrawer(p: BuildTabProps, flatDef: FlowDefinition | null, palette
         ? ((state.steps || []).find(s => s.stepId === id) || null)
         : runStepById(id)), [state.steps, runStepById]);
 
-    return { editsLocked, onNodeClickWrapped, onNodeExpand, ndvStep, ndvRunStep };
+    const validation = useMemo(() => validationForLayer(state.validation, p.scopeKey), [state.validation, p.scopeKey]);
+    const drawerValidation = useMemo(
+        () => validationForDrawer(validation, flatDef, inlineSidecar, ndvStepId || undefined),
+        [validation, flatDef, inlineSidecar, ndvStepId],
+    );
+    return { editsLocked, onNodeClickWrapped, onNodeExpand, ndvStep, ndvRunStep, validation, drawerValidation };
 }

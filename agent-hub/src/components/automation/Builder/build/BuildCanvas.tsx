@@ -246,7 +246,7 @@ function canvasEditProps(p: BuildTabProps, m: CanvasModel): DiagramPaneProps {
         definition: m.flowlets.flatDef,
         onNodeClick: m.drawer.onNodeClickWrapped,
         onNodeExpand: m.drawer.onNodeExpand,
-        validation: state.validation,
+        validation: m.drawer.validation,
         editable: !readOnly,
         structuralEditsBlocked: state.running || readOnly,
         buildCue: m.buildCue,
@@ -341,7 +341,7 @@ function StepDrawer({ p, m }: { p: BuildTabProps; m: BuildTabModel }) {
                 onRenameBinding={edits.onRenameBinding}
                 onInsertStepBefore={edits.onInsertStepBefore}
                 onFollowRoute={locked ? null : edits.onFollowRoute}
-                validation={state.validation}
+                validation={drawer.drawerValidation}
                 modelTiers={p.modelTiers}
                 onExecuteStep={p.onExecuteStep}
                 onRetryFromStep={p.onRetryFromStep}

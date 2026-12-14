@@ -1,76 +1,42 @@
+import { indexStepIssues, issuesForStep } from './issuePaths';
 import type { SidecarEntry } from './diagramPaneTypes';
-import type { FlowDefinition, FlowStep } from './types';
+import type { FlowDefinition } from './types';
 import type { StepIssue, StepIssues } from './nodes/nodeProps';
 
 export interface Validation { errors?: StepIssue[]; warnings?: StepIssue[] }
 interface ScopeEntry extends SidecarEntry { callStepId?: string; layerKey?: string; childIds?: string[] }
 
-/**
- * Filter validation records (errors + warnings) by step id. Same logic
- * the StepInspector uses — extracted so the diagram and the inspector
- * agree on what counts as "this step's problem".
- *
- * Records carry a `path` like `steps[<id>].expr` (see
- * server/automation/validate.js); we match by substring on the step id.
- */
-export function matchValidationToStep(validation: Validation | null | undefined, stepId: string | null | undefined): StepIssues {
-    if (!validation || !stepId) return { errors: [], warnings: [] };
-    const matches = (rec: StepIssue) => typeof rec?.path === 'string' && rec.path.includes(stepId);
-    return {
-        errors: (validation.errors || []).filter(matches),
-        warnings: (validation.warnings || []).filter(matches),
-    };
+export function matchValidationToStep(validation: Validation | null | undefined, stepId: string | null | undefined, triggerId?: string): StepIssues {
+    return issuesForStep(validation, stepId, triggerId);
 }
 
-/**
- * Build a Map<stepId, {errors, warnings}> across the whole graph in
- * one pass. Used by the diagram's layout helper so each node only
- * receives its own slice.
- */
 export function buildIssuesByStep(validation: Validation | null | undefined, def: FlowDefinition | null | undefined, sidecar: Map<string, ScopeEntry> | null = null): Map<string, StepIssues> {
-    const out = new Map<string, StepIssues>();
-    if (!def) return out;
-    // Secondary triggers (definition.triggers[]) get badges too — the server
-    // now writes their record paths as `triggers[<id>]…` (C7), and the
-    // substring match below picks the id straight out of that.
-    const ids = [
-        def.trigger?.id,
-        ...(Array.isArray(def.triggers) ? def.triggers.map((t: FlowStep) => t?.id) : []),
-        ...(def.steps || []).map((s: FlowStep) => s.id),
-    ].filter(Boolean) as string[];
-    for (const id of ids) {
-        const m = matchValidationToStep(validation, id);
-        if (m.errors.length || m.warnings.length) out.set(id, m);
-    }
-    // Expanded containers (inlineFlowlets.js): their nodes carry prefixed ids
-    // (`cl1/s1`, `lp1/a`) that appear nowhere in a validation path. Both kinds
-    // are reported under a scope of their own with the LOCAL id, so narrow to
-    // that scope first and only then match the local id — otherwise a step
-    // named `out` in one flowlet would collect every other flowlet's `out`
-    // errors too. Without this, a broken step inside a container has its badge
-    // land on nothing at all.
-    //
-    //   flowlet — `layers.<key>.…`                 (validate.js's layer pass)
-    //   loop    — `steps[<loopId>].body.steps[…]`  (validate.js's walkNested)
-    for (const [prefix, entry] of (sidecar || [])) {
-        // A loop's scope is `includes`, not `startsWith`: the same loop inside a
-        // flowlet reports as `layers.<key>.steps[<loopId>].body.…`.
-        const scope = entry.kind === 'loop'
-            ? `steps[${entry.callStepId}].body.`
-            : `layers.${entry.layerKey}.`;
-        const inScope = (rec: StepIssue) => typeof rec?.path === 'string'
-            && (entry.kind === 'loop' ? rec.path.includes(scope) : rec.path.startsWith(scope));
-        const errors = (validation?.errors || []).filter(inScope);
-        const warnings = (validation?.warnings || []).filter(inScope);
-        if (!errors.length && !warnings.length) continue;
-        for (const childId of (entry.childIds || [])) {
-            const local = childId.slice(prefix.length + 1);
-            const m = {
-                errors: errors.filter((r: StepIssue) => r.path.includes(local)),
-                warnings: warnings.filter((r: StepIssue) => r.path.includes(local)),
-            };
-            if (m.errors.length || m.warnings.length) out.set(childId, m);
-        }
-    }
-    return out;
+    return indexStepIssues(validation, def, sidecar);
+}
+
+/** A flowlet opened in its own tab uses local ids instead of inline ids. */
+export function validationForLayer(raw: unknown, key: string | null): Validation | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const validation = raw as Validation;
+    if (!key) return validation;
+    const prefix = `layers.${key}.`;
+    const local = (items: StepIssue[] = []) => items
+        .filter(item => item.path?.startsWith(prefix))
+        .map(item => ({ ...item, path: item.path.slice(prefix.length) }));
+    return { errors: local(validation.errors), warnings: local(validation.warnings) };
+}
+
+/** The drawer reads exactly the same issues as the inline node on the canvas. */
+export function validationForDrawer(validation: Validation | null, def: FlowDefinition | null, sidecar: Map<string, ScopeEntry>, id?: string) {
+    if (!validation || !id?.includes('/')) return validation;
+    const issues = buildIssuesByStep(validation, def, sidecar).get(id);
+    if (!issues) return null;
+    const atStep = (item: StepIssue) => {
+        const local = id.slice(id.lastIndexOf('/') + 1);
+        const marker = `[${local}]`;
+        const i = item.path.lastIndexOf(marker);
+        const tail = i >= 0 ? item.path.slice(i + marker.length) : item.path.replace(/^.*?trigger(?=\.|$)/, '');
+        return { ...item, path: `steps[${id}]${tail}` };
+    };
+    return { errors: issues.errors.map(atStep), warnings: issues.warnings.map(atStep) };
 }
