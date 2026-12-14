@@ -19,6 +19,7 @@ import { layerKeysThatReach, listLayers } from '../flow/flowletScope';
 import { isInlineId, parseInlineId } from '../flow/inlineFlowlets';
 import type { PaletteLayer } from '../flow/stepPalette.types';
 import type { FlowDefinition, FlowStep } from '../flow/types';
+import { validationText } from '../flow/validationText';
 import { validationForDrawer, validationForLayer } from '../flow/matchValidationToStep';
 import { buildRealOutputMap } from '../mapping/realOutputs';
 
@@ -260,7 +261,7 @@ function useStepDrawer(p: BuildTabProps, { flatDef, inlineSidecar }: ReturnType<
         ? ((state.steps || []).find(s => s.stepId === id) || null)
         : runStepById(id)), [state.steps, runStepById]);
 
-    const validation = useMemo(() => validationForLayer(state.validation, p.scopeKey), [state.validation, p.scopeKey]);
+    const validation = useMemo(() => validationText(validationForLayer(state.validation, p.scopeKey), t), [state.validation, p.scopeKey, t]);
     const drawerValidation = useMemo(
         () => validationForDrawer(validation, flatDef, inlineSidecar, ndvStepId || undefined),
         [validation, flatDef, inlineSidecar, ndvStepId],

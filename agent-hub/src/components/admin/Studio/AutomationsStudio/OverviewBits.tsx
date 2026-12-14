@@ -7,6 +7,7 @@ import { automationStatusParts } from './automationStatus';
 import { cardStatusOf } from './cardStatus';
 import { draftTestOf, libraryRunTimeOf, libraryStatusOf, statusLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
 import { TONE_CLASSES, toneLabelOf, triggerGlyphKeyOf, triggerToneOf } from './triggerTone';
+import { displayAutomationTitle } from '@/components/automation/libraryText';
 import { TRIGGER_ICONS } from '@/components/automation/Builder/flow/triggerIcons';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { STATUS_TOKENS, statusLabel, tokenFor } from '@/components/shared/statusTokens';
@@ -19,7 +20,7 @@ import type { Point } from '../map/studioMap.types';
  * and a board tile describe an automation in one vocabulary.
  */
 
-export const titleOf = (a: AutomationRecord, t: TranslateFn) => a.title || t('studio_misc.overview.untitled_automation', 'Untitled automation');
+export const titleOf = (a: AutomationRecord, t: TranslateFn) => displayAutomationTitle(a.title, t);
 
 const TILE_SIZE = {
     sm: { box: 'h-5 w-5 rounded-md', icon: 12 },

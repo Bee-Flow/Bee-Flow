@@ -26,11 +26,11 @@ function startWords(trigger: TriggerStep | null, card: StartCard | null, t: T): 
         email: t('automations.settings.start_short_email', 'e-mail'),
         app: t('automations.settings.start_short_app', 'something in an app'),
     };
-    const name = card ? shortName[card] : triggerTypeLabel(trigger);
+    const name = card ? shortName[card] : triggerTypeLabel(trigger, t);
     if (card === 'schedule') return { name, detail: describeCron(trigger?.schedule?.cron || '', { t, tz: trigger?.schedule?.tz || 'Europe/Amsterdam' }) };
     if (card === 'manual') return { name, detail: t('automations.settings.start_manual_only', 'Only when someone starts it') };
     if (card === 'form') return { name, detail: t('automations.settings.start_form_detail', 'Every answer to the form starts a run') };
-    return { name, detail: card ? triggerTypeLabel(trigger) : '' };
+    return { name, detail: card ? triggerTypeLabel(trigger, t) : '' };
 }
 
 /**

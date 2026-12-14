@@ -5,6 +5,8 @@
  * file keeps room for the rule sentences; the behaviour is unchanged, the
  * types are new.
  */
+import { triggerName } from './triggerLabels';
+import type { TranslateFn } from '@/hooks/useTranslation';
 import type { FlowDefinition, FlowStep } from './types';
 
 // The callers hand over whatever their query returned (the run viewer types
@@ -17,12 +19,12 @@ const asDefinition = (def: Definition): FlowDefinition | null => (def && typeof 
  * Trigger + steps both contribute; falls back to id when a step has
  * no `label` set.
  */
-export function buildStepLabelMap(definition: Definition): Map<string, string> {
+export function buildStepLabelMap(definition: Definition, t?: TranslateFn): Map<string, string> {
     const m = new Map<string, string>();
     const def = asDefinition(definition);
     if (!def) return m;
     const all = [def.trigger, ...(def.triggers || []), ...(def.steps || [])].filter(Boolean) as FlowStep[];
-    for (const s of all) m.set(s.id, s.label || s.id);
+    for (const s of all) m.set(s.id, t && s.type === 'trigger' ? triggerName(s, t) : s.label || s.id);
     return m;
 }
 

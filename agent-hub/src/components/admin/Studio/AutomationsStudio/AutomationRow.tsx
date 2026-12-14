@@ -2,7 +2,7 @@ import { Trash2, Bot } from 'lucide-react';
 import React from 'react';
 import { roleLabel } from './automationStatus';
 import { rowMetaParts, type RowMetaPart } from './cardStatus';
-import { TriggerTile, useRowMenu } from './OverviewBits';
+import { TriggerTile, titleOf, useRowMenu } from './OverviewBits';
 import { useTranslation } from '@/hooks/useTranslation';
 import { STATUS_TOKENS, tokenFor } from '@/components/shared/statusTokens';
 import type { AutomationRecord } from './overviewModel';
@@ -95,7 +95,7 @@ export default function AutomationRow(props: AutomationRowProps) {
                 : lastToken === STATUS_TOKENS.running
                     ? lastToken
                     : STATUS_TOKENS.success;
-    const title = automation.title || (isAutomation ? t('studio_misc.overview.untitled_automation', 'Untitled automation') : t('studio_misc.row.untitled_task', 'Untitled task'));
+    const title = isAutomation ? titleOf(automation, t) : automation.title || t('studio_misc.row.untitled_task', 'Untitled task');
     // The name first, so a title the narrow sidebar cut short can still be
     // read in full; then the description, when there is one. A blank
     // description falls away instead of adding an empty line.

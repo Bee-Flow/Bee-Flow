@@ -202,7 +202,7 @@ export default function NodeDetailView({
     const triggerStep = definition?.trigger || null;
     const manualStart = !isTrigger && !!triggerStep && (triggerStep.kind || 'manual') === 'manual'
         && groups.some(g => String(g.basePath || '').startsWith('trigger'));
-    const title = headerTitle(step, catalog);
+    const title = headerTitle(step, catalog, t);
 
     // A bottom DRAWER, not a modal (design 1h): no portal, no backdrop, no
     // focus trap; the canvas stays usable. data-surface paints the background.

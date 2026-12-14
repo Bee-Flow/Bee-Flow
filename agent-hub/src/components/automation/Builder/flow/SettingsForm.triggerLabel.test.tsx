@@ -1,9 +1,10 @@
-import { render, screen, cleanup } from '@testing-library/react';
+import { renderInQueryClient as render } from '../ndv/ndvTestProps';
+import { screen, cleanup } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import SettingsForm from './SettingsForm';
 import { VariablePickerProvider } from '../mapping/VariablePickerContext';
 import { buildPatch } from './settings/formState';
-import { defaultTriggerLabel, isGeneratedTriggerLabel, triggerTypeLabel } from './triggerLabels';
+import { defaultTriggerLabel, isGeneratedTriggerLabel, triggerName, triggerTypeLabel } from './triggerLabels';
 import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 
@@ -33,6 +34,14 @@ describe('triggerLabels', () => {
     it('keeps the node name and the type kicker distinct', () => {
         expect(defaultTriggerLabel('schedule')).toBe('Schedule');
         expect(triggerTypeLabel({ kind: 'schedule' })).toBe('Schedule trigger');
+    });
+
+    it('translates the generated name for display without rewriting a custom or saved title', () => {
+        const t = (key?: string) => key === 'automation_library.manual' ? 'Handmatig' : 'Planning';
+        const step = trigger();
+        expect(triggerName(step, t)).toBe('Handmatig');
+        expect(step.label).toBe('Manual');
+        expect(triggerName({ ...step, label: 'Start report' }, t)).toBe('Start report');
     });
 
     it('specialises the type kicker per app event', () => {

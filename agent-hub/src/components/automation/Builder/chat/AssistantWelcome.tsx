@@ -3,6 +3,7 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { exampleBriefs } from './exampleBriefs';
 import { isEmptyDraft } from '../emptyDraft';
+import { triggerName } from '../flow/triggerLabels';
 import type { FlowDefinition, FlowStep } from '../flow/types';
 
 interface AssistantWelcomeProps {
@@ -146,7 +147,7 @@ export default function AssistantWelcome({ definition = null, selectedStep = nul
     if (isEmptyDraft(definition) && !selectedStep) {
         return <EmptyDraftWelcome onPick={onPick} workMode={workMode} onWorkModeChange={onWorkModeChange} />;
     }
-    const selectedLabel = selectedStep ? (selectedStep.label || selectedStep.type || '') : '';
+    const selectedLabel = selectedStep?.type === 'trigger' ? triggerName(selectedStep, t) : selectedStep?.label || selectedStep?.type || '';
     return (
         <div className="flex flex-col gap-4 py-2 text-left">
             <div>

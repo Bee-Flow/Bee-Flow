@@ -144,10 +144,11 @@ export function ValidationLine({ record }: { record: ValidationLineRecord }) {
     return (
         <div
             title={verbatim}
-            className={`text-xs ${isErr ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'} mb-1`}
+            className={`text-xs wrap-anywhere ${isErr ? 'text-[var(--error-ink)]' : 'text-[var(--warning-ink)]'} mb-1`}
         >
             {record.code && (
                 <span
+                    role="img"
                     title={record.code}
                     aria-label={`Code ${record.code}`}
                     className="inline-block w-1.5 h-1.5 rounded-full bg-current mr-1.5 align-middle opacity-70"

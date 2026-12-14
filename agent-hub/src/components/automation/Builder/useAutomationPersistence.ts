@@ -149,6 +149,8 @@ export default function useAutomationPersistence({
         if (existing) return existing;
         if (createInflightRef.current) return createInflightRef.current;
         const body = {
+            // The builder recognises this sentinel and proposes a name on first use.
+            // Translate it at display time, just as we do generated trigger labels.
             title: serverAutomation?.title || (isStep ? 'Untitled Step' : 'Untitled automation'),
             definition: normalizeDefinitionShape(
                 defForCreate || state.draft || serverAutomation?.definition || (isStep ? makeBlockSkeleton() : null),

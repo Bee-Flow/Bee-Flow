@@ -288,7 +288,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
 
     // The "Start from" choice in the header's run menu: every additional
     // trigger by name, plus what to call the primary one.
-    const secondaryTriggers = useMemo(() => secondaryTriggerOptions(effectiveDef), [effectiveDef]);
+    const secondaryTriggers = useMemo(() => secondaryTriggerOptions(effectiveDef, t), [effectiveDef, t]);
     const askLeave = () => confirm({
         title: t('automation_canvas.discard_title', 'Discard your unsaved changes?'),
         description: t('automation_canvas.leave_body', 'Saving failed. If you leave now, you will lose the changes in this tab.'),
@@ -306,7 +306,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         orgGroups, onPublishStep, onSetStepSharing, onSetStepExpose, onSetStepIcon, onSetStepCategory, scope, onExitScope,
         onDeleteLayer, diagnoseAnchorRef, savingState: savingState === 'error' && !queue.dirty ? 'stale' : savingState, onPublish, triggers: secondaryTriggers,
         breadcrumbSlot: breadcrumbSlot({ appRef, isStep, persistedAutomationId, readOnly: readOnly && !viewOnly, managedPart, managedNotDeployed }),
-    });
+    }, t);
 
     // The steps of a Cowork task open in that task, never in this builder.
     if (coworkItemId !== null) return <CoworkOwnedNotice itemId={coworkItemId} onBack={onBack} />;

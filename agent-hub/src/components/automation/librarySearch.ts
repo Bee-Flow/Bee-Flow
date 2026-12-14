@@ -4,7 +4,7 @@ import type { AutomationLibrary } from './useAutomationLibrary';
 import { nodeTypeLabel } from './Builder/flow/nodeDefs';
 import { triggerKindOf, triggerLabelOf, triggerTextOf, type AutomationDefinition } from '../admin/Studio/AutomationsStudio/overviewModel';
 import type { QuickSwitcherItem } from '../admin/Studio/AutomationsStudio/QuickSwitcher';
-import { matchesWords, searchText } from './libraryText';
+import { displayAutomationTitle, matchesWords, searchText } from './libraryText';
 
 /** All words may occur in any order. Never index a step's inputs, credentials or sample data. */
 export function matchesQuery(query: string) {
@@ -18,7 +18,7 @@ export function matchesQuery(query: string) {
 export function libraryIndex({ automations, folders, steps }: Pick<AutomationLibrary, 'automations' | 'folders' | 'steps'>, t: TranslateFn) {
     const paths = new Map(folders.map(f => [f.id, folderPath(folders, f.id)]));
     const entries = automations.map(row => {
-        const title = row.title || t('studio_misc.overview.untitled_automation', 'Untitled automation');
+        const title = displayAutomationTitle(row.title, t);
         const trigger = triggerTextOf(row, t);
         const folder = row.folderId ? paths.get(row.folderId) : '';
         const definition = row.definition as AutomationDefinition | undefined;
@@ -36,7 +36,7 @@ export function libraryIndex({ automations, folders, steps }: Pick<AutomationLib
         return { row, item };
     });
     const blocks = steps.map(row => {
-        const title = row.title || t('automation_library.untitled_block', 'Untitled building block');
+        const title = displayAutomationTitle(row.title || 'Untitled Step', t);
         const subtitle = typeof row.description === 'string' ? row.description : '';
         const item: QuickSwitcherItem = {
             id: row.id, kind: 'block', title, subtitle,

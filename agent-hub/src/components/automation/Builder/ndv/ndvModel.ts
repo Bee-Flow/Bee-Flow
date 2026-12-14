@@ -5,7 +5,7 @@ import { statusLabel, tokenFor } from '@/components/shared/statusTokens';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { actionDisplayLabel } from '../flow/displayHelpers';
 import { nodeDesc, nodeTypeLabel, stepFamily } from '../flow/nodeDefs';
-import { defaultTriggerLabel, triggerTypeLabel } from '../flow/triggerLabels';
+import { defaultTriggerLabel, triggerName, triggerTypeLabel } from '../flow/triggerLabels';
 import type { DataSummary, FlowStep } from '../flow/types';
 
 type Catalog = { apps?: Array<{ label?: string; actions?: Array<{ name: string; label?: string; description?: string }> }>; [key: string]: unknown } | null;
@@ -13,7 +13,7 @@ type Catalog = { apps?: Array<{ label?: string; actions?: Array<{ name: string; 
 /** The raw node-type label ("Schedule trigger", "Remove duplicates"). */
 function stepTypeLabel(step: FlowStep | null, t: TranslateFn | null = null): string {
     if (!step) return '';
-    if (step.type === 'trigger') return (triggerTypeLabel as (s: FlowStep) => string)(step);
+    if (step.type === 'trigger') return triggerTypeLabel(step, t);
     return (nodeTypeLabel as (type: unknown, t: unknown) => string)(step.type, t) || String(step.type || '').replace(/_/g, ' ');
 }
 
@@ -21,8 +21,9 @@ function stepTypeLabel(step: FlowStep | null, t: TranslateFn | null = null): str
  * What the header calls this node: the user's own name first, then the
  * catalog's name for the action, never a bare tool id or `trg` (BFSF-333).
  */
-export function headerTitle(step: FlowStep | null, catalog: Catalog): string {
+export function headerTitle(step: FlowStep | null, catalog: Catalog, t?: TranslateFn): string {
     if (!step) return '';
+    if (step.type === 'trigger' && t) return triggerName(step, t);
     if (step.label) return String(step.label);
     if (step.type === 'trigger') return (defaultTriggerLabel as (k: string) => string)(String(step.kind || 'manual'));
     if (step.tool) return (actionDisplayLabel as (tool: unknown, c: unknown) => string)(step.tool, catalog);

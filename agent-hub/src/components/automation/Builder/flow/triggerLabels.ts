@@ -18,6 +18,8 @@
  * would drag it into formState and the diagram builder.
  */
 
+import type { TranslateFn } from '@/hooks/useTranslation';
+
 /** A trigger step as far as its labels read it. */
 export interface TriggerLike {
     kind?: string;
@@ -82,13 +84,15 @@ const appEventKey = (step?: TriggerLike | null) => (
 );
 
 /** The muted type kicker for a trigger step, app-event specialisation included. */
-export function triggerTypeLabel(step?: TriggerLike | null) {
+export function triggerTypeLabel(step?: TriggerLike | null, t?: TranslateFn | null) {
     const kind = step?.kind || 'manual';
     if (kind === 'app_event') {
-        const specific = APP_EVENT_TYPE_LABEL[appEventKey(step) as string];
-        if (specific) return specific;
+        const key = appEventKey(step) ?? '';
+        const specific = APP_EVENT_TYPE_LABEL[key];
+        if (specific) return t ? t(`automations.trigger_event.${key}`, specific) : specific;
     }
-    return TRIGGER_TYPE_LABEL[kind] || TRIGGER_TYPE_LABEL.manual;
+    const fallback = TRIGGER_TYPE_LABEL[kind] || TRIGGER_TYPE_LABEL.manual;
+    return t ? t(`automations.trigger_type.${kind}`, fallback) : fallback;
 }
 
 /** The name Bee Flow gives a trigger node of this kind. */
@@ -113,4 +117,14 @@ const GENERATED_LABELS = new Set([
 export function isGeneratedTriggerLabel(label?: unknown) {
     const s = String(label ?? '').trim();
     return s === '' || GENERATED_LABELS.has(s);
+}
+
+/** Translate generated titles for display only. A deliberate rename stays verbatim. */
+export function triggerName(step: TriggerLike & { label?: string }, t: TranslateFn): string {
+    const kind = step.kind || 'manual';
+    if (step.label && step.label !== defaultTriggerLabel(kind) && step.label !== TRIGGER_TYPE_LABEL[kind] && step.label !== 'Trigger') return step.label;
+    if (kind === 'app_trigger') return t('automation_library.studio_app', 'Studio App');
+    if (kind === 'layer_input') return t('automations.trigger_type.layer_input', 'Flowlet input');
+    if (kind === 'agent_call') return t('automations.trigger_name.agent', 'Agent');
+    return t(`automation_library.${kind}`, defaultTriggerLabel(kind));
 }

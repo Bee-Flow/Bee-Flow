@@ -8,7 +8,7 @@ import { humanizeFieldKey } from '../displayHelpers';
 import { nodeTypeLabel } from '../nodeDefs';
 import { describeCron } from '../scheduleBuilderUtils';
 import { TRIGGER_ICONS, triggerIconKey } from '../triggerIcons';
-import { APP_EVENT_TYPE_LABEL, triggerTypeLabel } from '../triggerLabels';
+import { APP_EVENT_TYPE_LABEL, triggerName, triggerTypeLabel } from '../triggerLabels';
 import type { AppRef } from '@/components/admin/Studio/AppStudio/inspector/appDefinition';
 import type { AppEventConfig, AppEventFilter, StepNodeProps, SummaryText, TFn } from './nodeProps';
 
@@ -39,7 +39,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
     const appRef = triggerAppRef({ trigger: step });
     const appRefRecord = useAppRefLabel(kind === 'app_trigger' ? appRef : null);
 
-    const kindLabel = triggerTypeLabel(step);
+    const kindLabel = triggerTypeLabel(step, t);
     const Icon = TRIGGER_ICONS[triggerIconKey({ kind, appEvent: step.appEvent })];
     const providerIntegration = (kind === 'app_event' && step.appEvent?.provider)
         ? PROVIDER_TO_INTEGRATION[step.appEvent.provider] || null
@@ -77,7 +77,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
                     The id is demoted, never deleted: it stays on the tooltip,
                     because it is the string you need when a subscription
                     misbehaves and the one you search the logs for. */}
-                <span title={eventId}>{appEventText(step.appEvent)}</span>
+                <span title={eventId}>{appEventText(step.appEvent, t)}</span>
                 {chips.map(({ key, label }) => <NodeChip key={key} title={key}>{label}</NodeChip>)}
             </span>
         ) : { muted: t('automation_library.no_event', 'no event chosen yet') };
@@ -176,7 +176,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
             // An unnamed trigger is called by its kind: triggerTypeLabel already
             // reads "Manual trigger", so appending the word gave "Manual trigger
             // trigger".
-            name={step.label || kindLabel}
+            name={step.label ? triggerName(step, t) : kindLabel}
             sub={sub}
             badges={badges}
             runStep={runStep}
@@ -238,11 +238,11 @@ function AppRefPlace({ record, appRef, t }: { record: unknown; appRef: AppRef | 
  * invented name: "Mail new (Gmail)" is clumsy, but it is true, and a
  * made-up label on a trigger is worse than a clumsy one — nobody can check it.
  */
-function appEventText(appEvent: AppEventConfig | null | undefined): string {
+function appEventText(appEvent: AppEventConfig | null | undefined, t: TFn): string {
     const provider = appEvent?.provider || '';
     const event = appEvent?.event || '';
     const curated = APP_EVENT_TYPE_LABEL[`${provider}.${event}`];
-    if (curated) return curated;
+    if (curated) return t(`automations.trigger_event.${provider}.${event}`, curated);
     const eventWords = humanizeFieldKey(event);
     const providerWords = humanizeFieldKey(provider);
     if (eventWords && providerWords) return `${eventWords} (${providerWords})`;

@@ -1,3 +1,4 @@
+import { triggerName } from './triggerLabels';
 import { RotateCcw, Save } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isPrivacyStep } from './privacyModel';
@@ -263,25 +264,7 @@ export default function SettingsForm({
     return (
         <SlotListAsContext.Provider value={listAsForStepType(step?.type)}>
         <div className="@container/ndvset flex-1 min-h-0 flex flex-col">
-            {(stepIssues.errors.length > 0 || stepIssues.warnings.length > 0) && (
-                <div className="flex-shrink-0 px-3 py-2 border-b border-[var(--border-default)]">
-                    {/* Say what KIND of problem this is before listing it — a
-                        blocking error and a nice-to-know used to look the same
-                        apart from their hue. */}
-                    {stepIssues.errors.length > 0 && (
-                        <div className="text-[11px] font-semibold text-red-600 dark:text-red-400 mb-0.5">
-                            {t('automations.builder.fix_before_run', 'Fix this before the automation can run:')}
-                        </div>
-                    )}
-                    {stepIssues.errors.map((e, i) => <ValidationLine key={`e-${i}`} record={e} />)}
-                    {stepIssues.warnings.length > 0 && (
-                        <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mb-0.5 mt-1 first:mt-0">
-                            {t('automations.builder.worth_checking', 'Worth checking:')}
-                        </div>
-                    )}
-                    {stepIssues.warnings.map((w, i) => <ValidationLine key={`w-${i}`} record={w} />)}
-                </div>
-            )}
+            <StepFindings issues={stepIssues} />
 
             {/* space-y-4 between sections against space-y-2.5 within one (the
                 rail in CollapsibleSection) — grouping by proximity, which the
@@ -300,9 +283,9 @@ export default function SettingsForm({
                     />
                     <input
                         type="text"
-                        value={draft.label || ''}
+                        value={step.type === 'trigger' && draft.label ? triggerName({ kind: draft.kind, label: draft.label }, t) : draft.label || ''}
                         onChange={(e) => set('label', e.target.value)}
-                        placeholder={defaultLabelPlaceholder(step)}
+                        placeholder={step.type === 'trigger' ? triggerName({ kind: draft.kind }, t) : defaultLabelPlaceholder(step)}
                         aria-label={t('automations.settings_form.step_name', 'Step name')}
                         className={inputClass() + ' flex-1'}
                     />
@@ -485,7 +468,7 @@ export default function SettingsForm({
             </div>
 
             {saveError && (
-                <div className="flex-shrink-0 px-3 py-2 text-xs text-red-600 dark:text-red-400 border-t border-[var(--border-default)] bg-red-500/5">
+                <div className="flex-shrink-0 px-3 py-2 text-xs text-[var(--error-ink)] border-t border-[var(--border-default)] bg-red-500/5">
                     {saveError}
                 </div>
             )}
@@ -553,8 +536,31 @@ function SettingsFormSection({ footerLeft, emptySlots, t, compactFooter, reset, 
                 disabled={!dirty || saving}
                 className={controlSurfaceClass('flex items-center gap-1.5 px-3 py-1 text-xs hover:bg-[var(--bg-tertiary)] disabled:opacity-40')}
             >
-                <Save size={12} /> {saving ? 'Saving…' : 'Save'}
+                <Save size={12} /> {saving ? t('automations.header.saving', 'Saving…') : t('common.save', 'Save')}
             </button>
         </div>
     </div>;
+}
+
+/** A long list of findings must leave the actual editor reachable. */
+function StepFindings({ issues }: { issues: SettingsFormProps['stepIssues'] }) {
+    const { t } = useTranslation();
+    const blocks = issues.warnings.filter((w) => w.blockedAt === 'activate');
+    const advice = issues.warnings.filter((w) => w.blockedAt !== 'activate');
+    if (!issues.errors.length && !issues.warnings.length) return null;
+    const groups = [
+        { records: issues.errors, title: t('automations.builder.fix_before_run', 'Fix this before the automation can run:'), ink: 'text-[var(--error-ink)]' },
+        { records: blocks, title: t('automations.issue.before_activation', 'Before going live'), ink: 'text-[var(--warning-ink)]' },
+        { records: advice, title: t('automations.builder.worth_checking', 'Worth checking:'), ink: 'text-[var(--warning-ink)]' },
+    ];
+    return (
+        <div className="shrink-0 max-h-[30%] overflow-y-auto custom-scrollbar px-3 py-2 border-b border-[var(--border-default)]">
+            {groups.map(({ records, title, ink }) => records.length > 0 && (
+                <div key={title} className="mt-1 first:mt-0">
+                    <div className={`text-xs font-semibold mb-0.5 ${ink}`}>{title}</div>
+                    {records.map((record, i) => <ValidationLine key={i} record={record} />)}
+                </div>
+            ))}
+        </div>
+    );
 }

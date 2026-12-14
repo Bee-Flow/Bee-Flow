@@ -1,6 +1,6 @@
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GMAIL_CATALOG as CATALOG, ndvProps, scheduledStepProps as props } from './ndv/ndvTestProps';
+import { GMAIL_CATALOG as CATALOG, ndvProps, renderInQueryClient as render, scheduledStepProps as props } from './ndv/ndvTestProps';
 import { omitted, malformed } from '@/test/mocks';
 import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';

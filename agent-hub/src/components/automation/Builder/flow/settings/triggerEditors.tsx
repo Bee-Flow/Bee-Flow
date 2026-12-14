@@ -5,7 +5,7 @@ import TriggerWebhookPanel from '../../webhooks/TriggerWebhookPanel';
 import AccordionSection from '../AccordionSection';
 import ScheduleBuilder from '../ScheduleBuilder';
 import { CAN_BE_SECONDARY } from '../stepPalette';
-import { defaultTriggerLabel, isGeneratedTriggerLabel } from '../triggerLabels';
+import { defaultTriggerLabel, isGeneratedTriggerLabel, triggerName } from '../triggerLabels';
 import AgentBindingsSection from './agentBindings/AgentBindingsSection';
 import FieldDesigner from './fieldDesigner';
 import FormPageEditor from './FormPageEditor';
@@ -30,15 +30,10 @@ function TriggerFields({ draft, set, setNested, errorSections = new Set(), catal
         );
     }
     const hasKindForm = kind === 'agent_call' || kind === 'schedule' || kind === 'app_event' || kind === 'app_trigger' || kind === 'webhook' || kind === 'form';
-    const kindTitle = kind === 'agent_call' ? 'Agent tool'
-        : kind === 'schedule' ? 'Schedule'
-        : kind === 'app_trigger' ? 'App inputs'
-        : kind === 'webhook' ? 'Endpoint'
-        : kind === 'form' ? 'Form'
-        : 'Event';
+    const kindTitle = kind === 'app_trigger' ? t('automations.trigger_editors.app_inputs', 'App inputs') : triggerName({ kind }, t);
     return (
         <>
-            <FormRow label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')} hint={isSecondaryTrigger ? 'Additional triggers can be webhooks, app events or schedules — manual, form, agent and app triggers can only be the primary trigger.' : undefined}>
+            <FormRow label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')} hint={isSecondaryTrigger ? t('automations.trigger_editors.additional', 'Additional triggers can be webhooks, app events or schedules.') : undefined}>
                 <select
                     aria-label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')}
                     value={kind}
