@@ -12,7 +12,7 @@ const CODE_TO_EUROS = `/**
  * @param {object[]} totals - The totals per vendor, from the step before
  * @param {number} [rate=0.92] - Euros per US dollar
  * @param {'EUR'|'USD'} [currency='USD'] - The currency the totals are in
- * @returns {{ vendors: object[] }} Every vendor with its total in euros
+ * @returns {{ vendors: object[], total: number }} Every vendor with its total in euros
  */
 async function main(inputs, ctx) {
     const factor = inputs.currency === 'EUR' ? 1 : inputs.rate;
@@ -21,7 +21,8 @@ async function main(inputs, ctx) {
         euros: Math.round(v.total * factor * 100) / 100,
     }));
     ctx.log('converted', vendors.length, 'vendors');
-    return { vendors };
+    const total = vendors.reduce((n, v) => n + v.euros, 0);
+    return { vendors, total: Math.round(total * 100) / 100 };
 }`;
 
 export const CODE_STEP = {
@@ -31,8 +32,9 @@ export const CODE_STEP = {
     language: 'javascript',
     code: CODE_TO_EUROS,
     inputs: {
-        totals: { kind: 'ref', path: 'steps.total_per_vendor.groups' },
+        totals: { kind: 'ref', path: 'steps.total_per_vendor.output.values' },
         rate: { kind: 'literal', value: 0.92 },
+        currency: { kind: 'literal', value: 'EUR' },
     },
 };
 
@@ -111,12 +113,16 @@ export const CODE_ROUTES = {
     'POST /api/automation/code/analyze': ({ body }: { body: Obj | null }) => demoAnalysis(String(body?.code || '')),
     'POST /api/automation/code/test': ({ body }: { body: Obj | null }) => {
         const inputs = (body?.inputs || {}) as Obj;
-        const rate = Number(inputs.rate ?? 0.92);
+        const rate = inputs.currency === 'EUR' ? 1 : Number(inputs.rate ?? 0.92);
         const min = Number(inputs.minimum ?? 0);
-        const vendors = [['OpenAI', 1840], ['Anthropic', 1210], ['Figma', 96]]
-            .map(([vendor, total]) => ({ vendor, euros: Math.round(Number(total) * rate * 100) / 100 }))
+        const totals = Array.isArray(inputs.totals)
+            ? inputs.totals.filter((v): v is Obj => !!v && typeof v === 'object' && typeof v.vendor === 'string' && Number.isFinite(v.total))
+            : [{ vendor: 'OpenAI', total: 1840 }, { vendor: 'Anthropic', total: 1210 }, { vendor: 'Figma', total: 96 }];
+        const vendors = totals
+            .map(({ vendor, total }) => ({ vendor, euros: Math.round(Number(total) * rate * 100) / 100 }))
             .filter((v) => v.euros >= min);
-        return { result: { vendors }, logs: [`converted ${vendors.length} vendors`], calls: [], durationMs: 14 };
+        const total = vendors.reduce((n, v) => n + v.euros, 0);
+        return { result: { vendors, total: Math.round(total * 100) / 100 }, logs: [`converted ${vendors.length} vendors`], calls: [], durationMs: 14 };
     },
     'POST /api/automation/builder/code/assist': ({ body }: { body: Obj | null }) => {
         const turn = demoAssistCode(String(body?.code || ''));

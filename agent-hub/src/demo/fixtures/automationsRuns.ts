@@ -65,8 +65,8 @@ const waitingFor = (step: string, stepId: string, who: string, whoCount: number)
 });
 /** What a run that went through says, per automation (a retry, a run made in the demo). */
 function wentThrough(automationId: string, payload?: Obj | null): Outcome {
-    if (automationId === SR) return listFound('Sum totals per vendor', 'total_per_vendor', 5, 'vendors');
-    const name = (payload?.file as Obj | undefined)?.name;
+    if (automationId === SR) return listFound('Collect invoice totals', 'total_per_vendor', 5, 'vendors');
+    const name = payload?.name;
     if (automationId === IN && typeof name === 'string') return fileResult('Classify the document', 'classify', name);
     if (automationId === DG) return finishedWith('Gather open actions', 'gather');
     return { code: 'success', params: { kind: 'none' }, text: 'Finished' };
@@ -83,7 +83,7 @@ const fix = (id: string, label: string, params?: Obj) => ({ id, label, labelKey:
 const RECIPIENT_REJECTED = '550 5.1.1 <finance-team@example.com>: Recipient address rejected: User unknown in virtual mailbox table';
 const POST_FAILED: Failure = {
     stepId: 'notify_finance',
-    input: { channel: 'email', to: 'finance-team@example.com', subject: 'Weekly AI/SaaS spend' },
+    input: { to: 'finance-team@example.com', subject: 'Weekly AI/SaaS spend' },
     error: RECIPIENT_REJECTED,
     errorClass: 'ValidationError',
     errorInfo: {
@@ -137,7 +137,7 @@ const SHIELD_BLOCKED: Failure = {
 
 // ── The seed table ───────────────────────────────────────────────────────
 
-const clientFile = (name: string) => ({ file: { name, path: `/Clients/${name}`, mimeType: 'application/pdf' } });
+const clientFile = (name: string) => ({ name, path: `/Clients/${name}`, extension: 'pdf', mimeType: 'application/pdf' });
 
 export function seedRuns(): DemoRun[] {
     const manual = { triggerKind: 'manual', howStarted: 'manual' };
@@ -146,27 +146,27 @@ export function seedRuns(): DemoRun[] {
         { id: 'run_demo_sr_09', automationId: SR, version: 5, status: 'error', isTest: true, ...manual, startedBy: ME, startedAt: minutesAgo(22), durationMs: 9_400,
             steps: 'SSSSSSE', outcome: stoppedAt('Post to finance', 'notify_finance', 'validation', 'a setting has a value this step cannot use'), failure: POST_FAILED },
         { id: 'run_demo_sr_08', automationId: SR, version: 3, status: 'awaiting_approval', isTest: false, ...manual, startedBy: MARK, startedAt: minutesAgo(103), durationMs: null,
-            steps: 'SSSSAP', outcome: waitingFor('Ask finance to approve', 'approve_summary', CASEY.name, 1), approvalId: 'appr_demo_sr_08' },
+            steps: 'SSSSSAP', outcome: waitingFor('Ask finance to approve', 'approve_summary', CASEY.name, 1), approvalId: 'appr_demo_sr_08' },
         { id: 'run_demo_sr_07', automationId: SR, version: 3, status: 'success', isTest: false, triggerKind: 'agent_call', howStarted: 'agent', startedBy: CASEY, startedAt: hoursAgo(26), durationMs: 734_000,
-            steps: 'SSSSSS', outcome: listFound('Sum totals per vendor', 'total_per_vendor', 5, 'vendors') },
+            steps: 'SSSSSSS', outcome: listFound('Collect invoice totals', 'total_per_vendor', 5, 'vendors') },
         { id: 'run_demo_sr_06', automationId: SR, version: 3, status: 'error', isTest: false, ...manual, startedBy: MARK, startedAt: hoursAgo(51), durationMs: 1_240,
-            steps: 'EPPPPP', outcome: stoppedAt('Search AI/SaaS billing emails', 'search_invoices', 'auth_expired', 'the Gmail sign-in has expired'), failure: GMAIL_EXPIRED },
+            steps: 'EPPPPPP', outcome: stoppedAt('Search AI/SaaS billing emails', 'search_invoices', 'auth_expired', 'the Gmail sign-in has expired'), failure: GMAIL_EXPIRED },
         { id: 'run_demo_sr_05', automationId: SR, version: 3, status: 'success', isTest: false, ...manual, startedBy: MARK, startedAt: hoursAgo(49), durationMs: 402_300,
-            steps: 'SSSSSS', outcome: listFound('Sum totals per vendor', 'total_per_vendor', 6, 'vendors'), parentRunId: 'run_demo_sr_06' },
+            steps: 'SSSSSSS', outcome: listFound('Collect invoice totals', 'total_per_vendor', 6, 'vendors'), parentRunId: 'run_demo_sr_06' },
         { id: 'run_demo_sr_04', automationId: SR, version: 4, status: 'success', isTest: true, ...manual, startedBy: ME, startedAt: hoursAgo(71), durationMs: 8_900,
-            steps: 'SSSSSS', outcome: listFound('Sum totals per vendor', 'total_per_vendor', 5, 'vendors') },
+            steps: 'SSSSSSS', outcome: listFound('Collect invoice totals', 'total_per_vendor', 5, 'vendors') },
         { id: 'run_demo_sr_03', automationId: SR, version: 3, status: 'cancelled', isTest: false, ...manual, startedBy: LOTTE, startedAt: hoursAgo(98), durationMs: 120,
-            steps: 'PPPPPP', outcome: SKIPPED_BUSY },
+            steps: 'PPPPPPP', outcome: SKIPPED_BUSY },
         { id: 'run_demo_sr_02', automationId: SR, version: 3, status: 'success', isTest: false, ...manual, startedBy: LOTTE, startedAt: hoursAgo(98.1), durationMs: 1_265_000,
-            steps: 'SSSSSS', outcome: listFound('Sum totals per vendor', 'total_per_vendor', 4, 'vendors') },
+            steps: 'SSSSSSS', outcome: listFound('Collect invoice totals', 'total_per_vendor', 4, 'vendors') },
         { id: 'run_demo_sr_01', automationId: SR, version: 3, status: 'success', isTest: false, ...manual, startedBy: CASEY, startedAt: hoursAgo(147), durationMs: 911_000,
-            steps: 'SSSSSS', outcome: listFound('Sum totals per vendor', 'total_per_vendor', 5, 'vendors', 1) },
+            steps: 'SSSSSSS', outcome: listFound('Collect invoice totals', 'total_per_vendor', 5, 'vendors', 1) },
         { id: 'run_demo_sr_00', automationId: SR, version: 3, status: 'success', isTest: false, ...manual, startedBy: CASEY, startedAt: daysAgo(9), durationMs: 688_000,
-            steps: 'SSSSSS', outcome: listFound('Sum totals per vendor', 'total_per_vendor', 5, 'vendors') },
+            steps: 'SSSSSSS', outcome: listFound('Collect invoice totals', 'total_per_vendor', 5, 'vendors') },
         { id: 'run_demo_sr_b2', automationId: SR, version: 1, status: 'success', isTest: false, ...manual, startedBy: ME, startedAt: daysAgo(16), durationMs: 540_000,
-            steps: 'SSSSSS', outcome: listFound('Sum totals per vendor', 'total_per_vendor', 4, 'vendors') },
+            steps: 'SSSSSSS', outcome: listFound('Collect invoice totals', 'total_per_vendor', 4, 'vendors') },
         { id: 'run_demo_sr_b1', automationId: SR, version: 1, status: 'success', isTest: false, ...manual, startedBy: ME, startedAt: daysAgo(23), durationMs: 610_000,
-            steps: 'SSSSSS', outcome: listFound('Sum totals per vendor', 'total_per_vendor', 5, 'vendors') },
+            steps: 'SSSSSSS', outcome: listFound('Collect invoice totals', 'total_per_vendor', 5, 'vendors') },
 
         // New client intake: a Nextcloud file event.
         { id: 'run_demo_in_05', automationId: IN, version: 3, status: 'success', isTest: false, triggerKind: 'app_event', howStarted: 'file', startedBy: null, startedAt: minutesAgo(37), durationMs: 64_000,
@@ -199,13 +199,13 @@ const DONE = new Set(['success', 'pinned', 'skipped', 'handled_error']);
 const statusesOf = (run: DemoRun) => [...run.steps].map(c => LETTER[c] || 'pending');
 
 /** Outputs for the steps the spend report's run engine (automations.js) does not know. */
-const SAMPLES: Record<string, { stepType: string; input: unknown; output: unknown }> = {
+export const SAMPLES: Record<string, { stepType: string; input: unknown; output: unknown }> = {
     approve_summary: { stepType: 'approval', input: { assignee: CASEY.name, prompt: 'This week’s AI/SaaS spend summary is ready. Send it to finance?' }, output: { decision: 'approved', decidedBy: CASEY.name } },
-    classify: { stepType: 'ai_step', input: { modelTier: 'fast' }, output: { text: 'contract' } },
+    classify: { stepType: 'ai_step', input: { modelTier: 'fast' }, output: { category: 'contract' } },
     route: { stepType: 'switch', input: { on: 'contract' }, output: { branch: 'contract' } },
     ask_review: { stepType: 'approval', input: { assignee: LOTTE.name }, output: { decision: 'approved', decidedBy: LOTTE.name } },
     gather: { stepType: 'ai_step', input: { modelTier: 'fast' }, output: { text: 'Open actions from last week:\n- Send the Q3 forecast to the board (P. Hale)\n- Renew the Meridian Cloud contract (A. Brooks)\n- Book a venue for the team day (L. Rivera)' } },
-    send: { stepType: 'notification', input: { channel: 'email', to: 'team@example.com' }, output: { delivered: false, to: 'team@example.com', demo: 'No email was sent. The demo has no network access.' } },
+    send: { stepType: 'integration_action', input: { channel: 'email', to: 'team@example.com' }, output: { delivered: false, to: 'team@example.com', demo: 'No email was sent. The demo has no network access.' } },
 };
 
 const DURATION: Record<string, number> = {
@@ -234,14 +234,18 @@ const topSteps = (def: { steps?: Obj[] } | null) => (def?.steps || []).filter(s 
  * A step row as a dry run records it: a notification is not delivered, and its
  * output carries the server's own marker (execNotification.js dryRunNotification).
  */
-export function heldBackInDryRun<T extends { stepType: string; status: string; input: unknown; output: unknown }>(row: T): T {
-    if (row.stepType !== 'notification' || row.status !== 'success') return row;
+function heldBackInDryRun(row: StepRecord): StepRecord {
+    if (row.status !== 'success') return row;
+    if (row.stepType === 'integration_action' && ['notify_finance', 'send', 'email_supplier'].includes(row.stepId)) {
+        return { ...row, output: { _dryRunSynthesised: true, _dryRunFallback: null, delivered: false } };
+    }
+    if (row.stepType !== 'notification') return row;
     const to = (row.input as Obj | null)?.to;
     return { ...row, output: { _dryRun: true, wouldNotify: { title: 'Weekly AI/SaaS spend', body: typeof to === 'string' ? `To ${to}` : '', channels: ['email'] } } };
 }
 
 /** Every recorded step of one run: the trigger, then each step it reached. */
-function stepsFor(state: RunState, run: DemoRun, sample: Sample): StepRecord[] {
+export function stepsFor(state: RunState, run: DemoRun, sample: Sample): StepRecord[] {
     const rows = liveStepsFor(state, run, sample);
     return run.dry ? rows.map(heldBackInDryRun) : rows;
 }
@@ -429,6 +433,7 @@ export function recordRun(state: RunState, automationId: string, isTest: boolean
     const run: DemoRun = {
         id: `run_demo_new_${state.runs.length + 1}`, automationId, version: a?.version || 1, status: 'success', isTest,
         triggerKind: 'manual', howStarted: 'manual', startedBy: ME, startedAt: new Date(demoNow() - 1200).toISOString(), durationMs: 1200,
+        ...(automationId === IN ? { triggerPayload: clientFile('Contract-VanDijk-2026.pdf') } : {}),
         steps: 'S'.repeat(count), outcome: wentThrough(automationId), ...(dry ? { dry: true } : {}),
     };
     state.runs.push(run);

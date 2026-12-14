@@ -405,6 +405,12 @@ export const MAIL_FANOUT_CATALOG_APP = {
     label: 'Gmail',
     available: true,
     actions: [
+        {
+            ...gmailAction('gmail_compose', 'Compose', 'Compose a message to send with Gmail.', inputs({
+                to: str('Recipient email address'), subject: str('Subject'), body: str('Message'),
+            }, ['to', 'subject', 'body']), { delivered: false, demo: 'No email is sent in the demo.' }),
+            sideEffect: true, effect: 'sends',
+        },
         gmailAction('gmail_search', 'Search', 'Searches the mailbox with Gmail search syntax and returns a summary of each mail.', inputs({
             query: str('Gmail search query, such as from:, subject:, after: or has:attachment'),
             maxResults: { type: 'integer', default: 10, description: 'How many mails at most (up to 500)' },

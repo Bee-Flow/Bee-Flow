@@ -15,7 +15,7 @@
 import { COMMON_ROUTES, daysAgo, minutesAgo } from './common';
 import { AI_ACT_ROUTES, seedAiAct } from './automationsAiAct';
 import { REPEATING_ROUTES } from './automationsRepeating';
-import { heldBackInDryRun, recordRun, rowOf, runRoutes, seedRuns } from './automationsRuns';
+import { recordRun, rowOf, runRoutes, SAMPLES, seedRuns, stepsFor } from './automationsRuns';
 import type { DemoRun } from './automationsRuns';
 import { SETTINGS_LIBRARY_ROUTES, SETTINGS_ROUTES, seedFolders, seedShares, seedTrash, seedWebhooks } from './automationsSettings';
 import { TEMPLATE_ROUTES } from './automationsTemplates';
@@ -107,6 +107,20 @@ interface StepResult {
 const AUTOMATION_ID = 'auto_demo_spend_report';
 const STEP_LIBRARY_ID = 'blk_demo_vendor_lookup';
 
+// The fixture is offline. Keep the same bindings and capabilities as the
+// editor uses, so its inspector can open the same fields as a real run.
+function emailAction(id: string, label: string, to: string, subject: string, source: string) {
+    return {
+        id, type: 'integration_action', appId: 'gmail', tool: 'gmail_compose', label,
+        sideEffect: true,
+        inputs: {
+            to: to.startsWith('trigger.') ? { kind: 'ref', path: to } : { kind: 'literal', value: to },
+            subject: { kind: 'literal', value: subject },
+            body: { kind: 'ref', path: `steps.${source}.output.text` },
+        },
+    };
+}
+
 function spendReportDefinition() {
     return {
         title: 'Weekly AI/SaaS spend report',
@@ -116,46 +130,45 @@ function spendReportDefinition() {
                 id: 'search_invoices',
                 type: 'integration_action',
                 label: 'Search AI/SaaS billing emails (last 7 days)',
-                app: 'gmail',
-                action: 'gmail_search',
-                params: {
-                    query: 'from:(billing OR invoice OR receipt) newer_than:7d',
-                    maxResults: 100,
+                appId: 'gmail',
+                tool: 'gmail_search',
+                inputs: {
+                    query: { kind: 'literal', value: 'from:(billing OR invoice OR receipt) newer_than:7d' },
+                    maxResults: { kind: 'literal', value: 100 },
                 },
             },
             {
                 id: 'read_each',
                 type: 'loop',
                 label: 'Read & extract each invoice',
-                over: '{{ steps.search_invoices.messages }}',
-                as: 'message',
+                overRef: 'steps.search_invoices.output.results',
+                itemVar: 'message',
                 maxIterations: 100,
-                steps: [
+                body: [
                     {
                         id: 'read_message',
                         type: 'integration_action',
                         label: 'Read message',
-                        app: 'gmail',
-                        action: 'gmail_read',
-                        params: { messageId: '{{ message.id }}' },
+                        appId: 'gmail',
+                        tool: 'gmail_read',
+                        inputs: { messageId: { kind: 'ref', path: 'loop.message.id' } },
                     },
                     {
                         id: 'extract_lines',
                         type: 'ai_step',
-                        label: 'Extract billing line items',
+                        label: 'Extract invoice total',
                         modelTier: 'fast',
-                        prompt: 'Extract every billing line item from this invoice email as JSON: vendor, description, amount, currency, period. If it is not an invoice, return an empty array.\n\n{{ steps.read_message.body }}',
+                        prompt: 'Extract the vendor and total on this invoice in euros. Return zero if there is no invoice.\n\n{{ steps.read_message.output.body }}',
+                        outputSchema: { type: 'object', properties: { vendor: { type: 'string' }, total: { type: 'number' } }, required: ['vendor', 'total'] },
                     },
                 ],
             },
             {
                 id: 'total_per_vendor',
                 type: 'aggregate',
-                label: 'Sum totals per vendor',
-                over: '{{ steps.read_each.results }}',
-                groupBy: 'vendor',
-                operation: 'sum',
-                field: 'amount',
+                label: 'Collect invoice totals',
+                arrayRef: 'steps.read_each.output.results',
+                field: 'output',
             },
             // A code step with described inputs: the form, the checks and the
             // large editor with the assistant (automationsCode.ts).
@@ -164,26 +177,17 @@ function spendReportDefinition() {
                 id: 'over_budget',
                 type: 'condition',
                 label: 'Above €2,000 this week?',
-                expr: '{{ steps.total_per_vendor.total }} > 2000',
+                expr: 'steps.to_euros.output.result.total > 2000',
             },
             {
                 id: 'write_summary',
-                type: 'summarize',
+                type: 'ai_step',
                 label: 'Write the summary',
-                source: '{{ steps.total_per_vendor.groups }}',
-                style: 'bullets',
+                modelTier: 'fast',
+                prompt: 'Summarize weekly spend by vendor in short bullet points.\n\n{{ steps.to_euros.output.result }}',
+                outputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
             },
-            {
-                id: 'notify_finance',
-                type: 'notification',
-                label: 'Post to finance',
-                channel: 'email',
-                // v5 changed the recipient; the test run of v5 bounced on it
-                // (automationsRuns.ts), which is what the step drawer's error card shows.
-                to: 'finance-team@example.com',
-                subject: 'Weekly AI/SaaS spend — {{ now | date }}',
-                body: '{{ steps.write_summary.text }}',
-            },
+            emailAction('notify_finance', 'Post to finance', 'finance-team@example.com', 'Weekly AI/SaaS spend', 'write_summary'),
         ],
         edges: [
             { from: 'trg', to: 'search_invoices' },
@@ -191,7 +195,7 @@ function spendReportDefinition() {
             { from: 'read_each', to: 'total_per_vendor' },
             { from: 'total_per_vendor', to: 'to_euros' },
             { from: 'to_euros', to: 'over_budget' },
-            { from: 'over_budget', to: 'write_summary', branch: 'true' },
+            { from: 'over_budget', to: 'write_summary', label: 'then' },
             { from: 'write_summary', to: 'notify_finance' },
         ],
         runPolicy: { retentionDays: 90 },
@@ -210,9 +214,8 @@ function onboardingDefinition() {
         trigger: {
             id: 'trg',
             kind: 'app_event',
-            event: 'file.new',
+            appEvent: { provider: 'nextcloud', event: 'file.new', filter: { pathPrefix: '/Clients/' } },
             label: 'On new file in /Clients',
-            params: { path: '/Clients' },
         },
         steps: [
             {
@@ -220,14 +223,14 @@ function onboardingDefinition() {
                 type: 'ai_step',
                 label: 'Classify the document',
                 modelTier: 'fast',
-                prompt: 'Classify this document as one of: contract, id_document, invoice, other. Answer with one word.\n\n{{ trigger.file.text }}',
+                prompt: 'Classify this file name as contract, id_document, invoice or other.\n\n{{ trigger.output.name }}',
+                outputSchema: { type: 'object', properties: { category: { type: 'string' } }, required: ['category'] },
             },
             {
                 id: 'route',
                 type: 'switch',
                 label: 'Route by type',
-                on: '{{ steps.classify.text }}',
-                cases: ['contract', 'id_document', 'invoice'],
+                cases: ['contract', 'id_document', 'invoice'].map(name => ({ name, expr: `steps.classify.output.category == "${name}"` })),
             },
             {
                 id: 'ask_review',
@@ -240,7 +243,7 @@ function onboardingDefinition() {
         edges: [
             { from: 'trg', to: 'classify' },
             { from: 'classify', to: 'route' },
-            { from: 'route', to: 'ask_review', branch: 'contract' },
+            { from: 'route', to: 'ask_review', label: 'case:contract', caseName: 'contract' },
         ],
     };
 }
@@ -314,10 +317,10 @@ const AUTOMATIONS = (): DemoAutomation[] => ([
         description: 'Every Monday at 08:00: open actions, upcoming renewals and last week’s decisions.',
         definition: {
             title: 'Monday morning digest',
-            trigger: { id: 'trg', kind: 'schedule', cron: '0 8 * * 1', label: 'Mondays at 08:00' },
+            trigger: { id: 'trg', kind: 'schedule', schedule: { cron: '0 8 * * 1', tz: 'Europe/Amsterdam' }, label: 'Mondays at 08:00' },
             steps: [
                 { id: 'gather', type: 'ai_step', label: 'Gather open actions', modelTier: 'fast', prompt: 'List the open action items from last week.' },
-                { id: 'send', type: 'notification', label: 'Email the team', channel: 'email', to: 'team@example.com', subject: 'Monday digest', body: '{{ steps.gather.text }}' },
+                emailAction('send', 'Email the team', 'team@example.com', 'Monday digest', 'gather'),
             ],
             edges: [{ from: 'trg', to: 'gather' }, { from: 'gather', to: 'send' }],
         },
@@ -345,7 +348,7 @@ const AUTOMATIONS = (): DemoAutomation[] => ([
             trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
             steps: [
                 { id: 'draft_welcome', type: 'ai_step', label: 'Draft the welcome email', modelTier: 'fast', prompt: 'Write a short welcome email for {{ trigger.output.supplier }} that explains how to send us invoices.' },
-                { id: 'email_supplier', type: 'notification', label: 'Email the supplier', channel: 'email', to: '{{ trigger.output.email }}', body: '{{ steps.draft_welcome.text }}' },
+                emailAction('email_supplier', 'Email the supplier', 'trigger.output.email', 'Welcome', 'draft_welcome'),
             ],
             edges: [{ from: 'trg', to: 'draft_welcome' }, { from: 'draft_welcome', to: 'email_supplier' }],
         },
@@ -369,8 +372,8 @@ const AUTOMATIONS = (): DemoAutomation[] => ([
         description: '',
         definition: {
             title: 'Quarterly VAT reminder',
-            trigger: { id: 'trg', kind: 'schedule', cron: '0 9 1 1,4,7,10 *', label: 'First day of each quarter at 09:00' },
-            steps: [{ id: 'remind', type: 'notification', label: 'Email the accountant', channel: 'email', to: '', subject: 'VAT return due this month' }],
+            trigger: { id: 'trg', kind: 'schedule', schedule: { cron: '0 9 1 1,4,7,10 *', tz: 'Europe/Amsterdam' }, label: 'First day of each quarter at 09:00' },
+            steps: [{ id: 'remind', type: 'notification', label: 'Remind me', channels: ['email'], title: 'VAT return due this month', body: 'Prepare the quarterly VAT return.' }],
             edges: [{ from: 'trg', to: 'remind' }],
         },
         version: 1,
@@ -551,7 +554,7 @@ const SUMMARY_TEXT = [
     '- Figma          300,00',
     '- GitHub         176,00',
     '',
-    'Above the 2.000 EUR threshold, so finance has been notified.',
+    'Above the 2.000 EUR threshold. Ready for review.',
 ].join('\n');
 
 /** stepId → what a real run of that step would produce. */
@@ -564,7 +567,7 @@ const STEP_RESULTS: Record<string, StepResult> = {
     search_invoices: {
         stepType: 'integration_action',
         input: { query: 'from:(billing OR invoice OR receipt) newer_than:7d', maxResults: 100 },
-        output: { messages: INVOICES.map(({ id, from, subject, date }: Invoice) => ({ id, from, subject, date })), resultSizeEstimate: INVOICES.length },
+        output: { results: INVOICES.map(({ id, from, subject, date }: Invoice) => ({ id, from, subject, date })), resultSizeEstimate: INVOICES.length },
     },
     read_message: {
         stepType: 'integration_action',
@@ -574,39 +577,41 @@ const STEP_RESULTS: Record<string, StepResult> = {
     extract_lines: {
         stepType: 'ai_step',
         input: { modelTier: 'fast', prompt: 'Extract every billing line item…' },
-        output: [LINE_ITEMS[0]],
+        output: { vendor: LINE_ITEMS[0].vendor, total: LINE_ITEMS[0].amount },
     },
     read_each: {
         stepType: 'loop',
-        input: { over: '{{ steps.search_invoices.messages }}', as: 'message' },
-        output: { iterations: INVOICES.length, results: LINE_ITEMS },
+        input: { overRef: 'steps.search_invoices.output.results', itemVar: 'message' },
+        output: {
+            iterations: INVOICES.length,
+            results: LINE_ITEMS.map((item, index) => ({ index, item: { id: INVOICES[index].id }, output: { vendor: item.vendor, total: item.amount } })),
+        },
     },
     total_per_vendor: {
         stepType: 'aggregate',
-        input: { groupBy: 'vendor', operation: 'sum', field: 'amount' },
-        output: {
-            groups: LINE_ITEMS
-                .map((l: { vendor: string; amount: number }) => ({ vendor: l.vendor, total: l.amount }))
-                .sort((a, b) => b.total - a.total),
-            total: Number(TOTAL.toFixed(2)),
-            currency: 'EUR',
-        },
+        input: { arrayRef: 'steps.read_each.output.results', field: 'output' },
+        output: { values: LINE_ITEMS.map(item => ({ vendor: item.vendor, total: item.amount })), count: LINE_ITEMS.length },
+    },
+    to_euros: {
+        stepType: 'code',
+        input: { totals: LINE_ITEMS.map(item => ({ vendor: item.vendor, total: item.amount })), currency: 'EUR', rate: 0.92 },
+        output: { result: { vendors: LINE_ITEMS.map(item => ({ vendor: item.vendor, euros: item.amount })), total: Number(TOTAL.toFixed(2)) } },
     },
     over_budget: {
         stepType: 'condition',
-        input: { expr: '{{ steps.total_per_vendor.total }} > 2000' },
+        input: { expr: 'steps.to_euros.output.result.total > 2000' },
         output: { result: true, evaluated: `${TOTAL.toFixed(2)} > 2000`, branch: 'true' },
     },
     write_summary: {
-        stepType: 'summarize',
-        input: { style: 'bullets', source: '{{ steps.total_per_vendor.groups }}' },
+        stepType: 'ai_step',
+        input: { modelTier: 'fast', prompt: 'Summarize weekly spend by vendor…' },
         output: { text: SUMMARY_TEXT },
     },
     notify_finance: {
-        stepType: 'notification',
-        input: { channel: 'email', to: 'finance@example.com' },
+        stepType: 'integration_action',
+        input: { to: 'finance-team@example.com', subject: 'Weekly AI/SaaS spend', body: SUMMARY_TEXT },
         // The one place the demo must not look like it did something real.
-        output: { delivered: false, to: 'finance@example.com', subject: 'Weekly AI/SaaS spend — 27 Jul 2026', demo: 'No email was sent — the demo has no network access.' },
+        output: { delivered: false, to: 'finance-team@example.com', subject: 'Weekly AI/SaaS spend', demo: 'No email was sent — the demo has no network access.' },
     },
     ...NESTED_STEP_RESULTS,
     ...MAIL_FANOUT_STEP_RESULTS,
@@ -615,11 +620,19 @@ const STEP_RESULTS: Record<string, StepResult> = {
     ...MAIL_FLATTEN_STEP_RESULTS, ...ORDERS_FLATTEN_STEP_RESULTS,
 };
 
-/** Execution order, so `mode: 'from'` can run the tail of the graph. */
-const RUN_ORDER = ['trg', 'search_invoices', 'read_each', 'total_per_vendor', 'over_budget', 'write_summary', 'notify_finance'];
+// The selected branch may share a join with a parallel branch. Include
+// only its descendants in a partial test, never that branch's other inputs.
+function downstream(automation: DemoAutomation, stepId: string): string[] {
+    const def = automation.definition as { edges?: Array<{ from: string; to: string }> } | undefined;
+    const ids = new Set([stepId]);
+    for (const id of ids) {
+        for (const edge of def?.edges || []) if (edge.from === id) ids.add(edge.to);
+    }
+    return [...ids];
+}
 
 function stepRow(stepId: string) {
-    const r = STEP_RESULTS[stepId];
+    const r = SAMPLES[stepId] ?? STEP_RESULTS[stepId];
     if (!r) return { stepId, stepType: 'unknown', status: 'success', input: null, output: { demo: 'No sample output for this step.' } };
     return { stepId, stepType: r.stepType, status: 'success', input: r.input, output: r.output, error: null };
 }
@@ -734,9 +747,8 @@ export const ROUTES = {
         a.lastStatus = 'success';
         // Every node lights up with its sample output, so "Run flow" shows the
         // whole behaviour rather than a toast; the Runs tab lists the run.
-        const env = runEnvelope(params.id, RUN_ORDER);
-        env.run.id = recordRun(state, params.id, body?.test === true).id;
-        return { success: true, ...env };
+        const run = recordRun(state, params.id, body?.test === true);
+        return { success: true, run: { ...rowOf(run), demo: true }, steps: stepsFor(state, run, stepRow) };
     },
 
     // Per-node ▶. `mode: 'only'` runs this step; `mode: 'from'` runs it and
@@ -744,10 +756,7 @@ export const ROUTES = {
     'POST /api/automation/:id/steps/:stepId/run': ({ state, params, body }: Ctx) => {
         const a = find(state.automations, params.id);
         if (!a) return notFound();
-        const idx = RUN_ORDER.indexOf(params.stepId);
-        const ids = body?.mode === 'from' && idx >= 0
-            ? RUN_ORDER.slice(idx)
-            : [params.stepId];
+        const ids = body?.mode === 'from' ? downstream(a, params.stepId) : [params.stepId];
         const env = runEnvelope(params.id, ids);
         return { ...env, stepRecord: env.steps[0] };
     },
@@ -757,7 +766,7 @@ export const ROUTES = {
     'POST /api/automation/:id/dry-run': ({ state, params }: Ctx) => {
         if (!find(state.automations, params.id)) return notFound();
         const run = recordRun(state, params.id, true, true);
-        return { run: rowOf(run), steps: runEnvelope(params.id, RUN_ORDER).steps.map(heldBackInDryRun), dryRun: true };
+        return { run: rowOf(run), steps: stepsFor(state, run, stepRow), dryRun: true };
     },
 
     // The Runs tab, the Versions tab and Settings (handoff 5). The builder

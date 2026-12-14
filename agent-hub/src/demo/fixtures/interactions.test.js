@@ -37,8 +37,8 @@ describe('executing an automation step', () => {
         expect(row.status).toBe('success');
         // The panel renders `runStep.output` — an empty object would look
         // identical to "never run" to a visitor.
-        expect(row.output.messages.length).toBeGreaterThan(0);
-        expect(row.output.messages[0]).toHaveProperty('subject');
+        expect(row.output.results.length).toBeGreaterThan(0);
+        expect(row.output.results[0]).toHaveProperty('subject');
         expect(res.stepRecord.stepId).toBe('search_invoices');
     });
 
@@ -48,15 +48,16 @@ describe('executing an automation step', () => {
             state, params: { id: 'auto_demo_spend_report', stepId }, body: { mode: 'only' },
         }).steps[0].output;
 
-        const invoiceCount = one('search_invoices').messages.length;
+        const invoiceCount = one('search_invoices').results.length;
         const loop = one('read_each');
         const totals = one('total_per_vendor');
 
         expect(loop.iterations).toBe(invoiceCount);
         expect(loop.results).toHaveLength(invoiceCount);
 
-        const summed = Number(loop.results.reduce((n, l) => n + l.amount, 0).toFixed(2));
-        expect(totals.total).toBe(summed);
+        const summed = Number(loop.results.reduce((n, l) => n + l.output.total, 0).toFixed(2));
+        expect(totals.values).toEqual(loop.results.map(l => l.output));
+        expect(one('to_euros').result.total).toBe(summed);
         // …and the condition tests that same total rather than a made-up one.
         expect(one('over_budget').evaluated.startsWith(String(summed))).toBe(true);
     });
@@ -70,6 +71,17 @@ describe('executing an automation step', () => {
         expect(ids[0]).toBe('total_per_vendor');
         expect(ids).toContain('notify_finance');
         expect(ids).not.toContain('search_invoices');   // upstream is left alone
+    });
+
+    it('uses the selected automation for full, dry and downstream tests', async () => {
+        const id = 'auto_demo_digest';
+        for (const path of ['run', 'dry-run']) {
+            const res = await call(automations, `POST /api/automation/:id/${path}`, { params: { id } });
+            expect(res.steps.map(s => s.stepId)).toEqual(['trg', 'gather', 'send']);
+        }
+        const res = await call(automations, ROUTE, { params: { id, stepId: 'gather' }, body: { mode: 'from' } });
+        expect(res.steps.map(s => s.stepId)).toEqual(['gather', 'send']);
+        expect(res.steps.at(-1).output.delivered).toBe(false);
     });
 
     it('never claims the notification was actually delivered', async () => {

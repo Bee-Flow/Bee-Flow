@@ -72,8 +72,8 @@ const NEW_QUERY = 'from:(billing OR invoice OR receipt) newer_than:7d';
 const OLD_QUERY = 'from:(billing OR invoice) newer_than:7d';
 const OLD_RECIPIENT = 'finance@example.com';
 const NEW_RECIPIENT = 'finance-team@example.com';
-const OLD_PROMPT = 'Extract the line items from this invoice as JSON.';
-const NEW_PROMPT = 'Extract every billing line item from this invoice email as JSON: vendor, description, amount, currency, period. If it is not an…';
+const OLD_PROMPT = 'Extract the vendor and the invoice total as JSON.';
+const NEW_PROMPT = 'Extract the vendor and total on this invoice in euros. Return zero if there is no invoice.';
 
 const APPROVAL_STEP = {
     id: 'approve_summary',
@@ -93,9 +93,10 @@ function withApproval(current: FlowDef): FlowDef {
         { from: 'trg', to: 'search_invoices' },
         { from: 'search_invoices', to: 'read_each' },
         { from: 'read_each', to: 'total_per_vendor' },
-        { from: 'total_per_vendor', to: 'write_summary' },
+        { from: 'total_per_vendor', to: 'to_euros' },
+        { from: 'to_euros', to: 'write_summary' },
         { from: 'write_summary', to: 'approve_summary' },
-        { from: 'approve_summary', to: 'notify_finance', branch: 'approved' },
+        { from: 'approve_summary', to: 'notify_finance', label: 'approved' },
     ];
     delete def.runPolicy;
     return def;
@@ -105,9 +106,9 @@ function withApproval(current: FlowDef): FlowDef {
 function beforeV5(def: FlowDef): FlowDef {
     const out = clone(def);
     const search = out.steps.find(s => s.id === 'search_invoices');
-    if (search) search.params = { ...(search.params as Obj), query: OLD_QUERY };
+    if (search) search.inputs = { ...(search.inputs as Obj), query: { kind: 'literal', value: OLD_QUERY } };
     const post = out.steps.find(s => s.id === 'notify_finance');
-    if (post) post.to = OLD_RECIPIENT;
+    if (post) post.inputs = { ...(post.inputs as Obj), to: { kind: 'literal', value: OLD_RECIPIENT } };
     delete out.runPolicy;
     return out;
 }
@@ -115,8 +116,8 @@ function beforeV5(def: FlowDef): FlowDef {
 function withPrompt(def: FlowDef, prompt: string): FlowDef {
     const out = clone(def);
     const loop = out.steps.find(s => s.id === 'read_each');
-    const inner = (loop?.steps as Obj[] | undefined)?.find(s => s.id === 'extract_lines');
-    if (inner) inner.prompt = `${prompt}\n\n{{ steps.read_message.body }}`;
+    const inner = (loop?.body as Obj[] | undefined)?.find(s => s.id === 'extract_lines');
+    if (inner) inner.prompt = `${prompt}\n\n{{ steps.read_message.output.body }}`;
     return out;
 }
 
@@ -137,14 +138,14 @@ function spendReportVersions(current: FlowDef): VersionRecord[] {
             description: 'Steps reordered',
             descriptionJson: [{ code: 'steps_reordered', params: {} }],
             runsBefore: null, definition: v2,
-            changes: [moved(step('approve_summary', 6, 'Ask finance to approve'), 'after "Post to finance"', 'after "Write the summary"')],
+            changes: [moved(step('approve_summary', 7, 'Ask finance to approve'), 'after "Post to finance"', 'after "Write the summary"')],
         },
         {
             id: 'ver_demo_sr_3', version: 3, savedAt: daysAgo(13), savedBy: CASEY, name: 'Approved by finance',
-            description: 'Instruction changed in "Extract billing line items"',
-            descriptionJson: [{ code: 'setting_changed', params: { setting: 'Instruction', settingKey: 'prompt', step: 'Extract billing line items' } }],
+            description: 'Instruction changed in "Extract invoice total"',
+            descriptionJson: [{ code: 'setting_changed', params: { setting: 'Instruction', settingKey: 'prompt', step: 'Extract invoice total' } }],
             runsBefore: { total: 3, failed: 0 }, liveSince: daysAgo(12), definition: v3,
-            changes: [setting(step('extract_lines', null, 'Read & extract each invoice › Extract billing line items'), ['prompt', 'Instruction', 'prompt'], [OLD_PROMPT, NEW_PROMPT])],
+            changes: [setting(step('extract_lines', null, 'Read & extract each invoice › Extract invoice total'), ['prompt', 'Instruction', 'prompt'], [OLD_PROMPT, NEW_PROMPT])],
         },
         {
             id: 'ver_demo_sr_4', version: 4, savedAt: daysAgo(3), savedBy: ME, name: null,
@@ -155,8 +156,8 @@ function spendReportVersions(current: FlowDef): VersionRecord[] {
             ],
             runsBefore: null, definition: v4,
             changes: [
-                added(step('over_budget', 5, 'Above €2,000 this week?'), 'Condition'),
-                moved(step('write_summary', 6, 'Write the summary'), 'after "Sum totals per vendor"', 'after "Above €2,000 this week?"'),
+                added(step('over_budget', 6, 'Above €2,000 this week?'), 'Condition'),
+                moved(step('write_summary', 7, 'Write the summary'), 'after "Convert totals to euros"', 'after "Above €2,000 this week?"'),
                 removed(step('approve_summary', null, 'Ask finance to approve'), 'Approval'),
             ],
         },
@@ -170,8 +171,8 @@ function spendReportVersions(current: FlowDef): VersionRecord[] {
             ],
             runsBefore: null, definition: clone(current),
             changes: [
-                setting(search, ['query', 'Search query', 'params.query'], [OLD_QUERY, NEW_QUERY]),
-                setting(step('notify_finance', 7, 'Post to finance'), ['to', 'Recipient', 'to'], [OLD_RECIPIENT, NEW_RECIPIENT]),
+                setting(search, ['query', 'Search query', 'inputs.query'], [OLD_QUERY, NEW_QUERY]),
+                setting(step('notify_finance', 8, 'Post to finance'), ['to', 'Recipient', 'inputs.to'], [OLD_RECIPIENT, NEW_RECIPIENT]),
                 setting(step(null, null, 'Automation'), ['retentionDays', 'Keep run history', 'runPolicy.retentionDays'], ['30 days', '90 days']),
             ],
         },
@@ -213,15 +214,15 @@ function digestVersions(current: FlowDef): VersionRecord[] {
         row({
             ...saved('ver_demo_dg_5', 5, daysAgo(2), ME), entry: changedIn('Recipient', 'to', 'Email the team'),
             description: 'Recipient changed in "Email the team"', definition,
-            changes: [setting(send, ['to', 'Recipient', 'to'], ['a.brooks@example.com', 'team@example.com'])],
+            changes: [setting(send, ['to', 'Recipient', 'inputs.to'], ['a.brooks@example.com', 'team@example.com'])],
         }),
     ];
 }
 
 function intakeVersions(current: FlowDef): VersionRecord[] {
     const withoutReview = clone(current);
-    withoutReview.steps = withoutReview.steps.filter(s => s.id !== 'ask_review');
-    withoutReview.edges = withoutReview.edges.filter(e => e.to !== 'ask_review');
+    withoutReview.steps = withoutReview.steps.filter(s => s.id !== 'ask_review' && s.id !== 'route');
+    withoutReview.edges = withoutReview.edges.filter(e => e.to !== 'ask_review' && e.to !== 'route');
     return [
         row({ ...saved('ver_demo_in_1', 1, daysAgo(12), LOTTE), entry: { code: 'created', params: {} }, description: 'Created', definition: withoutReview }),
         row({

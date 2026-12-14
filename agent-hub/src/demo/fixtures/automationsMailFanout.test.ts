@@ -93,9 +93,10 @@ describe('mail fan-out demo: wired into the Automations demo', () => {
         expect(rows.find((r: Json) => r.stepId === 'mf_read_attachment').output.failed).toBe(60);
     });
 
-    it('puts Gmail with its three read actions in the catalog', async () => {
+    it('puts Gmail with three read actions and the outgoing mail action in the catalog', async () => {
         const { apps } = await demo()('/api/automation/catalog');
         const gmail = apps.find((a: Json) => a.id === 'gmail');
-        expect(gmail.actions.map((a: Json) => a.name)).toEqual(['gmail_search', 'gmail_read', 'gmail_read_attachment']);
+        expect(gmail.actions.map((a: Json) => a.name)).toEqual(['gmail_compose', 'gmail_search', 'gmail_read', 'gmail_read_attachment']);
+        expect(gmail.actions.filter((a: Json) => a.sideEffect).map((a: Json) => a.name)).toEqual(['gmail_compose']);
     });
 });
