@@ -1,4 +1,4 @@
-import { codeEvents } from '../state/codeWiring';
+import { codeEvents } from '../state/codeDeclarations';
 import { componentActionRefs } from '@shared/appDefinition/actionRefs.mjs';
 import { slotActionIds } from '@shared/appDefinition/clientTriggers.mjs';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -53,7 +53,7 @@ export function componentEvents(node: AppNode, common: RowCommon, emit: Emitter,
 }
 
 export function screenTriggers(screen: AppScreen, index: number, emit: Emitter, t: TranslateFn) {
-    const common = { screenId: screen.id, screenName: screen.name || '', kind: 'screen_trigger' };
+    const common = { screenId: screen.id, screenName: screen.name || '', kind: 'screen_trigger' } as const;
     const open = isObject(screen.events) ? screen.events.onOpen : null;
     if (slotActionIds(open).length) emitSlot({
         ...common, event: 'onOpen', key: `${screen.id}:open`, path: `screens[${index}].events.onOpen`,
