@@ -73,8 +73,8 @@ function harness({ approval, votes = [], userGroups = {} }) {
     const userStore = require('../stores/userStore');
     saved.__u = userStore.getUser;
     userStore.getUser = async (id) => ({ id, name: id, groups: JSON.stringify(userGroups[id] || []) });
-    saved.__all = userStore.getAllUsers;
-    userStore.getAllUsers = async () => Object.entries(userGroups).map(([id, gs]) => ({ id, groups: JSON.stringify(gs) }));
+    saved.__all = userStore.getActiveGroupMemberships;
+    userStore.getActiveGroupMemberships = async () => Object.entries(userGroups).map(([id, gs]) => ({ id, groups: JSON.stringify(gs) }));
 
     const notificationStore = require('../stores/notificationStore');
     saved.__n = notificationStore.createNotification;
@@ -88,7 +88,7 @@ function harness({ approval, votes = [], userGroups = {} }) {
     const restore = () => {
         for (const [k, v] of Object.entries(saved)) {
             if (k === '__u') userStore.getUser = v;
-            else if (k === '__all') userStore.getAllUsers = v;
+            else if (k === '__all') userStore.getActiveGroupMemberships = v;
             else if (k === '__n') notificationStore.createNotification = v;
             else if (k === '__o') dispatchMod.dispatchOrgScopedEvent = v;
             else if (k === '__e') dispatchMod.dispatchEvent = v;

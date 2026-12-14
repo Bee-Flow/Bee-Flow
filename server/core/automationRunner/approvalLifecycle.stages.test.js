@@ -184,3 +184,35 @@ test('a reminder on stage three nudges stage three — not the people who decide
     assert.deepStrictEqual(bells.map(b => b.userId), ['u4'],
         'only the seat still owing a decision in the CURRENT stage is nudged');
 });
+
+test('a directory failure or suspended approver cannot shrink a required vote into an owner-only fallback', async () => {
+    await withPatched({}, async rec => {
+        for (const lookup of [async () => { throw new Error('offline'); }, async () => ({ status: 'suspended', organizationId: 'org1' })]) {
+            userStore.getUser = lookup;
+            const row = await createApprovalOnPause({
+                automation: AUTOMATION, run: RUN,
+                err: { stepId: 's1', prompt: 'Pay this?', stages: chain },
+            });
+            assert.strictEqual(row, null);
+        }
+        assert.strictEqual(rec.created.length, 0);
+        assert.strictEqual(rec.audits.length, 0);
+    });
+});
+
+test('stages share directory reads only for this request, and dispatch failure does not invalidate a committed approval', async () => {
+    await withPatched({}, async rec => {
+        let groups = 0;
+        userStore.getAllGroups = async () => { groups++; return [{ id: 'g-fin', organizationId: 'org1' }]; };
+        approvalEvents.dispatchApprovalRequested = async () => { throw new Error('offline'); };
+        const stages = [chain[1], { ...chain[1], key: 'final' }];
+        for (let i = 1; i <= 2; i++) {
+            const row = await createApprovalOnPause({
+                automation: AUTOMATION, run: RUN, err: { stepId: 's1', prompt: 'Pay this?', stages },
+            });
+            assert.strictEqual(row.id, 'apr_1');
+            assert.strictEqual(groups, i);
+            assert.strictEqual(rec.created.length, i);
+        }
+    });
+});

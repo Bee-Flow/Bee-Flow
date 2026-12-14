@@ -168,3 +168,53 @@ test('a late form answer cannot overwrite expiry', { skip: !enabled }, async () 
         assert.equal(await store.createRun(child), null);
     });
 });
+
+test('the run, approval and request audit are all durable or none is', { skip: !enabled }, async () => {
+    await withWait('form', async ({ id, automationId }) => {
+        const request = { runId: id, stepId: 'approval', approvalRule: 'all', ownerId: owner,
+            organizationId: org, automationId, approvers: [{userId: owner}] };
+        const pause = { status: 'awaiting_approval', awaitingStepId: 'approval', approvalToken: randomUUID() };
+        await store.updateRun(id, { status: 'running', awaitingStepId: null });
+        await assert.rejects(store.createApproval({ ...request, ownerId: null }, pause), { code: '23502' });
+        assert.equal((await store.getRun(id)).status, 'running');
+        assert.equal(await store.getApprovalForRunStep(id, request.stepId), null);
+        const results = await Promise.all(Array.from({ length: 5 }, () => store.createApproval(request, pause)));
+        const [row] = results.filter(Boolean);
+        try {
+            assert.equal(results.filter(Boolean).length, 1);
+            const waiting = await store.getRun(id);
+            assert.equal(waiting.status, 'awaiting_approval');
+            assert.equal(waiting.approvalToken, undefined, 'internal tokens stay off run projections');
+            const token = await pool.query('SELECT approval_token FROM automation_runs WHERE id = $1', [id]);
+            assert.equal(token.rows[0].approval_token, pause.approvalToken);
+            assert.equal(waiting.awaitingStepId, row.stepId);
+            assert.equal(row.approvalRule, 'all');
+            assert.deepEqual((await store.getApprovalAudit(row.id)).map(a => a.decision), ['requested']);
+        } finally {
+            await pool.query('DELETE FROM automation_approvals WHERE run_id = $1', [id]);
+        }
+    });
+});
+
+test('a late cancellation beats the approval pause and creates no card', { skip: !enabled }, async () => {
+    await withWait('form', async ({ id, automationId }) => {
+        await store.updateRun(id, { status: 'running', awaitingStepId: null });
+        await store.requestCancelRun(id);
+        const request = { runId: id, stepId: 'finance', ownerId: owner, automationId };
+        assert.equal(await store.createApproval(request, { status: 'awaiting_approval', awaitingStepId: 'finance' }), null);
+        assert.equal(await store.getApprovalForRunStep(id, request.stepId), null);
+    });
+});
+
+test('approval notifications exclude inactive users, including through group membership', { skip: !enabled }, async () => {
+    const { groupMemberIds, panelRecipientIds } = require('../core/automationRunner/approvalSeats');
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    const a = randomUUID(), b = randomUUID();
+    await pool.query(`INSERT INTO users (id, username, status, groups)
+        VALUES ($1, $1, 'active', $4), ($2, $2, 'active', $5), ($3, $3, 'suspended', $4)`,
+    [...ids, JSON.stringify([a, b]), JSON.stringify([b])]);
+    try {
+        assert.deepEqual(await groupMemberIds(a), { ids: [ids[0]], total: 1 });
+        assert.deepEqual(await panelRecipientIds([{ groupId: a }, { groupId: b }]), ids.slice(0, 2));
+    } finally { await pool.query('DELETE FROM users WHERE id = ANY($1::text[])', [ids]); }
+});

@@ -93,4 +93,15 @@ function makeMemoryRunStore() {
     return Object.assign(mem, { methods, reset });
 }
 
-module.exports = { makeMemoryRunStore };
+/**
+ * The runner commits a pause and the approval record in a single store call.
+ * @this {{updateRun: (id: string, patch: Record<string, unknown>) => Promise<unknown>}}
+ * @param {{runId: string}} row
+ * @param {Record<string, unknown>} pause
+ */
+async function createMemoryApproval(row, pause) {
+    await this.updateRun(row.runId, pause);
+    return { ...row, id: 'apr-' + row.runId };
+}
+
+module.exports = { makeMemoryRunStore, createMemoryApproval };

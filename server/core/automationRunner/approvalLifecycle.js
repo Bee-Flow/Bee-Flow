@@ -1,17 +1,11 @@
 /**
  * approvalLifecycle.js — the durable half of an approval pause.
  *
- * executeAutomation's finalize path calls createApprovalOnPause once the run
- * row is safely in awaiting_approval; the reaper calls the expiry helpers.
- * Everything here is best-effort by contract: an approval ROW failing to
- * write must never fail the RUN — the run's own awaiting_* columns remain
- * the engine's source of truth, and the list path lazily backfills rows.
+ * The runner writes a waiting run and its approval as one unit. A notification
+ * failure after commit must never change the result of that write.
  *
- * Identity note, stated once and relied on everywhere: whoever ultimately
- * DECIDES an approval, the resumed run continues under the OWNER's identity,
- * credentials and quotas (resumeFromStep re-enters executeAutomation with the
- * automation row). The decider is recorded — approval.decided_by, the audit
- * event, and steps.<id>.output.by — never impersonated.
+ * A decision resumes the original run under its frozen identity policy.
+ * The decision maker is audited and never impersonated.
  */
 // @typecheck
 const automationStore = require('../../stores/automationStore');
@@ -44,11 +38,9 @@ const ROUTING_DEPS = { validateStages, validatePanel, validateAssignee, firstSta
  */
 async function resolveOrgId(automation) {
     if (automation.organizationId) return automation.organizationId;
-    try {
-        const userStore = require('../../stores/userStore');
-        const owner = await userStore.getUser(automation.userId);
-        return owner?.organizationId || null;
-    } catch { return null; }
+    const owner = await require('../../stores/userStore').getUser(automation.userId);
+    if (!owner) throw new Error('The approval owner is no longer available.');
+    return owner.organizationId || null;
 }
 
 /**
@@ -91,7 +83,7 @@ async function snapshotAttachments(run, attachmentFileIds, expiresAt) {
  * run, the tester alone for a test or dry run. A test row sends no
  * approval.requested event, webhook, feed entry or Talk card.
  */
-async function createApprovalOnPause({ automation, run, err }) {
+async function createApprovalOnPause({ automation, run, err, pause = null }) {
     try {
         const orgId = await resolveOrgId(automation);
         const profile = profileOfRun(run);
@@ -114,24 +106,27 @@ async function createApprovalOnPause({ automation, run, err }) {
             fields: err.fields || null,
             attachments,
             expiresAt: err.expiresAt || null,
-            // App-started runs stamp their app id into the trigger payload
-            // (_studioAppId), so "this app's approvals" catches run-sourced
-            // rows too — the app that asked can list what it is waiting on.
             studioAppId: run.triggerPayload?._studioAppId || null,
             ...seats,
-        });
-        if (approval) {
-            await automationStore.appendApprovalAudit({
-                approvalId: approval.id, runId: run.id, stepId: err.stepId,
-                decidedBy: null, decision: 'requested', source: sandbox ? 'test' : 'runner',
-            }).catch((e) => bestEffort('core/automationRunner/approvalLifecycle:createApprovalOnPause', e));
-            if (!sandbox) runnerPort('approvals').dispatchApprovalRequested(approval);
-        }
+        }, pause);
+        if (approval) await announceRequest(approval, sandbox, pause);
         return approval;
     } catch (e) {
         log.warn(`[ApprovalLifecycle] could not create approval row for run ${run.id}: ${/** @type {Error} */ (e).message}`);
         return null;
     }
+}
+
+async function announceRequest(approval, sandbox, pause) {
+    try {
+        if (!pause) {
+            await automationStore.appendApprovalAudit({
+                approvalId: approval.id, runId: approval.runId, stepId: approval.stepId,
+                decidedBy: null, decision: 'requested', source: sandbox ? 'test' : 'runner',
+            }).catch((e) => bestEffort('core/automationRunner/approvalLifecycle:createApprovalOnPause', e));
+        }
+        if (!sandbox) await runnerPort('approvals').dispatchApprovalRequested(approval);
+    } catch (e) { bestEffort('core/automationRunner/approvalLifecycle:dispatch', e); }
 }
 
 /**

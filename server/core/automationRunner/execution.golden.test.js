@@ -123,7 +123,11 @@ patch(require('./runNotifications'), {
     notifyRunEvent: async (automation, event, payload) => { trace.push(`notify:${event}:${payload.code || payload.title}`); },
 });
 patch(require('./approvalLifecycle'), {
-    createApprovalOnPause: async () => { trace.push('createApprovalOnPause'); return { id: 'appr-1' }; },
+    createApprovalOnPause: async ({run, pause}) => {
+        await storeStub.updateRun(run.id, pause);
+        trace.push('createApprovalOnPause');
+        return { id: 'appr-1' };
+    },
     approvalNotificationTargets: async () => { trace.push('approvalNotificationTargets'); return { userIds: ['u9'], link: '/approvals/appr-1' }; },
 });
 patch(require('../../automation/runOutcome'), {
@@ -415,4 +419,18 @@ test('a resumed leg seeds its vault from the parent and records the resume bound
         'recordRunStep:ap:success:1',
         'emit:step.started',
     ]);
+});
+
+test('an unwritable approval signals an error, closes the step and releases the marker', async t => {
+    t.mock.method(require('./approvalLifecycle'), 'createApprovalOnPause', async () => null);
+    const close = t.mock.method(require('../../stores/automationStore'), 'closeAwaitingStepRow', async () => 1);
+    const row = await executeAutomation(automation([{ id: 'ap', type: 'approval', prompt: 'ok?' }, SET]), { triggerKind: 'manual' });
+    assert.strictEqual(row.status, 'error');
+    assert.strictEqual(row.errorClass, 'approval_request_failed');
+    assert.match(row.summary, /Review completed steps/);
+    assert.ok(!row.approvalToken && !row.awaitingStepId);
+    assert.deepStrictEqual(close.mock.calls[0].arguments, [row.id, 'ap', 'awaiting_approval', 'error']);
+    assert.ok(trace.includes('releaseAutomation:lastRunAt,lastStatus=error'));
+    assert.ok(trace.includes('emit:run.failed'));
+    assert.ok(!trace.includes('approvalNotificationTargets'));
 });

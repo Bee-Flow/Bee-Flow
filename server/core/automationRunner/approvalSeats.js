@@ -13,6 +13,19 @@ const { bestEffort } = require('../../utils/bestEffort');
 /** How many members of an assigned group get a bell before we stop. */
 const GROUP_NOTIFY_CAP = 25;
 
+function approvalDirectory() {
+    const userStore = require('../../stores/userStore');
+    const users = new Map();
+    let groups;
+    return {
+        user(id) {
+            if (!users.has(id)) users.set(id, userStore.getUser(id));
+            return users.get(id);
+        },
+        groups: () => (groups ??= userStore.getAllGroups()),
+    };
+}
+
 /**
  * Validate the assignee against the owner's org. Defence in depth — save-time
  * validation exists, but definitions also arrive via import and raw API.
@@ -20,26 +33,25 @@ const GROUP_NOTIFY_CAP = 25;
  * org would leak the approval's existence to a stranger.
  * @param {string} orgId
  */
-async function validateAssignee(assignee, orgId) {
-    if (!assignee || !orgId) return assignee && !orgId ? null : assignee ?? null;
-    try {
-        const userStore = require('../../stores/userStore');
-        if (assignee.userId) {
-            const u = await userStore.getUser(assignee.userId);
-            const { isMemberOfOrg } = require('../../auth/orgMembership');
-            if (u && isMemberOfOrg(u, await userStore.getAllGroups(), orgId)) return { userId: assignee.userId };
-            log.warn(`[ApprovalLifecycle] assignee user ${assignee.userId} is not in org ${orgId} — falling back to owner`);
-            return null;
+async function validateAssignee(assignee, orgId, directory = approvalDirectory()) {
+    if (!assignee || !orgId) return null;
+    // A failed directory read must never remove a required vote.
+    if (assignee.userId) {
+        const u = await directory.user(assignee.userId);
+        if (u && !require('../../auth/accountStatusGate').isActiveAccount(u)) {
+            throw new Error('Assigned approver is inactive.');
         }
-        if (assignee.groupId) {
-            const groups = await userStore.getAllGroups();
-            const g = groups.find(x => String(x.id) === String(assignee.groupId));
-            if (g && String(g.organizationId || '') === String(orgId)) return { groupId: assignee.groupId };
-            log.warn(`[ApprovalLifecycle] assignee group ${assignee.groupId} is not in org ${orgId} — falling back to owner`);
-            return null;
-        }
-    } catch (e) {
-        log.warn(`[ApprovalLifecycle] assignee validation failed: ${/** @type {Error} */ (e).message} — falling back to owner`);
+        const { isMemberOfOrg } = require('../../auth/orgMembership');
+        if (u && (u.organizationId === orgId || isMemberOfOrg(u, await directory.groups(), orgId))) return { userId: assignee.userId };
+        log.warn(`[ApprovalLifecycle] assignee user ${assignee.userId} is not in org ${orgId} — falling back to owner`);
+        return null;
+    }
+    if (assignee.groupId) {
+        const groups = await directory.groups();
+        const g = groups.find(x => String(x.id) === String(assignee.groupId));
+        if (g && String(g.organizationId || '') === String(orgId)) return { groupId: assignee.groupId };
+        log.warn(`[ApprovalLifecycle] assignee group ${assignee.groupId} is not in org ${orgId} — falling back to owner`);
+        return null;
     }
     return null;
 }
@@ -50,10 +62,10 @@ async function validateAssignee(assignee, orgId) {
  * 25 people are notified every time, not a lottery.
  * @param {number} [cap]
  */
-async function groupMemberIds(groupId, cap = GROUP_NOTIFY_CAP) {
+async function groupMemberIds(groupId, cap = GROUP_NOTIFY_CAP, rows = null) {
     const userStore = require('../../stores/userStore');
     const { parseGroupIds } = require('../../auth/orgMembership');
-    const users = await userStore.getAllUsers();
+    const users = rows || await userStore.getActiveGroupMemberships();
     const members = users
         .filter(u => parseGroupIds(u).map(String).includes(String(groupId)))
         .map(u => u.id)
@@ -71,12 +83,12 @@ async function groupMemberIds(groupId, cap = GROUP_NOTIFY_CAP) {
  * the caller falls back to single-assignee/owner semantics.
  * @param {string} orgId
  */
-async function validatePanel(approvers, orgId) {
+async function validatePanel(approvers, orgId, directory = approvalDirectory()) {
     if (!Array.isArray(approvers) || !approvers.length) return null;
     const seen = new Set();
     const seats = [];
     for (const raw of approvers.slice(0, 10)) {
-        const seat = await validateAssignee(raw, orgId);
+        const seat = await validateAssignee(raw, orgId, directory);
         if (!seat) continue;
         const key = seat.userId ? `u:${seat.userId}` : `g:${seat.groupId}`;
         if (seen.has(key)) continue;
@@ -108,10 +120,11 @@ async function validatePanel(approvers, orgId) {
 async function validateStages(stages, orgId, ownerId) {
     if (!Array.isArray(stages) || !stages.length) return null;
     const out = [];
+    const directory = approvalDirectory();
     for (const stage of stages) {
         if (!stage || typeof stage !== 'object') continue;
         if (stage.skipped) { out.push(stage); continue; }
-        const seats = await validatePanel(stage.approvers, orgId);
+        const seats = await validatePanel(stage.approvers, orgId, directory);
         if (seats) {
             out.push({
                 ...stage,
@@ -139,12 +152,14 @@ async function validateStages(stages, orgId, ownerId) {
  */
 async function panelRecipientIds(approvers, cap = GROUP_NOTIFY_CAP) {
     const out = new Set();
+    let rows;
     for (const seat of Array.isArray(approvers) ? approvers : []) {
         if (out.size >= cap) break;
         if (seat?.userId) out.add(seat.userId);
         else if (seat?.groupId) {
             try {
-                for (const id of (await groupMemberIds(seat.groupId, cap)).ids) {
+                rows ??= require('../../stores/userStore').getActiveGroupMemberships();
+                for (const id of (await groupMemberIds(seat.groupId, cap, await rows)).ids) {
                     if (out.size >= cap) break;
                     out.add(id);
                 }

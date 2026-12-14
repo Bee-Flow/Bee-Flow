@@ -54,6 +54,7 @@ function makeRun({ automationId, version, userId, triggerKind, triggerPayload, m
 const storeStub = {
     initDB: async () => {},
     createRun: async (args) => makeRun(args),
+    createApproval: require('../testUtils/memoryRunStore').createMemoryApproval,
     getRun: async (id) => runs.get(id) || null,
     getAutomation: async () => AUTOMATION,
     updateRun: async (id, updates) => {

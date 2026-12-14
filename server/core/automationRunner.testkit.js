@@ -50,6 +50,7 @@ function installRunnerStoreStubs() {
     const storeStub = {
         initDB: async () => {},
         createRun: async (args) => makeRun(args),
+        createApproval: require('../testUtils/memoryRunStore').createMemoryApproval,
         getRun: async (id) => (runs.has(id) ? { ...runs.get(id) } : null),
         updateRun: async (id, updates) => {
             const r = runs.get(id);

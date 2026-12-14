@@ -9,6 +9,14 @@ const { isMissingTable } = require('../../utils/isMissingTable');
 const { toImageLimits } = require('../../core/entitlements/imageLimit.mts');
 
 // ── Groups ─────────────────────────────
+// Membership fan-out (e.g. approval notifications) has no use for a person's
+// profile. Keep the two columns needed for the defensive JSON parsing in JS.
+async function getActiveGroupMemberships() {
+    await initDB();
+    return getAll(`SELECT id, groups FROM users WHERE (status IS NULL OR status IN ('', 'active'))
+        AND groups IS NOT NULL AND groups <> '[]' AND groups <> '' ORDER BY id`);
+}
+
 async function getAllGroups() {
     await initDB();
     const rows = await getAll('SELECT * FROM groups');
@@ -211,5 +219,5 @@ async function initDefaultGroups() {
 initDefaultGroups().catch(err => log.error('[UserStore] initDefaultGroups error:', err.message));
 
 module.exports = {
-    getAllGroups, getGroup, getCostLimitInputs, getImageLimitInputs, createGroup, updateGroup, deleteGroup, getGroupByAzureId, getUserByAzureId,
+    getAllGroups, getGroup, getActiveGroupMemberships, getCostLimitInputs, getImageLimitInputs, createGroup, updateGroup, deleteGroup, getGroupByAzureId, getUserByAzureId,
 };

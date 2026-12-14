@@ -2,30 +2,15 @@
 /**
  * approvals.js — durable approval decision records.
  *
- * The run is the MECHANISM of an approval (awaiting_step_id, the token, the
- * resume); the row here is the PRODUCT and the AUDIT. It outlives the run
- * (run_id ON DELETE SET NULL, automation_id has no FK), carries the rendered
- * snapshot of what the approver saw at pause time, and is the only table an
- * approvals list ever queries — run scoping stays exactly as user-private as
- * it always was.
- *
- * Two invariants:
- *
- *   • ONE pending row per (run_id, step_id) — enforced by a partial unique
- *     index, which is what lets the pause path and the lazy backfill race
- *     safely (both INSERT ... ON CONFLICT DO NOTHING).
- *   • A decision happens exactly once: decideApproval is a conditional
- *     UPDATE ... WHERE status='pending' RETURNING * — the loser of a race
- *     gets zero rows back, never a second resume.
- *
- * Visibility scoping lives in the WHERE builders here, not in routes: the
- * viewer object carries what the route has already proven about the caller
- * (their id, their group ids, whether they are an org admin of `orgId`), and
- * the SQL only ever narrows.
+ * A unique index allows one pending approval per (run, step).
+ * The runner commits the pause, routing snapshot and initial audit together.
+ * Legacy backfills and runless sources can still insert a standalone row.
+ * withApprovalBallot locks that row until votes and the decision are durable.
  */
 
 const crypto = require('crypto');
 const { run, getOne, getAll, withTransaction } = require('./core');
+const { buildRunUpdate } = require('./runUpdate');
 const { fromJsonb } = require('./rowMappers');
 const { buildUpdate } = require('../lib/sqlBuilder');
 // Node strips the types of a .mts file on load, and require() takes an ES module.
@@ -130,12 +115,11 @@ async function createApproval({
     deploymentId = null,
     // The sandbox seat of a test or dry run (approvalSandbox.mts).
     isTest = false, sandboxUserId = null, configuredRouting = null,
-}) {
+}, pause = null) {
     const id = newApprovalId();
     const hasStages = Array.isArray(stages) && stages.length > 0;
     const hasPanel = hasStages || (Array.isArray(approvers) && approvers.length > 0);
-    await run(
-        `INSERT INTO automation_approvals
+    const sql = `INSERT INTO automation_approvals
             (id, organization_id, automation_id, automation_title, project_id, project_title,
              run_id, root_run_id, step_id,
              owner_id, assignee_user_id, assignee_group_id, status, prompt, details_md,
@@ -150,8 +134,8 @@ async function createApproval({
                  $26,$27,$28,$29,$30,$31,
                  $32,$33, CASE WHEN $32::jsonb IS NULL THEN NULL ELSE NOW() END, $36,
                  $37,$38,$39)
-         ON CONFLICT (run_id, step_id) WHERE status = 'pending' DO NOTHING`,
-        [id, organizationId, automationId, automationTitle, runId, rootRunId, stepId,
+         ON CONFLICT (run_id, step_id) WHERE status = 'pending' DO NOTHING`;
+    const params = [id, organizationId, automationId, automationTitle, runId, rootRunId, stepId,
          ownerId, assigneeUserId, assigneeGroupId, prompt, detailsMd,
          fields ? JSON.stringify(fields) : null,
          attachments ? JSON.stringify(attachments) : null,
@@ -169,13 +153,25 @@ async function createApproval({
          finalApproverUserId, finalApproverGroupId,
          hasStages ? JSON.stringify(stages) : null,
          hasStages && stageParticipants ? JSON.stringify(stageParticipants) : null,
-         // $34/$35 — appended, like the stage columns above, so that adding a
-         // column never shifts an existing placeholder index.
          projectId, projectTitle,
-         // $36 — appended for the same reason.
-         // $37-$39 — the sandbox seat; NULL on every production row.
-         deploymentId, ...sandboxParams({ isTest, sandboxUserId, configuredRouting })],
-    );
+         deploymentId, ...sandboxParams({ isTest, sandboxUserId, configuredRouting })];
+    if (pause) {
+        if (!runId || !stepId || pause.status !== 'awaiting_approval' || pause.awaitingStepId !== stepId) {
+            throw new Error('Approval does not match the waiting step.');
+        }
+        const update = buildRunUpdate(runId, pause, { status: 'running', notCancelled: true });
+        if (!update) throw new Error('Missing approval pause.');
+        return withTransaction(async client => {
+            const changed = await client.query(update.sql, update.params);
+            if (!changed.rowCount) return null;
+            const { rows } = await client.query(sql + ' RETURNING *', params);
+            if (!rows[0]) throw new Error('A pending approval already exists.');
+            await appendApprovalAudit({ approvalId: id, runId, stepId, decision: 'requested', source: isTest ? 'test' : 'runner' },
+                (statement, values) => client.query(statement, values));
+            return rowToApproval(rows[0]);
+        });
+    }
+    await run(sql, params);
     // On conflict the insert wrote nothing — hand back whichever row won.
     // App-sourced rows (run_id NULL) can never conflict: NULLs are distinct
     // in the pending-unique index, so the insert always lands.

@@ -109,8 +109,8 @@ function runSummary({ automation, ctx, firstRunNeedsConfirm, runStatus, runError
 }
 
 /** The terminal (or paused) run row. */
-async function writeTerminalRow(deps, { run, firstRunNeedsConfirm, runStatus, finishedAt, startedAt, runErrorMsg, runErrorObj, runErrorClass, summary, handledErrorCount, approvalToken }) {
-    await deps.automationStore.updateRun(run.id, {
+function terminalPatch({ firstRunNeedsConfirm, runStatus, finishedAt, startedAt, runErrorMsg, runErrorObj, runErrorClass, summary, handledErrorCount, approvalToken }) {
+    return {
         status: firstRunNeedsConfirm ? 'awaiting_confirm' : runStatus,
         finishedAt,
         durationMs: Date.now() - startedAt,
@@ -130,7 +130,28 @@ async function writeTerminalRow(deps, { run, firstRunNeedsConfirm, runStatus, fi
                 awaitingStepExpiresAt: runErrorObj?.expiresAt || null,
             }
             : {}),
-    });
+    };
+}
+
+// A failed directory lookup or transaction cannot leave a run waiting for a
+// decision that nobody can give. A late cancellation wins the same row lock.
+// Guard the fallback too: a successful COMMIT can lose its acknowledgement.
+async function endUnstoredPause(store, id, patch) {
+    const current = await store.getRun(id);
+    if (!current || current.status !== 'running') return null;
+    const cancelled = current.cancelRequested;
+    const runStatus = cancelled ? 'cancelled' : 'error';
+    const runErrorClass = cancelled ? null : 'approval_request_failed';
+    const userSafeError = cancelled ? null : 'Could not save this approval request. Review completed steps before retrying.';
+    const summary = userSafeError || 'Cancelled before waiting for a response.';
+    const changed = await store.updateRun(id, {
+        status: runStatus, summary, errorClass: runErrorClass, error: userSafeError,
+        finishedAt: patch.finishedAt, durationMs: patch.durationMs,
+    }, { status: 'running' });
+    if (!changed) return null;
+    await store.closeAwaitingStepRow(id, patch.awaitingStepId, patch.status, runStatus)
+        .catch(e => log.warn(`[automationRunner] could not close waiting step for ${id}: ${e.message}`));
+    return { runStatus, runErrorClass, userSafeError, summary };
 }
 
 /**
@@ -146,14 +167,14 @@ async function finalizeRun(deps, {
 }) {
     const { automationStore, loadApprovalLifecycle } = deps;
     const { ApprovalRequiredError } = deps.engine;
-    const { userSafeError, runErrorClass, runRemediation } = describeRunError({ runErrorObj, runErrorMsg, runStatus });
+    let { userSafeError, runErrorClass, runRemediation } = describeRunError({ runErrorObj, runErrorMsg, runStatus });
 
     const finishedAt = new Date().toISOString();
     // §WS4: failures absorbed by on_error branches. The run still reports
     // 'success', but the summary + handled_error_count make the recoveries
     // visible in the run history.
     const handledErrorCount = Array.isArray(runState._handledErrors) ? runState._handledErrors.length : 0;
-    const summary = runSummary({ automation, ctx, firstRunNeedsConfirm, runStatus, runErrorMsg, userSafeError, runRemediation, handledErrorCount });
+    let summary = runSummary({ automation, ctx, firstRunNeedsConfirm, runStatus, runErrorMsg, userSafeError, runRemediation, handledErrorCount });
     const isApprovalPause = runStatus === 'awaiting_approval' && runErrorObj instanceof ApprovalRequiredError;
 
     // For awaiting_approval, persist the approval token + the step id so
@@ -164,17 +185,29 @@ async function finalizeRun(deps, {
     // hand-off point: an approval pause resumes in another process, and a
     // retry-from-step seeds its vault from this run — both need the map on disk.
     await tokenVault.flush();
-    await writeTerminalRow(deps, { run, firstRunNeedsConfirm, runStatus, finishedAt, startedAt, runErrorMsg, runErrorObj, runErrorClass, summary, handledErrorCount, approvalToken });
+    const patch = terminalPatch({ firstRunNeedsConfirm, runStatus, finishedAt, startedAt, runErrorMsg, runErrorObj, runErrorClass, summary, handledErrorCount, approvalToken });
 
-    // The durable approval record — created only after updateRun has the
-    // awaiting_* columns on disk, so the row never points at a run that could
-    // still finalize differently. Best-effort by contract: the run's own
-    // awaiting state is the engine's truth, and the list path backfills rows,
-    // so a failure here degrades to "no rich card yet", never a stuck run.
     let approvalRow = null;
+    let pausedWritten = true;
     if (!firstRunNeedsConfirm && isApprovalPause) {
         const { createApprovalOnPause } = loadApprovalLifecycle();
-        approvalRow = await createApprovalOnPause({ automation, run, err: runErrorObj });
+        approvalRow = await createApprovalOnPause({ automation, run, err: runErrorObj, pause: patch });
+        pausedWritten = !!approvalRow;
+    } else if (patch.status === 'awaiting_form') {
+        pausedWritten = await automationStore.updateRun(run.id, patch, { status: 'running', notCancelled: true });
+    } else {
+        await automationStore.updateRun(run.id, patch);
+    }
+    if (!pausedWritten) {
+        const fallback = await endUnstoredPause(automationStore, run.id, patch);
+        if (!fallback) {
+            const row = await automationStore.getRun(run.id);
+            await releaseMarker(deps, { automation, claim, runStatus: row?.status || 'error', finishedAt });
+            return withLastOutput(row, null);
+        }
+        ({ runStatus, runErrorClass, userSafeError, summary } = fallback);
+        runErrorMsg = userSafeError;
+        runErrorObj = userSafeError ? new Error(userSafeError) : null;
     }
 
     // Tables the journey wrote must outlive the wait: the leg that resumes reads them.
