@@ -474,13 +474,14 @@ describe('CoworkHomeComposer', () => {
         const { user, card } = await write('Every other Friday starting January 21, 2099', false);
         const from = within(card).getByLabelText('From date');
         expect(from).toHaveValue('2099-01-21');
-        fireEvent.change(within(card).getByLabelText('At what time?'), { target: { value: '09:30' } });
+        await user.type(within(card).getByLabelText('At what time?'), '09:30');
         const start = within(card).getByRole('button', { name: 'Set up and test' });
-        for (const value of ['2020-01-01', '']) {
-            fireEvent.change(from, { target: { value } });
-            expect(start).toBeDisabled();
-        }
-        fireEvent.change(from, { target: { value: '2099-01-21' } });
+        await user.clear(from);
+        expect(start).toBeDisabled();
+        await user.type(from, '2020-01-01');
+        expect(start).toBeDisabled();
+        await user.clear(from);
+        await user.type(from, '2099-01-21');
         await user.click(start);
         await waitFor(() => expect(created()?.body).toMatchObject({
             nextRunAt: new Date(2099, 0, 23, 9, 30).toISOString(), repeatInterval: 'biweekly', daysOfWeek: ['fri'], timeOfDay: '09:30',

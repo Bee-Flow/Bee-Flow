@@ -2,7 +2,7 @@
 // (./taskWorld.testkit.tsx): each of the four rows always shows its value, opens in place one at a time, and saves
 // through its own route. "Save" for what leaves the steps alone, "Save and test" for what makes them again; the one
 // "Ask me" choice maps to the three levels; the apps chips save `enabledApps`.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INDEPENDENCE, ITEM, NO_PLAN, PLAN_TO_OTHERS, PLAN_WAITING, openAdvancedTask, openTask } from './taskWorld.testkit';
 
@@ -126,9 +126,11 @@ describe('CoworkTaskSettings', () => {
         const form = within(await openRow(user, 'when'));
         const date = form.getByLabelText('From date (optional)');
         const save = form.getByRole('button', { name: 'Save' });
-        fireEvent.change(date, { target: { value: '2020-01-01' } });
+        await user.clear(date);
+        await user.type(date, '2020-01-01');
         expect(save).toBeDisabled();
-        fireEvent.change(date, { target: { value: '2099-01-21' } });
+        await user.clear(date);
+        await user.type(date, '2099-01-21');
         expect(form.getByTestId('cowork-task-when-next')).toBeVisible();
         expect(sent('PUT', TASK)).toBeUndefined();
         await user.click(save);

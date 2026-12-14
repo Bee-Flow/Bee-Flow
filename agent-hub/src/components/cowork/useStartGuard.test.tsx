@@ -1,4 +1,4 @@
-import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
@@ -14,8 +14,9 @@ const payload = { nextRunAt: first, timeOfDay: '09:30', timezone: 'Europe/Amster
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('reviewing the first run', () => {
-    it('rechecks the date before creating held steps, even if a tab delayed its timer', () => {
-        vi.useFakeTimers();
+    it('rechecks the date before creating held steps, even if a tab delayed its timer', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const user = userEvent.setup();
         vi.setSystemTime(new Date(Date.parse(first) - 5_000));
         const start = vi.fn();
         const noop = vi.fn();
@@ -25,13 +26,14 @@ describe('reviewing the first run', () => {
         const test = screen.getByTestId('assignment-test-start');
         expect(test).toBeEnabled();
         vi.setSystemTime(new Date(Date.parse(first) + 1_000));
-        fireEvent.click(test);
+        await user.click(test);
         expect(start).not.toHaveBeenCalled();
         expect(test).toBeDisabled();
         expect(screen.getByText(/That moment has passed/)).toBeVisible();
     });
 
     it('keeps the confirmation key on a lost response and never reports an unconfirmed start', async () => {
+        const user = userEvent.setup();
         const calls = stubRecordingFetch(() => {
             if (calls.length === 1) return jsonResponse({}, 502);
             return jsonResponse({ code: 'cowork_already_created' }, 409);
@@ -39,10 +41,10 @@ describe('reviewing the first run', () => {
         const onCreated = vi.fn();
         renderWithClient(<LiveAssignment payload={{ ...payload, nextRunAt: '2099-01-23T08:30:00Z' }} onBack={vi.fn()} onCreated={onCreated} />);
         const start = screen.getByRole('button', { name: 'Turn on' });
-        fireEvent.click(start);
+        await user.click(start);
         expect(await screen.findByText(/could not confirm the start/)).toBeVisible();
         expect(calls).toHaveLength(1);
-        fireEvent.click(start);
+        await user.click(start);
         expect(await screen.findByText(/already saved this request/)).toBeVisible();
         expect(calls).toHaveLength(2);
         const keys = vi.mocked(fetch).mock.calls.map(([, init]) => new Headers(init?.headers).get('Idempotency-Key'));
@@ -52,10 +54,11 @@ describe('reviewing the first run', () => {
     });
 
     it('opens the original assignment when the server identifies the prior confirmation', async () => {
+        const user = userEvent.setup();
         const calls = stubRecordingFetch(() => jsonResponse({ code: 'cowork_already_created', details: { id: 'existing' } }, 409));
         const open = vi.fn();
         renderWithClient(<LiveAssignment payload={{ ...payload, nextRunAt: '2099-01-23T08:30:00Z' }} onBack={vi.fn()} onCreated={open} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+        await user.click(screen.getByRole('button', { name: 'Turn on' }));
         await waitFor(() => expect(open).toHaveBeenCalledWith('existing'));
         expect(calls).toHaveLength(1);
     });
@@ -76,7 +79,7 @@ describe('reviewing the first run', () => {
         expect(calls[0]?.body).toMatchObject({ trigger: { provider: 'msgraph' } });
     });
 
-    it('never starts an expired schedule from an open live confirmation', () => {
+    it('never starts an expired schedule from an open live confirmation', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(Date.parse(first) - 5_000));
         const calls = stubRecordingFetch(() => jsonResponse({ id: 'a1' }));
@@ -88,9 +91,14 @@ describe('reviewing the first run', () => {
         act(() => vi.advanceTimersByTime(5_001));
         expect(enable).toBeDisabled();
         expect(screen.getByText(/That moment has passed/)).toBeVisible();
-        fireEvent.click(enable);
+        // Keep the expired date while userEvent dispatches pointer and focus events on real timers.
+        const now = Date.now();
+        vi.useRealTimers();
+        vi.useFakeTimers({ toFake: ['Date'], now });
+        const user = userEvent.setup();
+        await user.click(enable);
         expect(calls).toHaveLength(0);
-        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+        await user.click(screen.getByRole('button', { name: 'Back' }));
         expect(back).toHaveBeenCalledOnce();
     });
 
